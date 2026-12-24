@@ -284,6 +284,15 @@ describe('the recheck of the current version’s stored summaries', () => {
     await expect(recheck(() => true)).rejects.toThrow('book unreadable')
   })
 
+  it('corrects what this process holds when another server already corrected the row', async () => {
+    publicLists(2_010)
+    reads.repository.armySummaries.mockResolvedValue([row(2_010)])
+    const before = await read(2_010)
+    reads.repository.armySummaries.mockResolvedValue([{ ...row(2_010), ...priced }])
+    await currentSummariesRecheck()(() => true)
+    expect({ before, after: await read(2_010), written: written() }).toEqual({ before: [stored], after: [priced], written: [] })
+  })
+
   it('keeps a correction from a read that began before it', async () => {
     publicLists(2_004)
     let answer = (_rows: unknown[]) => {}

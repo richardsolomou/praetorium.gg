@@ -203,12 +203,14 @@ export function currentSummariesRecheck() {
     try {
       for await (const page of publicRostersOn(app().service.rosterService, (catalogueId) => versions(catalogueId) === 'current')) {
         if (!current()) return
-        const { priced, rows, failed } = await wrongSummaries(page, versions)
+        const { priced, rows, failed } = await recheckedSummaries(page, versions)
         failure ??= failed
         // A catalogue swapped in meanwhile may have priced some of these.
         if (!current()) return
+        // For the rows found right too, since another server may have corrected one after this process read it.
+        for (const { row, summary } of priced) knownStored.set(storedKey({ id: row.key, userId: row.userId }, row.fingerprint), summary)
         if (rows.length) await writeInTurn(rows, versions)
-        checked += priced
+        checked += priced.length
         corrected += rows.length
         await pause(RECHECK_PAUSE_MS, undefined, { ref: false })
       }
@@ -233,10 +235,11 @@ export function currentSummariesRecheck() {
 }
 
 /**
- * How many of these lists that a stored summary answers for it priced, and the row to store for each whose summary differs
- * from its price now. A book that fails to price leaves the others checked, and `failed` holds the first error.
+ * Each of these lists that a stored summary answers for with its summary as it prices now, and the row to store for each
+ * whose stored one differs. A list with no total could not be priced at all, which says nothing of the one stored, so it is
+ * left out. A book that fails to price leaves the others checked, and `failed` holds the first error.
  */
-async function wrongSummaries(lists: readonly SummarisedArmy[], versions: VersionOf) {
+async function recheckedSummaries(lists: readonly SummarisedArmy[], versions: VersionOf) {
   const lookups = lists.map(({ listing }) => ({ key: listing.id, userId: listing.userId }))
   // From storage, since what this process knows is stored is what it read there.
   const stored = new Map((await app().repository.armySummaries(lookups)).map((row) => [row.key, row]))
@@ -246,7 +249,7 @@ async function wrongSummaries(lists: readonly SummarisedArmy[], versions: Versio
     return row && fingerprint !== null && servesListing(row, fingerprint, versions) ? [{ row, priceable }] : []
   })
   const rows: StoredArmySummary[] = []
-  let priced = 0
+  const priced: { row: StoredArmySummary; summary: ArmySummary }[] = []
   let failed: { error: unknown } | undefined
   for (const book of groupBy(answered, ({ row }) => row.catalogueId).values()) {
     try {
@@ -255,11 +258,12 @@ async function wrongSummaries(lists: readonly SummarisedArmy[], versions: Versio
         book.map(({ priceable }) => priceable),
         { cache: false },
       )
-      priced += book.length
       for (const [index, { row }] of book.entries()) {
-        const now = { ...row, ...summaryOf(assessments[index]!) }
-        // A list with no total could not be priced at all, which says nothing of the one stored.
-        if (now.points !== null && !isDeepStrictEqual(now, { ...row })) rows.push(now)
+        const summary = summaryOf(assessments[index]!)
+        if (summary.points === null) continue
+        priced.push({ row, summary })
+        const now = { ...row, ...summary }
+        if (!isDeepStrictEqual(now, { ...row })) rows.push(now)
       }
     } catch (error) {
       failed ??= { error }
