@@ -615,7 +615,15 @@ function FacetRow({
     <>
       <ChoiceBox state={included ? 'on' : 'off'} />
       {option.faction ? <FactionMark faction={option.faction} size="sm" /> : option.icon}
-      <span className={cn('min-w-0 flex-1 break-words', excluded && 'text-discarded line-through')}>{option.content ?? option.label}</span>
+      <span className="relative min-w-0 flex-1">
+        <span className={cn('block break-words', excluded && 'text-discarded line-through')}>{option.content ?? option.label}</span>
+        {/* Drawn in the row's own padding, so a share makes no row taller. */}
+        {share ? (
+          <span aria-hidden className="absolute inset-x-0 -bottom-1 block h-0.5 bg-edge">
+            <span className="block h-full bg-info" style={{ width: `${share * 100}%` }} />
+          </span>
+        ) : null}
+      </span>
       {option.detail ? <span className="readout mt-0.5 text-2xs text-faint">{option.detail}</span> : null}
       {share === null ? null : <span className="readout w-9 shrink-0 text-right text-xs leading-5 text-bone">{shareLabel(share)}</span>}
     </>
