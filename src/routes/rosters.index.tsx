@@ -39,6 +39,7 @@ import { referencePageHead, rosterLibraryPreview } from '../client/linkPreview'
 import { PageLoading } from '../client/components/PageState'
 import { facetSearch, periodSearch, searchFlag, searchText } from '../client/searchParams'
 import { rosterStartSearch } from '../client/features/rosters/rosterStart'
+import { loadLibrary } from '../client/features/rosters/libraryRouteData'
 
 function rostersSearch(search: Record<string, unknown>): RostersSearch {
   const q = searchText(search.q, ROSTER_SEARCH_MAX_LENGTH)?.trim()
@@ -119,9 +120,11 @@ export const Route = createFileRoute('/rosters/')({
           staleTime: 'static',
         })
     }
+    const keptSort = keptRosterSort(requestCookie(ROSTER_SORT_COOKIE))
     return {
+      sent: !view && me ? await loadLibrary(context.queryClient, keptSort) : false,
       guestDraft: keptGuestDraft(requestCookie(GUEST_DRAFT_COOKIE)),
-      sort: keptRosterSort(requestCookie(ROSTER_SORT_COOKIE)),
+      sort: keptSort,
       grouping: keptRosterGrouping(requestCookie(ROSTER_GROUPING_COOKIE)),
       notices: keptRosterNotices(requestCookie(ROSTER_NOTICES_COOKIE)),
       rows: keptRosterRows(requestCookie(ROSTER_ROWS_COOKIE)),
@@ -137,9 +140,9 @@ export const Route = createFileRoute('/rosters/')({
 })
 
 function RosterLibraryRoute() {
-  const { guestDraft, sort, grouping, notices, rows } = Route.useLoaderData()
+  const { sent, guestDraft, sort, grouping, notices, rows } = Route.useLoaderData()
   // The router passes on every key in the address, including a recovery reload's, which is dropped once the page renders.
   // Read as a filter, it would draw the page one way on the server and another once dropped, before this part hydrates.
   const search = Route.useSearch({ select: rostersSearch, structuralSharing: true })
-  return <RostersRoute search={search} guestDraft={guestDraft} sort={sort} grouping={grouping} notices={notices} rows={rows} />
+  return <RostersRoute search={search} guestDraft={guestDraft} sort={sort} grouping={grouping} notices={notices} rows={rows} sent={sent} />
 }

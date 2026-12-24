@@ -21,6 +21,7 @@ export function RostersRoute({
   grouping,
   notices,
   rows,
+  sent,
 }: {
   search: RostersSearch
   /** Whether the request said this browser holds a visitor's list, so the first frame holds its row or the claim it becomes. */
@@ -31,6 +32,8 @@ export function RostersRoute({
   notices: RosterNotices
   /** How many rows the unfiltered library last showed, so the first frame reserves them. */
   rows: number
+  /** Whether the server sent the library with this page. */
+  sent: boolean
 }) {
   const { data: me } = useQuery(meQuery())
   const [{ ready, guest }, setGuest] = useGuestDraft(hinted)
@@ -45,6 +48,7 @@ export function RostersRoute({
       grouping={grouping}
       notices={notices}
       rows={rows}
+      sent={sent}
       starting={starting && ready}
       importing={importing && ready}
       reference={reference}
