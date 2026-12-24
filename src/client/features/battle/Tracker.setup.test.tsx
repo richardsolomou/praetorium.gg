@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router'
 import { act, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { toast } from 'sonner'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -93,6 +94,8 @@ beforeEach(() => {
 })
 afterEach(async () => {
   await unmount()
+  // Toasts are kept outside React, so one left open would show in the next test file on this worker.
+  toast.dismiss()
   vi.resetAllMocks()
   localStorage.clear()
 })
