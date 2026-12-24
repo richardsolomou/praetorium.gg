@@ -151,8 +151,12 @@ it('keeps a list saved without its event until the event itself says the player 
     // An old link names the group beside its event, and the group alone names none.
     return token === 'mine' && eventToken === 'mine-game' ? { group: { token: 'mine' } } : null
   })
-  const lists = (['cup', 'unreachable', 'mine', 'closed'] as const).map((token) => sealedEventRosterKey(token, `${token}-game`, 'rival'))
+  const lists = [
+    ...(['cup', 'unreachable', 'mine'] as const).map((token) => sealedEventRosterKey(token, `${token}-game`, 'rival')),
+    sealedEventResultsKey('mine', 'mine-game'),
+  ]
   const others = [
+    sealedEventRosterKey('closed', 'closed-game', 'rival'),
     sealedEventBattlesKey('closed', 'closed-game'),
     sealedEventResultsKey('closed', 'closed-game'),
     // Another game of the same group, deleted since: it goes alone.
@@ -162,7 +166,7 @@ it('keeps a list saved without its event until the event itself says the player 
   save([...lists, ...others].map((key) => [key, {}]))
 
   await dropClosedGroups(client, 0)
-  expect(kept([...lists, ...others])).toEqual(lists.slice(0, 3))
+  expect(kept([...lists, ...others])).toEqual(lists)
 
   mocks.openSealedEvent.mockClear()
   await dropClosedGroups(client, 0)
