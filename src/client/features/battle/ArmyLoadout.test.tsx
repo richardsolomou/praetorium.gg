@@ -28,6 +28,8 @@ vi.mock('../../queries', () => ({
       catalogueId === BOOK && slug === 'cursed-legion' ? { rules: [{ name: 'Cold Fervour', description: null }] } : null,
     enabled: Boolean(catalogueId && slug),
   }),
+  // The army's other units, read for the picks they give: none here.
+  combatantDatasheetsQuery: () => ({ queryKey: ['combatant-datasheets'], queryFn: async () => [] }),
 }))
 vi.mock('../rosters/builder/Loadout', () => ({ Loadout: ({ reference }: { reference?: ReactNode }) => reference ?? null }))
 vi.mock('../rosters/builder/DatasheetPanel', () => ({
