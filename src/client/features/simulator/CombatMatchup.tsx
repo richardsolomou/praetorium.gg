@@ -23,7 +23,7 @@ import { UnitBuffs } from './UnitBuffs'
 import { useCombatOutcome, type CombatEntryPoint } from './useCombatOutcome'
 import { useFocusFire, type JoiningAttacker, type NamedSide } from './useFocusFire'
 import { damagePerHundredPoints, pointsRemoved, type FieldedPoints } from '../../../core/combatPoints'
-import { useStrongestPreferences } from './useStrongestPreferences'
+import { useStrongestPreferences, type MatchupReads } from './useStrongestPreferences'
 import { DisclosureChevron } from '../../components/DisclosureChevron'
 
 // Read as the page loads, before it hydrates, so turning a tablet or resizing a window never closes a section someone is
@@ -61,6 +61,7 @@ export function CombatMatchup({
   invalidatedPreferences: liveInvalidatedPreferences = false,
   onPreferencesChange: setPreferences,
   invalidAttachments,
+  reads,
 }: {
   entryPoint?: CombatEntryPoint
   /** The matchup these units make, which moves on once both have loaded. */
@@ -99,6 +100,8 @@ export function CombatMatchup({
   loadoutSpace?: LoadoutSpace | null
   /** Which sides have an attached unit that could not be loaded, so they cannot be calculated. */
   invalidAttachments: { attacker?: boolean; defender?: boolean }
+  /** What the server reads both units by, where it can work the matchup out while they load. */
+  reads?: MatchupReads
 }) {
   // The unit controls answer a tap at once; the matchup worked out from them follows in a render that yields to the next frame.
   const attacker = useDeferredValue(liveAttacker)
@@ -134,7 +137,7 @@ export function CombatMatchup({
   useEffect(() => {
     onSettingsChange?.({ adjustments, preferences, excluded: excludedWeapons, allocation: [...allocation] })
   }, [adjustments, preferences, excludedWeapons, allocation, onSettingsChange])
-  const { chosen, choosing } = useStrongestPreferences({
+  const { chosen, choosing, answer } = useStrongestPreferences({
     attacker,
     defender,
     preferences,
@@ -144,6 +147,7 @@ export function CombatMatchup({
     retry,
     pending,
     failed,
+    reads,
   })
   const matchup = useMemo(
     () => combatMatchup(attacker, defender, { preferences: chosen, excluded: excludedWeapons, allocation }),
@@ -204,6 +208,7 @@ export function CombatMatchup({
     entryPoint,
     matchupKey: fielded.key,
     onCompleted,
+    known: answer,
   })
   // An added unit still loading counts, so the first unit's own figure never stands in for the whole attack's.
   const several = Boolean(joining && (joining.others.length || joining.pending))

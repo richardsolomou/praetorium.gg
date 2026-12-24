@@ -32,7 +32,7 @@ import { combatAttackInput, combatAttacks, sequenceKey, sequencePreference, with
 import { combatUnitKeywords, combatUnitSequenceError, combatUnitTarget, type CombatMember } from './combatUnit'
 
 export type CombatantSnapshot = CombatMember & { ruleChoices?: Readonly<Record<string, number>> }
-type CombatMatchupChoices = {
+export type CombatMatchupChoices = {
   preferences: Readonly<Record<string, string>>
   excluded: Readonly<Record<CombatPhase, readonly string[]>>
   /** Defence-group labels the player moved earlier in the allocation order. */

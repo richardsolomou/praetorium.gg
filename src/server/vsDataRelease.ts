@@ -2,7 +2,13 @@ import { COMMAND_PHASE_CP, FIXED_SECONDARIES, NEW_ORDERS, PAINTED_ARMY_POINTS } 
 import { BATTLE_ROUNDS } from '../core/battlePhases'
 import { KEYWORD_RECORD_KINDS } from '../core/datasheet'
 import { summaryBlocks } from '../core/summaryMarkdown'
-import { type VsDataConstruction, type VsDataDefinitions, vsDataConstructionSchema, vsDataDefinitions } from '../core/vsDataConstruction'
+import {
+  type VsDataConstruction,
+  type VsDataDefinitions,
+  vsDataConstructionSchema,
+  vsDataDefinitions,
+  vsDataRecordsSchema,
+} from '../core/vsDataConstruction'
 import { abilityKey } from '../shared/vsDataAbilities'
 import { statedOption, vsOptionStatements } from '../shared/vsDataOptionLimits'
 import { servedOptions } from '../shared/vsDataServedOptions'
@@ -124,6 +130,7 @@ const SUMMARY_CATEGORIES = new Set(['rules-reference', 'mission-rules'])
 const MISSION_PACKS = 'mission-packs'
 const MISSION_OBJECTIVES = 'mission-objectives'
 const TERRAIN = 'terrain'
+const COMBAT_PATROLS = 'combat-patrols'
 const STRATAGEM_RULE_TYPES = new Set(['stratagem', 'core-stratagem'])
 const KEYWORD_KINDS: ReadonlySet<string> = new Set(KEYWORD_RECORD_KINDS)
 const IDENTITY = 'identity.json'
@@ -733,15 +740,26 @@ export function compactVsDataRelease(directory: string, file: string) {
 }
 
 /**
- * Writes `file` with the roster definitions, datasheet profiles, Enhancements and points snapshots of a verified release's
- * own rules version, the units its identity marks absent or retired there, and the one unit each retired unit is replaced by.
+ * Writes `file` with the roster definitions, datasheet profiles, Enhancements, Combat Patrols and points snapshots of a
+ * verified release's own rules version, the units its identity marks absent or retired there, and the one unit each retired
+ * unit is replaced by.
  */
 export function writeVsDataConstruction(directory: string, file: string) {
   fs.writeFileSync(file, JSON.stringify(vsDataConstructionOf(openVsDataRelease(directory))))
 }
 
 /** What `writeVsDataConstruction` writes of a verified release. */
-const vsDataConstructionOf = (release: OpenRelease): VsDataConstruction => vsDataConstructionSchema.parse(joinConstruction(release))
+function vsDataConstructionOf(release: OpenRelease): VsDataConstruction {
+  const construction = vsDataConstructionSchema.parse(joinConstruction(release))
+  // The package's join leaves patrols out. A release without any adds no kind, so the prices revision hashed from its file
+  // stays as it was.
+  const patrols = release.records([COMBAT_PATROLS], 'combat-patrol')
+  if (patrols.length)
+    construction.definitions['combat-patrol'] = vsDataRecordsSchema.parse(
+      Object.fromEntries(patrols.map(({ id, data }) => [id, { name: release.nameOf('combat-patrol', id), data }])),
+    )
+  return construction
+}
 
 /** A verified release's unpacked directory, open for the `vs-data` package's joins. */
 const openVsDataRelease = (directory: string) =>
