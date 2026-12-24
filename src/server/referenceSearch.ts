@@ -10,6 +10,7 @@ import { distance } from 'fastest-levenshtein'
 import { capitalised, foldedText, searchedText, searchedWords } from '../core/text'
 import { publishedRevisions, type ReferenceCorpus } from './referenceCorpus'
 import { remember } from '../core/collections'
+import { type Steps, type Stepwise, stepThrough, stepwise } from '../shared/steps'
 import { referenceFaction } from './referenceService'
 import { searchReference as searchCatalogue, type GlobalSearchIndex } from '../core/referenceSearch'
 
@@ -60,7 +61,7 @@ type IndexedDocument = {
   sections: IndexedSection[]
 }
 
-const indices = new WeakMap<ReferenceDocument[], IndexedDocument[]>()
+const indices = new WeakMap<ReferenceDocument[], Stepwise<IndexedDocument[]>>()
 
 type RankedReferenceResult = ReferenceSearchResult & { score: number }
 
@@ -228,43 +229,55 @@ function decodeCursor(cursor: string | undefined) {
   return cursor && validReferenceCursor(cursor) ? Number(Buffer.from(cursor, 'base64url').toString('utf8')) : 0
 }
 
-export function indexFor(corpus: ReferenceCorpus) {
-  return remember(indices, corpus.documents, () => {
-    const indexed = corpus.documents.map((document): IndexedDocument => {
-      const id = normalize(document.id)
-      const idWords = words(id)
-      const title = normalize(document.title)
-      const titleWords = words(title)
+const stepwiseIndex = (corpus: ReferenceCorpus) => remember(indices, corpus.documents, () => stepwise(() => indexSteps(corpus.documents)))
+const indexFor = (corpus: ReferenceCorpus) => stepwiseIndex(corpus).get()
+/** Builds the index a search reads, some documents at a time. */
+export const prepareIndex = (corpus: ReferenceCorpus): Steps<unknown> => stepThrough(stepwiseIndex(corpus))
+
+/** How many documents are indexed between two steps: a few milliseconds' work. */
+const DOCUMENTS_PER_STEP = 20
+
+function* indexSteps(documents: readonly ReferenceDocument[]): Steps<IndexedDocument[]> {
+  const indexed: IndexedDocument[] = []
+  for (const document of documents) {
+    if (indexed.length && indexed.length % DOCUMENTS_PER_STEP === 0) yield
+    indexed.push(indexedDocument(document))
+  }
+  return indexed
+}
+
+function indexedDocument(document: ReferenceDocument): IndexedDocument {
+  const id = normalize(document.id)
+  const idWords = words(id)
+  const title = normalize(document.title)
+  const titleWords = words(title)
+  return {
+    document,
+    id,
+    idWords,
+    title,
+    titleWords,
+    sections: document.sections.map((section) => {
+      const sectionId = normalize(section.id)
+      const sectionIdWords = words(sectionId)
+      const heading = normalize(section.title)
+      const headingWords = words(heading)
+      const text = normalize(section.text)
+      const textWords = words(text)
+      const summary = normalize(section.ruleSummary?.text ?? '')
       return {
-        document,
-        id,
-        idWords,
-        title,
-        titleWords,
-        sections: document.sections.map((section) => {
-          const sectionId = normalize(section.id)
-          const sectionIdWords = words(sectionId)
-          const heading = normalize(section.title)
-          const headingWords = words(heading)
-          const text = normalize(section.text)
-          const textWords = words(text)
-          const summary = normalize(section.ruleSummary?.text ?? '')
-          return {
-            section,
-            id: sectionId,
-            idWords: sectionIdWords,
-            heading,
-            headingWords,
-            text,
-            textWords,
-            summary,
-            searchableWords: [...idWords, ...sectionIdWords, ...titleWords, ...headingWords, ...textWords],
-          }
-        }),
+        section,
+        id: sectionId,
+        idWords: sectionIdWords,
+        heading,
+        headingWords,
+        text,
+        textWords,
+        summary,
+        searchableWords: [...idWords, ...sectionIdWords, ...titleWords, ...headingWords, ...textWords],
       }
-    })
-    return indexed
-  })
+    }),
+  }
 }
 
 function bestSection(document: IndexedDocument, query: string, tokens: readonly string[]) {

@@ -23,10 +23,18 @@ export function readSharedJson(file: string, strings = new Map<string, string>()
 
 /** Takes the raw bytes: hashing them skips re-encoding a decoded string, and a kept file is never decoded at all. */
 export function parseSharedJson(content: Buffer, strings = new Map<string, string>()): unknown {
+  return completeSteps(parseSharedJsonSteps(content, strings))
+}
+
+/** `parseSharedJson`, pausing around the parse, the one part that cannot be cut, and between the records it goes over after. */
+export function* parseSharedJsonSteps(content: Buffer, strings = new Map<string, string>()): Steps<unknown> {
   const key = hash('sha256', content, 'base64')
   const kept = parsedFiles.get(key)?.deref()
   if (kept) return kept
-  const value = shareStrings(JSON.parse(content.toString('utf8')), strings)
+  yield
+  const text = content.toString('utf8')
+  yield
+  const value = yield* shareStringsSteps(JSON.parse(text), strings)
   if (value && typeof value === 'object') parsedFiles.set(key, new WeakRef(value))
   return value
 }
@@ -35,6 +43,18 @@ function shared(value: string, strings: Map<string, string>) {
   const kept = strings.get(value)
   if (kept !== undefined) return kept
   strings.set(value, value)
+  return value
+}
+
+/** How deep a file is shared a value at a time: to its keys, their lists, and each record of those. */
+const SHARED_DEPTH = 3
+
+/** `shareStrings`, a value at a time down to `depth`. */
+function* shareStringsSteps(value: unknown, strings: Map<string, string>, depth = SHARED_DEPTH): Steps<unknown> {
+  yield
+  if (!depth || !value || typeof value !== 'object') return shareStrings(value, strings)
+  const record = value as Record<string, unknown>
+  for (const key of Object.keys(record)) record[key] = yield* shareStringsSteps(record[key], strings, depth - 1)
   return value
 }
 
@@ -58,19 +78,14 @@ function shareStrings(value: unknown, strings: Map<string, string>): unknown {
   return value
 }
 
+/** How many records are shared between two steps: a few milliseconds' work. */
+const RECORDS_PER_STEP = 200
+
 /**
  * Replaces each record of `records`, in place, with an identical one already read from another file while anything
  * still holds it: every rules version's VS Data release repeats most records of the others unchanged. Treat the records
  * as read-only.
  */
-export function shareRecords<T extends object>(records: Record<string, T>) {
-  return completeSteps(shareRecordsSteps(records))
-}
-
-/** How many records are shared between two steps: a few milliseconds' work. */
-const RECORDS_PER_STEP = 200
-
-/** `shareRecords`, some records at a time. */
 export function* shareRecordsSteps<T extends object>(records: Record<string, T>): Steps<Record<string, T>> {
   let left = RECORDS_PER_STEP
   for (const [key, record] of Object.entries(records)) {

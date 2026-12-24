@@ -633,12 +633,11 @@ export const battlesForOperator = readProcedure({ battleIds: t.array(t.string())
 })
 
 /**
- * Those of these battles the public feed shows as played, with their seats and logs: still held, finished, not a draft,
- * and with no practice opponent seated. Whether one finished comes from its stored summary only while that is this
- * digest version's, as `battleSummary` reads it, and otherwise from folding the log read here, since a replica on another
- * version may have written it. The same six reads however many battles it is given.
+ * Those of these battles the public feed may show as played, with their seats: still held, not a draft, with no practice
+ * opponent seated, and not held unfinished by a stored summary of this digest version's, as `battleSummary` reads it.
+ * One with no such summary (`stored`) is finished only if its log says so.
  */
-async function playedInPublicAmong(ctx: Context, battleIds: readonly string[]) {
+async function playedCandidates(ctx: Context, battleIds: readonly string[]) {
   const ids = [...new Set(battleIds)]
   if (!ids.length) return []
   const held = await ctx.db.battles.id.filterAny(ids)
@@ -647,13 +646,23 @@ async function playedInPublicAmong(ctx: Context, battleIds: readonly string[]) {
   const seatRows = await ctx.db.battleUsers.battleId.filterAny(ids)
   const practiceIds = await practiceIdsAmong(ctx, seatRows)
   const seatsOf = groupBy(seatRows, (row) => row.battleId)
-  const candidates = held.flatMap((battle) => {
+  return held.flatMap((battle) => {
     const rows = seatsOf.get(battle.id) ?? []
     if (drafts.has(battle.id) || rows.some((row) => practiceIds.has(row.userId))) return []
     const stored = storedSummary(ctx, summaries.get(battle.id))
     // A battle its current summary holds unfinished is left out before its log is read.
     return stored && stored.finishedAt === undefined ? [] : [{ ...seatedFrom(battle, rows, practiceIds), stored }]
   })
+}
+
+/**
+ * Those of these battles the public feed shows as played (`playedCandidates`), with their seats and logs. One with no
+ * summary of this digest version's is folded from the log read here, since a replica on another version may have written
+ * the one stored. The same six reads however many battles it is given.
+ */
+async function playedInPublicAmong(ctx: Context, battleIds: readonly string[]) {
+  const candidates = await playedCandidates(ctx, battleIds)
+  if (!candidates.length) return []
   const candidateIds = candidates.map(({ battle }) => battle.id)
   const [commandRows, revisions] = await Promise.all([ctx.db.commands.battleId.filterAny(candidateIds), changeRevisions(ctx, candidateIds)])
   const commandsOf = groupBy(commandRows, (row) => row.battleId)
@@ -685,6 +694,25 @@ export const playedBattlesForOperator = readProcedure(
     // The public feed leaves out the battles its reader sat in, so their armies are never theirs to discover.
     const played = (await playedInPublicAmong(tx, battleIds)).filter(({ rows }) => !rows.some((seat) => seat.userId === viewerId))
     return played.map(({ battle, seats, log, revision }) => ({ battle, seats, log, revision }))
+  },
+)
+
+/**
+ * The `battle_changes` revision of each of these battles `playedBattlesForOperator` would give this reader, told from its
+ * stored summary without its log; a battle with no summary of this digest version's is left out, since only its log can tell.
+ */
+export const playedRevisionsForOperator = readProcedure(
+  { battleIds: t.array(t.string()), viewerId: t.string() },
+  async (tx, { battleIds, viewerId }) => {
+    if (battleIds.length > 500) throw new SenderError('Too many battles')
+    const played = (await playedCandidates(tx, battleIds)).filter(
+      ({ stored, rows }) => stored && !rows.some((seat) => seat.userId === viewerId),
+    )
+    const revisions = await changeRevisions(
+      tx,
+      played.map(({ battle }) => battle.id),
+    )
+    return played.map(({ battle }) => ({ battleId: battle.id, revision: revisions.get(battle.id) ?? 0 }))
   },
 )
 

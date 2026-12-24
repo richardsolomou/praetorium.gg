@@ -1,5 +1,39 @@
 # praetorium
 
+## 0.363.7 (2026-12-24)
+
+### Patch Changes
+
+- aa44de6: [events] A player who left a private group no longer sees its games among their events.
+- aa44de6: [events] A player who left a private group is no longer offered its games when starting a battle.
+
+## 0.363.6 (2026-12-24)
+
+### Patch Changes
+
+- 7bc50f9: [assistant] Comparing two rosters through an assistant no longer keeps everybody else waiting for their pages.
+- 0497f08: [rosters] The numbers beside Discover's filters show up sooner.
+- 8e8df2a: [rosters] A unit you have already opened opens again at once after you change another unit in the roster.
+- 543616f: [simulator] A whole list's units load faster, and an assistant finds a unit's best loadout sooner.
+
+## 0.363.5 (2026-12-24)
+
+### Patch Changes
+
+- 0c5e5a3: [events] A player who left a private group no longer sees rosters from its games.
+
+## 0.363.4 (2026-12-24)
+
+### Patch Changes
+
+- ca9ebdd: [reference] Rules text on faction, detachment and datasheet pages, and in a unit's loadout, appears sooner and no longer holds up the page.
+
+## 0.363.3 (2026-12-24)
+
+### Patch Changes
+
+- eae851c: [rosters] A roster with many units opens and takes your changes faster on a phone.
+
 ## 0.363.2 (2026-12-24)
 
 ### Patch Changes

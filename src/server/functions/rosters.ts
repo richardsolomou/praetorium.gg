@@ -354,7 +354,7 @@ export const savedRosterPlays = createServerFn({ method: 'GET' }).handler(() =>
   rpc(() =>
     forSignedIn([], async (id): Promise<RosterPlayHistory[]> => {
       const instance = app()
-      const rosters = await instance.service.rosterService.savedRosters(id)
+      const rosters = await instance.service.rosterService.savedRosterSummaries(id)
       if (!rosters.length) return []
       // Another server's refresh, or a failed one, leaves the stored results to read; its standings signal refetches these.
       await instance.service.standingsService

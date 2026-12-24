@@ -103,6 +103,15 @@ export function withBattles<B extends ProductBase>(Base: B) {
       )
     }
 
+    /** Each battle's revision `playedBattlesForOperator` would give now, for those whose stored summary tells. */
+    async playedRevisionsForOperator(battleIds: readonly string[], viewerId: string | null) {
+      return this.read(
+        'played_revisions_for_operator',
+        [battleIds, viewerId ?? ''],
+        z.array(z.object({ battleId: z.string(), revision: z.number().int().nonnegative() })),
+      )
+    }
+
     async createBattle(input: {
       id: string
       token: string
