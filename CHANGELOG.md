@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.363.3 (2026-12-24)
+
+### Patch Changes
+
+- eae851c: [rosters] A roster with many units opens and takes your changes faster on a phone.
+
 ## 0.363.2 (2026-12-24)
 
 ### Patch Changes
