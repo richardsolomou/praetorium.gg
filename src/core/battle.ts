@@ -710,7 +710,8 @@ export type Command =
    * takes it back. `missed` records the option at an earlier moment of the battle instead, beside that round's others, as
    * a use the player forgot; with `corrects`, the corrected use moves there. `corrects.completes` marks that round's use
    * completed, as a Murderous Agenda Contract: it names the use's option as its own and sends its `rolled` unchanged, so a
-   * bundle that doesn't know it reads a correction that changes nothing.
+   * bundle that doesn't know it reads a correction that changes nothing. `source` names the ability or Stratagem giving a
+   * unit's pick, so a press replaces only that source's use of the round.
    */
   | ({
       kind: 'use-army-choice'
@@ -721,6 +722,7 @@ export type Command =
       corrects?: { round: number; option: string; completes?: true }
       missed?: BattleMoment
       unitKey?: string
+      source?: string
     } & OnBehalfOf)
   | { kind: 'set-deployment'; patternId: string | null }
   | { kind: 'set-battlefield'; patternId: string; terrainLayoutId: string }
@@ -1037,7 +1039,8 @@ export type PlayerState = {
  * the round it was `completed` in, from which it is out of its round. One an older server folded has no phase or turn.
  * `overLimit` marks one past the army's frozen limits as the folded log leaves its uses (`overLimitUses`), as one synced
  * from an offline queue is kept as recorded, and why. `carried` marks an option a press kept active from an earlier round
- * beside a pick another rule adds (`carriedOver`): it is in the round's uses, but no new pick.
+ * beside a pick another rule adds (`carriedOver`): it is in the round's uses, but no new pick. `source` names the ability
+ * or Stratagem giving a unit's pick, where the press named one, so each source keeps its own pick of the round.
  */
 export type ArmyChoiceUse = {
   rule: string
@@ -1048,6 +1051,7 @@ export type ArmyChoiceUse = {
   rolled?: boolean
   completed?: number
   unitKey?: string
+  source?: string
   overLimit?: ChoiceBlock
   carried?: true
 }
@@ -2506,6 +2510,7 @@ function roundChoiceUses(
     (use) =>
       use.rule === command.rule &&
       use.unitKey === command.unitKey &&
+      use.source === command.source &&
       use.round === state.round &&
       (use.completed === undefined || use.completed > state.round),
   )
@@ -2577,6 +2582,7 @@ function applyArmyChoice(state: BattleState, player: PlayerState, command: Extra
         turn: state.activePlayerId,
         ...(own && command.rolled !== undefined ? { rolled: command.rolled } : {}),
         ...(command.unitKey === undefined ? {} : { unitKey: command.unitKey }),
+        ...(command.source === undefined ? {} : { source: command.source }),
         ...(!own && carried(option) ? { carried: true as const } : {}),
       },
     )
@@ -2670,8 +2676,14 @@ const correctedChoiceUse = (
   command: Extract<Command, { kind: 'use-army-choice' }>,
   corrects: { round: number; option: string },
 ) =>
+  // A unit's pick given by two sources may hold one option twice in a round; the correction's source names which.
   player.choiceUses.findLast(
-    (use) => use.rule === command.rule && use.unitKey === command.unitKey && use.round === corrects.round && use.option === corrects.option,
+    (use) =>
+      use.rule === command.rule &&
+      use.unitKey === command.unitKey &&
+      use.source === command.source &&
+      use.round === corrects.round &&
+      use.option === corrects.option,
   )
 
 /**

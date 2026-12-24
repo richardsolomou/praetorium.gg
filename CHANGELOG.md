@@ -1,5 +1,25 @@
 # praetorium
 
+## 0.355.1 (2026-12-24)
+
+### Patch Changes
+
+- 36c827b: [battles] Correcting or taking back a Nurgle's Gift now also changes or removes it in the later rounds that kept it beside the one Final Ingredient added.
+- 7d2fcf1: [battles] A Nurgle's Gift that can't come off this round now shows as held instead of a button that does nothing, and a Gift kept from an earlier round names the round it was picked in.
+
+## 0.355.0 (2026-12-24)
+
+### Minor Changes
+
+- 7ff0b06: [battles] A unit that picks for itself, such as a Captain with Strategic Acumen, records its pick on its datasheet, showing only the options it may take and whether its pick replaces or adds to the army's.
+- 7ff0b06: [battles] **For this unit** on a datasheet records a pick for that unit alone when it has none yet.
+
+### Patch Changes
+
+- 5237a9c: [app] The getting started guide no longer scrolls the page behind an open dialog.
+- 5f9ef09: [app] With reduced motion on, text no longer shows at its old size for a moment after you turn your phone or resize the window.
+- 7ff0b06: [battles] A unit's datasheet shows the characteristics and weapons of the options it really has: its own pick, options another rule always keeps active, and only the options a rule allows it, such as the Assault Doctrine for Death Company.
+
 ## 0.354.3 (2026-12-24)
 
 ### Patch Changes

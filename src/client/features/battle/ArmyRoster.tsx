@@ -22,6 +22,7 @@ import { ArmyLoadout, standingWargearCounts } from './ArmyLoadout'
 import { ArmyThreats } from './ArmyThreats'
 import { OUTLINE_TAG } from '../../components/rosterSetup'
 import { storedBattleToken } from '../../../contracts/battles'
+import type { ChoiceBattle } from '../../../core/armyChoicePress'
 
 type Props = {
   army: Army
@@ -39,6 +40,8 @@ type Props = {
   token: string
   /** The round a running battle is in, which an army-wide pick on a datasheet records this round's use for; 0 records none. */
   choiceRound?: number
+  /** The battle's moment and seats, which a unit's own pick on its datasheet is read against. */
+  battle?: ChoiceBattle
 }
 
 type CasualtyCommand = Parameters<typeof casualtyOutcome>[1]
@@ -91,6 +94,7 @@ export function ArmyRoster({
   onSimulate,
   token,
   choiceRound = 0,
+  battle,
 }: Props) {
   const [open, setOpen] = useState(false)
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
@@ -276,9 +280,17 @@ export function ArmyRoster({
                     unit={selected}
                     seek={seek?.key === selected.key ? seek : undefined}
                     choiceRound={choiceRound}
+                    {...(battle ? { battle } : {})}
                     recordChoice={
                       army.played && actionable && !finished && !blocked && !pending && choiceRound > 0
-                        ? (rule, change) => send({ kind: 'use-army-choice', rule, ...change, playerId: army.playerId })
+                        ? (rule, change, unitKey) =>
+                            send({
+                              kind: 'use-army-choice',
+                              rule,
+                              ...change,
+                              ...(unitKey === undefined ? {} : { unitKey }),
+                              playerId: army.playerId,
+                            })
                         : undefined
                     }
                   />

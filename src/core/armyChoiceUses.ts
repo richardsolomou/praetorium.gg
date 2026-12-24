@@ -44,10 +44,11 @@ export const choiceUsesOf = (uses: readonly ArmyChoiceUse[], rule: string, unitK
 /**
  * A rule's uses across the units one line stands for, as an attached unit whose squad recorded its own while its leader
  * was destroyed: each round's of the unit that recorded the newest, as the battle moves a round's uses last when they change.
+ * Uses naming a source are read apart by it, as two members' abilities each giving the unit a pick of the rule.
  */
 export const choiceUsesAcross = (uses: readonly ArmyChoiceUse[], rule: string, unitKeys: readonly string[]) => {
   const each = uses.filter((use) => use.rule === rule && use.unitKey !== undefined && unitKeys.includes(use.unitKey))
-  return each.filter((use) => use.unitKey === each.findLast((later) => later.round === use.round)!.unitKey)
+  return each.filter((use) => use.unitKey === each.findLast((later) => later.round === use.round && later.source === use.source)!.unitKey)
 }
 
 /**
