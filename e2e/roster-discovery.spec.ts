@@ -27,12 +27,11 @@ async function addNotedUnit(page: Page) {
   if (await back.isVisible()) await back.click()
 }
 
-async function filterTo(page: Page, choices: { faction: string; detachment: string; rules: string }) {
+async function filterTo(page: Page, choices: { faction: string; detachment: string }) {
   await expect(page.getByRole('heading', { name: 'Recent activity' })).toBeVisible()
   for (const [filter, label, option] of [
     ['faction', 'Faction', choices.faction],
     ['detachment', 'Detachment', choices.detachment],
-    ['rules', 'Rules version', choices.rules],
   ] as const) {
     const pill = page.locator(`[data-filter="${filter}"]`)
     // A detachment is named with its cost, and once counted every choice with how many lists it finds: "Cursed Legion · 1 DP 3".
@@ -69,7 +68,7 @@ test('a published army is found, duplicated and edited without changing it, and 
   await reader.goto('/rosters')
   await reader.getByRole('navigation', { name: 'Rosters' }).getByRole('link', { name: 'Discover', exact: true }).click()
   await expect(reader).toHaveURL(/\/rosters\?view=discover$/)
-  await filterTo(reader, { faction: 'Necrons', detachment: 'Cursed Legion', rules: 'Current' })
+  await filterTo(reader, { faction: 'Necrons', detachment: 'Cursed Legion' })
   await expect(reader).toHaveURL(/faction=necrons/)
   // Other tests publish Necrons armies meanwhile, and only these filters keep this one on the first page.
   const filtered = reader.url()
@@ -141,7 +140,7 @@ test('a faction page leads to Discover and the public roster filter sheet still 
   await page.goto('/factions/necrons')
   await page.getByRole('link', { name: 'Discover lists' }).click()
   await expect(page).toHaveURL(/\/rosters\?view=discover&faction=necrons$/)
-  await page.goto('/rosters?view=public&rules=preview&faction=necrons')
+  await page.goto('/rosters?view=public&faction=adeptus-titanicus')
   await expect(page.getByText('No public rosters match these filters')).toBeVisible()
   await expectNoHorizontalOverflow(page.locator('main'))
   await shot(page.locator('main'), 'roster-discovery-empty-phone.png')
@@ -160,14 +159,14 @@ test('a faction page leads to Discover and the public roster filter sheet still 
 })
 
 test('the old discovery address keeps its filters in Discover', async ({ page }) => {
-  await page.goto('/rosters/discover?faction=necrons&rules=current')
+  await page.goto('/rosters/discover?faction=necrons&size=2000')
   await expect(page.getByRole('heading', { name: 'Recent activity' })).toBeVisible()
   const search = new URL(page.url()).searchParams
-  expect([new URL(page.url()).pathname, search.get('view'), search.get('faction'), search.get('rules')]).toEqual([
+  expect([new URL(page.url()).pathname, search.get('view'), search.get('faction'), search.get('size')]).toEqual([
     '/rosters',
     'discover',
     'necrons',
-    'current',
+    '2000',
   ])
 })
 

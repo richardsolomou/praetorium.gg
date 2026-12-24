@@ -1,7 +1,7 @@
-The [simulator](/simulator) calculates exact odds for one unit attacking another. You don't need an account. Signing in adds your saved rosters and recent simulations.
+The [simulator](/simulator) calculates exact odds for one or more units attacking another. You don't need an account. Signing in adds your saved rosters and recent simulations.
 
 1. Open [Simulator](/simulator).
-2. On the **Attacker** side, use **Choose a unit** and search any faction's datasheets.
+2. On the **Attacker** side, use **Choose a unit** and search any faction's datasheets. Pressing Enter chooses the first match, and a small spelling mistake still finds the unit.
 3. Do the same on the **Defender** side.
 4. Set the model count with the stepper beside each unit.
 
@@ -14,6 +14,18 @@ You can also start from any unit's reference page: **Simulate** offers **As atta
 Use the **+** beside the side's name. It only lists units that can legally join. The **×** on a row removes that member.
 
 ![The attacker card with a Captain and a Lieutenant attached to an Intercessor Squad.](screenshot:compare-loadouts-add-member 'The + adds a Leader or other member to the attacker')
+
+## Attack with several units
+
+Choose the first attacker, then **Add another attacker**, up to six in all. Each has its own unit, members, loadout and detachments, and can come from a roster. **Attacks in** says whether it shoots, fights or does both, and **Rules & buffs** under it holds its own rules.
+
+Every unit shoots in the order listed, then every unit fights in the same order. The arrow beside **Attacker 3** and later moves that unit one place earlier. Each one attacks whatever the units before it might leave, with the exact chance of each outcome.
+
+- Weapon choices on the added units take the option that does most against the defender.
+- **Manual modifiers** to attacks, such as **Cover**, apply to **Attacker 1** only. The ones under **Defender** apply against every unit, apart from its **Command Re-roll**, which is spent against the first.
+- A stratagem can be used once in a phase, so turn it on for one attacker.
+
+Swapping sides leaves the added units behind, and swapping back brings them back.
 
 ## Field a unit in its detachments
 

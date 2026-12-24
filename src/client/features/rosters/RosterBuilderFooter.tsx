@@ -1,6 +1,6 @@
 import { WaiverChip } from '../../components/FormatWaivers'
 import type { FormatRule } from '../../../core/battle'
-import { type ReactNode, useEffect, useRef } from 'react'
+import { type ReactNode, useEffect, useLayoutEffect, useRef } from 'react'
 import { TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -64,6 +64,19 @@ export function RosterBuilderFooter({
     if (over && wasOver.current === false) requestNativeHaptic('warning')
     wasOver.current = over
   }, [loading, over])
+  const footer = useRef<HTMLElement>(null)
+  // Its height changes with its messages and the text size, and phone toasts stand on top of it.
+  useLayoutEffect(() => {
+    const element = footer.current
+    if (!element) return
+    const root = document.documentElement.style
+    const observer = new ResizeObserver(() => root.setProperty('--roster-footer-height', `${element.offsetHeight}px`))
+    observer.observe(element)
+    return () => {
+      observer.disconnect()
+      root.removeProperty('--roster-footer-height')
+    }
+  }, [])
   // Whether the list is legal is only known from its own price, so a total from an earlier one says only that.
   const status = unchecked
     ? { label: 'Could not check', tone: 'text-discarded' }
@@ -79,7 +92,7 @@ export function RosterBuilderFooter({
               ? { label: 'Limit off', tone: 'text-dim' }
               : { label: 'Legal', tone: 'text-achieved' }
   return (
-    <footer className="@container sticky bottom-0 z-20 border-t border-edge bg-void px-4 pt-3.5 pb-2.5">
+    <footer ref={footer} data-roster-footer className="@container sticky bottom-0 z-20 border-t border-edge bg-void px-4 pt-3.5 pb-2.5">
       {/* Along the top edge, over the border, so it takes no line of its own. */}
       <span className="absolute inset-x-0 -top-px block h-1.5 bg-edge" aria-hidden>
         <span
@@ -213,5 +226,47 @@ export function RosterBuilderFooter({
         </div>
       ) : null}
     </footer>
+  )
+}
+
+/** The footer's total beside the title of the Add units pane, which covers the footer on smaller screens. */
+export function PickerPoints({
+  loading,
+  points,
+  limit,
+  over,
+  outOfDate,
+  unchecked,
+}: Pick<Props, 'loading' | 'points' | 'limit' | 'over' | 'outOfDate' | 'unchecked'>) {
+  return (
+    // Wraps under itself at large text rather than pushing the title out.
+    <span data-picker-points className="readout flex flex-wrap items-baseline justify-end gap-x-2 whitespace-nowrap">
+      <span className={`text-base font-semibold ${over ? 'text-destructive' : 'text-bone'}`}>
+        {loading ? (
+          <span aria-label="Loading roster points">…</span>
+        ) : unchecked ? (
+          '–'
+        ) : (
+          <span key={points} className="inline-block animate-figure">
+            {points}
+          </span>
+        )}
+        <span className="text-xs font-normal text-faint">/{limit}</span>
+      </span>
+      {loading ? null : (
+        <span className={`text-2xs ${unchecked || outOfDate ? 'text-discarded' : over ? 'text-destructive' : 'text-dim'}`}>
+          {/* A total past a limit the player switched off is no problem to fix, so it says so as the footer does. */}
+          {unchecked
+            ? 'Could not check'
+            : outOfDate
+              ? 'Out of date'
+              : over
+                ? `${points - limit} over`
+                : points > limit
+                  ? 'Limit off'
+                  : `${limit - points} left`}
+        </span>
+      )}
+    </span>
   )
 }

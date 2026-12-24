@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest'
-import type { Roster } from '../core/battle'
+import { type Command, type Roster, commandRefusal, reduceBattle } from '../core/battle'
+import { ALICE, BOB, PLAYERS, log, roster as opponentList, turns } from '../core/battle.fixtures'
 import { commandSchema } from '../core/commands'
 import { withFrozenChoiceLimits } from '../shared/choiceLimits'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
@@ -296,6 +297,116 @@ it('keeps every option of a rule active only where another rule’s starting cho
     ],
   )
   expect(limitsOf(withFrozenChoiceLimits(fielded, rules))).toEqual([{ rule: 'Late', allActive: 'Second Start' }])
+})
+
+it('reads a rule’s options as its shown reading names them, and a starting choice for selected units as none for the army', () => {
+  const rules = catalogueWith(
+    ['x.dread', 'x.paragon', 'x.guarded', 'x.halo'],
+    [],
+    [
+      // Its compiled reading names two of its four options, as Harbingers of Dread's names two of seven.
+      rule('x.dread', 'Dread', {
+        options: { selection: free },
+        combat: combat({
+          choices: [option('Two'), option('Three')],
+          default: 0,
+          shown: { choices: ['Two', 'Three', 'Four', 'Five'].map(option), default: 0 },
+        }),
+      }),
+      rule('x.paragon', 'Paragon', {
+        combat: combat({ choices: [{ conditions: [], effects: [activating(['Two', 'Three'])] }], default: 1 }),
+      }),
+      rule('x.guarded', 'Guarded', { combat: combat({ choices: [option('Eight'), option('Nine')], default: 0 }) }),
+      // Starts on a choice only the units a player selects have.
+      rule('x.halo', 'Halo', {
+        combat: combat({ choices: [{ selected: 'HALO', conditions: [], effects: [activating(['Eight', 'Nine'])] }], default: 1 }),
+      }),
+    ],
+  )
+  expect(limitsOf(withFrozenChoiceLimits(fielded, rules))).toEqual([
+    { rule: 'Dread', selection: expect.objectContaining({ repeat: 'free' }) },
+  ])
+})
+
+it('keeps the army’s limits beside a unit whose own ability or Enhancement keeps every option active for that unit', () => {
+  // As Logan Grimnar's Guile of the Wolf keeps every Combat Doctrines option active for his unit, as Marneus Calgar's
+  // does outside Blade of Ultramar, and Voice of the Tyrant every Tyrannical Motivation one for its bearer's: the army
+  // still picks one each Command phase, a doctrine once per battle, and a repeat is refused.
+  const ownCommandPick = { choose: 1, at: [{ at: 'phase-start', phase: 'command', turn: 'own' }], lasts: 'next-own-command-phase' }
+  const forThisUnit = (options: string[]) => combat({ choices: [{ conditions: [], effects: [activating(options)] }], default: 1 })
+  const held = (abilities: string[]) =>
+    vsOnlyCatalogue(
+      vsOnlyLoaded({
+        definitions: {
+          faction: { [spaceMarines.faction]: vsRecord('Adeptus Astartes', { armyRules: ['x.doctrines', 'x.motivation'] }) },
+          detachment: {
+            [gladiusTaskForce.id]: vsRecord('Gladius Task Force', { faction: spaceMarines.faction, rules: [], enhancements: ['x.voice'] }),
+          },
+          enhancement: {
+            'x.voice': vsRecord('Voice of the Tyrant', { detachment: gladiusTaskForce.id, type: 'model', eligibility: { anyOf: [{}] } }),
+          },
+          unit: { [intercessorSquad.unit]: squadRecordWith({ abilities }) },
+        },
+        factions: [
+          {
+            id: spaceMarines.faction,
+            detachments: [{ id: gladiusTaskForce.id, dp: 3, enhancements: [{ id: 'x.voice', points: 20 }] }],
+            units: [],
+          },
+        ] as never,
+        rules: [
+          rule('x.doctrines', 'Combat Doctrines', {
+            options: { selection: { ...ownCommandPick, repeat: 'once-per-battle' } },
+            combat: combat({ choices: [option('Devastator'), option('Tactical')], default: 0 }),
+          }),
+          rule('x.motivation', 'Tyrannical Motivation', {
+            options: { selection: { ...ownCommandPick, repeat: 'free' } },
+            combat: combat({ choices: [option('Unbowed'), option('Unrelenting')], default: 0 }),
+          }),
+          rule('x.guile', 'Guile of the Wolf', { combat: forThisUnit(['Devastator', 'Tactical']) }),
+          rule('x.adept', 'Codex Adept', { combat: forThisUnit(['Devastator', 'Tactical']) }),
+          rule('x.voice', 'Voice of the Tyrant', { combat: forThisUnit(['Unbowed', 'Unrelenting']) }),
+        ],
+      }),
+    )
+  const enhanced = { ...pick, vs: { ...pick.vs, enhancement: 'x.voice' } }
+  const armies = [
+    withFrozenChoiceLimits(fielded, held(['x.guile'])),
+    withFrozenChoiceLimits(fielded, held(['x.adept'])),
+    withFrozenChoiceLimits({ ...fielded, built: { ...fielded.built!, picks: [pick, enhanced] } }, held([])),
+  ]
+  const press = (name: string, picked: string, alongside?: string[]): Command => ({
+    kind: 'use-army-choice',
+    rule: name,
+    option: picked,
+    ...(alongside ? { alongside } : {}),
+  })
+  const refusals = (army: Roster) => {
+    const state = reduceBattle(
+      PLAYERS,
+      log(
+        [ALICE, stored(army)],
+        [BOB, opponentList('Tyranids')],
+        [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
+        [ALICE, press('Combat Doctrines', 'Devastator')],
+        [ALICE, press('Tyrannical Motivation', 'Unbowed')],
+        ...turns(6, ALICE),
+        ...turns(6, BOB),
+      ),
+    )
+    return [press('Combat Doctrines', 'Devastator'), press('Tyrannical Motivation', 'Unrelenting', ['Unbowed'])].map(
+      (command) => commandRefusal(state, ALICE, command)?.message,
+    )
+  }
+  const frozen = [
+    { rule: 'Combat Doctrines', selection: expect.objectContaining({ choose: 1, repeat: 'once-per-battle' }) },
+    { rule: 'Tyrannical Motivation', selection: expect.objectContaining({ choose: 1, repeat: 'free' }) },
+  ]
+  const refused = [
+    'Devastator was already used this battle, and no extra use is left. Update Praetorium if it still offers this pick',
+    'Tyrannical Motivation can’t pick that many options at once. Update Praetorium if it still offers this pick',
+  ]
+  expect(armies.map((army) => [limitsOf(army), refusals(army)])).toEqual(armies.map(() => [frozen, refused]))
 })
 
 it('gives an extra use while the army has a unit its keywords name, however few of its units have them', () => {

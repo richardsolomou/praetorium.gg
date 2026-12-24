@@ -15,7 +15,10 @@ export function playedMoment(state: BattleState): BattleMoment | null {
     : null
 }
 
-export function momentOrder(state: BattleState, moment: BattleMoment): number {
+export function momentOrder(
+  state: Pick<BattleState, 'firstPlayerId'> & { players: readonly { id: PlayerId; side: number }[] },
+  moment: BattleMoment,
+): number {
   const turn = sameSide(state, moment.turn, state.firstPlayerId ?? '') ? 0 : 1
   return ((moment.round - 1) * 2 + turn) * PHASES.length + PHASES.indexOf(moment.phase)
 }

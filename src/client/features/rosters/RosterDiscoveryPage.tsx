@@ -1,3 +1,4 @@
+import { editionFamilyId } from '../../../core/catalogueEdition'
 import { GuideHelp } from '../onboarding/GuideHelp'
 import { keepPreviousData, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
@@ -6,13 +7,8 @@ import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'rea
 import { posthog } from 'posthog-js'
 import { Button } from '@/components/ui/button'
 import { buttonClass } from '../../components/buttonClass'
-import {
-  ROSTER_SEARCH_MAX_LENGTH,
-  RULES_VERSION_STATUSES,
-  type RosterAudience,
-  type RulesVersionStatus,
-} from '../../../core/rosterDiscovery'
-import { facetText, parseFacet } from '../../../core/listFilter'
+import { ROSTER_SEARCH_MAX_LENGTH, type RosterAudience } from '../../../core/rosterDiscovery'
+import { type Facet, facetText, parseFacet } from '../../../core/listFilter'
 import { byId, chunks, groupBy, uniqueBy } from '../../../core/collections'
 import { ROSTER_PICKS_MAX } from '../../../core/roster'
 import { detachmentRefusal } from '../../components/rosterSetup'
@@ -49,7 +45,7 @@ import { factionSelectGroups } from './builder/factions'
 import { CreateRoster } from './CreateRoster'
 import { DiscoverSortMenu, NO_MATCHES_BESIDE_FILTERS, RosterSortMenu, ROSTER_ASSESSMENT_DIMENSIONS } from './RosterFilters'
 import { factionFamilies } from './factionFamilies'
-import { countedDimension, FilterBar, type FilterDimension } from '../../components/FilterBar'
+import { countedDimension, FilterBar, type FilterDimension, updatingClass } from '../../components/FilterBar'
 import { NoFilterMatches } from '../../components/NoFilterMatches'
 import { facetsOf, periodSearch } from '../../searchParams'
 import { countLabel } from '../../text'
@@ -93,6 +89,8 @@ import {
 import { PLACING_GROUPS, PLAYERS_GROUPS, WinningListCard, type WinningList } from './WinningListsPage'
 import { openWinningImport } from './winningListImport'
 import { TournamentListSources } from './TournamentListSources'
+import { MostTaken, narrowing } from './MostTaken'
+import { showsShares, tournamentShares } from './tournamentShares'
 import { useLoadNear } from '../../components/LoadMore'
 import { VirtualRosterRows } from './VirtualRosterRows'
 import { ROSTER_ACTIVITY_BATCH_SIZE, ROSTER_ENGAGEMENT_DAYS, type DiscoverList, type RosterActivity } from '../../../core/rosterTrending'
@@ -116,8 +114,6 @@ type PlayedArmy = Omit<QueryData<typeof playedArmiesQuery>['armies'][number], 'a
 
 /** Rows enough to fill a tall screen, so neither placeholders nor a fresh answer leave a gap below them. */
 const SCREEN_ROWS = 10
-const RULES_LABEL: Record<RulesVersionStatus, string> = { current: 'Current', archived: 'Archived', preview: 'Preview' }
-const RULES_GROUPS = ungrouped(RULES_VERSION_STATUSES.map((status) => ({ label: RULES_LABEL[status], value: status })))
 const SIZE_GROUPS = ungrouped(GAME_SIZES.map((size) => ({ label: battleSizeOptionLabel(size), value: String(size.limit) })))
 const RESULT_GROUPS = ungrouped([
   { label: 'Won', value: 'won' },
@@ -181,6 +177,12 @@ export function RosterDiscoveryPage({
   const families = factionFamilies(factions)
   const details = useQueries({ queries: chosenFactions.map((faction) => factionQuery(faction.id)) })
   // Each faction's detachments with what its own data says they cost, and the battle sizes that price them.
+  const factionGroups = factionSelectGroups(
+    families.map((faction) => ({ ...faction, id: faction.slug })),
+    new Set(families.filter((faction) => favourites.has(faction.id)).map((faction) => faction.slug)),
+  )
+  const severalArmies = new Set(chosenFactions.map((faction) => editionFamilyId(faction.id))).size > 1
+  const emblems = new Map(factionGroups.flatMap(({ items }) => items.map(({ value, faction }) => [value, faction] as const)))
   const offeredDetachments = byId(
     chosenFactions.flatMap((faction, index) => {
       const detail = details[index]?.data
@@ -190,6 +192,8 @@ export function RosterDiscoveryPage({
         id,
         name,
         faction: faction.displayName,
+        // Within one faction every choice would wear the same emblem, which tells none apart.
+        emblem: severalArmies ? emblems.get(faction.slug) : undefined,
         battleSizes: detail?.battleSizes,
       }))
     }),
@@ -208,9 +212,10 @@ export function RosterDiscoveryPage({
     label,
     items: detachments
       .toSorted((left, right) => (left.points ?? Infinity) - (right.points ?? Infinity) || left.name.localeCompare(right.name))
-      .map(({ id, name, points }) => ({
+      .map(({ id, name, points, emblem }) => ({
         label: name,
         value: id,
+        faction: emblem,
         ...(points == null
           ? {}
           : {
@@ -266,17 +271,15 @@ export function RosterDiscoveryPage({
   const likeNames = loadoutNames(priced.flatMap(({ data }) => data?.units ?? []))
   /** The Unit filter value whose loadout the dialog is setting. */
   const [refining, setRefining] = useState<string | null>(null)
-  const own = new Set(chosenFactions.map((faction) => faction.displayName))
+  const own = new Map(chosenFactions.map((faction) => [faction.displayName, severalArmies ? emblems.get(faction.slug) : undefined]))
   const unitGroups = [...groupBy(availableUnits, (unit) => unit.from)]
     .toSorted(([left], [right]) => Number(own.has(right)) - Number(own.has(left)) || left.localeCompare(right))
     .map(([label, units]) => ({
       label,
-      items: units.map(({ id, name }) => ({ label: name, value: id })).toSorted((left, right) => left.label.localeCompare(right.label)),
+      items: units
+        .map(({ id, name }) => ({ label: name, value: id, faction: own.get(label) }))
+        .toSorted((left, right) => left.label.localeCompare(right.label)),
     }))
-  const factionGroups = factionSelectGroups(
-    families.map((faction) => ({ ...faction, id: faction.slug })),
-    new Set(families.filter((faction) => favourites.has(faction.id)).map((faction) => faction.slug)),
-  )
   const dimensions: FilterDimension[] = [
     ...(discover ? [{ key: 'source', label: 'Source', groups: ungrouped([...DISCOVER_SOURCES]), pinned: true }] : []),
     { key: 'faction', label: 'Faction', groups: factionGroups, pinned: true },
@@ -301,7 +304,6 @@ export function RosterDiscoveryPage({
       },
     },
     { key: 'size', label: 'Battle size', groups: SIZE_GROUPS, pinned: true },
-    { key: 'rules', label: 'Rules version', groups: RULES_GROUPS, pinned: true },
     {
       key: 'disposition',
       label: 'Disposition',
@@ -338,6 +340,11 @@ export function RosterDiscoveryPage({
     ...discoverCountsQuery(discoverCountsFilter(search, factions)),
     enabled: discover && ready,
   })
+  const tournamentOnly = discover && sources.tournament && !sources.community && !sources.played
+  const { data: linesTally } = useQuery({
+    ...discoverCountsQuery(narrowing(discoverCountsFilter(search, factions))),
+    enabled: tournamentOnly && ready,
+  })
   const { data: viewTally } = useQuery({
     ...rosterViewCountsQuery(
       view === 'played' ? { view, ...playedFilter(search, factions) } : { view: view === 'friends' ? view : 'public', ...filter },
@@ -350,15 +357,22 @@ export function RosterDiscoveryPage({
     Object.fromEntries(families.map((faction) => [faction.slug, tallyOf(tally, faction.family)]))
   // Every choice says how many lists it finds, nought included, and one that finds none cannot be chosen. A filter the
   // tally leaves uncounted, while a list it could count is not priced yet, says no number and refuses nothing.
-  const counted = dimensions.map((dimension) => {
-    const tally = counts?.[dimension.key]
-    if (!tally) return dimension
-    return countedDimension(
-      dimension,
-      dimension.key === 'faction' || dimension.key === 'against' ? bySlug(tally) : tally,
-      NO_MATCHES_BESIDE_FILTERS,
-    )
-  })
+  // Published lists alone also say what share takes each choice; mixed with other players' it would say little.
+  const countedUnder = (
+    tallies: Partial<Record<string, Record<string, number>>> | null | undefined,
+    totals: Partial<Record<string, number>> | undefined,
+  ) =>
+    dimensions.map((dimension) => {
+      const tally = tallies?.[dimension.key]
+      if (!tally) return dimension
+      return countedDimension(
+        dimension,
+        dimension.key === 'faction' || dimension.key === 'against' ? bySlug(tally) : tally,
+        NO_MATCHES_BESIDE_FILTERS,
+        showsShares(dimension.key, facets.faction) ? tournamentShares(totals?.[dimension.key]) : undefined,
+      )
+    })
+  const counted = countedUnder(counts, tournamentOnly ? discoverTally?.outOf : undefined)
   const sort = search.sort ?? 'updated-desc'
   // Filters are read by unit ID and written back by slug.
   const choose = (next: DiscoverSearch, ranked = trending) =>
@@ -373,6 +387,13 @@ export function RosterDiscoveryPage({
       },
       replace: true,
       resetScroll: false,
+    })
+  const chooseFacet = (key: string, facet: Facet | undefined) =>
+    choose({
+      ...search,
+      [key]: facetText(facet),
+      // A detachment belongs to the factions chosen, so it goes when they do.
+      ...(key === 'faction' && !facet?.in.length ? { detachment: undefined } : {}),
     })
   const { sort: _sort, order: _order, ...filtersAddress } = address
   const active = Object.values(filtersAddress).filter(Boolean).length
@@ -394,6 +415,15 @@ export function RosterDiscoveryPage({
     shown.map((entry) => entry.roster.catalogueId),
   )
   const total = result.data?.pages[0]?.total ?? null
+  // Only feeds these filters read can be updating; one they leave out keeps its last results until it is read again.
+  const updating = // Neither tab reads a feed here, and a feed not being read holds its last answer for good.
+    (
+      saved || signedOutFriends
+        ? []
+        : discover
+          ? [sources.community && result, sources.played && playedResult, sources.tournament && tournament, trending && trendingRows]
+          : [played ? playedResult : result]
+    ).some((query) => query && query.isPlaceholderData)
   const listed = played ? 'played armies' : view === 'friends' ? "friends' public rosters" : 'public rosters'
 
   const queryClient = useQueryClient()
@@ -458,201 +488,194 @@ export function RosterDiscoveryPage({
       </PageHeader>
       <PageContent className="space-y-6">
         {saved ? null : (
-          <FilterBar
-            scope={`rosters:${view}`}
-            onboarding="discover-filters"
-            label="Roster"
-            query={search.q ?? ''}
-            onQuery={(next) => choose({ ...search, q: next.trim() || undefined })}
-            placeholder={
-              discover
-                ? 'Search lists…'
-                : played
-                  ? 'Search armies, players, factions, opponents…'
-                  : 'Search rosters, players, factions, detachments…'
-            }
-            maxQueryLength={ROSTER_SEARCH_MAX_LENGTH}
-            dimensions={counted}
-            value={facets}
-            onChange={(key, facet) =>
-              choose({
-                ...search,
-                [key]: facetText(facet),
-                // A detachment belongs to the factions chosen, so it goes when they do.
-                ...(key === 'faction' && !facet?.in.length ? { detachment: undefined } : {}),
-              })
-            }
-            period={
-              played
-                ? {
-                    label: 'Played',
-                    value: dates,
-                    onChange: (next) => choose({ ...search, period: undefined, from: undefined, to: undefined, ...next }),
-                  }
-                : undefined
-            }
-            onClear={() => choose({})}
-            sort={
-              discover ? (
-                <DiscoverSortMenu trending={trending} onChange={(ranked) => choose(search, ranked)} />
-              ) : played ? null : (
-                <RosterSortMenu
-                  value={sort}
-                  onChange={(chosen) => choose({ ...search, sort: chosen === 'updated-desc' ? undefined : chosen })}
-                />
-              )
-            }
-            summary={
-              // Only feeds these filters read can be updating; one they leave out keeps its last results until it is read again.
-              (discover
-                ? [sources.community && result, sources.played && playedResult, sources.tournament && tournament, trending && trendingRows]
-                : [played ? playedResult : result]
-              ).some((query) => query && query.isPlaceholderData)
-                ? 'Updating…'
-                : !discover && !played && active > 0 && total !== null
-                  ? countLabel(total, 'roster')
-                  : null
-            }
-          />
+          <div className="space-y-2">
+            <FilterBar
+              scope={`rosters:${view}`}
+              onboarding="discover-filters"
+              label="Roster"
+              query={search.q ?? ''}
+              onQuery={(next) => choose({ ...search, q: next.trim() || undefined })}
+              placeholder={
+                discover
+                  ? 'Search lists…'
+                  : played
+                    ? 'Search armies, players, factions, opponents…'
+                    : 'Search rosters, players, factions, detachments…'
+              }
+              maxQueryLength={ROSTER_SEARCH_MAX_LENGTH}
+              dimensions={counted}
+              value={facets}
+              onChange={chooseFacet}
+              period={
+                played
+                  ? {
+                      label: 'Played',
+                      value: dates,
+                      onChange: (next) => choose({ ...search, period: undefined, from: undefined, to: undefined, ...next }),
+                    }
+                  : undefined
+              }
+              onClear={() => choose({})}
+              sort={
+                discover ? (
+                  <DiscoverSortMenu trending={trending} onChange={(ranked) => choose(search, ranked)} />
+                ) : played ? null : (
+                  <RosterSortMenu
+                    value={sort}
+                    onChange={(chosen) => choose({ ...search, sort: chosen === 'updated-desc' ? undefined : chosen })}
+                  />
+                )
+              }
+              updating={updating}
+              summary={!discover && !played && active > 0 && total !== null ? countLabel(total, 'roster') : null}
+            />
+            <MostTaken
+              dimensions={tournamentOnly ? countedUnder(wholeTally(linesTally), linesTally?.outOf) : counted}
+              value={facets}
+              onChange={chooseFacet}
+            />
+          </div>
         )}
         {duplicate.isError ? <Problem>Could not duplicate that roster: {errorMessage(duplicate.error)}</Problem> : null}
         {copyPlayed.isError ? <Problem>Could not copy that army: {errorMessage(copyPlayed.error)}</Problem> : null}
         {create.saveError ? <Problem>{create.saveError}</Problem> : null}
 
-        {saved ? (
-          <SavedLists
-            signedIn={Boolean(me)}
-            path={path}
-            factions={factions}
-            dispositionName={(id) => references?.dispositions.find((disposition) => disposition.id === id)?.name}
-            duplicating={duplicate.isPending ? duplicate.variables : null}
-            copying={copyPlayed.isPending ? copyPlayed.variables : null}
-            onDuplicate={(entry) => duplicate.mutate(entry)}
-            onCopy={(army) => copyPlayed.mutate(army)}
-          />
-        ) : discover ? (
-          <DiscoverResults
-            search={address}
-            factions={factions}
-            dispositionName={(id) => references?.dispositions.find((disposition) => disposition.id === id)?.name}
-            community={result}
-            battles={playedResult}
-            tournament={tournament}
-            ranked={trendingRows}
-            duplicating={duplicate.isPending ? duplicate.variables : null}
-            copying={copyPlayed.isPending ? copyPlayed.variables : null}
-            onDuplicate={(entry) => (another ? another() : duplicate.mutate(entry))}
-            onCopy={(army) => (another ? another() : copyPlayed.mutate(army))}
-            beforeImport={another}
-          />
-        ) : played ? (
-          <PlayedArmies
-            result={playedResult}
-            factions={factions}
-            filtered={active > 0}
-            copying={copyPlayed.isPending ? copyPlayed.variables : null}
-            onCopy={(army) => (another ? another() : copyPlayed.mutate(army))}
-          />
-        ) : (
-          <section>
-            <SectionHeading
-              title={view === 'friends' ? "Friends' public rosters" : 'Public rosters'}
-              count={total ?? undefined}
-              className="mb-1"
+        <div className={updatingClass(updating)}>
+          {saved ? (
+            <SavedLists
+              signedIn={Boolean(me)}
+              path={path}
+              factions={factions}
+              dispositionName={(id) => references?.dispositions.find((disposition) => disposition.id === id)?.name}
+              duplicating={duplicate.isPending ? duplicate.variables : null}
+              copying={copyPlayed.isPending ? copyPlayed.variables : null}
+              onDuplicate={(entry) => duplicate.mutate(entry)}
+              onCopy={(army) => copyPlayed.mutate(army)}
             />
-            <p className="text-xs text-dim">
-              {view === 'friends'
-                ? 'Rosters your friends made public, to open or duplicate as your own.'
-                : 'Rosters players made public, to open or duplicate as your own.'}
-            </p>
-            <div className="mt-3 space-y-3">
-              {signedOutFriends ? (
-                <PageState
-                  headingLevel={2}
-                  title="See what your friends are building"
-                  explanation="With a free account, your friends' public rosters appear here, ready to open or duplicate."
-                  icon={Users}
-                  action={
-                    <div className="flex flex-wrap justify-center gap-2">
-                      <Link to="/sign-in" search={{ next: path, join: true }} className={buttonClass()}>
-                        Create an account
-                      </Link>
-                      <Link to="/sign-in" search={{ next: path }} className={buttonClass({ variant: 'ghost' })}>
-                        I already have an account
-                      </Link>
-                    </div>
-                  }
-                />
-              ) : result.isError && !shown.length ? (
-                <PageState
-                  headingLevel={2}
-                  title="Could not load rosters"
-                  explanation={`The ${listed} could not be loaded. Try again.`}
-                  action={
-                    <Button variant="outline" onClick={() => void result.refetch()} disabled={result.isFetching}>
-                      Try again
-                    </Button>
-                  }
-                />
-              ) : result.isPending ? (
-                <div aria-busy="true" className={BLED_ROWS}>
-                  <output className="sr-only">Loading {listed}…</output>
-                  <DiscoveredRosterSkeleton />
-                </div>
-              ) : shown.length || result.hasNextPage ? (
-                <>
-                  {shown.length ? null : <NoFilterMatches>None of the rosters searched so far match.</NoFilterMatches>}
-                  {shown.length ? (
-                    <div className={BLED_ROWS}>
-                      {shown.map((entry) => (
-                        <DiscoveredRoster
-                          key={entry.roster.id}
-                          entry={entry}
-                          faction={shownFactions.factionOf(entry.roster.catalogueId)}
-                          duplicating={duplicate.isPending && duplicate.variables?.roster.id === entry.roster.id}
-                          onDuplicate={another ?? (() => duplicate.mutate(entry))}
-                          disabled={duplicate.isPending}
-                        />
-                      ))}
-                    </div>
-                  ) : null}
-                  {result.hasNextPage ? (
-                    <Button variant="outline" disabled={result.isFetchingNextPage} onClick={() => void result.fetchNextPage()}>
-                      {result.isFetchingNextPage ? 'Loading…' : 'Show more rosters'}
-                    </Button>
-                  ) : null}
-                </>
-              ) : active ? (
-                <NoFilterMatches>No {listed} match these filters</NoFilterMatches>
-              ) : view === 'friends' ? (
-                <div data-friends-empty>
+          ) : discover ? (
+            <DiscoverResults
+              search={address}
+              factions={factions}
+              dispositionName={(id) => references?.dispositions.find((disposition) => disposition.id === id)?.name}
+              community={result}
+              battles={playedResult}
+              tournament={tournament}
+              ranked={trendingRows}
+              duplicating={duplicate.isPending ? duplicate.variables : null}
+              copying={copyPlayed.isPending ? copyPlayed.variables : null}
+              onDuplicate={(entry) => (another ? another() : duplicate.mutate(entry))}
+              onCopy={(army) => (another ? another() : copyPlayed.mutate(army))}
+              beforeImport={another}
+            />
+          ) : played ? (
+            <PlayedArmies
+              result={playedResult}
+              factions={factions}
+              filtered={active > 0}
+              copying={copyPlayed.isPending ? copyPlayed.variables : null}
+              onCopy={(army) => (another ? another() : copyPlayed.mutate(army))}
+            />
+          ) : (
+            <section>
+              <SectionHeading
+                title={view === 'friends' ? "Friends' public rosters" : 'Public rosters'}
+                count={total ?? undefined}
+                className="mb-1"
+              />
+              <p className="text-xs text-dim">
+                {view === 'friends'
+                  ? 'Rosters your friends made public, to open or duplicate as your own.'
+                  : 'Rosters players made public, to open or duplicate as your own.'}
+              </p>
+              <div className="mt-3 space-y-3">
+                {signedOutFriends ? (
                   <PageState
                     headingLevel={2}
-                    title="No friends' rosters yet."
-                    explanation="Rosters your friends make public appear here."
+                    title="See what your friends are building"
+                    explanation="With a free account, your friends' public rosters appear here, ready to open or duplicate."
                     icon={Users}
                     action={
-                      <Link to="/friends" className={buttonClass({ variant: 'outline' })}>
-                        <Users /> Your friends
-                      </Link>
+                      <div className="flex flex-wrap justify-center gap-2">
+                        <Link to="/sign-in" search={{ next: path, join: true }} className={buttonClass()}>
+                          Create an account
+                        </Link>
+                        <Link to="/sign-in" search={{ next: path }} className={buttonClass({ variant: 'ghost' })}>
+                          I already have an account
+                        </Link>
+                      </div>
                     }
                   />
-                </div>
-              ) : (
-                <PageState
-                  headingLevel={2}
-                  title={me ? 'No other public rosters yet.' : 'No public rosters yet.'}
-                  explanation={
-                    me
-                      ? "Other players' public rosters appear here; your own are under Mine."
-                      : 'Players list a roster here by choosing Public in its roster setup.'
-                  }
-                  icon={ScrollText}
-                />
-              )}
-            </div>
-          </section>
-        )}
+                ) : result.isError && !shown.length ? (
+                  <PageState
+                    headingLevel={2}
+                    title="Could not load rosters"
+                    explanation={`The ${listed} could not be loaded. Try again.`}
+                    action={
+                      <Button variant="outline" onClick={() => void result.refetch()} disabled={result.isFetching}>
+                        Try again
+                      </Button>
+                    }
+                  />
+                ) : result.isPending ? (
+                  <div aria-busy="true" className={BLED_ROWS}>
+                    <output className="sr-only">Loading {listed}…</output>
+                    <DiscoveredRosterSkeleton />
+                  </div>
+                ) : shown.length || result.hasNextPage ? (
+                  <>
+                    {shown.length ? null : <NoFilterMatches>None of the rosters searched so far match.</NoFilterMatches>}
+                    {shown.length ? (
+                      <div className={BLED_ROWS}>
+                        {shown.map((entry) => (
+                          <DiscoveredRoster
+                            key={entry.roster.id}
+                            entry={entry}
+                            faction={shownFactions.factionOf(entry.roster.catalogueId)}
+                            duplicating={duplicate.isPending && duplicate.variables?.roster.id === entry.roster.id}
+                            onDuplicate={another ?? (() => duplicate.mutate(entry))}
+                            disabled={duplicate.isPending}
+                          />
+                        ))}
+                      </div>
+                    ) : null}
+                    {result.hasNextPage ? (
+                      <Button variant="outline" disabled={result.isFetchingNextPage} onClick={() => void result.fetchNextPage()}>
+                        {result.isFetchingNextPage ? 'Loading…' : 'Show more rosters'}
+                      </Button>
+                    ) : null}
+                  </>
+                ) : active ? (
+                  <NoFilterMatches>No {listed} match these filters</NoFilterMatches>
+                ) : view === 'friends' ? (
+                  <div data-friends-empty>
+                    <PageState
+                      headingLevel={2}
+                      title="No friends' rosters yet."
+                      explanation="Rosters your friends make public appear here."
+                      icon={Users}
+                      action={
+                        <Link to="/friends" className={buttonClass({ variant: 'outline' })}>
+                          <Users /> Your friends
+                        </Link>
+                      }
+                    />
+                  </div>
+                ) : (
+                  <PageState
+                    headingLevel={2}
+                    title={me ? 'No other public rosters yet.' : 'No public rosters yet.'}
+                    explanation={
+                      me
+                        ? "Other players' public rosters appear here; your own are under Mine."
+                        : 'Players list a roster here by choosing Public in its roster setup.'
+                    }
+                    icon={ScrollText}
+                  />
+                )}
+              </div>
+            </section>
+          )}
+        </div>
       </PageContent>
       {account.prompt}
       <UnitLikeDialog

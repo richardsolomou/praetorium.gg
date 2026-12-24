@@ -20,6 +20,17 @@ The simulator still calculates the unit as you set it up, so you can check, for 
 
 A unit attached to it couldn't be loaded, so its stats are missing. Remove that unit or choose another.
 
+### Several attackers have no combined estimate
+
+The message names the reason. The simulator doesn't guess how the target's state carries from one attacker to the next, so it stops when:
+
+- the defender uses a stratagem, or has one re-roll a phase, and more than one unit attacks in that phase
+- the defender's defences change as it loses wounds
+- two attackers use the same stratagem in a phase
+- one of the added units has a weapon it can't calculate. Set **Attacks in** to the other phase, or change its loadout.
+
+**Breakdown** still shows the first unit on its own.
+
 ### Optimize is greyed out
 
 It needs a defender, both units to have finished loading, and a legal attacker. It's only on the attacker side.
@@ -48,4 +59,4 @@ You have no rosters of your own to pick yet. Under **From a roster** in a side's
 
 - The simulator doesn't know range, line of sight, positioning or which stratagems you've used. You turn those on.
 - Rules it can't calculate are left out or named. It never guesses, so a result with a rule missing isn't the full picture.
-- It calculates one attacking unit against one target. The roster comparison doesn't plan targets across your army.
+- It calculates up to six units attacking one target. It doesn't plan targets across your army, and neither does the roster comparison.

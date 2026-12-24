@@ -952,7 +952,7 @@ export function Tracker({ view, clock, missions, send, pending, problem, sampleR
               viewerArmy && {
                 army: viewerArmy,
                 token: view.token,
-                round: view.round,
+                battle: view,
                 // An alert left open from an earlier round would record this round's use.
                 actionable: view.status === 'playing' && reminderShown.context.round === view.round,
                 pending,
