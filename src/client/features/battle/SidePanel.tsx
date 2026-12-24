@@ -68,7 +68,7 @@ export const SidePanel = memo(function SidePanel({
   const setup = useSetup()
   const settingUp = view.status === 'setup'
   // A part shows once the battle knows it, so an army still to come leaves no empty cards behind it.
-  const missionsKnown = !settingUp || Boolean(side.primaryCard)
+  const missionsKnown = !settingUp || (Boolean(side.primaryCard) && view.settings.missionPackId !== null)
   const cards = {
     view,
     side,

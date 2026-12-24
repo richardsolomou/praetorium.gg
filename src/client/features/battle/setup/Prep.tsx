@@ -160,6 +160,8 @@ export function RecordPrep({ setup, side }: { setup: BattleSetup; side: Side }) 
     // reason to wait as an unanswered one for the stratagems: writing here without it
     // sends an empty tactical deck, which is refused, which leaves this asking again.
     if (rulesOwed || !references || pending) return
+    // Without a pack the table scores by hand, so there are no cards to record.
+    if (view.settings.missionPackId === null) return
     // A pack the battle can't play, as Combat Patrol at King of the Colosseum, takes no write: its fixed hand of none is
     // refused there, and the table is asked to choose another pack instead.
     if (packProblem) return
@@ -207,6 +209,7 @@ export function RecordPrep({ setup, side }: { setup: BattleSetup; side: Side }) 
     pending,
     packProblem,
     patrol,
+    view.settings.missionPackId,
     view.seq,
   ])
   return null

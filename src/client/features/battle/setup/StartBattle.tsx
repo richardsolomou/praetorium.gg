@@ -23,7 +23,7 @@ function startBlock(setup: BattleSetup): string | null {
 
 /** Where the turn control sits once the battle runs: how much is in, and the one press that starts it. */
 export function StartBattle({ setup, className }: { setup: BattleSetup; className: string }) {
-  const { items, left } = setup
+  const { items, left, standing } = setup
   const hydrated = useHydrated()
   const block = startBlock(setup)
   const section = useRef<HTMLElement>(null)
@@ -55,7 +55,8 @@ export function StartBattle({ setup, className }: { setup: BattleSetup; classNam
           {left ? `${left} left to set up` : 'Ready'}
         </span>
         <span className="text-right text-xs text-dim">
-          {block ?? (left ? 'You can start without them' : 'Both armies and missions are in')}
+          {block ??
+            (left ? 'You can start without them' : standing.scoring === 'dealt' ? 'Both armies and missions are in' : 'You score by hand')}
         </span>
       </p>
       <Button

@@ -9,6 +9,7 @@ import { battleGroupsQuery, deploymentsQuery } from '../../../queries'
 import { type Army, formatName, type Side, sideName, sideOf } from '../../../sides'
 import { deploymentFor } from '../../../battleSummary'
 import { formatList } from '../../../text'
+import { GuideHelp } from '../../onboarding/GuideHelp'
 import { ArmySettings } from './ArmySetup'
 import { Ring } from './chrome'
 import { DealMissions } from './DealMissions'
@@ -17,6 +18,8 @@ import type { BattleSetup } from './useBattleSetup'
 
 /** One part of the battle: its answer once it is in, else what it brings, and the press that fills it in or changes it. */
 function Row({
+  id,
+  side,
   title,
   done,
   next = false,
@@ -27,6 +30,9 @@ function Row({
   className,
   children,
 }: {
+  id: string
+  /** Whose side it is, for a part a wide screen keeps on that side's card. */
+  side?: number
   title: string
   done: boolean
   next?: boolean
@@ -71,7 +77,8 @@ function Row({
   const row = 'flex min-h-15 w-full items-center gap-3 bleed-px-2 py-2 text-left'
   return (
     <li
-      data-setup-row
+      data-setup-row={id}
+      data-row-side={side}
       data-done={done}
       data-next={next || undefined}
       className={cn('border-b border-edge', next && 'bg-raised', className)}
@@ -106,7 +113,7 @@ function ItemRow({ setup, item }: { setup: BattleSetup; item: SetupItem }) {
   const { table, view, draft } = setup
   const { data: deployments } = useQuery(deploymentsQuery())
   const next = setup.next?.id === item.id
-  const row = { done: item.done, next, className: item.side === undefined ? undefined : ON_SIDE_CARD }
+  const row = { id: item.id, side: item.side, done: item.done, next, className: item.side === undefined ? undefined : ON_SIDE_CARD }
   // A part that waits on another says for what, and has nothing to press until then.
   const ask = (open: () => void, may = true) => (setup.readOnly || !may || (!item.done && item.waits) ? undefined : open)
 
@@ -248,27 +255,33 @@ function DefaultRows({ setup }: { setup: BattleSetup }) {
     <>
       {setup.readOnly ? null : (
         <Row
+          id="format"
           done
-          title="Players"
-          value={openCount ? `${format}, ${openCount} to join` : format}
+          title="Format"
+          value={format}
           className={ON_SIDE_CARD}
-          {...change('players', Boolean(places) && !view.sealedEventToken)}
+          {...change('format', Boolean(places) && !view.sealedEventToken)}
         />
       )}
       <Row
+        id="pack"
         done
         title="Mission pack"
         value={pack?.name ?? 'None. Scored by hand'}
-        {...change('pack', setup.standing.maySetMissionPack && !(view.sealedEventToken && (setup.references?.packs.length ?? 0) < 2))}
+        {...change(
+          'pack',
+          setup.standing.maySetMissionPack && !(view.sealedEventToken && pack && (setup.references?.packs.length ?? 0) < 2),
+        )}
       />
-      <Row done title="Battle size" value={sizeName(setup)} {...change('size', !view.sealedEventToken)} />
+      <Row id="size" done title="Battle size" value={sizeName(setup)} {...change('size', !view.sealedEventToken)} />
       <Row
+        id="clock"
         done
         title="Chess clock"
         value={settings.clockLimitMinutes ? clockLimitLabel(settings.clockLimitMinutes) : 'No limit'}
         {...change('clock', !(view.clockFixed && settings.clockLimitMinutes))}
       />
-      {groupable ? <Row done title="Group" value={groups?.current?.name ?? 'No group'} {...change('group')} /> : null}
+      {groupable ? <Row id="group" done title="Group" value={groups?.current?.name ?? 'No group'} {...change('group')} /> : null}
     </>
   )
 }
@@ -282,10 +295,17 @@ export function SetupChecklist({ setup }: { setup: BattleSetup }) {
   const items = setup.readOnly ? setup.items.filter((item) => item.side === undefined) : setup.items
   return (
     <section data-onboarding="battle-setup-size" data-setup-checklist aria-labelledby="setup-checklist-title">
-      <div className="flex items-baseline justify-between gap-2">
-        <h2 id="setup-checklist-title" className="text-base font-semibold text-bone">
-          {setup.readOnly ? 'Being set up' : 'Set up the battle'}
-        </h2>
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1">
+          <h2 id="setup-checklist-title" className="text-base font-semibold text-bone">
+            {setup.readOnly ? 'Being set up' : 'Set up the battle'}
+          </h2>
+          {setup.readOnly ? null : (
+            <GuideHelp task="battle" step="battle-setup-size">
+              Battle setup guide
+            </GuideHelp>
+          )}
+        </div>
         <span className="text-xs text-dim">{setup.left ? `${setup.left} left` : 'Nothing left'}</span>
       </div>
       <ul className="phone-bleed mt-1 border-t border-edge">
@@ -348,7 +368,7 @@ export function StillToSetUp({ setup }: { setup: BattleSetup }) {
       {/* Playing no mission pack is a choice, so changing it is offered without asking for it. */}
       {byHand && setup.standing.missionPack === 'none' && setup.standing.maySetMissionPack && !setup.readOnly ? (
         <ul className="phone-bleed border-t border-edge">
-          <Row done title="Mission pack" value="None. Scored by hand" action="Change" onPress={() => setup.openDialog('pack')} />
+          <Row id="pack" done title="Mission pack" value="None. Scored by hand" action="Change" onPress={() => setup.openDialog('pack')} />
         </ul>
       ) : null}
     </section>

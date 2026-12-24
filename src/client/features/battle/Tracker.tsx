@@ -789,15 +789,9 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
                   <StillToSetUp setup={setup} />
                 )}
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    {/* The checklist above says all of this until the first turn. */}
-                    {settingUp ? (
-                      <GuideHelp task="battle" step="battle-setup-size">
-                        Battle setup guide
-                      </GuideHelp>
-                    ) : (
-                      <h2 className="text-base font-semibold text-bone">Battle details</h2>
-                    )}
+                  <div className={`flex items-center gap-2 ${settingUp ? 'justify-end' : 'justify-between'}`}>
+                    {/* The checklist above says all of this until the first turn, so only the menu stays. */}
+                    {settingUp ? null : <h2 className="text-base font-semibold text-bone">Battle details</h2>}
                     <BattleMenu
                       begun={!settingUp}
                       canDelete={!sampleReport && view.creatorId === view.viewerId}

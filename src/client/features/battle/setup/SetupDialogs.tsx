@@ -71,8 +71,8 @@ export function SetupDialogs({
         />
       </SetupDialog>
       <SetupDialog
-        open={dialog === 'players'}
-        title="Players"
+        open={dialog === 'format'}
+        title="Format"
         description="Add an ally for a 2v1 or a 2v2. Every place needs an account, or you play it on this device."
         onClose={closeDialog}
       >
@@ -99,7 +99,7 @@ export function SetupDialogs({
             })
           }
           pending={setup.busy}
-          allowedIds={mission && 'deploymentIds' in mission ? (mission.deploymentIds as string[]) : undefined}
+          allowedIds={mission && 'deploymentIds' in mission ? mission.deploymentIds : undefined}
           matchup={matchup}
           optional
         />
@@ -211,7 +211,7 @@ function SetupDialog({
 /** One side's places, for a phone, whose list holds the armies while a wide screen keeps all of it on the side's card. */
 function PlayerPlaces({ setup, side, seated }: { setup: BattleSetup; side: number; seated: Side | undefined }) {
   return (
-    <section className="space-y-3 border-b border-edge pb-4 last:border-b-0">
+    <section data-format-side={side} className="space-y-3 border-b border-edge pb-4 last:border-b-0">
       {seated?.armies.map((army, at) => (
         <div key={army.playerId} className="flex min-h-11 items-center gap-2 font-semibold text-bone">
           <span className="min-w-0 break-words">{army.isViewer ? 'You' : army.playerName}</span>

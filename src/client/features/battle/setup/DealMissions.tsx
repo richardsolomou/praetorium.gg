@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import type { Secondary } from '../../../../core/battle'
 import { type Side, sideName } from '../../../sides'
-import { asSentence } from '../../../text'
+import { asSentence, formatList } from '../../../text'
 import { tint } from '../battleTints'
 import { SideNames } from '../PlayerName'
 import { WarlordToggle } from './ArmySetup'
@@ -49,6 +49,8 @@ function Offer({ setup, item, sides }: { setup: BattleSetup; item: SetupItem; si
   const settlesHere = undecided.length > 0 || leaderless.length > 0
   const owed = patrol && primaries.every(Boolean) ? undefined : item.owed
   const ready = !owed && standing.mayDeal && primaries.every(Boolean) && preps.every((prep) => prep.whole)
+  // The bonus is a side's, and hand scoring never paid it, so dealing the cards adds it at once.
+  const paid = sides.filter((side) => side.armies.every((army) => army.painted))
   const deal = () => {
     // Undone, the battle is scored by hand again and this asks again, whatever was chosen before.
     setup.keepHandScoring(false)
@@ -106,8 +108,10 @@ function Offer({ setup, item, sides }: { setup: BattleSetup; item: SetupItem; si
             ))}
           </dl>
           <p className="text-xs text-pretty text-dim">
-            The VP and CP so far stay. From here on you’re asked what you scored, CP is added each Command phase, and each battle ready side
-            gets its 10 VP.
+            The VP and CP so far stay. From here on you’re asked what you scored, and CP is added each Command phase.
+            {paid.length
+              ? ` ${formatList(paid.map(sideName))} ${paid.length > 1 ? 'each get' : 'gets'} 10 VP now for a battle ready army.`
+              : null}
           </p>
         </>
       ) : null}

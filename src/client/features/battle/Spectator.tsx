@@ -429,7 +429,7 @@ function SpectatorSide({
         <>
           <OpenPlaces setup={setup} side={side.index} />
           <SideFooter setup={setup} side={side.index} />
-          <PrimaryMission {...cardProps} />
+          {view.settings.missionPackId === null ? null : <PrimaryMission {...cardProps} />}
         </>
       ) : view.settings.manual ? (
         <ManualScore side={side} actionable={false} pending={false} send={ignoreCommand} />
