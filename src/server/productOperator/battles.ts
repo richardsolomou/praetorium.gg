@@ -27,6 +27,12 @@ const battleSnapshot = z.object({
   /** Set only on a battle read by its token that came from another tracker. */
   imported: z.literal(true).optional(),
 })
+/**
+ * A log `battleLog` has just read in this process, which parsed every stored command and left out any it couldn't. Only for
+ * answers that come straight from it: a saved action's can come from its stored receipt, so those are parsed.
+ */
+const readLog = z.custom<LoggedCommand[]>(Array.isArray, 'battle log')
+const readSnapshot = battleSnapshot.extend({ log: readLog })
 const battleLink = z.object({ invite: z.string(), invitedIds: z.array(z.string()) })
 
 const externalLinkState = z.object({
@@ -67,7 +73,7 @@ const submission = z.object({
     z.object({ outcome: z.literal('refused'), reason: z.string() }),
     z.object({ outcome: z.literal('appended'), seq: z.number().int() }),
   ]),
-  log: battleSnapshot.shape.log,
+  log: readLog,
 })
 
 export function withBattles<B extends ProductBase>(Base: B) {
@@ -273,7 +279,7 @@ export function withBattles<B extends ProductBase>(Base: B) {
     }
 
     async battleByToken(token: string) {
-      return (await this.read('battle_by_token', [token], battleSnapshot.nullable())) ?? undefined
+      return (await this.read('battle_by_token', [token], readSnapshot.nullable())) ?? undefined
     }
 
     async battleFeed(
