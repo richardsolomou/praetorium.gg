@@ -377,6 +377,19 @@ describe('two picks given to one unit', () => {
     const [shown] = shownOn(alpha, { givers: [calgar] }, [use(TACTICAL, 2, 'alpha')], clockAt(2, ALICE))
     expect(unitPickRecord(shown!.group, shown!.now, TACTICAL)).toEqual({ change: { option: null }, unitKey: 'alpha' })
   })
+
+  it('shows a round’s newest press where an older device’s unnamed use stands beside a named one', () => {
+    const uses = [use(TACTICAL, 2, 'alpha'), named(ASSAULT, 'alpha', 'Master Tactician')]
+    const [shown] = shownOn(alpha, { givers: [calgar] }, uses, clockAt(2, ALICE))
+    expect(shown!.now).toMatchObject({ current: [ASSAULT], thisRound: [ASSAULT] })
+    expect(unitPickRecord(shown!.group, shown!.now, ASSAULT).change).toEqual({ option: null, source: 'Master Tactician' })
+  })
+
+  it('takes back a Stratagem’s pick read by fit where the datasheet offers no group of it, under the Stratagem it names', () => {
+    const [shown] = shownOn(alpha, { givers: [calgar] }, [named(DEVASTATOR, 'alpha', 'Adaptive Strategy')], clockAt(2, ALICE))
+    expect(shown!.now.current).toEqual([DEVASTATOR])
+    expect(unitPickRecord(shown!.group, shown!.now, DEVASTATOR).change).toEqual({ option: null, source: 'Adaptive Strategy' })
+  })
 })
 
 describe('a battle conceded in the first player’s turn', () => {
