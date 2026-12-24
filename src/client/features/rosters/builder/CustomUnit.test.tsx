@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, type ReactElement, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it } from 'vitest'
 import type { CustomUnit } from '../../../../core/customUnits'
 import { savedCustom } from '../customUnitPicks'
 import { UnitPoints, useCustomiseMode, useWrittenAbilities } from './CustomUnit'
@@ -10,13 +10,16 @@ import { LoadoutPaneActions } from '../LoadoutPaneActions'
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 let root: Root
+let container: HTMLElement
+// The DOM project shares one document across files, so start from an empty body.
+beforeEach(() => document.body.replaceChildren())
 afterEach(() => {
   act(() => root.unmount())
   document.body.replaceChildren()
 })
 
 async function mount(element: ReactElement) {
-  const container = document.createElement('div')
+  container = document.createElement('div')
   document.body.append(container)
   root = createRoot(container)
   await act(async () => root.render(element))
@@ -163,7 +166,7 @@ function Writing({ initial, saved }: { initial: CustomUnit; saved: (CustomUnit |
   )
 }
 
-const nameFields = () => [...document.body.querySelectorAll<HTMLInputElement>('input')]
+const nameFields = () => [...container.querySelectorAll<HTMLInputElement>('input')]
 
 it('keeps a new ability while it has no name, saving nothing for it, with the focus in its name', async () => {
   const saved: (CustomUnit | undefined)[] = []
