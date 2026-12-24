@@ -87,7 +87,7 @@ export function CustomStatline({
                 stored={stored?.[stat]}
                 onChange={(next) => onChange(withUnitStat(custom, ids, stat, next))}
                 // Square, as the plain figures beside it are, so the line between two figures runs straight to the table's edges.
-                className="px-1 py-2"
+                className="items-center px-1 py-2"
                 figureClassName="mt-0.5"
               />
             )
@@ -166,8 +166,10 @@ function FigureStepper<T>({
         render={
           <button
             type="button"
+            // Its figure from the top, as a button would centre it: a changed figure's cell is the taller for "was", and its
+            // name and value stay level with its neighbours'.
             aria-label={`Change ${label}, ${value}${was === undefined ? '' : `, was ${was}`}`}
-            className={`min-w-0 outline-none hover:bg-raised focus-visible:ring-2 focus-visible:ring-primary aria-expanded:bg-raised ${changed && tone === 'custom' ? 'bg-custom/10' : ''} ${className}`}
+            className={`flex min-w-0 flex-col justify-start outline-none hover:bg-raised focus-visible:ring-2 focus-visible:ring-primary aria-expanded:bg-raised ${changed && tone === 'custom' ? 'bg-custom/10' : ''} ${className}`}
           />
         }
       >
@@ -202,7 +204,7 @@ function FigureStepper<T>({
 /** A changed figure's way back to what the datasheet prints, under its stepper. */
 export function BackTo({ printed, onClick }: { printed: string; onClick: () => void }) {
   return (
-    <div className="mt-2 border-t border-edge pt-1.5">
+    <div className="border-t border-edge pt-1.5">
       <Button variant="ghost" size="xs" className="w-full text-dim" onClick={onClick}>
         Back to {printed}
       </Button>
@@ -230,7 +232,7 @@ export function customWeaponFigures({ printed, custom, onChange }: Edit & { prin
       label,
       value: value.value,
       // Its padding taken back out of the row, so its figures sit level with a figure no stepper changes, as Range.
-      className: '-my-0.5 w-full rounded-sm py-0.5',
+      className: '-my-0.5 w-full items-center rounded-sm py-0.5',
     }
     return stat === 'attacks' || stat === 'damage' ? (
       <FigureStepper
@@ -313,12 +315,12 @@ export function CustomSaves({
         options={invulnerableSteps(invulnerable, held)}
         stored={stored}
         onChange={(next) => onChange(withUnitStat(custom, ids, 'invulnerable', next))}
-        className="-my-1 rounded-sm px-1 py-1 text-right"
+        className="-my-1 items-end rounded-sm px-1 py-1 text-right"
         eyebrow={false}
         tone={bonus ? 'info' : 'custom'}
         printedAs={invulnerable ? undefined : (held?.label ?? 'none')}
         // The stepper reads typed saves as their best, starred, as it has room for no more; this names them.
-        note={held ? <p className="mt-1.5 text-xs text-faint">* {held.label}, as printed</p> : null}
+        note={held ? <p className="text-xs text-faint">* {held.label}, as printed</p> : null}
       />
     )
   }

@@ -9,6 +9,7 @@ import { rosterSnapshot } from '../../../core/rosterSnapshot'
 import { gladiusList, intercessorSquad, spaceMarines, vsOnlyCatalogue } from '../../../server/vsOnly.fixtures'
 import { factionsFor } from '../../../shared/factionReferences'
 import { calculateRosterPrice } from '../../../shared/pricing'
+import { rosterLoadoutDatasheets } from '../../../shared/rosterReads'
 import { vsFirstPickOf } from '../../../shared/vsDataPicks'
 import { ListBuilder } from './ListBuilder'
 import { NO_PREP } from './rosterDraft'
@@ -22,10 +23,12 @@ const mocks = vi.hoisted(() => ({
   answer: 'price' as 'price' | 'hold' | 'fail',
   held: [] as (() => void)[],
   price: vi.fn(),
+  loadout: vi.fn(),
 }))
 vi.mock('../../functions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../functions')>()),
   priceRoster: mocks.price,
+  loadoutDatasheets: mocks.loadout,
   me: async () => null,
   faction: () => new Promise(() => {}),
   factionIndex: () => new Promise(() => {}),
@@ -40,6 +43,10 @@ mocks.price.mockImplementation((request: Request) => {
   if (mocks.answer === 'hold') return new Promise((resolve) => mocks.held.push(() => resolve(priced(request))))
   return Promise.resolve(priced(request))
 })
+// The pane's statline and saves, read from the same fixture, so a test can change a figure in them.
+mocks.loadout.mockImplementation((request: { data: Parameters<typeof rosterLoadoutDatasheets>[1] }) =>
+  Promise.resolve(rosterLoadoutDatasheets(loaded, request.data, null)),
+)
 
 const faction = factionsFor(loaded, null).factions.find((book) => book.id === spaceMarines.catalogueId)!
 const squad = (custom?: RosterPick['custom']): RosterPick => ({
@@ -156,7 +163,9 @@ it('customises a unit in place, from its points to Done, and removes the customi
 it('puts a changed figure back with Back to, storing nothing, so the unit is no longer customised', async () => {
   await mount({ initial: listOf([squad()]), guest: { onDraftChange: () => true, onReviewedChange: () => true, onSave: () => {} } })
   await customise()
+  await until(() => named(/^Change T, /), 'showed the statline to change')
   await click(named(/^Change T, /))
+  await until(() => named('More T'), 'opened T’s stepper')
   await click(named('More T'))
   await until(() => named(/^Change T, \d+, was \d+$/), 'marked T changed, with what it was')
   const was = named(/^Change T, /)!
@@ -166,8 +175,8 @@ it('puts a changed figure back with Back to, storing nothing, so the unit is no 
   await until(() => named(`Change T, ${was}`), 'put T back')
   await click(named('Done'))
   await until(() => !named('Done'), 'left customise mode')
-  // A printed value stored would still count as a customisation, tagging the unit.
-  expect(header()?.textContent).not.toContain('Custom')
+  // A printed value stored would still count as a customisation, tagging the unit and marking its T.
+  expect({ modified: modified(), tagged: header()?.textContent?.includes('Custom') }).toEqual({ modified: undefined, tagged: false })
 })
 
 it('gives a unit with no invulnerable save one from its saves’ row', async () => {
@@ -175,6 +184,7 @@ it('gives a unit with no invulnerable save one from its saves’ row', async () 
   await customise()
   await until(() => named('Change invulnerable save, —'), 'offered a dash to tap for the save it has none of')
   await click(named('Change invulnerable save, —'))
+  await until(() => named('More invulnerable save'), 'opened the save’s stepper')
   await click(named('More invulnerable save'))
   await until(() => named('Change invulnerable save, 6+, was none'), 'set the save from its row')
   expect(named('Change invulnerable save, —')).toBeUndefined()

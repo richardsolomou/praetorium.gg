@@ -60,7 +60,8 @@ async function openPoints() {
 it('shows the unit’s total on its points and keeps what the customisation adds when stepping or typing the total', async () => {
   const saved: CustomUnit[] = []
   await mount(<Points printed={100} initial={{ points: 20 }} saved={saved} />)
-  expect(pointsFigure().textContent).toBe('120')
+  // The figure says what the datasheet prices the unit at beside its total, as a changed figure does.
+  expect(pointsFigure().getAttribute('aria-label')).toBe('Change points, 120, was 100')
   await openPoints()
   expect(pointsField().value).toBe('120')
   await act(async () => button('More points')!.click())
@@ -111,7 +112,7 @@ it('keeps the customisation’s share of the points when the unit’s own price 
   }
   await mount(<Repriced />)
   await act(async () => button('Remove models')!.click())
-  expect(pointsFigure().textContent).toBe('100')
+  expect(pointsFigure().getAttribute('aria-label')).toBe('Change points, 100, was 80')
 })
 
 it('closes the points stepper on Escape, back onto the points', async () => {
@@ -298,6 +299,8 @@ it.each([
   await mount(<OpenPane custom={{ abilities: [{ name: 'Oath', description: '' }] }} />)
   expect(controls()).toHaveLength(0)
   await act(async () => button('Customise unit')!.click())
+  // Left open for editing, so the ability's own controls are the ones that must go.
+  await act(async () => button('Edit Oath')!.click())
   expect(nameFields()).toHaveLength(1)
   for (const step of steps) await act(async () => button(step)!.click())
   expect(controls()).toHaveLength(0)
