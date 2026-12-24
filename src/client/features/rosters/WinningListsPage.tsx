@@ -59,7 +59,7 @@ import {
 } from './winningListCounts'
 import { NO_MATCHES_BESIDE_FILTERS } from './RosterFilters'
 import { SaveListToggle } from './SaveListToggle'
-import { MostTaken } from './MostTaken'
+import { MostTaken, narrowing } from './MostTaken'
 import { sharesByFaction, showsShares, tournamentShares } from './tournamentShares'
 
 export type WinningList = NonNullable<QueryData<typeof winningListsQuery>['lists']>[number]
@@ -205,22 +205,26 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
   ]
   // Counted once every list is checked and the factions are in, so a list still arriving never makes a choice nought.
   const countable = lists && !checking && factionIndex.isSuccess ? searched.map(({ facts }) => facts) : undefined
-  const counts = countable && winningListCounts(countable, filters)
-  const totals = countable && winningListTotals(countable, filters)
-  const counted = dimensions.map((dimension) => {
-    const key = dimension.key as (typeof WINNING_FACETS)[number]
-    return countedDimension(
-      dimension,
-      counts?.[key],
-      NO_MATCHES_BESIDE_FILTERS,
-      showsShares(key, facets.faction)
-        ? tournamentShares(totals?.[key])
-        : // Choosing one Detachment changes what the others are counted among, so then only the numbers are said.
-          key === 'detachment' && countable && !facetActive(filters.detachment)
-          ? sharesByFaction(listsOffering(countable, filters, offeredBy))
-          : undefined,
-    )
-  })
+  const countedUnder = (asked: typeof filters) => {
+    const counts = countable && winningListCounts(countable, asked)
+    const totals = countable && winningListTotals(countable, asked)
+    return dimensions.map((dimension) => {
+      const key = dimension.key as (typeof WINNING_FACETS)[number]
+      return countedDimension(
+        dimension,
+        counts?.[key],
+        NO_MATCHES_BESIDE_FILTERS,
+        showsShares(key, facets.faction)
+          ? tournamentShares(totals?.[key])
+          : // Choosing one Detachment changes what the others are counted among, so then only the numbers are said.
+            key === 'detachment' && countable && !facetActive(filters.detachment)
+            ? sharesByFaction(listsOffering(countable, filters, offeredBy))
+            : undefined,
+      )
+    })
+  }
+  const counted = countedUnder(filters)
+  const lineFilters = narrowing(filters)
   const active = Object.values(search).some(Boolean)
   const choose = (next: WinningSearch) =>
     void navigate({ to: '/rosters', search: { view: 'tournament-lists', ...next }, replace: true, resetScroll: false })
@@ -271,7 +275,7 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
             onClear={() => choose({})}
             summary={active && lists ? countLabel(shown.length, 'list') : null}
           />
-          <MostTaken dimensions={counted} value={facets} onChange={chooseFacet} />
+          <MostTaken dimensions={lineFilters === filters ? counted : countedUnder(lineFilters)} value={facets} onChange={chooseFacet} />
         </div>
         {open.isError ? <Problem>Could not open that list: {errorMessage(open.error)}</Problem> : null}
         {create.saveError ? <Problem>{create.saveError}</Problem> : null}

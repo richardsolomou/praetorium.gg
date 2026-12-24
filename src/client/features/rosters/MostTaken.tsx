@@ -25,6 +25,17 @@ export function pressedFacet(facet: Facet | undefined, pressed: string): Facet {
 }
 
 /**
+ * The filters as the lines count under them. One choice finds the same lists whether the filter asks for any or all of its
+ * choices, but pressing a name beside it asks for both, so the others are counted among the lists that take it.
+ */
+export function narrowing<Filters extends { detachment?: Facet | undefined; unit?: Facet | undefined }>(filters: Filters): Filters {
+  const alone = (facet: Facet | undefined) => facet?.in.length === 1 && !facet.all
+  if (!alone(filters.detachment) && !alone(filters.unit)) return filters
+  const together = (facet: Facet | undefined) => (facet && alone(facet) ? { ...facet, all: true } : facet)
+  return { ...filters, detachment: together(filters.detachment), unit: together(filters.unit) }
+}
+
+/**
  * What most of the tournament lists shown take, a line for each kind under the filters it presses. A list has one faction,
  * so that line leaves once one is chosen; it can take several Detachments and units, so those stay to be added to, each
  * then counted among the lists that take what is chosen. With no faction chosen, a Detachment or a unit says how many
@@ -39,8 +50,9 @@ export function MostTaken({
   value: Readonly<Record<string, Facet | undefined>>
   onChange: (key: string, facet: Facet) => void
 }) {
-  // What a line showed as a name in it was pressed, so none moves out from under the pointer.
-  const [held, setHeld] = useState<Readonly<Record<string, readonly string[]>>>({})
+  // What a line showed as a name in it was pressed, so none moves out from under the pointer. It holds for the choices that
+  // press made; any made elsewhere start the line afresh.
+  const [held, setHeld] = useState<Readonly<Record<string, { chosen: string; names: readonly string[] }>>>({})
   if (!dimensions.some(({ shares }) => shares)) return null
   const across = !value.faction?.in.length
   const optionsOf = (key: string) => {
@@ -53,23 +65,24 @@ export function MostTaken({
       })
   }
   // Too few lists for a share are too few to call anything most taken.
-  const enough = optionsOf('faction').some(({ share }) => share)
+  const picked = Boolean(value.detachment?.in.length || value.unit?.in.length)
+  // Once a name is chosen every line stays, however few lists are left, so none closes up under the pointer.
+  const enough = picked || optionsOf('faction').some(({ share }) => share)
   const named = KINDS.flatMap(({ key, title }) => {
     const chosen = value[key]?.in ?? []
     if (key === 'faction' && facetActive(value.faction)) return []
     const counted = across && key !== 'faction'
     const all = optionsOf(key).filter(({ option }) => !value[key]?.out.includes(option.value))
     const ranked = all
-      .filter(({ option, count, share }) =>
-        chosen.includes(option.value) ? false : chosen.length ? count > 0 : counted ? enough && count > 0 : share,
-      )
+      .filter(({ option, count, share }) => !chosen.includes(option.value) && (picked || counted ? enough && count > 0 : share))
       .toSorted((left, right) => right.count - left.count || left.option.label.localeCompare(right.option.label))
-      .slice(0, NAMED)
-    const kept = chosen.length ? [...new Set([...(held[key] ?? []), ...chosen])] : []
-    const shown = [
-      ...kept.flatMap((id) => all.find(({ option, count }) => option.value === id && (count > 0 || chosen.includes(id))) ?? []),
-      ...ranked.filter(({ option }) => !kept.includes(option.value)),
-    ]
+    const pressed = held[key]
+    const names = pressed && pressed.chosen === chosen.join() ? pressed.names : []
+    const kept = (chosen.length ? [...new Set([...names, ...chosen])] : []).flatMap(
+      (id) => all.find(({ option, count }) => option.value === id && (count > 0 || chosen.includes(id))) ?? [],
+    )
+    const beside = kept.filter(({ option }) => !chosen.includes(option.value)).length
+    const shown = [...kept, ...ranked.filter((entry) => !kept.includes(entry)).slice(0, Math.max(0, NAMED - beside))]
     const options = shown.map(({ option, count, share }) => ({
       option,
       pressed: chosen.includes(option.value),
@@ -96,8 +109,9 @@ export function MostTaken({
               aria-pressed={key === 'faction' ? undefined : pressed}
               aria-label={pressed ? option.label : `${option.label}, taken by ${taken}${taken.endsWith('%') ? ' of lists' : ''}`}
               onClick={() => {
-                setHeld((current) => ({ ...current, [key]: options.map((shown) => shown.option.value) }))
-                onChange(key, key === 'faction' ? { in: [option.value], out: [] } : pressedFacet(value[key], option.value))
+                const next = key === 'faction' ? { in: [option.value], out: [] } : pressedFacet(value[key], option.value)
+                setHeld((current) => ({ ...current, [key]: { chosen: next.in.join(), names: options.map((shown) => shown.option.value) } }))
+                onChange(key, next)
               }}
               className="group flex h-9 shrink-0 items-center gap-1 sm:h-6"
             >

@@ -2,11 +2,18 @@ import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { BattleOrder } from '../../../core/battleFilter'
+import { updatingClass } from '../../components/FilterBar'
 import { NoFilterMatches } from '../../components/NoFilterMatches'
 import type { Battle } from './battle'
 import { BattleShelf } from './BattleShelf'
 
-type Feed = { hasNextPage: boolean; isFetchingNextPage: boolean; isPending: boolean; fetchNextPage: () => unknown }
+type Feed = {
+  hasNextPage: boolean
+  isFetchingNextPage: boolean
+  isPending: boolean
+  isPlaceholderData: boolean
+  fetchNextPage: () => unknown
+}
 
 /** The next page of a battle feed; a filtered feed walks a bounded stretch per page, so it says it searches further. */
 export function MoreBattles({ feed, filtered, order }: { feed: Feed; filtered: boolean; order?: BattleOrder }) {
@@ -53,7 +60,7 @@ export function BattleFeedList({
       empty
     )
   return (
-    <div>
+    <div className={updatingClass(feed.isPlaceholderData)}>
       {/* A page's feed sits in its column, so the cards run to a phone's edges. */}
       <div className="phone-bleed">
         <BattleShelf name={name} battles={battles} viewerId={viewerId} label={label} />

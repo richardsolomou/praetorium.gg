@@ -257,6 +257,7 @@ export function FilterBar({
         </DropdownMenu>
         {sort}
       </div>
+      <output className="sr-only">{updating ? 'Updating…' : ''}</output>
       <div className={cn('flex flex-wrap items-center gap-1.5', !inUse && !active && !summary && 'max-sm:hidden')}>
         {shown.map((dimension) => (
           <FacetPill
@@ -274,7 +275,6 @@ export function FilterBar({
         ) : null}
         {summary ? <span className="readout ml-auto text-xs text-dim">{summary}</span> : null}
       </div>
-      <output className="sr-only">{updating ? 'Updating…' : ''}</output>
     </fieldset>
   )
 }

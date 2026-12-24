@@ -1,3 +1,4 @@
+import { editionFamilyId } from '../../../core/catalogueEdition'
 import { GuideHelp } from '../onboarding/GuideHelp'
 import { keepPreviousData, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
@@ -88,7 +89,7 @@ import {
 import { PLACING_GROUPS, PLAYERS_GROUPS, WinningListCard, type WinningList } from './WinningListsPage'
 import { openWinningImport } from './winningListImport'
 import { TournamentListSources } from './TournamentListSources'
-import { MostTaken } from './MostTaken'
+import { MostTaken, narrowing } from './MostTaken'
 import { showsShares, tournamentShares } from './tournamentShares'
 import { useLoadNear } from '../../components/LoadMore'
 import { VirtualRosterRows } from './VirtualRosterRows'
@@ -180,6 +181,7 @@ export function RosterDiscoveryPage({
     families.map((faction) => ({ ...faction, id: faction.slug })),
     new Set(families.filter((faction) => favourites.has(faction.id)).map((faction) => faction.slug)),
   )
+  const severalArmies = new Set(chosenFactions.map((faction) => editionFamilyId(faction.id))).size > 1
   const emblems = new Map(factionGroups.flatMap(({ items }) => items.map(({ value, faction }) => [value, faction] as const)))
   const offeredDetachments = byId(
     chosenFactions.flatMap((faction, index) => {
@@ -191,7 +193,7 @@ export function RosterDiscoveryPage({
         name,
         faction: faction.displayName,
         // Within one faction every choice would wear the same emblem, which tells none apart.
-        emblem: chosenFactions.length > 1 ? emblems.get(faction.slug) : undefined,
+        emblem: severalArmies ? emblems.get(faction.slug) : undefined,
         battleSizes: detail?.battleSizes,
       }))
     }),
@@ -269,9 +271,7 @@ export function RosterDiscoveryPage({
   const likeNames = loadoutNames(priced.flatMap(({ data }) => data?.units ?? []))
   /** The Unit filter value whose loadout the dialog is setting. */
   const [refining, setRefining] = useState<string | null>(null)
-  const own = new Map(
-    chosenFactions.map((faction) => [faction.displayName, chosenFactions.length > 1 ? emblems.get(faction.slug) : undefined]),
-  )
+  const own = new Map(chosenFactions.map((faction) => [faction.displayName, severalArmies ? emblems.get(faction.slug) : undefined]))
   const unitGroups = [...groupBy(availableUnits, (unit) => unit.from)]
     .toSorted(([left], [right]) => Number(own.has(right)) - Number(own.has(left)) || left.localeCompare(right))
     .map(([label, units]) => ({
@@ -340,6 +340,11 @@ export function RosterDiscoveryPage({
     ...discoverCountsQuery(discoverCountsFilter(search, factions)),
     enabled: discover && ready,
   })
+  const tournamentOnly = discover && sources.tournament && !sources.community && !sources.played
+  const { data: linesTally } = useQuery({
+    ...discoverCountsQuery(narrowing(discoverCountsFilter(search, factions))),
+    enabled: tournamentOnly && ready,
+  })
   const { data: viewTally } = useQuery({
     ...rosterViewCountsQuery(
       view === 'played' ? { view, ...playedFilter(search, factions) } : { view: view === 'friends' ? view : 'public', ...filter },
@@ -353,18 +358,21 @@ export function RosterDiscoveryPage({
   // Every choice says how many lists it finds, nought included, and one that finds none cannot be chosen. A filter the
   // tally leaves uncounted, while a list it could count is not priced yet, says no number and refuses nothing.
   // Published lists alone also say what share takes each choice; mixed with other players' it would say little.
-  const totals: Partial<Record<string, number>> | undefined =
-    discover && sources.tournament && !sources.community && !sources.played ? discoverTally?.outOf : undefined
-  const counted = dimensions.map((dimension) => {
-    const tally = counts?.[dimension.key]
-    if (!tally) return dimension
-    return countedDimension(
-      dimension,
-      dimension.key === 'faction' || dimension.key === 'against' ? bySlug(tally) : tally,
-      NO_MATCHES_BESIDE_FILTERS,
-      showsShares(dimension.key, facets.faction) ? tournamentShares(totals?.[dimension.key]) : undefined,
-    )
-  })
+  const countedUnder = (
+    tallies: Partial<Record<string, Record<string, number>>> | null | undefined,
+    totals: Partial<Record<string, number>> | undefined,
+  ) =>
+    dimensions.map((dimension) => {
+      const tally = tallies?.[dimension.key]
+      if (!tally) return dimension
+      return countedDimension(
+        dimension,
+        dimension.key === 'faction' || dimension.key === 'against' ? bySlug(tally) : tally,
+        NO_MATCHES_BESIDE_FILTERS,
+        showsShares(dimension.key, facets.faction) ? tournamentShares(totals?.[dimension.key]) : undefined,
+      )
+    })
+  const counted = countedUnder(counts, tournamentOnly ? discoverTally?.outOf : undefined)
   const sort = search.sort ?? 'updated-desc'
   // Filters are read by unit ID and written back by slug.
   const choose = (next: DiscoverSearch, ranked = trending) =>
@@ -408,11 +416,14 @@ export function RosterDiscoveryPage({
   )
   const total = result.data?.pages[0]?.total ?? null
   // Only feeds these filters read can be updating; one they leave out keeps its last results until it is read again.
-  const updating = (
-    discover
-      ? [sources.community && result, sources.played && playedResult, sources.tournament && tournament, trending && trendingRows]
-      : [played ? playedResult : result]
-  ).some((query) => query && query.isPlaceholderData)
+  const updating = // Neither tab reads a feed here, and a feed not being read holds its last answer for good.
+    (
+      saved || signedOutFriends
+        ? []
+        : discover
+          ? [sources.community && result, sources.played && playedResult, sources.tournament && tournament, trending && trendingRows]
+          : [played ? playedResult : result]
+    ).some((query) => query && query.isPlaceholderData)
   const listed = played ? 'played armies' : view === 'friends' ? "friends' public rosters" : 'public rosters'
 
   const queryClient = useQueryClient()
@@ -518,7 +529,11 @@ export function RosterDiscoveryPage({
               updating={updating}
               summary={!discover && !played && active > 0 && total !== null ? countLabel(total, 'roster') : null}
             />
-            <MostTaken dimensions={counted} value={facets} onChange={chooseFacet} />
+            <MostTaken
+              dimensions={tournamentOnly ? countedUnder(wholeTally(linesTally), linesTally?.outOf) : counted}
+              value={facets}
+              onChange={chooseFacet}
+            />
           </div>
         )}
         {duplicate.isError ? <Problem>Could not duplicate that roster: {errorMessage(duplicate.error)}</Problem> : null}
