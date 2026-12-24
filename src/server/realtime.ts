@@ -1,6 +1,6 @@
 import crypto from 'node:crypto'
 import { z } from 'zod'
-import type { LivePositions } from '../contracts/realtime'
+import { REALTIME_TOKEN_SECONDS, type LivePositions } from '../contracts/realtime'
 import { isSameOriginRequest } from './origins'
 import type { Signals } from './product/runtime'
 import { CentrifugoPublisher, type PublishOptions } from './realtimePublisher'
@@ -19,7 +19,6 @@ type Publication = { channel: string; data: unknown; options?: PublishOptions }
 
 /** Every connection follows these, guests included. */
 export const PUBLIC_CHANNELS = ['public:signals', 'public:discover']
-const tokenLifetimeSeconds = 5 * 60
 // centrifuge-js reconnects after this code with a fresh token, so the token route rechecks the session and admin role.
 const STATE_INVALIDATED = { code: 3014, reason: 'state invalidated' }
 const requestTimeoutMs = 5_000
@@ -162,7 +161,7 @@ export async function realtimeTicket(
 
 /** An HS256 JWT Centrifugo verifies with the shared secret; the subject and expiry always override `claims`. */
 export function signRealtimeToken(subject: string, claims: Record<string, unknown>, secret: string, now = Date.now()) {
-  const payload = { ...claims, sub: subject, exp: Math.floor(now / 1000) + tokenLifetimeSeconds }
+  const payload = { ...claims, sub: subject, exp: Math.floor(now / 1000) + REALTIME_TOKEN_SECONDS }
   const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url')
   const unsigned = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode(payload)}`
   return `${unsigned}.${crypto.createHmac('sha256', secret).update(unsigned).digest('base64url')}`
