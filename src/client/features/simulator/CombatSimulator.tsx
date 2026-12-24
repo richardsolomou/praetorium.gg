@@ -804,8 +804,16 @@ export function CombatSimulatorMatchup({
         ) : null
       }
       defenderControl={<CombatantCard side="Defender" combatant={defender} rosters={reversed ? firstRosters : secondRosters} />}
-      attackerBuffs={<CombatBuffControls side="Attacker" combatant={attacker} opponent={defender} />}
-      defenderBuffs={<CombatBuffControls side="Defender" combatant={defender} opponent={attacker} />}
+      buffsUnderUnits={joined.length > 0}
+      attackerBuffs={
+        <CombatBuffControls
+          side={joined.length ? 'Attacker 1' : 'Attacker'}
+          combatant={attacker}
+          opponent={defender}
+          headed={!joined.length}
+        />
+      }
+      defenderBuffs={<CombatBuffControls side="Defender" combatant={defender} opponent={attacker} headed={!joined.length} />}
     />
   )
 }
