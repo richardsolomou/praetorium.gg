@@ -74,7 +74,7 @@ export const PRODUCT_DOCS = [
     slug: 'exchange-and-export',
     section: 'Imports',
     title: 'Exchange codes and export',
-    description: 'Pass a list to another player intact, or export text for other apps.',
+    description: 'Pass a list to another player intact, or export it as text or for Tabletop Simulator.',
   },
   { slug: 'import-problems', section: 'Imports', title: 'Import problems', description: 'What each import error means and how to fix it.' },
   {
