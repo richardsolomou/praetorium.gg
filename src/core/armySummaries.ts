@@ -61,13 +61,17 @@ export function onEarlierRulesVersion(factions: readonly Pick<IndexedVersion, 'i
 export type SummarisedVersion = 'earlier' | 'current' | null
 
 /**
- * Which rules version a list priced on this catalogue is on, as this faction index names it. A preview changes until it
- * is released, so its lists' summaries are never stored.
+ * Which rules version a list priced on this catalogue is on, as this faction index names it. A plain book ID prices from
+ * the current data, also where a rules version overrides that book and the index names only its own. A preview changes
+ * until it is released, so its lists' summaries are never stored.
  */
 export function summarisedVersions(factions: readonly IndexedVersion[]) {
   const earlier = onEarlierRulesVersion(factions)
   const current = new Set(factions.flatMap(({ id, isDefault, edition }) => (isDefault && edition?.status !== 'preview' ? [id] : [])))
-  return (catalogueId: string): SummarisedVersion => (current.has(catalogueId) ? 'current' : earlier(catalogueId) ? 'earlier' : null)
+  return (catalogueId: string): SummarisedVersion => {
+    if (catalogueEditionId(catalogueId) === null || current.has(catalogueId)) return 'current'
+    return earlier(catalogueId) ? 'earlier' : null
+  }
 }
 
 /**

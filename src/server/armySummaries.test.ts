@@ -141,6 +141,14 @@ describe('a list on the current rules version', () => {
     expect({ summaries, priced: pricedLists(), lookups: lookups() }).toEqual({ summaries: [[stored], [stored]], priced: 0, lookups: 1 })
   })
 
+  it('reads its stored summary under its book’s plain ID too, though the index names only the version’s own', async () => {
+    const plain = CURRENT.split('~')[1]!
+    reads.repository.armySummaries.mockResolvedValue([
+      storedRow(plain, currentFingerprint(priceable(plain), priceRevision(PRICES, EVERY))!),
+    ])
+    expect(await armySummariesFor([pricing(plain)])).toEqual([stored])
+  })
+
   it('is priced and stored again once any rules version’s prices move', async () => {
     reads.repository.armySummaries.mockResolvedValue([row(1_002)])
     await read(1_002)
