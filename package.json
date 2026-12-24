@@ -26,7 +26,6 @@
     "catalogue:check": "tsx scripts/syncCatalogue.ts --check",
     "catalogue:compile": "tsx scripts/compileCatalogue.ts",
     "catalogue:history": "node --max-old-space-size=8192 --import tsx scripts/catalogueHistory.ts",
-    "catalogue:history-seed": "node --max-old-space-size=8192 --import tsx scripts/catalogueHistorySeed.ts",
     "catalogue:terrain": "tsx scripts/checkTerrain.ts",
     "catalogue:sync": "tsx scripts/syncCatalogue.ts",
     "catalogue:snapshot": "tsx scripts/catalogueSnapshot.ts",

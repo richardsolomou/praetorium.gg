@@ -49,32 +49,6 @@ const migrationDetachments = migrations.map((migration) => new Map(Object.entrie
 /** Every saved datasheet ID a roster migration reads as another datasheet. */
 export const migratedDatasheetIds: ReadonlySet<string> = new Set(migrations.flatMap((migration) => Object.keys(migration.datasheets)))
 
-/**
- * Every saved ID one of the maps reads as something else: a book, detachment or datasheet, a saved option, or
- * a segment of a saved choice or toggle key. A snapshot that drops one of these has already been handled.
- */
-export function migratedCatalogueIds() {
-  const ids = new Set<string>()
-  const addPath = (key: string) => key.split('/').forEach((segment) => ids.add(segment))
-  const sources = [...retired, ...migrations]
-  for (const source of sources) {
-    for (const id of [...Object.keys(source.catalogues), ...Object.keys(source.detachments)]) ids.add(id)
-  }
-  for (const [entryId, sheet] of sources.flatMap((source) => Object.entries(source.datasheets))) {
-    ids.add(entryId)
-    for (const [key, options] of Object.entries(sheet.choices ?? {})) {
-      addPath(key)
-      for (const id of Object.keys(options)) ids.add(id)
-    }
-    for (const key of Object.keys(sheet.toggles ?? {})) addPath(key)
-    for (const [key, options] of Object.entries(sheet.fixedChoices ?? {})) {
-      addPath(key)
-      options.forEach((id) => ids.add(id))
-    }
-  }
-  return ids
-}
-
 const catalogues = new Map(retired.flatMap((source) => Object.entries(source.catalogues)))
 const detachments = new Map(retired.flatMap((source) => Object.entries(source.detachments)))
 const datasheets = new Map(retired.flatMap((source) => Object.entries(source.datasheets)))

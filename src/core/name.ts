@@ -35,6 +35,4 @@ const NON_MATCHED_PLAY = new RegExp(`\\s*\\[(${NON_MATCHED_PLAY_KINDS.join('|')}
 
 export const nonMatchedPlayKind = (name: string) => (name.match(NON_MATCHED_PLAY)?.[1]?.toLowerCase() as NonMatchedPlayKind) ?? null
 
-export const isNonMatchedPlayName = (name: string) => nonMatchedPlayKind(name) !== null
-
 export const matchedPlayName = (name: string) => name.replace(NON_MATCHED_PLAY, '')
