@@ -78,6 +78,8 @@ export function ArmyPickRow({
   const press = (label: string) => armyChoicePress(limits, choice, army.choiceUses, clock, label, how)
   const send = (label: string) => onSend(press(label).change)
   const once = selection?.repeat === 'once-per-battle'
+  // A held option of a rule that picks again at round starts, as Manifold Maladies', comes off once another stands beside it.
+  const laterPicks = selection?.at.some((at) => at.moment !== 'battle-formations' && at.moment !== 'battle-start') ?? false
 
   /**
    * An option as a chip: pressed where used this round, struck where spent, dimmed while this moment is full. Only the
@@ -120,7 +122,7 @@ export function ArmyPickRow({
       blocked === 'active' ? 'already active' : '',
       blocked === 'at-once' ? 'too many picked at once' : '',
       blocked === 'always-active' ? 'always active' : '',
-      blocked === 'locked' ? 'held for the battle' : '',
+      blocked === 'locked' ? (laterPicks ? 'held until another is picked' : 'held for the battle') : '',
       over ? 'recorded over the limit' : '',
     ]
       .filter(Boolean)

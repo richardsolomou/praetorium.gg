@@ -96,3 +96,8 @@ it('names the round a carried Gift was picked in, through every round that carri
     { name: 'Scabrous Soulrot, used in round 3', pressable: true },
   ])
 })
+
+it('holds the only standing Gift under Manifold Maladies only until another is picked', async () => {
+  const chip = await row(limitsOf(true), [use('Rattlejoint Ague', 1)], 2)
+  expect(chip('Rattlejoint Ague')).toEqual({ name: 'Rattlejoint Ague, held until another is picked', pressable: false })
+})
