@@ -260,7 +260,12 @@ function SideScore({
         {clock ? (
           <p
             data-turn-time
-            className={`readout mt-1 flex flex-wrap items-center gap-x-1 text-2xs max-sm:gap-x-2 ${end ? 'justify-end' : ''} ${holds ? 'text-bone' : 'text-dim'}`}
+            className={cn(
+              'readout mt-1 flex flex-wrap items-center gap-x-1 text-2xs',
+              clock.limitMs && 'max-sm:gap-x-2',
+              end && 'justify-end',
+              holds ? 'text-bone' : 'text-dim',
+            )}
           >
             {paused ? (
               <Pause aria-hidden className="size-3" />
