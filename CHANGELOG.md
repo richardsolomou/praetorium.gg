@@ -1,5 +1,15 @@
 # praetorium
 
+## 0.362.8 (2026-12-24)
+
+### Patch Changes
+
+- b0b2dd8: [app] Pages no longer flash and drop an early tap as they load when your device has saved lists, simulations or an offline copy.
+- 2475bc5: [battles] **Don't forget** and **Watch out for** now say **Stealth** once for a unit that has it, apart from the Benefit of Cover other rules give.
+- 04d6931: [battles] **Don't forget** and **Watch out for** no longer repeat what a rule always gives beside its once-per-battle use, as with Lion El'Jonson's Emperor's Shield.
+- aa608db: [events] A tournament page no longer flashes as it loads while a round's clock is running.
+- aa608db: [app] You can sign out even when your browser can't open the changes saved on the device.
+
 ## 0.362.7 (2026-12-24)
 
 ### Patch Changes
