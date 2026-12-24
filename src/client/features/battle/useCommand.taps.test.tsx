@@ -14,7 +14,8 @@ const device = vi.hoisted(() => ({
 }))
 vi.mock('../../functions', () => service)
 vi.mock('../../offline/battleFunctions', () => device)
-vi.mock('../../nativeBridge', () => ({ requestNativeHaptic: () => {} }))
+const feel = vi.hoisted(() => vi.fn())
+vi.mock('../../nativeBridge', () => ({ requestNativeHaptic: feel }))
 vi.mock('posthog-js', () => ({ posthog: { capture: () => {}, captureException: () => {} } }))
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -71,4 +72,19 @@ it('greys the controls for a tap made before the last one shows, and takes taps 
   await act(async () => show())
   await act(async () => vi.advanceTimersByTimeAsync(DOUBLE_TAP_MS))
   expect(button().disabled).toBe(false)
+})
+
+it.each([
+  ['stays quiet for the second tap of a double tap', DOUBLE_TAP_MS - 50, 0],
+  ['gives its refused feel for a tap made later', DOUBLE_TAP_MS + 50, 1],
+])('%s', async (_, apart, felt) => {
+  device.predictedBattle.mockReturnValue(new Promise(() => {}))
+  const at = async (timeStamp: number) => {
+    const click = new MouseEvent('click', { bubbles: true })
+    Object.defineProperty(click, 'timeStamp', { value: timeStamp })
+    await act(async () => void button().dispatchEvent(click))
+  }
+  await at(1_000)
+  await at(1_000 + apart)
+  expect({ greyed: button().disabled, felt: feel.mock.calls.length }).toEqual({ greyed: true, felt })
 })
