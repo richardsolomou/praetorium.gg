@@ -940,13 +940,10 @@ it('carries the abilities a pick offers onto the unit’s datasheet, so a page c
       },
     }),
   )
-  const roster = { ...gladiusList, picks: [{ entryId: intercessorSquad.entryId }] }
-  const vs = vsFirstPickOf(catalogue, { ...gladiusList, detachmentIds: [...gladiusList.detachmentIds] }, intercessorSquad.entryId)!
-  const sheet = rosterLoadoutDatasheets(
-    catalogue,
-    savedPickRead({ ...roster, picks: [{ entryId: intercessorSquad.entryId, vs }] }, 0)!,
-    null,
-  )
+  const list = { catalogueId: gladiusList.catalogueId, detachmentIds: [...gladiusList.detachmentIds] }
+  const vs = vsFirstPickOf(catalogue, list, intercessorSquad.entryId)!
+  const saved = savedPickRead({ ...list, picks: [{ entryId: intercessorSquad.entryId, vs }] }, 0)!
+  const sheet = rosterLoadoutDatasheets(catalogue, saved, null)
   expect(sheet.selected?.abilities.flatMap(({ vsDataId, offers }) => (offers ? [[vsDataId, offers]] : []))).toEqual([
     [triarch, [stars, blades]],
   ])
