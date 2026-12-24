@@ -211,7 +211,11 @@ describe('changing over from hand scoring to dealt missions', () => {
       [null, null],
     ])
     // A request to end the phase is no action undo names, so it must not outlive the cards it would have reviewed.
-    expect(fold(...entries, [ALICE, { kind: 'request-advance' }], undo).advanceRequested).toBe(false)
+    const review: Entry[] = [
+      [ALICE, { kind: 'request-advance' }],
+      [ALICE, { kind: 'acknowledge-scoring' }],
+    ]
+    expect(fold(...entries, ...review, undo)).toMatchObject({ advanceRequested: false, scoringAcknowledged: false })
     expect(played([...entries, undo, ...dealing]).settings.manual).toBeUndefined()
   })
 
@@ -224,6 +228,8 @@ describe('changing over from hand scoring to dealt missions', () => {
       [ALICE, cards(ALICE, { primary: null })],
     ])
     expect([state.settings.manual, view(state).setup!.mayDeal]).toEqual([true, true])
+    // The deck recorded for later owes the turn no draw.
+    expect(code(state, { kind: 'advance' })).toBeNull()
     // As a device that writes a side's cards on its own sends them, from a screen that reads the battle as guided.
     expect([code(state, cards(ALICE)), code(state, cards(BOB), BOB)]).toEqual(['cards-settled', 'cards-settled'])
   })
@@ -267,6 +273,50 @@ describe('changing over from hand scoring to dealt missions', () => {
     ])
   })
 
+  it('waits for allies to settle their Force Disposition and Warlord, as a battle that begins with missions does', () => {
+    const DAVE = 'dave'
+    const [players, sides] = [
+      [ALICE, BOB, CAROL, DAVE],
+      [0, 0, 1, 1],
+    ]
+    const ally = (playerId: string, disposition: string): Entry => {
+      const attach = army(playerId, playerId) as Extract<Command, { kind: 'attach-roster' }>
+      const built = attach.roster.built!
+      const units = built.units.map((unit) => ({ ...unit, warlord: true }))
+      return [playerId, { ...attach, roster: { ...attach.roster, built: { ...built, limit: 1000, disposition, units } } }]
+    }
+    const table: Entry[] = [
+      [ALICE, configure({ places: [2, 2], playerCount: 4, teamBattle: true })],
+      [ALICE, begin()],
+      ally(ALICE, 'reconnaissance'),
+      ally(BOB, 'purge-the-foe'),
+      ally(CAROL, 'reconnaissance'),
+      ally(DAVE, 'reconnaissance'),
+    ]
+    const both: Command = { ...(deal() as Extract<Command, { kind: 'set-prep' }>), deals: { ...prepOf(cards(CAROL)), playerId: CAROL } }
+    const read = (...settled: Entry[]) => {
+      const state = played([...table, ...settled], players, sides)
+      const setup = view(state).setup!
+      return [code(state, both), setup.sides.map((side) => [side.disposition, side.warlord]), setup.mayDeal]
+    }
+    const disposition: Entry = [BOB, { kind: 'set-side-disposition', side: 0, disposition: 'purge-the-foe' }]
+    const warlords: Entry[] = [
+      [BOB, { kind: 'set-side-warlord', side: 0, playerId: BOB }],
+      [CAROL, { kind: 'set-side-warlord', side: 1, playerId: DAVE }],
+    ]
+    const missing = ['in', 'missing']
+    expect(read()).toEqual(['missing-disposition', [['missing', 'missing'], missing], false])
+    expect(read(disposition)).toEqual(['missing-warlord', [missing, missing], false])
+    expect(read(disposition, ...warlords)).toEqual([
+      null,
+      [
+        ['in', 'in'],
+        ['in', 'in'],
+      ],
+      true,
+    ])
+  })
+
   it('leaves a battle set to manual tracking for good', () => {
     const manual = configure({ missionPackId: null, manual: true })
     const state = played([[ALICE, manual], ...armies, [ALICE, begin()]])
@@ -300,9 +350,12 @@ describe('changing over from hand scoring to dealt missions', () => {
   })
 
   it('says in the report where the battle changed over', () => {
-    const lines = text(battleReport(NAMES, log(...open, ...armies, ...dealing)))
-    expect([lines[1], lines.at(-1)]).toEqual([
+    const none: Entry = [ALICE, configure({ missionPackId: null })]
+    const lines = text(battleReport(NAMES, log(...open, none, [ALICE, configure()], ...armies, ...dealing)))
+    expect([lines[1], lines[2], lines[3], lines.at(-1)]).toEqual([
       'The battle begins, Alice taking the first turn, scored by hand until its missions are in',
+      'Alice plays without a mission pack',
+      'Alice changes the missions',
       'Alice deals the missions; the battle scores its cards and adds CP from here',
     ])
   })
@@ -310,13 +363,18 @@ describe('changing over from hand scoring to dealt missions', () => {
 
 describe('what a battle scored by hand shows', () => {
   it('hides cards chosen for later from every reader but its setup', () => {
-    const state = played([
-      ...open,
-      ...armies,
-      [ALICE, cards(ALICE, { primary: null, secondaryMode: 'fixed', secondaries: deck.slice(0, 2) })],
-    ])
-    const [alice] = view(state).players
-    expect([alice!.primaryCard, alice!.secondaries, alice!.remainingSecondaries, view(state).missionChoices]).toEqual([null, [], [], []])
+    // Cards that would score as this phase ends, had the battle dealt them.
+    const trigger = { timing: 'end-of-phase' as const, phase: 'command' as const, playerTurn: null, roundMin: null, roundMax: null }
+    const award = { vp: 5, per: null, max: null, mode: null, group: null, criteria: 'Held.', trigger }
+    const secondaryDeck = deck.map((card) => ({ ...card, awards: [award] }))
+    const fixed = { primary: null, secondaryMode: 'fixed' as const, secondaries: secondaryDeck.slice(0, 2), secondaryDeck }
+    const state = played([...open, ...armies, [ALICE, cards(ALICE, fixed)]])
+    expect(view(state).players[0]).toMatchObject({
+      primaryCard: null,
+      secondaries: [],
+      remainingSecondaries: [],
+      secondaryDeckReady: false,
+    })
     expect(view(state).setup!.sides[0]).toMatchObject({ missions: 'missing', secondaryMode: 'fixed', fixed: ['a', 'b'] })
     expect(battleDigest(state, []).seats[0]).toMatchObject({ primaryCard: null, cards: [] })
     // Nothing recorded for later holds the phase back or takes hand-scored points.

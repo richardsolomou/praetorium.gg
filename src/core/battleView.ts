@@ -352,7 +352,7 @@ export function battleView(
       const units = battleUnitCounts(player.units)
       // A battle scored by hand plays no cards, so those chosen for later show only in `setup`: a screen that found them here,
       // an older one included, would deal or score them.
-      const cards = state.settings.missionsLater ? { ...resources, primaryCard: null, secondaries: [], secondaryDeck: null } : resources
+      const cards = state.settings.missionsLater ? { ...resources, secondaries: [], secondaryDeck: null } : resources
       return {
         id: player.id,
         side: player.side,
@@ -408,7 +408,7 @@ export function battleView(
           refusalAtAnyCost: validate(state, player.id, { kind: 'use-stratagem', key: stratagem.key, cp: 0 }),
         })),
         newOrders: { cp: NEW_ORDERS.cp, refusal: newOrdersRefusal(state, resources)?.message ?? null },
-        primaryCard: cards.primaryCard,
+        primaryCard: resources.primaryCard,
         missionSelections: resources.missionSelections.map((saved) => ({
           ...saved,
           units: saved.units.map((unit) => ({ ...unit, status: savedMissionUnitStatus(state, unit) })),

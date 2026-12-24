@@ -138,7 +138,7 @@ function missionSelectionPrompts(state: BattleState, player: PlayerState, card: 
 
 /** Choices a side can record now. Each is optional table tracking, so none holds up the turn. */
 export function openMissionSelections(state: BattleState, player: PlayerState): MissionSelectionPrompt[] {
-  if (state.pendingSettlement || state.settings.missionsLater) return []
+  if (state.pendingSettlement) return []
   const cards = [...(player.primaryCard ? [player.primaryCard] : []), ...player.secondaries]
   return cards.flatMap((card) => missionSelectionPrompts(state, player, card).filter((prompt) => selectionOpen(state, player, prompt)))
 }

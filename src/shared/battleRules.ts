@@ -215,7 +215,7 @@ export function setupReferenceError(
   // A practice battle whose every army is a faction alone has no units to deploy, so it may skip the battlefield; one it
   // chose is checked as any other.
   if (!state.deploymentId && !state.settings.terrainLayoutId && (missions === 'dealt' || rosterlessDuel(state))) return null
-  return battlefieldRefusal(state, rules, missions !== 'dealt')
+  return battlefieldRefusal(state, rules)
 }
 
 /** Why the cards recorded can't be the missions the battle deals. */
@@ -238,7 +238,7 @@ function table(state: BattleState, rules: BattleReadRules) {
 }
 
 /** Why a battlefield doesn't fit the battle: unknown, or not one its missions and matchup print, where those are known. */
-function battlefieldRefusal(state: ReturnType<typeof reduceBattle>, rules: LoadedRules, layoutNeeded: boolean): Refusal | null {
+function battlefieldRefusal(state: ReturnType<typeof reduceBattle>, rules: LoadedRules): Refusal | null {
   const {
     dispositions: [one, two],
     missions,
@@ -253,7 +253,7 @@ function battlefieldRefusal(state: ReturnType<typeof reduceBattle>, rules: Loade
     missions.some((mission) => mission?.deploymentIds.length && !mission.deploymentIds.some((id) => sameMissionId(id, deploymentId)))
   )
     return refuse('deployment-mismatch', 'that deployment does not match the mission')
-  if (!state.settings.terrainLayoutId) return kotc && layoutNeeded ? refuse('missing-terrain', 'choose a battlefield') : null
+  if (!state.settings.terrainLayoutId) return kotc ? refuse('missing-terrain', 'choose a battlefield') : null
   const terrain = rules.terrainLayouts.find((layout) => sameMissionId(layout.id, state.settings.terrainLayoutId))
   if (!terrain) return refuse('unknown-terrain', 'that terrain layout is not available')
   const matchups = new Set(battlefieldMatchupIds({ kotc, missionPackId: state.settings.missionPackId }, one && two ? [one, two] : []))
@@ -519,11 +519,7 @@ export function battleRulesRefusal(state: BattleState, by: PlayerId, command: Co
       // Setup checks its battlefield as it begins; one recorded in play has no later moment to be checked at.
       if (state.status !== 'playing' || command.patternId === null) return null
       const terrainLayoutId = command.kind === 'set-battlefield' ? command.terrainLayoutId : null
-      return battlefieldRefusal(
-        { ...state, deploymentId: command.patternId, settings: { ...state.settings, terrainLayoutId } },
-        rules,
-        command.kind === 'set-battlefield',
-      )
+      return battlefieldRefusal({ ...state, deploymentId: command.patternId, settings: { ...state.settings, terrainLayoutId } }, rules)
     }
     case 'score':
     case 'score-secondary':

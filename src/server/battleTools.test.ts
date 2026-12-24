@@ -385,6 +385,8 @@ it('refuses a fixed secondary the card cannot be taken as, before recording anyt
 })
 
 it('has an agent begin a battle missing an army by hand, then says what still keeps its missions from being dealt', async () => {
+  // Rules are loaded, whose own checks a battle begun by hand waits for.
+  rules.value = { primaries: [], secondaries: [], deployments: [], terrainLayouts: [], missions: new Map() }
   const first: [string, Command] = [ALICE, { kind: 'set-first-turn', firstPlayerId: BOB }]
   seated(ALICE, [[ALICE, roster('Ultramarines')], first])
   const { begin } = (await call(ALICE, 'get_my_battle', { token: 'battle-1' })).result.structuredContent.next
@@ -399,6 +401,55 @@ it('has an agent begin a battle missing an army by hand, then says what still ke
     ['Format', 'Armies', 'Battlefield', 'Defender', 'Secondaries'],
   ])
   expect(next.setup.mayDeal).toBe(false)
+})
+
+it('deals both sides’ missions only when an agent asks for it, in one command', async () => {
+  const card = (key: string) => ({ key, name: key, awards: [] })
+  const deck = [card('assassination'), card('bring-it-down')]
+  rules.value = { primaries: [card('take-and-hold')], secondaries: deck, deployments: [], terrainLayouts: [] }
+  const state = reduceBattle(
+    PLAYERS,
+    log(
+      [
+        ALICE,
+        {
+          kind: 'configure-battle',
+          limit: 2000,
+          missionPackId: 'chapter-approved',
+          terrainLayoutId: null,
+          twistId: null,
+          sizeFromSides: true,
+          clockLimitMinutes: null,
+        },
+      ],
+      [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE, missions: 'later' }],
+      [ALICE, roster('Ultramarines')],
+      [BOB, roster('Death Guard')],
+    ),
+  )
+  const mission = { id: 'take-and-hold', name: 'Take and Hold', deploymentIds: [] }
+  const view = battleView({ token: 'battle-1' }, NAMES, state, ALICE, null, { missions: [mission, mission] })
+  seatedBattle.mockResolvedValue({ screen: { kind: 'battle', view, missions: [] }, state })
+  const { next } = (await call(ALICE, 'get_my_battle', { token: 'battle-1' })).result.structuredContent
+  const waiting = (next.setup.steps as { step: string; done: boolean }[]).filter(({ done }) => !done).map(({ step }) => step)
+  expect([next.setup.mayDeal, waiting, next.setup.secondaryOptions.map((option: { key: string }) => option.key)]).toEqual([
+    true,
+    ['Battlefield', 'Defender'],
+    ['assassination', 'bring-it-down'],
+  ])
+
+  submit.mockResolvedValue({ screen: begunScreen(), result: { outcome: 'appended' } })
+  const sent = async (command: object) => {
+    await battleAction(command)
+    return submit.mock.lastCall?.[3]
+  }
+  const cards = { stratagems: [], secondaries: [], secondaryDeck: deck, primary: card('take-and-hold'), secondaryMode: 'tactical' }
+  expect(await sent({ kind: 'deal-missions' })).toEqual({ kind: 'set-prep', playerId: ALICE, ...cards, deals: { playerId: BOB, ...cards } })
+  expect(await sent({ kind: 'set-secondaries', mode: 'tactical', playerId: BOB })).toMatchObject({ playerId: BOB, primary: null })
+  const configured = await sent({ kind: 'configure-battle', twistId: 'fog' })
+  expect(configured).toMatchObject({ missionPackId: 'chapter-approved', twistId: 'fog' })
+  expect(configured).not.toHaveProperty('manual')
+  seatedBattle.mockReset()
 })
 
 it('lets an agent begin a duel of faction-only armies from its missions and first turn alone', async () => {
