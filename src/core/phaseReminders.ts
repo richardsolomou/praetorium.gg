@@ -18,7 +18,13 @@ import { routeSlug } from './slug'
 type Member = { selected: Datasheet; rules?: readonly CombatRule[] }
 export type PhaseProjection = (Member & { companions: readonly Member[] }) | null | undefined
 /** A unit as its army lists it. `pickIndex` is null for one whose datasheet can't be read. */
-export type PhaseUnitRow = { key: string; name: string; pickIndex: number | null }
+export type PhaseUnitRow = {
+  key: string
+  name: string
+  pickIndex: number | null
+  /** What a split unit's half has none of (`lostToOtherHalf`), by name. */
+  lost?: readonly string[]
+}
 
 /** The rule a line opens: the datasheet that holds it, by which its summary is found, and the pick its unit is listed by. */
 export type PhaseAbility = {
@@ -311,7 +317,7 @@ export function phaseUnits(rows: readonly PhaseUnitRow[], projections: readonly 
       ),
     ),
   )
-  const units = rows.flatMap(({ key, name, pickIndex }): PhaseUnit[] => {
+  const units = rows.flatMap(({ key, name, pickIndex, lost = [] }): PhaseUnit[] => {
     if (pickIndex === null) return []
     const projection = projections[read++]
     if (!projection) return []
@@ -321,9 +327,11 @@ export function phaseUnits(rows: readonly PhaseUnitRow[], projections: readonly 
     // An Attached unit can hold one rule on several members, as a leader's: it shows once, by the first to hold it.
     const shown = new Set<string>()
     const members = [projection, ...projection.companions]
+    const gone = new Set(lost.map(routeSlug))
     for (const member of members) {
       const bearer = member === projection ? undefined : member.selected.name
-      const rules = (member.rules ?? []).filter((rule) => RULE_SCOPES.has(rule.scope))
+      const holds = (held: string) => member !== projection || !gone.has(routeSlug(held))
+      const rules = (member.rules ?? []).filter((rule) => RULE_SCOPES.has(rule.scope) && holds(rule.name))
       const subject = (named: string, ids: Omit<PhaseAbility, 'name' | 'sheetId' | 'pickIndex'>): PhaseAbility => ({
         name: shortName(named),
         sheetId: member.selected.id,
@@ -333,7 +341,7 @@ export function phaseUnits(rows: readonly PhaseUnitRow[], projections: readonly 
       const matched = new Set<CombatRule>()
       for (const ability of [...member.selected.abilities, ...(member.selected.enhancements ?? [])]) {
         const slug = routeSlug(ability.name)
-        if (ability.weaponRule) continue
+        if (ability.weaponRule || !holds(ability.name)) continue
         const ownRules = rules.filter((rule) => (rule.vsDataId && rule.vsDataId === ability.vsDataId) || routeSlug(rule.name) === slug)
         for (const rule of ownRules) matched.add(rule)
         if (shown.has(slug)) continue

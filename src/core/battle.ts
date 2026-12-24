@@ -191,6 +191,7 @@ export {
   casualtyOutcome,
   onTheTable,
   splitOriginKey,
+  fieldedPlace,
   isFirstHalf,
   isSecondHalf,
 } from './battleUnits'

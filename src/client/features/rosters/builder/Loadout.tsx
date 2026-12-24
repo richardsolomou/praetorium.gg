@@ -340,7 +340,14 @@ export function Loadout({
   const profile = primaryUnitProfile(sheet, sheets?.carriers)
   const lines = distinctUnitLines(sheet)
 
-  const viewed = showOptions ? null : viewedWeapons(unit, weapons, sheet.profiles, { slotLabels })
+  const held = <Weapon extends WeaponProfileData>(profiles: readonly Weapon[]) =>
+    profiles.filter((weapon) => !standing?.absent?.((piece) => profilesCarry([weapon], piece)))
+  const read = showOptions ? null : viewedWeapons(unit, weapons, sheet.profiles, { slotLabels })
+  const viewed = read && {
+    ...read,
+    ranged: held(read.ranged),
+    melee: read.melee.map((group) => ({ ...group, weapons: held(group.weapons) })).filter((group) => group.weapons.length),
+  }
   const mark: WeaponMark | undefined = standing
     ? (profiles) => {
         const carries = (piece: string) => profilesCarry(profiles, piece)

@@ -1,4 +1,4 @@
-import { attachedUnits } from './attachedUnits'
+import { attachedHost, attachedUnits } from './attachedUnits'
 import { refuse } from './battlePrimitives'
 import type { HeldWargear, ModelLine, Refusal, SubmittedUnit, UnitState } from './battle'
 import { changedFormation, isFirstHalf, isSecondHalf, type UnitFormation, unitFormationRefusal } from './battleUnits'
@@ -248,3 +248,40 @@ export function fieldedArmy(units: readonly UnitState[], originals: readonly Sub
     return [host === undefined ? unit : { ...unit, attachedTo: host }]
   })
 }
+
+/**
+ * The units a read for `reader` takes as attached to nothing: a split unit is one entry of the list, which each unit that
+ * joined it names, though it stands with one half alone. So a half is read without those with the other half, and whichever
+ * half has fallen no longer holds its own.
+ */
+export function apartUnits(units: readonly UnitState[], reader?: UnitState): UnitState[] {
+  const host = reader && attachedHost(units, reader)
+  return units.filter((unit) => {
+    const half = unit.attachedTo === undefined ? undefined : units.find((candidate) => candidate.key === unit.attachedTo)
+    if (!half?.splitFrom) return false
+    return half.destroyed || (host?.splitFrom?.key === half.splitFrom.key && host.key !== half.key)
+  })
+}
+
+/**
+ * A half's models by the lines the unit was fielded with, as a combat read names and sizes them: how many the half began
+ * with, or how many still stand. Undefined where the list tells no models apart.
+ */
+export const halfLines = (half: Pick<UnitState, 'modelLines' | 'lines'>, original: Pick<SubmittedUnit, 'modelLines'>, standing: boolean) =>
+  original.modelLines?.map((line, at) => ({
+    name: line.name,
+    models: line.models,
+    alive: (standing ? half.lines?.[at]?.alive : half.modelLines?.[at]?.models) ?? 0,
+  }))
+
+/** What a half has none of, by name: the abilities the other half kept, and the wargear only its models carry. */
+export const lostToOtherHalf = (half: Pick<UnitState, 'splitFrom' | 'wargear'>, original: Pick<SubmittedUnit, 'wargear'> | undefined) =>
+  half.splitFrom
+    ? [
+        ...(half.splitFrom.without ?? []),
+        ...(original?.wargear ?? []).flatMap(({ name }) => (half.wargear?.some((piece) => sameWargear(piece.name, name)) ? [] : [name])),
+      ]
+    : []
+
+/** A piece of wargear as a screen names it, saying so where either half of a split unit may hold it. */
+export const heldWargearName = ({ name, either }: HeldWargear) => (either ? `${name} (either half)` : name)

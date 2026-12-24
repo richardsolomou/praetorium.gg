@@ -71,6 +71,10 @@ export const isSecondHalf = (unit: Split) => unit.splitFrom !== undefined && uni
  */
 export const splitOriginKey = (unit: Split) => unit.splitFrom?.key ?? unit.key
 
+/** The place in its army a battle unit was fielded at, which a split unit's first half keeps, or -1 where the army holds no such unit. */
+export const fieldedPlace = (units: readonly Pick<UnitState, 'key'>[], unit: Split) =>
+  units.findIndex((candidate) => candidate.key === splitOriginKey(unit))
+
 /**
  * Why a split unit's half cannot make this move in setup: its first half stays in the transport that split it until the unit
  * is rejoined, and its second starts anywhere but there, as the rule says the other half starts in another one.
