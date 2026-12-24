@@ -68,7 +68,7 @@ function unitsFor(catalogueId: string | undefined) {
   const edition = (catalogueId && catalogueEditionId(catalogueId)) ?? null
   let held = vsDataUnits.get(edition ?? '')
   if (!held) {
-    held = referenceRead(['rule-units', edition], () => server.ruleUnits({ data: { edition } })).catch(() => null)
+    held = referenceRead(['rule-units', edition], () => server.ruleUnits({ data: { edition } }) as Promise<VsDataUnits>).catch(() => null)
     vsDataUnits.set(edition ?? '', held)
     void held.then((found) => found || vsDataUnits.delete(edition ?? ''))
   }

@@ -15,7 +15,6 @@ import { cardEmbark, type EmbarkCard, embarkRows, NO_EMBARK } from './builder/em
 import { Section } from './builder/Section'
 import { frozenAttaches, rosterShelves, type ShelfArrangement, unitRoleRows } from './builder/shelves'
 import { type AttachChoice, UnitCard } from './builder/UnitCard'
-import { canAddCopy, type LimitUnlocks, unitLimitMessage } from './builder/usePicks'
 import type { FrozenRoster } from './ListBuilder'
 import { RosterUnitSkeleton, RosterUnits } from './RosterPresentation'
 import type { RosterLayout } from './rosterArrangement'
@@ -192,10 +191,6 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
   onRetryPrice,
   showReadiness,
   reminderCounts,
-  pricePending,
-  held,
-  unitLimits,
-  limitUnlocks,
   onSelect,
   onRemove,
   onDuplicate,
@@ -234,10 +229,6 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
   onRetryPrice: () => void
   showReadiness: boolean
   reminderCounts: ReadonlyMap<number, number>
-  pricePending: boolean
-  held: Readonly<Record<string, number>>
-  unitLimits: ReadonlyMap<string, number | null>
-  limitUnlocks: LimitUnlocks
   onSelect: (index: number) => void
   onRemove: (index: number) => void
   onDuplicate: (index: number) => void
@@ -274,8 +265,10 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
       editable: building && !frozen,
       onRemove,
       onDuplicate,
-      canDuplicate: !frozen && !pricePending && canAddCopy(unit.entryId, held[unit.entryId] ?? 0, unitLimits),
-      duplicateLimit: frozen ? null : unitLimitMessage(unit.entryId, held[unit.entryId] ?? 0, unitLimits, limitUnlocks),
+      // An open menu reads these from the list's price (`PricedMenu`).
+      canDuplicate: false,
+      duplicateLimit: null,
+      pricedAs: unit.entryId,
       onSaveLoadout: !frozen || pick ? onSaveLoadout : undefined,
       onSaveAttachedUnit:
         !frozen && onSaveAttachedUnit && joinedUnits(picks, pick?.key ?? -1, catalogueId).length ? onSaveAttachedUnit : undefined,
