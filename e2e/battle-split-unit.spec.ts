@@ -44,6 +44,7 @@ test('a squad splits between a Venom and the table, changes, rejoins, and plays 
   await confirm.click()
 
   const [first, second] = [row(army, `${SQUAD}, half 1`), row(army, `${SQUAD}, half 2`)]
+  await expect(first.getByRole('button', { name: `Change models in ${SQUAD}, half 1`, exact: true })).toBeFocused()
   await expect(first).toContainText('Embarked in Venom')
   await expect(second).toContainText('with Archon')
 
