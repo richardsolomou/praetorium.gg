@@ -242,7 +242,7 @@ describe('the recheck of the current version’s stored summaries', () => {
       written: [{ ...row(2_001), ...priced }],
     })
     expect(prices.cachedRosterAssessmentsFor.mock.calls.filter(([lists]) => lists.length)).toEqual([
-      [[input(2_001), input(2_002)], { cache: false }],
+      [[input(2_001), input(2_002)], { cache: false, background: true }],
     ])
     expect(warned).toHaveBeenCalledExactlyOnceWith({ event: 'army_summaries_corrected', summaries: 1 })
   })
