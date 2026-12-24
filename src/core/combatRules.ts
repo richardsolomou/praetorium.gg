@@ -124,6 +124,12 @@ export type CombatRuleJudge = {
    * freeze marks what they bring (`CombatRule['sourcePicks']`).
    */
   supportKeywords: readonly { keywords: readonly string[]; pick?: number }[]
+  /**
+   * The keywords of the datasheet printing an army rule, where the unit reads its own copy. What the rule's target leaves
+   * out is read by these alone, never by a unit attached to it: For the Greater Good leaves out the datasheets that don't
+   * print it, as Aun'Shi's, and a Strike Team he leads prints its own.
+   */
+  printedOn?: readonly string[]
 }
 export type CombatRuleEffect = {
   role: 'attacker' | 'defender'
@@ -492,11 +498,15 @@ function slashedKeywords(term: string) {
   return [first!, ...rest.flatMap((part) => (leading ? [part, leading + part] : [part]))]
 }
 
-export function combatTargetAdmits(target: CombatTarget | null, keywords: readonly string[]) {
+/** Whether a target admits a unit with these keywords, what it leaves out read by `excludedBy` where that is not the whole unit. */
+export function combatTargetAdmits(target: CombatTarget | null, keywords: readonly string[], excludedBy = keywords) {
   if (!target) return true
-  const known = keywords.map(combatTextKey)
-  const matches = (phrase: string) => combatKeywordPhraseMatches(combatTextKey(phrase), known)
-  if (target.excluded.some(matches)) return false
+  const matching = (held: readonly string[]) => {
+    const known = held.map(combatTextKey)
+    return (phrase: string) => combatKeywordPhraseMatches(combatTextKey(phrase), known)
+  }
+  if (target.excluded.some(matching(excludedBy))) return false
+  const matches = matching(keywords)
   return !target.allowed.length || target.allowed.some((alternative) => alternative.every(matches))
 }
 
@@ -581,18 +591,27 @@ function optionPicks(count: number) {
 }
 
 /**
+ * The reading of one named option that holds for the unit with no condition left for the player to check, or undefined
+ * where each states one. An option read more than one way for the unit, as a Doctrina Imperative is for BATTLELINE, gives
+ * its fullest: its rule's extra part applies on top of the plain one.
+ */
+export function standingReading(rule: CombatRule, readings: readonly CombatRuleChoice[]): CombatRuleChoice | undefined {
+  const holds = ({ label, option, units }: CombatRuleChoice) =>
+    label.split(' · ').every((part) => !part.trim() || part === option || (units && rule.keywords && part.startsWith('For ')))
+  return readings.filter(holds).toSorted((a, b) => b.effects.length - a.effects.length)[0]
+}
+
+/**
  * What these named options of a rule give a unit together, as its datasheet shows them, or null where none of them holds on
  * its own: one with a condition the battle doesn't record, as a charge or an afflicted target, stays the player's to
- * switch on. An option read more than one way for the unit, as a Doctrina Imperative is for BATTLELINE, gives its fullest.
+ * switch on.
  */
 export function battlePickOf(rule: CombatRule, options: readonly string[]): BattlePick | null {
   const readings = shownRuleChoices(rule).map(reachingCarriers)
-  const holds = ({ label, option, units }: CombatRuleChoice) =>
-    label.split(' · ').every((part) => !part.trim() || part === option || (units && rule.keywords && part.startsWith('For ')))
   const picked = options.flatMap((option) => {
-    const read = readings.filter((choice) => choice.option && combatTextKey(choice.option) === combatTextKey(option) && holds(choice))
-    const [first] = read.toSorted((a, b) => b.effects.length - a.effects.length)
-    return first ? [{ option, effects: first.effects }] : []
+    const named = readings.filter((choice) => choice.option && combatTextKey(choice.option) === combatTextKey(option))
+    const read = standingReading(rule, named)
+    return read ? [{ option, effects: read.effects }] : []
   })
   if (!picked.length) return null
   return { options: picked.map(({ option }) => option), effects: picked.flatMap(({ effects }) => effects) }
@@ -853,7 +872,7 @@ export function judgedCombatRule(
   }
   const judged = read({ ...rule, scope, keywords: judge.keywords, ...(judge.origin === 'own' ? { own: true as const } : {}) })
   if (!combatRuleIsRelevant(judged)) return null
-  if (combatTargetAdmits(judging.target, scope === 'stratagem' ? judge.unitKeywords : judge.keywords)) return judged
+  if (combatTargetAdmits(judging.target, scope === 'stratagem' ? judge.unitKeywords : judge.keywords, judge.printedOn)) return judged
   // A stratagem whose target is another unit and whose eligible recipient this one is, as Solar Pulse's CRYPTEK target
   // reaches Immortals, holds while any unit it can target stands: marked with them where none is this unit itself.
   const sources =

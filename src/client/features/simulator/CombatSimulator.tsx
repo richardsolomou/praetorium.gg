@@ -12,7 +12,7 @@ import { CombatantCard } from './CombatantCard'
 import { combatantPoints, joinedUnitName, totalPoints } from './combatantSummary'
 import { MAX_FOCUS_FIRE_ATTACKERS } from '../../../core/combat'
 import { OtherAttacker as OtherAttackerCard, type OtherAttackerReport } from './OtherAttacker'
-import { CombatMatchup } from './CombatMatchup'
+import { CombatMatchup, type FieldedMatchup } from './CombatMatchup'
 import { CombatBuffControls } from './CombatBuffControls'
 import type { RosterNavigation } from './SideUnitPicker'
 import { RosterCombatComparison } from './RosterCombatComparison'
@@ -547,8 +547,10 @@ export function CombatSimulatorMatchup({
   useLayoutEffect(() => {
     activeMatchup.current = matchupKey
   }, [matchupKey])
-  const [displayKey, setDisplayKey] = useState(matchupKey)
-  if (attacker.ready && defender.ready && displayKey !== matchupKey) setDisplayKey(matchupKey)
+  const fielded: FieldedMatchup = { key: matchupKey, reversed, attacker: attacker.identity, defender: defender.identity }
+  // The matchup on show, which stays the last one until both units of the next have loaded.
+  const [displayed, setDisplayed] = useState(fielded)
+  if (attacker.ready && defender.ready && displayed.key !== matchupKey) setDisplayed(fielded)
   type Stored = { key: string; attacker: string; defender: string; value?: MatchupSettings }
   // Each direction keeps its own settings, so swapping back returns to the matchup the player set up.
   const [settings, setSettings] = useState<Record<'forward' | 'reversed', Stored | undefined>>(() => ({
@@ -564,14 +566,14 @@ export function CombatSimulatorMatchup({
   const direction = reversed ? 'reversed' : 'forward'
   const reportSettings = useCallback(
     (value: MatchupSettings) => {
-      if (displayKey !== matchupKey || activeMatchup.current !== matchupKey) return
+      if (displayed.key !== matchupKey || activeMatchup.current !== matchupKey) return
       setSettings((current) =>
         current[direction]?.key === matchupKey && JSON.stringify(current[direction]?.value) === JSON.stringify(value)
           ? current
           : { ...current, [direction]: { key: matchupKey, attacker: attacker.identity, defender: defender.identity, value } },
       )
     },
-    [matchupKey, displayKey, direction, attacker.identity, defender.identity],
+    [matchupKey, displayed.key, direction, attacker.identity, defender.identity],
   )
   // Modifiers describe the situation, so they outlast a change of unit; weapon switches and allocation belong to the unit.
   const stored = settings[direction]
@@ -648,7 +650,7 @@ export function CombatSimulatorMatchup({
   return (
     <CombatMatchup
       entryPoint={source}
-      key={displayKey}
+      fielded={displayed}
       initialSettings={matchup}
       onSettingsChange={reportSettings}
       onCompleted={() => {

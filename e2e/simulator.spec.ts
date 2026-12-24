@@ -453,6 +453,60 @@ test('automatic shooting and melee with stable edits', async ({ page }) => {
   })
 })
 
+test('what a player opens or sets while a new unit loads stays once its figures arrive', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.route('**/offline-reference-version.json', (route) => route.abort())
+  await page.goto('/simulator')
+  await matchup(page)
+  const summary = page.locator('[data-results-summary]')
+  const breakdown = summary.locator('details')
+  const estimate = summary.locator('[aria-label="Combined estimate"]')
+  const figures = estimate.locator('[data-result-numbers]')
+  const cover = page.locator('button', { hasText: 'Cover (−1 BS)' })
+  const search = page.getByPlaceholder('Search units…')
+  await page.getByRole('tab', { name: /^Shooting/ }).click()
+  const before = (await figures.textContent())!
+  const { promise: gate, resolve: release } = Promise.withResolvers<void>()
+  await page.route('**/_serverFn/**', async (route) => {
+    await gate
+    await route.continue()
+  })
+  try {
+    await chooseCatalogueUnit(page, 'Defender', 'Necrons', 'Necron Warriors')
+    await expect(page.getByRole('region', { name: 'Defender', exact: true }).getByRole('button', { name: 'Loadout' })).toBeDisabled()
+    await breakdown.locator('summary').click()
+    await cover.click()
+    await page.getByRole('combobox', { name: 'Attacker unit', exact: true }).click()
+    await search.fill('Terminator')
+    await expect(figures).toHaveText(before)
+  } finally {
+    release()
+    await page.unrouteAll({ behavior: 'wait' })
+  }
+  await expect(figures).not.toHaveText(before)
+  await expect(estimate).toHaveAttribute('aria-busy', 'false')
+  await expect(breakdown).toHaveAttribute('open')
+  await expect(search).toHaveValue('Terminator')
+  await expect(cover).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Escape')
+  await expect(search).toBeHidden()
+  // Swapping keeps the page too, though each way round has its own modifiers and weapon switches.
+  const knives = page.getByRole('region', { name: 'Melee results' }).getByRole('switch').first()
+  await knives.click()
+  const swap = page.getByRole('button', { name: 'Swap attacker and defender' })
+  await swap.click()
+  await expect(cover).toHaveAttribute('aria-pressed', 'false')
+  await expect(knives).toBeChecked()
+  await swap.click()
+  await expect(cover).toHaveAttribute('aria-pressed', 'true')
+  await expect(knives).not.toBeChecked()
+  // The switch belonged to the attacker that leaves, and the modifier to the situation.
+  await chooseCatalogueUnit(page, 'Attacker', 'Space Marines', 'Heavy Intercessor Squad')
+  await expect(knives).toBeChecked()
+  await expect(cover).toHaveAttribute('aria-pressed', 'true')
+  await expect(breakdown).toHaveAttribute('open')
+})
+
 test('simulator first frame reserves its layout', async ({ browser, baseURL }) => {
   const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1440, height: 1000 } })
   const page = await context.newPage()
@@ -1403,6 +1457,8 @@ test('defender can add a squad to a standalone Captain', async ({ page }) => {
     await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click()
   })
   await chooseOption(page, 'Defender add attached unit', 'Intercessor Squad')
+  // The squad takes the Captain's row as it loads, so a press queued on the disabled button there would land on the squad's.
+  await expect(defender.getByLabel('Defender Captain loadout', { exact: true })).toBeEnabled()
   await defender.getByRole('button', { name: 'Remove defender Captain', exact: true }).click()
   await expect(defender.locator('[data-combat-member]')).toHaveCount(1)
   await expect(defender.getByRole('button', { name: 'Remove defender Intercessor Squad', exact: true })).toBeDisabled()
