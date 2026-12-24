@@ -53,9 +53,9 @@ export function MostTaken({
         <fieldset
           key={key}
           aria-label={title}
-          className="no-scrollbar phone-bleed flex min-w-0 items-center gap-x-4 overflow-x-auto bleed-px-0 whitespace-nowrap text-dim"
+          className="no-scrollbar phone-bleed flex min-w-0 items-center gap-x-3 overflow-x-auto bleed-px-0 whitespace-nowrap text-dim"
         >
-          <span aria-hidden className="shrink-0 sm:w-40">
+          <span aria-hidden className="shrink-0">
             {title}
           </span>
           {options.map(({ option, taken }) => (
@@ -64,7 +64,7 @@ export function MostTaken({
               type="button"
               aria-label={`${option.label}, taken by ${taken}${taken.endsWith('%') ? ' of lists' : ''}`}
               onClick={() => onChange(key, { in: [option.value], out: [] })}
-              className="group flex h-10 shrink-0 items-center gap-1.5 sm:h-8"
+              className="group flex h-9 shrink-0 items-center gap-1 sm:h-6"
             >
               {option.faction ? <FactionMark faction={option.faction} size="sm" /> : null}
               <span className="text-bone underline decoration-runner-hi underline-offset-4 group-hover:text-info">{option.label}</span>

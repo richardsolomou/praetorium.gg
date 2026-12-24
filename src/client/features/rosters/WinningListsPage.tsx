@@ -141,6 +141,8 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
     for (const { name } of detachments) offeredBy.set(routeSlug(name), (offeredBy.get(routeSlug(name)) ?? new Set()).add(slug))
   /** The faction a Detachment or unit belongs to or, where several do, the book they share a heading with. */
   const emblemOf = (every: ReadonlySet<string> | undefined) => {
+    // Within one faction every choice would wear the same emblem, which tells none apart.
+    if (facets.faction?.in.length === 1) return undefined
     // Among the factions chosen it wears theirs, where one alone offers it.
     const own = [...(every ?? [])].filter((slug) => facets.faction?.in.includes(slug))
     const offering = own.length ? new Set(own) : every

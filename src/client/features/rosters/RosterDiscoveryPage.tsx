@@ -197,7 +197,8 @@ export function RosterDiscoveryPage({
         id,
         name,
         faction: faction.displayName,
-        emblem: emblems.get(faction.slug),
+        // Within one faction every choice would wear the same emblem, which tells none apart.
+        emblem: chosenFactions.length > 1 ? emblems.get(faction.slug) : undefined,
         battleSizes: detail?.battleSizes,
       }))
     }),
@@ -275,7 +276,9 @@ export function RosterDiscoveryPage({
   const likeNames = loadoutNames(priced.flatMap(({ data }) => data?.units ?? []))
   /** The Unit filter value whose loadout the dialog is setting. */
   const [refining, setRefining] = useState<string | null>(null)
-  const own = new Map(chosenFactions.map((faction) => [faction.displayName, emblems.get(faction.slug)]))
+  const own = new Map(
+    chosenFactions.map((faction) => [faction.displayName, chosenFactions.length > 1 ? emblems.get(faction.slug) : undefined]),
+  )
   const unitGroups = [...groupBy(availableUnits, (unit) => unit.from)]
     .toSorted(([left], [right]) => Number(own.has(right)) - Number(own.has(left)) || left.localeCompare(right))
     .map(([label, units]) => ({
