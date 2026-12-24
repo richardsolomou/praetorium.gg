@@ -41,7 +41,7 @@ import {
   type ShownUnitPick,
   unitChoiceRestriction,
   type UnitPickChange,
-  unitPickRecord,
+  unitPickRecords,
   unitPicksActive,
   unitPicksShown,
 } from '../../../../core/unitChoicePicks'
@@ -105,13 +105,14 @@ export type ChoiceBattle = PicksBattle & {
  */
 export type UnitChoiceRead = {
   key: string
-  /** The unit as another unit's datasheet names it, as one holding a pick a giver gives. */
-  name: string
   keys: readonly string[]
   picks: readonly HeldChoicePick[]
   /** The keywords of every unit it stands for, as a rule holding units with a keyword to some options reads them. */
   keywords: readonly string[]
-  /** Whether every unit it stands for has been read, so a pick isn't read as missing while its holder loads. */
+  /**
+   * Whether every unit it stands for has been read, so a pick isn't read as missing while its holder loads, and the army's
+   * other units, or their read failed, so its own picks still show.
+   */
   settled: boolean
   /** The army's other units and the picks its units give, as a pick given to this one is read across them. */
   army: Omit<PickArmy, 'stratagems'>
@@ -207,7 +208,7 @@ export function useBattleChoices({
         // A unit no recorded pick reaches gets one once For this unit opens it, or once a use is recorded for it.
         const used = choiceUsesAcross(armyUses.uses, rule, unit.keys).length > 0
         const army = { ...unit.army, stratagems: data?.stratagemChoicePicks ?? [] }
-        const each = unitPicksShown(choice, { key: unit.key, keys: unit.keys, name: unit.name, picks: unit.picks, keywords }, army, {
+        const each = unitPicksShown(choice, { key: unit.key, keys: unit.keys, picks: unit.picks, keywords }, army, {
           armyPick,
           selectionLasts,
           only: (held) => {
@@ -259,9 +260,7 @@ export function useBattleChoices({
       const groups = ownPicks[rule]?.groups ?? []
       const shown = groups[index]
       if (!shown || !unit?.record) return
-      const roundUnder = groups.find(({ now }) => now.thisRound.length && now.recordedAs === undefined)?.now.recordedUnder
-      const { change, unitKey } = unitPickRecord(shown.group, shown.now, label, roundUnder)
-      unit.record(rule, change, unitKey)
+      for (const { change, unitKey } of unitPickRecords(groups, index, label)) unit.record(rule, change, unitKey)
     },
     /** Opens a pick for the unit alone of a rule VS Data records none for it, where this device records the unit's uses. */
     openUnitPick: unit?.record ? (rule: string) => setOpened((current) => new Set([...current, `${unit.key}:${rule}`])) : undefined,

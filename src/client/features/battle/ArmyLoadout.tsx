@@ -9,7 +9,6 @@ import { BattleChoices, type ChoiceBattle, type FrozenFrom, type UnitChoiceRead,
 import { type HeldChoicePick, type UnitPickChange, unitChoiceKeys, unitPickClock } from '../../../core/unitChoicePicks'
 import { fieldedPlacement, useArmyPickSources } from './armyPickSources'
 import { storedBattleToken } from '../../../contracts/battles'
-import { unitName } from './choiceUnits'
 import { sampleChoiceScope } from '../rosters/builder/battleChoicePicks'
 import { isSampleSeat } from '../../../contracts/battles'
 import { normalisePicks } from '../rosters/rosterPicks'
@@ -270,7 +269,7 @@ function useUnitChoices(
 ): UnitChoiceRead {
   const built = army.roster!.built!
   const priced = placed ?? []
-  const sources = useArmyPickSources(army, token, placed, Boolean(battle))
+  const { sources, failed } = useArmyPickSources(army, token, placed, Boolean(battle))
   const keys = unitChoiceKeys(army.units, unit.key)
   const fallen = fallenPicks(army.units, priced)
   // Outside a battle there is no unit pick to read, so no member's datasheet is asked for.
@@ -302,15 +301,12 @@ function useUnitChoices(
   const keywords = [...new Set(members.flatMap((_, at) => reads[at]?.data?.selected?.keywords ?? []))]
   return {
     key: unit.key,
-    name: keys
-      .flatMap((key) => army.units.find((each) => each.key === key) ?? [])
-      .map(unitName)
-      .join(' + '),
     keys,
     picks,
     keywords,
-    // The other units are read too, so a pick another unit gives isn't read as missing, or held by nobody, while they load.
-    settled: reads.every((read, at) => read.isSuccess || !asked[at]) && Boolean(sources),
+    // The other units are read too, so a pick another unit gives isn't read as missing, or held by nobody, while they load;
+    // if that read fails, the unit's own picks still show, and the side panel says the army-wide read failed.
+    settled: reads.every((read, at) => read.isSuccess || !asked[at]) && (Boolean(sources) || failed),
     army: sources ?? NO_SOURCES,
     ...(built.choiceLimits ? { limits: built.choiceLimits } : {}),
     clock: battle ? unitPickClock(battle, army.playerId) : null,

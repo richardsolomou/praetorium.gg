@@ -56,6 +56,8 @@ export type PickLine = {
   keywords: readonly string[]
   /** The member whose datasheet is open, which a pick For this unit is recorded under. */
   key?: string
+  /** A destroyed unit still holds the picks given it in their window, but no pick can be copied from it. */
+  destroyed?: boolean
 }
 
 /** The army's units, the picks its units give others, and the picks its Stratagems give their target. */
@@ -325,7 +327,8 @@ export function unitPickRounds(groups: readonly UnitPickGroup[], own: readonly A
 /**
  * Each group's own pick of a rule as the battle stands (`unitPickNow`): a use naming its source, its group's; the rest
  * from the rounds that are a group's (`unitPickRounds`). Each lasts as its group's pick does, so a pick once per battle is
- * spent by its own group's use only.
+ * spent by its own group's use only, and of those replacing the army's pick only the one pressed last holds
+ * (`oneReplacing`).
  */
 export function unitPicksNow(
   choice: BattleChoice,
@@ -335,7 +338,9 @@ export function unitPicksNow(
   clock: ChoiceClock | null,
   round: number,
 ) {
-  return groupUses(choice, groups, uses, keys).map((own, index) => unitPickNow(choice, own, keys, groups[index]!.lasts, clock, round))
+  const owned = groupUses(choice, groups, uses, keys)
+  const nows = owned.map((own, index) => unitPickNow(choice, own, keys, groups[index]!.lasts, clock, round))
+  return oneReplacing(groups, owned, nows, uses)
 }
 
 /**
@@ -396,10 +401,11 @@ export type ShownUnitPick = { group: UnitPickGroup; now: ReturnType<typeof unitP
 /**
  * Every group of a rule a unit's datasheet shows, with what each holds now: its own picks, those copying another unit's,
  * those other units give it and those its army's Stratagems give their target (`givenPickGroups`), else one For this
- * unit. A giver's pick another unit holds in its window names that unit (`heldBy`), so it isn't given twice; a destroyed
- * giver's group shows only while its pick still holds, as it gives nothing new.
+ * unit. A giver's pick another unit holds in its window names that unit (`heldBy`), a destroyed one too, so it isn't
+ * given twice; a destroyed giver's group shows only while its pick still holds, as it gives nothing new, and one For this
+ * unit stands in for groups that show nothing.
  */
-export function unitPicksShown(choice: BattleChoice, line: PickLine, army: PickArmy, read: UnitPickRead): ShownUnitPick[] {
+export function unitPicksShown(choice: BattleChoice, line: Omit<PickLine, 'name'>, army: PickArmy, read: UnitPickRead): ShownUnitPick[] {
   const host = line.keys[0]!
   const groupsOf = (unit: PickLine, copied: readonly CopiedPick[]) => {
     const only = read.only(unit.keywords)
@@ -418,7 +424,7 @@ export function unitPicksShown(choice: BattleChoice, line: PickLine, army: PickA
     })
   const copied = others.flatMap(({ other, groups, uses }) =>
     groups.flatMap((group, index) =>
-      group.source
+      group.source && !other.destroyed
         ? [
             {
               ...other,
@@ -429,13 +435,17 @@ export function unitPicksShown(choice: BattleChoice, line: PickLine, army: PickA
         : [],
     ),
   )
-  const recorded = groupsOf(line, copied)
+  const holding = (groups: readonly UnitPickGroup[]) => {
+    const nows = unitPicksNow(choice, groups, read.uses, line.keys, read.clock, read.round)
+    return groups.flatMap((group, index) => {
+      const now = nows[index]!
+      return group.from && 'unit' in group.from && group.from.destroyed && !now.current.length ? [] : [{ group, now }]
+    })
+  }
+  const recorded = holding(groupsOf(line, copied))
   const manual = manualPickGroup(choice, line.key ?? host, read.selectionLasts, read.only(line.keywords))
-  const groups = recorded.length || !read.manual ? recorded : [manual]
-  const nows = unitPicksNow(choice, groups, read.uses, line.keys, read.clock, read.round)
-  return groups.flatMap((group, index) => {
-    const now = nows[index]!
-    if (group.from && 'unit' in group.from && group.from.destroyed && !now.current.length) return []
+  const groups = recorded.length || !read.manual ? recorded : holding([manual])
+  return groups.map(({ group, now }) => {
     // A copied option still shows once the unit it was copied from picks another.
     const shown = group.copies ? { ...group, options: [...new Set([...group.options, ...now.current])] } : group
     const giver = giverOf(group)
@@ -443,13 +453,43 @@ export function unitPicksShown(choice: BattleChoice, line: PickLine, army: PickA
     const heldBy =
       giver && window
         ? others.flatMap(({ other, groups: theirs, uses }) =>
-            theirs.some((each, at) => giverOf(each) === giver && uses[at]!.some((use) => inPickWindow(use, window, read.clock)))
+            theirs.some(
+              (each, at) =>
+                giverOf(each) === giver &&
+                // A use naming another source is that source's, though read by fit into this group, as a Stratagem's where
+                // the datasheet offers no group of it.
+                uses[at]!.some(
+                  (use) => (use.source === undefined || sameSource(use.source, each.source)) && inPickWindow(use, window, read.clock),
+                ),
+            )
               ? [other.name]
               : [],
           )
         : []
-    return [{ group: shown, now, heldBy }]
+    return { group: shown, now, heldBy }
   })
+}
+
+const sameSource = (source: string, other: string | undefined) => other !== undefined && combatTextKey(source) === combatTextKey(other)
+
+/**
+ * A unit holds one pick replacing the army's at a time. Where several groups replacing it hold a pick, as a Captain's
+ * Strategic Acumen and Master Tactician given to him, only the one pressed last holds, as the fold keeps a round's uses
+ * last, and the others read as holding nothing, so the datasheet applies one pick. A press keeps it so
+ * (`unitPickRecords`); this reads uses recorded otherwise, as a pick from an earlier round still holding, so the newest
+ * stands. Their picks this round stay in `thisRound`, so a press still finds them.
+ */
+function oneReplacing<Now extends { current: readonly string[] }>(
+  groups: readonly UnitPickGroup[],
+  owned: readonly (readonly ArmyChoiceUse[])[],
+  nows: readonly Now[],
+  uses: readonly ArmyChoiceUse[],
+): Now[] {
+  const holding = groups.flatMap((group, index) => (group.with === 'replaces' && nows[index]!.current.length ? [index] : []))
+  if (holding.length < 2) return [...nows]
+  const pressed = (index: number) => uses.indexOf(owned[index]!.at(-1)!)
+  const last = holding.reduce((latest, index) => (pressed(index) > pressed(latest) ? index : latest))
+  return nows.map((now, index) => (holding.includes(index) && index !== last ? { ...now, current: [] } : now))
 }
 
 /**
@@ -507,18 +547,40 @@ export type UnitPickChange = ChoiceUseChange & { rolled?: true; source?: string 
  * group was recorded under, so a press on any member of an attached unit changes the one pick, else the member holding the
  * group. Once the group holds a pick this round, the press names the source that pick was recorded under, exactly as the
  * fold matches it: none for one an older press named none for, or another source the group was read by fit for, as a
- * Stratagem's where the datasheet offers no group of it, so the press changes the pick the group shows. A press naming none
- * changes the round's unnamed pick whichever group holds it, so it goes under that pick's member (`roundUnder`).
+ * Stratagem's where the datasheet offers no group of it, so the press changes the pick the group shows.
  */
 export function unitPickRecord(
   group: UnitPickGroup,
   now: { thisRound: readonly string[]; recordedUnder?: string | undefined; recordedAs?: string | undefined },
   label: string,
-  roundUnder?: string,
 ): { change: UnitPickChange; unitKey: string } {
   const source = now.thisRound.length ? now.recordedAs : group.source
-  const unitKey = now.recordedUnder ?? (source === undefined ? roundUnder : undefined) ?? group.holder
+  const unitKey = now.recordedUnder ?? group.holder
   return { change: { ...unitPickPress(group, now.thisRound, label), ...(source === undefined ? {} : { source }) }, unitKey }
+}
+
+/**
+ * What a press of `label` in a unit's `index`th group sends (`unitPickRecord`). Choosing a pick that replaces the army's
+ * also takes back this round's pick of every other group replacing it, so the unit holds one, as pressing one replaced the
+ * other's before presses named a source; where the group already holds the option this round behind another's pick,
+ * taking that back is all it sends.
+ */
+export function unitPickRecords(
+  groups: readonly { group: UnitPickGroup; now: Parameters<typeof unitPickRecord>[1] & { current: readonly string[] } }[],
+  index: number,
+  label: string,
+): { change: UnitPickChange; unitKey: string }[] {
+  const { group, now } = groups[index]!
+  const own = unitPickRecord(group, now, label)
+  const choosing = group.all ? !now.current.length : !now.current.includes(label)
+  if (group.with !== 'replaces' || !choosing) return [own]
+  const others = groups.flatMap((each, at) =>
+    at !== index && each.group.with === 'replaces' && each.now.thisRound.length
+      ? [unitPickRecord(each.group, each.now, each.now.thisRound[0]!)]
+      : [],
+  )
+  const behind = group.all ? now.thisRound.length > 0 : now.thisRound.includes(label)
+  return [...others, ...(behind ? [] : [own])]
 }
 
 /**

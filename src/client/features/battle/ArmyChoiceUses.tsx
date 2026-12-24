@@ -284,10 +284,11 @@ export function ArmyChoiceUses({ army, token, battle, actionable, pending, send,
                     groupLabel={`${rule} for ${line.name}`}
                     always={line.always}
                     pickable={line.picks}
-                    // This round's uses change under the unit they were recorded for.
+                    // This round's uses change under the unit and the source they were recorded with, as a datasheet
+                    // press names its source and the fold matches it exactly.
                     onPick={(change) => {
                       const now = choiceUsesAcross(army.choiceUses, rule, line.keys).find((use) => use.round === round)
-                      record(rule, change, now?.unitKey ?? line.key)
+                      record(rule, now?.source === undefined ? change : { ...change, source: now.source }, now?.unitKey ?? line.key)
                     }}
                   />
                 </div>

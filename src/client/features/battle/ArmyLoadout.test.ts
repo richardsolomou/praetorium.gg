@@ -6,6 +6,7 @@ import type { UnitState } from '../../../core/battle'
 import type { Army } from '../../sides'
 import { battleChoicesQuery, combatantDatasheetQuery, loadoutDatasheetsQuery, meQuery, setupPriceQuery } from '../../queries'
 import { ArmyLoadout, standingLoadoutPicks, standingWargear, standingWargearCounts } from './ArmyLoadout'
+import { armyPickSources } from './armyPickSources'
 import { datasheetFixture } from '../../../core/datasheet.fixtures'
 import { normalisePicks } from '../rosters/rosterPicks'
 
@@ -274,5 +275,17 @@ describe('the picks a battle datasheet is read with', () => {
 
     // Read against the standing picks, the Technomancer alone would lose the routine its attached unit was given.
     expect([pressed('Strike Routine'), pressed('Guard Routine')]).toEqual([true, false])
+  })
+})
+
+describe('the army’s units a given pick is read across', () => {
+  it('keeps a destroyed unit, marked so, as a pick given it still holds in its window', () => {
+    const fallen = { ...unit, key: '1-retired-entry', destroyed: true }
+    const priced = [0, 1].map((key) => ({ key, entryId: 'retired-entry' }))
+    const { lines } = armyPickSources([unit, fallen], priced, [null, null])
+    expect(lines.map(({ keys, destroyed }) => [keys, destroyed])).toEqual([
+      [[unit.key], undefined],
+      [[fallen.key], true],
+    ])
   })
 })

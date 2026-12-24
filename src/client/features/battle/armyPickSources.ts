@@ -13,18 +13,19 @@ type Combatant = { battleChoicePicks?: readonly BattleChoicePick[]; selected?: {
 
 /**
  * The army's units as the battle stands and the picks its units give others (`PickArmy`), read from every unit's priced
- * pick as the side panel reads them, through the same read, so the two share one answer. Null until it has loaded.
+ * pick as the side panel reads them, through the same read, so the two share one answer. Null until it has loaded, and
+ * `failed` once the read has failed.
  */
 export function useArmyPickSources(
   army: Army,
   token: string | undefined,
   priced: readonly { key: number; entryId: string }[] | undefined,
   enabled: boolean,
-): Omit<PickArmy, 'stratagems'> | null {
+): { sources: Omit<PickArmy, 'stratagems'> | null; failed: boolean } {
   const built = army.roster?.built
   const picks = built?.picks ?? []
   const stored = token ? storedBattleToken(token) : null
-  const { data } = useQuery({
+  const { data, isError } = useQuery({
     ...combatantDatasheetsQuery({
       catalogueId: built?.catalogueId ?? '',
       detachmentIds: built?.detachmentIds ?? [],
@@ -37,7 +38,8 @@ export function useArmyPickSources(
     }),
     enabled: enabled && picks.length > 0,
   })
-  return useMemo(() => (data && priced ? armyPickSources(army.units, priced, data) : null), [army.units, priced, data])
+  const sources = useMemo(() => (data && priced ? armyPickSources(army.units, priced, data) : null), [army.units, priced, data])
+  return { sources, failed: isError }
 }
 
 /**
@@ -60,7 +62,8 @@ export function fieldedPlacement(
 
 /**
  * The army's units as the battle stands, each attached unit once (`unitChoiceKeys`), with the picks and keywords its
- * standing members' combatants give, and every unit's pick for a friendly unit it selects, a destroyed one's marked so.
+ * standing members' combatants give, and every unit's pick for a friendly unit it selects, a destroyed one's marked so. A
+ * destroyed unit is a line too, marked so, as a pick given it still holds in its window.
  * A battle unit reads the combatant of the pick priced at its place, and none where they differ.
  */
 export function armyPickSources(
@@ -75,7 +78,6 @@ export function armyPickSources(
   }
   const lines: PickLine[] = []
   for (const unit of units) {
-    if (unit.destroyed) continue
     const keys = unitChoiceKeys(units, unit.key)
     if (keys[0] !== unit.key) continue
     const members = keys.flatMap((key) => units.find((each) => each.key === key) ?? [])
@@ -86,6 +88,7 @@ export function armyPickSources(
         (combatantOf(member.key)?.battleChoicePicks ?? []).map((pick) => ({ ...pick, holder: member.key })),
       ),
       keywords: [...new Set(members.flatMap((member) => combatantOf(member.key)?.selected?.keywords ?? []))],
+      ...(unit.destroyed ? { destroyed: true } : {}),
     })
   }
   const givers: PickGiver[] = units.flatMap((unit) =>

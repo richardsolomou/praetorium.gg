@@ -10,6 +10,7 @@ import {
   type PickLine,
   unitPickClock,
   unitPickRecord,
+  unitPickRecords,
   unitPicksActive,
   unitPicksShown,
   unitUseHolds,
@@ -172,6 +173,7 @@ function shownOn(
   clock: ChoiceClock | null,
   choice = combatDoctrines,
   armyPick: string[] = [ASSAULT],
+  manual = false,
 ) {
   const whole: PickArmy = { lines: [alpha, bravo], givers: [], stratagems: [], ...army }
   return unitPicksShown(choice, target, whole, {
@@ -181,7 +183,7 @@ function shownOn(
     uses,
     clock,
     round: clock?.now.round ?? 0,
-    manual: false,
+    manual,
   })
 }
 
@@ -243,6 +245,12 @@ describe('a pick another unit gives', () => {
     expect(shownOn(alpha, { givers: [fallen] }, uses, clockAt(2, BOB, 'fight'))[0]!.now.current).toEqual([TACTICAL])
     expect(shownOn(alpha, { givers: [fallen] }, uses, clockAt(3, ALICE))).toEqual([])
     expect(shownOn(bravo, { givers: [fallen] }, uses, clockAt(2, BOB, 'fight'))).toEqual([])
+  })
+
+  it('offers For this unit where a fallen giver holds nothing on the unit', () => {
+    const fallen = giver('space-marines.marneus-calgar.master-tactician', 'calgar', 'Marneus Calgar', true)
+    const shown = shownOn(alpha, { givers: [fallen] }, [], clockAt(2, ALICE), combatDoctrines, [ASSAULT], true)
+    expect(shown.map(({ group }) => group.source)).toEqual([undefined])
   })
 
   it('offers Master of the Machine War only Devastator and Tactical Doctrine', () => {
@@ -329,6 +337,16 @@ describe('a pick that copies another unit’s', () => {
     expect(shown!.now.current).toEqual([TACTICAL])
   })
 
+  it('copies nothing from a Captain who has been destroyed', () => {
+    const [shown] = shownOn(
+      lieutenant,
+      { lines: [{ ...captain, destroyed: true }, lieutenant] },
+      [use(TACTICAL, 2, 'captain')],
+      clockAt(2, ALICE),
+    )
+    expect(shown!.group.options).toEqual([])
+  })
+
   it('copies only a unit with the keyword it names', () => {
     const sergeant = line('sergeant', 'Sergeant', [{ ...acumen, source: 'Strategic Acumen', holder: 'sergeant' }])
     const [shown] = shownOn(lieutenant, { lines: [sergeant, lieutenant] }, [use(TACTICAL, 2, 'sergeant')], clockAt(2, ALICE))
@@ -375,6 +393,11 @@ describe('two picks given to one unit', () => {
     ])
   })
 
+  it('holds a giver’s pick on no unit whose use names a Stratagem the datasheet offers no group of', () => {
+    const uses = [named(DEVASTATOR, 'bravo', 'Adaptive Strategy')]
+    expect(shownOn(alpha, { givers: [calgar] }, uses, clockAt(2, ALICE))[0]!.heldBy).toEqual([])
+  })
+
   it('takes back this round’s pick recorded with no source with none, as the fold keeps it apart from named ones', () => {
     const [shown] = shownOn(alpha, { givers: [calgar] }, [use(TACTICAL, 2, 'alpha')], clockAt(2, ALICE))
     expect(unitPickRecord(shown!.group, shown!.now, TACTICAL)).toEqual({ change: { option: null }, unitKey: 'alpha' })
@@ -391,6 +414,41 @@ describe('two picks given to one unit', () => {
     const [shown] = shownOn(alpha, { givers: [calgar] }, [named(DEVASTATOR, 'alpha', 'Adaptive Strategy')], clockAt(2, ALICE))
     expect(shown!.now.current).toEqual([DEVASTATOR])
     expect(unitPickRecord(shown!.group, shown!.now, DEVASTATOR).change).toEqual({ option: null, source: 'Adaptive Strategy' })
+  })
+})
+
+describe('two picks that each replace the army’s on one unit', () => {
+  const calgar = giver('space-marines.marneus-calgar.master-tactician', 'calgar', 'Marneus Calgar')
+  const captain = line('captain', 'Captain', [{ ...acumen, source: 'Strategic Acumen', holder: 'captain' }], ['INFANTRY', 'CAPTAIN'])
+  const named = (option: string, source: string) => ({ ...use(option, 2, 'captain'), source })
+  const both = [named(TACTICAL, 'Strategic Acumen'), named(DEVASTATOR, 'Master Tactician')]
+
+  it('applies only the one pressed last', () => {
+    const shown = shownOn(captain, { givers: [calgar] }, both, clockAt(2, ALICE))
+    expect(shown.map(({ group, now }) => [group.source, now.current])).toEqual([
+      ['Strategic Acumen', []],
+      ['Master Tactician', [DEVASTATOR]],
+    ])
+    expect(unitPicksActive([ASSAULT], shown)).toEqual([DEVASTATOR])
+  })
+
+  it('takes back the other’s pick this round when one is chosen', () => {
+    const shown = shownOn(captain, { givers: [calgar] }, [named(TACTICAL, 'Strategic Acumen')], clockAt(2, ALICE))
+    expect(unitPickRecords(shown, 1, DEVASTATOR)).toEqual([
+      { change: { option: null, source: 'Strategic Acumen' }, unitKey: 'captain' },
+      { change: { option: DEVASTATOR, source: 'Master Tactician' }, unitKey: 'captain' },
+    ])
+  })
+
+  it('only takes back the newer pick where the option pressed is held behind it', () => {
+    const shown = shownOn(captain, { givers: [calgar] }, both, clockAt(2, ALICE))
+    expect(unitPickRecords(shown, 0, TACTICAL)).toEqual([{ change: { option: null, source: 'Master Tactician' }, unitKey: 'captain' }])
+  })
+
+  it('leaves a pick that replaces beside one that adds', () => {
+    const guilliman = giver('space-marines.roboute-guilliman.author-of-the-codex', 'guilliman', 'Roboute Guilliman')
+    const shown = shownOn(captain, { givers: [guilliman] }, [named(TACTICAL, 'Strategic Acumen')], clockAt(2, ALICE))
+    expect(unitPickRecords(shown, 1, ASSAULT)).toEqual([{ change: { option: ASSAULT, source: 'Author of the Codex' }, unitKey: 'captain' }])
   })
 })
 
