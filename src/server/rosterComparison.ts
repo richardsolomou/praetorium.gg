@@ -1,3 +1,4 @@
+import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import { z } from 'zod'
 import { servedVsDataUnits } from './servedVsData'
 import { withVsDataSaves } from '../shared/vsDataSaves'
@@ -31,11 +32,12 @@ import {
 import { forEachConcurrently } from '../shared/forEachConcurrently'
 import { calculateRosterPrice } from '../shared/pricing'
 import { combatantSnapshot, unitTotal } from '../shared/combatSnapshots'
-import { rosterCombatants } from '../shared/rosterCombatants'
+import { rosterCombatantSteps } from '../shared/rosterCombatants'
 import { variantUnitName } from '../shared/variantNames'
 import { READ_ONLY_TOOL, structured, toolError, type AgentTools } from './agentTools'
 import { app } from './app'
 import { agentPoolWork } from './agentPoolWork'
+import { completeStepsCooperatively } from './canonicalCatalogue'
 import { combatCalculationPool } from './combatCalculationPool'
 import {
   NO_PRIVATE_READER,
@@ -54,6 +56,8 @@ const MAX_PAIRINGS = 625
 // Two pairings at a time, each asking a few calculations, keep a run's share of the pool's 64 pending calculations small.
 const LANES = 2
 const BATCH = 4
+/** How long a table works before the server's other requests take a turn. */
+const TABLE_SLICE_MS = 16
 
 const PHASES = { shooting: 'ranged', melee: 'melee', shootingThenMelee: 'combined' } as const
 type Phase = keyof typeof PHASES
@@ -172,13 +176,15 @@ async function tableUnits(roster: Roster): Promise<TableUnit[] | 'unknown' | nul
   const price = calculateRosterPrice({ ...roster, units: roster.picks }, loaded, rules)
   const pointsOf = new Map((price?.units ?? []).map((unit) => [unit.key, unit.points]))
   const pickIndices = rosterCombatIndices(roster.picks)
-  const projections = rosterCombatants(loaded, rules, {
-    catalogueId: roster.catalogueId,
-    detachmentIds: roster.detachmentIds,
-    picks: roster.picks,
-    pickIndices,
-    inactivePicks: [],
-  })
+  const projections = await completeStepsCooperatively(
+    rosterCombatantSteps(loaded, rules, {
+      catalogueId: roster.catalogueId,
+      detachmentIds: roster.detachmentIds,
+      picks: roster.picks,
+      pickIndices,
+      inactivePicks: [],
+    }),
+  )
   return pickIndices.map((pickIndex, at) => {
     const fielded = projections[at]
     const pick = roster.picks[pickIndex]!
@@ -349,7 +355,15 @@ async function calculateTable(attackers: TableUnit[], defenders: TableUnit[], ad
   const stop = new AbortController()
   const abort = () => stop.abort(signal.reason)
   signal.addEventListener('abort', abort, { once: true })
+  let slice = performance.now()
+  // Choosing a pairing's weapons runs on the server's one thread, and answers the pool already holds never leave it.
+  const letOthersIn = async () => {
+    if (performance.now() - slice < TABLE_SLICE_MS) return
+    await yieldToEventLoop()
+    slice = performance.now()
+  }
   const calculate = async (requests: CombatRequest[]) => {
+    await letOthersIn()
     const answers = []
     for (let start = 0; start < requests.length; start += BATCH)
       answers.push(
@@ -383,6 +397,7 @@ async function calculateTable(attackers: TableUnit[], defenders: TableUnit[], ad
         const pairing =
           pairings.get(key) ??
           (async () => {
+            await letOthersIn()
             const preferences = await strongestWeaponPreferences(
               attacker.snapshot,
               defender.snapshot,
