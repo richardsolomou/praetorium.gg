@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { winningListPreview } from '../../../client/linkPreview'
 import { app } from '../../../server/app'
 import { previewFactions } from '../../../server/previewFaction'
-import { previewResponse } from '../../../server/previewImage'
+import { previewResponse } from '../../../server/previewResponse'
 
 /** A list's placing and import change only when the events or the catalogue refresh. */
 const WINNING_LIST_SECONDS = 3600
