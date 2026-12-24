@@ -842,7 +842,7 @@ test('Legends visibility follows a player between Datasheets, Add units and the 
 test('a Deathwing Terminator carries a cyclone beside its storm bolter and puts it down for a plasma cannon', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 })
   await openBuilder(page, 'Dark Angels', 'Wrath of the Rock')
-  // Legends are never offered, even where the book still files them.
+  // Legends stay out of the picker until its chip is on.
   await page.getByLabel('Add a unit').fill('Land Speeder')
   await expect(page.getByRole('button', { name: 'Add Land Speeder', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Add Land Speeder Typhoon [Legends]', exact: true })).toBeHidden()
