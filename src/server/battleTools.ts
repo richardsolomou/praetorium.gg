@@ -349,8 +349,7 @@ async function missionCards(
   // Its sides pick their primaries on the battle page, and it deals no secondaries, so there is nothing to set here.
   const patrol = detachmentPackOf(state.settings, rules)
   if (patrol) throw new Response(`${patrol.name} deals no secondaries; each side picks its primary on the battle page`, { status: 400 })
-  // A battle scored by hand takes no primary until its missions are dealt.
-  const missionId = missionsOpen(state) ? undefined : screen.missions.find((entry) => entry.side === seat.side)?.mission?.id
+  const missionId = screen.missions.find((entry) => entry.side === seat.side)?.mission?.id
   const primary = rules.primaries.find((card) => card.key === missionId)
   const deck = rules.secondaries.map(asSecondary)
   if (isKotcLimit(state.settings.limit) && submitted.mode === 'fixed')

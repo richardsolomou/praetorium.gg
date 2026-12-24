@@ -2408,7 +2408,7 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
       return
     }
     case 'set-prep': {
-      if (state.status === 'playing' && !missionsOpen(state) && canRepairPlayingPrep(player, command)) repairPrep(player, command)
+      if (state.status === 'playing' && canRepairPlayingPrep(player, command)) repairPrep(player, command)
       else applyPrep(player, command)
       if (command.deals && missionsOpen(state)) dealMissions(state, command.deals)
       if (state.status === 'playing' && sameSide(state, state.activePlayerId, player.id)) state.drawAcknowledged = false
