@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.362.9 (2026-12-24)
+
+### Patch Changes
+
+- 9c27051: [battles] **Don't forget**, **Watch out for** and a roster's phase sheet now say when an ability holds if a rule gives it only for a time, such as Lone Operative for Lion El'Jonson.
+
 ## 0.362.8 (2026-12-24)
 
 ### Patch Changes
