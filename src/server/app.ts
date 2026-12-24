@@ -69,6 +69,7 @@ import { reportRuntimeMetrics } from './runtimeMetrics'
 import type { BattleFaction } from '../shared/battleSummary'
 import { type Steps, stepThrough, stepwise } from '../shared/steps'
 import { planBattlefieldDigest } from './planBattlefields'
+import { anotherServerAnswers } from './otherServer'
 import { startup as timed } from './startupTimings'
 
 export type App = {
@@ -224,6 +225,8 @@ const sync = {
   },
 }
 
+export const syncState = () => sync.state
+
 const SLICE_MS = 20
 // An unref'd immediate lets the loop sleep until some other event wakes it; an unref'd timer wakes it within a millisecond.
 const nextTurn = () => yieldToEventLoop(0, undefined, { ref: false })
@@ -236,12 +239,16 @@ const nextTurn = () => yieldToEventLoop(0, undefined, { ref: false })
  * With `untilBuilt`, the returned promise also waits for the serving build, the reference corpus, and the reads
  * `afterServing` warms, so a replica takes traffic only once nothing most players open is cold; `readiness` decides
  * when. A rules version that is not the default loads only when a request reads it.
+ *
+ * A first build that fails leaves pages broken, so while another server still answers (`replacing`), this one never
+ * reports healthy and does not take over from it. With no other server, serving the rest beats serving nothing.
  */
 export async function warm(
   instance: Pick<App, 'searchIndexFor' | 'canonicalCatalogue' | 'combatUnits' | 'catalogue' | 'construction' | 'servingEditions'>,
   untilBuilt = false,
   /** Reads that are slow cold and want the serving build, started once it is built; they never reject. */
   afterServing: () => Promise<unknown> = async () => undefined,
+  replacing: () => Promise<boolean> = anotherServerAnswers,
 ) {
   await nextTurn()
   try {
@@ -258,7 +265,11 @@ export async function warm(
   }
   const { construction } = instance
   const current = () => instance.construction === construction
-  const failed = (error: unknown) => reportServerFailure({ event: 'catalogue_construction_failed', error })
+  const failed = async (error: unknown) => {
+    reportServerFailure({ event: 'catalogue_construction_failed', error })
+    if (untilBuilt && (await replacing()))
+      sync.state = { status: 'failed', detail: 'the first catalogue build failed, and another server still answers' }
+  }
   // A browser-test stack opens a few factions, and building all of them starves the browsers sharing its runner. It
   // still loads the default rules versions, which take about 20 s cold, before it answers readiness, so the first spec
   // to read one is not left waiting past its assertion's timeout.
@@ -628,7 +639,7 @@ export function app(): App {
       ...catalogueFields(() => instance, loaded),
       push: Boolean(push),
       webPushKey: webPush?.publicKey ?? null,
-      sync: () => sync.state,
+      sync: syncState,
       telemetry,
       githubSponsors,
       recordKofiSupporter: async (supporter) => {

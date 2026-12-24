@@ -1,5 +1,5 @@
-import { afterEach, expect, it, vi } from 'vitest'
-import { readiness, warm } from './app'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { readiness, syncState, warm } from './app'
 import { prepareReference } from './referenceApi'
 import type { Steps } from '../shared/steps'
 
@@ -107,6 +107,39 @@ it('holds startup readiness until the slow cold reads finish', async () => {
 it('still answers startup readiness when the reference cannot be prepared', async () => {
   vi.mocked(prepareReference).mockRejectedValueOnce(new Error('no reference'))
   await expect(warm({ ...projections(), construction: construction(0).steps }, true)).resolves.toBeUndefined()
+})
+
+describe('a first build that fails', () => {
+  const failing = {
+    ...projections(),
+    *construction(): Steps<void> {
+      yield
+      throw new Error('edition has no catalogue data')
+    },
+  }
+  const reported = () => vi.spyOn(console, 'error').mockImplementation(() => {})
+
+  it('leaves the server unhealthy while another one answers, so a deploy never replaces it', async () => {
+    reported()
+    await warm(failing, true, undefined, async () => true)
+    expect(syncState().status).toBe('failed')
+  })
+
+  it('still serves what it can when no other server answers', async () => {
+    reported()
+    const before = syncState()
+    await warm(failing, true, undefined, async () => false)
+    expect(syncState()).toBe(before)
+  })
+
+  it('changes nothing for a server already serving, whose catalogue swap failed', async () => {
+    reported()
+    const before = syncState()
+    const asked = vi.fn(async () => true)
+    await warm(failing, false, undefined, asked)
+    await turns(5)
+    expect({ state: syncState(), asked: asked.mock.calls.length }).toEqual({ state: before, asked: 0 })
+  })
 })
 
 it('serves other work while startup readiness waits for construction', async () => {
