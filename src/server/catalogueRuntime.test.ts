@@ -25,8 +25,11 @@ vi.mock('./vsDataPoints', async (importOriginal) => {
   const original = await importOriginal<typeof import('./vsDataPoints')>()
   return {
     ...original,
-    vsRosterDefinitionsIn: (_directory: string, nameOf: (entryId: string) => string | undefined, editionId?: string) => {
-      const roster = original.vsRosterDefinitionsIn(release.directory, nameOf)
+    *vsRosterDefinitionsSteps(...args: Parameters<typeof original.vsRosterDefinitionsSteps>) {
+      const [, nameOf, editionId, constructionIn] = args
+      // A pick saved in an earlier version reads that version's own release, which these snapshots lack.
+      if (!constructionIn) return yield* original.vsRosterDefinitionsSteps(...args)
+      const roster = yield* original.vsRosterDefinitionsSteps(release.directory, nameOf)
       return roster && { ...roster, rulesVersion: editionId ?? roster.rulesVersion }
     },
     vsPointsIn: (_directory: string, nameOf: (entryId: string) => string | undefined) => original.vsPointsIn(release.directory, nameOf),
