@@ -1163,6 +1163,8 @@ export type BattleState = {
    * that offers them (`dueAbilityCpGains`); a new round clears them.
    */
   cpGainsReached: ReachedCpGain[]
+  /** Begun with `missions`, so it may have started without a battlefield or an Attacker, each still recorded once in play. */
+  begunOpen?: true
   /** The moment a battle scored by hand began dealing missions (`dealMissions`); absent where it never changed over. */
   dealtFrom?: BattleMoment
 }
@@ -1519,7 +1521,7 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
         ? null
         : refuse('unknown-setup-step', 'choose a setup section')
     case 'set-attacker':
-      if (!setupOpen(state) && !(state.status === 'playing' && state.attackerId === null))
+      if (!setupOpen(state) && !(state.status === 'playing' && state.begunOpen && state.attackerId === null))
         return refuse('battle-started', 'the battle has started')
       return state.players.some((candidate) => candidate.id === command.attackerId)
         ? null
@@ -1845,7 +1847,8 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
       const unrecorded =
         state.deploymentId === null ||
         (command.kind === 'set-battlefield' && state.settings.terrainLayoutId === null && command.patternId === state.deploymentId)
-      if (!setupOpen(state) && !(state.status === 'playing' && unrecorded)) return refuse('battle-started', 'the battle has started')
+      if (!setupOpen(state) && !(state.status === 'playing' && state.begunOpen && unrecorded))
+        return refuse('battle-started', 'the battle has started')
       if (state.battlefieldFixed) return refuse('battlefield-fixed', 'the organizer set this battlefield')
       return null
     }
@@ -2502,6 +2505,7 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
       // the first turn; every other battle folds as it always has.
       state.attackerId =
         command.attackerId ?? state.attackerId ?? (command.missions || rosterlessDuel(state) ? null : command.firstPlayerId)
+      if (command.missions) state.begunOpen = true
       if (command.missions === 'later') {
         state.settings = { ...state.settings, manual: true, missionsLater: true }
         // Primaries are recorded only as they are dealt, against the armies and pack the battle then has.

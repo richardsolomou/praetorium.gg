@@ -421,7 +421,7 @@ it('gives each side of a Combat Patrol battle the primary it picked, and holds t
     setupReferenceError(onPatrol(600, [ALICE, pick('strike')], [BOB, pick('hold')]), loaded)?.code,
     // A build from before the pack deals no secondaries sends its deck, or another pack's primary, which would erase the pick.
     [pick('strike'), { ...pick('strike'), secondaryDeck: [{ key: 'card', name: 'Card', awards: [] }] }, pick('scout')].map(
-      (command) => battleRulesRefusal(picked, ALICE, command as Command, loaded)?.code ?? null,
+      (command) => battleRulesRefusal(picked, ALICE, command, loaded)?.code ?? null,
     ),
   ]).toEqual([
     'mission-cards-unprepared',
