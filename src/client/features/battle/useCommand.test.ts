@@ -246,6 +246,24 @@ describe('a later step of a correction the other seat wrote ahead of', () => {
     expect(setProblem).toHaveBeenLastCalledWith(null)
   })
 
+  it.each([
+    ['a refetch showed the other seat’s change first', { view: { seq: 5, status: 'playing', picks: 'swapping' } }.view],
+    ['its answer could only be read again later', null],
+  ])('goes to the history the step before it left when %s', async (_, own) => {
+    submit
+      .mockClear()
+      // Shown at the other seat's sequence 6, though the step itself landed at 5.
+      .mockResolvedValueOnce({ ...answer('appended', 6, 'changed'), result: { outcome: 'appended', seq: 5 }, own })
+      .mockResolvedValueOnce(answer('stale', 6, 'changed'))
+    const setProblem = vi.fn()
+    await drain({ seen: { current: 4 }, setProblem, queued: { current: [first, later()] } })
+    expect(sent()).toEqual([
+      [4, undefined],
+      [5, 'saved-behind'],
+    ])
+    expect(setProblem).toHaveBeenLastCalledWith('Only part of that correction was saved.')
+  })
+
   it('stops, saying what was saved, when the other seat changed the army’s picks', async () => {
     submit
       .mockClear()
@@ -304,11 +322,38 @@ describe('a command shown before the service answers', () => {
     expect(client.getQueryData(['battle', 'battle'])).toEqual(screen(6))
   })
 
+  it('gives way to the service’s answer once nothing else is queued', async () => {
+    const { client, projection } = await predicted(5, 6)
+    submit.mockResolvedValueOnce({ result: { outcome: 'appended' }, screen: screen(5) })
+    await drainTaps(client, projection, 1)
+    expect(client.getQueryData(['battle', 'battle'])).toEqual(screen(5))
+  })
+
   it('counts the shown screen as confirmed when the service’s answer matches it', async () => {
     const { client, projection } = await predicted(5)
     submit.mockResolvedValueOnce({ result: { outcome: 'appended' }, screen: screen(5) })
     await drainTaps(client, projection, 1)
     expect(confirmedSeq(client.getQueryData(['battle', 'battle'])!)).toBe(5)
+  })
+
+  it('keeps a landed command’s result, and sends the next one, when the battle after it could not be read', async () => {
+    const { client, projection } = await predicted(5, 6)
+    submit
+      .mockClear()
+      .mockResolvedValueOnce({ result: { outcome: 'appended', seq: 5 }, screen: null, own: null, unread: true })
+      .mockReturnValueOnce(new Promise(() => {}))
+    const setProblem = vi.fn()
+    void drain({
+      queryClient: client,
+      seen: { current: 4 },
+      queued: { current: [1, 2].map(() => ({ command: { kind: 'advance' } as never, basedOn: 4 })) },
+      projection,
+      setProblem,
+    })
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(2))
+    expect(submit.mock.lastCall?.[0].data.expectedSeq).toBe(5)
+    expect(client.getQueryData(['battle', 'battle'])).toEqual(screen(6))
+    expect(setProblem.mock.calls).toEqual([[null]])
   })
 
   it('returns to the service’s screen when it refuses the command', async () => {

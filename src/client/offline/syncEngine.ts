@@ -24,11 +24,11 @@ export interface LocalStateStorage {
    * Makes a change every read here shows at once, saved with the next `change`, or within moments on its own. Only for
    * what losing to a closed window costs nothing: the copy of a battle the service holds, and taking back a press it took,
    * which the next launch acknowledges under the same operation ID (`SyncEngine.adopt`). It can run again on work another
-   * window has saved since, so it must read what it needs from the state it is given. A store without it saves at once.
+   * window has saved since, so it must read what it needs from the state it is given.
    */
-  defer?(update: LocalChange): Promise<LocalState>
+  defer(update: LocalChange): Promise<LocalState>
   /** Saves what `defer` left waiting now, before the page or the account goes. */
-  flush?(): void
+  flush(): void
 }
 
 export type SyncAnswer =
@@ -375,7 +375,7 @@ export class SyncEngine {
             current.sending.filter((send) => send.operation.id !== id),
           )
         : current
-    await (landed && this.storage.defer ? this.storage.defer(settled) : this.storage.change(settled))
+    await (landed ? this.storage.defer(settled) : this.storage.change(settled))
   }
 
   /** Queues the sends of windows that closed before their answers (`adoptSends`). */
@@ -413,7 +413,7 @@ export class SyncEngine {
 
   stop() {
     this.stopped = true
-    this.storage.flush?.()
+    this.storage.flush()
     clearTimeout(this.settled)
     this.releaseHolder()
   }

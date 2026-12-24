@@ -19,6 +19,8 @@ import { abilityRemindersKey } from '../queries/queryKeys'
 import { saveRosterSchema } from '../../contracts/schemas'
 import type { BattleWorkspace } from '../../contracts/battleWorkspace'
 import { openBattle, saveWaitingPress, submit } from './battleFunctions'
+import { watchBattleAnswers } from './confirmedBattles'
+import { savingAtOnce } from './localState.fixtures'
 import { ALICE, BOB, log, started, turns } from '../../core/battle.fixtures'
 import type { Command } from '../../core/battle'
 import { SyncEngine } from './syncEngine'
@@ -43,6 +45,7 @@ const mocks = vi.hoisted(() => ({
   settle: vi.fn(),
   holds: vi.fn(),
   changesOff: vi.fn(),
+  joined: vi.fn(),
   engine: undefined as SyncEngine | undefined,
 }))
 vi.mock('../../server/functions', () => ({ submit: mocks.submit, openBattle: mocks.open }))
@@ -51,7 +54,12 @@ vi.mock('./confirmedBattles', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./confirmedBattles')>()
   const battleSince: typeof actual.battleSince = (request, history) =>
     mocks.changesOff() ? undefined : actual.battleSince(request, history)
-  return { ...actual, battleSince }
+  // Joining changes is `confirmedBattles.test.ts`'s; a test here can say what they join to, or null when they don't add up.
+  const wholeAnswer: typeof actual.wholeAnswer = (request, answer, asked) => {
+    const joined = answer.changes ? mocks.joined() : undefined
+    return joined === undefined ? actual.wholeAnswer(request, answer, asked) : joined
+  }
+  return { ...actual, battleSince, wholeAnswer }
 })
 vi.mock('./construction', () => ({
   localConstruction: async () => (mocks.building(), mocks.construction()),
@@ -528,10 +536,10 @@ async function twoPresses() {
   const { data } = settlement()
   const copy = await mocks.document()
   let state: LocalState = { ...emptyLocalState('alice'), documents: { 'battle:battle': { data: copy, serverVersion: copy.serverSeq } } }
-  const storage = {
+  const storage = savingAtOnce({
     read: async () => structuredClone(state),
     change: async (update: (current: LocalState) => LocalState) => (state = update(state)),
-  }
+  })
   mocks.engine = new SyncEngine(
     storage,
     async () => ({ outcome: 'refused' }) as never,
@@ -606,6 +614,43 @@ it('has a press on neither the device nor the service until its save starts, whi
   vi.useRealTimers()
 })
 
+it('saves a press made behind one that waits, though the first was answered before its own save started', async () => {
+  const { data } = settlement()
+  const copy = await mocks.document()
+  const { answers, sending } = deviceEngine(copy)
+  mocks.remember.mockImplementation(async (fresh: BattleWorkspace) =>
+    mocks.engine!.storage.change((state) => ({
+      ...state,
+      documents: { ...state.documents, 'battle:battle': { data: fresh, serverVersion: fresh.serverSeq } },
+    })),
+  )
+  // Nothing is drawn yet, so no press's save has started.
+  vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'visible' }))
+  vi.stubGlobal('window', new EventTarget())
+  const frames: (() => void)[] = []
+  vi.stubGlobal('requestAnimationFrame', (draw: () => void) => frames.push(draw))
+  const score = { kind: 'score' as const, category: 'primary' as const, delta: 1 }
+  const landed = (seq: number, operationId: string) => ({
+    result: { outcome: 'appended', seq },
+    screen: { kind: 'battle', view: { viewerId: 'alice', seq } },
+    workspace: { ...copy, serverSeq: seq, log: [...copy.log, { seq, by: ALICE, at: 0, command: score, operationId }] },
+  })
+  const first = submit({ data: { ...data, command: score } })
+  await vi.waitFor(() => expect(answers).toHaveLength(1))
+  const second = saveWaitingPress('battle', score)
+  answers[0]!(landed(data.expectedSeq + 1, mocks.submit.mock.calls[0]?.[0].data.operationId))
+  await first
+  void submit({ data: { ...data, expectedSeq: data.expectedSeq + 1, command: score, operationId: second.operationId } })
+  await vi.waitFor(() => expect(answers).toHaveLength(2))
+  const third = saveWaitingPress('battle', score)
+  await vi.waitFor(() =>
+    expect(sending().map(({ id, input }) => [id, input.expectedSeq])).toEqual([
+      [second.operationId, data.expectedSeq + 1],
+      [third.operationId, data.expectedSeq + 2],
+    ]),
+  )
+})
+
 it('takes back a press saved behind one that does not land in the same write', async () => {
   const { data, first, answers, saved } = await twoPresses()
   answers[0]!({ result: { outcome: 'stale', seq: data.expectedSeq + 1 }, screen: null })
@@ -616,10 +661,10 @@ it('takes back a press saved behind one that does not land in the same write', a
 /** A device engine over an in-memory state holding `copy`, whose submits wait until the test answers them. */
 function deviceEngine(copy: BattleWorkspace) {
   let state: LocalState = { ...emptyLocalState('alice'), documents: { 'battle:battle': { data: copy, serverVersion: copy.serverSeq } } }
-  const storage = {
+  const storage = savingAtOnce({
     read: async () => structuredClone(state),
     change: async (update: (current: LocalState) => LocalState) => (state = update(state)),
-  }
+  })
   mocks.engine = new SyncEngine(
     storage,
     async () => ({ outcome: 'refused' }) as never,
@@ -747,14 +792,82 @@ it('reads the battle whole, once, before it says what a press came to when the c
   vi.stubGlobal('window', {})
   vi.stubGlobal('navigator', { onLine: true })
   const fresh = { ...workspace, log: log([ALICE, { kind: 'set-attacker', attackerId: BOB }]), serverSeq: 1 }
+  mocks.joined.mockReturnValue(null)
   const screen = { kind: 'battle', view: { viewerId: 'alice', seq: 1 } }
   mocks.submit.mockResolvedValue({
     result: { outcome: 'stale', seq: 1 },
     changes: { v: 1, parts: {}, digest: 'of a screen this page never held' },
   })
   mocks.open.mockResolvedValue({ ...screen, workspace: fresh })
-  expect(await submit(input)).toEqual({ result: { outcome: 'stale', seq: 1 }, screen })
+  expect(await submit(input)).toEqual({ result: { outcome: 'stale', seq: 1 }, screen, own: null })
   expect({ read: mocks.open.mock.calls.length, saved: mocks.remember.mock.calls }).toEqual({ read: 1, saved: [[fresh, 'alice']] })
+})
+
+describe('a command answered after another tab signed in as another player of the battle', () => {
+  const theirs = { ...workspace, log: log([BOB, { kind: 'set-attacker', attackerId: BOB }]), serverSeq: 1 }
+  const screen = (viewerId: string, seq: number) => ({ kind: 'battle', view: { viewerId, seq } })
+  const press = () => submit({ data: { token: 'battle', expectedSeq: 0, command: { kind: 'set-attacker', attackerId: BOB } } })
+  beforeEach(() => {
+    prepare(80)
+    vi.stubGlobal('window', {})
+    vi.stubGlobal('navigator', { onLine: true })
+  })
+
+  it('saves none of what changed for them with this account’s work', async () => {
+    mocks.joined.mockReturnValue({ screen: screen('bob', 1), workspace: theirs, held: null })
+    mocks.submit.mockResolvedValue({ result: { outcome: 'appended', seq: 1 }, changes: { v: 1, parts: {}, digest: '' } })
+    expect((await press()).screen).toEqual(screen('bob', 1))
+    expect(mocks.remember).not.toHaveBeenCalled()
+  })
+
+  it('saves none of the whole battle read after changes that don’t add up', async () => {
+    mocks.joined.mockReturnValue(null)
+    mocks.submit.mockResolvedValue({ result: { outcome: 'appended', seq: 1 }, changes: { v: 1, parts: {}, digest: '' } })
+    mocks.open.mockResolvedValue({ ...screen('bob', 1), workspace: theirs })
+    expect((await press()).screen).toEqual(screen('bob', 1))
+    expect(mocks.remember).not.toHaveBeenCalled()
+  })
+
+  it('saves no history downloaded for them after a screen that was this player’s', async () => {
+    mocks.submit.mockResolvedValue({ result: { outcome: 'appended', seq: 1 }, screen: screen('alice', 1) })
+    mocks.workspace.mockResolvedValue({ workspace: theirs, screen: screen('bob', 1) })
+    await press()
+    expect(mocks.remember).not.toHaveBeenCalled()
+  })
+})
+
+it.each([
+  ['says a press landed', 'appended'],
+  ['fails a press that did not land', 'stale'],
+])('%s when the connection drops as the battle after it is read again', async (_, outcome) => {
+  const input = settlement()
+  vi.stubGlobal('window', {})
+  vi.stubGlobal('navigator', { onLine: true })
+  mocks.joined.mockReturnValue(null)
+  mocks.document.mockResolvedValue(null)
+  mocks.submit.mockResolvedValue({ result: { outcome, seq: 1 }, changes: { v: 1, parts: {}, digest: '' } })
+  mocks.open.mockRejectedValue(new TypeError('Failed to fetch'))
+  const pressed = submit(input)
+  if (outcome === 'stale') await expect(pressed).rejects.toThrow('Failed to fetch')
+  else expect(await pressed).toEqual({ result: { outcome, seq: 1 }, screen: null, own: null, unread: true })
+  expect(mocks.queue).not.toHaveBeenCalled()
+})
+
+it('shows a refetch that landed first at a later sequence, beside the history the command itself left', async () => {
+  prepare(80)
+  vi.stubGlobal('window', {})
+  vi.stubGlobal('navigator', { onLine: true })
+  const leave = watchBattleAnswers('battle')
+  const at = (seq: number) => ({ kind: 'battle', view: { viewerId: 'alice', seq } })
+  let answer!: (value: unknown) => void
+  mocks.submit.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+  const pressed = submit({ data: { token: 'battle', expectedSeq: 0, command: { kind: 'set-attacker', attackerId: BOB } } })
+  await vi.waitFor(() => expect(mocks.submit).toHaveBeenCalled())
+  mocks.open.mockResolvedValue({ ...at(2), workspace: { ...workspace, serverSeq: 2 } })
+  await openBattle({ data: { token: 'battle' } })
+  answer({ result: { outcome: 'appended', seq: 1 }, screen: at(1), workspace: { ...workspace, serverSeq: 1 } })
+  expect(await pressed).toEqual({ result: { outcome: 'appended', seq: 1 }, screen: at(2), own: at(1).view })
+  leave()
 })
 
 it('blames the lost connection rather than an earlier conflict the connected battle never waited on', async () => {

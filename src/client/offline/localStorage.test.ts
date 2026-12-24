@@ -266,7 +266,7 @@ describe.each(['browser', 'native'])('a change %s storage may save later', (surf
 
   it('is read at once, and saved with the next change', async () => {
     const storage = localStateStorage(owner)
-    await settled(storage.defer!(answered(1)))
+    await settled(storage.defer(answered(1)))
     expect((await settled(storage.read())).documents['battle:one']?.data).toBe('history 1')
     expect(Object.keys(await settled(onDisk()))).toEqual([])
     await settled(storage.change(saveRoster))
@@ -275,14 +275,14 @@ describe.each(['browser', 'native'])('a change %s storage may save later', (surf
 
   it('is saved on its own once nothing else is', async () => {
     const storage = localStateStorage(owner)
-    await settled(storage.defer!(answered(1)))
+    await settled(storage.defer(answered(1)))
     await vi.advanceTimersByTimeAsync(DEFERRED_SAVE_MS + 50)
     expect(Object.keys(await settled(onDisk()))).toEqual(['battle:one'])
   })
 
   it.each(['pagehide', 'visibilitychange'])('is saved at once on %s', async (event) => {
     const storage = localStateStorage(owner)
-    await settled(storage.defer!(answered(1)))
+    await settled(storage.defer(answered(1)))
     Object.assign(document, { visibilityState: 'hidden' })
     ;(event === 'pagehide' ? window : document).dispatchEvent(new Event(event))
     await vi.advanceTimersByTimeAsync(50)
@@ -291,7 +291,7 @@ describe.each(['browser', 'native'])('a change %s storage may save later', (surf
 
   it('never replaces newer work another window saved meanwhile', async () => {
     const storage = localStateStorage(owner)
-    await settled(storage.defer!(answered(1)))
+    await settled(storage.defer(answered(1)))
     const other = localStateStorage(owner)
     await settled(other.change((state) => saveRoster(answered(3)(state))))
     await settled(
@@ -306,11 +306,11 @@ describe.each(['browser', 'native'])('a change %s storage may save later', (surf
 
   it('is saved for its own account alone when another signs in first', async () => {
     const storage = localStateStorage(owner)
-    await settled(storage.defer!(answered(1)))
+    await settled(storage.defer(answered(1)))
     const next = crypto.randomUUID()
     await settled(localStateStorage(next).change(saveRoster))
     // As leaving the account does (`SyncEngine.stop`).
-    storage.flush!()
+    storage.flush()
     await vi.advanceTimersByTimeAsync(50)
     const mine = Object.keys(await settled(onDisk()))
     const theirs = Object.keys((await settled(localStateStorage(next).read())).documents)
@@ -322,10 +322,10 @@ describe.each(['browser', 'native'])('a change %s storage may save later', (surf
     const failed = vi.fn()
     window.addEventListener(LOCAL_SAVE_FAILED_EVENT, failed)
     await settled(storage.change(saveRoster))
-    await settled(storage.defer!(answered(1)))
-    storage.flush!()
+    await settled(storage.defer(answered(1)))
+    storage.flush()
     await settled(clearLocalState(owner))
-    await settled(storage.defer!(answered(2)).catch(() => {}))
+    await settled(storage.defer(answered(2)).catch(() => {}))
     await vi.advanceTimersByTimeAsync(DEFERRED_SAVE_MS + 50)
     expect(await settled(onDisk())).toEqual({})
     expect(failed).not.toHaveBeenCalled()
@@ -336,7 +336,7 @@ it('says a battle copy had no room, without costing the save it joined its own',
   const storage = localStateStorage(owner)
   const failed = vi.fn()
   window.addEventListener(LOCAL_SAVE_FAILED_EVENT, (event) => failed((event as CustomEvent<Error>).detail.message))
-  await storage.defer!(answered(1, 'x'.repeat(MAX_LOCAL_STATE_BYTES)))
+  await storage.defer(answered(1, 'x'.repeat(MAX_LOCAL_STATE_BYTES)))
   await storage.change(saveRoster)
   expect(Object.keys((await localStateStorage(owner).read()).documents)).toEqual(['roster:one'])
   expect(failed).toHaveBeenCalledExactlyOnceWith('Saved work exceeds this device’s storage limit.')

@@ -21,7 +21,8 @@ vi.mock('../../contracts/posthog', async (importOriginal) => ({
   bundledPostHog: { projectToken: 'test' },
 }))
 
-const answer = (seq: number, said: string) => ({ screen: { kind: 'battle', view: { seq, said } } }) as unknown as BattleAnswer
+const answer = (seq: number, said: string, viewerId = 'alice') =>
+  ({ screen: { kind: 'battle', view: { seq, said, viewerId } } }) as unknown as BattleAnswer
 const said = ({ screen }: BattleAnswer) => (screen.view as unknown as { said: string }).said
 let leave: () => void
 beforeEach(() => {
@@ -48,7 +49,14 @@ describe('a tap and a refetch in flight together', () => {
 
 it('gives no account another’s answer', () => {
   newestAnswer(battleRequest('token', 'alice'), answer(9, 'alice'))
-  expect(said(newestAnswer(battleRequest('token', 'bob'), answer(4, 'bob')))).toBe('bob')
+  expect(said(newestAnswer(battleRequest('token', 'bob'), answer(4, 'bob', 'bob')))).toBe('bob')
+})
+
+it('keeps no answer for another account than the one that asked, as after a change of sign-in in another tab', () => {
+  newestAnswer(battleRequest('token', 'alice'), answer(4, 'alice'))
+  expect(said(newestAnswer(battleRequest('token', 'alice'), answer(9, 'bob', 'bob')))).toBe('bob')
+  expect(battleRequest('token', 'alice').base).toBeNull()
+  expect(said(newestAnswer(battleRequest('token', 'alice'), answer(5, 'alice again')))).toBe('alice again')
 })
 
 it('forgets a battle its page has left', () => {
