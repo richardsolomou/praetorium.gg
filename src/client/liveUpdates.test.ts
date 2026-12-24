@@ -255,8 +255,9 @@ async function awayFromFriends() {
   await openProduct()
   const read = vi.fn(async () => ({}))
   mocks.queries.setQueryData(['friendships'], {})
-  const close = new QueryObserver(mocks.queries, { queryKey: ['friendships'], queryFn: read, staleTime: 30_000 }).subscribe(() => {})
-  await vi.advanceTimersByTimeAsync(60_000)
+  const close = new QueryObserver(mocks.queries, { queryKey: ['friendships'], queryFn: read, staleTime: 1_000 }).subscribe(() => {})
+  // Old by now, and still short of the poll that this file's `useState`, never connected, leaves running.
+  await vi.advanceTimersByTimeAsync(5_000)
   const comeBack = async (forMs: number) => {
     document.dispatchEvent(new Event('visibilitychange'))
     await vi.advanceTimersByTimeAsync(forMs)
