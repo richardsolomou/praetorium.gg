@@ -13,7 +13,10 @@ export type SummarisedArmy = { listing: ArmyListing; priceable: Parameters<typeo
 
 type PlayedArmy = Parameters<BattleFeedService['playedArmyPicks']>[0][number]
 
-/** Every public list whose catalogue `kept` takes, a page at a time, as Discover lists them. */
+/**
+ * Every public list whose catalogue `kept` takes, a page at a time, newest first by when it was made, which no edit
+ * changes: by when it was last changed, one edited during the walk would move ahead of the page being read and be missed.
+ */
 export async function* publicRostersOn(
   rosters: Pick<RosterService, 'discoverRosters'>,
   kept: (catalogueId: string) => boolean,
@@ -23,7 +26,7 @@ export async function* publicRostersOn(
     const page = await rosters.discoverRosters({
       audience: 'public',
       viewerId: null,
-      sort: 'updated-desc',
+      sort: 'created-desc',
       catalogueIds: null,
       detachmentIds: null,
       before,
