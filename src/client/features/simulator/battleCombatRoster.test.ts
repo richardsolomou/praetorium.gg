@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { UnitState } from '../../../core/battle'
+import type { CombatCarrier } from '../../../core/combatLoadout'
+import { datasheetFixture } from '../../../core/datasheet.fixtures'
 import { battleCombatRoster } from './battleCombatRoster'
+import { comparedUnits, inactivePicks, unitPicks, unitReads } from './battleUnits'
+import { rosterCombatSnapshot } from './rosterCombat'
 
 const unit = (index: number, entryId: string, over: Partial<UnitState> = {}): UnitState => ({
   key: `${index}-${entryId}`,
@@ -85,5 +89,115 @@ describe('battle combat rosters', () => {
       displayName: 'Faction',
     })
     expect(battleCombatRoster(player())!.battle?.faction).toBeUndefined()
+  })
+})
+
+describe('a split unit in the simulator', () => {
+  const line = (name: string, models: number, piece: string) => ({
+    name,
+    models,
+    wargear: models ? [{ name: piece, count: models }] : [],
+  })
+  const lines = (troopers: number, gunners: number) => [line('Trooper', troopers, 'Rifle'), line('Gunner', gunners, 'Lance')]
+  const wargear = [
+    { name: 'Rifle', count: 4 },
+    { name: 'Lance', count: 1 },
+  ]
+  const half = (key: string, troopers: number, gunners: number, points: number, over: Partial<UnitState> = {}) =>
+    unit(1, 'squad', {
+      key,
+      name: `squad, half ${key === '1-squad' ? 1 : 2}`,
+      splitFrom: { key: '1-squad' },
+      points,
+      models: troopers + gunners,
+      alive: troopers + gunners,
+      damage: 0,
+      modelLines: lines(troopers, gunners),
+      lines: [troopers, gunners].map((alive) => ({ alive, damage: 0 })),
+      ...over,
+    })
+  /** A squad of four troopers and a gunner, split two and one from two, its leader with the second half. */
+  const split = (first: Partial<UnitState> = {}, second: Partial<UnitState> = {}) => {
+    const value = player()
+    return {
+      ...value,
+      units: [
+        value.units[0]!,
+        half('1-squad', 2, 1, 51, first),
+        { ...value.units[2]!, attachedTo: '1-half-2' },
+        half('1-half-2', 2, 0, 50, second),
+      ],
+      splitOriginals: [{ ...unit(1, 'squad'), modelLines: lines(4, 1), wargear }],
+    }
+  }
+  const carriers: CombatCarrier[] = [
+    { name: 'Trooper', models: 4, modelProfileIds: ['model'], weapons: [{ name: 'Rifle', count: 4, profileIds: ['Rifle'] }] },
+    { name: 'Gunner', models: 1, modelProfileIds: ['model'], weapons: [{ name: 'Lance', count: 1, profileIds: ['Lance'] }] },
+  ]
+  const weapon = (id: string, count: number) => ({ id, name: id, type: 'Ranged Weapons', count, values: [] })
+  const read = {
+    selected: datasheetFixture({
+      profiles: [{ id: 'model', name: 'Model', type: 'Unit', values: [] }, weapon('Rifle', 4), weapon('Lance', 1)],
+    }),
+    models: 5,
+    carriers,
+    rules: [],
+    companions: [],
+    attachmentErrors: [],
+  } as unknown as Parameters<typeof rosterCombatSnapshot>[0]
+  const weaponsOf = (value: ReturnType<typeof split>, unitIndex: number, finished = false) => {
+    const roster = battleCombatRoster(value, finished)!
+    const { sheet, models, startingModels } = rosterCombatSnapshot(read, roster.picks, { units: roster.battle!.units, unitIndex })
+    const counts = sheet.profiles.flatMap(({ id, count }) => (count === undefined ? [] : [[id, count]]))
+    return { models, startingModels, ...Object.fromEntries(counts) }
+  }
+
+  it("fields each half with its own models' weapons, which add up to the squad's, at its own size and points", () => {
+    expect([weaponsOf(split(), 1), weaponsOf(split(), 3)]).toEqual([
+      { models: 3, startingModels: 3, Rifle: 2, Lance: 1 },
+      { models: 2, startingModels: 2, Rifle: 2 },
+    ])
+    expect(battleCombatRoster(split())!.battle!.units.map((each) => each.split?.points)).toEqual([undefined, 51, undefined, 50])
+  })
+
+  it("takes a half's casualties from it alone, and brings a destroyed one back as its own models once the battle is over", () => {
+    const hurt = {
+      alive: 2,
+      lines: [
+        { alive: 2, damage: 0 },
+        { alive: 0, damage: 0 },
+      ],
+    }
+    expect([weaponsOf(split(hurt), 1), weaponsOf(split(hurt), 3)]).toEqual([
+      { models: 2, startingModels: 3, Rifle: 2 },
+      { models: 2, startingModels: 2, Rifle: 2 },
+    ])
+    const lost = { destroyed: true, alive: 0, lines: [0, 0].map((alive) => ({ alive, damage: 0 })) }
+    expect(weaponsOf(split(lost), 1, true)).toEqual({ models: 3, startingModels: 3, Rifle: 2, Lance: 1 })
+  })
+
+  it('offers both halves, and reads each as its leader joined it without adding a pick to the list', () => {
+    const roster = battleCombatRoster(split())!
+    expect(comparedUnits(roster)).toEqual([1, 3])
+    expect(roster.picks).toHaveLength(3)
+    expect([1, 2, 3].map((index) => unitPicks(roster, index)[2]!.attachedTo)).toEqual([undefined, 1, 1])
+    const { reads, placed } = unitReads(roster, [1, 3])
+    expect(placed.map(({ read: at }) => reads[at]!).map(({ picks, pickIndices }) => [pickIndices, picks[2]!.attachedTo])).toEqual([
+      [[1], undefined],
+      [[1], 1],
+    ])
+  })
+
+  it('keeps the squad’s rules while either half can be simulated, and its leader standing once his half is not', () => {
+    const embarked = battleCombatRoster(split({ formation: 'embarked' }))!
+    expect([comparedUnits(embarked), inactivePicks(embarked)]).toEqual([[3], [0]])
+    const fallen = battleCombatRoster(split({}, { destroyed: true, alive: 0 }))!
+    expect([comparedUnits(fallen), inactivePicks(fallen), fallen.picks[2]!.attachedTo]).toEqual([[1, 2], [0], undefined])
+  })
+
+  it('reads an army nobody split in one request, as before', () => {
+    const roster = battleCombatRoster(player())!
+    expect(unitReads(roster, comparedUnits(roster)).reads).toEqual([{ picks: roster.picks, pickIndices: [1] }])
+    expect(unitPicks(roster, 1)).toBe(roster.picks)
   })
 })
