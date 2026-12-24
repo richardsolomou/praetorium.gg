@@ -74,6 +74,9 @@ import {
   casualtyOutcome,
   casualtyRefusal,
   onTheTable,
+  splitMoveRefusal,
+  giveDeployment,
+  grantDeployment,
 } from './battleUnits'
 import {
   sideDisposition,
@@ -105,6 +108,7 @@ import {
   type FrozenEventCpGain,
 } from './abilityCp'
 import { nicknamedUnit } from './unitNotes'
+import { type SplitsUnit, type UnitSplit, unitsAfterSplit, unitSplitRefusal } from './unitSplit'
 import type { ReminderMoment } from './reminders'
 
 export { PHASES, type Phase, TURN_SCOPES, type TurnScope, type StratagemWindow, BATTLE_ROUNDS } from './battlePhases'
@@ -188,6 +192,10 @@ export {
   startingEmbarkRefusals,
   casualtyOutcome,
   onTheTable,
+  splitOriginKey,
+  fieldedPlace,
+  isFirstHalf,
+  isSecondHalf,
 } from './battleUnits'
 export {
   sideDisposition,
@@ -347,7 +355,7 @@ export type SubmittedUnit = {
   warlordEligible?: boolean
   /** Whether it was a Legends or Crucible copy as pricing read it, record first, or null for a matched-play one; absent on a list frozen before. */
   nonMatchedPlay?: NonMatchedPlayKind | null
-  wargear?: { name: string; count: number }[]
+  wargear?: HeldWargear[]
   enhancements?: string[]
   upgrades?: string[]
   joined?: { label: string; name: string }[]
@@ -382,6 +390,8 @@ export type SubmittedUnit = {
   transportAbility?: string
   /** What the printed rule states, frozen with the roster since its text is published only as a token; absent from older logs. */
   transportCapacity?: PrintedTransport
+  /** The units this transport's rule splits in two before the battle, one half starting in it; absent from older logs. */
+  splitsUnit?: SplitsUnit
   /** The datasheet's keywords, which a transport's rule names to say who may ride; absent from older logs. */
   keywords?: string[]
   /**
@@ -434,8 +444,11 @@ export type ModelLine = {
   model?: string
   /** Each model's wounds, where the line's differ from the rest of the unit's and the datasheet gives one number. */
   wounds?: number
-  wargear: { name: string; count: number }[]
+  wargear: HeldWargear[]
 }
+
+/** `either` marks, on a half of a split unit, wargear the list doesn't say which of the unit's models carry, so either half may hold it. */
+export type HeldWargear = { name: string; count: number; either?: true }
 
 /** A unit's standing in the battle. Attached rosters begin on the battlefield. */
 export type UnitState = SubmittedUnit & {
@@ -474,6 +487,12 @@ export type UnitState = SubmittedUnit & {
   damage: number
   /** Each of `modelLines`' standing, in its order; `alive` and `damage` are their sums. */
   lines?: { alive: number; damage: number }[]
+  /**
+   * Set on both halves of a split unit: the key of the unit they were fielded as, which the first half keeps, and the
+   * abilities this half lost to the other. A half keeps every model line in the original's order, with none of the models
+   * the other half took, so a line's index means the same on both.
+   */
+  splitFrom?: { key: string; without?: string[] }
 }
 
 /**
@@ -703,6 +722,11 @@ export type Command =
   | ({ kind: 'damage-unit'; unitKey: string; delta: number; line?: number } & OnBehalfOf)
   | ({ kind: 'deploy-unit'; unitKey: string; deployed: boolean } & OnBehalfOf)
   | ({ kind: 'set-unit-formation'; unitKey: string; formation: UnitFormation; transportKey?: string } & OnBehalfOf)
+  /**
+   * Splits a unit by the rule of a transport in its army, the first half starting in that transport, or with null puts its
+   * halves back together. Sent for a split unit, it replaces the split.
+   */
+  | ({ kind: 'split-unit'; unitKey: string; split: UnitSplit | null } & OnBehalfOf)
   /** Picks a unit, and every unit attached to it, for a rule's deployment ability as the battle begins, or takes the pick back. */
   | ({ kind: 'pick-unit-grant'; unitKey: string; rule: string; picked: boolean } & OnBehalfOf)
   | ({ kind: 'set-painted'; painted: boolean } & OnBehalfOf)
@@ -959,6 +983,9 @@ export type RefusalCode =
   | 'secondary-history-full'
   | 'secondary-not-active'
   | 'secret-missions-unsupported'
+  | 'split-embarked'
+  | 'split-unavailable'
+  | 'split-uneven'
   | 'settlement-owed'
   | 'stratagem-limit'
   | 'stratagem-wrong-phase'
@@ -1796,7 +1823,11 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
       if (state.status === 'finished') return refuse('battle-over', 'the battle is over')
       const attached = attachedUnits(player.units, command.unitKey)
       if (!attached.length) return refuse('unknown-unit', 'that is not one of your units')
-      return state.status === 'setup' && !command.deployed ? movedReserveError(state, player, attached, 'strategic-reserves') : null
+      if (state.status !== 'setup') return null
+      return (
+        splitMoveRefusal(player.units, attached, command.deployed ? 'battlefield' : 'strategic-reserves') ??
+        (command.deployed ? null : movedReserveError(state, player, attached, 'strategic-reserves'))
+      )
     }
     case 'set-unit-formation': {
       if (state.status === 'finished') return refuse('battle-over', 'the battle is over')
@@ -1805,6 +1836,15 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
           ? refuse('unknown-unit', 'that is not one of their units')
           : refuse('unknown-unit', 'that is not one of your units')
       return unitFormationRefusal(state, player, command)
+    }
+    case 'split-unit': {
+      if (state.status === 'finished') return refuse('battle-over', 'the battle is over')
+      const original = fieldedOriginal(player, command.unitKey)
+      if (!original)
+        return player.units.some((unit) => unit.key === command.unitKey)
+          ? refuse('split-unavailable', 'a half cannot be split again; change the split on the half in the transport')
+          : refuse('unknown-unit', namesAnotherArmy(command, actor) ? 'that is not one of their units' : 'that is not one of your units')
+      return unitSplitRefusal(state, player, original, command.split)
     }
     case 'pick-unit-grant': {
       if (state.status === 'finished') return refuse('battle-over', 'the battle is over')
@@ -2368,6 +2408,11 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
       }
       return
     }
+    case 'split-unit': {
+      const original = fieldedOriginal(player, command.unitKey)
+      if (original) player.units = unitsAfterSplit(state, player, original, command.split)
+      return
+    }
     case 'pick-unit-grant': {
       const attached = attachedUnits(player.units, command.unitKey)
       const ability = attached.flatMap((unit) => unit.grantPicks ?? []).find((pick) => pick.rule === command.rule)?.ability
@@ -2375,9 +2420,7 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
       for (const unit of attached) {
         const held = unit.picked?.find((pick) => pick.rule === command.rule)
         if (command.picked && !held) {
-          const added = !holdsDeployment(unit, ability)
-          if (added) giveDeployment(unit, ability, true)
-          unit.picked = [...(unit.picked ?? []), { rule: command.rule, ability, added }]
+          grantDeployment(unit, command.rule, ability)
         } else if (!command.picked && held) {
           // Another pick for the same ability keeps it, and now stands for having added it.
           const other = unit.picked!.find((pick) => pick !== held && pick.ability === ability)
@@ -3540,12 +3583,6 @@ export function grantPickRefusal(
   return null
 }
 
-const holdsDeployment = (unit: UnitState, ability: GrantPick['ability']) =>
-  ability === 'deep-strike' ? Boolean(unit.formationOptions?.includes(ability)) : Boolean(unit.prebattleRules?.includes(ability))
-
-/** Gives a unit a deployment ability a pick brings, or takes it away, without touching the arrays its roster froze. */
-function giveDeployment(unit: UnitState, ability: GrantPick['ability'], on: boolean) {
-  if (ability === 'deep-strike')
-    unit.formationOptions = on ? [...(unit.formationOptions ?? []), ability] : unit.formationOptions?.filter((option) => option !== ability)
-  else unit.prebattleRules = on ? [...(unit.prebattleRules ?? []), ability] : unit.prebattleRules?.filter((rule) => rule !== ability)
-}
+/** The unit a list froze under this key, which both halves of a split one come from. */
+const fieldedOriginal = (player: Pick<PlayerState, 'roster'>, unitKey: string) =>
+  player.roster?.built?.units.find((unit) => unit.key === unitKey)

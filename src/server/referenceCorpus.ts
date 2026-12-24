@@ -897,7 +897,7 @@ function detachmentDocument(files: CorpusFiles, stored: CanonicalDetachment, url
           url,
           `rule-${routeSlug(rule.name) || index + 1}`,
           rule.name,
-          [rule.description ?? 'Description unavailable.'],
+          [rule.description ?? (summaries.rules[index] ? null : 'Description unavailable.')],
           summaries.rules[index],
         ),
       ),

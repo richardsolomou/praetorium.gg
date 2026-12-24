@@ -2,6 +2,7 @@ import type { AttachmentClaim } from './attach'
 import type { ChoiceExtraUse, ChoiceOverride, ChoicePick, ChoiceRestriction, ChoiceSelection, StatedAllowance } from './battleChoices'
 import type { CombatFacts } from './combatReading'
 import type { ReminderSuggestion } from './reminders'
+import type { SplitsUnit } from './unitSplit'
 import type { FrozenCpGain, FrozenEventCpGain } from './abilityCp'
 import type { CoreAbility, WeaponProfileData } from './vsDataConstruction'
 import { hasTextTokens, textKey, textTokensIn, withoutText } from './sourceText'
@@ -166,6 +167,8 @@ export type TextFacts = {
   scopedMovementTools?: { tool: string; recipients: string[] }[]
   /** The most VS Data's `movement` entries always add to the rule's own unit's charge rolls, as Sigismund's Heir's 1. */
   chargeBonus?: number
+  /** The units a transport splits in two before the battle, and the abilities only one half keeps, by VS Data's `roster.splitsUnit`. */
+  splitsUnit?: SplitsUnit
   /** What the text allows a unit's battle choices, as a second Order, and the options it offers by their plural, as Orders. */
   battleChoiceAllowances?: StatedAllowance[]
   offeredOptions?: string[]
@@ -306,15 +309,6 @@ export const holderFactsKey = (holder: string) => `@${holder}`
 export const sheetHolderFactsKey = (sheet: string, holder: string) => `@${sheet}/${holder}`
 
 /**
- * The facts as read on the datasheet `sheet`: a rule or profile's by its id are those recorded for that datasheet, where
- * its datasheets are different records, else those recorded for the id alone.
- */
-export function factsOnSheet(facts: TextFactsByKey | undefined, sheet: string | undefined): TextFactsByKey | undefined {
-  if (!facts || sheet === undefined) return facts
-  return { get: (key) => (key.startsWith('@') ? (facts.get(sheetHolderFactsKey(sheet, key.slice(1))) ?? facts.get(key)) : facts.get(key)) }
-}
-
-/**
  * A text's own words, where it has them, and the facts recorded for each token it carries: those recorded for the rule or
  * profile `holder` by its id in their place, where there are any.
  */
@@ -339,9 +333,6 @@ export function factsKey(text: string) {
  * holding the same words are records that read differently, as two datasheets printing alike for different rules.
  */
 export const heldFactsKey = (key: string, holder: string) => `${key}@${holder}`
-
-/** The text a `heldFactsKey` records facts for, or the key itself. */
-export const textOfFactsKey = (key: string) => key.split('@')[0]!
 
 /**
  * What one text says: the facts recorded for the rule or profile `holder` by its id where there are any, and otherwise

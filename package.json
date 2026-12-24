@@ -1,6 +1,6 @@
 {
   "name": "praetorium.gg",
-  "version": "0.361.0",
+  "version": "0.362.0",
   "private": true,
   "description": "Build Warhammer 40,000 armies and track games from setup to final score.",
   "license": "AGPL-3.0-only",
@@ -26,7 +26,6 @@
     "catalogue:check": "tsx scripts/syncCatalogue.ts --check",
     "catalogue:compile": "tsx scripts/compileCatalogue.ts",
     "catalogue:history": "node --max-old-space-size=8192 --import tsx scripts/catalogueHistory.ts",
-    "catalogue:history-seed": "node --max-old-space-size=8192 --import tsx scripts/catalogueHistorySeed.ts",
     "catalogue:terrain": "tsx scripts/checkTerrain.ts",
     "catalogue:sync": "tsx scripts/syncCatalogue.ts",
     "catalogue:snapshot": "tsx scripts/catalogueSnapshot.ts",

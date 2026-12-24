@@ -1,6 +1,6 @@
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef } from 'react'
-import type { UnitState } from '../../../core/battle'
+import { fieldedPlace, isSecondHalf, splitOriginKey, transportLabel, type UnitState } from '../../../core/battle'
 import type { Army } from '../../sides'
 import { combatantDatasheetQuery, setupPriceQuery } from '../../queries'
 import { Loadout } from '../rosters/builder/Loadout'
@@ -22,7 +22,7 @@ import { sameWargear } from '../../../core/wargearNames'
 import { frozenRulesBook } from '../../../shared/frozenArmyRules'
 import { useArmyFaction } from './sideRules'
 import { attachedUnitList, scoutingPassengers, standingAttachments } from '../../../core/attachedUnits'
-import { transportLabel } from '../../../core/battle'
+import { apartUnits, lostToOtherHalf } from '../../../core/unitSplit'
 import type { RosterPick } from '../../../core/roster'
 
 /**
@@ -59,7 +59,11 @@ export function ArmyLoadout({
   const fielded = { at: army.roster!.fieldedAt }
   // Priced as fielded, so each battle unit keeps the priced unit it was frozen from.
   const { data: priced, error, isPending } = useQuery(setupPriceQuery({ ...built, detachmentIds, fielded }, picks))
-  const selected = priced?.units[army.units.findIndex((candidate) => candidate.key === unit.key)]
+  const selected = priced?.units[fieldedPlace(army.units, unit)]
+  const lost = lostToOtherHalf(
+    unit,
+    army.splitOriginals?.find((original) => original.key === splitOriginKey(unit)),
+  )
   const matches = selected?.entryId === unit.entryId
   const failed = Boolean(error) && !(error instanceof RetiredRulesVersion)
   const unpriced = Boolean(error) || (!isPending && (!priced || !matches))
@@ -67,10 +71,10 @@ export function ArmyLoadout({
   // the battle's frozen copy of the army, each unit placed by the list's order, so its own picks still record and show.
   const frozenFrom = unpriced && !failed && battle && token ? frozenRead(army, token) : undefined
   const placed = frozenFrom ? fieldedPlacement(army.units, picks) : priced?.units
-  const standing = standingLoadoutPicks(picks, army.units, placed ?? [])
+  const standing = standingLoadoutPicks(picks, army.units, placed ?? [], unit)
   const unitChoices = useUnitChoices(army, unit, standing, placed, battle, token, recordChoice, frozenFrom)
   const choiceBattle = {
-    ...loadoutPicksBattle(picks, army.units, placed ?? [], army.roster!.fieldedAt ?? 0),
+    ...loadoutPicksBattle(picks, army.units, placed ?? [], army.roster!.fieldedAt ?? 0, unit),
     // In a battle the army's army-wide pick is its latest use the battle recorded, never the list's.
     armyUses: {
       uses: army.choiceUses,
@@ -153,7 +157,7 @@ export function ArmyLoadout({
             fielded={fielded}
             {...(frozen ? { detachmentRuleOwners: ruleOwners } : {})}
             battleChoices={choiceScope}
-            standing={standingWargear(unit, seek?.line)}
+            standing={standingWargear(unit, seek?.line, lost)}
             slotLabels={false}
             unavailable={<FieldedUnit unit={unit} />}
             footer={matches ? <UnitPhoto entryId={selected!.entryId} name={selected!.name} /> : undefined}
@@ -171,6 +175,7 @@ export function ArmyLoadout({
                 detachmentRuleOwners={ruleOwners}
                 fielded={fielded}
                 scoutsFor={scoutsFor}
+                {...(lost.length ? { without: lost } : {})}
                 // The fielded list keeps each unit's customisation whole, which `normalisePicks` leaves to the save.
                 written={matches && built.picks?.[selected!.key]?.custom ? { custom: built.picks[selected!.key]!.custom! } : undefined}
               />
@@ -213,7 +218,7 @@ function FrozenChoices({
   frozenFrom: FrozenFrom
 }) {
   const built = army.roster!.built!
-  const pick = placed[army.units.findIndex((candidate) => candidate.key === unit.key)]
+  const pick = placed[fieldedPlace(army.units, unit)]
   const battle = useBattleChoices({
     scope,
     catalogueId: built.catalogueId,
@@ -271,9 +276,9 @@ function useUnitChoices(
   const fallen = fallenPicks(army.units, priced)
   // Outside a battle there is no unit pick to read, so no member's datasheet is asked for.
   const members = (battle ? keys : []).flatMap((key) => {
-    const at = army.units.findIndex((candidate) => candidate.key === key)
-    const pick = priced[at]
-    return pick && pick.entryId === army.units[at]!.entryId ? [{ key, pickIndex: pick.key, entryId: pick.entryId }] : []
+    const member = army.units.find((candidate) => candidate.key === key)
+    const pick = member && priced[fieldedPlace(army.units, member)]
+    return pick && pick.entryId === member.entryId ? [{ key, pickIndex: pick.key, entryId: pick.entryId }] : []
   })
   const asked = members.map(({ pickIndex, entryId }) => standing[pickIndex]?.entryId === entryId)
   const reads = useQueries({
@@ -315,39 +320,72 @@ function useUnitChoices(
 /**
  * The list's picks as the battle stands: an attachment holds only while both units stand, so a destroyed leader no longer
  * lends its unit its abilities. Battle units follow the priced units in order, each naming its pick by `key`; a unit whose
- * datasheet differs from the one priced at its place is left standing rather than guessed at.
+ * datasheet differs from the one priced at its place is left standing rather than guessed at. A split unit's half, read for
+ * `reader`, holds only those that joined it (`apartUnits`).
  */
 export function standingLoadoutPicks(
   picks: readonly RosterPick[],
-  units: readonly Pick<UnitState, 'entryId' | 'destroyed'>[],
+  units: readonly PlacedUnit[],
   priced: readonly { key: number; entryId: string }[],
+  reader?: UnitState,
 ): RosterPick[] {
   const fallen = new Set(fallenPicks(units, priced))
-  return standingAttachments(picks, (index) => !fallen.has(index))
+  const standing = standingAttachments(picks, (index) => !fallen.has(index))
+  if (!reader || !units.some((unit) => unit.splitFrom)) return standing
+  const army = units as readonly UnitState[]
+  const apart = new Set(apartUnits(army, reader).map((unit) => priced[fieldedPlace(army, unit)]?.key))
+  return standing.map((pick, index) => (apart.has(index) ? { ...pick, attachedTo: undefined } : pick))
 }
 
-/** The places of the list's picks whose battle units are destroyed, matched as `standingLoadoutPicks` matches them. */
-export function fallenPicks(
-  units: readonly Pick<UnitState, 'entryId' | 'destroyed'>[],
-  priced: readonly { key: number; entryId: string }[],
-) {
-  return priced.flatMap(({ key, entryId }, at) => (units[at]?.destroyed && units[at].entryId === entryId ? [key] : []))
+/** What placing a battle unit by its pick reads of it. */
+type PlacedUnit = Pick<UnitState, 'entryId' | 'destroyed'> & Partial<Pick<UnitState, 'key' | 'splitFrom'>>
+
+/**
+ * The places of the list's picks whose battle units are destroyed, matched as `standingLoadoutPicks` matches them; a split
+ * unit's only once both halves are.
+ */
+export function fallenPicks(units: readonly PlacedUnit[], priced: readonly { key: number; entryId: string }[]) {
+  const standingHalves = new Set(units.flatMap((unit) => (unit.splitFrom && !unit.destroyed ? [unit.splitFrom.key] : [])))
+  return priced.flatMap(({ key, entryId }, at) => {
+    const unit = units[at]
+    return unit?.destroyed && unit.entryId === entryId && !(unit.splitFrom && standingHalves.has(unit.splitFrom.key)) ? [key] : []
+  })
 }
 
 /**
  * The battle the list's in-battle picks are kept in: `fieldedAt` names this fielding of the list, each pick's place
  * gets the seqs at which its battle unit, matched as `standingLoadoutPicks` matches it, fell or stood again, and
- * `fallen` names the places destroyed now, whose rules no longer reach the units left.
+ * `fallen` names the places destroyed now, whose rules no longer reach the units left. Where a unit is split, its second
+ * half is kept at a place of its own, its pick's past the list's end, so neither half reads or writes the other's picks.
  */
 export function loadoutPicksBattle(
   picks: readonly RosterPick[],
-  units: readonly Pick<UnitState, 'entryId' | 'destroyed' | 'destroyedSeqs'>[],
+  units: readonly (PlacedUnit & Pick<UnitState, 'destroyedSeqs'>)[],
   priced: readonly { key: number; entryId: string }[],
   fieldedAt: number,
+  reader?: UnitState,
 ): ChoiceBattle {
   const changes: (readonly number[] | undefined)[] = picks.map(() => undefined)
   for (const [at, { key, entryId }] of priced.entries()) if (units[at]?.entryId === entryId) changes[key] = units[at].destroyedSeqs
-  return { fielded: picks, fielding: fieldedAt, changes, fallen: fallenPicks(units, priced) }
+  const battle = { fielded: picks, fielding: fieldedAt, changes, fallen: fallenPicks(units, priced) }
+  if (!reader || !units.some((unit) => unit.splitFrom)) return battle
+  const army = units as readonly UnitState[]
+  const placeOf = (unit: UnitState | undefined) => {
+    const pick = unit && priced[fieldedPlace(army, unit)]
+    return pick && pick.entryId === unit.entryId ? pick.key + (isSecondHalf(unit) ? picks.length : 0) : undefined
+  }
+  const fielded: { attachedTo?: number }[] = [...picks, ...picks].map(() => ({}))
+  const fallen = new Set<number>()
+  for (const unit of army) {
+    const place = placeOf(unit)
+    if (place === undefined) continue
+    fielded[place] = { attachedTo: placeOf(army.find((host) => host.key === unit.attachedTo)) }
+    changes[place] = unit.destroyedSeqs
+    if (unit.destroyed) fallen.add(place)
+  }
+  const place = placeOf(reader)
+  const standing = standingAttachments(fielded, (index) => !fallen.has(index))
+  return { ...battle, fielded, ...(place === undefined ? {} : { kept: { place, standing } }) }
 }
 
 /**
@@ -363,15 +401,26 @@ export function standingWargearCounts(unit: UnitState): { name: string; count: n
   })
 }
 
-export function standingWargear(unit: UnitState, sought?: number): StandingWargear | undefined {
+/** `lost` names what a split unit's half has none of (`lostToOtherHalf`), which its datasheet leaves out rather than strikes. */
+export function standingWargear(unit: UnitState, sought?: number, lost: readonly string[] = []): StandingWargear | undefined {
   const lines = unit.modelLines
   const standing = unit.lines
-  if (!lines || !standing) return undefined
+  const half = unit.splitFrom && { models: unit.models, lines, absent: (carries: (piece: string) => boolean) => lost.some(carries) }
+  if (!lines || !standing) {
+    if (!half) return undefined
+    // The datasheet is the whole unit's, so a half's counts are its own even where the list tells no models apart.
+    const left = (carries: (piece: string) => boolean) => {
+      const held = (unit.wargear ?? []).filter((piece) => carries(piece.name))
+      return held.length ? held.reduce((total, piece) => total + piece.count, 0) : undefined
+    }
+    return { half, fallen: () => false, sought: () => false, left }
+  }
   const holders = (piece: string) => lines.flatMap((line, at) => (line.wargear.some((held) => sameWargear(held.name, piece)) ? [at] : []))
   const pressed = sought === undefined ? [] : (lines[sought]?.wargear ?? []).map((piece) => piece.name)
   const own = pressed.filter((piece) => holders(piece).length === 1)
   const marks = own.length ? own : pressed
   return {
+    ...(half ? { half } : {}),
     fallen: (carries) =>
       lines.some((line) =>
         line.wargear.some((piece) => carries(piece.name) && holders(piece.name).every((at) => standing[at]!.alive === 0)),

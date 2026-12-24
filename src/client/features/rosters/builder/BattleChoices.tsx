@@ -78,7 +78,12 @@ export type FrozenFrom = { token: string; playerId: string; rosterSeq: number }
  * `record` records a use this round, where the device plays the army while the battle runs.
  */
 export type ChoiceBattle = PicksBattle & {
-  fielded: readonly RosterPick[]
+  /**
+   * Where the unit's own picks are kept, where its army holds a split unit: its place among `fielded`, which gives a second
+   * half one of its own, and `fielded` as it stands.
+   */
+  kept?: { place: number; standing: readonly { attachedTo?: number }[] }
+  fielded: readonly { attachedTo?: number }[]
   fallen: readonly number[]
   armyUses?: {
     uses: readonly ArmyChoiceUse[]
@@ -104,6 +109,8 @@ export type UnitChoiceRead = Omit<UnitPickSource, 'army'> & {
   army: Omit<PickArmy, 'stratagems'>
   record?: (rule: string, change: UnitPickChange, unitKey: string) => void
 }
+
+const NO_PLACE = { place: null, standing: [] }
 
 /**
  * The rules whose option the player picks during the battle for the selected unit, and its datasheet as the picked
@@ -144,10 +151,10 @@ export function useBattleChoices({
   const inactivePicks = (battle?.fallen ?? []).filter((index) => index !== pickIndex)
   const data = useCombatantDatasheet({ enabled, catalogueId, entryId, detachmentIds, picks, pickIndex, inactivePicks, fielded, frozenFrom })
   const choices = useMemo(() => (enabled && data ? battleChoices(data.rules, data.battleChoiceAllowances) : []), [enabled, data])
-  const lineUp = (battle?.fielded ?? picks).map((pick) => pick.entryId).join(',')
+  const lineUp = picks.map((pick) => pick.entryId).join(',')
   const units = stored.picks.lineUp === lineUp ? stored.picks.units : {}
-  const unitPick = (choice: BattleChoice) =>
-    pickIndex === null ? undefined : unitPicksOf(units, picks, pickIndex, choice.rule.name, battle)
+  const { place, standing } = pickIndex === null ? NO_PLACE : (battle?.kept ?? { place: pickIndex, standing: picks })
+  const unitPick = (choice: BattleChoice) => (place === null ? undefined : unitPicksOf(units, standing, place, choice.rule.name, battle))
   const armyUses = battle?.armyUses
   const logged = (choice: BattleChoice) => Boolean(armyUses) && recordsArmyUses(choice)
   // The limits the list froze and the army's clock, which the panel reads its picks by too.
@@ -269,7 +276,7 @@ export function useBattleChoices({
       const army = { ...stored.picks.army }
       let unitPicks = units
       const forUnit = (values: string[]) => {
-        if (pickIndex !== null) unitPicks = withUnitPicks(unitPicks, picks, pickIndex, rule, values, battle)
+        if (place !== null) unitPicks = withUnitPicks(unitPicks, standing, place, rule, values, battle)
       }
       // Past the limit, the newest pick replaces the oldest, as a new Order replaces the last.
       const kept = options.slice(-choice.limit)

@@ -18,6 +18,7 @@ import type { RosterNavigation } from './SideUnitPicker'
 import { RosterCombatComparison } from './RosterCombatComparison'
 import { parseUnitChoice, SINGLE_UNIT, unitChoiceId } from './MatchupSidePicker'
 import { type CombatRoster, useCombatant } from './useCombatant'
+import { unitPick } from './battleUnits'
 import { hasUnloadedMember } from './attachmentProblems'
 import {
   decodeSimulatorState,
@@ -50,12 +51,14 @@ import {
 /** A side's roster with that roster's current contents; null when the roster or its unit is gone. */
 function savedRosterSide(side: SessionSide, roster: CombatRoster | null, name: string): CombatRoster | null {
   if (!roster || roster.catalogueId !== side.catalogueId) return null
-  const { pickIndex, ...source } = side.roster!
+  const { pickIndex, unitIndex, ...source } = side.roster!
   const index =
     roster.picks[pickIndex]?.entryId === side.pick.entryId
       ? pickIndex
       : roster.picks.findIndex((pick) => pick.entryId === side.pick.entryId && pick.attachedTo === undefined)
   if (index < 0) return null
+  if (unitIndex !== undefined && roster.battle?.units[unitIndex]?.available && unitPick(roster, unitIndex) === index)
+    return { ...roster, pickIndex: unitIndex, saved: { source, name } }
   // A live battle army keeps its own surviving unit as the fallback, so a unit destroyed while the simulator is open
   // hands the side to a unit still standing.
   if (roster.battle?.units[index]?.available === false) return { ...roster, saved: { source, name } }
@@ -323,7 +326,7 @@ export function SimulatorBody({
       ? unitChoiceId({
           kind: 'roster',
           key: sessionSourceKey(side.roster),
-          pickIndex: side.roster.pickIndex,
+          pickIndex: side.roster.unitIndex ?? side.roster.pickIndex,
           name: `${name} · ${sides?.[index]?.roster?.saved?.name ?? 'Roster'}`,
         })
       : unitChoiceId({ kind: 'datasheet', catalogueId: side.catalogueId, entryId: side.pick.entryId, name })

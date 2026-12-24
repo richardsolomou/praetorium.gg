@@ -47,6 +47,7 @@ import {
   pointsBudgetOf,
   pointsSpent,
 } from '../core/battle'
+import { splitUnitPicks } from '../core/unitSplit'
 import { type BattleView, battleView, saysOffLeaderboard } from '../core/battleView'
 import { battleReport, type ReportEntry } from '../core/battleReport'
 import { type BattleClock, walkClock } from '../core/battleClock'
@@ -745,11 +746,13 @@ export class PraetoriumService {
     if (!entry || command?.kind !== 'attach-roster' || (command.playerId ?? entry.by) !== playerId) return null
     const picks = command.roster.built && fieldedPicks(command.roster.built)
     if (!picks) return null
+    const found = splitUnitPicks(history.log, playerId, rosterSeq, picks)
+    const split = found.length ? { split: found } : {}
     // The command's own freeze always wins; a list fielded without one reads what the server froze of it since, off the
     // click, from the battle's freeze cache (`battle_combat_freezes`), and says so while that freeze is still to come.
-    if (command.roster.frozenCombat) return { frozen: command.roster.frozenCombat, picks }
+    if (command.roster.frozenCombat) return { frozen: command.roster.frozenCombat, picks, ...split }
     const cached = await this.repository.combatFreeze(history.battle.id, rosterSeq)
-    if (cached?.frozen) return { frozen: cached.frozen, picks }
+    if (cached?.frozen) return { frozen: cached.frozen, picks, ...split }
     return cached?.status === 'pending' ? { pending: true as const } : null
   }
 

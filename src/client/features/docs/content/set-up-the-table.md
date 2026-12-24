@@ -36,12 +36,28 @@ Press an army that is in to open it. Anyone at the table can do this for either 
 These are on the list once an army with units is in. Anyone at the table can do them for either side. A wide screen shows both sides; on a phone, switch with **Your side** and **Opponent**.
 
 - **Reserves** moves units into strategic reserves or deep strike, or embarks them in transports. Anything you leave alone starts on the battlefield. A unit with Deep Strike starts on the battlefield or in deep strike. Units your roster [starts embarked](/docs/set-up-a-unit#start-units-embarked) are already inside. If a transport can't fit one, a note says so and that unit starts on the battlefield. A rule that lets you pick units as the battle begins, such as Thunderhawk Insertion's Deep Strike or Verminous Haze's Infiltrators, shows on each unit it can pick. Pick up to as many units as the rule allows; a unit picked for Deep Strike can then start in deep strike, and a unit picked for Scouts or Infiltrators shows under the pre-battle moves. A pick is for this battle only, and datasheets leave these abilities out. Check any distance the rule asks for yourself, and any further limit the note under its pick mentions.
+- **Split unit** shows under **Reserves** on a unit that a transport in its army splits in two, such as the Drukhari Venom with Kabalite Warriors. [Split a unit](#split-a-unit) says how.
 - **Deployment** ticks units off as they go down, and is done once every unit is placed. **To place** and **Placed** narrow the list, which shows the units embarked in each transport. The ticks stay on the device you tapped them on.
 - **Pre-battle moves** lists the units with Scouts, to move after the first turn is rolled. It shows only when a unit has a move, and **Who goes first?** names those units again.
 
 The ticks on the list stay on your device too. Bringing another list to the table clears them.
 
 To move a unit back into reserves after the first-turn roll, pick who goes first, close the question before you start, and open **Reserves** again.
+
+## Split a unit
+
+Some transports split a unit in two before the battle: one half starts in the transport and the other starts somewhere else. Press **Split unit** on the unit, under **Reserves**.
+
+1. If more than one transport can split it, pick which.
+2. Set how many of each kind of model start in the transport. It opens on an even split, and the halves must be as equal as they can be.
+3. For each leader or support character with the unit, pick the half it goes with.
+4. Press **Split unit**. It stays off while the halves are uneven or the transport is too full, and says why.
+
+The halves are then two units for the rest of the battle, named **half 1** and **half 2**, each with its own models, wounds, datasheet and place in the simulator. Half 1 starts in the transport that split it. Half 2 can start anywhere the unit could, except in that transport. Half 1 takes the odd point when the unit's points don't divide evenly.
+
+**Change models** on half 1 sets the split again, and **Rejoin unit** puts the unit back on the battlefield as you fielded it. Both close once the first turn is rolled. Splitting or rejoining a unit clears a rule's pick of it, such as Informant Network's Infiltrators, so pick the half again. Your saved roster never changes.
+
+When the list doesn't say which models carry a piece of wargear, both halves show it as **either half**, so agree with your opponent who has it. A list attached before this was added has to be attached again before its units can be split.
 
 ## Combat Patrol
 

@@ -2,6 +2,7 @@ import { detachmentLimit, fieldedPicks, type Command, type Roster } from '../cor
 import { catalogueEditionId } from '../core/catalogueEdition'
 import { frozenReminders, rosterSnapshot } from '../core/rosterSnapshot'
 import { rosterWithoutUnitNotes } from '../core/unitNotes'
+import { splittablePicks } from '../core/unitSplit'
 import type { AbilityReminder } from '../core/reminders'
 import { fieldingReminders } from '../shared/reminderAbilities'
 import { withFrozenCpGains } from '../shared/abilityCpGains'
@@ -12,7 +13,14 @@ import { requireCatalogue } from './requireCatalogue'
 import { unitBattleDetailsIn } from '../shared/unitBattleDetails'
 import { currentRosterIds } from '../core/retiredCatalogueIds'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
-import { BACKGROUND_FREEZE, FreezeRefused, frozenCombatIn, frozenCombatInTurns, type FrozenCombatant } from '../shared/frozenCombat'
+import {
+  BACKGROUND_FREEZE,
+  FIELDING_FREEZE,
+  FreezeRefused,
+  frozenCombatIn,
+  frozenCombatInTurns,
+  type FrozenCombatant,
+} from '../shared/frozenCombat'
 import type { FrozenCombat } from '../core/commands'
 import type { LoadedRules } from '../shared/rules'
 import { withVsDataSaves } from '../shared/vsDataSaves'
@@ -178,10 +186,11 @@ async function frozenCombatOf(
       const roster = currentRosterIds({ catalogueId: built.catalogueId, detachmentIds: built.detachmentIds ?? [], picks })
       const list = { catalogueId: roster.catalogueId, detachmentIds: [...roster.detachmentIds], picks: roster.picks ?? [] }
       const decorate = (combatant: FrozenCombatant) => withVsDataSaves(combatant, units)
+      const splittable = splittablePicks(built.units, picks)
       const frozen =
         when === 'fielding'
-          ? frozenCombatIn(catalogue, rules, list, decorate)
-          : await frozenCombatInTurns(catalogue, rules, list, decorate, { ...BACKGROUND_FREEZE, stopping })
+          ? frozenCombatIn(catalogue, rules, list, decorate, FIELDING_FREEZE, splittable)
+          : await frozenCombatInTurns(catalogue, rules, list, decorate, { ...BACKGROUND_FREEZE, stopping }, splittable)
       describe({ when, outcome: 'frozen' })
       return frozen
     } catch (error) {

@@ -1,5 +1,23 @@
 # praetorium
 
+## 0.362.0 (2026-12-24)
+
+### Minor Changes
+
+- 9e68fe4: [battles] You can split a unit between transports, such as Kabalite Warriors in a Venom, choose which models form each half, and track the halves as two units for the rest of the battle.
+
+## 0.361.2 (2026-12-24)
+
+### Patch Changes
+
+- c0a137a: [rosters] With **Legends** on, Space Marines and their chapters can add the older units the picker left out, such as the Land Raider Achilles, Ironclad Dreadnought and Fellblade, Chaos Daemons can add the Exalted Seeker Chariot, and each has its own datasheet page.
+
+## 0.361.1 (2026-12-24)
+
+### Patch Changes
+
+- a0a283c: [assistant] Assistants no longer read "Description unavailable." beside a Detachment rule's summary, and get the summary of a core ability another rule gives a unit, such as Lone Operative.
+
 ## 0.361.0 (2026-12-24)
 
 ### Minor Changes
