@@ -928,6 +928,43 @@ it('leaves no rule out with an effect it cannot read, nor one that only removes 
   ]).toEqual([false, false, false])
 })
 
+// VS Data's Orders, army resources and statuses (vs-data#533) act through the rules that name them, so the simulator leaves
+// a rule that states only these out, and lists it again where a block holds something Praetorium does not know.
+it('leaves out a rule that only issues Orders, gains or spends a resource, or gives a status', () => {
+  const when = { phase: 'movement', turn: 'own' }
+  const orders = { issues: { count: 2, recipientKeywords: ['REGIMENT'], only: ['Take Aim!'] }, withinInches: 24, embarked: true }
+  const uses = { count: 2, per: 'battle' }
+  const gain = {
+    resource: 'Miracle dice',
+    count: 1,
+    after: 'rule-used',
+    rule: { kind: 'ability', id: 'adepta-sororitas.acts-of-faith' },
+    uses,
+  }
+  const resources = {
+    gains: [gain, { resource: 'Pain token', count: { dice: 1, sides: 3, bonus: 0 }, when, roll: { min: 4 } }],
+    spends: [{ resource: 'Pain token', count: 1, when, conditional: true }],
+  }
+  const given = { status: 'RILED UP', to: 'friendly', count: 1, withinInches: 6, recipientKeywords: ['ORKS'], when, lasts: 'next-own-turn' }
+  const statuses = {
+    gives: [{ ...given, ends: ['BATTLE-SHOCKED'], conditional: true }],
+    areas: [{ area: 'SHADOW OF CHAOS', withinInches: 6 }],
+  }
+  const outside = (blocks: object) => actsOutsideCombat(textFactsOfVsData(blocks as Record<string, unknown>))
+  expect(
+    [
+      { orders },
+      { resources },
+      { statuses },
+      { resources, statuses, movement: [{ kind: 'roll', to: 'unit', roll: 'advance', fixed: 8 }] },
+    ].map(outside),
+  ).toEqual([true, true, true, true])
+  expect([{ orders: { ...orders, echoes: true } }, { statuses: { gives: [{ ...given, to: 'attacker' }] } }].map(outside)).toEqual([
+    false,
+    false,
+  ])
+})
+
 it('reads the weapon a rule gives of one mode, and none it has in place of its own or with several modes', () => {
   const blade = { range: 'melee', attacks: 4, skill: 2, strength: 5, armourPenetration: -2, damage: 2, keywords: ['lance'] }
   const given = (block: object) => textFactsOfVsData({ givenWeapon: { weapon: 'Blade', ...block } }).givenWeapon

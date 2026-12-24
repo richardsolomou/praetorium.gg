@@ -39,6 +39,7 @@ import { localOwner } from '../../offline/localRuntime'
 import { OfflineRefusal } from '../../offline/offlineRefusal'
 import { rosterTagsQuery } from '../../queries'
 import { countLabel, matchesSearch } from '../../text'
+import { useNameLocale } from '../../useClientValue'
 import { UNTAGGED } from './rosterSearch'
 import { NO_MATCHES_BESIDE_FILTERS } from './RosterFilters'
 
@@ -577,6 +578,7 @@ export function TagStrip({
   onNew: () => void
   onManage: () => void
 }) {
+  const locale = useNameLocale()
   const isOpen = (scope: TagScope) =>
     open?.kind === scope.kind && (scope.kind !== 'tag' || (open.kind === 'tag' && sameTagName(open.name, scope.name)))
   return (
@@ -584,7 +586,7 @@ export function TagStrip({
       <ul className="flex flex-wrap gap-1.5">
         <ScopeChip label="All" count={count({ kind: 'all' })} tag={undefined} open={isOpen({ kind: 'all' })} />
         {names
-          .toSorted((left, right) => left.localeCompare(right))
+          .toSorted((left, right) => left.localeCompare(right, locale))
           .map((name) => (
             <ScopeChip
               key={name}

@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { PageLoading } from '../client/components/PageState'
 import { WinningListRoster } from '../client/features/rosters/WinningListRoster'
 import { pageHead, previewImage, winningListPreview } from '../client/linkPreview'
-import { factionIndexQuery, factionQuery, winningListQuery } from '../client/queries'
+import { factionIndexQuery, winningListQuery } from '../client/queries'
 
 export const Route = createFileRoute('/rosters/winning/$listId')({
   pendingComponent: PageLoading,
@@ -13,15 +13,12 @@ export const Route = createFileRoute('/rosters/winning/$listId')({
     ])
     if (!found) return { preview: null }
     const listed = index?.factions.find((entry) => entry.id === found.list.catalogueId)
-    // The index lists only current books. A list on a book only an older rules version has needs the page's own faction
-    // read, which can load that version: only a server render, the one a crawler reads, waits for it, so a navigation
-    // draws the page without holding it for a whole faction.
-    const faction =
-      listed ??
-      (import.meta.env.SSR
-        ? await context.queryClient.query({ ...factionQuery(found.list.catalogueId), staleTime: 'static' }).catch(() => null)
-        : null)
-    return { preview: winningListPreview(found.list, faction ?? null) }
+    const { loadWinningListFaction, seedWinningListPrice } = await import('../client/features/rosters/winningListRouteData')
+    seedWinningListPrice(context.queryClient, found)
+    // A navigation draws the page without holding it for a whole faction; only a page the server sends waits for it, to hold
+    // the list's units. It also names a list on a book the index leaves out, as only an older rules version has it.
+    const faction = import.meta.env.SSR ? await loadWinningListFaction(context.queryClient, found) : null
+    return { preview: winningListPreview(found.list, listed ?? faction) }
   },
   head: ({ loaderData, match, params }) => {
     // A list that left the window or no longer imports has nothing to show a crawler.

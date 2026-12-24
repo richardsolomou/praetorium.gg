@@ -1,4 +1,5 @@
 import {
+  admitsHost,
   type Attachment,
   type AttachmentParty,
   type AttachmentRefusal,
@@ -32,11 +33,14 @@ function joinReason(
   host: AttachmentParty,
   occupants: readonly AttachmentParty[],
 ) {
+  const role = roleOn(joiner.attachment, host)
+  // Most pairs end here, as a unit names few hosts: the other refusals are read only for a host it may join.
+  if (role !== 'joins' && !admitsHost(joiner.attachment, host.name, host.keywords, host.vsUnit)) return undefined
   const refusals = attachmentRefusals(joiner, host, occupants)
   if (refusals.some((refusal) => refusal.rule === 'host')) return undefined
   return pick.attachedTo !== undefined
     ? 'Already attached; detach before choosing another bodyguard.'
-    : optionReason(refusals[0], roleOn(joiner.attachment, host), host.name)
+    : optionReason(refusals[0], role, host.name)
 }
 
 /** Each unit the one at `index` could join, with why it cannot now; a unit it may never join is left out. */
@@ -129,6 +133,7 @@ export function newJoiners<T extends Candidate>(
   const hostUnit = units[index]
   if (!host || !hostUnit) return []
   return candidates.filter((candidate) => {
+    if (!candidate.attachment) return false
     const joiner = asJoiner(asParty(candidate))
     return joiner && joinReason(NEW, joiner, hostUnit, occupants.get(host.key) ?? []) === null
   })

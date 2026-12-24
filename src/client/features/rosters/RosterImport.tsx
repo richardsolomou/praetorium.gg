@@ -25,6 +25,8 @@ import { Choice } from '../../components/Choice'
 import { toast } from 'sonner'
 import { countLabel } from '../../text'
 import { RosterAppImport } from './RosterAppImport'
+import { hasLocalChanges, localEngine } from '../../offline/localRuntime'
+import { prepareImported } from './prepareImported'
 import { reportImportFailure } from './importReport'
 
 import { importedSetup, isMatchedImport, type MatchedImport } from './importedSetup'
@@ -151,7 +153,10 @@ export function RosterImport({
           missing_count: imported.unknown.length,
           unplaced_count: imported.unplaced.length,
         })
-      await invalidateSavedRosters(queryClient)
+      // The service taking the list refreshed every page that shows it. One this device still holds back opens at once, and
+      // the pages read it from here; a device that keeps no lists reads them before it opens.
+      if (!localEngine()) await invalidateSavedRosters(queryClient)
+      else if (await hasLocalChanges(`roster:${id}`)) void invalidateSavedRosters(queryClient)
       setOpen(false)
       setText('')
       await navigate({ to: '/rosters/$id', params: { id }, state: winningId ? { discoverySource: 'tournament' } : {} })
@@ -252,6 +257,10 @@ export function RosterImport({
   useEffect(() => {
     if (draftCatalogueId) void queryClient.query(factionQuery(draftCatalogueId)).catch(() => {})
   }, [draftCatalogueId, queryClient])
+  const reviewed = onImport || blocked ? null : (picked ?? bring.data ?? null)
+  useEffect(() => {
+    if (reviewed) void prepareImported(queryClient, reviewed).catch(() => {})
+  }, [reviewed, queryClient])
   const fromCode = !picked && bring.variables !== undefined && isRosterExchangeCode(bring.variables.file)
   const matchedAll = Boolean(review) && !review?.unknown.length && !review?.unplaced.length
   // An exchange code keeps an entry the rules version cannot build, to replace, which is kept but never matched.
