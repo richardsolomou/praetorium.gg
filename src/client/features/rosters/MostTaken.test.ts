@@ -2,6 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
 import { countedDimension } from '../../components/FilterBar'
+import { ungrouped } from '../../components/SearchableSelect'
 import { MostTaken, narrowing, pressedFacet } from './MostTaken'
 import { tournamentShares } from './tournamentShares'
 
@@ -34,12 +35,7 @@ it.each([
     { label: 'Aberrants', value: 'aberrants' },
     { label: 'Goliath Truck', value: 'truck' },
   ]
-  const unit = countedDimension(
-    { key: 'unit', label: 'Unit', groups: [{ label: null, items }] },
-    { aberrants: 6 },
-    'None',
-    tournamentShares(lists),
-  )
+  const unit = countedDimension({ key: 'unit', label: 'Unit', groups: ungrouped(items) }, { aberrants: 6 }, 'None', tournamentShares(lists))
   const html = renderToStaticMarkup(
     createElement(MostTaken, { dimensions: [unit], value: { faction: { in: ['genestealer-cults'], out: [] } }, onChange: () => {} }),
   )
