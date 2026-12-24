@@ -208,7 +208,10 @@ describe('a pick another unit gives', () => {
     const shown = shownOn(alpha, { givers: [calgar] }, [use(TACTICAL, 2, 'alpha')], clockAt(2, ALICE, 'shooting'))
     expect(shown.map(({ now }) => now.current)).toEqual([[TACTICAL]])
     expect(unitPicksActive([ASSAULT], shown)).toEqual([TACTICAL])
-    expect(unitPickRecord(shown[0]!.group, shown[0]!.now, DEVASTATOR)).toEqual({ change: { option: DEVASTATOR }, unitKey: 'alpha' })
+    expect(unitPickRecord(shown[0]!.group, shown[0]!.now, DEVASTATOR)).toEqual({
+      change: { option: DEVASTATOR, source: 'Master Tactician' },
+      unitKey: 'alpha',
+    })
   })
 
   it('adds Guilliman’s Author of the Codex to the army’s doctrine', () => {
@@ -251,7 +254,7 @@ describe('a pick another unit gives', () => {
       const [shown] = shownOn(alpha, { givers: [giver(record, 'giver', 'Hero')] }, [], clockAt(1, ALICE), doctrina, [PROTECTOR])
       expect(shown!.group).toMatchObject({ all: true, with: 'adds', lasts: GIVEN[record]!.pick.lasts })
       expect(unitPickRecord(shown!.group, shown!.now, PROTECTOR)).toEqual({
-        change: { option: CONQUEROR, alongside: [PROTECTOR] },
+        change: { option: CONQUEROR, alongside: [PROTECTOR], source: GIVEN[record]!.source },
         unitKey: 'alpha',
       })
     },
@@ -306,7 +309,10 @@ describe('a pick that copies another unit’s', () => {
   it('offers the option the Captain’s Strategic Acumen holds now, and records it for the Lieutenant', () => {
     const [shown] = shownOn(lieutenant, { lines: [captain, lieutenant] }, [use(TACTICAL, 2, 'captain')], clockAt(2, ALICE))
     expect(shown!.group).toMatchObject({ options: [TACTICAL], copies: { ability: 'Strategic Acumen', from: ['Captain'] } })
-    expect(unitPickRecord(shown!.group, shown!.now, TACTICAL)).toEqual({ change: { option: TACTICAL }, unitKey: 'lieutenant' })
+    expect(unitPickRecord(shown!.group, shown!.now, TACTICAL)).toEqual({
+      change: { option: TACTICAL, source: 'Demi-company Commander' },
+      unitKey: 'lieutenant',
+    })
   })
 
   it('has nothing to copy while no Captain holds a pick', () => {
@@ -344,6 +350,32 @@ describe('two picks given to one unit', () => {
       ['Intercessor Squad (Alpha)'],
       [],
     ])
+  })
+  const guilliman = giver('space-marines.roboute-guilliman.author-of-the-codex', 'guilliman', 'Roboute Guilliman')
+  const named = (option: string, unitKey: string, source: string) => ({ ...use(option, 2, unitKey), source })
+
+  it('keeps each giver’s press to its own group by the source it names, though both may take either option', () => {
+    const uses = [named(TACTICAL, 'alpha', 'Master Tactician'), named(ASSAULT, 'alpha', 'Author of the Codex')]
+    const shown = shownOn(alpha, { givers: [calgar, guilliman] }, uses, clockAt(2, ALICE))
+    expect(shown.map(({ group, now }) => [group.source, now.current])).toEqual([
+      ['Master Tactician', [TACTICAL]],
+      ['Author of the Codex', [ASSAULT]],
+    ])
+  })
+
+  it('holds only the Stratagem whose source a press on another unit names, not a giver whose options take it too', () => {
+    const strategy = stratagem('space-marines.gladius-task-force.adaptive-strategy')
+    const uses = [named(DEVASTATOR, 'bravo', strategy.source)]
+    const onAlpha = shownOn(alpha, { givers: [calgar], stratagems: [strategy] }, uses, clockAt(2, ALICE))
+    expect(onAlpha.map(({ group, heldBy }) => [group.source, heldBy])).toEqual([
+      ['Master Tactician', []],
+      [strategy.source, ['Intercessor Squad (Bravo)']],
+    ])
+  })
+
+  it('takes back this round’s pick recorded with no source with none, as the fold keeps it apart from named ones', () => {
+    const [shown] = shownOn(alpha, { givers: [calgar] }, [use(TACTICAL, 2, 'alpha')], clockAt(2, ALICE))
+    expect(unitPickRecord(shown!.group, shown!.now, TACTICAL)).toEqual({ change: { option: null }, unitKey: 'alpha' })
   })
 })
 
