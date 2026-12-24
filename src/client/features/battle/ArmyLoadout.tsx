@@ -7,6 +7,7 @@ import { Loadout } from '../rosters/builder/Loadout'
 import { CustomUnitSection } from '../rosters/builder/CustomUnit'
 import { BattleChoices, type ChoiceBattle, type FrozenFrom, type UnitChoiceRead, useBattleChoices } from '../rosters/builder/BattleChoices'
 import { type HeldChoicePick, type UnitPickChange, unitChoiceKeys, unitPickClock } from '../../../core/unitChoicePicks'
+import type { ArmyChoicePress } from '../../../core/armyChoicePress'
 import { fieldedPlacement, useArmyPickSources } from './armyPickSources'
 import { storedBattleToken } from '../../../contracts/battles'
 import { sampleChoiceScope } from '../rosters/builder/battleChoicePicks'
@@ -47,7 +48,7 @@ export function ArmyLoadout({
    * Records the army's use of an army-wide pick this round, or with `unitKey` the unit's own, where this device plays the
    * army while the battle runs.
    */
-  recordChoice?: (rule: string, change: UnitPickChange, unitKey?: string) => void
+  recordChoice?: (rule: string, change: UnitPickChange | ArmyChoicePress['change'], unitKey?: string) => void
   /** The battle's moment and seats, which a unit's own pick is read against: how long it holds. */
   battle?: UnitPickBattle
   /** The battle whose frozen copy of the army is read for the picks its other units give. */
@@ -237,6 +238,7 @@ function FrozenChoices({
         chosen={battle.chosen}
         onChoose={battle.choose}
         locked={battle.locked}
+        refused={battle.refused}
         unitPicks={battle.unitPicks}
         {...(battle.openUnitPick ? { onUnitPress: battle.pressUnit, onOpenUnitPick: battle.openUnitPick } : {})}
         rules={battle.keywordRules([])}

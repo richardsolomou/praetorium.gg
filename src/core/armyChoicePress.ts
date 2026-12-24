@@ -80,6 +80,42 @@ export function armyChoicePress(
 }
 
 /**
+ * What pressing `label` of the army's `choice` on a unit's datasheet sends, and why the limits block it, as the panel
+ * presses it (`armyChoicePress`), or null for a rule its list froze no limits for. The datasheet has no Choose / Rolled
+ * switch, so the press is chosen unless the window's pick of the rule, or of the option's part, came rolled, as the
+ * panel's switch follows that pick.
+ */
+export function datasheetArmyPress(
+  limits: readonly FrozenChoiceLimit[] | undefined,
+  choice: BattleChoice,
+  allUses: readonly ArmyChoiceUse[],
+  clock: ChoiceClock,
+  label: string,
+): ArmyChoicePress | null {
+  const rule = choice.rule.name
+  const limit = choiceLimitOf(limits, rule)
+  if (!limit || (!limit.selection && !limit.allActive)) return null
+  const { selection } = limit
+  if (!selection || armyPickFixed(limit, choice)) return { change: { option: null }, blocked: 'always-active' }
+  const part = choicePartOf(selection, label)
+  const inWindow = inChoiceWindow(selection, clock)
+  const picked = armyChoiceUsesOf(allUses, rule).find(
+    (use) => use.completed === undefined && inWindow(use) && (!part || inPart(part, use.option)),
+  )
+  return armyChoicePress(limits, choice, allUses, clock, label, picked?.rolled === true)
+}
+
+/**
+ * Whether every option of the army's rule stays active with nothing to press: kept so by another rule, as Paragons of
+ * Terror keeps every Dread ability, or by this one from the start. A rule whose picks made every option active still
+ * presses, so the latest can be taken back.
+ */
+export function armyPickFixed(limit: FrozenChoiceLimit, choice: BattleChoice) {
+  const starts = new Set(savedBattleChoice(choice, limit.selection?.starts ?? []))
+  return !limit.selection || Boolean(limit.allActive) || choice.options.every(({ label }) => starts.has(label))
+}
+
+/**
  * A press of a rule that doesn't stack where another adds a pick of it, as Nurgle's Gift with Final Ingredient, whose
  * round's uses are the whole active set: it puts one option on or takes it off, keeping every other active option beside
  * it, where one an earlier round picked carries over (`carriedOver`), and is checked as the battle checks it. Taking off
