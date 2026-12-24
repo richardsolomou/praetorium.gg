@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.364.3 (2026-12-24)
+
+### Patch Changes
+
+- 2f868c7: [events] Lists of events and games already open now follow at once when you join, leave or are removed from a group.
+
 ## 0.364.2 (2026-12-24)
 
 ### Patch Changes
