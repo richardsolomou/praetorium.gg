@@ -222,7 +222,9 @@ export function detachmentSummaries(finder: RuleSummaryFinder, detachment: Canon
  * A datasheet's abilities and keyword rules, each with the summary its page shows: a core ability whose id is its VS Data
  * record (`abilityRecordKey`, as Deep Strike on a sheet read from VS Data alone) by that record, as its chip reads it; an
  * ability VS Data keys (`vsDataId`, which a reference sheet sets wherever VS Data links the ability) by that id in the
- * sheet's rules version, a retired id by the record replacing it; else by its owner's record of its name.
+ * sheet's rules version, a retired id by the record replacing it; else by its owner's record of its name. A core ability
+ * another rule gives the unit has no record of its own, as Belisarius Cawl's Lone Operative from Mechanicus Bodyguard, so
+ * it reads the keyword or core rule of its name, without the `*` a conditional one prints, as its chip does.
  */
 export function datasheetSummaries(
   finder: RuleSummaryFinder,
@@ -235,7 +237,8 @@ export function datasheetSummaries(
       return (
         (key ? finder.record(key) : null) ??
         (ability.vsDataId ? finder.byId(sheet.catalogueId, ability.vsDataId, { followRetired: true }) : null) ??
-        (ability.description ? finder.rule(ability.description, { name: ability.name, id: ability.id, owner }) : null)
+        (ability.description ? finder.rule(ability.description, { name: ability.name, id: ability.id, owner }) : null) ??
+        (ability.kind === 'core' ? finder.keywordRule({ name: ability.name.replace(/\*$/, ''), description: null }, owner) : null)
       )
     }),
     keywordRules: sheet.keywordRules.map((keywordRule) => finder.keywordRule(keywordRule, owner)),
