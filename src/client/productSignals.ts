@@ -248,6 +248,11 @@ export const AFTER_WRITE = { cancelRefetch: false } as const
 export const productFamilies = (scope?: string): readonly string[] =>
   scope && scope in queryFamilies ? queryFamilies[scope as ProductScope] : Object.values(queryFamilies).flat()
 
+/** Whether live signals keep this query current, or its fallback refresh while there is no connection. */
+export const isSignalled = inFamilies(
+  new Set<string>([...Object.values(queryFamilies).flat(), ...Object.values(publicQueryFamilies).flat()]),
+)
+
 export const publicProductFamilies = (scope?: string): readonly string[] =>
   scope && scope in publicQueryFamilies
     ? publicQueryFamilies[scope as keyof typeof publicQueryFamilies]
@@ -297,10 +302,12 @@ export function invalidateAdminProductQueries(queryClient: QueryClient, scope?: 
  * feed on each one.
  */
 export function coalescedBy(windowMs: number, run: (scope?: string) => void) {
-  const windows = new Map<string, { pending: boolean; timer: ReturnType<typeof setTimeout> }>()
+  const windows = new Map<string, { opening: boolean; pending: boolean; timer: ReturnType<typeof setTimeout> }>()
   const open = (key: string, scope?: string) => {
     run(scope)
     const entry = {
+      // A reconnect replays what it missed in one task, before any refetch starts, so the first run covers it all.
+      opening: true,
       pending: false,
       timer: setTimeout(() => {
         windows.delete(key)
@@ -308,12 +315,13 @@ export function coalescedBy(windowMs: number, run: (scope?: string) => void) {
       }, windowMs),
     }
     windows.set(key, entry)
+    queueMicrotask(() => (entry.opening = false))
   }
   const coalesced = (scope?: string) => {
     const key = scope ?? ''
     const held = windows.get(key)
-    if (held) held.pending = true
-    else open(key, scope)
+    if (!held) open(key, scope)
+    else if (!held.opening) held.pending = true
   }
   coalesced.cancel = () => {
     for (const { timer } of windows.values()) clearTimeout(timer)

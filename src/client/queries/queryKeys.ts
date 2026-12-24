@@ -3,6 +3,8 @@ import type { BattleFilter } from '../../core/battleFilter'
 import type { PlayerProfileFilter } from './battles'
 
 export const meKey = () => ['me']
+/** Where the live channels stood as the server began rendering this page; only the page itself carries it. */
+export const livePositionsKey = () => ['live-positions']
 export const onboardingKey = () => ['onboarding']
 export const favouriteFactionsKey = () => ['favourite-factions']
 export const favouriteDetachmentsKey = () => ['favourite-detachments']

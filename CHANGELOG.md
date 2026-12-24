@@ -1,5 +1,22 @@
 # praetorium
 
+## 0.363.9 (2026-12-24)
+
+### Patch Changes
+
+- 4ead284: [rosters] Points and unit limits update sooner after each change to a large roster.
+
+## 0.363.8 (2026-12-24)
+
+### Patch Changes
+
+- e9f6dd0: [rosters] The save icon on a roster you saved from Discover is now green.
+- 1a1fc7e: [app] Changes made on another device while your connection was briefly down all show once it is back, not only the latest one.
+- cc85bc4: [rosters] The Played tab opens sooner.
+- 86feba1: [app] Counting a built or painted model in a large collection shows the new number right away.
+- 86feba1: [app] Your collection opens much faster, however many models you own.
+- 6d77492: [rosters] Your rosters open sooner when you have saved many of them.
+
 ## 0.363.7 (2026-12-24)
 
 ### Patch Changes

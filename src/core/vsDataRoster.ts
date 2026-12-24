@@ -535,6 +535,25 @@ export function checkVsUnit(
  */
 export const CRUCIBLE_UNITS_PER_ROSTER = 3
 
+type CountedUnit = { unit: string; keywords: readonly string[] }
+const countedUnits = new WeakMap<VsDataDefinitions, WeakMap<VsRoster, CountedUnit[]>>()
+
+/**
+ * The roster's defined units with the keywords limits count each by. A price asks the allowance of every datasheet in
+ * the book against one roster object, which nothing changes once built, so its units are read once for all of them.
+ */
+function countedUnitsOf(definitions: VsDataDefinitions, roster: VsRoster): readonly CountedUnit[] {
+  const read = countedUnits.get(definitions) ?? new WeakMap<VsRoster, CountedUnit[]>()
+  countedUnits.set(definitions, read)
+  const units =
+    read.get(roster) ??
+    roster.units
+      .filter((picked) => definitions.get('unit', picked.unit))
+      .map((picked) => ({ unit: picked.unit, keywords: countedKeywordsOf(definitions, roster, picked) }))
+  read.set(roster, units)
+  return units
+}
+
 /**
  * How many copies of `unit` the roster may hold, by the limits `checkVsRoster` reads: its own for the battle size, its
  * faction's keyword limits and its ally entry's, each less what the roster's other units already count against it. An
@@ -550,8 +569,8 @@ export function vsUnitAllowance(
   if (!record) return { limit: null, unlockedBy: null }
   const size = roster.battleSize ? definitions.get('battle-size', roster.battleSize)?.data : undefined
   const faction = definitions.get('faction', roster.faction)?.data
-  const others = roster.units.filter((picked) => picked.unit !== unit && definitions.get('unit', picked.unit))
-  const othersKeywords = others.map((picked) => countedKeywordsOf(definitions, roster, picked))
+  const others = countedUnitsOf(definitions, roster).filter((picked) => picked.unit !== unit)
+  const othersKeywords = others.map((picked) => picked.keywords)
   const keywords = countedKeywordsOf(definitions, roster, { unit, size: record.data.sizes[0] })
   const found: { limit: number; unlockedBy: string | null }[] = []
   const own =
