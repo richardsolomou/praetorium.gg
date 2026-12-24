@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import type { FormatRuleId } from '../core/battle'
 import type { RosterPick } from '../core/roster'
+import { rosterUseError } from '../core/rosterLegality'
 import { vsTransport } from '../core/transport'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { calculateRosterExportPrice, calculateRosterPrice } from '../shared/pricing'
@@ -228,6 +230,33 @@ describe("a VS-only unit's attachments, as a list checks them", () => {
       ['must be attached to a Bodyguard unit'],
       [],
     ])
+  })
+
+  it('fields a Support unit on its own only where the list plays without the list rules', () => {
+    const list = {
+      catalogueId: 'cat',
+      detachmentIds: ['cursed-legion'],
+      disposition: null,
+      limit: 2000,
+      units: [picked('host.apothecary')],
+    }
+    const refusal = (waivedRules: FormatRuleId[]) => {
+      const roster = { ...list, waivedRules }
+      return rosterUseError(calculateRosterPrice(roster, loaded, null)!, roster)
+    }
+    expect([refusal(['warlord']), refusal(['warlord', 'list-rules'])]).toEqual(['Apothecary: must be attached to a Bodyguard unit', null])
+  })
+
+  it('never fields a unit attached to itself', () => {
+    const roster = {
+      catalogueId: 'cat',
+      detachmentIds: ['cursed-legion'],
+      disposition: null,
+      waivedRules: ['warlord', 'list-rules'] as FormatRuleId[],
+      limit: 2000,
+      units: [picked('host.apothecary', 0)],
+    }
+    expect(rosterUseError(calculateRosterPrice(roster, loaded, null)!, roster)).toBe('Apothecary: cannot be attached to itself')
   })
 
   it("lets a Cryptek holding Murdermind support Lokhust Destroyers, as its rule's fact says, and not without it", () => {

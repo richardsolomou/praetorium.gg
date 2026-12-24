@@ -1,5 +1,6 @@
 import { WaiverChip } from '../../components/FormatWaivers'
 import type { FormatRule } from '../../../core/battle'
+import { blockingErrors } from '../../../core/rosterLegality'
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from 'react'
 import { TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -7,6 +8,14 @@ import { Skeleton } from '@/components/ui/skeleton'
 import type { UnavailableSelection } from '../../../core/rosterSelections'
 import { requestNativeHaptic } from '../../nativeBridge'
 import { advanceOnboarding } from '../onboarding/onboarding'
+
+type RosterError = {
+  entryId: string
+  entryName: string
+  message: string
+  waivable?: true
+  unavailable?: readonly UnavailableSelection[]
+}
 
 type Props = {
   loading: boolean
@@ -26,7 +35,8 @@ type Props = {
   onRetrySave: () => void
   /** A visitor's way to keep the list, which takes them through signing up. */
   onSave?: () => void
-  errors: readonly { entryId: string; entryName: string; message: string; unavailable?: readonly UnavailableSelection[] }[]
+  errors: readonly RosterError[]
+  waivedRules: readonly string[]
   /** Drops saved selections the editor cannot show, so they cannot be cleared there. */
   onResetOptions?: (unavailable: readonly UnavailableSelection[]) => void
   unhandled: readonly string[]
@@ -51,6 +61,7 @@ export function RosterBuilderFooter({
   onRetrySave,
   onSave,
   errors,
+  waivedRules,
   onResetOptions,
   unhandled,
   frozen,
@@ -77,6 +88,8 @@ export function RosterBuilderFooter({
       root.removeProperty('--roster-footer-height')
     }
   }, [])
+  const blocking = blockingErrors(errors, waivedRules)
+  const waived = errors.filter((error) => !blocking.includes(error))
   // Whether the list is legal is only known from its own price, so a total from an earlier one says only that.
   const status = unchecked
     ? { label: 'Could not check', tone: 'text-discarded' }
@@ -88,9 +101,11 @@ export function RosterBuilderFooter({
           ? { label: 'Not legal', tone: 'text-destructive' }
           : !hasUnits
             ? { label: '', tone: 'text-dim' }
-            : points > limit
-              ? { label: 'Limit off', tone: 'text-dim' }
-              : { label: 'Legal', tone: 'text-achieved' }
+            : waived.length
+              ? { label: 'Rules off', tone: 'text-discarded' }
+              : points > limit
+                ? { label: 'Limit off', tone: 'text-dim' }
+                : { label: 'Legal', tone: 'text-achieved' }
   return (
     <footer ref={footer} data-roster-footer className="@container sticky bottom-0 z-20 border-t border-edge bg-void px-4 pt-3.5 pb-2.5">
       {/* Along the top edge, over the border, so it takes no line of its own. */}
@@ -112,9 +127,11 @@ export function RosterBuilderFooter({
                     ? 'Over the points limit'
                     : illegal
                       ? 'Roster is not legal'
-                      : points > limit
-                        ? 'Points limit switched off'
-                        : 'Within the points limit'}
+                      : waived.length
+                        ? 'Roster breaks list rules it has switched off'
+                        : points > limit
+                          ? 'Points limit switched off'
+                          : 'Within the points limit'}
             </span>
           )}
           <span className="flex flex-wrap items-baseline gap-x-3">
@@ -195,23 +212,14 @@ export function RosterBuilderFooter({
           </Button>
         </div>
       ) : null}
-      {!frozen && errors.length ? (
-        <ul className="mt-2 space-y-1 rounded-lg border border-destructive/40 bg-destructive/5 p-2.5 text-xs text-destructive">
-          {errors.slice(0, 8).map((error) => (
-            // Copies of one datasheet can be named apart, each a line of its own.
-            <li key={`${error.entryId}-${error.entryName}-${error.message}`} className="flex items-center gap-2">
-              <span className="min-w-0 flex-1">
-                {error.entryName}: {error.message}
-              </span>
-              {editable && onResetOptions && error.unavailable?.length ? (
-                <Button variant="outline" size="xs" onClick={() => onResetOptions(error.unavailable ?? [])}>
-                  Reset options
-                </Button>
-              ) : null}
-            </li>
-          ))}
-        </ul>
+      {!frozen && blocking.length ? (
+        <ErrorList
+          errors={blocking}
+          className="border-destructive/40 bg-destructive/5 text-destructive"
+          onResetOptions={editable ? onResetOptions : undefined}
+        />
       ) : null}
+      {!frozen && waived.length ? <ErrorList errors={waived} className="border-discarded/40 bg-discarded/5 text-discarded" /> : null}
       {!frozen && unhandled.length ? (
         <div className="mt-2 rounded-lg border border-discarded/40 bg-discarded/5 p-2.5 text-xs text-discarded">
           <p className="font-semibold">Could not check every rule</p>
@@ -226,6 +234,34 @@ export function RosterBuilderFooter({
         </div>
       ) : null}
     </footer>
+  )
+}
+
+function ErrorList({
+  errors,
+  className,
+  onResetOptions,
+}: {
+  errors: readonly RosterError[]
+  className: string
+  onResetOptions?: Props['onResetOptions']
+}) {
+  return (
+    <ul className={`mt-2 space-y-1 rounded-lg border p-2.5 text-xs ${className}`}>
+      {errors.slice(0, 8).map((error) => (
+        // Copies of one datasheet can be named apart, each a line of its own.
+        <li key={`${error.entryId}-${error.entryName}-${error.message}`} className="flex items-center gap-2">
+          <span className="min-w-0 flex-1">
+            {error.entryName}: {error.message}
+          </span>
+          {onResetOptions && error.unavailable?.length ? (
+            <Button variant="outline" size="xs" onClick={() => onResetOptions(error.unavailable ?? [])}>
+              Reset options
+            </Button>
+          ) : null}
+        </li>
+      ))}
+    </ul>
   )
 }
 

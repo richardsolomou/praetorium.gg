@@ -747,6 +747,15 @@ describe('what an event allows', () => {
     expect(sealedEventAllowanceRefusal(roster({ waivedRules: ['points-limit'] }), ['points-limit'])).toBeNull()
   })
 
+  it('seals a list playing without the list rules only where the organizer allows it, never at an older event', () => {
+    const refusal = 'This event keeps List rules on. Switch it back on in the picker’s Format restrictions, then seal again.'
+    expect(
+      [['list-rules'], [], null, effectiveSealedEventAllowances('1v1', 2_000, null)].map((allowed) =>
+        sealedEventAllowanceRefusal(roster({ waivedRules: ['list-rules'] }), allowed),
+      ),
+    ).toEqual([null, refusal, refusal, refusal])
+  })
+
   it('refuses a Legends datasheet the event does not allow', () => {
     expect(sealedEventAllowanceRefusal(roster({ units: [unit] }), ['crucible'])).toBe(
       'This event doesn’t allow Legends datasheets, such as Land Speeder Typhoon. Remove them, then seal again.',

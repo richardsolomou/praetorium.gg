@@ -1,5 +1,5 @@
 import { cachedIn } from '../core/collections'
-import { formatDatasheetLimit, isKotcLimit, kotcDatasheetRepeatable, kotcUnitExclusions } from '../core/battle'
+import { enforces, formatDatasheetLimit, isKotcLimit, kotcDatasheetRepeatable, kotcUnitExclusions } from '../core/battle'
 import type { UnitGroup } from '../core/unitGroups'
 import type { UnitSummary } from '../contracts/catalogue'
 import { toughnessOf } from './catalogue'
@@ -328,8 +328,10 @@ export function contextualUnitLimit(
   waivedRules: readonly string[],
   checked: VsCheckedRoster,
 ) {
-  const allowance = vsAllowanceOf(loaded, catalogueId, entryId, vsLimitsRoster(checked))
-  if (!allowance) return { limit: 0, unlockedBy: null }
+  const ruled = vsAllowanceOf(loaded, catalogueId, entryId, vsLimitsRoster(checked))
+  if (!ruled) return { limit: 0, unlockedBy: null }
+  // A list playing without the list rules takes any number of a datasheet its army offers it.
+  const allowance = ruled.limit && !enforces(waivedRules, 'list-rules') ? { limit: null, unlockedBy: null } : ruled
   if (!isKotcLimit(battleSize)) return allowance
   // Read by its VS Data unit in the list, as the picker reads it (`constructionFactsOf`).
   const listed = constructionFactsOf(loaded, catalogueId, entryId, checked)

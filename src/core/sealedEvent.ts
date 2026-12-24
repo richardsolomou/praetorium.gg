@@ -563,7 +563,7 @@ export function parseSealedEventAllowances(stored: string): SealedEventAllowance
 }
 
 const WARLORD_RULES: ReadonlySet<string> = new Set<SealedEventAllowance>(['warlord', 'kotc-warlord'])
-const NEVER_ASSUMED: ReadonlySet<string> = new Set([...WARLORD_RULES, 'custom-units'])
+const NEVER_ASSUMED: ReadonlySet<string> = new Set([...WARLORD_RULES, 'list-rules', 'custom-units'])
 const NON_MATCHED_PLAY_LABELS: Record<NonMatchedPlayKind, string> = { legends: 'Legends', crucible: 'Crucible' }
 const LIST_CONTENT: ReadonlySet<string> = new Set(LIST_CONTENT_ALLOWANCES)
 const LIST_CONTENT_OPTIONS = [
@@ -601,7 +601,7 @@ export function offeredSealedEventAllowances(
 
 /**
  * What an event allows in effect: its recorded allowances, or for an older event every waiver but the Warlord a sealed
- * event always asked for and the custom units it always refused.
+ * event always asked for, and the broken list rules and custom units it always refused.
  */
 export function effectiveSealedEventAllowances(
   format: TableShape,
@@ -621,18 +621,22 @@ export const sealedEventWarlordWaived = (roster: Roster, allowances: readonly st
   allowances !== null && waivedWarlordRules(roster).some((rule) => allowances.includes(rule))
 
 /**
- * Why this event refuses a list it would otherwise seal, or null. An event refuses a custom unit unless its organizer
- * allowed them, one with no allowances recorded too; otherwise an event with none recorded refuses nothing here.
+ * Why this event refuses a list it would otherwise seal, or null. An event refuses a custom unit or a list playing
+ * without the list rules unless its organizer allowed them, one with no allowances recorded too; otherwise an event with
+ * none recorded refuses nothing here.
  */
 export function sealedEventAllowanceRefusal(roster: Roster, allowances: readonly string[] | null): string | null {
   const built = roster.built
   const custom = built?.units.find((unit) => unit.custom)
   if (custom && !allowances?.includes('custom-units'))
     return `This event doesn’t allow custom units, such as ${nicknamedUnit(custom.name, custom.nickname)}. Remove their customisation, then seal again.`
-  if (allowances === null || !built) return null
-  const waived = waivedFormatRules(built.limit, built.waivedRules).filter((rule) => !allowances.includes(rule.id))
+  if (!built) return null
+  const waived = waivedFormatRules(built.limit, built.waivedRules).filter((rule) =>
+    allowances ? !allowances.includes(rule.id) : rule.id === 'list-rules',
+  )
   if (waived.length)
     return `This event keeps ${formatList(waived.map((rule) => rule.label))} on. Switch ${waived.length === 1 ? 'it' : 'them'} back on in the picker’s Format restrictions, then seal again.`
+  if (allowances === null) return null
   for (const unit of built.units) {
     // What pricing read it as when the list was frozen, record first; a list frozen before is read by its name's suffix.
     const kind = unit.nonMatchedPlay !== undefined ? unit.nonMatchedPlay : nonMatchedPlayKind(unit.name)
