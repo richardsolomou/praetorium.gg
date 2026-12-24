@@ -1,7 +1,7 @@
 import { GuideHelp } from '../onboarding/GuideHelp'
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
-import { Link, useNavigate } from '@tanstack/react-router'
-import { useRef } from 'react'
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link, useNavigate, useRouter } from '@tanstack/react-router'
+import { useEffect, useMemo, useRef } from 'react'
 import { Copy, ExternalLink, Trophy } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -51,7 +51,9 @@ import type { DiscoverSearch, WinningSearch } from './rosterSearch'
 import { WINNING_FACETS } from '../../../core/winningListCounts'
 import { NO_MATCHES_BESIDE_FILTERS } from './RosterFilters'
 import { SaveListToggle } from './SaveListToggle'
+import { warmOfflineFallbacks } from '../../offline/background'
 import { useDiscoverReloadScroll } from './discoverScroll'
+import { holdTournamentLists, releaseTournamentLists } from './heldTournamentLists'
 import { MoreLists } from './DiscoveredRosterSkeleton'
 import { MostTaken } from './MostTaken'
 import { sharesByFaction, showsShares, tournamentShares } from './tournamentShares'
@@ -67,12 +69,37 @@ const LEGALITY_GROUPS = ungrouped([
   { label: 'No longer legal', value: 'outdated' },
 ])
 
+type FirstPage = QueryData<typeof tournamentListsQuery>
+const NO_FACTIONS: NonNullable<QueryData<typeof factionIndexQuery>>['factions'] = []
+const byLabel = new Intl.Collator().compare
+
+/** The Detachments and units an answer offers, each wearing the emblem of the faction it belongs to. */
+function tournamentChoices(first: FirstPage | undefined, factionGroups: ReturnType<typeof factionSelectGroups>) {
+  const chosen = first?.asked?.faction?.in ?? []
+  /** The faction a Detachment or unit belongs to or, where several do, the book they share a heading with. */
+  const emblemOf = (every: readonly string[]) => {
+    // Within one faction every choice would wear the same emblem, which tells none apart.
+    if (chosen.length === 1) return undefined
+    // Among the factions chosen it wears theirs, where one alone offers it.
+    const own = every.filter((slug) => chosen.includes(slug))
+    const offering = new Set(own.length ? own : every)
+    const shelves = factionGroups.filter(({ items }) => items.some(({ value }) => offering.has(value)))
+    if (offering.size === 1) return shelves[0]?.items.find(({ value }) => offering.has(value))?.faction
+    return shelves.length === 1 ? shelves[0]!.items.find(({ label }) => label === shelves[0]!.label)?.faction : undefined
+  }
+  const named = (offered: readonly (readonly [value: string, label: string, by: readonly string[]])[] = []) =>
+    offered
+      .map(([value, label, by]) => ({ value, label, faction: emblemOf(by) }))
+      .toSorted((left, right) => byLabel(left.label, right.label))
+  return { detachmentChoices: named(first?.choices?.detachments), unitChoices: named(first?.choices?.units) }
+}
+
 /** Tournament lists that import into a roster with nothing to fix, legal today or not, each opening the import review. */
 export function WinningListsPage({ search }: { search: WinningSearch }) {
   const navigate = useNavigate()
   const { data: me } = useQuery(meQuery())
   const factionIndex = useQuery(factionIndexQuery())
-  const factions = factionIndex.data?.factions ?? []
+  const factions = factionIndex.data?.factions ?? NO_FACTIONS
   const { data: references } = useQuery(gameReferencesQuery())
   const { favourites } = useFavouriteFactions(Boolean(me))
   const result = useInfiniteQuery({ ...tournamentListsQuery(search), placeholderData: keepPreviousData })
@@ -89,31 +116,17 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
   const checking = first?.checking ?? true
   const updating = result.isPlaceholderData
 
-  const families = factionFamilies(factions)
-  const factionGroups = factionSelectGroups(
-    families.map((faction) => ({ ...faction, id: faction.slug })),
-    new Set(families.filter((faction) => favourites.has(faction.id)).map((faction) => faction.slug)),
-  )
+  // Kept between draws, as hundreds of choices take a phone longer to name and sort than the page takes to draw them.
+  const factionGroups = useMemo(() => {
+    const families = factionFamilies(factions)
+    return factionSelectGroups(
+      families.map((faction) => ({ ...faction, id: faction.slug })),
+      new Set(families.filter((faction) => favourites.has(faction.id)).map((faction) => faction.slug)),
+    )
+  }, [factions, favourites])
+  const { detachmentChoices, unitChoices } = useMemo(() => tournamentChoices(first, factionGroups), [first, factionGroups])
   // While a new answer is on its way, the last one is read under the filters it was counted for.
   const counted = first?.asked ?? facets
-  /** The faction a Detachment or unit belongs to or, where several do, the book they share a heading with. */
-  const emblemOf = (every: readonly string[]) => {
-    // Within one faction every choice would wear the same emblem, which tells none apart.
-    if (counted.faction?.in.length === 1) return undefined
-    // Among the factions chosen it wears theirs, where one alone offers it.
-    const own = every.filter((slug) => counted.faction?.in.includes(slug))
-    const offering = new Set(own.length ? own : every)
-    const shelves = factionGroups.filter(({ items }) => items.some(({ value }) => offering.has(value)))
-    if (offering.size === 1) return shelves[0]?.items.find(({ value }) => offering.has(value))?.faction
-    return shelves.length === 1 ? shelves[0]!.items.find(({ label }) => label === shelves[0]!.label)?.faction : undefined
-  }
-  const detachmentChoices = (first?.choices?.detachments ?? [])
-    .map(([value, label, by]) => ({ value, label, faction: emblemOf(by) }))
-    .toSorted((left, right) => left.label.localeCompare(right.label))
-  // One a single faction's lists field wears its emblem, and an ally of several armies wears none.
-  const unitChoices = (first?.choices?.units ?? [])
-    .map(([value, label, by]) => ({ value, label, faction: emblemOf(by) }))
-    .toSorted((left, right) => left.label.localeCompare(right.label))
   const dimensions: FilterDimension[] = [
     { key: 'faction', label: 'Faction', groups: factionGroups, pinned: true },
     {
@@ -153,6 +166,22 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
   const choose = (next: WinningSearch) =>
     void navigate({ to: '/rosters', search: { view: 'tournament-lists', ...next }, replace: true, resetScroll: false })
   const chooseFacet = (key: string, facet: Facet | undefined) => choose({ ...search, [key]: facetText(facet) })
+
+  // Once the page is up and idle, this device loads every list and answers the filters itself. What is on screen stays.
+  const queryClient = useQueryClient()
+  const router = useRouter()
+  const index = factionIndex.data
+  const complete = Boolean(first && !first.checking)
+  useEffect(() => {
+    if (!index || !complete) return
+    const cancel = warmOfflineFallbacks(router, () =>
+      holdTournamentLists(index, () => void queryClient.invalidateQueries({ queryKey: ['tournament-lists'] })),
+    )
+    return () => {
+      cancel()
+      releaseTournamentLists()
+    }
+  }, [index, complete, router, queryClient])
 
   const factionById = byId(factions)
   const canFetch = result.hasNextPage && !updating

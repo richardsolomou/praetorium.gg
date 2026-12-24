@@ -1,6 +1,5 @@
 import { expect, it } from 'vitest'
-import { tournamentListsPage, tournamentListsSchema } from './tournamentListsPage'
-import type { WinningList } from './winningLists'
+import { type TournamentList, tournamentListsPage } from './tournamentListsPage'
 
 const faction = (id: string, detachment: string) => ({
   id,
@@ -24,18 +23,17 @@ const lists = Array.from({ length: 60 }, (_, at) => {
     disposition: null,
     limit: 2000,
     unitCount: 1,
-    datasheets: [{ id: `${army}-unit`, name: `${army} unit`, models: [1] }],
-    fielded: [{ entryId: `${army}-unit`, models: 1, wargear: {}, enhancements: [], unit: 1 }],
+    datasheets: [{ id: `${army}-unit`, name: `${army} unit` }],
     points: 2000,
     reportedPoints: null,
     problem: null,
     placing: 1 + (at % 2),
     record: '5–0',
     event: { name: 'Open', url: null, date: '2026-12-01', rounds: 5, players: 40, source: '40kstats' },
-  } satisfies WinningList
+  } satisfies TournamentList
 })
 const page = (asked: object, held: Parameters<typeof tournamentListsPage>[0] = { lists, checking: false }) =>
-  tournamentListsPage(held, index, tournamentListsSchema.parse(asked), Date.parse('2026-12-24'))
+  tournamentListsPage(held, index, { after: null, ...asked }, Date.parse('2026-12-24'))
 
 it('pages the lists a filter keeps in order, and counts them all with the first page', () => {
   const orks = { faction: { in: ['orks'], out: [] } }
@@ -78,7 +76,9 @@ it('starts over where an import dropped the list a page starts after, so none is
 })
 
 it('sends a list without the units only the filters read', () => {
-  const [sent] = page({}).lists!
+  // The server's own lists hold their units' loadouts too.
+  const held = lists.map((list) => ({ ...list, fielded: [{ entryId: 'boyz' }] }))
+  const [sent] = page({}, { lists: held, checking: false }).lists!
   expect(sent).not.toHaveProperty('fielded')
   expect(sent).not.toHaveProperty('datasheets')
 })

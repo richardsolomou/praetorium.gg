@@ -2,4 +2,4 @@
 'praetorium.gg': patch
 ---
 
-[rosters] Tournament lists open and answer your first tap much sooner, and load more as you scroll.
+[rosters] Tournament lists show up about twice as fast and load more as you scroll.

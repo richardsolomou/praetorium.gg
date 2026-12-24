@@ -1,10 +1,9 @@
-import { z } from 'zod'
 import { editionFamilyId, listFamilyId } from '../core/catalogueEdition'
 import { byId, cachedIn, groupBy } from '../core/collections'
 import { factionFamilies } from '../core/factionFamilies'
-import { facetActive, facetMatches, facetSchema, periodBounds, periodFields, withinPeriod } from '../core/listFilter'
+import { facetActive, facetMatches, periodBounds, type PeriodFilter, withinPeriod } from '../core/listFilter'
 import { unitEntryIds } from '../core/listedUnits'
-import { ROSTER_DISCOVERY_PAGE_SIZE, ROSTER_SEARCH_MAX_LENGTH } from '../core/rosterDiscovery'
+import { ROSTER_DISCOVERY_PAGE_SIZE } from '../core/rosterDiscovery'
 import { routeSlug } from '../core/slug'
 import { tournamentEventSize } from '../core/tournamentDiscovery'
 import {
@@ -17,32 +16,43 @@ import {
   type WinningFilters,
   type WinningListFacts,
 } from '../core/winningListCounts'
-import type { factionIndexFor } from '../shared/factionReferences'
-import type { WinningList } from './winningLists'
+import type { factionIndexFor } from './factionReferences'
 
 type Faction = ReturnType<typeof factionIndexFor>['factions'][number]
 
-export const tournamentListsSchema = z.object({
-  q: z.string().max(ROSTER_SEARCH_MAX_LENGTH).optional(),
-  ...periodFields,
-  faction: facetSchema,
-  detachment: facetSchema,
-  unit: facetSchema,
-  disposition: facetSchema,
-  placing: facetSchema,
-  players: facetSchema,
-  legality: facetSchema,
-  /** The last list the page before this one held. */
-  after: z.string().max(64).nullable().default(null),
-})
+/** What the Tournament lists tab reads of a published list. The server's own also holds its units' loadouts, which are never sent. */
+export type TournamentList = {
+  id: string
+  name: string
+  catalogueId: string
+  familyId?: string
+  detachmentIds: string[]
+  disposition: string | null
+  limit: number
+  unitCount: number
+  datasheets: { id: string; name: string }[]
+  points: number
+  reportedPoints: number | null
+  problem: 'over-limit' | 'not-legal' | null
+  placing: number
+  record: string
+  event: { name: string; url: string | null; date: string; rounds: number | null; players: number | null; source: string }
+}
+export type TournamentListsAsked = PeriodFilter &
+  WinningFilters & {
+    q?: string
+    /** The last list the page before this one held. */
+    after: string | null
+  }
+export type TournamentListsIndex = { revision: string; factions: readonly Faction[] }
 
-// Kept for as long as the store serves the same lists, which an import replaces.
-const readings = new WeakMap<readonly WinningList[], Map<string, ReturnType<typeof readLists>>>()
-const openings = new WeakMap<readonly WinningList[], Map<string, TournamentListsPage>>()
-const NO_LISTS: readonly WinningList[] = []
+// Kept for as long as the same lists are served, which an import replaces.
+const readings = new WeakMap<readonly TournamentList[], Map<string, ReturnType<typeof readLists>>>()
+const openings = new WeakMap<readonly TournamentList[], Map<string, TournamentListsPage>>()
+const NO_LISTS: readonly TournamentList[] = []
 
 /** What the filters, the search and the choices read of each list. */
-function readLists(lists: readonly WinningList[], factions: readonly Faction[]) {
+function readLists(lists: readonly TournamentList[], factions: readonly Faction[]) {
   const factionById = byId(factions)
   const families = factionFamilies(factions)
   const slugOfFamily = new Map(families.map(({ family, slug }) => [family, slug]))
@@ -93,7 +103,7 @@ type Tally = {
   totals: ReturnType<typeof winningListTotals>
   offering?: Record<string, number>
 }
-type TournamentListsPage = {
+export type TournamentListsPage = {
   lists: ReturnType<typeof shownList>[] | null
   /** The list the next page starts after, or null on the last. */
   next: string | null
@@ -113,18 +123,20 @@ type TournamentListsPage = {
 }
 
 /** What a row shows of a list, without the units only the filters read. */
-function shownList({ fielded: _fielded, datasheets: _datasheets, ...list }: WinningList) {
-  return list
+function shownList({ datasheets: _datasheets, ...list }: TournamentList) {
+  const { fielded: _fielded, ...shown } = list as typeof list & { fielded?: unknown }
+  return shown
 }
 
 /**
- * One page of the Tournament lists tab, newest event first. The first also says how many lists match, what each filter
+ * One page of the Tournament lists tab, newest event first, as the server sends it and as a device that holds the lists
+ * works it out itself. The first also says how many lists match, what each filter
  * choice would show and the choices themselves, counted over every list; `lists` is null before any has been checked.
  */
 export function tournamentListsPage(
-  served: { lists: readonly WinningList[] | null; checking: boolean },
-  index: { revision: string; factions: readonly Faction[] } | null,
-  asked: z.output<typeof tournamentListsSchema>,
+  served: { lists: readonly TournamentList[] | null; checking: boolean },
+  index: TournamentListsIndex | null,
+  asked: TournamentListsAsked,
   now: number,
 ): TournamentListsPage {
   // Most readers open the tab with nothing chosen, and counting every list takes tens of milliseconds.
@@ -136,7 +148,7 @@ export function tournamentListsPage(
 function readPage(
   { lists, checking }: Parameters<typeof tournamentListsPage>[0],
   index: Parameters<typeof tournamentListsPage>[1],
-  { q, period, from, to, after, ...asked }: z.output<typeof tournamentListsSchema>,
+  { q, period, from, to, after, ...asked }: TournamentListsAsked,
   now: number,
 ): TournamentListsPage {
   const all = lists ?? NO_LISTS

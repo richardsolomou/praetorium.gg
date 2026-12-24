@@ -62,6 +62,7 @@ import { ROSTER_LIBRARY_BATCH_SIZE } from '../../core/rosterLibrary'
 import { byId, chunks } from '../../core/collections'
 import { WINNING_FACETS } from '../../core/winningListCounts'
 import { facetsOf, periodSearch } from '../searchParams'
+import { heldTournamentListsPage } from '../features/rosters/heldTournamentLists'
 import type { WinningSearch } from '../features/rosters/rosterSearch'
 import type { DiscoverCountsFilter, RosterViewCountsFilter } from '../../core/discoverCounts'
 import {
@@ -138,7 +139,11 @@ export const tournamentListsQuery = (search: WinningSearch) => {
   const filter = { ...facetsOf(search, WINNING_FACETS), ...periodSearch(search), ...(search.q ? { q: search.q } : {}) }
   return infiniteQueryOptions({
     queryKey: ['tournament-lists', filter],
-    queryFn: ({ pageParam }) => tournamentLists({ data: { ...filter, after: pageParam } }),
+    // The tab loads every list once it is idle, and this device then answers in the server's place.
+    queryFn: async ({ pageParam }) => {
+      const asked = { ...filter, after: pageParam }
+      return (await heldTournamentListsPage(asked)) ?? (await tournamentLists({ data: asked }))
+    },
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.next,
     staleTime: SSR_STALE_TIME,
