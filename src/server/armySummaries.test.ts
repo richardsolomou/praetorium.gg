@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { armySummariesFor, armySummariesJob, pickedSummariesFor, storedPlayedSummaries } from './armySummaries'
-import { playedFingerprint, priceRevision, pricingFingerprint } from './pricingFingerprint'
+import { currentFingerprint, playedFingerprint, priceRevision, pricingFingerprint } from './pricingFingerprint'
 import { rosterAssessment } from './rosterStatus'
 
 const reads = vi.hoisted(() => ({
@@ -131,7 +131,7 @@ it('prices in a warm-up no list whose rules version loads on demand and has noth
 describe('a list on the current rules version', () => {
   // This process remembers what it knows is stored, so each test takes a list of its own, told apart by its limit.
   const input = (limit: number) => priceable(CURRENT, limit)
-  const row = (limit: number, revision = priceRevision(PRICES, EVERY)!) => storedRow(CURRENT, pricingFingerprint(input(limit), revision))
+  const row = (limit: number, revision = priceRevision(PRICES, EVERY)!) => storedRow(CURRENT, currentFingerprint(input(limit), revision)!)
   const read = (limit: number) => armySummariesFor([pricing(CURRENT, input(limit))])
   const lookups = () => reads.repository.armySummaries.mock.calls.length
 

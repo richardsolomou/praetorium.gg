@@ -15,7 +15,7 @@ import { AccountRepository } from '../src/server/accountRepository'
 import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
 import { ProductOperator } from '../src/server/productOperator'
 import { ProductRepository } from '../src/server/productRepository'
-import { playedFingerprint, priceRevision, pricingFingerprint } from '../src/server/pricingFingerprint'
+import { currentFingerprint, playedFingerprint, priceRevision, pricingFingerprint } from '../src/server/pricingFingerprint'
 import { rosterAssessment } from '../src/server/rosterStatus'
 import { BattleFeedService } from '../src/server/services/battleFeedService'
 import { RosterService } from '../src/server/services/rosterService'
@@ -31,8 +31,8 @@ import { loadSnapshot } from './lib/catalogueSnapshotLoad'
  * and prices), stores nothing, and prints, per rules version, how many stored summaries differ from today's, are missing or
  * were priced from other input, and how many stored rows no list read here owns (extra), exiting non-zero unless the first
  * three are 0, and, with `--all`, extra and lists it could not store (a battle that changed while it was read) too. A list
- * on the current version is stored once Discover next reads it, so one saved since is missing until then. Both print
- * counts only, never a list, player or ID.
+ * on the current version is stored once Discover next reads it, so one saved or repriced since counts as not stored yet,
+ * which fails only `--all`. Both print counts only, never a list, player or ID.
  *
  * `--all` takes every public list whatever its version, and without `--check` stores them, to verify the store and the
  * check on a throwaway copy of production. Never run it against production: it stores previews' lists too, which the
@@ -90,9 +90,8 @@ const listed: { version: string; row: StoredArmySummary }[] = []
 const fingerprintOf = (listing: ArmyListing, priceable: Priceable) => {
   const every = (catalogueId: string) => priceRevision(editions.pricesRevision(catalogueId), editions.everyPricesRevision())
   if (listing.battleId !== null) return playedFingerprint(listing, every(listing.catalogueId))
-  if (versions(priceable.catalogueId) !== 'current') return pricingFingerprint(priceable, editions.pricesRevision(priceable.catalogueId))
-  const revision = every(priceable.catalogueId)
-  return revision && pricingFingerprint(priceable, revision)
+  if (versions(priceable.catalogueId) === 'current') return currentFingerprint(priceable, every(priceable.catalogueId))
+  return pricingFingerprint(priceable, editions.pricesRevision(priceable.catalogueId))
 }
 const add = (listing: ArmyListing, priceable: Priceable) => {
   const fingerprint = fingerprintOf(listing, priceable)
@@ -128,7 +127,9 @@ for (const batch of chunks(listed, ARMY_SUMMARIES_MAX)) {
   for (const { version, row } of batch) {
     const kept = stored.get(row.key)
     count(version, 'checked')
-    if (!kept) count(version, 'missing')
+    const current = row.battleId === null && versions(row.catalogueId) === 'current'
+    if (current && kept?.fingerprint !== row.fingerprint) count(version, 'not stored yet')
+    else if (!kept) count(version, 'missing')
     else if (kept.fingerprint !== row.fingerprint) count(version, 'other input')
     else if (!isDeepStrictEqual({ ...kept }, { ...row })) count(version, 'differs')
   }
@@ -144,6 +145,6 @@ for (const [version, byLabel] of [...counts].sort(([left], [right]) => left.loca
 const extra = values.check ? (await repository.armySummaryCount()) - matched : 0
 if (values.check) console.log(`${extra} extra`)
 const failed = (byLabel: Record<string, number>) =>
-  byLabel.missing || byLabel['other input'] || byLabel.differs || (values.all && byLabel['not storable'])
+  byLabel.missing || byLabel['other input'] || byLabel.differs || (values.all && (byLabel['not storable'] || byLabel['not stored yet']))
 if (values.check && ((values.all && extra > 0) || [...counts.values()].some(failed))) process.exitCode = 1
 await database.$client.end({ timeout: 5 })

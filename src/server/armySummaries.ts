@@ -16,7 +16,7 @@ import { catalogueEditionId } from '../core/catalogueEdition'
 import { chunks, groupBy, RecentlyUsed } from '../core/collections'
 import { playedPriceable } from '../core/playedArmies'
 import { app } from './app'
-import { playedFingerprint, pricingFingerprint } from './pricingFingerprint'
+import { currentFingerprint, playedFingerprint, pricingFingerprint } from './pricingFingerprint'
 import { cachedRosterAssessmentsFor, heldRosterAssessments } from './rosterPrices'
 import { reportServerFailure } from './serverTelemetry'
 import { priceRevisionFor } from './storedRosterPrices'
@@ -48,25 +48,23 @@ type VersionOf = (catalogueId: string) => SummarisedVersion
 
 /**
  * What a list's stored summary is kept under: a hash of a roster's pricing input, or of a battle's army's battle revision and
- * prices (`playedFingerprint`), which needs no picks. A roster on the current rules version is hashed with every version's
- * prices, which a points update moves and a pick kept in the version it was saved in prices from; so its row stops
- * answering once that version is an earlier one, hashed with its own prices alone. Null for a list whose version names no
- * prices revision.
+ * prices (`playedFingerprint`), which needs no picks; a roster on the current rules version has its own (`currentFingerprint`).
+ * Null for a list whose version names no prices revision.
  */
 const fingerprintOf = ({ listing, priceable }: { listing: ArmyListing; priceable: Priceable }, versions: VersionOf) => {
   if (listing.battleId !== null) return playedFingerprint(listing, priceRevisionFor(listing.catalogueId))
-  if (versions(priceable.catalogueId) !== 'current') return pricingFingerprint(priceable, app().pricesRevision(priceable.catalogueId))
-  const revision = priceRevisionFor(priceable.catalogueId)
-  return revision && pricingFingerprint(priceable, revision)
+  if (versions(priceable.catalogueId) === 'current') return currentFingerprint(priceable, priceRevisionFor(priceable.catalogueId))
+  return pricingFingerprint(priceable, app().pricesRevision(priceable.catalogueId))
 }
 
 const versionsNow = async () => summarisedVersions((await app().factionIndexFor())?.factions ?? [])
 
 /**
  * The current version's rosters' summaries this process knows are stored. Discover's counts read every public list each
- * minute, nearly all of them on this version, and would otherwise read all their rows each time.
+ * minute, nearly all of them on this version, and would otherwise read all their rows each time. It holds as many as the
+ * counts read, since a smaller one would drop each before its next read.
  */
-const knownStored = new RecentlyUsed<string, ArmySummary>(10_000)
+const knownStored = new RecentlyUsed<string, ArmySummary>(20_000)
 const storedKey = (listing: { id: string; userId: string }, fingerprint: string) => `${listing.id}:${listing.userId}:${fingerprint}`
 
 async function storeRows(rows: readonly StoredArmySummary[], versions: VersionOf) {
@@ -142,6 +140,9 @@ async function summarise(lists: readonly ArmyPricing[], { warm = false }: Summar
   return { summaries: Array.from(summaries, (summary) => summary ?? null), rows, versions }
 }
 
+/** One write after another, since a read that priced every list, after a points update, would otherwise take the whole pool. */
+let writing: Promise<unknown> = Promise.resolve()
+
 /**
  * Each list's summary, by position. A public roster on the current rules version or an earlier one, and a finished battle's
  * army on any, reads the summary stored for the same fingerprint, and is priced when none is: so a new server prices no
@@ -157,7 +158,9 @@ export async function armySummariesFor(lists: readonly ArmyPricing[], reading: S
   // the request, rewriting one changes nothing, and the write checks in its own transaction that each list is still public.
   const rosters = rows.filter(({ battleId }) => battleId === null)
   for (const batch of chunks(rosters, ARMY_SUMMARIES_MAX))
-    void storeRows(batch, versions).catch((error: unknown) => reportServerFailure({ event: 'army_summaries_store_failed', error }, 'warn'))
+    writing = writing
+      .then(() => storeRows(batch, versions))
+      .catch((error: unknown) => reportServerFailure({ event: 'army_summaries_store_failed', error }, 'warn'))
   return summaries
 }
 

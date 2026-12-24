@@ -36,12 +36,21 @@ export const priceRevision = (prices: string | null, every: string | null) =>
   prices && every ? `${ASSESSMENT_VERSION}:${prices}:${every}` : null
 
 /**
- * A hash of the maps a finished battle's army's copy reads its logged IDs through (`playedCopy`). They ship with the code,
- * not with any rules version's prices, so a corrected map moves no prices revision; this moves instead.
+ * A hash of the maps that rename retired and moved IDs, which legality and a finished battle's army's copy (`playedCopy`)
+ * read. They ship with the code, not with any rules version's prices, so a corrected map moves no prices revision; this
+ * moves instead.
  */
 const HISTORY_MAPS = createHash('sha256')
   .update(JSON.stringify([retiredIds, rosterMigrations, editionMigrations, bookNames]))
   .digest('base64url')
+
+/**
+ * What a roster's stored summary is kept under while its rules version is the current one: its pricing input, `revision`
+ * (`priceRevision`) and the maps above, so a row stops answering at a points update, a corrected map, and once its version
+ * is an earlier one. Null with no `revision`, when the roster is priced but never stored.
+ */
+export const currentFingerprint = (roster: Parameters<typeof pricingFingerprint>[0], revision: string | null) =>
+  revision === null ? null : pricingFingerprint(roster, `${revision}:${HISTORY_MAPS}`)
 
 /**
  * The fingerprint of a finished battle's army: its battle's `battle_changes` revision, which moves with every change to the
