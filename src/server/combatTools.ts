@@ -1149,7 +1149,7 @@ async function savedRosters(
     return {
       error: refusal.refusal._meta[TOOL_ERROR_TYPE_META] === 'not_found' ? toolError('not_found', ROSTER_NOT_FOUND) : refusal.refusal,
     }
-  if (reads.some(readsPatrol)) return { error: toolError('unsupported', PATROL_SIMULATOR_REFUSAL) }
+  if (reads.some(readsPatrol)) return { error: toolError('refused', PATROL_SIMULATOR_REFUSAL) }
   let next = 0
   const rosters = sources.map((source) => {
     if (source === undefined) return undefined

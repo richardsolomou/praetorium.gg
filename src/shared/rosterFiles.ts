@@ -1758,7 +1758,18 @@ export function exportRosterFile(
 }
 
 /** A Combat Patrol as readable text, the only export it has (`exportRosterSchema`). */
-function exportedPatrol(data: ExportRosterInput, patrol: CombatPatrol, loaded: LoadedCatalogue) {
+function exportedPatrol(
+  data: ExportRosterInput,
+  patrol: CombatPatrol,
+  loaded: LoadedCatalogue,
+): {
+  text: string
+  name: string
+  omittedUnitCount: number
+  omittedSelectionCount: number
+  leftOutOfFile?: undefined
+  descriptions?: undefined
+} {
   const faction = vsFactionName(loaded, data.catalogueId) ?? factionDisplayName(bookNameIn(loaded, data.catalogueId) ?? data.catalogueId)
   return {
     text: patrolListText({ name: data.name, faction, picks: data.units }, patrol, version),
