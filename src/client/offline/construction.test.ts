@@ -168,8 +168,8 @@ it('reconstructs shared archived construction only when selected and keeps its o
   })
 })
 
-// Every download published up to v0.361.0 carries an empty cards part, and up to v0.362.2 empty facts and field manual
-// parts, which a device that saved one still holds.
+// A device can still hold a download with an empty cards part, published up to v0.361.0, or an empty facts part, up to
+// v0.362.2. Every download still carries the empty field manual part (`constructionPart`).
 it('reads a download saved with the empty parts, a shared rules version too', async () => {
   const empty = {
     datacards: packRuntimeData({ factions: new Map(), enhancements: new Map() }),
