@@ -7,7 +7,7 @@ import {
   type ReferenceSection,
 } from '../contracts/reference'
 import { distance } from 'fastest-levenshtein'
-import { capitalised, foldedText } from '../core/text'
+import { capitalised, foldedText, searchedText, searchedWords } from '../core/text'
 import { publishedRevisions, type ReferenceCorpus } from './referenceCorpus'
 import { remember } from '../core/collections'
 import { referenceFaction } from './referenceService'
@@ -159,8 +159,9 @@ export function finishReferenceSearch(
 
 export function rankReferencePart(corpus: ReferenceCorpus, input: ReferenceSearchInput): RankedReferenceResult[] {
   const query = input.query.trim()
-  const wanted = normalize(query)
-  const tokens = [...new Set(words(query))]
+  // Folding can lengthen what was typed, so it is cut again before every section is compared with it.
+  const wanted = normalize(searchedText(query))
+  const tokens = searchedWords([...new Set(words(wanted))])
   const kinds = input.kinds?.length ? new Set(input.kinds) : null
   const faction = input.faction ? normalize(referenceFaction(corpus, input.faction)?.name ?? input.faction) : null
   const pack = input.pack ? normalize(input.pack) : null

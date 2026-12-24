@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto'
 import { z } from 'zod'
-import { DISCORD_CHOICE_MAX, type DiscordCommand } from '../contracts/discordCommands'
+import type { DiscordCommand } from '../contracts/discordCommands'
 import type { ReferenceDocument } from '../contracts/reference'
 import { momentsLabel } from '../core/awardTiming'
 import { PHASES, TURN_SCOPES } from '../core/battlePhases'
@@ -14,7 +14,7 @@ import { withRuleSummaries } from '../core/sourceText'
 import { joinKey } from '../core/text'
 import { app } from './app'
 import { link, pageEmbed, type Block, type DiscordEmbed } from './discordEmbed'
-import { discordNames, matchingNames, NAME_KINDS, resolveName, type DiscordName, type NameKind } from './discordNames'
+import { discordNames, matchingNames, NAME_KINDS, resolveName, typedName, type DiscordName, type NameKind } from './discordNames'
 import { activeReferenceCorpus, referenceMissionMatchupFor } from './referenceApi'
 import { referenceDocumentAt } from './referenceSearch'
 import { referenceRecord } from './referenceService'
@@ -49,7 +49,7 @@ async function namesFor(command: DiscordCommand) {
 export async function discordChoices(command: DiscordCommand, typed: string) {
   const held = await namesFor(command)
   if (!held) return []
-  const { found } = matchingNames(held.names, typed.slice(0, DISCORD_CHOICE_MAX))
+  const { found } = matchingNames(held.names, typedName(typed))
   return uniqueBy(found, ({ label }) => label)
     .slice(0, CHOICES_MAX)
     .map(({ label }) => ({ name: label, value: label }))
@@ -71,7 +71,7 @@ export async function discordAnswer(command: DiscordCommand, options: DiscordOpt
   if (command === 'roll') return rolled(options)
   const held = await namesFor(command)
   if (!held) return unavailable
-  const resolve = (option: string) => resolveName(held.names, String(options[option] ?? '').slice(0, DISCORD_CHOICE_MAX))
+  const resolve = (option: string) => resolveName(held.names, typedName(String(options[option] ?? '')))
   if (command === 'mission' || command === 'layout') {
     const [you, opponent] = [resolve('you'), resolve('opponent')]
     if (!('found' in you) || !('found' in opponent)) return unmatched(held.kind, held.names, links)

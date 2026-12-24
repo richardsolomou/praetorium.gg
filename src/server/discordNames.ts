@@ -1,13 +1,15 @@
 import { DISCORD_CHOICE_MAX, type DiscordCommand } from '../contracts/discordCommands'
 import type { LoadedRules } from '../shared/rules'
 import { remember } from '../core/collections'
-import { fuzzyNameScore, matchSearchText } from '../core/datasheetSearch'
+import { fuzzyNameScore, matchSearchText, queryWords } from '../core/datasheetSearch'
 import type { GlobalSearchIndex, GlobalSearchResult } from '../core/referenceSearch'
-import { clipped, foldedText } from '../core/text'
+import { clipped, foldedText, searchedText } from '../core/text'
 
 /** Something a command can look up: what the player picks, and the page it is read from. */
 export type DiscordName = {
   name: string
+  /** The name as a typed one is compared with it. */
+  folded: string
   /** The number a rule is printed under. */
   code?: string
   /** What tells it from others of its name, such as its faction. */
@@ -31,6 +33,7 @@ export const NAME_KINDS: Partial<Record<DiscordCommand, NameKind>> = {
 
 const named = (name: string, context: string, url: string, code?: string): DiscordName => ({
   name,
+  folded: foldedText(name),
   ...(code ? { code } : {}),
   context,
   label: clipped(`${code ? `${code} ` : ''}${name}${context ? ` (${context})` : ''}`, DISCORD_CHOICE_MAX),
@@ -83,29 +86,35 @@ const held = new WeakMap<GlobalSearchIndex, ReturnType<typeof namesOf>>()
 /** Every name a command completes, read once from the index the site's own search uses. */
 export const discordNames = (index: GlobalSearchIndex, rules: LoadedRules | null) => remember(held, index, () => namesOf(index, rules))
 
+/** What a player typed, prepared once before it is compared with thousands of names. */
+export function typedName(value: string) {
+  const text = value.slice(0, DISCORD_CHOICE_MAX).trim()
+  return { text, folded: searchedText(text), words: queryWords(text) }
+}
+type TypedName = ReturnType<typeof typedName>
+
 /**
  * The names what a player typed matches, best first: by name or number, then by name and faction together. Only names are
  * read, never what a rule says, because Discord asks again on every keystroke. `close` marks a guess at a misspelt name.
  */
-export function matchingNames(names: readonly DiscordName[], typed: string): { found: DiscordName[]; close: boolean } {
-  const text = typed.trim()
+export function matchingNames(names: readonly DiscordName[], { text, words }: TypedName): { found: DiscordName[]; close: boolean } {
   if (!text) return { found: [...names], close: false }
   const scored = names.flatMap((entry) => {
-    const own = matchSearchText(text, entry.name)
-    const score = entry.code === text ? 0 : (own ?? labelScore(text, entry))
+    const own = matchSearchText(words, entry.name)
+    const score = entry.code === text ? 0 : (own ?? labelScore(words, entry))
     return score === null ? [] : [{ entry, score }]
   })
   if (scored.length) return { found: inOrder(scored), close: false }
   const close = names.flatMap((entry) => {
-    const score = fuzzyNameScore(text, entry.name)
+    const score = fuzzyNameScore(words, entry.name)
     return score === null ? [] : [{ entry, score }]
   })
   return { found: inOrder(close), close: true }
 }
 
 /** Behind every match by name alone, whose worst score is 3. */
-function labelScore(text: string, entry: DiscordName) {
-  const score = matchSearchText(text, entry.label)
+function labelScore(words: readonly string[], entry: DiscordName) {
+  const score = matchSearchText(words, entry.label)
   return score === null ? null : 4 + score
 }
 
@@ -113,14 +122,13 @@ const inOrder = (scored: { entry: DiscordName; score: number }[]) =>
   scored.toSorted((left, right) => left.score - right.score || left.entry.name.length - right.entry.name.length).map(({ entry }) => entry)
 
 /** The one thing the player named, by the choice they picked, its whole name or number, or the only match; else the candidates. */
-export function resolveName(names: readonly DiscordName[], typed: string): { found: DiscordName } | { candidates: DiscordName[] } {
-  const text = typed.trim()
+export function resolveName(names: readonly DiscordName[], typed: TypedName): { found: DiscordName } | { candidates: DiscordName[] } {
+  const { text, folded } = typed
   const picked = names.filter((entry) => entry.label === text)
   if (picked.length === 1) return { found: picked[0]! }
-  const wanted = foldedText(text)
-  const whole = picked.length ? picked : names.filter((entry) => foldedText(entry.name) === wanted || entry.code === text)
+  const whole = picked.length ? picked : names.filter((entry) => entry.folded === folded || entry.code === text)
   if (whole.length === 1) return { found: whole[0]! }
   if (whole.length) return { candidates: whole }
-  const { found, close } = text ? matchingNames(names, text) : { found: [], close: false }
+  const { found, close } = text ? matchingNames(names, typed) : { found: [], close: false }
   return found.length === 1 && !close ? { found: found[0]! } : { candidates: found }
 }
