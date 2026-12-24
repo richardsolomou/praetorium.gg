@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.363.12 (2026-12-24)
+
+### Patch Changes
+
+- 01709e1: [events] A player who left a public group is no longer offered its games when starting a battle.
+
 ## 0.363.11 (2026-12-24)
 
 ### Patch Changes
