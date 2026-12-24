@@ -4,7 +4,7 @@
  *
  * `node scripts/testedLanes.ts find` sets `id` to that run. GitHub, not the run, says what the run tested: it records the
  * merge commit a run took its workflow files from, and that commit has to hold HEAD's tree on HEAD's own parents. A pull
- * request that edits CI finds none, since its edit could make its own run do less than main's.
+ * request that edits CI or this script finds none, since its edit could leave a lane out of both runs.
  *
  * `node scripts/testedLanes.ts lanes <run>` sets `lanes` to those it passed in full. A pull request narrows some lanes to
  * its change, so this asks each lane's own selection again, on the same two commits, and leaves out a narrowed lane.
@@ -54,11 +54,13 @@ function testedCommit(run: Run, head: string, repository: string) {
   return first.sha
 }
 
+const editsCi = (file: string) => file === 'scripts/testedLanes.ts' || CI_FILES.test(file)
+
 /** The passed run that tested `tree` as the merge of `parents`, or null. */
 async function findRun(tree: string, parents: readonly string[]) {
   const repository = requiredEnv('GITHUB_REPOSITORY')
   const head = parents[1]
-  if (!head || parents.length !== 2 || changedFiles('HEAD^1', 'HEAD').some((file) => CI_FILES.test(file))) return null
+  if (!head || parents.length !== 2 || changedFiles('HEAD^1', 'HEAD').some(editsCi)) return null
   const { workflow_runs: runs } = await github<{ workflow_runs: Run[] }>(
     `actions/workflows/ci.yml/runs?event=pull_request&status=success&head_sha=${head}&per_page=20`,
   )

@@ -60,10 +60,23 @@ it.each(LANES)('skips the %s lane on main only by its own name', (lane) => {
   expect([...call.if!.matchAll(/!contains\(needs\.changes\.outputs\.tested, '(\w+)'\)/g)].map(([, name]) => name)).toEqual([lane])
 })
 
+// GitHub refuses to start a run whose called workflow asks for more than its caller grants.
+it('grants the scope job exactly what it asks for', () => {
+  type Jobs = { jobs: { changes: { permissions: Record<string, string> } } }
+  const asked = (parse(workflow('ci-scope.yml')) as Jobs).jobs.changes.permissions
+  expect(asked).toMatchObject({ actions: 'read' })
+  expect((parse(workflow('ci.yml')) as Jobs).jobs.changes.permissions).toEqual(asked)
+})
+
 // A skipped lane passes its required check, so a pull request must never get an answer, and a failed lookup must not stop main's run.
 it('looks for a tested merge only on main, and never fails the job over it', () => {
   type Step = { id?: string; if?: string; 'continue-on-error'?: boolean }
-  const { changes } = (parse(workflow('ci-scope.yml')) as { jobs: { changes: { outputs: Record<string, string>; steps: Step[] } } }).jobs
+  const { on, jobs: scope } = parse(workflow('ci-scope.yml')) as {
+    on: { workflow_call: { outputs: { tested: { value: string } } } }
+    jobs: { changes: { outputs: Record<string, string>; steps: Step[] } }
+  }
+  const { changes } = scope
+  expect(on.workflow_call.outputs.tested.value).toBe('${{ jobs.changes.outputs.tested }}')
   const steps = changes.steps.slice(changes.steps.findIndex(({ id }) => id === 'run'))
   expect(changes.outputs.tested).toBe('${{ steps.tested.outputs.lanes }}')
   expect(steps.map(({ id, if: condition, 'continue-on-error': tolerated }) => [id, condition, tolerated])).toEqual([

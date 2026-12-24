@@ -5,11 +5,13 @@ import type { AddressInfo } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
+import { LANES } from './testedLanes'
 
 const repository = 'owner/app'
 const script = path.join(import.meta.dirname, 'testedLanes.ts')
 const testedSha = 'a'.repeat(40)
 
+let directory: string
 let root: string
 let base: string
 let head: string
@@ -48,7 +50,8 @@ const testedMerge = (tested: { tree: string; parents: string[] }) =>
   (answers[`git/commits/${testedSha}`] = { tree: { sha: tested.tree }, parents: tested.parents.map((sha) => ({ sha })) })
 
 beforeEach(async () => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-tested-lanes-'))
+  directory = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-tested-lanes-'))
+  root = directory
   git('init', '--quiet', '--initial-branch', 'main')
   commit('first')
   git('checkout', '--quiet', '-b', 'feature')
@@ -69,7 +72,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   server.close()
-  fs.rmSync(root, { recursive: true, force: true })
+  fs.rmSync(directory, { recursive: true, force: true })
 })
 
 /** A command's outputs, its log and whether it failed, for the merge checked out in the fixture. */
@@ -82,6 +85,8 @@ const run = (...args: string[]) =>
       GITHUB_API_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
       GITHUB_REPOSITORY: repository,
       GITHUB_OUTPUT: file,
+      GITHUB_SERVER_URL: 'https://github.com',
+      GITHUB_STEP_SUMMARY: '',
       GH_TOKEN: 'token',
     }
     execFile(process.execPath, [script, ...args], { cwd: root, env }, (error, stdout, stderr) =>
@@ -126,17 +131,20 @@ it('finds nothing for a commit pushed straight to main', async () => {
   expect(await run('find')).toMatchObject({ failed: false, output: '' })
 })
 
-it.each(['.github/workflows/ci-unit.yml', '.github/actions/setup/action.yml'])('finds nothing for a merge that edits %s', async (file) => {
-  git('reset', '--quiet', '--hard', base)
-  git('checkout', '--quiet', 'feature')
-  fs.mkdirSync(path.join(root, path.dirname(file)), { recursive: true })
-  head = commit(file)
-  git('checkout', '--quiet', 'main')
-  git('merge', '--quiet', '--no-ff', '--no-edit', 'feature')
-  listRun({})
-  testedMerge({ tree: git('rev-parse', 'HEAD^{tree}'), parents: [base, head] })
-  expect(await run('find')).toMatchObject({ failed: false, output: '' })
-})
+it.each(['.github/workflows/ci-unit.yml', '.github/actions/setup/action.yml', 'scripts/testedLanes.ts'])(
+  'finds nothing for a merge that edits %s',
+  async (file) => {
+    git('reset', '--quiet', '--hard', base)
+    git('checkout', '--quiet', 'feature')
+    fs.mkdirSync(path.join(root, path.dirname(file)), { recursive: true })
+    head = commit(file)
+    git('checkout', '--quiet', 'main')
+    git('merge', '--quiet', '--no-ff', '--no-edit', 'feature')
+    listRun({})
+    testedMerge({ tree: git('rev-parse', 'HEAD^{tree}'), parents: [base, head] })
+    expect(await run('find')).toMatchObject({ failed: false, output: '' })
+  },
+)
 
 it('fails without naming a run when GitHub does not answer', async () => {
   answers = {}
@@ -148,4 +156,29 @@ it('names no lane from a checkout with uncommitted files', async () => {
   answers['actions/runs/7/jobs'] = { jobs: [], total_count: 0 }
   fs.writeFileSync(path.join(root, 'left-over'), '')
   expect(await run('lanes', '7')).toMatchObject({ failed: true, output: '', log: expect.stringContaining('left-over') as string })
+})
+
+// Runs the repository's own selections, which a pull request's lanes used: one that stopped narrowing would skip untested lanes.
+it.each<[string, string, string]>([
+  ['every lane for a change that narrows none', 'mise.toml', 'static unit integration build e2e points'],
+  ['only the lanes that never narrow for a change to one feature', 'src/client/features/legal/DeleteAccount.tsx', 'static unit build'],
+])('names %s', async (_, file, lanes) => {
+  const repositoryRoot = path.join(import.meta.dirname, '..')
+  const checkout = path.join(directory, 'checkout')
+  fs.mkdirSync(checkout)
+  execFileSync('sh', ['-c', 'git archive HEAD | tar -x -C "$1"', 'sh', checkout], { cwd: repositoryRoot })
+  fs.symlinkSync(path.join(repositoryRoot, 'node_modules'), path.join(checkout, 'node_modules'))
+  root = checkout
+  git('init', '--quiet', '--initial-branch', 'main')
+  fs.appendFileSync(path.join(root, '.git/info/exclude'), 'node_modules\n')
+  git('add', '.')
+  git('commit', '--quiet', '-m', 'base')
+  git('checkout', '--quiet', '-b', 'feature')
+  fs.appendFileSync(path.join(root, file), '\n')
+  git('commit', '--quiet', '-am', 'change')
+  git('checkout', '--quiet', 'main')
+  git('merge', '--quiet', '--no-ff', '--no-edit', 'feature')
+  const names = LANES.map((lane) => `${lane}-lane / job`)
+  answers['actions/runs/7/jobs'] = { jobs: names.map((name) => ({ name, conclusion: 'success' })), total_count: names.length }
+  expect(await run('lanes', '7')).toMatchObject({ failed: false, output: `lanes=${lanes}\n` })
 })
