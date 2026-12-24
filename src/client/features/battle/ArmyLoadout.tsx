@@ -4,7 +4,6 @@ import type { UnitState } from '../../../core/battle'
 import type { Army } from '../../sides'
 import { combatantDatasheetQuery, setupPriceQuery } from '../../queries'
 import { Loadout } from '../rosters/builder/Loadout'
-import { CustomUnitSection } from '../rosters/builder/CustomUnit'
 import { BattleChoices, type ChoiceBattle, type FrozenFrom, type UnitChoiceRead, useBattleChoices } from '../rosters/builder/BattleChoices'
 import { type HeldChoicePick, type UnitPickChange, unitChoiceKeys, unitPickClock } from '../../../core/unitChoicePicks'
 import type { ArmyChoicePress } from '../../../core/armyChoicePress'
@@ -157,12 +156,6 @@ export function ArmyLoadout({
             standing={standingWargear(unit, seek?.line)}
             slotLabels={false}
             unavailable={<FieldedUnit unit={unit} />}
-            // The fielded list keeps each unit's customisation whole, which `normalisePicks` leaves to the save.
-            custom={
-              matches && built.picks?.[selected!.key]?.custom ? (
-                <CustomUnitSection custom={built.picks[selected!.key]!.custom!} />
-              ) : undefined
-            }
             footer={matches ? <UnitPhoto entryId={selected!.entryId} name={selected!.name} /> : undefined}
             // The roster editor's datasheet, so a unit reads the same in battle as where it was built.
             reference={
@@ -178,6 +171,8 @@ export function ArmyLoadout({
                 detachmentRuleOwners={ruleOwners}
                 fielded={fielded}
                 scoutsFor={scoutsFor}
+                // The fielded list keeps each unit's customisation whole, which `normalisePicks` leaves to the save.
+                written={matches && built.picks?.[selected!.key]?.custom ? { custom: built.picks[selected!.key]!.custom! } : undefined}
               />
             }
           />

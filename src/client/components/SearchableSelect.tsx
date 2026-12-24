@@ -19,7 +19,7 @@ import { LoaderCircle } from 'lucide-react'
 import { FactionLabel, type FactionPresentation } from './FactionMark'
 import { useVirtualRows } from './useVirtualRows'
 import { matchesSearch } from '../text'
-import { fuzzyNameScore } from '../../core/datasheetSearch'
+import { fuzzyNameScore, queryWords } from '../../core/datasheetSearch'
 
 /**
  * One choice, optionally with something drawn beside its name.
@@ -218,13 +218,15 @@ const matchesGroupedOption = (option: GroupedOption, query: string) => matchesSe
 function forgivingFilter(options: readonly GroupedOption[], matches: (option: GroupedOption, query: string) => boolean) {
   let searched: string | null = null
   let direct = true
+  let words: readonly string[] = []
   return (option: SearchableOption, query: string) => {
     const candidate = option as GroupedOption
     if (query !== searched) {
       searched = query
+      words = queryWords(query)
       direct = options.some((each) => matches(each, query))
     }
-    return direct ? matches(candidate, query) : fuzzyNameScore(query, `${candidate.label} ${candidate.group ?? ''}`) !== null
+    return direct ? matches(candidate, query) : fuzzyNameScore(words, `${candidate.label} ${candidate.group ?? ''}`) !== null
   }
 }
 

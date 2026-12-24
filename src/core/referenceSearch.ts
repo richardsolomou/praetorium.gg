@@ -8,6 +8,7 @@ import {
   matchSearchText,
   prepareDatasheetSearch,
   prepareSearchText,
+  queryWords,
 } from './datasheetSearch'
 import type { CatalogueEdition } from './catalogueEdition'
 import { rosterLabel } from './rosterLabel'
@@ -54,13 +55,14 @@ export type GlobalSearchIndex = {
 
 export function searchReference(query: string, index: GlobalSearchIndex): GlobalSearchResult[] {
   const wanted = query.toLowerCase()
+  const words = queryWords(query)
   return [
-    ...catalogueResults(wanted, index),
+    ...catalogueResults(wanted, words, index),
     ...namedFirst(
       wanted,
       index.missions.filter((entry) => entry.search.includes(wanted)).map((entry) => entry.result),
     ),
-    ...ruleResults(wanted, index.rules),
+    ...ruleResults(wanted, words, index.rules),
   ]
 }
 
@@ -68,10 +70,10 @@ export function searchReference(query: string, index: GlobalSearchIndex): Global
  * Rules by their name or number, then rules whose summary mentions the query, matched as a card's effect is, as "towering" finds
  * Plunging Fire: a keyword is often named only in the rules that treat it differently.
  */
-function ruleResults(wanted: string, rules: readonly IndexedRule[]) {
+function ruleResults(wanted: string, words: readonly string[], rules: readonly IndexedRule[]) {
   const named = rules.filter((entry) => entry.search.includes(wanted))
   const mentioned = rules.filter(
-    (entry) => !entry.search.includes(wanted) && entry.summary && matchSearchText(wanted, entry.summary) !== null,
+    (entry) => !entry.search.includes(wanted) && entry.summary && matchSearchText(words, entry.summary) !== null,
   )
   return [
     ...namedFirst(
@@ -99,14 +101,14 @@ function nameRank(query: string, result: GlobalSearchResult) {
 const namedFirst = (query: string, results: readonly GlobalSearchResult[]) =>
   results.toSorted((left, right) => nameRank(query, left) - nameRank(query, right))
 
-function catalogueResults(wanted: string, index: GlobalSearchIndex): GlobalSearchResult[] {
+function catalogueResults(wanted: string, words: readonly string[], index: GlobalSearchIndex): GlobalSearchResult[] {
   const results: GlobalSearchResult[] = [
     ...index.factions.filter((entry) => entry.search.includes(wanted)).map((entry) => entry.result),
-    ...detachmentResults(wanted, index.detachments),
+    ...detachmentResults(words, index.detachments),
   ]
   const datasheets = new Map<string, { primary: RankedResult[]; allied?: RankedResult }>()
   const matches = index.datasheets.flatMap((entry) => {
-    const match = matchDatasheet(wanted, entry.fields)
+    const match = matchDatasheet(words, entry.fields)
     return match ? [{ entry, match }] : []
   })
   for (const { entry, match } of strongestMatches(matches)) {
@@ -118,19 +120,19 @@ function catalogueResults(wanted: string, index: GlobalSearchIndex): GlobalSearc
     datasheets.set(entry.targetId, found)
   }
   const direct = datasheetResults(datasheets)
-  results.push(...(direct.length ? direct : fuzzyDatasheetResults(index.datasheets, wanted)))
+  results.push(...(direct.length ? direct : fuzzyDatasheetResults(index.datasheets, words)))
   return results
 }
 
-function detachmentResults(query: string, entries: IndexedDetachment[]): GlobalSearchResult[] {
+function detachmentResults(words: readonly string[], entries: IndexedDetachment[]): GlobalSearchResult[] {
   return bestFirst(
     entries.flatMap((entry) => {
-      const titleScore = matchSearchText(query, entry.search)
+      const titleScore = matchSearchText(words, entry.search)
       if (titleScore !== null) return [{ result: entry.result, score: titleScore }]
       const matches = (entry.cards ?? [])
         .flatMap((card) => {
-          const nameScore = matchSearchText(query, card.name)
-          const effectScore = card.description ? matchSearchText(query, cardText(card)) : null
+          const nameScore = matchSearchText(words, card.name)
+          const effectScore = card.description ? matchSearchText(words, cardText(card)) : null
           const score = nameScore ?? (effectScore === null ? null : 100 + effectScore)
           return score === null ? [] : [{ score, reason: { kind: card.kind, value: card.name } }]
         })
@@ -174,10 +176,10 @@ const bestFirst = (ranked: readonly RankedResult[]) =>
 const datasheetResults = (datasheets: ReadonlyMap<string, { primary: RankedResult[]; allied?: RankedResult }>) =>
   bestFirst([...datasheets.values()].flatMap((found) => (found.primary.length ? found.primary : found.allied ? [found.allied] : [])))
 
-function fuzzyDatasheetResults(datasheets: readonly IndexedDatasheet[], query: string) {
+function fuzzyDatasheetResults(datasheets: readonly IndexedDatasheet[], words: readonly string[]) {
   const found = new Map<string, RankedResult>()
   for (const entry of datasheets) {
-    const score = fuzzyNameScore(query, entry.name)
+    const score = fuzzyNameScore(words, entry.name)
     if (score === null) continue
     const existing = found.get(entry.targetId)
     if (existing && existing.score <= score) continue
