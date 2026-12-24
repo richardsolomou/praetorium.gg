@@ -34,6 +34,7 @@ import {
 } from '../../queries'
 import type { collectionUnits } from '../../functions'
 import { useCollectionMutation, useCollectionWantedMutation } from '../../useCollection'
+import { useMediaQuery } from '../../useMediaQuery'
 import { ArmyHeader } from './ArmyHeader'
 import { ArmyFold, type Suggestion, type Wish } from './ArmyFold'
 import { CollectionEntry, type Datasheet } from './CollectionEntry'
@@ -58,8 +59,9 @@ type Army = {
   suggestions: Suggestion[]
 }
 
-/** The rows drawn with their controls at once: a phone's first two screens, or a desktop's first. */
+/** The rows drawn with their controls at once: a desktop's first screen, or a phone's when the page opens within the app. */
 const FIRST_ROWS = 12
+const FIRST_PHONE_ROWS = 4
 
 const noSheets: readonly Datasheet[] = []
 
@@ -81,6 +83,8 @@ export function CollectionPage() {
   const want = useCollectionWantedMutation()
   const [removing, setRemoving] = useState<Datasheet | null>(null)
   const [linking, setLinking] = useState<Datasheet | null>(null)
+  // A page the server drew cannot know the screen, so it hydrates as the desktop's.
+  const [firstCount] = useState(useMediaQuery('(width < 40rem)') ? FIRST_PHONE_ROWS : FIRST_ROWS)
   // Every datasheet of every army: read again only when the books change, not on each count.
   const { datasheets, armySheets } = useMemo(() => {
     const presentations = new Map((factions.data?.factions ?? []).map((entry) => [entry.id, entry]))
@@ -158,7 +162,7 @@ export function CollectionPage() {
     .map((army) => ({ ...army, entries: army.entries.toSorted(byName), wishes: army.wishes.toSorted((a, b) => byName(a.sheet, b.sheet)) }))
     .toSorted((a, b) => Number(!a.entries.length) - Number(!b.entries.length) || a.faction.localeCompare(b.faction))
 
-  const firstRows = new Set(sortedArmies.flatMap((army) => army.entries.map((sheet) => sheet.id)).slice(0, FIRST_ROWS))
+  const firstRows = new Set(sortedArmies.flatMap((army) => army.entries.map((sheet) => sheet.id)).slice(0, firstCount))
 
   const countsPending = counts.isPending || progress.isPending
   const retired = [...new Set([...owned, ...Object.keys(wanted)])].filter((id) => !datasheets.has(id))
