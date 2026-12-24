@@ -419,7 +419,9 @@ export async function seatPlayerIn(tx: Context, args: unknown[]) {
   const invite = await tx.db.battleInvites.battleId.find(input.battleId)
   if (invite?.invitedIds.includes(input.userId))
     await tx.db.battleInvites.battleId.update({ ...invite, invitedIds: invite.invitedIds.filter((id) => id !== input.userId) })
-  for (const seat of [...seats, { id: input.userId }]) await touchProduct(tx, seat.id, 'battles', 'onboarding')
+  for (const seat of seats) await touchProduct(tx, seat.id, 'battles', 'onboarding')
+  // An invitation they already read now leads to this battle; answering their notices below moves only unread ones.
+  await touchProduct(tx, input.userId, 'battles', 'onboarding', 'notifications')
   // A practice opponent's battles are nobody else's to watch.
   if (input.by !== input.userId) await dropBattleSummaries(tx, input.battleId)
   await resolveBattleNotices(tx, input.battleId, [input.userId])
