@@ -189,8 +189,8 @@ export async function submit(args: Parameters<typeof server.submit>[0]): ReturnT
   }
 }
 
-/** How long a press's save waits for its result to be drawn, where the browser draws nothing. */
-const DRAWN_MS = 500
+/** The longest a press's save waits for its result to be drawn, as on a page too busy to draw. */
+const DRAWN_MS = 250
 
 /** Resolves once a press's result can have been drawn, or at once when the page hides or nothing draws it. */
 function resultDrawn() {
@@ -337,12 +337,12 @@ async function saveBeforeAnswer(
   sent: z.infer<typeof submitSchema>['command'],
   operationId: string,
 ): Promise<BattleWorkspace | null> {
-  const local = localRules()
-  if (!local) return null
   const resource = `battle:${data.token}`
   if (workspace.log.length >= 10_000) return null
   const state = localBattleState(workspace.players, workspace.log)
   if (state.seq !== data.expectedSeq) return null
+  const local = await rulesFor(state, sent.kind)
+  if (!local) return null
   const recordedAt = Date.now()
   let fielded: Awaited<ReturnType<typeof fieldOnDevice>>
   let appended: ReturnType<typeof appendOnDevice>
@@ -558,6 +558,13 @@ function appendOnDevice(
   return appendWithRules(workspace, sender, commandSchema.parse(submitted), rules, recordedAt, randomIndex)
 }
 
+/** Commands whose battlefield the rules check, against the terrain of the battle's own matchup. */
+const CHECKS_BATTLEFIELD = new Set<string>(['begin-battle', 'set-battlefield', 'set-deployment'])
+
+/** The rules on this device that `kind` is checked with, once they are read: moments after the page opens they still are. */
+const rulesFor = (state: ReturnType<typeof localBattleState>, kind: string) =>
+  CHECKS_BATTLEFIELD.has(kind) ? battleRules(state) : loadLocalRules()
+
 /** The saved history a connected command can be shown from before the service answers, when it matches the screen at `seq`. */
 export async function savedBattleAt(token: string, seq: number) {
   const owner = localOwner()
@@ -570,9 +577,10 @@ export async function savedBattleAt(token: string, seq: number) {
  * The battle after `command`, worked out on the device so it shows before the service answers. Only the service draws
  * cards and prices lists, and a command the device would refuse is left for the service to explain, so those give null.
  */
-export function predictedBattle({ workspace, viewerId }: { workspace: BattleWorkspace; viewerId: string }, command: Command) {
-  const rules = localRules()?.rules
-  if (!rules || command.kind === 'attach-roster') return null
+export async function predictedBattle({ workspace, viewerId }: { workspace: BattleWorkspace; viewerId: string }, command: Command) {
+  if (command.kind === 'attach-roster') return null
+  const rules = (await rulesFor(localBattleState(workspace.players, workspace.log), command.kind))?.rules
+  if (!rules) return null
   try {
     const appended = appendOnDevice(workspace, viewerId, command, rules, Date.now(), () => {
       throw new Error('Only the service draws cards.')

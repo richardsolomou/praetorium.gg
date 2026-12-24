@@ -257,7 +257,6 @@ export function DrawDialog({
                 ))}
               </>
             ) : null}
-            {!selecting && !paused && needsDraw ? <p className={`text-sm ${colours.text}`}>Drawing…</p> : null}
           </DialogBody>
           <DialogFooter>
             <UndoLatest undo={undo} send={send} pending={pending} beforeUndo={resetForUndo} />
@@ -287,7 +286,7 @@ export function DrawDialog({
               </>
             ) : (
               <Button disabled={pending || needsDraw || requiredReturn} onClick={onDone}>
-                Take the turn
+                {needsDraw ? 'Drawing…' : 'Take the turn'}
               </Button>
             )}
           </DialogFooter>

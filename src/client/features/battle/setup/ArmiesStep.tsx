@@ -71,9 +71,14 @@ export function ArmyChooser({ view, sides, attachRoster, onChangeSize, pending, 
         problem: null,
       }))
     : []
+  /** The list on its way in, which its own row says while the service prices it. */
+  const [bringing, setBringing] = useState<string | null>(null)
   const attach = async (savedRoster: SavedRoster) => {
-    if (choosing && (await attachRoster({ kind: 'attach-saved-roster', rosterId: savedRoster.id, playerId: choosing.playerId })))
-      closeChooser()
+    if (!choosing) return
+    setBringing(savedRoster.id)
+    const attached = await attachRoster({ kind: 'attach-saved-roster', rosterId: savedRoster.id, playerId: choosing.playerId })
+    setBringing(null)
+    if (attached) closeChooser()
   }
   // The confirmation closes as it is answered, so a refused attach reports itself in
   // the chooser behind it rather than under a dialog that has nowhere to say it.
@@ -96,6 +101,7 @@ export function ArmyChooser({ view, sides, attachRoster, onChangeSize, pending, 
         selectedId={choosing?.rosterId ?? null}
         loading={rosterQuery.isPending}
         pending={pending}
+        busyId={bringing}
         onChoose={(savedRoster, rosterProblem) => {
           if (rosterProblem === 'over-limit') setOverLimit(savedRoster)
           else if (rosterWaivers(savedRoster).length) setConfirming(savedRoster)
