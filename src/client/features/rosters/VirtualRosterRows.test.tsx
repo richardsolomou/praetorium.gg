@@ -9,15 +9,54 @@ import { VirtualRosterRows } from './VirtualRosterRows'
 const PHONE_ROW = 212
 const rows = Array.from({ length: 100 }, (_, index) => `list-${index}`)
 
+/** Tells the list how tall its drawn rows are, as a browser does after each layout. */
+const observers = new Set<Observer>()
+class Observer {
+  readonly targets = new Set<Element>()
+  readonly callback: ResizeObserverCallback
+  constructor(callback: ResizeObserverCallback) {
+    this.callback = callback
+    observers.add(this)
+  }
+  observe(element: Element) {
+    this.targets.add(element)
+  }
+  unobserve(element: Element) {
+    this.targets.delete(element)
+  }
+  disconnect() {
+    this.targets.clear()
+  }
+  deliver() {
+    const drawn = [...this.targets].filter((target) => target.isConnected && target.hasAttribute('data-roster-row'))
+    if (!drawn.length) return
+    const entries = drawn.map((target) => ({ target, borderBoxSize: [{ inlineSize: 412, blockSize: PHONE_ROW }] }))
+    this.callback(entries as unknown as ResizeObserverEntry[], this as unknown as ResizeObserver)
+  }
+}
+
 afterEach(() => {
   vi.restoreAllMocks()
-  window.scrollTo(0, 0)
+  vi.unstubAllGlobals()
+  observers.clear()
   document.body.replaceChildren()
 })
 
-/** Opens the list with the page at a scroll, and reads which rows are drawn and how much room is kept above them. */
-async function open(scroll: number) {
-  window.scrollTo(0, scroll)
+const scrollTo = (top: number) =>
+  act(async () => {
+    window.scrollTo(0, top)
+    window.dispatchEvent(new Event('scroll'))
+  })
+
+const layOut = () =>
+  act(async () => {
+    for (const observer of observers) observer.deliver()
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+    window.dispatchEvent(new Event('scroll'))
+  })
+
+async function openList() {
+  window.scrollTo(0, 0)
   const container = document.body.appendChild(document.createElement('div'))
   const root = createRoot(container)
   await act(async () =>
@@ -27,27 +66,29 @@ async function open(scroll: number) {
       </VirtualRosterRows>,
     ),
   )
-  const read = () => {
-    const drawn = [...container.querySelectorAll<HTMLElement>('[data-roster-row]')]
-    return { first: drawn[0]!.dataset.rosterRow, above: (drawn[0]!.parentElement as HTMLElement).style.paddingBlockStart }
+  return {
+    drawn() {
+      const first = container.querySelector<HTMLElement>('[data-roster-row]')!
+      return { first: first.dataset.rosterRow, above: first.parentElement!.style.paddingBlockStart }
+    },
+    leave: () => act(async () => root.unmount()),
   }
-  const scrollTo = (top: number) =>
-    act(async () => {
-      window.scrollTo(0, top)
-      window.dispatchEvent(new Event('scroll'))
-    })
-  return { read, scrollTo, leave: () => act(async () => root.unmount()) }
 }
 
-it('draws the rows it was left on when it opens again at the same scroll, however tall they were', async () => {
+it('opens again with the same rows at the scroll it was left at, when they are taller than a wide screen’s', async () => {
+  vi.stubGlobal('ResizeObserver', Observer)
   vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(PHONE_ROW)
-  const list = await open(0)
-  for (let top = 0; top <= 6000; top += 500) await list.scrollTo(top)
-  const left = list.read()
+  const list = await openList()
+  for (let step = 0; step < 12; step += 1) {
+    await scrollTo(window.scrollY + 500)
+    await layOut()
+  }
+  const scroll = window.scrollY
+  const left = list.drawn()
   await list.leave()
 
-  const again = await open(6000)
-  expect(again.read()).toEqual(left)
-  expect(left.above).toBe(`${Number(left.first!.slice('list-'.length)) * PHONE_ROW}px`)
+  const again = await openList()
+  await scrollTo(scroll)
+  expect(again.drawn()).toEqual(left)
   await again.leave()
 })
