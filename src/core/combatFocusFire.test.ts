@@ -88,7 +88,7 @@ it('refuses another unit shooting beside Fire Overwatch, and lets it fight', () 
   const reason = expect.stringContaining('no other unit can shoot in the same calculation')
   expect(refused(shoots(overwatch), shoots(side(unit('1'))))).toEqual([[], [reason]])
   expect(refused(shoots(side(unit('1'))), shoots(overwatch))).toEqual([[], [reason]])
-  // A unit without a ranged weapon makes no attacks in the phase, so it is no second shooter.
-  const unarmed = side({ ...unit('1'), carriers: [] })
-  expect(refused(shoots(unarmed), shoots(overwatch), fights(side(unit('1'))))).toEqual([[], [], []])
+  // A unit with its gun switched off makes no attacks in the phase, so it is no second shooter.
+  const holding = { ...shoots(side(unit('1'))), excluded: { ranged: ['gun'], melee: [] } }
+  expect(refused(holding, shoots(overwatch), fights(side(unit('1'))))).toEqual([[], [], []])
 })
