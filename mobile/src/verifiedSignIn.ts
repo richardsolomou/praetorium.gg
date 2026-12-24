@@ -47,6 +47,7 @@ function endingAlert(reason: NativeAuthEnding, action: VerifiedAuthRequest['acti
     case 'browser_failed':
       return ['Could not open sign-in', `The sign-in page could not be opened. Try again, ${otherwise}`]
     case 'provider_refused':
+    case 'collect_failed':
       return ['Sign-in did not finish', 'Return to Praetorium and try the provider again.']
   }
 }
@@ -68,7 +69,12 @@ export type VerifiedSignInShell = {
  */
 export async function runVerifiedSignIn(request: VerifiedAuthRequest, shell: VerifiedSignInShell) {
   const end = (ending: Ending) => {
-    shell.tellPage(ending)
+    // The player still hears how it ended when the page can't be told.
+    try {
+      shell.tellPage(ending)
+    } catch (error) {
+      shell.captureException(error)
+    }
     const alert = endingAlert(ending.reason, request.action)
     if (alert) shell.alert(...alert)
   }
@@ -90,5 +96,10 @@ export async function runVerifiedSignIn(request: VerifiedAuthRequest, shell: Ver
   if (returned === null) return end({ reason: 'cancelled' })
   const answer = parseVerifiedReturn(returned)
   if (answer?.kind !== 'success') return end({ reason: 'provider_refused' })
-  shell.collect(verifiedAuthCallback(request, start, answer.code))
+  try {
+    shell.collect(verifiedAuthCallback(request, start, answer.code))
+  } catch (error) {
+    shell.captureException(error)
+    end({ reason: 'collect_failed' })
+  }
 }
