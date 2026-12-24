@@ -16,20 +16,20 @@ it.skipIf(!process.env.DATABASE_URL)(
       const terms = { description: '', admission: 'automatic', createdAt: at }
       const command = builtRoster('Bob’s list', ['Unit'])
       const rosterSnapshot = JSON.stringify(command.kind === 'attach-roster' && command.roster)
-      // Bob sealed the same list everywhere; Alice is his friend and in the club, and Carol is a stranger to both.
+      // Bob sealed the same list everywhere; Alice is his friend and in the crew’s group, and Carol is a stranger to both.
       await database
         .insert(friendships)
         .values({ key: JSON.stringify([ALICE, BOB]), requesterId: ALICE, addresseeId: BOB, requestedAt: at, acceptedAt: at })
-      for (const id of ['club', 'other'])
+      for (const id of ['crew', 'other'])
         await database.insert(groups).values({ ...terms, id, token: id, name: id, visibility: 'private', ownerId: BOB })
       await database
         .insert(groupMembers)
-        .values({ key: JSON.stringify(['club', ALICE]), groupId: 'club', userId: ALICE, status: 'accepted', role: 'member', joinedAt: at })
+        .values({ key: JSON.stringify(['crew', ALICE]), groupId: 'crew', userId: ALICE, status: 'accepted', role: 'member', joinedAt: at })
       for (const [id, visibility, revealed] of [
         ['open', 'public', true],
         ['sealed', 'public', false],
         ['private', 'private', true],
-        ['club-game', null, true],
+        ['crew-game', null, true],
         ['other-game', null, true],
       ] as const) {
         await database.insert(sealedEvents).values({ id, token: `${id}-event`, createdAt: at, revealedAt: revealed ? at : undefined })
@@ -49,7 +49,7 @@ it.skipIf(!process.env.DATABASE_URL)(
       }
       const operator = new ProductOperator(database)
       const lists = async (viewerId: string) => (await operator.friendSealedEventRosters(viewerId)).map((row) => row.eventToken).toSorted()
-      expect(await lists(ALICE)).toEqual(['club-game-event', 'open-event'])
+      expect(await lists(ALICE)).toEqual(['crew-game-event', 'open-event'])
       expect(await lists(CAROL)).toEqual([])
 
       const listed = async (userId: string | null) =>
