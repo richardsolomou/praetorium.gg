@@ -63,8 +63,14 @@ it('keeps the saved screens of the groups a player may open, and of their games,
 
   await dropClosedGroups(client, 0)
 
-  for (const group of groups)
-    expect(kept(screens(group).keys()), group).toEqual(group === 'mine' || group === 'public' ? [...screens(group).keys()] : [])
+  const all = screens('mine').size
+  expect(groups.map((group) => [group, kept(screens(group).keys()).length])).toEqual([
+    ['mine', all],
+    ['public', all],
+    ['left', 0],
+    ['waiting', 0],
+    ['gone', 0],
+  ])
   expect(kept([...cup.keys(), home, [...home, 'left']])).toEqual([...cup.keys(), home])
 })
 
