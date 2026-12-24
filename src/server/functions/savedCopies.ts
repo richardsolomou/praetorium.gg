@@ -1,5 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
-import { savedCopiesSchema, type SavedCopyRead } from '../../contracts/savedCopies'
+import { z } from 'zod'
+import { SAVED_COPIES_BATCH } from '../../contracts/savedCopies'
 import { inTurn, rpc } from '../rpc'
 import {
   collection,
@@ -22,6 +23,7 @@ import { homeRosters, rosterAccess, savedRosterSummaries } from './rosters'
 import { listSealedEvents, openSealedEvent, openSealedEventRoster } from './sealedEvents'
 import { recentMatchups } from './simulation'
 
+/** The reads the offline copy refreshes; a batch may ask for no other. */
 const functions = {
   abilityReminders,
   collection,
@@ -48,25 +50,34 @@ const functions = {
   rosterAccess,
   rosterTags,
   savedRosterSummaries,
-} satisfies Record<SavedCopyRead, unknown>
+}
+export type SavedCopyRead = keyof typeof functions
 type Answer = { [Read in SavedCopyRead]: Awaited<ReturnType<(typeof functions)[Read]>> }[SavedCopyRead]
+
+const reads = z
+  .array(z.object({ read: z.enum(Object.keys(functions) as [SavedCopyRead, ...SavedCopyRead[]]), data: z.unknown() }))
+  .min(1)
+  .max(SAVED_COPIES_BATCH)
 
 /**
  * Answers a batch of the offline copy's reads in one request, each through its own function, so it checks its input and
- * who is asking exactly as it does alone. Answers stream as they are ready, and one that fails leaves the rest.
+ * who is asking exactly as it does alone. Other requests run between them, and one that fails leaves the rest. Not
+ * streamed: an answer cut off halfway leaves its later promises waiting forever.
  */
 export const savedCopies = createServerFn({ method: 'POST' })
-  .validator(savedCopiesSchema)
-  .handler(({ data: { reads } }) =>
-    rpc(() => ({
-      answers: inTurn(reads, async ({ read, data }): Promise<{ answer: Answer } | { failed: string }> => {
-        const answer = functions[read] as unknown as (input: { data: unknown }) => Promise<Answer>
-        try {
-          return { answer: await answer({ data }) }
-        } catch (error) {
-          // Its own function has already reported it.
-          return { failed: error instanceof Error ? error.message : 'This could not be read.' }
-        }
-      }),
-    })),
+  .validator(z.object({ reads }))
+  .handler(({ data }) =>
+    rpc(() =>
+      Promise.all(
+        inTurn(data.reads, async ({ read, data: input }): Promise<{ answer: Answer } | { failed: string }> => {
+          const answer = functions[read] as unknown as (input: { data: unknown }) => Promise<Answer>
+          try {
+            return { answer: await answer({ data: input }) }
+          } catch (error) {
+            // Its own function has already reported it.
+            return { failed: error instanceof Error ? error.message : 'This could not be read.' }
+          }
+        }),
+      ),
+    ),
   )

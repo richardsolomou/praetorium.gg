@@ -3,7 +3,6 @@ import { afterInitialScreen } from './background'
 import { useEffect } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { APP_SNAPSHOT_QUERIES } from '../../contracts/appSnapshot'
-import type { SavedCopyRead } from '../../contracts/savedCopies'
 import { captureAppSnapshot, deviceDocuments, restoreAppSnapshot } from './appSnapshot'
 import { APP_ACCOUNT_EVENT, clearSavedApp, readAppSnapshot, writeAppSnapshot } from './appStorage'
 import {
@@ -38,6 +37,7 @@ import { prepareBattles } from './prepareBattles'
 import { prepareRosters } from './prepareRosters'
 import { prepareSealedEvents } from './prepareSealedEvents'
 import { ROSTER_LIBRARY_BATCH_SIZE } from '../../core/rosterLibrary'
+import type { SavedCopyRead } from '../../server/functions/savedCopies'
 import { meKey } from '../queries/queryKeys'
 import { liveProductRefresh } from '../liveProductRefresh'
 import { isSignalled } from '../productSignals'
@@ -86,6 +86,9 @@ export function AppPersistence() {
     let pendingRefresh = false
     let refreshedAt = -Infinity
     let accountChangePending = false
+    // Ends the refresh's wait for an idle page, which a hidden tab never is, once another tab changed the account.
+    let stopWaiting = () => {}
+    let accountMoved = new Promise<void>((resolve) => (stopWaiting = resolve))
     const save = () => {
       if (!ready || accountChangePending) return
       clearTimeout(timer)
@@ -128,11 +131,13 @@ export function AppPersistence() {
         const startedAt = Date.now()
         await client.invalidateQueries({ predicate: (query) => refreshesSavedQuery(query, startedAt) })
         if (!active || (client.getQueryData<{ id: string } | null>(meKey())?.id ?? null) !== (me?.id ?? null)) return
-        const stillSignedInAs = (id: string) => active && client.getQueryData<{ id: string }>(meKey())?.id === id
+        // An account notice counts before `me` is read again: until then this tab still holds the account that left.
+        const stillSignedInAs = (id: string | null) =>
+          active && !accountChangePending && (client.getQueryData<{ id: string } | null>(meKey())?.id ?? null) === id
         // The page's own work goes first: each batch below waits until the browser has nothing else to do.
-        const idle = () => new Promise<void>((resolve) => void afterInitialScreen(router, resolve, 0, null))
+        const idle = () => Promise.race([new Promise<void>((resolve) => void afterInitialScreen(router, resolve, 0, null)), accountMoved])
         await idle()
-        if (me ? !stillSignedInAs(me.id) : !active) return
+        if (!stillSignedInAs(me?.id ?? null)) return
         const copy = <T,>(read: SavedCopyRead, work: () => Promise<T>) => copied(read, undefined, work)
         await Promise.allSettled([
           copy('publicBattles', () => refreshBattleFeed(client, publicBattlesQuery())),
@@ -186,6 +191,8 @@ export function AppPersistence() {
     const accountChanged = (event: StorageEvent) => {
       if (event.key !== APP_ACCOUNT_EVENT) return
       accountChangePending = true
+      stopWaiting()
+      accountMoved = new Promise((resolve) => (stopWaiting = resolve))
       window.PraetoriumAppSnapshot = undefined
       void readAppSnapshot()
         .catch(() => null)

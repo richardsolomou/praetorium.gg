@@ -1,13 +1,12 @@
-import type { SavedCopyRead } from '../../contracts/savedCopies'
+import type { SavedCopyRead } from '../../server/functions/savedCopies'
 
-/** What tells one call of a read from another, for the reads that take input. */
-const IDENTITIES: Partial<Record<SavedCopyRead, (data: any) => unknown[]>> = {
-  rosterAccess: ({ id }) => [id],
-  openBattle: ({ token }) => [token],
-  openSealedEvent: ({ token }) => [token],
-  openSealedEventRoster: ({ token, eventToken, userId }) => [token, eventToken, userId],
+type Input = Partial<Record<'id' | 'token' | 'eventToken' | 'userId' | 'before' | 'filter' | 'order', unknown>>
+
+/** What tells one call of a read from another: every input that changes what it asks for. */
+const identity = (read: SavedCopyRead, data?: unknown) => {
+  const { id, token, eventToken, userId, before, filter, order } = (data ?? {}) as Input
+  return JSON.stringify([read, id, token, eventToken, userId, before, filter, order])
 }
-const identity = (read: SavedCopyRead, data: unknown) => JSON.stringify([read, ...(IDENTITIES[read]?.(data) ?? [])])
 
 const copying = new Set<string>()
 

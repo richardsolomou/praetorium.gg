@@ -26,7 +26,7 @@ export async function prepareRosters(
     if (!current()) return
     const saved = await Promise.all(batch.map(({ id }) => localDocument<LocalRoster | null>(`roster:${id}`)))
     if (!current()) return
-    const outdated = batch.filter(({ updatedAt }, at) => !((saved[at]?.updatedAt ?? -Infinity) >= updatedAt))
+    const outdated = batch.filter(({ updatedAt }, at) => (saved[at]?.updatedAt ?? -Infinity) < updatedAt)
     await Promise.allSettled(
       outdated.map(({ id }) => copied('rosterAccess', { id }, () => client.query({ ...rosterAccessQuery(id), staleTime: 0 }))),
     )

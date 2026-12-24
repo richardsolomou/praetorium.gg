@@ -1,6 +1,7 @@
-import { SAVED_COPIES_BATCH, type SavedCopyRead } from '../../contracts/savedCopies'
+import { SAVED_COPIES_BATCH } from '../../contracts/savedCopies'
 import { chunks } from '../../core/collections'
 import * as server from '../../server/functions'
+import type { SavedCopyRead } from '../../server/functions/savedCopies'
 import { isCopying } from './copying'
 
 // The server functions as the device reads them: the same ones, except that a read for the offline copy shares its request.
@@ -9,17 +10,26 @@ export * from '../../server/functions'
 /** How long a batch gathers, since each read first looks at what the device already holds. */
 const GATHER_MS = 50
 
-type Waiting = { read: SavedCopyRead; data: unknown; resolve: (answer: unknown) => void; reject: (error: unknown) => void }
+type Waiting = {
+  read: SavedCopyRead
+  data: unknown
+  signal?: AbortSignal
+  resolve: (answer: unknown) => void
+  reject: (error: unknown) => void
+}
 let waiting: Waiting[] = []
 
 function send() {
-  const gathered = waiting
+  const gathered = waiting.filter(({ signal }) => !signal?.aborted)
   waiting = []
   for (const batch of chunks(gathered, SAVED_COPIES_BATCH)) {
     server.savedCopies({ data: { reads: batch.map(({ read, data }) => ({ read, data })) } }).then(
-      ({ answers }) => {
-        for (const [index, { resolve, reject }] of batch.entries())
-          answers[index]!.then((result) => ('failed' in result ? reject(new Error(result.failed)) : resolve(result.answer)), reject)
+      (answers) => {
+        for (const [index, { resolve, reject }] of batch.entries()) {
+          const result = answers[index]!
+          if ('failed' in result) reject(new Error(result.failed))
+          else resolve(result.answer)
+        }
       },
       (error: unknown) => {
         for (const { reject } of batch) reject(error)
@@ -30,11 +40,15 @@ function send() {
 
 /** `alone` looks its function up on each call, as a direct call would. */
 const shared = <Read extends SavedCopyRead>(read: Read, alone: () => (typeof server)[Read]) =>
-  ((args?: { data?: unknown }) => {
+  ((args?: { data?: unknown; signal?: AbortSignal }) => {
     if (!isCopying(read, args?.data)) return (alone() as unknown as (input?: unknown) => Promise<unknown>)(args)
+    const { data, signal } = args ?? {}
     return new Promise((resolve, reject) => {
+      signal?.throwIfAborted()
+      // A read's own time limit still ends its wait, and its caller falls back to what the device holds.
+      signal?.addEventListener('abort', () => reject(signal.reason), { once: true })
       if (!waiting.length) setTimeout(send, GATHER_MS)
-      waiting.push({ read, data: args?.data, resolve, reject })
+      waiting.push({ read, data, signal, resolve, reject })
     })
   }) as unknown as (typeof server)[Read]
 

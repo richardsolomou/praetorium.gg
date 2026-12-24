@@ -39,8 +39,8 @@ const reads: Read[] = [
   { read: 'openSealedEventRoster', data: { token: 'event', eventToken: 'round', userId: 'owner' } },
 ]
 const together = async (asked: Read[]) => {
-  const ask = savedCopies as unknown as (input: { data: { reads: Read[] } }) => Promise<{ answers: Promise<unknown>[] }>
-  return Promise.all((await ask({ data: { reads: asked } })).answers)
+  const ask = savedCopies as unknown as (input: { data: { reads: Read[] } }) => Promise<unknown[]>
+  return ask({ data: { reads: asked } })
 }
 const alone = async () =>
   Promise.all(
