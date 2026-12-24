@@ -1,0 +1,52 @@
+import type { QueryClient } from '@tanstack/react-query'
+import { byId } from '../../../core/collections'
+import { ROSTER_LIBRARY_BATCH_SIZE } from '../../../core/rosterLibrary'
+import { sortRosters, type RosterSort } from '../../../core/rosterSort'
+import { variantGroups } from '../../../core/rosterVariants'
+import { factionIndex, gameReferences, rosterTags, savedRosterPage, savedRosterSummaries } from '../../functions'
+import { factionIndexQuery, gameReferencesQuery, rosterTagsQuery, savedRosterPageQuery, savedRosterSummariesQuery } from '../../queries'
+import { warnIfSlow } from '../shell/slowLoader'
+
+/** How long the server waits, from the loader's start, for the library before leaving it to the browser. */
+const LIBRARY_BUDGET_MS = 500
+
+/**
+ * Sends a player's library with the page, so its rows are in the first frame, and says whether it did. Only a page the
+ * server draws reads it here: a move within the app shows the page at once, which reads its own library through the
+ * device's copy.
+ *
+ * It is sent whole or not at all, since the page draws either the rows or their placeholders. The first rows' points
+ * follow within the same budget, in the order a library with no filter or grouping shows them; any other row asks for its own.
+ * Nothing is put in the cache before it has arrived: a query left pending there would hold the streamed page open.
+ */
+export async function loadLibrary(queryClient: QueryClient, sort: RosterSort) {
+  if (!import.meta.env.SSR) return false
+  const startedAt = performance.now()
+  const late = new Promise<null>((resolve) => setTimeout(resolve, LIBRARY_BUDGET_MS, null))
+  const summaries = savedRosterSummaries()
+  const prices = summaries.then(async (rosters) => {
+    const active = sortRosters(rosters, sort).filter((roster) => !roster.archived)
+    const ids = variantGroups(active)
+      .slice(0, ROSTER_LIBRARY_BATCH_SIZE)
+      .map(({ roster }) => roster.id)
+    return { ids, rows: ids.length ? byId(await savedRosterPage({ data: { ids } })) : new Map() }
+  })
+  const read = Promise.all([summaries, rosterTags(), factionIndex(), gameReferences()])
+  const [library, priced] = await Promise.all([
+    Promise.race([read.catch(() => null), late]),
+    Promise.race([prices.catch(() => null), late]),
+  ])
+  warnIfSlow('slow_library_loader', startedAt)
+  if (!library) return false
+  const [rosters, tags, index, references] = library
+  // Startup data the server has yet to read is null, and the page asks again until it is there.
+  if (!index || !references) return false
+  // A player whose only roster is still on its way from their device would read that they have none.
+  if (!rosters.length) return false
+  queryClient.setQueryData(savedRosterSummariesQuery().queryKey, rosters)
+  queryClient.setQueryData(rosterTagsQuery().queryKey, tags)
+  queryClient.setQueryData(factionIndexQuery().queryKey, index)
+  queryClient.setQueryData(gameReferencesQuery().queryKey, references)
+  for (const id of priced?.ids ?? []) queryClient.setQueryData(savedRosterPageQuery(id).queryKey, priced!.rows.get(id) ?? null)
+  return true
+}
