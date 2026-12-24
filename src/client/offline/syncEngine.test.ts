@@ -351,6 +351,28 @@ it.each([
   await engineFor(storage, async ({ id }) => (sent.push(id), { outcome: 'applied', data: 'acknowledged' })).sync()
   expect({ sent, queued: (await storage.read()).operations }).toEqual({ sent: landed ? [press.id] : [], queued: [] })
 })
+it('saves a press on its way at once, and has another window neither send nor drop it while its answer waits to be saved', async () => {
+  const storage = memory()
+  const waiting: ((state: LocalState) => LocalState)[] = []
+  const later: LocalStateStorage = {
+    ...storage,
+    defer: async (update) => (waiting.push(update), update(await storage.read())),
+    flush: () => {},
+  }
+  const page = engineFor(later, async () => new Promise<never>(() => {}))
+  const press = operation('battle:one')
+  await page.send(press, { log: [{ seq: 1 }] })
+  const saved = async () => (await storage.read()).sending?.map((send) => send.operation.id)
+  expect({ deferred: waiting.length, saved: await saved() }).toEqual({ deferred: 0, saved: [press.id] })
+  // The service took it, and taking it back waits for the next save.
+  await page.settle(press.id, true)
+  const sent: string[] = []
+  await engineFor(storage, async ({ id }) => (sent.push(id), { outcome: 'applied', data: 'synced' })).sync()
+  expect({ sent, queued: (await storage.read()).operations, saved: await saved() }).toEqual({ sent: [], queued: [], saved: [press.id] })
+  for (const update of waiting) await storage.change(update)
+  expect(await saved()).toBeUndefined()
+  page.stop()
+})
 it('takes back the presses saved behind one that is taken back, keeping one another page saved without it', async () => {
   const storage = memory()
   await storage.change((state) => ({ ...state, documents: { 'battle:one': { data: { log: [{ seq: 6 }] }, serverVersion: 6 } } }))

@@ -550,6 +550,28 @@ it('sends a press without waiting for the device to save it, and queues it once 
   expect(mocks.queue.mock.calls.map((call) => call[3].id)).toEqual([mocks.submit.mock.calls[0]?.[0].data.operationId])
 })
 
+it('has a press on neither the device nor the service until its save starts, which hiding the page does at once', async () => {
+  const input = settlement()
+  vi.useFakeTimers()
+  const page = Object.assign(new EventTarget(), { visibilityState: 'visible' })
+  vi.stubGlobal('document', page)
+  vi.stubGlobal('window', new EventTarget())
+  // The page is still working the result out, so nothing is drawn.
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  vi.stubGlobal('navigator', { onLine: true })
+  mocks.send.mockResolvedValue(true)
+  mocks.submit.mockReturnValue(new Promise(() => {}))
+  void submit(input)
+  await vi.advanceTimersByTimeAsync(50)
+  // Sent, but a request lost now with the app killed now leaves no trace of the press: this is the moment it can be lost.
+  expect({ sent: mocks.submit.mock.calls.length, saved: mocks.send.mock.calls.length }).toEqual({ sent: 1, saved: 0 })
+  page.visibilityState = 'hidden'
+  page.dispatchEvent(new Event('visibilitychange'))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(mocks.send).toHaveBeenCalledOnce()
+  vi.useRealTimers()
+})
+
 it('takes back a press saved behind one that does not land in the same write', async () => {
   const { data, first, answers, saved } = await twoPresses()
   answers[0]!({ result: { outcome: 'stale', seq: data.expectedSeq + 1 }, screen: null })
