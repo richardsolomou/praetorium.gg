@@ -226,6 +226,15 @@ it("shares a default version's records with the combined reference and keeps onl
   }).toEqual({ shared: true, older: ['catalogueId', 'faction', 'id', 'lookup', 'referenceRoute'], own: 'Intercessor Squad' })
 })
 
+it('reads the startup reference once, though another read asks for it part way through', () => {
+  withEditions(true)
+  const runtime = readCatalogueRuntime(directory, output)
+  const steps = runtime.startupSteps()
+  steps.next()
+  const own = runtime.read('version-1.canonical').datasheets[0]!
+  expect(completeSteps(steps).canonical.datasheets.some((sheet) => sheet === own)).toBe(true)
+})
+
 it("builds the corpus from an older version's full records and reads them from its own runtime reference", () => {
   const versions = withEditions()
   const sources = { catalogue: () => null, rules: () => null }

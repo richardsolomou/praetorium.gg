@@ -265,22 +265,28 @@ export async function warm(
 ) {
   const { construction } = instance
   const current = () => instance.construction === construction
-  try {
-    // First, since nearly everything else reads it, and whatever asks for it sooner finishes it at once, holding every other request.
-    await inBackground(instance.baseCatalogue(), current)
-    // The warm-up of the loaders a swap brought in goes on from here.
-    if (!current()) return
-    if (!instance.catalogue()) {
-      sync.state = { status: 'absent', detail: null }
-      return
+  // A read that failed, as while its files are replaced, is made again: nothing serves without it, and a start waits for it.
+  for (let reported = false; ; reported = true) {
+    try {
+      // First, since nearly everything else reads it, and whatever asks for it sooner finishes it at once, holding every other request.
+      await inBackground(instance.baseCatalogue(), current)
+      // The warm-up of the loaders a swap brought in goes on from here.
+      if (!current()) return
+      if (!instance.catalogue()) {
+        sync.state = { status: 'absent', detail: null }
+        return
+      }
+      await instance.searchIndexFor()
+      instance.canonicalCatalogue()
+      instance.combatUnits()
+      sync.state = { status: 'ready', detail: null }
+      break
+    } catch (error) {
+      if (!reported) reportServerFailure({ event: 'catalogue_load_failed', error })
+      sync.state = { status: 'failed', detail: error instanceof Error ? error.message : 'army data could not be loaded' }
+      await otherServer.askAgain()
+      if (!current()) return
     }
-    await instance.searchIndexFor()
-    instance.canonicalCatalogue()
-    instance.combatUnits()
-  } catch (error) {
-    reportServerFailure({ event: 'catalogue_load_failed', error })
-    sync.state = { status: 'failed', detail: error instanceof Error ? error.message : 'army data could not be loaded' }
-    return
   }
   let built = true
   const failed = async (error: unknown) => {

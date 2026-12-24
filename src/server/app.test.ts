@@ -70,6 +70,28 @@ it('serves other work while the base catalogue loads', async () => {
   expect({ early: stepsBeforeTurn < 50, loaded: base.progress.steps }).toEqual({ early: true, loaded: 50 })
 })
 
+it('reads a catalogue that failed to load again, reports it once, and is ready only after that', async () => {
+  const reported = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const loaded: string[] = []
+  let failures = 2
+  const steps = projections(loaded)
+  const baseCatalogue = function* (): Steps<void> {
+    yield
+    if (failures--) throw new Error('files are being replaced')
+    yield* steps.baseCatalogue()
+  }
+  const askAgain = vi.fn(async () => {
+    loaded.push('waited')
+    return undefined
+  })
+  await warm({ ...steps, baseCatalogue, construction: construction(0).steps }, true, undefined, { answers: async () => false, askAgain })
+  const reports = reported.mock.calls.filter(
+    ([entry]) => (entry as { event?: string } | undefined)?.event === 'catalogue_load_failed',
+  ).length
+  reported.mockRestore()
+  expect({ loaded, reports }).toEqual({ loaded: ['waited', 'waited', 'base catalogue', 'search', 'canonical', 'simulator'], reports: 1 })
+})
+
 it('prepares nothing from a snapshot that holds no catalogue', async () => {
   const loaded: string[] = []
   await warm({ ...projections(loaded), catalogue: () => null, construction: construction(0).steps }, true)
