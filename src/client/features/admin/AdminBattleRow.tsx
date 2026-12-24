@@ -61,6 +61,7 @@ export function AdminBattleRow({ battle, hints = NO_HINTS }: { battle: AdminBatt
                 `last move ${dates.date(battle.lastActivity)}`,
               ].join(' · ')}
             </span>
+            {battle.scoredByHand ? <span className="block">Scored by hand, so it doesn’t count on the leaderboard</span> : null}
             {battle.keptOff ? <span className="block">{keptOffText(battle.keptOff, dates.date)}</span> : null}
           </>
         }

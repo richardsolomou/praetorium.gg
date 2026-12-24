@@ -107,6 +107,8 @@ export type AdminBattle = {
   status: BattleStatus
   round: number
   players: { id: string; name: string; side: number }[]
+  /** Whether it ended scored by hand, which keeps it off the leaderboard without anyone deciding so. */
+  scoredByHand: boolean
   /** Set while the battle itself is kept off the leaderboard, whatever is decided about its players. */
   keptOff: AdminKeptOff | null
 }

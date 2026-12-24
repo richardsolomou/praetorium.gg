@@ -148,6 +148,7 @@ describe.skipIf(!process.env.DATABASE_URL)('reading and removing a battle throug
           { id: ids.Alice, name: 'Alice', side: 0 },
           { id: ids.Bob, name: 'Bob', side: 1 },
         ],
+        scoredByHand: false,
         keptOff: null,
       },
     ])

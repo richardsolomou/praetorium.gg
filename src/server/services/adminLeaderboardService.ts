@@ -127,6 +127,7 @@ function adminBattle({ battle, digest, players }: BattleCard, keptOff: AdminKept
     status: digest.status,
     round: digest.round,
     players: players.map(({ id, name, side }) => ({ id, name, side })),
+    scoredByHand: digest.status === 'finished' && Boolean(digest.settings.manual),
     keptOff,
   }
 }
