@@ -498,6 +498,9 @@ function FacetChoices({
   const allRefused = included.some((value) => refusalOf(value, true))
   // What was already chosen leads, read once as the choices open, so pressing a row never moves it out from under the pointer.
   const [held] = useState(() => new Set([...included, ...excluded]))
+  const shareOf = (option: SearchableOption) => dimension.shares?.of(Number(option.detail)) ?? null
+  // Bars compare the choices with each other: among dozens of factions even the most taken is a sliver of the whole.
+  const longest = Math.max(0, ...optionsOf(dimension.groups).map((option) => shareOf(option) ?? 0))
   const seen = new Set<string>()
   const groups = [{ label: 'Selected', items: optionsOf(dimension.groups).filter((option) => held.has(option.value)) }, ...dimension.groups]
     .map((group) => ({
@@ -551,7 +554,8 @@ function FacetChoices({
               <FacetRow
                 key={option.value}
                 option={option}
-                share={dimension.shares?.of(Number(option.detail)) ?? null}
+                share={shareOf(option)}
+                longest={longest}
                 included={included.includes(option.value)}
                 excluded={excluded.includes(option.value)}
                 refusal={included.includes(option.value) ? null : (dimension.unavailable?.(option.value) ?? refusalOf(option.value))}
@@ -591,6 +595,7 @@ export const CHOICE_SIDE_BUTTON = 'flex w-9 shrink-0 items-start justify-center 
 function FacetRow({
   option,
   share,
+  longest,
   included,
   excluded,
   refusal,
@@ -601,6 +606,8 @@ function FacetRow({
   option: SearchableOption
   /** How much of the lists counted takes it, beside its count. */
   share: number | null
+  /** The largest share among the choices, which fills the bar. */
+  longest: number
   included: boolean
   excluded: boolean
   /** Why it cannot be chosen; it stays readable, with the reason a tap away. */
@@ -620,7 +627,7 @@ function FacetRow({
         {/* Drawn in the row's own padding, so a share makes no row taller. */}
         {share ? (
           <span aria-hidden className="absolute inset-x-0 -bottom-1 block h-0.5 bg-edge">
-            <span className="block h-full bg-info" style={{ width: `${share * 100}%` }} />
+            <span className="block h-full bg-info" style={{ width: `${(share / longest) * 100}%` }} />
           </span>
         ) : null}
       </span>

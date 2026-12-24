@@ -1,8 +1,15 @@
+import type { Facet } from '../../../core/listFilter'
 import type { FilterShares } from '../../components/FilterBar'
 import { countLabel } from '../../text'
 
 /** The filters that say what tournament lists take: each with its share, in the order every list offers them. */
-export const SHARED_FACETS: ReadonlySet<string> = new Set(['faction', 'detachment', 'unit'])
+const SHARED_FACETS: ReadonlySet<string> = new Set(['faction', 'detachment', 'unit'])
+/**
+ * Whether a filter's shares say anything: a Detachment or a unit belongs to its faction, so with none chosen its share of
+ * every army's lists would only measure how many play the faction.
+ */
+export const showsShares = (key: string, faction: Facet | undefined) =>
+  SHARED_FACETS.has(key) && (key === 'faction' || Boolean(faction?.in.length))
 /** Below this many lists one list moves a share by more than five points, so only the counts are shown. */
 const SHARE_SAMPLE = 20
 

@@ -53,7 +53,7 @@ import { winningListCounts, winningListFilters, winningListMatches, winningListT
 import { NO_MATCHES_BESIDE_FILTERS } from './RosterFilters'
 import { SaveListToggle } from './SaveListToggle'
 import { MostTaken } from './MostTaken'
-import { SHARED_FACETS, tournamentShares } from './tournamentShares'
+import { showsShares, tournamentShares } from './tournamentShares'
 
 export type WinningList = NonNullable<QueryData<typeof winningListsQuery>['lists']>[number]
 
@@ -184,7 +184,7 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
       dimension,
       counts?.[key],
       NO_MATCHES_BESIDE_FILTERS,
-      SHARED_FACETS.has(key) ? tournamentShares(totals?.[key]) : undefined,
+      showsShares(key, facets.faction) ? tournamentShares(totals?.[key]) : undefined,
     )
   })
   const active = Object.values(search).some(Boolean)

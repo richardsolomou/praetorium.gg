@@ -94,7 +94,7 @@ import { PLACING_GROUPS, PLAYERS_GROUPS, WinningListCard, type WinningList } fro
 import { openWinningImport } from './winningListImport'
 import { TournamentListSources } from './TournamentListSources'
 import { MostTaken } from './MostTaken'
-import { SHARED_FACETS, tournamentShares } from './tournamentShares'
+import { showsShares, tournamentShares } from './tournamentShares'
 import { useLoadNear } from '../../components/LoadMore'
 import { VirtualRosterRows } from './VirtualRosterRows'
 import { ROSTER_ACTIVITY_BATCH_SIZE, ROSTER_ENGAGEMENT_DAYS, type DiscoverList, type RosterActivity } from '../../../core/rosterTrending'
@@ -362,7 +362,7 @@ export function RosterDiscoveryPage({
       dimension,
       dimension.key === 'faction' || dimension.key === 'against' ? bySlug(tally) : tally,
       NO_MATCHES_BESIDE_FILTERS,
-      SHARED_FACETS.has(dimension.key) ? tournamentShares(totals?.[dimension.key]) : undefined,
+      showsShares(dimension.key, facets.faction) ? tournamentShares(totals?.[dimension.key]) : undefined,
     )
   })
   const sort = search.sort ?? 'updated-desc'
