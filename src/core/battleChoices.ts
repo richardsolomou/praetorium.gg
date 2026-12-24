@@ -24,9 +24,17 @@ export type BattleChoice = {
   /**
    * `summary` is the option's own summary Markdown, where VS Data writes one; `condition`, a switch's condition where its
    * reading names it whole; `name`, what an option VS Data names only by its place, as Option 1, does, which the player
-   * reads in place of its label, the pick's saved name.
+   * reads in place of its label, the pick's saved name. `combines` marks an option another rule makes of several
+   * together, as "Both · Transcendent Cogitation", by that rule's name.
    */
-  options: { label: string; effects: ActiveCombatRule['effects']; summary?: string; condition?: string; name?: string }[]
+  options: {
+    label: string
+    effects: ActiveCombatRule['effects']
+    summary?: string
+    condition?: string
+    name?: string
+    combines?: string
+  }[]
   /** One pick for the whole army, as a Doctrina Imperative; otherwise each unit has its own, as an Order. */
   armyWide: boolean
   /** The keyword a unit gains when the player selects it, as Halo Override; only selected units have the army's pick. */
@@ -72,7 +80,14 @@ export type ChoiceSelection = {
   lasts: ChoiceLasts
   stacks?: true
   starts?: string[]
+  parts?: ChoicePart[]
 }
+/**
+ * One part of a pick made of parts, as Code Chivalric's Oath is a Deed and a Quality: its own options, `choose` of them or
+ * `roll` dice instead, holding as long as `lasts` says. Nothing limits a part on its own yet: the pick authority reads the
+ * selection around the parts, which never limits more than they do (`choiceSelectionOf` in vsDataEffects).
+ */
+export type ChoicePart = { name: string; options: string[]; choose: number; roll?: ChoiceSelection['roll']; lasts: ChoiceLasts }
 /**
  * Spent options of another rule, by name, the army may pick again: any of them, or only `options`, `count` times between
  * them, while its army has a unit matching `whileArmyHas`, as Mastered Doctrines needs Marneus Calgar.
@@ -169,6 +184,7 @@ export function battleChoices(rules: readonly CombatRule[], allowances: readonly
     const offered = together.map(({ labels, source }) => ({
       label: togetherLabel({ labels, source }),
       effects: battleChoiceEffects(chosen, labels),
+      combines: source,
     }))
     return [{ rule, options: [...chosen, ...offered], armyWide, ...extent }]
   })

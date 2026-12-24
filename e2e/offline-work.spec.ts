@@ -166,7 +166,8 @@ test('a battle conflict awaiting review does not stop connected play', async ({ 
   const before = (await operator.battleByToken(token))!.log.length
   await advance(page)
   await expect(page.getByRole('heading', { name: 'shooting phase' })).toBeVisible()
-  expect((await operator.battleByToken(token))!.log.length).toBe(before + 1)
+  // The phase shows ahead of the service's answer, so its log can still be one command short here.
+  await expect.poll(async () => (await operator.battleByToken(token))!.log.length).toBe(before + 1)
 })
 
 test('conflicting roster edits stay saved and export before choosing the server version', async ({ page, context }) => {

@@ -4,6 +4,7 @@ import {
   type ChoiceClock,
   choiceChangeBlocks,
   choiceLimitOf,
+  correctedCarries,
   type FrozenChoiceLimit,
 } from './armyChoiceLimits'
 import { armyChoicePress, type ChoiceBattle } from './armyChoicePress'
@@ -59,6 +60,12 @@ export function armyChoiceFix(
   const labelOf = (option: string) => savedBattleChoice(choice, [option])[0]!
   const blocks = (removed: ArmyChoiceUse[], added: ArmyChoiceUse[], option: string) =>
     choiceChangeBlocks(limit, uses, clock, { removed, added }).get(option)
+  // A correction or move of a use changes the copies later rounds carried of it too, as the battle does (`correctedCarries`).
+  const withCarries = (use: ArmyChoiceUse, changed: ArmyChoiceUse, option: string, movedTo?: number) => {
+    const carries = correctedCarries(allUses, use, option, movedTo)
+    const copies = [...carries.values()].filter((copy): copy is ArmyChoiceUse => copy !== null)
+    return blocks([use, ...carries.keys()], [changed, ...copies], option)
+  }
   // The battle refuses a use placed in a round that already has the option open, and a completed one moved past its
   // completion (`missedChoiceRefusal`, `choiceCorrectionRefusal`): the first reads as active there, the second as locked.
   const placed = (option: string, round: number, use?: ArmyChoiceUse): ChoiceBlock | undefined =>
@@ -81,7 +88,8 @@ export function armyChoiceFix(
   }
   if (fix.kind === 'move') {
     const option = labelOf(fix.use.option)
-    const blocked = placed(fix.use.option, fix.to.round, fix.use) ?? blocks([fix.use], [{ ...fix.use, ...fix.to }], fix.use.option)
+    const blocked =
+      placed(fix.use.option, fix.to.round, fix.use) ?? withCarries(fix.use, { ...fix.use, ...fix.to }, fix.use.option, fix.to.round)
     return {
       sends: [{ option, corrects: corrects(fix.use), missed: fix.to, ...how(fix.use.rolled) }],
       ...(blocked ? { blocked } : {}),
@@ -92,7 +100,7 @@ export function armyChoiceFix(
   const changed = { ...use, option, ...how(rolled) }
   const send: ChoiceFixSend = { option, corrects: corrects(use), ...how(rolled) }
   const sameRound = labelOf(option) === labelOf(use.option) ? undefined : placed(option, use.round, use)
-  const blocked = sameRound ?? blocks([use], [changed], option)
+  const blocked = sameRound ?? withCarries(use, changed, option)
   // An option spent elsewhere, or still active from an earlier pick of a rule that builds up, is the other use's to swap.
   const swaps =
     (limit?.selection?.repeat === 'once-per-battle' && blocked === 'spent') ||

@@ -1,5 +1,24 @@
 # praetorium
 
+## 0.355.0 (2026-12-24)
+
+### Minor Changes
+
+- 7ff0b06: [battles] A unit that picks for itself, such as a Captain with Strategic Acumen, records its pick on its datasheet, showing only the options it may take and whether its pick replaces or adds to the army's.
+- 7ff0b06: [battles] **For this unit** on a datasheet records a pick for that unit alone when it has none yet.
+
+### Patch Changes
+
+- 5237a9c: [app] The getting started guide no longer scrolls the page behind an open dialog.
+- 5f9ef09: [app] With reduced motion on, text no longer shows at its old size for a moment after you turn your phone or resize the window.
+- 7ff0b06: [battles] A unit's datasheet shows the characteristics and weapons of the options it really has: its own pick, options another rule always keeps active, and only the options a rule allows it, such as the Assault Doctrine for Death Company.
+
+## 0.354.3 (2026-12-24)
+
+### Patch Changes
+
+- a419577: [reference] Rules summaries and datasheets follow VS Data's newest releases: [rules-mfm-1-7-v1.3.1](https://github.com/richardsolomou/vs-data/releases/tag/rules-mfm-1-7-v1.3.1).
+
 ## 0.354.2 (2026-12-24)
 
 ### Patch Changes

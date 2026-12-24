@@ -24,6 +24,7 @@ import type { FrozenArmyRules, FrozenCombat } from './commands'
 import {
   armyChoiceUsesOf,
   carriedOver,
+  correctedCarries,
   type ChoiceBlock,
   type ChoiceClock,
   choiceBlockMessage,
@@ -709,7 +710,8 @@ export type Command =
    * takes it back. `missed` records the option at an earlier moment of the battle instead, beside that round's others, as
    * a use the player forgot; with `corrects`, the corrected use moves there. `corrects.completes` marks that round's use
    * completed, as a Murderous Agenda Contract: it names the use's option as its own and sends its `rolled` unchanged, so a
-   * bundle that doesn't know it reads a correction that changes nothing.
+   * bundle that doesn't know it reads a correction that changes nothing. `source` names the ability or Stratagem giving a
+   * unit's pick, so a press replaces only that source's use of the round.
    */
   | ({
       kind: 'use-army-choice'
@@ -720,6 +722,7 @@ export type Command =
       corrects?: { round: number; option: string; completes?: true }
       missed?: BattleMoment
       unitKey?: string
+      source?: string
     } & OnBehalfOf)
   | { kind: 'set-deployment'; patternId: string | null }
   | { kind: 'set-battlefield'; patternId: string; terrainLayoutId: string }
@@ -1036,7 +1039,8 @@ export type PlayerState = {
  * the round it was `completed` in, from which it is out of its round. One an older server folded has no phase or turn.
  * `overLimit` marks one past the army's frozen limits as the folded log leaves its uses (`overLimitUses`), as one synced
  * from an offline queue is kept as recorded, and why. `carried` marks an option a press kept active from an earlier round
- * beside a pick another rule adds (`carriedOver`): it is in the round's uses, but no new pick.
+ * beside a pick another rule adds (`carriedOver`): it is in the round's uses, but no new pick. `source` names the ability
+ * or Stratagem giving a unit's pick, where the press named one, so each source keeps its own pick of the round.
  */
 export type ArmyChoiceUse = {
   rule: string
@@ -1047,6 +1051,7 @@ export type ArmyChoiceUse = {
   rolled?: boolean
   completed?: number
   unitKey?: string
+  source?: string
   overLimit?: ChoiceBlock
   carried?: true
 }
@@ -2505,6 +2510,7 @@ function roundChoiceUses(
     (use) =>
       use.rule === command.rule &&
       use.unitKey === command.unitKey &&
+      use.source === command.source &&
       use.round === state.round &&
       (use.completed === undefined || use.completed > state.round),
   )
@@ -2524,6 +2530,8 @@ function applyArmyChoice(state: BattleState, player: PlayerState, command: Extra
     // a unit's that came later.
     const corrected = command.corrects && correctedChoiceUse(player, command, command.corrects)
     const { round, phase, turn } = command.missed
+    // The copies later rounds carried of a moved use follow it, and those it now comes after go (`correctedCarries`).
+    const carries = correctedCarries(player.choiceUses, corrected, command.option, round)
     const late: ArmyChoiceUse = {
       rule: command.rule,
       option: command.option,
@@ -2534,7 +2542,7 @@ function applyArmyChoice(state: BattleState, player: PlayerState, command: Extra
       ...(corrected && corrected.completed !== undefined ? { completed: corrected.completed } : {}),
     }
     const order = choiceUseOrder(state)
-    const uses = player.choiceUses.filter((use) => use !== corrected)
+    const uses = player.choiceUses.filter((use) => use !== corrected).flatMap((use) => carriedAs(carries, use))
     const later = uses.findIndex((use) => use.rule === late.rule && use.unitKey === undefined && order(use) > order(late))
     uses.splice(later < 0 ? uses.length : later, 0, late)
     player.choiceUses = uses
@@ -2543,8 +2551,10 @@ function applyArmyChoice(state: BattleState, player: PlayerState, command: Extra
   if (command.corrects) {
     // A correction rewrites the use where it stands, so it keeps its round, moment and place among the uses.
     const corrected = correctedChoiceUse(player, command, command.corrects)
+    // The copies later rounds carried of it follow it, or go with it (`correctedCarries`).
+    const carries = correctedCarries(player.choiceUses, corrected, command.option)
     player.choiceUses = player.choiceUses.flatMap((use) => {
-      if (use !== corrected) return [use]
+      if (use !== corrected) return carriedAs(carries, use)
       if (command.option === null) return []
       return [
         {
@@ -2572,10 +2582,18 @@ function applyArmyChoice(state: BattleState, player: PlayerState, command: Extra
         turn: state.activePlayerId,
         ...(own && command.rolled !== undefined ? { rolled: command.rolled } : {}),
         ...(command.unitKey === undefined ? {} : { unitKey: command.unitKey }),
+        ...(command.source === undefined ? {} : { source: command.source }),
         ...(!own && carried(option) ? { carried: true as const } : {}),
       },
     )
   }
+}
+
+/** A use as a correction leaves it: the copy it changes a carried one to, none where it drops one, else the use itself. */
+function carriedAs(carries: ReadonlyMap<ArmyChoiceUse, ArmyChoiceUse | null>, use: ArmyChoiceUse): ArmyChoiceUse[] {
+  if (!carries.has(use)) return [use]
+  const copy = carries.get(use)
+  return copy ? [copy] : []
 }
 
 /**
@@ -2658,8 +2676,14 @@ const correctedChoiceUse = (
   command: Extract<Command, { kind: 'use-army-choice' }>,
   corrects: { round: number; option: string },
 ) =>
+  // A unit's pick given by two sources may hold one option twice in a round; the correction's source names which.
   player.choiceUses.findLast(
-    (use) => use.rule === command.rule && use.unitKey === command.unitKey && use.round === corrects.round && use.option === corrects.option,
+    (use) =>
+      use.rule === command.rule &&
+      use.unitKey === command.unitKey &&
+      use.source === command.source &&
+      use.round === corrects.round &&
+      use.option === corrects.option,
   )
 
 /**
@@ -2766,7 +2790,13 @@ function armyChoiceBlocks(state: BattleState, player: PlayerState, command: Extr
     // A correction in place keeps the carry of a use it leaves on its option, as the fold does; one recorded late is new.
     const carried = !command.missed && corrected && correctedFields(corrected, command.option).carried
     const added = { ...kept, ...command.missed, option: command.option, ...rolled, ...(carried ? { carried } : {}) }
-    return choiceChangeBlocks(limit, uses, clock, { removed: corrected ? [corrected] : [], added: [added] })
+    // The copies later rounds carried of it change with it, as the fold changes them.
+    const carries = correctedCarries(player.choiceUses, corrected, command.option, command.missed?.round)
+    const copies = [...carries.values()].filter((copy): copy is ArmyChoiceUse => copy !== null)
+    return choiceChangeBlocks(limit, uses, clock, {
+      removed: corrected ? [corrected, ...carries.keys()] : [],
+      added: [added, ...copies],
+    })
   }
   // The command's own option is always recorded anew, with its `rolled`, as the fold records it: a drug rolled this
   // round and pressed again as chosen is a chosen use. Those it keeps beside it stay as they were.

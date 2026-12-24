@@ -9,7 +9,7 @@ const SQUAD = 'Combat Doctrines for Intercessor Squad'
 const chip = (row: Locator, group: string, option: string) =>
   row.getByRole('group', { name: group, exact: true }).getByRole('button', { name: new RegExp(`^${option} Doctrine`) })
 
-/** Opens a unit's datasheet from the Space Marines' Units list. */
+/** Opens a unit's datasheet from the Space Marines' Units list, and returns its In battle region. */
 async function datasheet(page: Page, roster: string, unit: string) {
   const army = page.locator('[data-army-roster]')
   await retryUntilVisible(army, () =>
@@ -20,8 +20,10 @@ async function datasheet(page: Page, roster: string, unit: string) {
   const select = army.locator(`[data-army-list] [data-unit="${unit}"] button[aria-pressed]`).first()
   await select.click()
   await expect(select).toHaveAttribute('aria-pressed', 'true')
-  return army.locator('[data-army-loadout]').getByRole('region', { name: 'In battle' }).getByRole('group', { name: 'Combat Doctrines' })
+  return army.locator('[data-army-loadout]').getByRole('region', { name: 'In battle' })
 }
+/** The army's row on a datasheet; a unit's own pick sits in a group of its own, named for the unit. */
+const armyRow = (sheet: Locator) => sheet.getByRole('group', { name: 'Combat Doctrines', exact: true })
 
 /**
  * Combat Doctrines is an army-wide pick a battle records round by round: the player's side panel records, replaces and
@@ -88,9 +90,12 @@ test('a player records each round of an army-wide pick and the opponent reads it
 
   // A datasheet shows the army's latest use, which only the army's player can change there.
   const own = await datasheet(alice, aliceRoster, 'Intercessor Squad')
-  await expect(own.getByRole('button', { name: 'Devastator Doctrine', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await expect(own.getByRole('button', { name: 'Tactical Doctrine', exact: true })).toBeEnabled()
+  await expect(armyRow(own).getByRole('button', { name: 'Devastator Doctrine', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(armyRow(own).getByRole('button', { name: 'Tactical Doctrine', exact: true })).toBeEnabled()
+  // The squad's own use this round shows beside the army's, in its own group.
+  const squads = own.getByRole('group', { name: 'Combat Doctrines: Combat Doctrines, this unit only', exact: true })
+  await expect(squads.getByRole('button', { name: 'Assault Doctrine', exact: true })).toHaveAttribute('aria-pressed', 'true')
   const opponents = await datasheet(bob, aliceRoster, 'Intercessor Squad')
-  await expect(opponents.getByRole('button', { name: 'Devastator Doctrine', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await expect(opponents.getByRole('button', { name: 'Tactical Doctrine', exact: true })).toBeDisabled()
+  await expect(armyRow(opponents).getByRole('button', { name: 'Devastator Doctrine', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(armyRow(opponents).getByRole('button', { name: 'Tactical Doctrine', exact: true })).toBeDisabled()
 })
