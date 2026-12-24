@@ -1,5 +1,21 @@
 # praetorium
 
+## 0.362.2 (2026-12-24)
+
+### Patch Changes
+
+- a1dad9c: [battles] Starting a battle, drawing cards and choosing an army now say they are on their way while you wait.
+- a1dad9c: [battles] The first tap after opening a battle, and starting one, show their result at once instead of waiting for the connection.
+- a1dad9c: [battles] The controls grey for a moment when you tap again before the last tap has shown, instead of ignoring you without a sign.
+- a1dad9c: [battles] Taps in a battle no longer take seconds in the app on a device with many saved rosters and battles.
+- fe06ebb: [battles] Setting up a battle is now a to-do list: **Reserves**, **Deployment** and **Pre-battle moves** have their own rows for both armies, and what is done moves to the bottom.
+- 0ab7d1e: [battles] **Who goes first?** fills the screen on a phone, like the rest of setting up a battle.
+- 1bf38b5: [battles] Choosing your army for a battle is quicker, and no longer slows down other battles while it happens.
+- 1bf38b5: [battles] Actions late in a long battle, or right after an update to the app, are quicker.
+- fe06ebb: [battles] **Who goes first?** lists the units with a pre-battle move, so you remember them before the first turn.
+- 0ab7d1e: [battles] The cards for choosing who goes first and who defends show their whole outline.
+- 0ab7d1e: [battles] Choosing **Track on this device** takes you straight back to setting up the battle.
+
 ## 0.362.1 (2026-12-24)
 
 ### Patch Changes
