@@ -15,7 +15,7 @@ import { holdsBattleWork, type LocalOperation, type LocalState } from '../../con
 import { commandSchema } from '../../core/commands'
 import { createBattleSchema, rosterContentSchema, submitSchema } from '../../contracts/schemas'
 import { localBattleState } from '../../core/offlineBattle'
-import { refereeSeat, type Command } from '../../core/battle'
+import { actingSeat, refereeSeat, type Command } from '../../core/battle'
 import { rosterWithoutUnitNotes } from '../../core/unitNotes'
 import { battleLogThroughSeq } from '../../core/battleReplay'
 import { rosterSnapshot } from '../../core/rosterSnapshot'
@@ -48,6 +48,7 @@ import {
   type BattleScreen,
   battleRequest,
   battleSince,
+  confirmedHistory,
   forgetBattleAnswers,
   newestAnswer,
   wholeAnswer,
@@ -719,15 +720,55 @@ export async function predictedBattle({ workspace, viewerId }: { workspace: Batt
   const rules = (await rulesFor(localBattleState(workspace.players, workspace.log), command.kind))?.rules
   if (!rules) return null
   try {
-    const appended = appendOnDevice(workspace, viewerId, command, rules, Date.now(), () => {
-      throw new Error('Only the service draws cards.')
-    })
-    if (appended.refused) return null
-    const next = { ...workspace, log: appended.log }
-    return { workspace: next, viewerId, screen: workspaceScreen(next, viewerId) }
+    const next = withPress(workspace, viewerId, command, rules)
+    return next && { workspace: next, viewerId, rules, screen: workspaceScreen(next, viewerId) }
   } catch {
     return null
   }
+}
+
+/** The history with `command` after it, or null where the device would refuse it. Throws where only the service can record it. */
+function withPress(workspace: BattleWorkspace, viewerId: string, command: Command, rules: LoadedRules): BattleWorkspace | null {
+  const appended = appendOnDevice(workspace, viewerId, command, rules, Date.now(), () => {
+    throw new Error('Only the service draws cards.')
+  })
+  return appended.refused ? null : { ...workspace, log: appended.log }
+}
+
+/**
+ * The battle after `presses`, already shown once and still waiting on the service, on the history it last confirmed at
+ * `seq`. Worked out at once, with the rules each was first shown with, so it takes the place of the screen before in one
+ * change. A press that history no longer allows is left out, as is one it already holds: `sentAt` is the sequence a press
+ * on its way was sent at, so one of ours of its kind after that is taken for it. Null where none is left to show, and
+ * undefined where this page doesn't hold that history.
+ */
+export function replayedBattle(
+  token: string,
+  seq: number,
+  presses: readonly { command: Command; rules: LoadedRules; sentAt?: number }[],
+): Awaited<ReturnType<typeof predictedBattle>> | undefined {
+  const viewerId = localOwner()?.id
+  const confirmed = viewerId === undefined ? undefined : confirmedHistory(token, viewerId, seq)
+  if (viewerId === undefined || !confirmed) return undefined
+  const seat = actingSeat(localBattleState(confirmed.players, confirmed.log), viewerId) ?? viewerId
+  let workspace = confirmed
+  let shownWith: LoadedRules | undefined
+  for (const { command, rules, sentAt } of presses) {
+    if (
+      sentAt !== undefined &&
+      confirmed.log.some((entry) => entry.seq > sentAt && entry.by === seat && entry.command.kind === command.kind)
+    )
+      continue
+    try {
+      const next = withPress(workspace, viewerId, command, rules)
+      if (!next) continue
+      workspace = next
+      shownWith = rules
+    } catch {
+      // Its own answer decides.
+    }
+  }
+  return shownWith ? { workspace, viewerId, rules: shownWith, screen: workspaceScreen(workspace, viewerId) } : null
 }
 
 /** A clean saved history can trail commands sent straight to the service, so connected reads use it only for unsynced work. */

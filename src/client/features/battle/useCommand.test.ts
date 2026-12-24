@@ -11,6 +11,7 @@ vi.mock('posthog-js', () => ({ posthog: { captureException, capture } }))
 const device = vi.hoisted(() => ({
   savedBattleAt: vi.fn(),
   predictedBattle: vi.fn(),
+  replayedBattle: vi.fn(),
   saveWaitingPress: vi.fn(),
   forgetWaitingPress: vi.fn(),
 }))
@@ -303,40 +304,47 @@ describe('a command shown before the service answers', () => {
     new QueryObserver(client, { ...battleQuery('battle'), enabled: false }).subscribe(() => {})
     client.setQueryData(['battle', 'battle'], screen(4))
     device.savedBattleAt.mockResolvedValue({ workspace: {}, viewerId: 'alice' })
+    device.replayedBattle.mockReset().mockImplementation((_, seq: number, presses: unknown[]) => ({
+      workspace: {},
+      viewerId: 'alice',
+      screen: screen(seq + presses.length, 'both'),
+    }))
     const projection = { current: null }
-    for (const seq of seqs) {
+    const taps = seqs.map(() => ({ command: { kind: 'advance' } as never, basedOn: 4 }))
+    for (const [at, seq] of seqs.entries()) {
       device.predictedBattle.mockReturnValueOnce({ workspace: {}, viewerId: 'alice', screen: screen(seq) })
-      await showPrediction({ token: 'battle', queryClient: client, projection }, { kind: 'advance' } as never)
+      await showPrediction({ token: 'battle', queryClient: client, projection }, taps[at]!)
     }
-    return { client, projection }
-  }
-  const drainTaps = (client: QueryClient, projection: { current: null }, taps: number) =>
-    drain({
-      queryClient: client,
-      seen: { current: 4 },
-      queued: { current: Array.from({ length: taps }, () => ({ command: { kind: 'advance' } as never, basedOn: 4 })) },
-      projection,
+    const shown: unknown[] = [client.getQueryData(['battle', 'battle'])]
+    client.getQueryCache().subscribe(({ query }) => {
+      if (shown.at(-1) !== query.state.data) shown.push(query.state.data)
     })
+    return { client, projection, taps, shown }
+  }
+  const drainTaps = (client: QueryClient, projection: { current: null }, taps: Parameters<typeof drainCommands>[0]['queued']['current']) =>
+    drain({ queryClient: client, seen: { current: 4 }, queued: { current: [...taps] }, projection })
+  const theirs = (seq: number) => screen(seq, 'the other seat')
+  const waits = new Promise(() => {})
 
   it('keeps the next tap’s result shown when the service accepts the first', async () => {
-    const { client, projection } = await predicted(5, 6)
+    const { client, projection, taps } = await predicted(5, 6)
     submit.mockResolvedValueOnce({ result: { outcome: 'appended' }, screen: screen(5) }).mockReturnValueOnce(new Promise(() => {}))
-    void drainTaps(client, projection, 2)
+    void drainTaps(client, projection, taps)
     await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(2))
     expect(client.getQueryData(['battle', 'battle'])).toEqual(screen(6))
   })
 
   it('gives way to the service’s answer once nothing else is queued', async () => {
-    const { client, projection } = await predicted(5, 6)
-    submit.mockResolvedValueOnce({ result: { outcome: 'appended' }, screen: screen(5) })
-    await drainTaps(client, projection, 1)
-    expect(client.getQueryData(['battle', 'battle'])).toEqual(screen(5))
+    const { client, projection, taps } = await predicted(5)
+    submit.mockResolvedValueOnce({ result: { outcome: 'appended' }, screen: screen(5, 'the service') })
+    await drainTaps(client, projection, taps)
+    expect(client.getQueryData(['battle', 'battle'])).toEqual(screen(5, 'the service'))
   })
 
   it('counts the shown screen as confirmed when the service’s answer matches it', async () => {
-    const { client, projection } = await predicted(5)
+    const { client, projection, taps } = await predicted(5)
     submit.mockResolvedValueOnce({ result: { outcome: 'appended' }, screen: screen(5) })
-    await drainTaps(client, projection, 1)
+    await drainTaps(client, projection, taps)
     expect(confirmedSeq(client.getQueryData(['battle', 'battle'])!)).toBe(5)
     // It is the service's now, so an older read that lands late doesn't replace it.
     client.setQueryData(['battle', 'battle'], screen(4))
@@ -344,7 +352,7 @@ describe('a command shown before the service answers', () => {
   })
 
   it('keeps a landed command’s result, and sends the next one, when the battle after it could not be read', async () => {
-    const { client, projection } = await predicted(5, 6)
+    const { client, projection, taps } = await predicted(5, 6)
     submit
       .mockClear()
       .mockResolvedValueOnce({ result: { outcome: 'appended', seq: 5 }, screen: null, own: null, unread: true })
@@ -353,7 +361,7 @@ describe('a command shown before the service answers', () => {
     void drain({
       queryClient: client,
       seen: { current: 4 },
-      queued: { current: [1, 2].map(() => ({ command: { kind: 'advance' } as never, basedOn: 4 })) },
+      queued: { current: [...taps] },
       projection,
       setProblem,
     })
@@ -364,9 +372,9 @@ describe('a command shown before the service answers', () => {
   })
 
   it('returns to the service’s screen when it refuses the command', async () => {
-    const { client, projection } = await predicted(5)
+    const { client, projection, taps } = await predicted(5)
     submit.mockResolvedValueOnce({ result: { outcome: 'refused', reason: 'No.' }, screen: screen(4) })
-    await drainTaps(client, projection, 1)
+    await drainTaps(client, projection, taps)
     expect(client.getQueryData(['battle', 'battle'])).toEqual(screen(4))
   })
 
@@ -381,58 +389,108 @@ describe('a command shown before the service answers', () => {
       6,
     ],
   ])('takes back what it showed for the commands dropped behind %s', async (_, answers, seq) => {
-    const { client, projection } = await predicted(5, 6, 7)
+    const { client, projection, taps } = await predicted(5, 6, 7)
     for (const answer of answers) submit.mockResolvedValueOnce(answer)
-    await drainTaps(client, projection, 3)
+    await drainTaps(client, projection, taps)
     expect(client.getQueryData(['battle', 'battle'])).toEqual(screen(seq, 'the other seat'))
   })
 
   it.each([
-    ['is refused', { result: { outcome: 'refused', reason: 'No.' }, screen: screen(4) }],
-    ['comes back stale', { result: { outcome: 'stale', seq: 5 }, screen: screen(5, 'the other seat') }],
-  ])('stays shown for the taps behind an automatic write that %s', async (_, answer) => {
-    const { client, projection } = await predicted(5, 6)
+    ['is refused', { result: { outcome: 'refused', reason: 'No.' }, screen: screen(4) }, screen(6)],
+    ['comes back stale', { result: { outcome: 'stale', seq: 5 }, screen: theirs(5) }, screen(7, 'both')],
+    ['lands ahead of them', { result: { outcome: 'appended', seq: 5 }, screen: screen(5) }, screen(7, 'both')],
+  ])('stays shown for the taps behind an automatic write that %s', async (_, answer, expected) => {
+    const { client, projection, taps } = await predicted(5, 6)
     submit
       .mockClear()
       .mockResolvedValueOnce(answer)
       .mockReturnValueOnce(new Promise(() => {}))
-    const tap = { command: { kind: 'advance' } as never, basedOn: 4 }
-    void drain({ queryClient: client, seen: { current: 4 }, queued: { current: [{ ...tap, background: true }, tap, tap] }, projection })
+    void drainTaps(client, projection, [{ ...taps[0]!, background: true }, ...taps])
     await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(2))
-    expect(client.getQueryData(['battle', 'battle'])).toEqual(screen(6))
+    expect(client.getQueryData(['battle', 'battle'])).toEqual(expected)
   })
 
   it('stays shown for a correction whose stale step is sent again', async () => {
-    const { client, projection } = await predicted(5, 6, 7)
+    const { client, projection, taps } = await predicted(5, 6, 7)
     submit
       .mockClear()
       .mockResolvedValueOnce({ result: { outcome: 'appended', seq: 5 }, screen: screen(5) })
       .mockResolvedValueOnce({ result: { outcome: 'stale', seq: 6 }, screen: screen(6, 'the other seat') })
       .mockReturnValueOnce(new Promise(() => {}))
-    const step = { command: { kind: 'use-army-choice' } as never, basedOn: 4 }
-    const later = { ...step, holds: () => 'as it was' }
-    void drain({ queryClient: client, seen: { current: 4 }, queued: { current: [step, later, later] }, projection })
+    for (const later of taps.slice(1)) Object.assign(later, { holds: () => 'as it was' })
+    void drainTaps(client, projection, taps)
     await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(3))
     expect(submit.mock.lastCall?.[0].data.expectedSeq).toBe(6)
-    expect(client.getQueryData(['battle', 'battle'])).toEqual(screen(7))
+    expect(client.getQueryData(['battle', 'battle'])).toEqual(screen(8, 'both'))
+  })
+
+  it('shows the next tap on top of an answer that has the other seat’s write before it, in one change', async () => {
+    const { client, projection, taps, shown } = await predicted(5, 6)
+    submit
+      .mockClear()
+      .mockResolvedValueOnce({ result: { outcome: 'appended', seq: 6 }, screen: theirs(6) })
+      .mockReturnValueOnce(waits)
+    void drainTaps(client, projection, taps)
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(2))
+    expect(shown).toEqual([screen(6), screen(7, 'both')])
+    expect(device.replayedBattle.mock.lastCall?.[2]).toHaveLength(1)
+  })
+
+  it('shows the taps on top of a refetch with the other seat’s write, and gives way once the first is turned down', async () => {
+    const { client, projection, taps } = await predicted(5)
+    let answer!: (answer: unknown) => void
+    submit.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    const drained = drainTaps(client, projection, taps)
+    client.setQueryData(['battle', 'battle'], theirs(5))
+    expect(client.getQueryData(['battle', 'battle'])).toEqual(screen(6, 'both'))
+    // Sent at the sequence before the refetch's, which tells the replay whether that history already holds it.
+    expect(device.replayedBattle.mock.lastCall?.[2]).toMatchObject([{ sentAt: 4 }])
+    answer({ result: { outcome: 'stale', seq: 5 }, screen: theirs(5) })
+    await drained
+    expect(client.getQueryData(['battle', 'battle'])).toEqual(theirs(5))
+  })
+
+  it('shows only the tap kept from a newer screen when the one ahead of it is turned down', async () => {
+    const { client, projection, taps } = await predicted(5, 6)
+    taps[1]!.basedOn = 5
+    submit
+      .mockClear()
+      .mockResolvedValueOnce({ result: { outcome: 'stale', seq: 5 }, screen: theirs(5) })
+      .mockReturnValueOnce(waits)
+    void drainTaps(client, projection, taps)
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(2))
+    expect(client.getQueryData(['battle', 'battle'])).toEqual(screen(6, 'both'))
+    expect(device.replayedBattle.mock.lastCall?.[2]).toHaveLength(1)
+  })
+
+  it('shows the service’s screen while a tap it no longer allows waits for its own answer', async () => {
+    const { client, projection, taps } = await predicted(5, 6)
+    device.replayedBattle.mockReturnValue(null)
+    submit
+      .mockClear()
+      .mockResolvedValueOnce({ result: { outcome: 'appended', seq: 6 }, screen: theirs(6) })
+      .mockReturnValueOnce(waits)
+    void drainTaps(client, projection, taps)
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(2))
+    expect(client.getQueryData(['battle', 'battle'])).toEqual(theirs(6))
   })
 
   it('stays shown over a refetch that lands behind it while its commands are on their way', async () => {
-    const { client, projection } = await predicted(5, 6)
+    const { client, projection, taps } = await predicted(5, 6)
     submit.mockResolvedValueOnce({ result: { outcome: 'appended' }, screen: screen(5) }).mockReturnValueOnce(new Promise(() => {}))
     client.setQueryData(['battle', 'battle'], screen(4, 'a refetch'))
     expect(client.getQueryData(['battle', 'battle'])).toEqual(screen(6))
     submit.mockClear()
-    void drainTaps(client, projection, 2)
+    void drainTaps(client, projection, taps)
     await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(2))
     client.setQueryData(['battle', 'battle'], screen(5, 'a refetch'))
     expect(client.getQueryData(['battle', 'battle'])).toEqual(screen(6))
   })
 
   it('returns to the service’s screen when sending the command fails', async () => {
-    const { client, projection } = await predicted(5)
+    const { client, projection, taps } = await predicted(5)
     submit.mockRejectedValueOnce(new Error('Server error'))
-    await drainTaps(client, projection, 1)
+    await drainTaps(client, projection, taps)
     expect(client.getQueryData(['battle', 'battle'])).toEqual(screen(4))
   })
 })

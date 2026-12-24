@@ -9,6 +9,7 @@ const service = vi.hoisted(() => ({ submit: vi.fn() }))
 const device = vi.hoisted(() => ({
   savedBattleAt: vi.fn(),
   predictedBattle: vi.fn(),
+  replayedBattle: vi.fn(),
   saveWaitingPress: vi.fn(),
   forgetWaitingPress: vi.fn(),
 }))

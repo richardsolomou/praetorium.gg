@@ -106,6 +106,12 @@ export function newestAnswer({ token, owner, order }: BattleRequest, answer: Bat
   return answer
 }
 
+/** The history of the newest answer this page holds for a battle, where that answer is `owner`'s and shows it at `seq`. */
+export function confirmedHistory(token: string, owner: string, seq: number) {
+  const held = confirmed.get(token)
+  return held?.owner === owner && held.screen.view.seq === seq ? held.workspace : undefined
+}
+
 /** Forgets a battle's answers, as when it can no longer be read, or every battle's as the account goes. */
 export function forgetBattleAnswers(token?: string) {
   if (token === undefined) confirmed.clear()

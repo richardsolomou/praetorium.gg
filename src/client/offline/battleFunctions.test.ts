@@ -1,8 +1,9 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient } from '@tanstack/react-query'
 import { emptyLocalState } from '../../contracts/localState'
 import { configureLocalRuntime } from './localRuntime'
-import { predictedBattle, projectBattles, workspaceScreen } from './battleFunctions'
+import { predictedBattle, projectBattles, replayedBattle, workspaceScreen } from './battleFunctions'
+import { battleRequest, type BattleAnswer, newestAnswer, watchBattleAnswers } from './confirmedBattles'
 import { ALICE, BOB, NAMES, log, started } from '../../core/battle.fixtures'
 import type { BattleWorkspace } from '../../contracts/battleWorkspace'
 
@@ -124,4 +125,47 @@ it('checks the start of a battle with the terrain of its matchup, which the rule
   construction.local.mockReturnValue(null)
   construction.battlefield.mockReturnValue({ rules: { missions: new Map() } } as never)
   expect((await predictedBattle(setup, begin))?.screen.view.status).toBe('playing')
+})
+
+describe('taps replayed on a history another device wrote to first', () => {
+  const rules = { missions: new Map() } as never
+  const claim = { kind: 'adjust-cp', delta: 1, exempt: true } as const
+  /** The kinds logged after the battle began, once `presses` are replayed on `since`. */
+  function replayed(since: Parameters<typeof log>, presses: Parameters<typeof replayedBattle>[2]) {
+    runtimeClient(true)
+    const history = log(...started(), ...since)
+    const answer = {
+      screen: { kind: 'battle', view: { seq: history.length, viewerId: ALICE } },
+      workspace: { ...workspace(), log: history },
+    }
+    const leave = watchBattleAnswers('token')
+    newestAnswer(battleRequest('token', ALICE), answer as unknown as BattleAnswer)
+    const battle = replayedBattle('token', history.length, presses)
+    leave()
+    return battle && battle.workspace.log.slice(started().length).map(({ by, command }) => `${by} ${command.kind}`)
+  }
+  const sentAt = started().length
+
+  it('puts a tap on its way after the other seat’s of the same kind, and once only where that history already holds it', () => {
+    const presses = [
+      { command: claim, rules, sentAt },
+      { command: { kind: 'advance' }, rules },
+    ] as const
+    expect(replayed([[BOB, claim]], presses)).toEqual([`${BOB} adjust-cp`, `${ALICE} adjust-cp`, `${ALICE} advance`])
+    expect(
+      replayed(
+        [
+          [ALICE, claim],
+          [BOB, claim],
+        ],
+        presses,
+      ),
+    ).toEqual([`${ALICE} adjust-cp`, `${BOB} adjust-cp`, `${ALICE} advance`])
+  })
+
+  it('leaves out a tap the new history refuses, and shows none where none is left', () => {
+    const begin = { command: { kind: 'begin-battle', firstPlayerId: ALICE }, rules } as const
+    expect(replayed([[BOB, claim]], [begin, { command: claim, rules }])).toEqual([`${BOB} adjust-cp`, `${ALICE} adjust-cp`])
+    expect(replayed([[BOB, claim]], [begin])).toBeNull()
+  })
 })
