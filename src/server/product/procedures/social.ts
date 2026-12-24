@@ -20,7 +20,7 @@ import { guestClaimRefusal, guestSessionCurrent } from '../../../core/guestSessi
 import { PROFILE_NAME_MAX_LENGTH } from '../../../core/profileName'
 import { SenderError, t, type Context, type RowOf, procedure, readProcedure } from '../runtime'
 import { sameLoggedCommand } from '../../../core/offlineBattle'
-import { connectedOperationFingerprint } from '../../connectedOperation'
+import { connectedOperationFingerprint, queuedOperation } from '../../connectedOperation'
 import type * as schema from '../../../db/schema'
 import { battleCombatFreezes } from '../../../db/schema'
 import { deletedUser, user } from '../../../db/authSchema'
@@ -248,7 +248,8 @@ export const submitBattle = procedure(
         : null
     const isOrganizer = Boolean(swiss?.organizerIds.includes(input.userId))
     const refusal =
-      validate(state, input.userId, parsed.data, isOrganizer) ??
+      // A pick past its rule's limits is refused live, and accepted from a device's queue, which refused it before queuing.
+      validate(state, input.userId, parsed.data, isOrganizer, queuedOperation(sync, input.expectedSeq, parsed.data.kind)) ??
       (parsed.data.kind === 'set-battle-group' && parsed.data.groupId && !(await battleGroupIds(tx, seats)).includes(parsed.data.groupId)
         ? GROUP_MEMBERS_ONLY
         : null) ??

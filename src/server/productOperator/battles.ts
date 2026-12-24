@@ -6,6 +6,7 @@ import { battleFoldArgs } from '../../core/offlineBattle'
 import { type ScoringDraft, scoringDraftSchema } from '../../core/scoringDraft'
 import { BATTLE_DIGEST_VERSION, type BattleDigest } from '../../core/battleDigest'
 import type { BattleOrder } from '../../core/battleFilter'
+import { queuedOperation } from '../connectedOperation'
 import { feedCursor, type ProductBase } from './client'
 
 const battleSnapshot = z.object({
@@ -367,7 +368,9 @@ export function withBattles<B extends ProductBase>(Base: B) {
       if (result.outcome !== 'refused') return { result, log, ...application }
       // The product database answers with a message only, so the code is read from the
       // same rules over the log it refused against, before the resolver touched any state.
-      const code = commandRefusal(fold(log), input.userId, command, input.organizer)?.code ?? externalRefusal?.code ?? 'unclassified'
+      const queued = queuedOperation(input.operationId ? { fingerprint: input.fingerprint } : undefined, input.expectedSeq, command.kind)
+      const code =
+        commandRefusal(fold(log), input.userId, command, input.organizer, queued)?.code ?? externalRefusal?.code ?? 'unclassified'
       return { result: { ...result, code }, log, ...application }
     }
   }
