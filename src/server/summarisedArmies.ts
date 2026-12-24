@@ -13,10 +13,10 @@ export type SummarisedArmy = { listing: ArmyListing; priceable: Parameters<typeo
 
 type PlayedArmy = Parameters<BattleFeedService['playedArmyPicks']>[0][number]
 
-/** Every public list whose catalogue `earlier` takes, a page at a time, as Discover lists them. */
+/** Every public list whose catalogue `kept` takes, a page at a time, as Discover lists them. */
 export async function* publicRostersOn(
   rosters: Pick<RosterService, 'discoverRosters'>,
-  earlier: (catalogueId: string) => boolean,
+  kept: (catalogueId: string) => boolean,
 ): AsyncGenerator<SummarisedArmy[]> {
   let before: RosterDiscoveryCursor | null = null
   do {
@@ -30,7 +30,7 @@ export async function* publicRostersOn(
       limit: ROSTER_DISCOVERY_MAX_PAGE_SIZE,
     })
     yield page.rosters.flatMap(({ priceable, owner }) =>
-      earlier(priceable.catalogueId)
+      kept(priceable.catalogueId)
         ? [{ listing: { id: priceable.id, userId: owner.id, battleId: null, catalogueId: priceable.catalogueId }, priceable }]
         : [],
     )

@@ -41,7 +41,7 @@ import { pushSenderFromEnvironment } from './push'
 import { webPushSenderFromEnvironment } from './webPush'
 import { pushNotifier, silentNotifier, storingNotifier } from './pushNotifier'
 import { noticeRosterPointsChanges } from './rosterPointsNotices'
-import { armySummariesJob } from './armySummaries'
+import { armySummariesJob, currentSummariesRecheck } from './armySummaries'
 import { productionCatalogueRuntime } from './catalogueRuntime'
 import { completeStepsCooperatively, referenceCatalogue } from './canonicalCatalogue'
 import { loadCatalogueHistory } from './catalogueHistory'
@@ -562,6 +562,9 @@ export function app(): App {
     const notifier = storingNotifier(repository, push || webPush ? pushNotifier(repository, { app: push, web: webPush }) : silentNotifier)
     const collectionPhotos = collectionPhotoStore(repository, () => privateObjects())
     const screening = process.env.TYPESAFE_API_KEY?.trim() ? photoScreening(process.env.TYPESAFE_API_KEY.trim()) : null
+    const recheck = currentSummariesRecheck()
+    const recheckSummaries = (current: () => boolean) =>
+      recheck(current).catch((error: unknown) => reportServerFailure({ event: 'army_summaries_recheck_failed', error }, 'warn'))
     const startup = readiness((untilBuilt) =>
       trackWork('catalogue_warm', () =>
         warm(instance, untilBuilt, (current) => {
@@ -569,7 +572,9 @@ export function app(): App {
             timed.time('played armies', warmPlayedArmies),
             timed.time('winning lists', () => instance.winningLists.prepare()),
           ]).then(() => timed.time('discover counts', warmDiscoverCounts))
-          return onceReady(reads, startup.ready, () => trackWork('recent_pickers', () => prepareRecentPickers(current)))
+          return onceReady(reads, startup.ready, () =>
+            trackWork('recent_pickers', () => prepareRecentPickers(current)).then(() => recheckSummaries(current)),
+          )
         }),
       ),
     )
