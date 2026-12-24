@@ -222,7 +222,8 @@ it('lets a unit’s open menu duplicate and save only while the list is priced',
 })
 
 it('says when the simulator cannot load, and opens it on the next press', async () => {
-  const said = vi.spyOn(toast, 'error')
+  // Kept out of the store every screen's messages share, which other test files read.
+  const said = vi.spyOn(toast, 'error').mockReturnValue('said')
   await mount({ initial: listOf([squad()]), guest: { onDraftChange: () => true, onReviewedChange: () => true, onSave: () => {} } })
   await until(() => named('Intercessor Squad'), 'showed the unit')
   await click(named('Intercessor Squad'))
