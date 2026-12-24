@@ -29,7 +29,7 @@ import { saveFailureReason } from './saveFailure'
 import { countLabel } from '../../text'
 import { normalisePicks } from './rosterPicks'
 import { adoptVisitorReminders, claimVisitorReminders } from './visitorReminders'
-import { rosterUseProblem } from '../../../core/rosterLegality'
+import { rosterLegalityProblem } from '../../../core/rosterLegality'
 import { NO_PREP } from './rosterDraft'
 
 /**
@@ -85,7 +85,7 @@ export function useGuestRosterRow(guest: GuestDraft | null) {
     retry: () => void price.refetch(),
     points: priced?.points ?? null,
     label: priced?.label,
-    problem: priced && draft ? (rosterUseProblem(priced, draft)?.kind ?? null) : null,
+    problem: priced && draft ? (rosterLegalityProblem(priced, draft)?.kind ?? null) : null,
   }
 }
 

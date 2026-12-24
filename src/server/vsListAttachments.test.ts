@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import type { FormatRuleId } from '../core/battle'
 import type { RosterPick } from '../core/roster'
+import { blockingErrors } from '../core/rosterLegality'
 import { vsTransport } from '../core/transport'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { calculateRosterExportPrice, calculateRosterPrice } from '../shared/pricing'
@@ -227,6 +229,21 @@ describe("a VS-only unit's attachments, as a list checks them", () => {
     expect([problems([picked('host.apothecary')]), problems([picked('host.squad'), picked('host.apothecary', 0)])]).toEqual([
       ['must be attached to a Bodyguard unit'],
       [],
+    ])
+  })
+
+  it('lets a list playing without the list rules leave a Support unit on its own, but not attach a unit to itself', () => {
+    const blocked = (unit: RosterPick, waivedRules: FormatRuleId[]) => {
+      const list = { catalogueId: 'cat', detachmentIds: [], disposition: null, waivedRules, limit: 2000, units: [unit] }
+      return blockingErrors(calculateRosterPrice(list, loaded, null)!.errors, waivedRules)
+        .map((error) => error.message)
+        .filter((message) => /^(cannot|must be attached)/.test(message))
+    }
+    const alone = picked('host.apothecary')
+    expect([blocked(alone, []), blocked(alone, ['list-rules']), blocked(picked('host.apothecary', 0), ['list-rules'])]).toEqual([
+      ['must be attached to a Bodyguard unit'],
+      [],
+      ['cannot be attached to itself'],
     ])
   })
 

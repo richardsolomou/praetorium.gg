@@ -114,6 +114,7 @@ export const FORMAT_RULE_IDS = [
   'detachments',
   'detachment-points',
   'warlord',
+  'list-rules',
   'kotc-infantry',
   'kotc-warlord',
   'kotc-enhancements',
@@ -149,6 +150,11 @@ export function formatRules(limit: number | null, pointsBudget?: number | null, 
     label: 'Points limit',
     hint: `The roster costs at most ${pointsLabel(pointsBudget ?? limit)}`,
   }
+  const listRules: FormatRule = {
+    id: 'list-rules',
+    label: 'List rules',
+    hint: 'Attachments, unit limits, allies, Detachments, wargear and Enhancements follow the rules',
+  }
   if (isKotcLimit(limit)) {
     return [
       pointsLimit,
@@ -163,12 +169,13 @@ export function formatRules(limit: number | null, pointsBudget?: number | null, 
         label: 'Datasheet copies',
         hint: `At most ${formatDatasheetLimit(limit, false)} of each datasheet, or ${formatDatasheetLimit(limit, true)} for Battleline and Dedicated Transports`,
       },
+      listRules,
     ]
   }
   const warlord: FormatRule = { id: 'warlord', label: 'Warlord', hint: 'Exactly one Character unit is named as the Warlord' }
   const budget = detachmentPointBudget(limit, sizes)
   return budget === null
-    ? [pointsLimit, warlord]
+    ? [pointsLimit, warlord, listRules]
     : [
         pointsLimit,
         {
@@ -177,6 +184,7 @@ export function formatRules(limit: number | null, pointsBudget?: number | null, 
           hint: `Take one detachment at any cost, or multiple for up to ${budget} DP total`,
         },
         warlord,
+        listRules,
       ]
 }
 

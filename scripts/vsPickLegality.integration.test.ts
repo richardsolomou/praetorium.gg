@@ -37,6 +37,7 @@ describe.skipIf(!holdsVsData(directory))('a pick fielded by VS Data IDs is check
       entryId: terminators,
       entryName: 'Terminator Squad',
       message: 'takes at most 2 Assault Cannon or Heavy Flamer, has 3',
+      waivable: true,
     })
   })
 

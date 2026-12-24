@@ -1,9 +1,9 @@
 import { changesTouching, type ListContents, type RecordedChangeSet } from '../core/catalogueChanges'
 import { uniqueNames } from '../shared/pricing'
-import { rosterUseProblem } from '../core/rosterLegality'
+import { rosterLegalityProblem } from '../core/rosterLegality'
 import { fieldedUnits } from '../core/fieldedUnits'
 
-type PricedList = Parameters<typeof rosterUseProblem>[0] & {
+type PricedList = Parameters<typeof rosterLegalityProblem>[0] & {
   units: readonly { key: number; size: { models: number }; enhancements: readonly string[]; upgrades: readonly string[] }[]
   detachments?: readonly { name: string }[]
 }
@@ -31,7 +31,7 @@ export function rosterVerdict(
 ): RosterVerdict {
   const modelsByPick = new Map(priced?.units.map((unit) => [unit.key, unit.size.models] as const) ?? [])
   return {
-    problem: priced ? (rosterUseProblem(priced, roster)?.kind ?? null) : null,
+    problem: priced ? (rosterLegalityProblem(priced, roster)?.kind ?? null) : null,
     contents: {
       catalogueId: roster.catalogueId,
       detachmentIds: [...roster.detachmentIds],
