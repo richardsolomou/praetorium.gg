@@ -1,11 +1,8 @@
 import { attachmentHost } from '../core/attachedUnits'
 import { remember } from '../core/collections'
-import { targetWounds } from '../core/combat'
+import { combatantSnapshot, defaultSnapshot, unitTotal } from '../core/combatantSnapshot'
 import type { CombatantSnapshot } from '../core/combatMatchup'
-import { combatRuleSelections } from '../core/combatRules'
 import { combatUnitTarget } from '../core/combatUnit'
-import { datasheetProfilesByKind } from '../core/datasheetStructure'
-import { carrierModelProfiles } from '../core/combatLoadout'
 import type { RosterPick } from '../core/roster'
 import { unitMove } from '../core/unitReach'
 import { withFreeWargear } from './combatLoadouts'
@@ -18,38 +15,7 @@ import type { LoadedRules } from './rules'
 
 export type CombatProjection = NonNullable<ReturnType<typeof rosterCombatant>>
 
-/** The unit at full strength with the selected rules active, as the simulator fields it. */
-export function combatantSnapshot(projection: CombatProjection, selection: ReturnType<typeof combatRuleSelections>): CombatantSnapshot {
-  return {
-    sheet: projection.selected,
-    bodyguard: true,
-    models: projection.models,
-    startingModels: projection.models,
-    damage: 0,
-    carriers: projection.carriers,
-    rules: selection.active(projection.rules),
-    ruleChoices: selection.choices,
-    appliedDefenceSources: selection.appliedDefenceSources(projection.rules),
-    companions: projection.companions.map((member) => ({
-      sheet: member.selected,
-      bodyguard: false,
-      models: member.models,
-      startingModels: member.models,
-      damage: 0,
-      carriers: member.carriers,
-      rules: selection.active(member.rules),
-      appliedDefenceSources: selection.appliedDefenceSources(member.rules),
-    })),
-  }
-}
-
-const passiveRules = (projection: CombatProjection) =>
-  combatRuleSelections([...projection.rules, ...projection.companions.flatMap((member) => member.rules)], {})
-
-/** A unit as the simulator fields it, with its passive rules switched on. */
-export function defaultSnapshot(projection: CombatProjection) {
-  return combatantSnapshot(projection, passiveRules(projection))
-}
+export { combatantSnapshot, defaultSnapshot, unitTotal }
 
 type DefenceTarget = NonNullable<ReturnType<typeof combatUnitTarget>['target']>
 const roll = (value: number | null | undefined) => (value ? `${value}+` : '–')
@@ -179,36 +145,4 @@ export function freeWargearChangesIn(loaded: LoadedCatalogue, rules: LoadedRules
     )
     return whole(projected) ? characteristicChanges(before, defaultSnapshot(projected)) : null
   }
-}
-
-/**
- * Every model's characteristic, summed over the unit and everything attached to it: Wounds as the simulator fields them,
- * with any its wargear and rules add, as a shield bearer's, and objective control as its lines print it. A unit the
- * simulator cannot field, as one with an invulnerable save it cannot read, counts its Wounds as its lines print them.
- */
-export function unitTotal(snapshot: CombatantSnapshot, kind: 'wounds' | 'objective-control'): number | null {
-  if (kind === 'wounds') {
-    const { target } = combatUnitTarget(snapshot, 'ranged')
-    if (target) return targetWounds(target)
-  }
-  let total = 0
-  for (const member of [snapshot, ...(snapshot.companions ?? [])]) {
-    const profiles = datasheetProfilesByKind(member.sheet).unit
-    const values = profiles.map((profile) => Number.parseInt(profile.values.find((value) => value.kind === kind)?.value ?? '', 10))
-    if (!values.length || values.some((value) => !Number.isFinite(value))) return null
-    if (values.every((value) => value === values[0])) {
-      total += values[0]! * member.models
-      continue
-    }
-    let counted = 0
-    for (const carrier of member.carriers ?? []) {
-      if (carrier.unitWide) continue
-      const matches = carrierModelProfiles(carrier, profiles)
-      if (matches.length !== 1) return null
-      total += values[matches[0]!]! * carrier.models
-      counted += carrier.models
-    }
-    if (counted !== member.models) return null
-  }
-  return total
 }

@@ -119,7 +119,7 @@ export const SidePanel = memo(function SidePanel({
             key={army.playerId}
             army={army}
             token={view.token}
-            round={view.round}
+            battle={view}
             actionable={army.played && view.status === 'playing'}
             pending={pending || blocked}
             send={send}
@@ -159,6 +159,7 @@ export const SidePanel = memo(function SidePanel({
              */}
             <ArmyRoster
               token={view.token}
+              battle={view}
               onSimulate={onSimulate}
               army={army}
               finished={view.status === 'finished'}

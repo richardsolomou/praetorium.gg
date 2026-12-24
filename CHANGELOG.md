@@ -1,5 +1,57 @@
 # praetorium
 
+## 0.355.0 (2026-12-24)
+
+### Minor Changes
+
+- 7ff0b06: [battles] A unit that picks for itself, such as a Captain with Strategic Acumen, records its pick on its datasheet, showing only the options it may take and whether its pick replaces or adds to the army's.
+- 7ff0b06: [battles] **For this unit** on a datasheet records a pick for that unit alone when it has none yet.
+
+### Patch Changes
+
+- 5237a9c: [app] The getting started guide no longer scrolls the page behind an open dialog.
+- 5f9ef09: [app] With reduced motion on, text no longer shows at its old size for a moment after you turn your phone or resize the window.
+- 7ff0b06: [battles] A unit's datasheet shows the characteristics and weapons of the options it really has: its own pick, options another rule always keeps active, and only the options a rule allows it, such as the Assault Doctrine for Death Company.
+
+## 0.354.3 (2026-12-24)
+
+### Patch Changes
+
+- a419577: [reference] Rules summaries and datasheets follow VS Data's newest releases: [rules-mfm-1-7-v1.3.1](https://github.com/richardsolomou/vs-data/releases/tag/rules-mfm-1-7-v1.3.1).
+
+## 0.354.2 (2026-12-24)
+
+### Patch Changes
+
+- f833017: [battles] Correct on an army-wide pick fixes one recorded by mistake: change it, take it back, set it chosen or rolled, move it to its real moment, or add one you forgot.
+- 6682326: [battles] An army-wide pick's row now shows what its rule allows: options used up for the battle, extra uses left, picks that hold all battle, picks that build up and, for rules you can roll for, a Choose / Rolled switch.
+- 6682326: [battles] A Murderous Agenda Contract now has a Completed button in its row, so you can pick a new Contract once you complete it.
+
+## 0.354.1 (2026-12-24)
+
+### Patch Changes
+
+- f5787e3: [battles] An army-wide pick the rule doesn't allow, such as a once-per-battle Combat Doctrine used again, is now refused with the reason, unless the battle was fielded before Praetorium knew the rule's limits.
+
+## 0.354.0 (2026-12-24)
+
+### Minor Changes
+
+- ab10e9d: [rosters] **List stats** in a roster's menu compares its units, models, wounds and objective control with published tournament lists of the same faction and size, and names the units behind its deployment, Move, durability, points by role and the VP it gives up to kill secondaries.
+- ab10e9d: [rosters] **Phase sheet** in a roster's menu lists its abilities and Stratagems by phase, for your turn and your opponent's, to read or print before a game.
+- 4ecf91a: [simulator] Results show the wounds lost for every 100 points attacking and the enemy points removed.
+- 4ecf91a: [simulator] **Add another attacker** sends up to six units against one target and shows each unit’s share of the damage.
+- 4ecf91a: [simulator] **Breakdown** follows each weapon from attacks to hits, wounds, unsaved wounds and damage, in shooting and in melee.
+- c178b5b: [rosters] Filtering tournament lists shows the share of them that takes each faction, Detachment and unit, and lines under the filters name the most taken of each.
+- 37284cd: [rosters] Deleting a unit from a roster shows **Undo** for a few seconds, which puts it back where it was with its wargear, attachments and Warlord.
+
+### Patch Changes
+
+- 37284cd: [rosters] The roster's points total stays in view while you add units on a phone or tablet.
+- f1f3ca9: [rosters] Discover no longer has a **Rules version** filter.
+- 34bc89c: [app] Lists and simulator results stay still while they update, fading slightly instead of showing **Updating…**.
+- 37284cd: [simulator] Pressing Enter in the simulator's unit search chooses the first match, and a mistyped name such as **helblaster** still finds its unit.
+
 ## 0.353.8 (2026-12-24)
 
 ### Patch Changes

@@ -74,7 +74,7 @@ test-unit *args:
 test-integration *args:
     pnpm test:integration {{ args }}
 
-# Rebalance the CI integration machines from the median suite times several CI runs on main recorded
+# Rebalance the CI integration machines from the median suite times several full CI runs recorded (main skips the lane when the pull request ran it in full)
 integration-durations +runs:
     for run in {{ runs }}; do gh run download "$run" --pattern 'integration-times-*' --dir "${TMPDIR:-/tmp}/praetorium-integration-times-$run"; done
     pnpm exec tsx scripts/integrationDurations.ts $(for run in {{ runs }}; do ls "${TMPDIR:-/tmp}/praetorium-integration-times-$run"/*/*.json; done)

@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import type { Stratagem } from '../core/battle'
+import { detachmentRulesSchema } from '../contracts/schemas'
 import { type BattleDetachmentData, selectedBattleDetachmentData } from './battleDetachmentData'
 
 const card = (key: string, timing: Partial<Stratagem> = {}): Stratagem => ({ key, name: key, cp: 1, limit: 'phase', ...timing })
@@ -44,6 +45,11 @@ it('plays a bought borrowed Detachment’s recorded Stratagems with their typed 
 it('offers nothing from a Detachment the list stores but did not buy', () => {
   expect(offered(['Blood Legion'], ['plague', 'blood'])).toEqual([shroud, rage])
   expect(offered(['Gladius Task Force'], ['blood', 'gladius'])).toEqual([oath, recovered])
+})
+
+it('answers the core Stratagems alone for an army that takes no Detachment', () => {
+  const { detachmentNames } = detachmentRulesSchema.parse({ catalogueId: 'titans', detachmentNames: [] })
+  expect(selectedBattleDetachmentData({ ...data, core: [anvil] }, detachmentNames)).toMatchObject({ stratagems: [], core: [anvil] })
 })
 
 it('reads the book’s Detachment of each name where a request names them alone, as an older log does', () => {

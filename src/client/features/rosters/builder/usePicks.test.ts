@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { type KeyedPick, unitsByPick } from '../rosterPicks'
+import { removedUnit } from './removedUnit'
 import {
   batchFits,
   draftModels,
@@ -627,6 +628,51 @@ describe('starting embarks', () => {
 
   it('leaves passengers on the battlefield when their transport is removed', () => {
     expect(embarked((edit) => edit.drop(2), [{ embarkedIn: 12 }])[0]).not.toHaveProperty('embarkedIn')
+  })
+
+  it('puts a removed transport back in its place with its passengers, but not one since attached elsewhere', () => {
+    const { edit, picks } = editor(
+      [
+        { key: 10, entryId: 'squad', catalogueId: 'imperium', embarkedIn: 12 },
+        { key: 11, entryId: 'captain', catalogueId: 'imperium', embarkedIn: 12 },
+        { key: 12, entryId: 'rhino', catalogueId: 'imperium' },
+        { key: 13, entryId: 'guard', catalogueId: 'imperium' },
+      ],
+      { catalogueId: 'imperium', units: [] },
+    )
+    const removed = removedUnit(picks(), 2)!
+    edit.drop(2)
+    edit.join(1, 13)
+    edit.restore(removed, false)
+    expect(picks().map(({ key, embarkedIn, attachedTo }) => ({ key, embarkedIn, attachedTo }))).toEqual([
+      { key: 10, embarkedIn: 12, attachedTo: undefined },
+      { key: 11, embarkedIn: undefined, attachedTo: 13 },
+      { key: 12, embarkedIn: undefined, attachedTo: undefined },
+      { key: 13, embarkedIn: undefined, attachedTo: undefined },
+    ])
+  })
+
+  it('puts a removed Warlord back wearing the crown the list passed on when it left', () => {
+    const { edit, picks } = editor(
+      [
+        { key: 20, entryId: 'squad', catalogueId: 'imperium', attachedTo: 21, toggles: { warlord: 1 } },
+        { key: 21, entryId: 'guard', catalogueId: 'imperium' },
+        { key: 22, entryId: 'captain', catalogueId: 'imperium' },
+      ],
+      {
+        catalogueId: 'imperium',
+        units: [undefined, { size: { models: 1, min: 1, max: 1 }, toggles: [{ key: 'warlord', name: 'Warlord' }], choices: [] }],
+      },
+    )
+    const removed = removedUnit(picks(), 0)!
+    edit.drop(0)
+    edit.toggle(1, 'warlord', 'Warlord', true)
+    edit.restore(removed, true)
+    expect(picks().map(({ key, attachedTo, toggles }) => ({ key, attachedTo, warlord: toggles?.warlord }))).toEqual([
+      { key: 20, attachedTo: 21, warlord: 1 },
+      { key: 21, attachedTo: undefined, warlord: undefined },
+      { key: 22, attachedTo: undefined, warlord: 0 },
+    ])
   })
 
   it('clears several starting embarks at once', () => {

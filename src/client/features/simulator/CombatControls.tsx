@@ -18,6 +18,7 @@ export function Choice<T extends string | number>({
   ariaLabel,
   labelContent,
   disabled,
+  inline = false,
 }: {
   label: string
   value: T
@@ -26,9 +27,11 @@ export function Choice<T extends string | number>({
   ariaLabel?: string
   labelContent?: ReactNode
   disabled?: boolean
+  /** The label beside the choice rather than over it. */
+  inline?: boolean
 }) {
   return (
-    <div className="text-xs text-dim">
+    <div className={cn('text-xs text-dim', inline && 'flex items-center gap-3 whitespace-nowrap')}>
       {labelContent ?? label}
       <Select
         items={choices.map(([candidate, title]) => ({ value: candidate, label: title }))}
@@ -39,7 +42,7 @@ export function Choice<T extends string | number>({
           if (chosen) onChange(chosen[0])
         }}
       >
-        <SelectTrigger aria-label={ariaLabel ?? label} className={`${selectClass} mt-1`}>
+        <SelectTrigger aria-label={ariaLabel ?? label} className={cn(selectClass, inline ? 'min-w-0 flex-1' : 'mt-1')}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

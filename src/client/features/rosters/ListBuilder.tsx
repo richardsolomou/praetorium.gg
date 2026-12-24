@@ -43,7 +43,7 @@ import { currentRulesFor } from '../../../core/currentRules'
 import { OutdatedSealedEventRosters } from './OutdatedSealedEventRosters'
 import { DueSealedEventRosters } from './DueSealedEventRosters'
 import { draftKey, type RosterDraft, rosterSetupOf, savedDraft } from './rosterDraft'
-import { RosterBuilderFooter } from './RosterBuilderFooter'
+import { PickerPoints, RosterBuilderFooter } from './RosterBuilderFooter'
 import { type RosterVariant, RosterVariantMenu } from './RosterVariantMenu'
 import { CompareStrip, VariantsPanel } from './VariantsPanel'
 import { useVariantCompare } from './useVariantCompare'
@@ -54,6 +54,11 @@ import { Problem } from '../../components/Problem'
 import { armyAvailability } from './armyAvailability'
 import { RosterCombatDialog } from '../simulator/RosterCombatDialog'
 import { RosterPrintPack, type RosterPrintInput } from './RosterPrintPack'
+import { PhaseSheetDialog } from './PhaseSheetDialog'
+import { PhaseSheetPrint } from './PhaseSheetPrint'
+import { RosterStatsDialog } from './RosterStatsDialog'
+import type { ReadRoster } from './useRosterReading'
+import { rosterDrops } from '../../../core/rosterStats'
 import { fieldedPicks, type CombatRoster } from '../simulator/useCombatant'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { useAccountPrompt } from './AccountPrompt'
@@ -237,6 +242,7 @@ export function ListBuilder({
   const [reference, setReference] = useState<{ entryId: string; route: Datasheet['referenceRoute'] | undefined } | null>(null)
   const [lending, setLending] = useState(false)
   const [planning, setPlanning] = useState(false)
+  const [overview, setOverview] = useState<'phases' | 'phases-print' | 'stats' | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [printInput, setPrintInput] = useState<RosterPrintInput | null>(null)
   const automaticPrint = useRef(false)
@@ -468,6 +474,7 @@ export function ListBuilder({
     annotated,
     held,
     allocateKey,
+    takenIn,
     catalogueId,
     price,
     frozen,
@@ -709,6 +716,7 @@ export function ListBuilder({
     )
 
   const points = frozen ? frozen.points : (priced?.points ?? 0)
+  const pointsUnchecked = !frozen && !priced && priceUnanswered && picks.length > 0
   const over = enforces(waivedRules, 'points-limit') && (frozen ? frozen.points > budget : Boolean(priced && priced.points > budget))
   const illegal = !frozen && Boolean(priced && (priced.errors.length || priced.detachmentError))
 
@@ -892,6 +900,31 @@ export function ListBuilder({
     />
   )
 
+  const readRoster: ReadRoster = {
+    catalogueId,
+    detachments: detachmentIds.flatMap((id) => {
+      const detachment = faction?.detachments.find((candidate) => candidate.id === id)
+      return detachment ? [{ id, name: detachment.name }] : []
+    }),
+    offered: faction?.detachments,
+    picks: fieldedPicks(positioned, annotated),
+    // As the cards name them, so a unit no longer available keeps its name.
+    unitNames: picks.map((_, at) => cards.find(({ index }) => index === at)?.name),
+  }
+  // A list with a unit in a transport waits for the builder's judgement of whether it fits.
+  const embarksJudged = Boolean(embarks) || !picks.some((pick) => pick.embarkedIn !== undefined)
+  if (overview === 'phases-print')
+    return (
+      <PhaseSheetPrint
+        roster={readRoster}
+        title={shownName || 'Roster'}
+        facts={[faction?.displayName, readRoster.detachments.map(({ name: each }) => each).join(' + '), `${points} / ${budget} pts`]
+          .filter(Boolean)
+          .join(' · ')}
+        warning={illegal ? 'Resolve roster validation messages before playing this list.' : undefined}
+        onClose={() => setOverview(null)}
+      />
+    )
   if (printInput) return <RosterPrintPack input={printInput} onClose={() => setPrintInput(null)} />
 
   const variantSetup = {
@@ -1015,6 +1048,8 @@ export function ListBuilder({
                 onDelete={() => setDeleting(true)}
                 onTestTargets={() => openCombat(0, true)}
                 onPlanDeployment={() => setPlanning(true)}
+                onPhaseSheet={() => setOverview('phases')}
+                onStats={() => setOverview('stats')}
                 onReadOnlyMode={setReadOnlyMode}
               />
             </>
@@ -1098,6 +1133,18 @@ export function ListBuilder({
                 open={pickerOpen}
                 drawer={!wideWorkspace}
                 title="Add units"
+                tools={
+                  wideWorkspace ? undefined : (
+                    <PickerPoints
+                      loading={rosterLoading}
+                      points={points}
+                      limit={budget}
+                      over={over}
+                      outOfDate={priceOutOfDate}
+                      unchecked={pointsUnchecked}
+                    />
+                  )
+                }
                 onClose={closePane}
                 actions={
                   selectedUnit ? (
@@ -1294,7 +1341,7 @@ export function ListBuilder({
           points={points}
           limit={budget}
           outOfDate={priceOutOfDate}
-          unchecked={!frozen && !priced && priceUnanswered && picks.length > 0}
+          unchecked={pointsUnchecked}
           hasUnits={Boolean(cards.length)}
           editable={editable}
           onAddUnits={openPicker}
@@ -1382,6 +1429,33 @@ export function ListBuilder({
             plans={deploymentPlans}
             synced={!save.isPending && applied()}
             onClose={() => setPlanning(false)}
+          />
+        ) : null}
+        {overview === 'phases' ? (
+          <PhaseSheetDialog roster={readRoster} onPrint={() => setOverview('phases-print')} onClose={() => setOverview(null)} />
+        ) : null}
+        {overview === 'stats' ? (
+          <RosterStatsDialog
+            roster={{
+              ...readRoster,
+              factionName: faction?.displayName,
+              limit,
+              points,
+              units,
+              cards,
+              embarks: embarksJudged
+                ? annotated.map(({ embarkedIn }, at) => {
+                    const ridesIn = embarks?.get(picks[at]!.key)?.ridesIn
+                    return ridesIn && embarkedIn !== undefined ? { transport: embarkedIn, name: ridesIn.name } : undefined
+                  })
+                : null,
+              drops: embarksJudged ? rosterDrops(picks, (key) => Boolean(embarks?.get(key)?.ridesIn)) : null,
+            }}
+            onTestTargets={() => {
+              setOverview(null)
+              openCombat(0, true)
+            }}
+            onClose={() => setOverview(null)}
           />
         ) : null}
         {reminders.dialog}

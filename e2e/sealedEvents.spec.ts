@@ -21,6 +21,7 @@ import {
   chooseTracking,
   newBattle,
   setupStep,
+  retryUntilVisible,
 } from './account'
 import {
   productOperator,
@@ -553,8 +554,8 @@ test('a Swiss tournament pairs its rounds and ranks the tables by match points',
   await rounds.locator('[data-table="1"]').getByRole('button', { name: 'Start battle' }).click()
   await owner.waitForURL(/\/battles\/[^/]+$/)
   await expect(owner.getByText(/left/).first()).not.toContainText('Battlefield')
-  await setupStep(owner, 'Battlefield')
-  await expect(owner.getByText('The organizer set this battlefield.')).toBeVisible()
+  // The step folds once its set battlefield loads, which can be just after it was found open.
+  await retryUntilVisible(owner.getByText('The organizer set this battlefield.'), () => setupStep(owner, 'Battlefield'))
   await screenshot(owner, 'swiss-fixed-battlefield.png', { fullPage: true })
 
   // Settle the table in its log: the rounds are under test, not the game.

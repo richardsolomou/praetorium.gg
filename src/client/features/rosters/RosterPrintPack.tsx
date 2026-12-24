@@ -620,7 +620,7 @@ function appendixRules(
  * Whether VS Data has answered for each rule printed by id: in the rules version of its book, and in the current one
  * where its own release does not publish it, as `SummaryById` reads it.
  */
-function useVsRecordsSettled(records: readonly { catalogueId: string; id: string }[]) {
+export function useVsRecordsSettled(records: readonly { catalogueId: string; id: string }[]) {
   const editions = [...new Set(records.map((record) => catalogueEditionId(record.catalogueId)))]
   const answers = useQueries({ queries: editions.map((edition) => ruleUnitsQuery(edition)) })
   const asked = answers.some((answer) => answer.isPending)

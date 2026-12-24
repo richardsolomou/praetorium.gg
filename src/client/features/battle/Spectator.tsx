@@ -364,6 +364,7 @@ function SpectatorSide({
             <ArmyIdentity army={army} className="mt-0.5" />
             <ArmyRoster
               token={view.token}
+              battle={view}
               onSimulate={onSimulate}
               army={army}
               finished={view.status === 'finished'}
@@ -420,7 +421,7 @@ function SpectatorSide({
               key={army.playerId}
               army={army}
               token={view.token}
-              round={view.round}
+              battle={view}
               actionable={false}
               pending={false}
               send={ignoreCommand}

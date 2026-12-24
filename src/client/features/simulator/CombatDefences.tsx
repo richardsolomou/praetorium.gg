@@ -44,9 +44,9 @@ export const CombatDefences = memo(function CombatDefences({
       <table className="w-full table-fixed border-y border-edge text-center">
         <thead>
           <tr className="eyebrow">
-            <th className="w-1/3 bleed-px-2 py-1.5 text-left font-normal">{onAllocateEarlier ? 'Order' : 'Models'}</th>
+            <th className="w-2/5 bleed-px-2 sm:w-1/3 py-1.5 text-left font-normal">{onAllocateEarlier ? 'Order' : 'Models'}</th>
             {values(groups[0]).map((value) => (
-              <th key={value.name} className="px-1 py-1.5 font-normal last:bleed-px-1">
+              <th key={value.name} className="px-1 py-1.5 font-normal last:bleed-px-1 last:pl-0!">
                 {value.name}
               </th>
             ))}
@@ -59,9 +59,10 @@ export const CombatDefences = memo(function CombatDefences({
               <tr key={label ?? index} className="border-t border-edge">
                 <td className="bleed-px-2 py-1.5 text-left text-xs text-dim">
                   <div className="flex min-w-0 items-center gap-1">
-                    <span className="min-w-0 truncate">
+                    <span className="min-w-0 break-words">
                       {onAllocateEarlier ? `${index + 1}. ` : ''}
-                      {label} ×{group.models}
+                      {/* A kind of model named after its unit says the unit once. */}
+                      {label?.replace(/^(.+) · (?=\1)/, '')} ×{group.models}
                     </span>
                     {onAllocateEarlier &&
                     index > 0 &&
@@ -80,7 +81,7 @@ export const CombatDefences = memo(function CombatDefences({
                   </div>
                 </td>
                 {values(group).map((value) => (
-                  <td key={value.name} className="readout px-1 py-1.5 text-base last:bleed-px-1">
+                  <td key={value.name} className="readout px-1 py-1.5 text-base last:bleed-px-1 last:pl-0!">
                     {value.value}
                   </td>
                 ))}

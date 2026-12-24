@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { countFacets, countMatching } from './facetCounts'
+import { countedOutOf, countFacets, countMatching } from './facetCounts'
 import type { Facet } from './listFilter'
 
 type Key = 'size' | 'tag' | 'legality'
@@ -31,6 +31,14 @@ test('a value its own filter rules out counts the lists choosing it would show',
 test('a choice asking for every value counts with those already chosen', () => {
   const rows = [row('a', '2000', ['gt', 'casual']), row('b', '2000', ['gt'])]
   expect(countFacets(rows, counting({ tag: { in: ['gt'], out: [], all: true } })).tag).toEqual({ gt: 2, casual: 1 })
+})
+
+test('a share is of the lists the other filters keep, holding what is already asked for beside it', () => {
+  const rows = [row('a', '2000', ['gt', 'casual']), row('b', '2000', ['gt']), row('c', '2000', ['paint']), row('d', '1000', ['gt'])]
+  const outOf = (tag: Facet) => countedOutOf(rows, counting({ size: { in: ['2000'], out: [] }, tag })).tag
+  expect(outOf({ in: ['gt'], out: [] })).toBe(3)
+  expect(outOf({ in: ['gt'], out: [], all: true })).toBe(2)
+  expect(outOf({ in: [], out: ['paint'] })).toBe(2)
 })
 
 test('a list and its variants count once for each value any of them matches, even when the base does not', () => {

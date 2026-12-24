@@ -33,8 +33,10 @@ function append(file: string) {
   writeFileSync(target, '// fingerprint probe\n', { flag: 'a' })
 }
 
-test('keeps the native runtime stable across checkout paths', () => {
+// The copy holds no `src`, so `mobile-validation.yml` needn't start for a change there.
+test('keeps the native runtime stable across checkout paths and without the web app', () => {
   expect(nativeRuntime(root, 'ios')).toEqual(baseline)
+  expect(nativeRuntime(root, 'android')).toEqual(nativeRuntime(repository, 'android'))
 })
 
 test.each(['mobile/App.tsx', 'mobile/src/navigation.ts', 'mobile/watch/Tests/BattleSessionTests.swift', 'mobile/watch/.build/probe.swift'])(
