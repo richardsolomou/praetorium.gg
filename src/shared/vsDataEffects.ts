@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { uniqueBy } from '../core/collections'
+import { remember, uniqueBy } from '../core/collections'
 import { COMBAT_PHASES, type CombatPhase } from '../core/combat'
 import type { CombatFacts } from '../core/combatReading'
 import type { CombatReading, CombatRuleChoice, CombatRuleEffect, CombatTarget } from '../core/combatRules'
@@ -1331,7 +1331,10 @@ export const FEEL_NO_PAIN_FACTS: TextFacts = {
  * whose every reading is empty, where the record states effects elsewhere, is held back too, as A Trap Well Laid's,
  * whose record reads its effects only for its unit: a Stratagem the unit can use stays listed rather than dropped.
  */
-export function withUnreadPlacements(combat: CombatFacts): CombatFacts {
+export const withUnreadPlacements = (combat: CombatFacts): CombatFacts => remember(withUnread, combat, () => heldBack(combat))
+const withUnread = new WeakMap<CombatFacts, CombatFacts>()
+
+function heldBack(combat: CombatFacts): CombatFacts {
   const unread = combat.leaves.length
   const held = Object.fromEntries(Object.keys(UNREAD_COMBAT.readings).map((key) => [key, [unread]]))
   const stated = recordedPhases(combat).length > 0

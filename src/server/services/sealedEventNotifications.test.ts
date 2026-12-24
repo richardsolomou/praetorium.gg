@@ -56,13 +56,13 @@ describe('sealedEvent notifications', () => {
 
     it('reads a pair’s layouts from the card it sealed', async () => {
       const { sealedEvent } = service(table())
-      const { options } = await sealedEvent.tableBattlefields('t', 'e', 0, 0, null, rules)
+      const { options } = await sealedEvent.tableBattlefields('t', 'e', null, 0, 0, null, rules)
       expect(options).toEqual([{ patternId: 'dawn', terrainLayoutId: 'pair-pick' }])
     })
 
     it('offers nothing while a team event has more than two sides', async () => {
       const { sealedEvent } = service(table({ players: [...players, { ...players[0]!, userId: 'other' }] }))
-      expect((await sealedEvent.tableBattlefields('t', 'e', 0, 0, null, rules)).options).toEqual([])
+      expect((await sealedEvent.tableBattlefields('t', 'e', null, 0, 0, null, rules)).options).toEqual([])
     })
 
     it('tells every player at the table, not the organizer', async () => {

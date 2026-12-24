@@ -23,6 +23,8 @@ import { calculateRosterPrice } from '../shared/pricing'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { fetchWithRetry } from './fetch'
 import { replaceFile } from './replaceFile'
+import { completeSteps, type Steps } from '../shared/steps'
+import { completeStepsCooperatively } from './canonicalCatalogue'
 import { miniHeadquartersEvents } from './miniHeadquartersLists'
 import { importListhammerSnapshot, LISTHAMMER_INPUT_PREFIX, listhammerSnapshot } from './listhammerLists'
 import { importedRosterDraft, importRosterInput } from './rosterImport'
@@ -44,6 +46,8 @@ const HEADERS = { 'user-agent': 'praetorium.gg (+https://praetorium.gg)' }
  */
 const PAUSE_PER_IMPORT = 4
 const MEASURE_PAUSE_MAX_MS = 1000
+/** How many placings are named between two turns of the event loop: a few milliseconds' work. */
+const NAMED_PER_STEP = 20
 /** A first fill downloads a few hundred lists, so they are spaced out rather than requested back to back. */
 const FETCH_PAUSE_MS = 250
 
@@ -593,10 +597,16 @@ export function winningListsStore(
       })),
     }
   }
-  const namePlacings = ({ lists, topFour }: PlacedLists): PlacedLists => {
-    const names = new Map(lists.map((list) => [list, named(list)]))
+  function* namePlacingsSteps({ lists, topFour }: PlacedLists): Steps<PlacedLists> {
+    const names = new Map<WinningList, WinningList>()
+    for (const list of lists) {
+      if (names.size && names.size % NAMED_PER_STEP === 0) yield
+      names.set(list, named(list))
+    }
+    yield
     return { lists: [...names.values()], topFour: topFour.map((list) => names.get(list) ?? named(list)) }
   }
+  const namePlacings = (found: PlacedLists) => completeStepsCooperatively(namePlacingsSteps(found))
   const loadFinished = () => {
     if (shown) return Promise.resolve()
     const reading = version
@@ -606,7 +616,9 @@ export function winningListsStore(
         await pullWinningListsSource(directory, objects).catch(onError)
         finished = await finishedLists(directory)
       }
-      if (finished && !shown) shown = { ...finished, ...namePlacings(finished), version: reading, complete: true }
+      if (!finished || shown) return
+      const current = await namePlacings(finished)
+      if (!shown) shown = { ...finished, ...current, version: reading, complete: true }
     })()
       .catch(onError)
       .finally(() => {
@@ -625,13 +637,14 @@ export function winningListsStore(
     active = { revision, version: reading }
     // Lists found so far stand in only for none or for an earlier partial read, never for a finished one.
     const partial = (found: PlacedLists) => {
-      if (!shown?.complete) shown = { ...namePlacings(found), revision, version: reading, complete: false, current: true }
+      if (!shown?.complete)
+        shown = { ...completeSteps(namePlacingsSteps(found)), revision, version: reading, complete: false, current: true }
     }
     running = (async () => {
       // After a restart, the last finished lists stand in while a new revision or schema is checked, rather than a partial set.
       await loadFinished()
       const found = await importableLists(directory, revision, partial)
-      if (found) shown = { ...namePlacings(found), revision, version: reading, complete: true, current: true }
+      if (found) shown = { ...(await namePlacings(found)), revision, version: reading, complete: true, current: true }
     })()
       .catch(onError)
       .finally(() => {

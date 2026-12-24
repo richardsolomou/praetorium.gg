@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { listFamilyId } from './catalogueEdition'
-import { countedOutOf, countFacets, type FacetCounting } from './facetCounts'
+import { addFacetCounts, addTallies, countFacets, countFacetsOutOf, type FacetCounting } from './facetCounts'
 import {
   facetActive,
   facetMatches,
@@ -173,12 +173,18 @@ export function discoverCounts(
     valuesOf: (row, facet) => valuesOf(row, facet, factions, filter.unit),
     fits: (row, facet, chosen, values) => fits(row, facet, chosen, values, factions),
   }
-  const outOf = countedOutOf(read, counting)
+  const { counts, outOf } = countFacetsOutOf(read, counting)
   // Asked for all of its Detachments, each faction's lists answer only to its own, so across factions the total holds the
   // lists of one while the counts hold every faction's: no one total to share by.
   if (filter.detachment?.all && filter.detachment.in.length && filter.faction?.in.length !== 1) delete outOf.detachment
-  return { ...countFacets(read, counting), outOf }
+  return { ...counts, outOf }
 }
+
+/** The `discoverCounts` of all rows from those of separate slices of them, counted under one filter. */
+export const addDiscoverCounts = (slices: readonly DiscoverCounts[]): DiscoverCounts => ({
+  ...addFacetCounts(DISCOVER_COUNT_FACETS, slices),
+  outOf: addTallies(slices.map(({ outOf = {} }) => outOf)),
+})
 
 const VIEW_FACETS = ['faction', 'detachment', 'unit', 'rules', 'size', 'disposition', 'legality', 'points'] as const
 
@@ -217,3 +223,7 @@ export function rosterViewCounts(
     fits: (row, facet, chosen, values) => (facet === 'detachment' ? takesDetachments(chosen, row, factions) : facetMatches(chosen, values)),
   })
 }
+
+/** The `rosterViewCounts` of all rows from those of separate slices of them, counted under one filter. */
+export const addRosterViewCounts = (view: RosterViewCountsFilter['view'], slices: readonly RosterViewCounts[]): RosterViewCounts =>
+  addFacetCounts<ViewFacet>(ROSTER_VIEW_COUNT_FACETS[view], slices)

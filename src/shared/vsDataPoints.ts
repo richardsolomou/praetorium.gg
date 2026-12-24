@@ -1,5 +1,6 @@
 import type { PointsCost, VsDataConstruction, VsDataDefinitions } from '../core/vsDataConstruction'
 import { circumstance, costRowFor, pointsAt, sameName } from '../core/vsDataPoints'
+import { groupBy } from '../core/collections'
 import { modelLine } from './vsDataUnitLines'
 import type { MfmUnit } from './mfm'
 
@@ -145,17 +146,20 @@ export function vsPointsIndex(
   const books = Object.fromEntries(idsIn(ids.books, edition))
   for (const [key, saved] of retiredUnitKeys(definitions, ids.units, edition, books))
     units[key] = vsUnitPrice(definitions, definitions.current(saved))
-  const enhancementIds = [...idsIn(ids.enhancements, edition)]
+  const enhancementsOf = groupBy(
+    [...idsIn(ids.enhancements, edition)].map(([key, id]) => {
+      const [owner, option] = key.split('/') as [string, string]
+      return { owner, option, id }
+    }),
+    ({ owner }) => owner,
+  )
   const detachments: VsPointsIndex['detachments'] = {}
   for (const [optionId, id] of idsIn(ids.detachments, edition)) {
     const detachment = definitions.get('detachment', id)
     if (!detachment) continue
     const found = pointsAt(definitions.points, { kind: 'detachment', faction: detachment.data.faction, detachment: id })
-    const owned = enhancementIds.flatMap(([key, enhancement]) => {
-      const [owner, option] = key.split('/') as [string, string]
-      return owner === id ? [[option, enhancement] as const] : []
-    })
-    const enhancements = owned.flatMap(([option, enhancement]) => {
+    const owned = enhancementsOf.get(id) ?? []
+    const enhancements = owned.flatMap(({ option, id: enhancement }) => {
       const points = pointsAt(definitions.points, { kind: 'enhancement', faction: detachment.data.faction, detachment: id, enhancement })
       const name = nameOf(option)
       if (!points.ok || !name) return []
@@ -175,7 +179,7 @@ export function vsPointsIndex(
       name: detachment.name,
       dp: found.ok ? found.points : null,
       enhancements: named,
-      enhancementIds: Object.fromEntries(owned),
+      enhancementIds: Object.fromEntries(owned.map(({ option, id: enhancement }) => [option, enhancement])),
     }
   }
   const factions = Object.fromEntries(

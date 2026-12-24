@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { z } from 'zod'
 import { ALICE, BOB, CAROL, builtRoster } from '../core/battle.fixtures'
 import { freshDatabase } from '../db/testDatabase'
 import {
@@ -35,13 +36,15 @@ it.skipIf(!process.env.DATABASE_URL)(
         .values({ key: JSON.stringify([ALICE, BOB]), requesterId: ALICE, addresseeId: BOB, requestedAt: at, acceptedAt: at })
       for (const id of ['crew', 'other'])
         await database.insert(groups).values({ ...terms, id, token: id, name: id, visibility: 'private', ownerId: BOB })
-      for (const [groupId, status] of [
-        ['crew', 'accepted'],
-        ['other', 'pending'],
+      for (const [groupId, userId, status] of [
+        ['crew', BOB, 'accepted'],
+        ['other', BOB, 'accepted'],
+        ['crew', ALICE, 'accepted'],
+        ['other', ALICE, 'pending'],
       ] as const)
         await database
           .insert(groupMembers)
-          .values({ key: JSON.stringify([groupId, ALICE]), groupId, userId: ALICE, status, role: 'member', joinedAt: at })
+          .values({ key: JSON.stringify([groupId, userId]), groupId, userId, status, role: 'member', joinedAt: at })
       for (const [id, visibility, revealed] of [
         ['open', 'public', true],
         ['sealed', 'public', false],
@@ -164,3 +167,68 @@ it.skipIf(!process.env.DATABASE_URL)(
     }
   },
 )
+
+it.skipIf(!process.env.DATABASE_URL)('closes a private group’s game to a player who entered it and then left the group', async () => {
+  const local = await freshDatabase()
+  const { database } = local
+  try {
+    const at = BigInt(NOW)
+    const command = builtRoster('Bob’s list', ['Unit'])
+    const rosterSnapshot = JSON.stringify(command.kind === 'attach-roster' && command.roster)
+    // Carol runs the group; everyone in it is Bob’s friend, and all four entered its game and her private tournament.
+    const players = [ALICE, BOB, CAROL, 'dave']
+    const terms = { description: '', visibility: 'private', admission: 'automatic', ownerId: CAROL, createdAt: at }
+    await database.insert(groups).values({ ...terms, id: 'crew', token: 'crew', name: 'crew' })
+    await database.insert(sealedEvents).values(['game', 'cup'].map((id) => ({ id, token: id, createdAt: at, revealedAt: at })))
+    await database.insert(tournaments).values({ ...terms, id: 'cup', token: 'cup', name: 'cup', eventId: 'cup' })
+    await database.insert(hiddenListGames).values({ eventId: 'game', groupId: 'crew', creatorId: CAROL, createdAt: at })
+    for (const userId of players) {
+      if (userId !== BOB)
+        await database
+          .insert(friendships)
+          .values({ key: JSON.stringify([userId, BOB]), requesterId: userId, addresseeId: BOB, requestedAt: at, acceptedAt: at })
+      await database.insert(groupMembers).values({
+        key: JSON.stringify(['crew', userId]),
+        groupId: 'crew',
+        userId,
+        status: 'accepted',
+        role: 'member',
+        joinedAt: at,
+      })
+      for (const eventId of ['game', 'cup'])
+        await database.insert(sealedEventEntries).values({
+          key: JSON.stringify([eventId, userId]),
+          eventId,
+          userId,
+          status: 'accepted',
+          joinedAt: at,
+          rosterName: userId === BOB ? 'Bob’s list' : 'Another list',
+          rosterSnapshot,
+          submittedAt: at,
+        })
+    }
+    const operator = new ProductOperator(database)
+    // The events a player finds Bob’s list from among their friends’ lists, whether they open the group’s game and his list in
+    // it, the events they find, and the ones they are offered for a battle against another member.
+    const reads = async (userId: string) => ({
+      listed: (await operator.friendSealedEventRosters(userId)).flatMap((row) => (row.userId === BOB ? [row.eventToken] : [])).toSorted(),
+      list: (await operator.sealedEventRosters('crew', BOB, 'game', userId)) !== null,
+      game: (await operator.sealedEventByToken('crew', 'game'))?.privateTo?.includes(userId),
+      events: (await operator.sealedEventsVisibleTo(userId, 100)).map((row) => row.event.token).toSorted(),
+      offered: (await operator.sealedEventBattleCandidates(userId, [userId, userId === CAROL ? 'dave' : CAROL]))
+        .map((row) => row.event.token)
+        .toSorted(),
+    })
+    const both = ['cup', 'game']
+    const member = { listed: both, list: true, game: true, events: both, offered: both }
+    expect(await reads(ALICE)).toEqual(member)
+
+    expect(await operator.groupCommand({ op: 'leave', token: 'crew', userId: ALICE }, z.string())).toBe('left')
+    expect(await reads(ALICE)).toEqual({ listed: ['cup'], list: false, game: false, events: ['cup'], offered: ['cup'] })
+    for (const userId of [CAROL, 'dave']) expect(await reads(userId)).toEqual(member)
+    // A player’s own list is never among their friends’, and stays theirs to open.
+    expect(await reads(BOB)).toEqual({ ...member, listed: [] })
+  } finally {
+    await local.close()
+  }
+})
