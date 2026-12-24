@@ -107,7 +107,9 @@ it.each<[string, () => void]>([
   [
     'lanes taken from two commits',
     () =>
-      listRun({ referenced_workflows: [...passedRun().referenced_workflows, { path: `${repository}/x.yml@v1`, sha: head, ref: 'v1' }] }),
+      listRun({
+        referenced_workflows: [...passedRun().referenced_workflows, { path: `${repository}/x.yml`, sha: head, ref: 'refs/pull/2/merge' }],
+      }),
   ],
   [
     'lanes taken from a branch',
