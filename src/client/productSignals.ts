@@ -253,8 +253,8 @@ export const isSignalled = inFamilies(
   new Set<string>([...Object.values(queryFamilies).flat(), ...Object.values(publicQueryFamilies).flat()]),
 )
 
-/** The player's own lists and battles, as the screens show them. */
-const ownWork = new Set<string>([
+/** The player's own lists and battles, as the screens show them, and an order that moves with opens and copies, unsignalled. */
+const rereadOnReturn = new Set<string>([
   'battles',
   'home-rosters',
   'roster-access',
@@ -262,6 +262,7 @@ const ownWork = new Set<string>([
   'saved-roster-page',
   'saved-roster-summaries',
   'shared-roster',
+  'trending-rosters',
 ])
 
 /**
@@ -270,7 +271,7 @@ const ownWork = new Set<string>([
  * back, and a query that failed or was due before the player left, which nothing published later would name.
  */
 export const waitsForSignals = (query: Pick<Query, 'queryKey' | 'state'>) =>
-  isSignalled(query) && !inFamilies(ownWork)(query) && !query.state.isInvalidated && query.state.status !== 'error'
+  isSignalled(query) && !inFamilies(rereadOnReturn)(query) && !query.state.isInvalidated && query.state.status !== 'error'
 
 export const publicProductFamilies = (scope?: string): readonly string[] =>
   scope && scope in publicQueryFamilies

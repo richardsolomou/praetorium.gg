@@ -25,8 +25,9 @@ export function createRealtimeClient(location: Pick<Location, 'host' | 'protocol
   const url = `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/connection/websocket`
   const client = new Centrifuge(url, {
     getToken: async () => {
+      const askedAt = Date.now()
       const { token } = await realtimeToken()
-      tokenFetchedAt = Date.now()
+      tokenAskedAt = askedAt
       return token
     },
   })
@@ -39,7 +40,7 @@ export const STATE_INVALIDATED = 3014
 
 let shared: { client: Centrifuge; holders: number; signedIn?: boolean } | undefined
 let listening = false
-let tokenFetchedAt = 0
+let tokenAskedAt = 0
 
 /**
  * The app shell's foreground signal. The system may have dropped the socket while the app was away without closing it,
@@ -49,7 +50,7 @@ function resume() {
   if (!shared || shared.client.state === State.Disconnected) return
   shared.client.disconnect()
   // A token that ran out meanwhile would be refused, and the client then waits before it asks for another.
-  if (Date.now() - tokenFetchedAt >= REALTIME_TOKEN_SECONDS * 1000) shared.client.setToken('')
+  if (Date.now() - tokenAskedAt >= REALTIME_TOKEN_SECONDS * 1000) shared.client.setToken('')
   shared.client.connect()
 }
 
