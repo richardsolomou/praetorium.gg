@@ -1,8 +1,10 @@
-import { attachedUnitList, attachedUnitName, type AttachedUnit } from '../../../../core/attachedUnits'
-import { isSecondHalf, transportLabel } from '../../../../core/battle'
+import { attachedUnitList, attachedUnitName, attachedUnits, type AttachedUnit } from '../../../../core/attachedUnits'
+import { isFirstHalf, transportLabel } from '../../../../core/battle'
 import { nicknamedUnit } from '../../../../core/unitNotes'
+import type { UnitSplit } from '../../../../core/unitSplit'
 import type { Army } from '../../../sides'
 import { shelvesOf } from '../../../unitGroups'
+import { halvesTogether } from '../armyUnits'
 
 /**
  * The army as this step asks about it: the units it is played as, deep strike first.
@@ -13,10 +15,7 @@ import { shelvesOf } from '../../../unitGroups'
  * asks that every model in the unit has the ability. The second half of a split unit follows its first.
  */
 export function reserveSections(units: Army['units']) {
-  const listed = attachedUnitList(units)
-  const attached = listed.flatMap((unit) =>
-    isSecondHalf(unit.host) ? [] : [unit, ...listed.filter(({ host }) => isSecondHalf(host) && host.splitFrom!.key === unit.host.key)],
-  )
+  const attached = halvesTogether(attachedUnitList(units), (unit) => unit.host)
   const ordered = shelvesOf(attached, (unit) => unit.host.group).flatMap((shelf) => shelf.units)
   const deepStrike = ordered.filter((unit) => unit.formationOptions.includes('deep-strike'))
   const strategicReserves = ordered.filter((unit) => !unit.formationOptions.includes('deep-strike'))
@@ -37,4 +36,18 @@ export function reserveUnitLabel(units: AttachedUnit<Army['units'][number]>[], u
     name,
     unit.joined.map((entry) => nicknamedUnit(entry.name, entry.nickname)),
   )
+}
+
+/** How a unit is split now, as a command to split it so would say it; null for a whole unit. */
+export function standingSplit(units: Army['units'], unitKey: string): UnitSplit | null {
+  const first = units.find((unit) => unit.key === unitKey && isFirstHalf(unit))
+  if (!first?.embarkedIn) return null
+  const second = units.find((unit) => unit.splitFrom?.key === unitKey && unit !== first)
+  const keeps = second?.splitFrom?.without ? 1 : first.splitFrom?.without ? 2 : undefined
+  return {
+    transportKey: first.embarkedIn,
+    models: first.modelLines?.map((line) => line.models) ?? [first.models],
+    joined: attachedUnits(units, unitKey).flatMap(({ key }) => (key === unitKey ? [] : [key])),
+    ...(keeps ? { keeps } : {}),
+  }
 }

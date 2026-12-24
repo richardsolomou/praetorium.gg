@@ -1,5 +1,5 @@
 import { remainingUnits } from '../../../core/attachedUnits'
-import type { UnitState } from '../../../core/battle'
+import { isSecondHalf, type UnitState } from '../../../core/battle'
 import { frozenAttaches, rosterShelves } from '../rosters/builder/shelves'
 
 /**
@@ -12,10 +12,12 @@ import { frozenAttaches, rosterShelves } from '../rosters/builder/shelves'
  * joined it still stands: it keeps its place, so its characters are found where the
  * player last saw them rather than scattered to their own shelves.
  *
+ * The halves of a split unit stand together (`halvesTogether`).
+ *
  * `leads` says whether this list's Warlord leads its side, since allies field one between them.
  */
 export function armyShelves(units: readonly UnitState[], leads: boolean) {
-  return rosterShelves(
+  const shelves = rosterShelves(
     remainingUnits(units).map((unit) => ({
       unit,
       key: unit.key,
@@ -27,4 +29,18 @@ export function armyShelves(units: readonly UnitState[], leads: boolean) {
     })),
     'attached',
   )
+  return shelves.map((shelf) => ({ ...shelf, entries: halvesTogether(shelf.entries, ([host]) => host!.unit) }))
+}
+
+/** A list with the halves of each split unit side by side, the first before the second, where the earlier of them stood. */
+export function halvesTogether<T>(items: readonly T[], unitOf: (item: T) => Pick<UnitState, 'key' | 'splitFrom'>): T[] {
+  const placed = new Set<string>()
+  return items.flatMap((item) => {
+    const split = unitOf(item).splitFrom?.key
+    if (split === undefined) return [item]
+    if (placed.has(split)) return []
+    placed.add(split)
+    const halves = items.filter((other) => unitOf(other).splitFrom?.key === split)
+    return halves.toSorted((left, right) => Number(isSecondHalf(unitOf(left))) - Number(isSecondHalf(unitOf(right))))
+  })
 }

@@ -1,6 +1,7 @@
 import { type KeyboardEvent, type MouseEvent, type ReactNode, useContext } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { Datasheet } from '../../../../contracts/catalogue'
+import type { ModelLine } from '../../../../core/battle'
 import { RuleText, SummaryById, SummaryByName } from '../../../components/RuleText'
 import { ownAbility } from '../../simulator/CombatRuleLabel'
 import { DatasheetUnit, ownerCatalogueId } from '../../../components/UnitFromVsData'
@@ -316,8 +317,15 @@ export function WargearRow({
 
 /** What a battle knows of a unit's models, asked of each row through whether the row carries a named piece. */
 export type StandingWargear = {
-  /** For a split unit's half: its models, and whether a row carries what only the other half holds, which its datasheet leaves out. */
-  half?: { models: number; absent: (carries: (piece: string) => boolean) => boolean }
+  /**
+   * For a split unit's half: its models, by kind where the list tells them apart, and whether a row carries what only the
+   * other half holds, which its datasheet leaves out.
+   */
+  half?: {
+    models: number
+    lines?: readonly Pick<ModelLine, 'models' | 'wargear'>[] | undefined
+    absent: (carries: (piece: string) => boolean) => boolean
+  }
   /** Whether a piece the row carries is held by no model still standing. */
   fallen: (carries: (piece: string) => boolean) => boolean
   /** Whether the row carries what tells apart the models a player asked to see. */

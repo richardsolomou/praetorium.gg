@@ -34,6 +34,7 @@ import {
   type LoadoutModel,
   type LoadoutUnit,
   type WeaponProfileData,
+  lineChoosesMelee,
   profilesCarry,
   viewedWeapons,
   orderedChoices,
@@ -343,9 +344,12 @@ export function Loadout({
   const held = <Weapon extends WeaponProfileData>(profiles: readonly Weapon[]) =>
     profiles.filter((weapon) => !standing?.half?.absent((piece) => profilesCarry([weapon], piece)))
   const read = showOptions ? null : viewedWeapons(unit, weapons, sheet.profiles, { slotLabels })
-  // The kinds of model are the whole unit's, so a half lists its melee weapons together, each with its own count.
+  const half = standing?.half
+  const melee = read && half ? held(weaponTotals(read.melee.flatMap((group) => group.weapons))) : []
+  // The kinds of model are the whole unit's, so a half lists its melee weapons together, each with its own count, and asks
+  // for a choice only where a model of its own has one, which nothing says where the list tells no models apart.
   const viewed =
-    read && standing?.half
+    read && half
       ? {
           ...read,
           ranged: held(read.ranged),
@@ -353,10 +357,10 @@ export function Loadout({
             {
               key: 'unit',
               name: '',
-              count: standing.half.models,
-              weapons: held(weaponTotals(read.melee.flatMap((group) => group.weapons))),
+              count: half.models,
+              weapons: melee,
               slotOf: read.slotOf,
-              choose: read.melee.some((group) => group.choose),
+              choose: read.melee.some((group) => group.choose) && (half.lines?.some((line) => lineChoosesMelee(line, melee)) ?? true),
             },
           ],
         }

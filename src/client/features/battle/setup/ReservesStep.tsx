@@ -1,5 +1,5 @@
 import { MapPin } from 'lucide-react'
-import { useId, useState } from 'react'
+import { type RefObject, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { attachedUnits, joinedWith, type AttachedUnit } from '../../../../core/attachedUnits'
@@ -47,12 +47,16 @@ type Moves = {
   move: (row: string, command: FormationCommand | PickCommand | SplitCommand) => void
   /** The server's refusal of the latest move, for the row it came from. */
   refusalFor: (row: string) => string | null
+  /** The unit row redrawn under the other heading while its split button had the focus, which the button there takes back. */
+  refocusRef: RefObject<string | null>
 }
 
 /** Where every unit starts, with both sides’ units and formation controls always visible. */
 export function ReservesStep({ view, sides, send, problem, sentFrom, onSent, only }: Props) {
+  const refocusRef = useRef<string | null>(null)
   const moves: Moves = {
     view,
+    refocusRef,
     move: (row, command) => {
       onSent(row)
       send(command)
@@ -172,6 +176,24 @@ function UnitFormationRow({
   const [splitting, setSplitting] = useState(false)
   const halved = isFirstHalf(host)
   const splittable = splitsOpen(moves.view) && (halved || transportsSplitting(army, host).length > 0)
+  // The button that splits the unit or changes its halves, which takes the focus back as the panel closes.
+  const opener = useRef<HTMLButtonElement>(null)
+  const closePanel = () => {
+    setSplitting(false)
+    opener.current?.focus()
+  }
+  const { refocusRef } = moves
+  // Without some of the units that joined it, a half can Deep Strike where the unit couldn't, so its row starts afresh there.
+  useLayoutEffect(() => {
+    const button = splittable ? opener.current : null
+    if (refocusRef.current === row) {
+      refocusRef.current = null
+      button?.focus()
+    }
+    return () => {
+      if (button && button === document.activeElement) refocusRef.current = row
+    }
+  }, [refocusRef, row, splittable])
   const offered = UNIT_FORMATIONS.filter((formation) => {
     // The half in the transport that split its unit starts there until the unit is rejoined.
     if (halved && moves.view.status === 'setup') return false
@@ -220,6 +242,7 @@ function UnitFormationRow({
           <span className="flex flex-wrap gap-1">
             {splittable ? (
               <Button
+                ref={opener}
                 variant="outline"
                 size="xs"
                 aria-expanded={splitting}
@@ -235,7 +258,7 @@ function UnitFormationRow({
                 size="xs"
                 aria-label={`Rejoin ${host.name}`}
                 onClick={() => {
-                  setSplitting(false)
+                  closePanel()
                   moves.move(row, { kind: 'split-unit', unitKey: host.key, split: null, playerId: army.playerId })
                 }}
               >
@@ -273,9 +296,9 @@ function UnitFormationRow({
           view={moves.view}
           army={army}
           unit={host}
-          onCancel={() => setSplitting(false)}
+          onCancel={closePanel}
           onSave={(command) => {
-            setSplitting(false)
+            closePanel()
             moves.move(row, command)
           }}
         />

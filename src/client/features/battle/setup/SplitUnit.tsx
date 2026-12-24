@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useId, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { attachedUnits } from '../../../../core/attachedUnits'
-import { canTransport, type Command, fieldedPlace, isFirstHalf, type SubmittedUnit, transportLabel } from '../../../../core/battle'
+import { canTransport, type Command, fieldedPlace, type SubmittedUnit, transportLabel } from '../../../../core/battle'
 import type { BattleView } from '../../../../core/battleView'
 import { evenSplit, splittingTransports, type UnitSplit, unitSplitRefusal } from '../../../../core/unitSplit'
 import { nicknamedUnit } from '../../../../core/unitNotes'
@@ -10,6 +10,7 @@ import { sameWargear } from '../../../../core/wargearNames'
 import { Stepper } from '../../../components/Stepper'
 import type { Army } from '../../../sides'
 import { CHOOSABLE, CHOSEN } from './chrome'
+import { standingSplit } from './reservesModel'
 import { asSentence, formatList } from '../../../text'
 import { armyCombatantsQuery, fieldedPlacement } from '../armyPickSources'
 
@@ -31,17 +32,9 @@ export function halfModels(half: Unit): string | null {
 
 /** How the unit opens in the panel: as it is split now, or on an even split the transport has room for, with who joined it where they fit. */
 function openingSplit(army: Army, unit: Unit, original: SubmittedUnit, refused: (split: UnitSplit) => boolean): UnitSplit {
+  const standing = standingSplit(army.units, unit.key)
+  if (standing) return standing
   const joined = attachedUnits(army.units, unit.key).filter((member) => member.key !== unit.key)
-  if (isFirstHalf(unit) && unit.embarkedIn) {
-    const other = army.units.find((candidate) => candidate.splitFrom?.key === unit.key && candidate.key !== unit.key)
-    const keeps = other?.splitFrom?.without ? 1 : unit.splitFrom?.without ? 2 : undefined
-    return {
-      transportKey: unit.embarkedIn,
-      models: unit.modelLines?.map((line) => line.models) ?? [unit.models],
-      joined: joined.map((member) => member.key),
-      ...(keeps ? { keeps } : {}),
-    }
-  }
   const even = evenSplit(original)
   const sizes = original.modelLines?.map((line) => line.models) ?? [original.models]
   const splits = splittingTransports(army.units, original).flatMap((transport) =>

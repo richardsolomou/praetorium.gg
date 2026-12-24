@@ -405,7 +405,7 @@ export function standingWargearCounts(unit: UnitState): { name: string; count: n
 export function standingWargear(unit: UnitState, sought?: number, lost: readonly string[] = []): StandingWargear | undefined {
   const lines = unit.modelLines
   const standing = unit.lines
-  const half = unit.splitFrom && { models: unit.models, absent: (carries: (piece: string) => boolean) => lost.some(carries) }
+  const half = unit.splitFrom && { models: unit.models, lines, absent: (carries: (piece: string) => boolean) => lost.some(carries) }
   if (!lines || !standing) {
     if (!half) return undefined
     // The datasheet is the whole unit's, so a half's counts are its own even where the list tells no models apart.

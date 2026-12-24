@@ -9,7 +9,7 @@ import { casualtyOutcome, type Command, onTheTable, transportLabel, type UnitSta
 import { battleUnitCounts } from '../../../core/attachedUnits'
 import { heldWargearName } from '../../../core/unitSplit'
 import type { SendCommand } from './useCommand'
-import { armyShelves } from './armyUnits'
+import { armyShelves, halvesTogether } from './armyUnits'
 import { type Army, NO_UNITS, type Side, unitless } from '../../sides'
 import { ArmyIdentity } from './ArmyIdentity'
 import { Section } from '../rosters/builder/Section'
@@ -175,7 +175,7 @@ export function ArmyRoster({
        */}
       {lost.length ? (
         <Section title="Destroyed" count={lost.length} open={destroyedOpen} onOpenChange={setDestroyedOpen}>
-          <div className="phone-bleed">{lost.map((unit) => card(unit))}</div>
+          <div className="phone-bleed">{halvesTogether(lost, (unit) => unit).map((unit) => card(unit))}</div>
         </Section>
       ) : null}
     </div>
