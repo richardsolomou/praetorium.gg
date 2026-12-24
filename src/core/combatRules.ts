@@ -583,18 +583,27 @@ function optionPicks(count: number) {
 }
 
 /**
+ * The reading of one named option that holds for the unit with no condition left for the player to check, or undefined
+ * where each states one. An option read more than one way for the unit, as a Doctrina Imperative is for BATTLELINE, gives
+ * its fullest: its rule's extra part applies on top of the plain one.
+ */
+export function standingReading(rule: CombatRule, readings: readonly CombatRuleChoice[]): CombatRuleChoice | undefined {
+  const holds = ({ label, option, units }: CombatRuleChoice) =>
+    label.split(' · ').every((part) => !part.trim() || part === option || (units && rule.keywords && part.startsWith('For ')))
+  return readings.filter(holds).toSorted((a, b) => b.effects.length - a.effects.length)[0]
+}
+
+/**
  * What these named options of a rule give a unit together, as its datasheet shows them, or null where none of them holds on
  * its own: one with a condition the battle doesn't record, as a charge or an afflicted target, stays the player's to
- * switch on. An option read more than one way for the unit, as a Doctrina Imperative is for BATTLELINE, gives its fullest.
+ * switch on.
  */
 export function battlePickOf(rule: CombatRule, options: readonly string[]): BattlePick | null {
   const readings = shownRuleChoices(rule).map(reachingCarriers)
-  const holds = ({ label, option, units }: CombatRuleChoice) =>
-    label.split(' · ').every((part) => !part.trim() || part === option || (units && rule.keywords && part.startsWith('For ')))
   const picked = options.flatMap((option) => {
-    const read = readings.filter((choice) => choice.option && combatTextKey(choice.option) === combatTextKey(option) && holds(choice))
-    const [first] = read.toSorted((a, b) => b.effects.length - a.effects.length)
-    return first ? [{ option, effects: first.effects }] : []
+    const named = readings.filter((choice) => choice.option && combatTextKey(choice.option) === combatTextKey(option))
+    const read = standingReading(rule, named)
+    return read ? [{ option, effects: read.effects }] : []
   })
   if (!picked.length) return null
   return { options: picked.map(({ option }) => option), effects: picked.flatMap(({ effects }) => effects) }

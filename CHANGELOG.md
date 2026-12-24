@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.358.2 (2026-12-24)
+
+### Patch Changes
+
+- 0519c22: [rosters] A Battleline unit's datasheet now shows the extra AP the Conqueror Imperative always gives it, matching the simulator.
+
 ## 0.358.1 (2026-12-24)
 
 ### Patch Changes

@@ -30,9 +30,15 @@ import { DisclosureChevron } from '../../components/DisclosureChevron'
 const roomyAtLoad = typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches
 const roomy = () => roomyAtLoad
 
+const LONE_MATCHUP: FieldedMatchup = { key: '', reversed: false, attacker: '', defender: '' }
+
+/** Which units face each other, and which way round. */
+export type FieldedMatchup = { key: string; reversed: boolean; attacker: string; defender: string }
+
 /** The same matchup surface accepts catalogue picks or already evaluated roster/battle units. */
 export function CombatMatchup({
   entryPoint = 'standalone',
+  fielded = LONE_MATCHUP,
   attacker: liveAttacker,
   defender: liveDefender,
   pending: livePending = false,
@@ -55,6 +61,8 @@ export function CombatMatchup({
   invalidAttachments,
 }: {
   entryPoint?: CombatEntryPoint
+  /** The matchup these units make, which moves on once both have loaded. */
+  fielded?: FieldedMatchup
   attacker: CombatantSnapshot | null
   defender: CombatantSnapshot | null
   pending?: boolean
@@ -76,7 +84,7 @@ export function CombatMatchup({
   /** What the lists pay for every attacker together, and for each unit of the defender; null for a side without points. */
   points?: { attackers: number | null; defender: readonly FieldedPoints[] | null }
   inDialog?: boolean
-  /** Situational settings restored from a shared link, and where to report changes. */
+  /** Situational settings restored from a shared link or for the way round now shown, and where to report changes. */
   initialSettings?: MatchupSettings
   onSettingsChange?: (settings: MatchupSettings) => void
   onCompleted?: () => void
@@ -104,6 +112,21 @@ export function CombatMatchup({
   const [retry, setRetry] = useState(0)
   const [invalidatedChoice, setInvalidatedChoice] = useState(false)
   const [allocation, setAllocation] = useState<readonly string[]>(initialSettings?.allocation ?? [])
+  // New units take the old ones' place in the same view: a new copy of it would close whatever the player opened, and drop
+  // what they set, while the units loaded. Only what belonged to a unit that left goes with it.
+  const [shownMatchup, setShownMatchup] = useState(fielded)
+  if (shownMatchup.key !== fielded.key) {
+    setShownMatchup(fielded)
+    setInvalidatedChoice(false)
+    if (shownMatchup.reversed !== fielded.reversed) {
+      setAdjustments(initialSettings?.adjustments ?? {})
+      setExcludedWeapons(initialSettings?.excluded ?? noExclusions())
+      setAllocation(initialSettings?.allocation ?? [])
+    } else {
+      if (shownMatchup.attacker !== fielded.attacker) setExcludedWeapons(noExclusions())
+      if (shownMatchup.defender !== fielded.defender) setAllocation([])
+    }
+  }
   useEffect(() => {
     onSettingsChange?.({ adjustments, preferences, excluded: excludedWeapons, allocation: [...allocation] })
   }, [adjustments, preferences, excludedWeapons, allocation, onSettingsChange])
@@ -123,13 +146,15 @@ export function CombatMatchup({
     [attacker, defender, chosen, excludedWeapons, allocation],
   )
   const { target, labels, defenceRules, plans, sequenceError } = matchup
+  // While the units catch up with a swap, the choices are already the new attacker's and the weapons still the old one's.
+  const settled = !pending && !failed && !deferring
   const invalidChoices = useStableValue(
-    !pending && !failed && !attacker?.allocationRequired
+    settled && !attacker?.allocationRequired
       ? phases.flatMap(([phase]) => (plans[phase]?.errors.length ? [] : invalidWeaponChoices(preferences, plans[phase]?.choices ?? [])))
       : [],
   )
   // The notice that a choice stopped applying stays until the player picks again, after the choice itself is dropped.
-  if (!invalidatedChoice && ((invalidatedPreferences && !pending && !failed) || invalidChoices.length)) setInvalidatedChoice(true)
+  if (!invalidatedChoice && ((invalidatedPreferences && settled) || invalidChoices.length)) setInvalidatedChoice(true)
   useEffect(() => {
     if (invalidChoices.length)
       setPreferences((current) => Object.fromEntries(Object.entries(current).filter(([key]) => !invalidChoices.includes(key))))
@@ -173,6 +198,7 @@ export function CombatMatchup({
     choosing,
     retry,
     entryPoint,
+    matchupKey: fielded.key,
     onCompleted,
   })
   // An added unit still loading counts, so the first unit's own figure never stands in for the whole attack's.
@@ -189,7 +215,7 @@ export function CombatMatchup({
           adjustments,
         }
       : null,
-    { waiting: pending || failed || choosing || Boolean(joining?.pending), retry, entryPoint, onCompleted },
+    { waiting: pending || failed || choosing || Boolean(joining?.pending), retry, entryPoint, matchupKey: fielded.key, onCompleted },
   )
   const retryCalculation = useCallback(() => setRetry((value) => value + 1), [])
   // After the estimate's effect, so the matchup's own calculation starts first.
@@ -216,6 +242,7 @@ export function CombatMatchup({
     expected: scenarios,
     // A failed load is not pending: the odds clear rather than wait greyed out for prices that never arrive.
     pending: pending && !failed,
+    matchupKey: fielded.key,
   })
   const optimizationKey = useMemo(
     () =>
