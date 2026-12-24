@@ -226,6 +226,8 @@ const sync = {
 }
 
 const SLICE_MS = 20
+/** Longer than a replaced server runs beside the new one: 20 seconds of health probes and Docker's ten-second grace. */
+const FREEZE_SWEEP_AGAIN_MS = 2 * 60_000
 /** How long a start whose first build failed waits before it asks again whether another server still answers. */
 const ASK_AGAIN_MS = 15_000
 // An unref'd immediate lets the loop sleep until some other event wakes it; an unref'd timer wakes it within a millisecond.
@@ -543,7 +545,8 @@ export function app(): App {
     const accounts = new AccountRepository(database)
     const repository = new ProductRepository(accounts, operator)
     // Armies fielded without a freeze freeze one battle at a time, off the player's click.
-    const freezeLater = combatFreezeQueue(freezeFieldedLater)
+    // A singleton of its own, so `shutdown.ts` finishes what waits before the server stops.
+    const freezeLater = globalSingleton('praetorium.combat-freezes', () => combatFreezeQueue(freezeFieldedLater))
     const discordRole = discordSupporterRoleSync(discordRoleConfig(), {
       supporters: (now) => accounts.publicSupporterDiscordIds(now),
       granted: () => accounts.discordSupporterGrants(),
@@ -764,7 +767,7 @@ export function app(): App {
         .catch((error: unknown) => reportServerFailure({ event: 'league_completion_announcements_failed', error }))
     }
     setInterval(remindLeagueDeadlines, 60 * 60 * 1000).unref()
-    // A restart drops the freezes still queued off the click, so the sweep queues again every army still marked pending, each
+    // A crash drops the freezes still queued off the click, so the sweep queues again every army still marked pending, each
     // by its own key, a page at a time in key order. A freeze stored or refused leaves the status index, so the sweep never
     // reads it again; one a worker put off stays pending for the next sweep.
     const sweepFreezes = () =>
@@ -772,6 +775,8 @@ export function app(): App {
         reportServerFailure({ event: 'combat_freeze_sweep_failed', error }),
       )
     sweepFreezes()
+    // Again once the server this one replaces is gone, for an army it marked after the sweep above and never froze.
+    setTimeout(sweepFreezes, FREEZE_SWEEP_AGAIN_MS).unref()
     setInterval(sweepFreezes, 60 * 60 * 1000).unref()
     let thumbnailsPending = true
     let maintainingPhotos = false

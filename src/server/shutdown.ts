@@ -2,7 +2,7 @@ import type { NitroAppPlugin } from 'nitro/types'
 import { shutDownGlobalSingletons } from '../lib/globalSingleton'
 
 /**
- * Sends queued telemetry once Nitro has stopped accepting requests and drained the ones in flight, which it does on
+ * Sends queued telemetry and freezes the armies still waiting (`combatFreezeQueue`) once Nitro has stopped accepting requests and drained the ones in flight, which it does on
  * `SIGTERM` and `SIGINT`. Two seconds fits inside the three `scripts/nodeServer.ts` gives this process before killing it.
  */
 const shutdown: NitroAppPlugin = (nitro) => {

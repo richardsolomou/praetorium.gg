@@ -1,12 +1,13 @@
 /**
  * Runs `freeze` for one battle's fielded armies at a time, off the player's click (`freezeFieldedLater`): a request already
- * waiting is not queued twice, and a failed freeze is logged and leaves the queue running. A restart drops what waits,
- * which the hourly sweep of the `pending` freezes (`sweepPendingFreezes`) queues again.
+ * waiting is not queued twice, and a failed freeze is logged and leaves the queue running. A server told to stop finishes
+ * what waits (`shutdown`), since the next one may serve another catalogue and could not freeze it. What a crash or the
+ * deadline drops stays `pending`, and a sweep queues it again (`sweepPendingFreezes`).
  */
 export function combatFreezeQueue(freeze: (battleId: string, rosterSeq?: number) => Promise<void>) {
   const waiting = new Set<string>()
   let tail = Promise.resolve()
-  return (battleId: string, rosterSeq?: number) => {
+  const queue = (battleId: string, rosterSeq?: number) => {
     const key = JSON.stringify([battleId, rosterSeq ?? null])
     if (waiting.has(key)) return
     waiting.add(key)
@@ -17,6 +18,13 @@ export function combatFreezeQueue(freeze: (battleId: string, rosterSeq?: number)
       })
       .catch((error: unknown) => console.error({ event: 'combat_freeze_failed', when: 'background', error }))
   }
+  /** Settles once everything queued has frozen, or after `timeoutMs`. */
+  const shutdown = async (timeoutMs: number) => {
+    let deadline: NodeJS.Timeout | undefined
+    await Promise.race([tail, new Promise<void>((resolve) => (deadline = setTimeout(resolve, timeoutMs)))])
+    clearTimeout(deadline)
+  }
+  return Object.assign(queue, { shutdown })
 }
 
 /** How many `pending` freezes the sweep reads at a time. */
