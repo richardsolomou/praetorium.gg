@@ -1,14 +1,25 @@
 import type { BuiltRoster, Roster, SubmittedUnit } from './battle'
+import type { Datasheet } from './datasheet'
 import type { RosterPick } from './roster'
 import type { TextRoster } from './textRoster'
-import type { CombatPatrolData } from './vsDataConstruction'
+
+/** One of a patrol's units, with the datasheet it prints where VS Data's release records one. */
+export type PatrolUnit = {
+  id: string
+  name: string
+  /** On the one unit that holds the Warlord. */
+  warlord?: true
+  /** Each kind of model with what one of them carries; `baseSize` as VS Data types it. */
+  models: { name: string; count: number; wargear: { name: string; count: number }[]; wounds?: number; baseSize?: unknown }[]
+  sheet?: Datasheet
+}
 
 /** A patrol a list can take, each Enhancement with the VS Data ID a list saves. */
 export type CombatPatrol = {
   /** The Detachment ID a list saves for it (`savedPatrolId`). */
   id: string
   name: string
-  units: CombatPatrolData['units']
+  units: PatrolUnit[]
   enhancements: { id: string; name: string; default?: true }[]
 }
 
@@ -57,14 +68,20 @@ const defaultEnhancement = (patrol: CombatPatrol) => patrol.enhancements.find((e
 export const patrolEnhancement = (patrol: CombatPatrol, picks: readonly Pick<RosterPick, 'vs'>[]) =>
   patrol.enhancements.find((each) => picks.some((pick) => pick.vs?.enhancement === each.id)) ?? defaultEnhancement(patrol)
 
-export const patrolModels = (unit: CombatPatrol['units'][number]) => unit.models.reduce((total, model) => total + model.count, 0)
+export const patrolModels = (unit: PatrolUnit) => unit.models.reduce((total, model) => total + model.count, 0)
 
 /** A unit's wargear as its card lists it: each item with how many the whole unit has. */
-export function patrolWargear(unit: CombatPatrol['units'][number]) {
+export function patrolWargear(unit: PatrolUnit) {
   const held = new Map<string, number>()
   for (const model of unit.models)
     for (const item of model.wargear) held.set(item.name, (held.get(item.name) ?? 0) + item.count * model.count)
   return [...held].map(([name, count]) => ({ name, count }))
+}
+
+/** The wounds every model of the unit has, which its battle counts it by; none where they differ, which each line then says. */
+const sharedWounds = ({ models }: PatrolUnit): { wounds?: number } => {
+  const wounds = models[0]?.wounds
+  return wounds && models.every((model) => model.wounds === wounds) ? { wounds } : {}
 }
 
 /**
@@ -77,11 +94,13 @@ const patrolUnits = (patrol: CombatPatrol): SubmittedUnit[] =>
     name: unit.name,
     points: 0,
     models: patrolModels(unit),
+    ...sharedWounds(unit),
     ...(unit.models.length > 1
       ? {
           modelLines: unit.models.map((model) => ({
             name: model.name,
             models: model.count,
+            ...(model.wounds && !sharedWounds(unit).wounds ? { wounds: model.wounds } : {}),
             wargear: model.wargear.map((item) => ({ name: item.name, count: item.count * model.count })),
           })),
         }
@@ -95,6 +114,20 @@ const patrolUnits = (patrol: CombatPatrol): SubmittedUnit[] =>
     upgrades: [],
     joined: [],
   }))
+
+/**
+ * The patrol's unit a battle froze `unit` from: the one at its place, or the only one of its name once the patrol's units
+ * have moved. A battle freezes no stat line but wounds, as for any other unit, so its datasheet is this one's.
+ */
+export function fieldedPatrolUnit(
+  patrol: Pick<CombatPatrol, 'units'> | undefined,
+  unit: Pick<SubmittedUnit, 'key' | 'name'>,
+): PatrolUnit | undefined {
+  const placed = patrol?.units[Number.parseInt(unit.key, 10)]
+  if (placed?.name === unit.name) return placed
+  const named = patrol?.units.filter(({ name }) => name === unit.name) ?? []
+  return named.length === 1 ? named[0] : undefined
+}
 
 /**
  * A Combat Patrol list as a battle fields it. It freezes no picks, which are what the simulator, a freeze and a copy of a

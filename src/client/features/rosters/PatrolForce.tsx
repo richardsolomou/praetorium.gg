@@ -1,20 +1,28 @@
 import { type ReactNode, useState } from 'react'
 import type { SubmittedUnit } from '../../../core/battle'
-import { type CombatPatrol, patrolModels, patrolWargear } from '../../../core/combatPatrol'
+import { type CombatPatrol, fieldedPatrolUnit, type PatrolUnit, patrolModels, patrolWargear } from '../../../core/combatPatrol'
+import { vsDataBaseSizeSchema } from '../../../shared/vsData'
+import { countLabel } from '../../text'
+import { BaseSizes } from './builder/BaseSizes'
+import { baseNeeds } from './builder/baseNeeds'
 import { Pane } from './builder/Pane'
 import { Section } from './builder/Section'
 import { UnitCard } from './builder/UnitCard'
+import { PatrolDatasheet } from './PatrolDatasheet'
+import { PatrolPrintSheets } from './PatrolPrintSheets'
 import { RosterBody, RosterUnits } from './RosterPresentation'
 
 type Piece = { name: string; count: number }
 /** A patrol's unit as its card and pane draw it, each kind of model with what one of them carries. */
-type ForceUnit = {
+export type ForceUnit = {
   key: string
   name: string
   models: number
   warlord: boolean
   wargear: readonly Piece[]
   kinds: readonly { name: string; count: number; wargear: readonly Piece[] }[]
+  /** The patrol's own record of it, which holds its datasheet; absent once its book no longer has the patrol. */
+  patrolUnit?: PatrolUnit
 }
 
 export const patrolForce = (patrol: CombatPatrol): ForceUnit[] =>
@@ -25,10 +33,11 @@ export const patrolForce = (patrol: CombatPatrol): ForceUnit[] =>
     warlord: unit.warlord === true,
     wargear: patrolWargear(unit),
     kinds: unit.models,
+    patrolUnit: unit,
   }))
 
-/** The same force as a battle froze it, whose lines count each piece over all their models. */
-export const frozenForce = (units: readonly SubmittedUnit[]): ForceUnit[] =>
+/** The same force as a battle froze it, whose lines count each piece over all their models, with the datasheets of `patrol`. */
+export const frozenForce = (units: readonly SubmittedUnit[], patrol: CombatPatrol | undefined): ForceUnit[] =>
   units.map((unit) => ({
     key: unit.key,
     name: unit.name,
@@ -40,12 +49,33 @@ export const frozenForce = (units: readonly SubmittedUnit[]): ForceUnit[] =>
       count: line.models,
       wargear: line.wargear.map((piece) => ({ name: piece.name, count: piece.count / line.models })),
     })),
+    patrolUnit: fieldedPatrolUnit(patrol, unit),
   }))
 
+/** The bases its models stand on, as any other unit's model count opens them; none where VS Data leaves one of them out. */
+const basesOf = ({ models, patrolUnit }: ForceUnit) =>
+  baseNeeds(
+    patrolUnit?.models.map(({ name, baseSize }) => {
+      const size = vsDataBaseSizeSchema.safeParse(baseSize)
+      return { models: [name], size: size.success ? size.data : null }
+    }),
+    patrolUnit?.models.map(({ name, count }) => ({ name, count, holding: () => null })) ?? [],
+    models,
+  )
+
 /** A Combat Patrol's Enhancement over its units, which nobody can change, beside the models of the one opened. */
-export function PatrolForce({ units, enhancement }: { units: readonly ForceUnit[]; enhancement: ReactNode }) {
+export function PatrolForce({
+  catalogueId,
+  units,
+  enhancement,
+}: {
+  catalogueId: string
+  units: readonly ForceUnit[]
+  enhancement: ReactNode
+}) {
   const [open, setOpen] = useState<string | null>(null)
   const unit = units.find((each) => each.key === open)
+  const sheet = unit?.patrolUnit?.sheet
   return (
     <RosterBody>
       <RosterUnits>
@@ -78,20 +108,43 @@ export function PatrolForce({ units, enhancement }: { units: readonly ForceUnit[
             ))}
           </div>
         </Section>
+        <PatrolPrintSheets catalogueId={catalogueId} units={units} />
       </RosterUnits>
-      <Pane variant="loadout" threeColumn={false} open={unit !== undefined} title={unit?.name ?? 'Unit'} onClose={() => setOpen(null)}>
-        {unit ? (
+      <Pane
+        variant="loadout"
+        threeColumn={false}
+        open={unit !== undefined}
+        title={unit?.name ?? 'Unit'}
+        actions={
+          unit && sheet ? (
+            <BaseSizes needs={basesOf(unit)} models={unit.models}>
+              <span className="text-sm text-dim">{countLabel(unit.models, 'model')}</span>
+            </BaseSizes>
+          ) : undefined
+        }
+        onClose={() => setOpen(null)}
+      >
+        {unit && sheet ? (
+          // Keyed so another unit's datasheet starts from the top.
+          <PatrolDatasheet
+            key={unit.key}
+            catalogueId={catalogueId}
+            sheet={sheet}
+            models={unit.kinds.map((kind) => (
+              <div key={kind.name}>
+                <h3 className="eyebrow mb-1.5 flex items-baseline justify-between gap-2 text-bone">
+                  <span className="min-w-0">{kind.name}</span>
+                  <span className="readout normal-case text-dim">{kind.count}</span>
+                </h3>
+                <Pieces wargear={kind.wargear} />
+              </div>
+            ))}
+          />
+        ) : unit ? (
           <div className="px-3 pb-3 [--gutter:--spacing(3)]">
             {unit.kinds.map((kind) => (
               <Section key={kind.name} title={kind.name} count={kind.count}>
-                <ul className="space-y-0.5 text-sm text-dim">
-                  {kind.wargear.map((piece) => (
-                    <li key={piece.name}>
-                      {piece.count > 1 ? <span className="readout">{piece.count}x </span> : null}
-                      {piece.name}
-                    </li>
-                  ))}
-                </ul>
+                <Pieces wargear={kind.wargear} />
               </Section>
             ))}
           </div>
@@ -104,6 +157,17 @@ export function PatrolForce({ units, enhancement }: { units: readonly ForceUnit[
     </RosterBody>
   )
 }
+
+const Pieces = ({ wargear }: { wargear: readonly Piece[] }) => (
+  <ul className="space-y-0.5 text-sm text-dim">
+    {wargear.map((piece) => (
+      <li key={piece.name}>
+        {piece.count > 1 ? <span className="readout">{piece.count}x </span> : null}
+        {piece.name}
+      </li>
+    ))}
+  </ul>
+)
 
 export const ChosenEnhancement = ({ name }: { name: string | undefined }) => (
   <p className="py-1 text-sm font-semibold text-achieved">{name ?? 'None'}</p>

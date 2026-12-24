@@ -98,27 +98,13 @@ export function ArmyLoadout({
   const rulesBook = frozen ? frozenRulesBook(built.catalogueId) : built.catalogueId
   const detachmentRules = useDetachmentRules(rulesBook, faction?.detachments, detachmentIds)
   const ruleOwners = useMemo(() => detachmentRuleOwners(rulesBook, faction), [rulesBook, faction])
-  const pane = useRef<HTMLDivElement>(null)
+  const pane = useSoughtRow(seek)
   // The list's key, so a pick reads the same here, on its roster page and in the builder.
   const choiceScope = isSampleSeat(army.playerId)
     ? sampleChoiceScope(army.playerId)
     : army.rosterId
       ? `roster:${army.rosterId}`
       : `battle:${army.playerId}:${army.roster!.fieldedAt}`
-  // The datasheet can arrive after the press, so the row is waited for rather than looked for once.
-  useEffect(() => {
-    const root = pane.current
-    if (!seek || !root) return
-    const reach = () => {
-      const row = root.querySelector('[data-sought]')
-      row?.scrollIntoView({ block: 'start', behavior: 'smooth' })
-      return Boolean(row)
-    }
-    if (reach()) return
-    const watch = new MutationObserver(() => reach() && watch.disconnect())
-    watch.observe(root, { childList: true, subtree: true })
-    return () => watch.disconnect()
-  }, [seek])
 
   return (
     <div ref={pane} data-army-loadout className="min-w-0 bg-sunken">
@@ -188,6 +174,26 @@ export function ArmyLoadout({
 }
 
 const ignoreEdit = () => undefined
+
+/** The pane whose datasheet scrolls to the row a player sought, on every press. */
+export function useSoughtRow(seek: { line: number; press: number } | undefined) {
+  const pane = useRef<HTMLDivElement>(null)
+  // The datasheet can arrive after the press, so the row is waited for rather than looked for once.
+  useEffect(() => {
+    const root = pane.current
+    if (!seek || !root) return
+    const reach = () => {
+      const row = root.querySelector('[data-sought]')
+      row?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+      return Boolean(row)
+    }
+    if (reach()) return
+    const watch = new MutationObserver(() => reach() && watch.disconnect())
+    watch.observe(root, { childList: true, subtree: true })
+    return () => watch.disconnect()
+  }, [seek])
+  return pane
+}
 
 /** The battle's frozen copy of the army, as its side panel reads it, or none for an army fielded before battles kept one. */
 function frozenRead(army: Army, token: string): FrozenFrom | undefined {

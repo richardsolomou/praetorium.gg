@@ -314,7 +314,23 @@ export type CombatPatrolData = {
     name: string
     /** On the one unit that holds the Warlord. */
     warlord?: true
-    models: { name: string; count: number; wargear: { name: string; count: number }[] }[]
+    models: {
+      name: string
+      count: number
+      wargear: { name: string; count: number }[]
+      /** Those the model has beyond its unit's. */
+      keywords?: string[]
+      /** Its stat line. Absent, as every field of the unit's datasheet is, from a release before VS Data recorded them. */
+      profile?: Omit<UnitProfileData, 'unit' | 'models'>
+    }[]
+    keywords?: string[]
+    /** Those of `keywords` the datasheet prints as faction keywords. */
+    factionKeywords?: string[]
+    coreAbilities?: CoreAbility[]
+    /** The patrol's units it can join as a Leader, by ID. */
+    leads?: string[]
+    /** Each weapon of its models by the name their `wargear` gives it, with a profile for each mode and each phase it is used in. */
+    weapons?: { name: string; profiles: (Omit<WeaponProfileData, 'unit' | 'wargear'> & { name?: string })[] }[]
   }[]
   /** The Enhancements a player picks one of; `default` marks the one selected until they do. */
   enhancements: { id?: string; name: string; default?: true }[]

@@ -148,6 +148,7 @@ export function PatrolRoster({
       />
       {patrol ? (
         <PatrolForce
+          catalogueId={setup.catalogueId}
           units={patrolForce(patrol)}
           enhancement={
             editable ? (

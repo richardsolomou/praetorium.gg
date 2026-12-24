@@ -5,12 +5,12 @@ import { cachedIn, remember, uniqueBy } from '../core/collections'
 import type { CombatCarrier } from '../core/combatLoadout'
 import type { DatasheetRelationship } from '../core/datasheet'
 import { type DatasheetSearchFields, dedupeWeapons } from '../core/datasheetSearch'
-import { profileBaseSize } from '../core/datasheetStructure'
+import { invulnerableSaveOf, profileBaseSize, withInvulnerableColumn } from '../core/datasheetStructure'
 import { unitNameKey } from '../core/name'
 import { summaryBlocks, type SummaryInline } from '../core/summaryMarkdown'
 import { loadoutSheet } from '../core/combatLoadouts'
 import { vsAbilityId, vsHeldCopies, type VsBuiltUnit } from '../core/vsDataBuild'
-import type { Definition, VsDataDefinitions } from '../core/vsDataConstruction'
+import type { Definition, InvulnerableSave, VsDataDefinitions } from '../core/vsDataConstruction'
 import { vsCarriedAbilities, vsHeldAbilities, vsOfferedAbilities, type VsRosterUnit, vsUnitWargear } from '../core/vsDataRoster'
 import { ownReferenceRoute, type LoadedCatalogue } from './catalogueIndex'
 import { type VsDataInvulnerableSave, vsDataBaseSizeSchema } from './vsData'
@@ -327,12 +327,20 @@ function vsUnitSheet(
 
 /** A VS Data stat line as a datasheet's Unit profile prints it, under `vs:<line>`, with its invulnerable save and base. */
 export function vsUnitLineProfile(definitions: VsDataDefinitions, line: UnitLines[number]): Datasheet['profiles'][number] {
+  const base = vsDataBaseSizeSchema.safeParse(definitions.get('unit-profile', line.id)?.data.baseSize)
+  return printedUnitLine(`vs:${line.id}`, line, base.success ? lineBaseText(base.data, line.modelIds) : null)
+}
+
+/** Stat line values as a datasheet's Unit profile prints them under `id`, with their invulnerable save and base. */
+export function printedUnitLine(
+  id: string,
+  line: Pick<UnitLines[number], 'name' | 'values' | 'saves'>,
+  baseText: string | null,
+): Datasheet['profiles'][number] {
   // A save that holds against every attack, as `vsDefenderLines` reads one.
   const save = Math.min(...line.saves.flatMap((each) => (each.against || each.conditional ? [] : [each.roll])))
-  const base = vsDataBaseSizeSchema.safeParse(definitions.get('unit-profile', line.id)?.data.baseSize)
-  const baseText = base.success ? lineBaseText(base.data, line.modelIds) : null
   return {
-    id: `vs:${line.id}`,
+    id,
     name: line.name,
     type: 'Unit',
     values: [
@@ -345,6 +353,24 @@ export function vsUnitLineProfile(definitions: VsDataDefinitions, line: UnitLine
       ...(baseText ? [{ name: 'Base', value: baseText }] : []),
     ],
   }
+}
+
+/**
+ * A Unit profile with the saves that hold against only some attacks, or under a condition, in its InSv column, as the
+ * catalogue prints them, "5+ (Ranged)" or "4+*", where it holds no save against every attack (`vsUnitLineProfile`). The
+ * page shows VS Data's typed saves in its place; the API and agents read the column.
+ */
+export function withLimitedSaves(
+  profile: Datasheet['profiles'][number],
+  saves: readonly InvulnerableSave[],
+): Datasheet['profiles'][number] {
+  if (!saves.length || invulnerableSaveOf(profile.values)) return profile
+  const value = saves
+    .map(
+      (save) => `${save.roll}+${save.conditional ? '*' : ''}${save.against ? ` (${save.against === 'ranged' ? 'Ranged' : 'Melee'})` : ''}`,
+    )
+    .join(' / ')
+  return { ...profile, values: withInvulnerableColumn(profile.values, { name: 'InSv', value }) }
 }
 
 const searchFields = new WeakMap<LoadedCatalogue, Map<string, DatasheetSearchFields | null>>()

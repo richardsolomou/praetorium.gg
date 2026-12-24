@@ -9,7 +9,7 @@ import { useBattleSizes } from '../../components/battleSizes'
 import { ListBuilder, type FrozenRoster } from './ListBuilder'
 import { NO_PREP } from './rosterDraft'
 import { ChosenEnhancement, frozenForce, PatrolForce } from './PatrolForce'
-import { isPatrolList } from '../../../core/combatPatrol'
+import { isPatrolList, patrolIdOf } from '../../../core/combatPatrol'
 import { RosterBody, RosterHeader, RosterShell, RosterUnits } from './RosterPresentation'
 import { usePrintWhenReady } from './usePrintWhenReady'
 
@@ -41,7 +41,8 @@ export function BattleRosterSnapshot({
   const retiredFaction = frozen ? { ...frozenFaction(frozen), edition } : undefined
   const faction = retiredFaction ?? factionResult.data
   const reading = rosterReading(roster)
-  usePrintWhenReady(Boolean(print) && (reading.kind === 'text' || isPatrolList(built)))
+  // A patrol's datasheets come with its faction, so it prints once that answered.
+  usePrintWhenReady(Boolean(print) && (reading.kind === 'text' || (isPatrolList(built) && !factionResult.isLoading)))
 
   if (built && isPatrolList(built))
     return (
@@ -58,7 +59,11 @@ export function BattleRosterSnapshot({
             modelCount={built.units.reduce((total, unit) => total + unit.models, 0)}
             detachments={detachments(built)}
           />
-          <PatrolForce units={frozenForce(built.units)} enhancement={<ChosenEnhancement name={built.patrolEnhancement} />} />
+          <PatrolForce
+            catalogueId={built.catalogueId}
+            units={frozenForce(built.units, frozen ? undefined : factionResult.data?.patrols?.find(({ id }) => id === patrolIdOf(built)))}
+            enhancement={<ChosenEnhancement name={built.patrolEnhancement} />}
+          />
         </RosterShell>
       </main>
     )

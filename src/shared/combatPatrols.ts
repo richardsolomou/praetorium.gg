@@ -1,6 +1,8 @@
 import type { Roster } from '../core/battle'
-import { type CombatPatrol, patrolIdOf, patrolSnapshot, patrolVsId, savedPatrolId } from '../core/combatPatrol'
+import { cachedIn } from '../core/collections'
+import { type CombatPatrol, type PatrolUnit, patrolIdOf, patrolSnapshot, savedPatrolId } from '../core/combatPatrol'
 import type { LoadedCatalogue } from './catalogueIndex'
+import { patrolUnitsOf } from './patrolDatasheets'
 import { vsDefinitionsOf } from './vsDataBuild'
 import type { VsLoaded } from './vsLoaded'
 
@@ -12,15 +14,18 @@ export function combatPatrolsFor(loaded: VsLoaded, catalogueId: string): CombatP
   const definitions = vsDefinitionsOf(loaded)
   const faction = loaded.vsRoster?.books[catalogueId.slice(catalogueId.indexOf('~') + 1)]
   if (!definitions || !faction) return []
-  const patrols = definitions.all('combat-patrol').flatMap(({ id, name, data }) => {
-    const enhancements = data.enhancements.flatMap((each) => (each.id ? [{ ...each, id: each.id }] : []))
-    return enhancements.length === data.enhancements.length ? [{ id: savedPatrolId(id), name, units: data.units, enhancements }] : []
-  })
   const of = (owner: string | undefined) =>
-    patrols.filter(({ id }) => owner && definitions.get('detachment', patrolVsId(id))?.data.faction === owner)
+    definitions.all('combat-patrol').flatMap(({ id, name, data }) => {
+      if (!owner || definitions.get('detachment', id)?.data.faction !== owner) return []
+      const enhancements = data.enhancements.flatMap((each) => (each.id ? [{ ...each, id: each.id }] : []))
+      if (enhancements.length !== data.enhancements.length) return []
+      const units = cachedIn(patrolUnits, loaded, id, () => patrolUnitsOf(data.units, loaded.keywords ?? []))
+      return [{ id: savedPatrolId(id), name, units, enhancements }]
+    })
   const own = of(faction)
   return own.length ? own : of(definitions.get('faction', faction)?.data.parent)
 }
+const patrolUnits = new WeakMap<VsLoaded, Map<string, PatrolUnit[]>>()
 
 /** The patrol a Combat Patrol list takes, or null where its book no longer offers it. */
 export function listPatrol(loaded: VsLoaded, list: { catalogueId: string; detachmentIds: readonly string[] }): CombatPatrol | null {

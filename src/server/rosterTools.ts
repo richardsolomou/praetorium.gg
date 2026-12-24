@@ -26,6 +26,7 @@ import { datasheetName, vsDatasheetName, vsFactionName, vsUnitName } from '../sh
 import {
   COMBAT_PATROL,
   type CombatPatrol,
+  type PatrolUnit,
   isPatrolList,
   patrolEnhancement,
   patrolModels,
@@ -242,6 +243,18 @@ export async function rosterSummary(roster: SummarisedRoster, written: readonly 
   }
 }
 
+/**
+ * What a patrol unit's own datasheet prints, in the shape `get_datasheet` answers any other unit's, which holds none of
+ * these: a patrol's units are fielded only there.
+ */
+const patrolStats = ({ profiles, keywords, modelKeywords, abilities, attachments }: NonNullable<PatrolUnit['sheet']>) => ({
+  profiles: profiles.map(({ name, type, count, values }) => ({ name, type, ...(count === undefined ? {} : { count }), values })),
+  keywords,
+  ...(modelKeywords ? { modelKeywords } : {}),
+  coreAbilities: abilities.map(({ name }) => name),
+  ...(attachments.length ? { leads: attachments.map(({ name }) => name) } : {}),
+})
+
 /** A Combat Patrol as `rosterSummary` gives any other list: its units come with the patrol, so none is a pick to change. */
 function patrolSummary(roster: SummarisedRoster, patrol: CombatPatrol, loaded: LoadedCatalogue) {
   const enhancement = patrolEnhancement(patrol, roster.picks)
@@ -268,6 +281,7 @@ function patrolSummary(roster: SummarisedRoster, patrol: CombatPatrol, loaded: L
       models: patrolModels(unit),
       warlord: unit.warlord === true,
       wargear: patrolWargear(unit),
+      ...(unit.sheet ? patrolStats(unit.sheet) : {}),
     })),
     records: [{ kind: 'combat-patrol', id: patrolVsId(patrol.id) }],
     unchecked: [],

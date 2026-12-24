@@ -87,6 +87,16 @@ function unitValue(field: (typeof UNIT_FIELDS)[keyof typeof UNIT_FIELDS], data: 
   return field === 'save' || field === 'leadership' ? roll(value) : String(value)
 }
 
+/** A VS Data unit profile's characteristics as a datasheet prints them. */
+export function vsUnitValues(data: UnitProfileData): VsStatValues {
+  const values: VsStatValues = {}
+  for (const [kind, field] of Object.entries(UNIT_FIELDS) as [keyof typeof UNIT_FIELDS, (typeof UNIT_FIELDS)[keyof typeof UNIT_FIELDS]][]) {
+    const value = unitValue(field, data)
+    if (value !== undefined) values[kind] = value
+  }
+  return values
+}
+
 /** A keyword VS Data prints with rules words in it, as some printed `[ONE SHOT]: …` sentences are, which no datasheet shows. */
 export const unreadableKeyword = (keyword: string) => /[.[\]]/.test(keyword)
 
@@ -162,6 +172,9 @@ const MODE_SPELLINGS: Readonly<Record<string, string>> = {
   overcharge: 'overcharged',
   supercharge: 'supercharged',
 }
+
+/** One of a weapon's several modes in a phase by its weapon's name, as the catalogue prints one. */
+export const weaponModeName = (weapon: string, mode: string) => (same(mode).startsWith(same(weapon)) ? mode : `➤ ${weapon} - ${mode}`)
 
 /** A weapon's name without the leading article either source may print, as The Executioner's Axe. */
 const withoutArticle = (name: string) => name.replace(/^[\s➤]*the\s+/i, '')
@@ -248,14 +261,7 @@ export function vsProfilesIndex(
     const unitLines = definitions.unitProfilesOf(unit).flatMap((profile: Definition<'unit-profile'>) => {
       // A stat line VS Data names no models for among several cannot be placed on a model.
       if (profile.data.gaps?.some((gap) => gap.field === 'models')) return []
-      const values: VsStatValues = {}
-      for (const [kind, field] of Object.entries(UNIT_FIELDS) as [
-        keyof typeof UNIT_FIELDS,
-        (typeof UNIT_FIELDS)[keyof typeof UNIT_FIELDS],
-      ][]) {
-        const value = unitValue(field, profile.data)
-        if (value !== undefined) values[kind] = value
-      }
+      const values = vsUnitValues(profile.data)
       const models = profile.data.models?.flatMap((id) => named('model', id) ?? [])
       const saves = profile.data.invulnerableSave === undefined ? [] : [profile.data.invulnerableSave].flat()
       return [{ id: profile.id, name: profile.name, ...(models ? { models, modelIds: profile.data.models } : {}), values, saves }]
@@ -283,15 +289,7 @@ export function vsProfilesIndex(
         // VS Data names a mode alone, and a weapon's one profile in each phase by the phase, so they take the weapon's name
         // as the catalogue prints them, a mode's as the marked `➤ Weapon - mode` that mode grouping and rules naming the
         // weapon read.
-        name: !wargear
-          ? name
-          : count > 1
-            ? same(name).startsWith(same(wargear))
-              ? name
-              : `➤ ${wargear} - ${name}`
-            : (profiles.get(data.wargear!) ?? 1) > 1
-              ? wargear
-              : name,
+        name: !wargear ? name : count > 1 ? weaponModeName(wargear, name) : (profiles.get(data.wargear!) ?? 1) > 1 ? wargear : name,
         ...(data.wargear ? { wargear: data.wargear } : {}),
         ...(data.onlyAgainst?.length ? { onlyAgainst: data.onlyAgainst } : {}),
         ...(data.keywordRules && Object.keys(data.keywordRules).length ? { keywordRecords: data.keywordRules } : {}),
