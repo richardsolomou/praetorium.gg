@@ -1,4 +1,3 @@
-import { Link } from '@tanstack/react-router'
 import { noExclusions } from '../../../core/combatMatchup'
 import { GuideHelp } from '../onboarding/GuideHelp'
 import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
@@ -6,7 +5,6 @@ import { posthog } from 'posthog-js'
 import { ArrowLeftRight, Plus } from 'lucide-react'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
-import { buttonClass } from '../../components/buttonClass'
 import { ControlTooltip } from '../../components/ControlTooltip'
 import { PageContent, PageHeader } from '../../components/Page'
 import { advanceOnboarding, ONBOARDING_FOCUS_EVENT } from '../onboarding/onboarding'
@@ -113,9 +111,6 @@ export const CombatSimulator = memo(function CombatSimulator({
             >
               Try an example
             </Button>
-            <Link to="/simulator/practice" className={buttonClass({ variant: 'outline', className: 'min-h-11' })}>
-              Practice drills
-            </Link>
             {!units.isPending && !example ? (
               <p className="w-full text-sm text-dim">Example unavailable. Choose your own units below.</p>
             ) : null}

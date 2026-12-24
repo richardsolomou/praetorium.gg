@@ -23,7 +23,6 @@ const PUBLIC_PAGES = [
   '/rosters?view=discover',
   '/rules',
   '/simulator',
-  '/simulator/practice',
   '/apps',
   '/sources',
   '/support',

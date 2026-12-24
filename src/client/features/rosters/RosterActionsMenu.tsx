@@ -19,11 +19,9 @@ import {
   Eye,
   Share2,
   Swords,
-  Target,
   Trash2,
   Unlink,
 } from 'lucide-react'
-import { Link } from '@tanstack/react-router'
 import { posthog } from 'posthog-js'
 import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
@@ -192,13 +190,6 @@ export function RosterActionsMenu({
     </>
   ) : null
 
-  // A drill reads the roster by its address, so a list nobody has saved has none to practise with.
-  const practiceItem =
-    !frozen && savedId ? (
-      <DropdownMenuItem disabled={!hasUnits} render={<Link to="/simulator/practice" search={{ roster: savedId }} />}>
-        <Target /> Practice drills
-      </DropdownMenuItem>
-    ) : null
   const testTargets = !frozen ? (
     <DropdownMenuItem disabled={!hasUnits || pricing} onClick={chosen('roster_targets_opened', onTestTargets)}>
       <Calculator /> Test targets
@@ -244,7 +235,6 @@ export function RosterActionsMenu({
           </DropdownMenuItem>
         ) : null}
         {testTargets}
-        {practiceItem}
         {planItem}
         {readItems}
       </MenuSection>
