@@ -678,11 +678,13 @@ export const outdatedSealedEventEntriesForRoster = readProcedure(
   },
 )
 
-/** Whether a reader may find an event in lists: a public tournament or group, a group they are in, or one of their own. */
+/**
+ * Whether a reader may find an event in lists: a public tournament or one of their own, or the game of a public group or one
+ * they are in. Entering a private group's game is not enough, since `privateReaders` closes it to a player who has left.
+ */
 function listsEvent(host: EventHost, personal: ReadonlySet<string>, groupIds: ReadonlySet<string>) {
-  if (personal.has(host.event.id)) return true
-  if (host.kind === 'tournament') return host.tournament.visibility === 'public'
-  return host.group.visibility === 'public' || groupIds.has(host.group.id)
+  if (host.kind === 'group') return host.group.visibility === 'public' || groupIds.has(host.group.id)
+  return host.tournament.visibility === 'public' || personal.has(host.event.id)
 }
 
 const FRIEND_ROSTERS = 50
