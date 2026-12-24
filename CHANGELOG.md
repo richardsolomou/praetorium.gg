@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.358.5 (2026-12-24)
+
+### Patch Changes
+
+- ab85fdc: [rosters] A character leading a unit now gets what its own abilities give for that unit's keywords, on its datasheet and in the simulator, such as the Conqueror Imperative's extra AP for a Tech-Priest Dominus leading Battleline Skitarii Rangers.
+
 ## 0.358.4 (2026-12-24)
 
 ### Patch Changes
