@@ -960,12 +960,10 @@ export const saveBattleResults = procedure({ payload: t.string() }, async (tx, {
   const ids = [...input.results.map((row) => row.battleId), ...input.removed]
   const held = new Map((await tx.db.battleResults.battleId.filterAny(ids)).map((row) => [row.battleId, row]))
   const removed = input.removed.filter((battleId) => held.has(battleId))
-  const written = input.results.map(({ battleId, finishedAt, result, handPoints, playedMs }) => ({
-    battleId,
-    finishedAt: BigInt(finishedAt),
-    result,
-    handPoints,
-    playedMs: playedMs === null ? null : BigInt(playedMs),
+  const written = input.results.map((row) => ({
+    ...row,
+    finishedAt: BigInt(row.finishedAt),
+    playedMs: row.playedMs === null ? null : BigInt(row.playedMs),
   }))
   if (removed.length) await tx.sql.delete(battleResults).where(inArray(battleResults.battleId, removed))
   if (written.length)
@@ -988,7 +986,7 @@ export const saveBattleResults = procedure({ payload: t.string() }, async (tx, {
     const rows = [held.get(battleId), after.get(battleId)]
     if (rows[0]?.result === rows[1]?.result && rows[0]?.finishedAt === rows[1]?.finishedAt) continue
     const moved = rows.flatMap((row) => row ?? [])
-    for (const { finishedAt } of moved) if (from === undefined || finishedAt < from) from = finishedAt
+    for (const row of moved) if (from === undefined || row.finishedAt < from) from = row.finishedAt
     const seats = moved.flatMap((row) => storedResult.parse(JSON.parse(row.result)).playerIds)
     for (const userId of await battleAchievers(tx, battleId, seats)) achievers.add(userId)
   }
@@ -1026,13 +1024,13 @@ export const ratingsBefore = readProcedure({ from: t.u64(), playerIds: t.array(t
 export const saveRatingSteps = procedure({ payload: t.string() }, async (tx, { payload }) => {
   const input = decodePayload(stepWrite, payload, 'Invalid rating steps')
   await heldStandings(tx, input.holder)
-  const rows = input.steps.map(({ battleId, playerId, finishedAt, ...step }) => ({
+  const rows = input.steps.map(({ battleId, playerId, finishedAt: finished, ...step }) => ({
     ...step,
     key: JSON.stringify([step.table, playerId, battleId]),
     holder: JSON.stringify([step.table, playerId]),
     battle_id: battleId,
     player_id: playerId,
-    finished_at: finishedAt,
+    finished_at: finished,
   }))
   const holders = new Set(rows.map((row) => row.holder))
   if (input.first)
