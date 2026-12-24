@@ -16,7 +16,7 @@ const groupOf = (data: unknown) => (data as { group?: { token: string } | null }
 /**
  * Drops the saved screens of groups, and of their games, that the player may no longer open. Nothing rereads a screen nobody
  * is looking at, so its copy would otherwise stay on the device as it was. The list of groups names the player's own first
- * and stops at a hundred, so a group it leaves out is asked for itself. `staleTime` is how old an answer may be.
+ * and stops at a hundred, so a group it leaves out is asked for itself. `staleTime` is how old an answer the lists may give.
  */
 export async function dropClosedGroups(client: QueryClient, staleTime: number) {
   const cache = client.getQueryCache()
@@ -35,7 +35,7 @@ export async function dropClosedGroups(client: QueryClient, staleTime: number) {
   const closed = new Set<unknown>()
   for (const token of saved) {
     const line = groups.find((group) => group.token === token)
-    const group = line ? null : await client.query({ ...groupQuery(String(token)), staleTime })
+    const group = line ? null : await client.query({ ...groupQuery(String(token)), staleTime: 0 })
     const open = line ? line.visibility === 'public' || line.ownMember?.status === 'accepted' : group && !hiddenFromViewer(group, me)
     if (!open) closed.add(token)
   }
