@@ -1,4 +1,5 @@
 import { sidePlayers } from './battlePrimitives'
+import { setupOpen } from './battleSeats'
 import { teamDisposition, teamDispositionChoices } from './teamDisposition'
 import { teamWarlord, teamWarlordChoices } from './teamWarlord'
 import type { PlayerId, Command, PlayerState, BattleState } from './battle'
@@ -19,7 +20,8 @@ export function sideDisposition(state: BattleState, side: number): string | null
   // A battle already being played is never left without a mission. Setup refuses to
   // start one until each side has said, so this only answers for battles begun before
   // the question was asked — and it answers what they were already being played on.
-  if (disposition || state.status === 'setup') return disposition
+  // One scored by hand until its missions are in still asks it, as setup does.
+  if (disposition || setupOpen(state)) return disposition
   return sideCaptain(state, side).roster?.built?.disposition ?? null
 }
 

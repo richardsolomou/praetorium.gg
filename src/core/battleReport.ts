@@ -149,7 +149,7 @@ function usedStratagem(command: Command, player: PlayerState | undefined) {
 function describe(
   command: Command,
   after: BattleState,
-  before: { round: number; phase: Phase; active: PlayerId | null },
+  before: { round: number; phase: Phase; active: PlayerId | null; byHand: boolean },
   by: PlayerId,
   player: PlayerState | undefined,
   { named, unarmed }: SeatNames,
@@ -164,6 +164,8 @@ function describe(
 
   switch (command.kind) {
     case 'configure-battle':
+      if (before.byHand)
+        return `${who} ${command.missionPackId ? `changes the missions${command.twistId ? ', with a mission twist' : ''}` : 'plays without a mission pack'}`
       // The twist is named by its pack's own id, which this file has no way to read
       // back into a name — `src/core` holds no game data. The log records that one is
       // in play; the battle facts name it from the pack.
@@ -197,6 +199,7 @@ function describe(
     case 'appoint-referee':
       return 'A group organizer referees this battle'
     case 'set-prep': {
+      if (command.deals) return `${who} deals the missions; the battle scores its cards and adds CP from here`
       const parts = [
         command.primary ? `${command.primary.name} as the primary` : null,
         player?.secondaries.length ? `${player.secondaries.map((secondary) => secondary.name).join(' and ')} as secondaries` : null,
@@ -263,7 +266,8 @@ function describe(
       return command.painted ? `${who} marks ${whose} army battle ready` : `${who} removes the battle ready bonus from ${whose} army`
     case 'begin-battle': {
       const first = named.get(command.firstPlayerId) ?? 'someone'
-      if (after.settings.manual) return `The battle begins, ${first} taking the first turn`
+      if (after.settings.manual)
+        return `The battle begins, ${first} taking the first turn${after.settings.missionsLater ? ', scored by hand until its missions are in' : ''}`
       if (!after.attackerId) return `The battle begins, ${first} taking the first turn; both sides gain 1 CP`
       return `The battle begins, ${named.get(after.attackerId) ?? 'someone'} attacking and ${first} taking the first turn; both sides gain 1 CP`
     }

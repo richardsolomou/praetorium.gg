@@ -1,20 +1,11 @@
 import type { BattleWorkspace } from '../contracts/battleWorkspace'
-import { actingSeat, commandArmy, type Command } from '../core/battle'
+import { actingSeat, type Command } from '../core/battle'
 import { battleClock } from '../core/battleClock'
 import { battleReport } from '../core/battleReport'
 import { battleTimeline } from '../core/battleReplay'
 import { battleView } from '../core/battleView'
 import { appendLocalCommand, localBattleState, resolveLocalDraw } from '../core/offlineBattle'
-import {
-  hydrateAuthoritativeAwards,
-  repairPrepReferenceError,
-  setupPrepError,
-  resolvedMissionForSide,
-  scoreGuides,
-  scoringCapError,
-  setupReferenceError,
-  withAuthoritativeAwards,
-} from './battleRules'
+import { hydrateAuthoritativeAwards, resolvedMissionForSide, battleRulesRefusal, battleViewRules, withRulesCards } from './battleRules'
 import type { LoadedRules } from './rules'
 
 type Workspace = Pick<BattleWorkspace, 'battle' | 'players' | 'log' | 'refereeName'>
@@ -38,7 +29,7 @@ export function workspaceScreen(workspace: Workspace, viewerId: string, rules: L
     state,
     viewerId,
     workspace.refereeName ?? null,
-    scoreGuides(state.settings, rules),
+    battleViewRules(state, rules),
   )
   const missions = [...new Set(workspace.players.map((player) => player.side))].map((side) => ({
     side,
@@ -85,26 +76,15 @@ export function appendWithRules(
 ) {
   const state = localBattleState(workspace.players, workspace.log)
   const viewerId = actingSeat(state, sender) ?? sender
-  let command = submitted
   hydrateAuthoritativeAwards(state, rules)
-  if (command.kind === 'set-prep')
-    command = withAuthoritativeAwards(command, rules, state.status === 'playing' ? commandArmy(state, viewerId, command) : undefined)
-  if (command.kind === 'attach-roster' && command.prep)
-    command = {
-      ...command,
-      prep: withAuthoritativeAwards(command.prep, rules, state.status === 'playing' ? commandArmy(state, viewerId, command) : undefined),
-    }
-  command = resolveLocalDraw(workspace.players, workspace.log, viewerId, command, randomIndex)
-  const refused =
-    command.kind === 'begin-battle'
-      ? setupReferenceError(state, rules)
-      : command.kind === 'set-prep' && state.status === 'playing'
-        ? repairPrepReferenceError(state, viewerId, command, rules)
-        : command.kind === 'set-prep'
-          ? setupPrepError(state, command, rules)
-          : command.kind === 'score' || command.kind === 'score-secondary' || command.kind === 'score-settlement'
-            ? scoringCapError(state, viewerId, command, rules)
-            : null
+  const command = resolveLocalDraw(
+    workspace.players,
+    workspace.log,
+    viewerId,
+    withRulesCards(state, viewerId, submitted, rules),
+    randomIndex,
+  )
+  const refused = battleRulesRefusal(state, viewerId, command, rules)
   if (refused) return { refused }
   return { command, log: appendLocalCommand(workspace.players, workspace.log, viewerId, command, recordedAt) }
 }

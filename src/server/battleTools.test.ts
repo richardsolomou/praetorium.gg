@@ -384,10 +384,21 @@ it('refuses a fixed secondary the card cannot be taken as, before recording anyt
   ])
 })
 
-it('tells an agent a battle cannot begin until both armies are in', async () => {
-  seated(ALICE, [[ALICE, roster('Ultramarines')]])
-  const response = await call(ALICE, 'get_my_battle', { token: 'battle-1' })
-  expect(response.result.structuredContent.next.begin.refusal).toBe('both armies need a list')
+it('has an agent begin a battle missing an army by hand, then says what still keeps its missions from being dealt', async () => {
+  const first: [string, Command] = [ALICE, { kind: 'set-first-turn', firstPlayerId: BOB }]
+  seated(ALICE, [[ALICE, roster('Ultramarines')], first])
+  const { begin } = (await call(ALICE, 'get_my_battle', { token: 'battle-1' })).result.structuredContent.next
+  expect(begin).toEqual({ send: { kind: 'begin-battle', firstPlayerId: BOB, missions: 'later' }, refusal: null, scoring: 'by-hand' })
+
+  seated(ALICE, [[ALICE, roster('Ultramarines')], first, [ALICE, begin.send]])
+  const { next } = (await call(ALICE, 'get_my_battle', { token: 'battle-1' })).result.structuredContent
+  const waiting = (next.setup.steps as { step: string; done: boolean }[]).filter(({ done }) => !done).map(({ step }) => step)
+  expect([next.stage, next.scoring, waiting]).toEqual([
+    'playing',
+    'by-hand',
+    ['Format', 'Armies', 'Battlefield', 'Defender', 'Secondaries'],
+  ])
+  expect(next.setup.mayDeal).toBe(false)
 })
 
 it('lets an agent begin a duel of faction-only armies from its missions and first turn alone', async () => {

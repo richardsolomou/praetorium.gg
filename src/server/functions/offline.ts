@@ -268,6 +268,7 @@ export const syncBattleCommand = createServerFn({ method: 'POST' })
           battleId,
           finished,
           filled,
+          dealt,
           screen,
         } = await instance.service.submitWithWorkspace(data.token, player.id, data.expectedSeq, command, rules, {
           operationId: data.operationId,
@@ -279,7 +280,7 @@ export const syncBattleCommand = createServerFn({ method: 'POST' })
             player.id,
             battleId,
             command,
-            { result, finished, filled, screen },
+            { result, finished, filled, dealt, screen },
             performance.now() - startedAt,
             'sync',
           )

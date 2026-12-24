@@ -123,6 +123,44 @@ describe.skipIf(!process.env.DATABASE_URL)('standings', () => {
     expect(tables(await service.standingsService.standings())).toEqual(replayed(await replay()))
   })
 
+  it('rates a battle begun without its armies only once it has dealt its missions', async () => {
+    const { service, operator } = product()
+    const cards = { stratagems: [], secondaries: [], secondaryDeck: [{ key: 'a', name: 'A' }], primary: { key: 'p', name: 'P' } }
+    const prep = { ...cards, secondaryMode: 'tactical' as const }
+    const midway = async (id: string, dealt: boolean) => {
+      await operator.createBattle({ id, token: `${id}-token`, userId: ALICE, opponentIds: [BOB], now: NOW })
+      const commands: [string, Command][] = [
+        [
+          ALICE,
+          {
+            kind: 'configure-battle',
+            limit: null,
+            missionPackId: 'pack',
+            terrainLayoutId: null,
+            twistId: null,
+            sizeFromSides: true,
+            clockLimitMinutes: null,
+          },
+        ],
+        [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE, missions: 'later' }],
+        [ALICE, { kind: 'score', category: 'primary', delta: 5 }],
+        [ALICE, builtRoster('Ours', ['Plague Marines'])],
+        [BOB, builtRoster('Theirs', ['Plague Marines'])],
+        ...(dealt ? [[ALICE, { kind: 'set-prep', ...prep, deals: { ...prep, playerId: BOB } }] satisfies [string, Command]] : []),
+        [ALICE, { kind: 'end-battle', reason: 'conceded', concededBy: BOB }],
+      ]
+      for (const [at, [by, command]] of commands.entries())
+        expect((await operator.submit({ battleId: id, userId: by, expectedSeq: at, command, now: NOW })).result.outcome).toBe('appended')
+    }
+    await midway('by-hand', false)
+    expect((await service.standingsService.standings()).overall.rows).toEqual([])
+    await midway('dealt', true)
+    expect((await service.standingsService.standings()).overall.rows.map((row) => [row.id, row.battles, row.won])).toEqual([
+      [ALICE, 1, 1],
+      [BOB, 1, 0],
+    ])
+  })
+
   it('counts finished battles for the saved list fielded, or the one of its name before battles named it', async () => {
     const { service, repository, conceded } = product()
     await conceded('one', ALICE, BOB, NOW - 1_000)

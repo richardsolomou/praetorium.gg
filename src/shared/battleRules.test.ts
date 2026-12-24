@@ -7,12 +7,12 @@ import {
   hydrateAuthoritativeAwards,
   resolvedMissionForSide,
   scoringCapError,
-  setupPrepError,
+  battleRulesRefusal,
   setupReferenceError,
   withAuthoritativeAwards,
 } from './battleRules'
 import type { LoadedRules } from './rules'
-import { workspaceScreen } from './workspaceBattle'
+import { appendWithRules, workspaceScreen } from './workspaceBattle'
 import type { PrimaryReplacement } from '../contracts/missions'
 
 const award: MissionAward = {
@@ -421,7 +421,7 @@ it('gives each side of a Combat Patrol battle the primary it picked, and holds t
     setupReferenceError(onPatrol(600, [ALICE, pick('strike')], [BOB, pick('hold')]), loaded)?.code,
     // A build from before the pack deals no secondaries sends its deck, or another pack's primary, which would erase the pick.
     [pick('strike'), { ...pick('strike'), secondaryDeck: [{ key: 'card', name: 'Card', awards: [] }] }, pick('scout')].map(
-      (command) => setupPrepError(picked, command as Extract<Command, { kind: 'set-prep' }>, loaded)?.code ?? null,
+      (command) => battleRulesRefusal(picked, ALICE, command as Command, loaded)?.code ?? null,
     ),
   ]).toEqual([
     'mission-cards-unprepared',
@@ -470,4 +470,71 @@ it('shows the caps of the pack a battle is played under beside its totals, and t
     { primary: 50, secondary: 40 },
     { primary: 50, secondary: 40 },
   ])
+})
+
+it('deals a battle scored by hand only the primary its matchup sets, on a device as in the service', () => {
+  const card = (key: string) => ({ key, name: key, awards: [] })
+  const loaded = {
+    ...rules,
+    missions: new Map([
+      ['pack|reconnaissance|reconnaissance', { ...rules.missions.get('reconnaissance|reconnaissance')!, packId: 'pack' }],
+    ]),
+    primaries: [card('mission'), card('other')],
+    secondaries: [card('a'), card('b')],
+    deployments: [{ id: 'dawn' }],
+    terrainLayouts: [],
+    missionTwists: new Map(),
+  } as unknown as LoadedRules
+  const players = NAMES.map((player, side) => ({ ...player, side, automated: false }))
+  const cards = (playerId: string, primary: string, deck = ['a', 'b']) => ({
+    playerId,
+    stratagems: [],
+    secondaries: [],
+    secondaryDeck: deck.map(card),
+    primary: card(primary),
+    secondaryMode: 'tactical' as const,
+  })
+  const deal = (own: string, other: string, deck?: string[]): Command => ({
+    kind: 'set-prep',
+    ...cards(ALICE, own),
+    deals: cards(BOB, other, deck),
+  })
+  let history = log(
+    [
+      ALICE,
+      {
+        kind: 'configure-battle',
+        limit: null,
+        missionPackId: 'pack',
+        terrainLayoutId: null,
+        twistId: null,
+        sizeFromSides: true,
+        clockLimitMinutes: null,
+      },
+    ],
+    [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE, missions: 'later' }],
+  )
+  const send = (command: Command) => {
+    const answer = appendWithRules({ players, log: history }, ALICE, command, loaded, 1, () => 0)
+    if (answer.refused) return answer.refused.code
+    history = answer.log
+    return workspaceScreen({ battle: { id: 'battle', token: 'token', createdAt: 0 }, players, log: history }, ALICE, loaded).view
+  }
+  const list = (name: string, playerId: string): Command => ({
+    ...(builtRoster(name, ['Intercessors']) as Extract<Command, { kind: 'attach-roster' }>),
+    playerId,
+  })
+  send(list('First', ALICE))
+  expect(() => send(deal('mission', 'mission'))).toThrow('both armies need a list')
+  expect(send(list('Second', BOB))).toMatchObject({
+    settings: { manual: true },
+    setup: { mayDeal: true, sides: [{ mission: { id: 'mission' } }, { mission: { id: 'mission' } }] },
+  })
+  expect([send(deal('other', 'mission')), send(deal('mission', 'other')), send(deal('mission', 'mission', ['a']))]).toEqual(
+    Array(3).fill('mission-cards-mismatch'),
+  )
+  expect(send({ kind: 'set-battlefield', patternId: 'dusk', terrainLayoutId: 'layout' })).toBe('unknown-deployment')
+  const dealt = send(deal('mission', 'mission'))
+  expect(dealt).toMatchObject({ setup: { scoring: 'dealt', dealtFrom: { round: 1, phase: 'command', turn: ALICE } } })
+  expect(dealt).not.toHaveProperty('settings.manual')
 })

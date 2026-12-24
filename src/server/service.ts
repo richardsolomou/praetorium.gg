@@ -13,14 +13,11 @@ import { matchingSealedEventBattles } from '../shared/sealedEventBattleOptions'
 import type { BattleFaction } from '../shared/battleSummary'
 import { offlineIdentifier, offlineContext } from './offlineContext'
 import {
-  withAuthoritativeAwards,
+  withRulesCards,
   hydrateAuthoritativeAwards,
   resolvedMissionForSide,
-  scoreGuides,
-  setupReferenceError,
-  repairPrepReferenceError,
-  setupPrepError,
-  scoringCapError,
+  battleViewRules,
+  battleRulesRefusal,
 } from '../shared/battleRules'
 import { battleFoldArgs, visibleBattleLog } from '../core/offlineBattle'
 import type { BattleWorkspace } from '../contracts/battleWorkspace'
@@ -45,9 +42,10 @@ import {
   type SubmitResult,
   type BattleState,
   type PlayerId,
-  type Refusal,
   undrawnSecondaries,
   openPlaces,
+  missionsOpen,
+  setupOpen,
   pointsBudgetOf,
   pointsSpent,
 } from '../core/battle'
@@ -129,8 +127,10 @@ type SubmitAnswer = {
   battleId: string
   applied?: boolean
   finished?: BattleEndReason
-  /** Set when this command turned a draft into a battle for the first time: every place filled and every army chosen. */
+  /** Set when this command turned a draft into a battle for the first time: begun, or every place filled and every army chosen. */
   filled?: true
+  /** Set when this command turned a battle scored by hand into one that deals its missions. */
+  dealt?: true
 }
 type SubmitArgs = [
   token: string,
@@ -386,7 +386,7 @@ export class PraetoriumService {
     // A sequence past the log was never seen, so nothing was checked there: the log could reach it before the append.
     if (expectedSeq > (history.log.at(-1)?.seq ?? 0)) throw new Response('that battle sequence has not happened yet', { status: 409 })
     const state = foldHistory({ ...history, log: battleLogThroughSeq(history.log, expectedSeq) })
-    if (state.status !== 'setup') throw new Response('the battle has started', { status: 409 })
+    if (!setupOpen(state)) throw new Response('the battle has started', { status: 409 })
     if (state.settings.teamBattle) throw new Response('every army in a team battle needs a list', { status: 409 })
     // A creator still alone at the table has not chosen to track both sides yet.
     if (!allowsFactionOnly({ settings: state.settings, players: history.players })) throw notYours()
@@ -870,6 +870,7 @@ export class PraetoriumService {
       ...application,
       ...finishing(result, previous, screen),
       ...(listed ? { filled: listed } : {}),
+      ...dealing(result, previous, screen),
     }
     return { answer, history, refereeName }
   }
@@ -914,21 +915,11 @@ export class PraetoriumService {
         snapshot: { seats: history.players, log: history.log },
         ...operation,
       },
-      (state) => groupRefusal ?? (rules ? rulesRefusal(state, actor, command, rules) : null),
+      (state) => groupRefusal ?? (rules ? battleRulesRefusal(state, actor, command, rules) : null),
       (state, submitted) => {
         if (rules) hydrateAuthoritativeAwards(state, rules)
-        if (rules && submitted.kind === 'set-prep')
-          return withAuthoritativeAwards(submitted, rules, state.status === 'playing' ? commandArmy(state, actor, submitted) : undefined)
-        if (rules && submitted.kind === 'attach-roster' && submitted.prep) {
-          return {
-            ...submitted,
-            prep: withAuthoritativeAwards(
-              submitted.prep,
-              rules,
-              state.status === 'playing' ? commandArmy(state, actor, submitted) : undefined,
-            ),
-          }
-        }
+        if (rules && (submitted.kind === 'set-prep' || submitted.kind === 'attach-roster'))
+          return withRulesCards(state, actor, submitted, rules)
         // A synced offline command keeps the cards its device drew.
         return sync ? submitted : withServerDraw(state, actor, submitted, this.randomIndex)
       },
@@ -979,7 +970,7 @@ export class PraetoriumService {
     const fold = battleFoldArgs(history.players, servedBattleLog(history.battle.id, history.log))
     const state = reduceBattle(...fold)
     if (rules) hydrateAuthoritativeAwards(state, rules)
-    const view = battleView(history.battle, history.players, state, userId, refereeName, scoreGuides(state.settings, rules))
+    const view = battleView(history.battle, history.players, state, userId, refereeName, battleViewRules(state, rules))
     const missionForSide = (side: number) => (rules ? resolvedMissionForSide(state, rules, side) : null)
     // A referee's mission is the side they act from, the opener's, as setup completes its steps from it.
     const viewerSide = state.players.find((player) => player.id === actingSeat(state, userId))?.side
@@ -1067,17 +1058,6 @@ function adminBattleSummary(history: BattleCard): AdminBattle {
   }
 }
 
-/** What the loaded rules refuse of a command against the state it would land on, or null. */
-function rulesRefusal(state: BattleState, actor: PlayerId, command: Command, rules: LoadedRules): Refusal | null {
-  if (command.kind === 'begin-battle') return setupReferenceError(state, rules)
-  if (command.kind === 'set-prep') {
-    return state.status === 'playing' ? repairPrepReferenceError(state, actor, command, rules) : setupPrepError(state, command, rules)
-  }
-  if (command.kind === 'score' || command.kind === 'score-secondary' || command.kind === 'score-settlement')
-    return scoringCapError(state, actor, command, rules)
-  return null
-}
-
 /** The cards the server draws at random off the acting side's deck for a command that takes them; any other command, a chosen draw, or an empty deck comes back as submitted. */
 function withServerDraw(state: BattleState, actor: PlayerId, submitted: Command, randomIndex: (limit: number) => number): Command {
   if (submitted.kind !== 'use-new-orders' && submitted.kind !== 'draw-secondary' && submitted.kind !== 'draw-secondaries') return submitted
@@ -1099,4 +1079,10 @@ function withServerDraw(state: BattleState, actor: PlayerId, submitted: Command,
 function finishing(result: SubmitResult, previous: BattleHistory, screen: SeatedScreen): { finished?: BattleEndReason } {
   if (result.outcome !== 'appended' || screen.view.status !== 'finished' || !screen.view.result) return {}
   return foldHistory(previous).status === 'finished' ? {} : { finished: screen.view.result.reason }
+}
+
+/** Whether an appended command turned a battle scored by hand into one that deals its missions, read from the folds on either side of it. */
+function dealing(result: SubmitResult, previous: BattleHistory, screen: SeatedScreen): { dealt?: true } {
+  if (result.outcome !== 'appended' || !screen.view.setup?.dealtFrom) return {}
+  return missionsOpen(foldHistory(previous)) ? { dealt: true } : {}
 }

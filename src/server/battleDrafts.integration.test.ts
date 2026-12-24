@@ -73,6 +73,47 @@ describe.skipIf(!process.env.DATABASE_URL)('battle drafts', () => {
     })
   })
 
+  it('lists a battle begun without its armies, once, and lets nobody join it afterwards', async () => {
+    const operator = new ProductOperator(fresh.database)
+    const creatorId = randomUUID()
+    const joinerId = randomUUID()
+    const now = Date.now()
+    const { battle } = await operator.createBattle({
+      id: randomUUID(),
+      token: randomUUID(),
+      userId: creatorId,
+      draft: true,
+      initialCommands: [configure()],
+      now,
+    })
+    const link = await operator.battleInvite(battle.id, creatorId, randomUUID())
+    const send = (expectedSeq: number, command: Command) =>
+      operator.submit({ battleId: battle.id, userId: creatorId, expectedSeq, command, now })
+    const begin: Command = { kind: 'begin-battle', firstPlayerId: creatorId, missions: 'later' }
+    const alone = await send(1, begin)
+    const seat = (userId: string) =>
+      operator.seatBattlePlayer({ battleId: battle.id, userId, side: 1, by: userId, invite: link!.invite, now })
+    await seat(joinerId)
+    const begun = await send(1, begin)
+    const scored = await send(2, { kind: 'score', category: 'primary', delta: 5 })
+    const { battles } = await operator.battleFeed({ scope: 'user', userId: creatorId, limit: 10 })
+    expect({
+      alone: alone.result.outcome,
+      begun: [begun.result.outcome, begun.listed],
+      scored: [scored.result.outcome, scored.listed],
+      listed: battles.map((row) => [row.battle.id, row.digest.status, row.digest.seats.map((player) => player.army)]),
+      drafts: await operator.draftsByUser(creatorId),
+      late: await seat(randomUUID()),
+    }).toEqual({
+      alone: 'refused',
+      begun: ['appended', true],
+      scored: ['appended', undefined],
+      listed: [[battle.id, 'playing', [null, null]]],
+      drafts: [],
+      late: 'missing',
+    })
+  })
+
   it('lets only the creator take a joined player back out before the start', async () => {
     const operator = new ProductOperator(fresh.database)
     const creatorId = randomUUID()
