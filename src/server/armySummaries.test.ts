@@ -3,6 +3,7 @@ import { armySummariesFor, armySummariesJob, currentSummariesRecheck, pickedSumm
 import { currentFingerprint, playedFingerprint, priceRevision, pricingFingerprint } from './pricingFingerprint'
 import { rosterAssessment } from './rosterStatus'
 import { discoveryPage, type RosterDiscoveryQuery } from '../core/rosterDiscovery'
+import { editionFamilyId } from '../core/catalogueEdition'
 
 const reads = vi.hoisted(() => ({
   factionIndexFor: vi.fn(),
@@ -307,6 +308,37 @@ describe('the recheck of the current version’s stored summaries', () => {
     expect({ priced: pricedLists(), written: written() }).toEqual({ priced: 10, written: [] })
   })
 
+  it('reaches a wrong summary deep in a book, on a list saved under the bare ID of a book its rules version overrides', async () => {
+    const bare = editionFamilyId(CURRENT)
+    const day = 24 * 60 * 60_000
+    const now = Date.now()
+    const lists = Array.from({ length: 100 }, (_, index) => ({
+      ...priceable(bare, 5_000 + index),
+      id: `list-${index}`,
+      userId: 'owner',
+      name: 'list',
+      visibility: 'public',
+      createdAt: now - (index + 1) * day,
+      updatedAt: now,
+    }))
+    reads.service.rosterService.discoverRosters.mockImplementation(async (query: RosterDiscoveryQuery) => {
+      const { rows, nextCursor } = discoveryPage(lists, query)
+      return { rosters: rows.map((list) => ({ priceable: list, owner: { id: 'owner' } })), nextCursor }
+    })
+    const rows = lists.map((list, index) => ({
+      ...storedRow(bare, currentFingerprint(list, priceRevision(PRICES, EVERY))!),
+      key: list.id,
+      ...(index === 55 ? {} : priced),
+    }))
+    reads.repository.armySummaries.mockImplementation(async (lookups: { key: string }[]) =>
+      rows.filter(({ key }) => lookups.some((lookup) => lookup.key === key)),
+    )
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.5)
+    await currentSummariesRecheck()(() => true, true)
+    random.mockRestore()
+    expect(written()).toEqual([{ ...rows[55], ...priced }])
+  })
+
   it('still reads a list that is edited while the walk is on an earlier page', async () => {
     const limits = Array.from({ length: 51 }, (_, index) => 3_000 + index)
     const lists = limits.map((limit) => ({
@@ -336,6 +368,8 @@ describe('the recheck of the current version’s stored summaries', () => {
     reads.repository.armySummaries.mockResolvedValue([{ ...row(2_010), ...priced }])
     await currentSummariesRecheck()(() => true, true)
     expect({ before, after: await read(2_010), written: written() }).toEqual({ before: [stored], after: [priced], written: [] })
+    // One outdated here says others are, so every list is read, not the sample alone.
+    expect(pricedLists()).toBe(2)
   })
 
   it('keeps a correction from a read that began before it', async () => {

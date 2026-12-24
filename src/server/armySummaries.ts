@@ -209,6 +209,7 @@ export function currentSummariesRecheck() {
   /** Walks the lists once: true when a sample found a wrong summary, which it leaves to a whole walk. */
   const run = async (current: () => boolean): Promise<boolean> => {
     const startedAt = performance.now()
+    const sampled = !whole
     const versions = await versionsNow()
     let checked = 0
     let corrected = 0
@@ -224,11 +225,13 @@ export function currentSummariesRecheck() {
         failure ??= failed
         // A catalogue swapped in meanwhile may have priced some of these.
         if (!current()) return false
-        if (!whole && rows.length) return (whole = true)
-        // For the rows found right too, since another server may have corrected one after this process read it.
-        for (const { row, summary } of priced) knownStored.set(storedKey({ id: row.key, userId: row.userId }, row.fingerprint), summary)
-        if (rows.length) await writeInTurn(rows, versions)
         checked += priced.length
+        // A row found right may have been corrected by another server after this process read it, and more with it.
+        const known = priced.map(({ row, summary }) => ({ key: storedKey({ id: row.key, userId: row.userId }, row.fingerprint), summary }))
+        const outdated = known.some(({ key, summary }) => knownStored.has(key) && !isDeepStrictEqual(knownStored.get(key), summary))
+        if (sampled && (rows.length || outdated)) return (whole = true)
+        for (const { key, summary } of known) knownStored.set(key, summary)
+        if (rows.length) await writeInTurn(rows, versions)
         corrected += rows.length
         await pause(RECHECK_PAUSE_MS, undefined, { ref: false })
       }
@@ -239,7 +242,7 @@ export function currentSummariesRecheck() {
       if (corrected) reportServerFailure({ event: 'army_summaries_corrected', summaries: corrected }, 'warn')
       console.info({
         event: 'army_summaries_rechecked',
-        whole,
+        sampled,
         checked,
         corrected,
         finished: done,
