@@ -83,7 +83,14 @@ export type CombatRule = {
    * (`src/shared/frozenCombat.ts`), which leaves it out once none of them stands, as a live read leaves their units out.
    */
   sourcePicks?: number[]
+  /** The options of the rule the battle recorded for the unit, which the simulator starts on (`withBattlePicks`). */
+  battlePick?: BattlePick
 }
+/** Named options of one rule a unit has together, as a battle recorded them, with what they give it. */
+export type BattlePick = { options: string[]; label: string; effects: CombatRuleEffect[] }
+/** The choice of a rule standing for its `battlePick`, beside 0 for off and its own choices from 1. No link or saved matchup holds it. */
+export const BATTLE_PICK = -1
+
 /**
  * What a rule's words decide in combat for one placement: the compiled choices, or the choices
  * and default a rule the compiler cannot read falls back on, and the roles its words take.
@@ -267,20 +274,22 @@ const activeKey = (rule: Pick<ActiveCombatRule, 'name' | 'vsDataId' | 'customAbi
   rule.customAbility ? `custom#${rule.customAbility}` : rule.vsDataId ? `${rule.name}:${rule.vsDataId}` : rule.name
 
 export function activeCombatRules(rules: readonly CombatRule[], choices: Readonly<Record<string, number>>) {
-  const chosen = rules.map((rule) => ({
-    rule,
-    options: combatRuleChoices(rule),
-    at: (choices[combatRuleKey(rule)] ?? combatRuleDefault(rule)) - 1,
-  }))
+  const chosen = rules.map((rule) => {
+    const choice = choices[combatRuleKey(rule)] ?? combatRuleDefault(rule)
+    return { rule, options: combatRuleChoices(rule), at: choice - 1, ...(choice === BATTLE_PICK ? { pick: rule.battlePick } : {}) }
+  })
   const together = [
     ...new Set(
       chosen.flatMap(({ options, at }) => options[at]?.effects.flatMap((effect) => effect.activates ?? []) ?? []).map(combatTextKey),
     ),
   ]
+  // A battle's pick already holding every option another rule makes active says all the unit has of them.
+  const holdsAll = (pick: BattlePick) => together.every((name) => pick.options.some((option) => combatTextKey(option) === name))
   return [
     ...new Map(
-      chosen.flatMap(({ rule, options, at }) => {
-        const effects = (together.length ? effectsTogether(options, at, together) : undefined) ?? options[at]?.effects
+      chosen.flatMap(({ rule, options, at, pick }) => {
+        const joined = together.length && !(pick && holdsAll(pick)) ? effectsTogether(options, at, together) : undefined
+        const effects = joined ?? pick?.effects ?? options[at]?.effects
         const usedIn = options[at]?.usedIn
         return effects
           ? [
@@ -571,6 +580,40 @@ function optionPicks(count: number) {
 }
 
 /**
+ * What these named options of a rule give a unit together, as its datasheet shows them, or null where none of them holds on
+ * its own: one with a condition the battle doesn't record, as a charge or an afflicted target, stays the player's to
+ * switch on. An option read more than one way for the unit, as a Doctrina Imperative is for BATTLELINE, gives its fullest.
+ */
+export function battlePickOf(rule: CombatRule, options: readonly string[]): BattlePick | null {
+  const readings = shownRuleChoices(rule).map(reachingCarriers)
+  const holds = ({ label, option, units }: CombatRuleChoice) =>
+    label.split(' · ').every((part) => !part.trim() || part === option || (units && rule.keywords && part.startsWith('For ')))
+  const picked = options.flatMap((option) => {
+    const read = readings.filter((choice) => choice.option && combatTextKey(choice.option) === combatTextKey(option) && holds(choice))
+    const [first] = read.toSorted((a, b) => b.effects.length - a.effects.length)
+    return first ? [{ option, effects: first.effects }] : []
+  })
+  if (!picked.length) return null
+  return {
+    options: picked.map(({ option }) => option),
+    label: picked.map(({ option }) => option).join(' and '),
+    effects: picked.flatMap(({ effects }) => effects),
+  }
+}
+
+/** A unit's rules with the options a battle recorded for it, by rule name, as the choice each starts on (`battlePickOf`). */
+export function withBattlePicks(
+  rules: readonly CombatRule[],
+  picks: Readonly<Record<string, readonly string[]>> | undefined,
+): CombatRule[] {
+  return rules.map((rule) => {
+    const options = rule.scope === 'stratagem' ? undefined : picks?.[rule.name]
+    const battlePick = options?.length && rule.id === '' ? battlePickOf(rule, options) : null
+    return battlePick ? { ...rule, battlePick } : rule
+  })
+}
+
+/**
  * A choice whose effects reach only the models carrying the wargear it needs (`effectModels`): its reading keeps it while
  * any of them does, as Devoted to Pain while one Talos carries two macro-scalpels.
  */
@@ -838,6 +881,7 @@ export function combatEffectAppliesTo(effect: CombatRuleEffect, role: CombatRule
 }
 
 export function combatRuleAppliesTo(rule: CombatRule, role: CombatRuleEffect['role'], opposingKeywords?: readonly string[]) {
+  if (rule.battlePick?.effects.some((effect) => combatEffectAppliesTo(effect, role, opposingKeywords))) return true
   const compiled = compiledRule({ ...rule, included: false })
   if (compiled)
     return compiled.choices.some((choice) => choice.effects.some((effect) => combatEffectAppliesTo(effect, role, opposingKeywords)))
@@ -850,6 +894,7 @@ export function combatRuleAppliesTo(rule: CombatRule, role: CombatRuleEffect['ro
 }
 
 export function combatRuleDefault(rule: CombatRule) {
+  if (rule.battlePick) return BATTLE_PICK
   if (rule.included) return 0
   const compiled = compiledRule(rule)
   if (compiled) return compiled.defaultChoice

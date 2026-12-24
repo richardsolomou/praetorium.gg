@@ -1,6 +1,7 @@
 import { combatUnitKeywords } from '../../../core/combatUnit'
 import { Button } from '@/components/ui/button'
 import {
+  BATTLE_PICK,
   type CombatRule,
   combatEffectAppliesTo,
   combatRuleAppliesTo,
@@ -8,6 +9,7 @@ import {
   combatRuleDefault,
   combatRuleOptionPicks,
 } from '../../../core/combatRules'
+import { combatTextKey } from '../../../core/combatRuleCompiler'
 import { combatReadingFor } from '../../../core/combatReading'
 import type { LoadoutUnit } from '../rosters/builder/loadoutModel'
 import { CombatRuleLabel } from './CombatRuleLabel'
@@ -59,17 +61,25 @@ export function CombatBuffControls({ side, combatant, opponent }: { side: string
     .filter((rule) => combatRuleAppliesTo(rule, role, opposingKeywords))
     .map((rule) => {
       const picks = combatRuleOptionPicks(rule)
+      const options = combatRuleChoices(rule).map((choice, index) => ({ ...choice, value: index + 1 }))
+      const selected = combatant.ruleSelections[rule.id] ?? combatRuleDefault(rule)
       // An option switched on stays shown though it changes nothing against this target, so it can still be switched off.
-      const picked = picks?.[(combatant.ruleSelections[rule.id] ?? combatRuleDefault(rule)) - 1] ?? []
+      const picked = picks ? pickedOptions(rule, picks, selected) : []
       const switchedOn = (value: number) => picks?.[value - 1]?.length === 1 && picked.includes(picks[value - 1]![0]!)
       return {
         rule,
         picks,
-        choices: combatRuleChoices(rule)
-          .map((choice, index) => ({ ...choice, value: index + 1 }))
-          .filter(
+        picked,
+        selected,
+        choices: [
+          // A rule with a switch for each option shows the battle's pick as the switches it turns on.
+          ...(rule.battlePick && !picks
+            ? [{ value: BATTLE_PICK, label: `${rule.battlePick.label} · Picked in this battle`, effects: rule.battlePick.effects }]
+            : []),
+          ...options.filter(
             (choice) => choice.effects.some((effect) => combatEffectAppliesTo(effect, role, opposingKeywords)) || switchedOn(choice.value),
           ),
+        ],
       }
     })
   // Rules that only change a profile need no switch, so they sit apart from the ones a player turns on.
@@ -120,8 +130,7 @@ export function CombatBuffControls({ side, combatant, opponent }: { side: string
               className="phone-bleed space-y-2 border-t border-edge bleed-px-0 pt-3"
             >
               <h4 className="eyebrow text-faint">{title}</h4>
-              {group.map(({ rule, picks, choices }) => {
-                const selected = combatant.ruleSelections[rule.id] ?? combatRuleDefault(rule)
+              {group.map(({ rule, picks, picked, selected, choices }) => {
                 const holder = holderOf(rule)
                 const labelContent = (
                   <CombatRuleLabel
@@ -153,7 +162,6 @@ export function CombatBuffControls({ side, combatant, opponent }: { side: string
                         {choices.flatMap(({ label, value }) => {
                           const [option, ...others] = picks[value - 1]!
                           if (others.length) return []
-                          const picked = picks[selected - 1] ?? []
                           return [
                             <Toggle
                               key={value}
@@ -205,6 +213,13 @@ export function CombatBuffControls({ side, combatant, opponent }: { side: string
       </section>
     </section>
   )
+}
+
+/** The options switched on of a rule whose player applies several together, by their place in `picks`' first ones. */
+function pickedOptions(rule: CombatRule, picks: readonly (readonly number[])[], selected: number): readonly number[] {
+  if (selected !== BATTLE_PICK) return picks[selected - 1] ?? []
+  const recorded = new Set(rule.battlePick?.options.map(combatTextKey))
+  return combatRuleChoices(rule).flatMap(({ label }, at) => (picks[at]?.length === 1 && recorded.has(combatTextKey(label)) ? [at] : []))
 }
 
 /**
