@@ -131,7 +131,6 @@ export function useLoadoutOptimizer(combatant: Combatant) {
       // The first search's first candidate is the current loadout, which says what wargear it already takes and which
       // every tie is kept closest to.
       let start: LoadoutCandidate | undefined
-      // The current loadout is scored alone first, so the baseline takes the outcome the search ranks it by.
       let startRanked = false
       let scored = false
       let skipped = false
@@ -243,8 +242,36 @@ export function useLoadoutOptimizer(combatant: Combatant) {
             wake?.()
           }
         })()
+        const fold = (result: LoadoutOptimization) => {
+          if (!startRanked) {
+            startRanked = true
+            // The search tries every weapon mode, so when it fields the current wargear better than the modes set here,
+            // the baseline keeps only its result and the loop below takes the search's modes as an improvement.
+            const searched = result.best
+            if (best && searched?.ranking && compareOutcomes(searched.result, best.result) <= 0)
+              best = { ...best, ranking: searched.ranking }
+          }
+          if (result.skipped) {
+            skipped = true
+            reason ??= result.reason
+          }
+          if (!result.best) return
+          scored = true
+          if (!top || compareLoadouts(result.best, top) > 0) top = result.best
+          if (!best || compareLoadouts(result.best, best) > 0) {
+            best = result.best
+            improved = true
+          }
+        }
+        // Each worker takes the next loadout as soon as it is free, as one can cost many times another. Answers are read in
+        // the order the search found their loadouts, so which worker was quicker never decides between two that tie.
+        const free = [...workers]
+        const asked = new Set<Promise<void>>()
+        let read = Promise.resolve()
+        let failed: { cause: unknown } | undefined
         while (current()) {
           if (streamError) throw streamError
+          if (failed) throw failed.cause
           if (!space.candidates.length) {
             if (complete) break
             await new Promise<void>((resolve) => {
@@ -253,37 +280,35 @@ export function useLoadoutOptimizer(combatant: Combatant) {
             wake = undefined
             continue
           }
-          const batch = space.candidates.splice(0, startRanked ? 16 : 1)
+          const worker = free.pop()
+          if (!worker) {
+            await Promise.race(asked)
+            continue
+          }
+          const candidates = space.candidates.splice(0, 1)
           drained?.()
-          const results = await Promise.all(
-            workers.flatMap((worker, index) => {
-              const candidates = batch.filter((_, at) => at % workers.length === index)
-              return candidates.length ? [score(worker, { candidates })] : []
-            }),
+          const answer = score(worker, { candidates })
+          const settled: Promise<void> = answer
+            .then(
+              () => void free.push(worker),
+              (cause: unknown) => {
+                failed ??= { cause }
+                wake?.()
+              },
+            )
+            .finally(() => asked.delete(settled))
+          asked.add(settled)
+          read = Promise.all([answer, read]).then(
+            ([result]) => {
+              if (current()) fold(result)
+            },
+            () => {},
           )
-          if (!current()) break
-          if (!startRanked) {
-            startRanked = true
-            // The search tries every weapon mode, so when it fields the current wargear better than the modes set here,
-            // the baseline keeps only its result and the loop below takes the search's modes as an improvement.
-            const searched = results[0]?.best
-            if (best && searched?.ranking && compareOutcomes(searched.result, best.result) <= 0)
-              best = { ...best, ranking: searched.ranking }
-          }
-          for (const result of results) {
-            if (result.skipped) {
-              skipped = true
-              reason ??= result.reason
-            }
-            if (!result.best) continue
-            scored = true
-            if (!top || compareLoadouts(result.best, top) > 0) top = result.best
-            if (!best || compareLoadouts(result.best, best) > 0) {
-              best = result.best
-              improved = true
-            }
-          }
+          // The current loadout is scored alone first, so the baseline takes the outcome the search ranks it by.
+          if (!startRanked) await read
         }
+        await read
+        if (failed && current()) throw failed.cause
         await reading
         return { top, local }
       }

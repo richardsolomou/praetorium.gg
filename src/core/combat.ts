@@ -1131,6 +1131,9 @@ function poolSteps(
  * `start` is keyed by the ordinary and critical saves still to roll. Each face takes its share of
  * them in turn, ordinary saves before critical ones, so a group change mid-pool uses the right save.
  */
+/** How many of a pool's dice show one face, which few chances and counts ever ask for. */
+const diceShares = new RecentlyUsed<string, Weights>(1_000)
+
 function allocateSaves(
   start: Map<number, State>,
   weapon: CombatWeapon,
@@ -1164,7 +1167,7 @@ function allocateSaves(
         const count = kind ? Math.floor(key / events) : key % events
         let current = state
         let further = 1
-        binomial(count, share).forEach((weight, taken) => {
+        remember(diceShares, `${count}:${share}`, () => binomial(count, share)).forEach((weight, taken) => {
           if (weight) {
             const at = key - taken * (kind ? events : 1)
             const into = next.get(at) ?? new Float64Array(state.length)
@@ -1327,6 +1330,13 @@ const meanLost = (states: Iterable<State>, cells: number) => {
   return total
 }
 
+/**
+ * Where a first phase's weapons leave the target after each of them, by everything resolved up to it, for a caller trying
+ * many attacks on one target that begin alike.
+ */
+type CombatOpenings = RecentlyUsed<string, Map<number, State>>
+export const combatOpenings = (): CombatOpenings => new RecentlyUsed(2_000)
+
 /** `breakdown` collects what each weapon in range does, a place in the scenario's own weapons still to be given. */
 function resolveCombat(
   input: CombatInput,
@@ -1334,6 +1344,7 @@ function resolveCombat(
   initial: State,
   models = targetModels(input.target),
   breakdown?: { weapons: CombatWeaponSteps[]; mortalWounds: number },
+  openings?: CombatOpenings,
 ) {
   const { target } = input
   let state = initial
@@ -1393,7 +1404,18 @@ function resolveCombat(
     }
     return parts
   }
+  // The steps of a breakdown are counted as each weapon resolves, so one is never resumed.
+  const resumed = breakdown ? undefined : openings
+  let opening = resumed ? JSON.stringify([models, { ...input, weapons: [] }]) : ''
   for (const weapon of input.weapons) {
+    if (resumed) {
+      opening += JSON.stringify(weapon)
+      const reached = resumed.get(opening)
+      if (reached) {
+        held = reached
+        continue
+      }
+    }
     const next = new Map<number, State>()
     const into = (end: number) => {
       const existing = next.get(end)
@@ -1431,6 +1453,7 @@ function resolveCombat(
       breakdown!.weapons.push(steps)
     }
     held = next
+    resumed?.set(opening, held)
   }
   state = new Float64Array(cells)
   for (const part of held.values()) for (let index = 0; index < part.length; index++) state[index % cells]! += part[index]!
@@ -1509,7 +1532,15 @@ export function calculateCombatSequence(
   scenarios: readonly CombatInput[],
   maxWork: number | CombatWorkBudget = MAX_COMBAT_WORK,
   afterLosses: readonly (readonly CombatAfterLosses[] | undefined)[] = [],
-  { uncapped = true, breakdown = false }: { uncapped?: boolean; breakdown?: boolean } = {},
+  {
+    uncapped = true,
+    breakdown = false,
+    openings,
+  }: {
+    uncapped?: boolean
+    breakdown?: boolean
+    openings?: CombatOpenings
+  } = {},
 ): CombatResult {
   const { inputs, variants } = sequenceInputs(scenarios, afterLosses)
   const target = inputs[0]!.target
@@ -1519,7 +1550,7 @@ export function calculateCombatSequence(
   if (differs) throw new Error(SAME_START)
   // One phase starts at a single state, so it resolves in one part and its weapons are its input's.
   const steps = breakdown && inputs.length === 1 ? { weapons: [], mortalWounds: 0 } : undefined
-  const result = combatResult(...resolveSequence(inputs, maxWork, targetModels(target), variants, undefined, steps), target)
+  const result = combatResult(...resolveSequence(inputs, maxWork, targetModels(target), variants, undefined, steps, openings), target)
   if (steps) result.breakdown = placedBreakdown(steps, scenarios[0]!)
   // The uncapped means resolve the sequence again against a larger target, which a caller ranking outcomes can skip.
   return uncapped && typeof maxWork === 'number' ? { ...result, ...uncappedMeans(inputs, result, maxWork) } : result
@@ -1605,6 +1636,7 @@ function resolveSequence(
   afterLosses: readonly (readonly CombatAfterLosses[] | undefined)[] = [],
   resolved?: (state: State, layout: Allocation) => void,
   breakdown?: Parameters<typeof resolveCombat>[4],
+  openings?: CombatOpenings,
 ) {
   const layout = allocation(inputs[0]!.target)
   let state: State = new Float64Array(layout.total + 1)
@@ -1662,7 +1694,9 @@ function resolveSequence(
     budget.left -= cost
     const next = new Float64Array(state.length)
     next[layout.total] = state[layout.total]!
-    for (const part of parts) addInto(next, resolveCombat(part.input, part.layout, part.state, part.models, breakdown))
+    // The first phase always meets the target untouched, so its weapons alone say where they leave it.
+    for (const part of parts)
+      addInto(next, resolveCombat(part.input, part.layout, part.state, part.models, breakdown, phase === 0 ? openings : undefined))
     state = next
     resolved?.(state, layout)
   }
