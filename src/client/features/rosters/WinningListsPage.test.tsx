@@ -10,7 +10,7 @@ import { WinningListsPage } from './WinningListsPage'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-type Asked = { after: string | null; faction?: { in: string[] } }
+type Asked = { after: string | null; faction?: { in: string[] }; unit?: { in: string[] } }
 const server = vi.hoisted(() => ({ answer: (_asked: Asked): unknown => undefined }))
 // The server: it answers the tab's lists and the factions, and every other read of the page never arrives.
 vi.mock('../../functions', async (importOriginal) => {
@@ -137,6 +137,34 @@ it('keeps the last lists on screen until a filter’s own arrive', async () => {
   expect(shown()).toEqual(['One'])
   await act(async () => arrive!(first([list('Two', 'necrons')], 1)))
   await settled(() => expect(shown()).toEqual(['Two']))
+})
+
+it('keeps both of two names pressed before the first one’s lists arrive', async () => {
+  const asked: (string[] | undefined)[] = []
+  server.answer = ({ unit }) => {
+    asked.push(unit?.in)
+    if (unit) return new Promise(() => {})
+    return {
+      ...first([list('One', 'orks')], 40),
+      choices: {
+        detachments: [],
+        units: [
+          ['boyz', 'Boyz', ['orks']],
+          ['gretchin', 'Gretchin', ['orks']],
+          ['warboss', 'Warboss', ['orks']],
+        ],
+      },
+      tally: { counts: { faction: { orks: 40 }, unit: { boyz: 30, gretchin: 25, warboss: 22 } }, totals: { faction: 40, unit: 40 } },
+    }
+  }
+  await open()
+  await settled(() => expect(container.querySelector('[data-most-taken]')?.textContent).toContain('Gretchin'))
+  const names = () => [...container.querySelectorAll('[aria-label="Most taken units"] button')].map((name) => name.textContent)
+  const inLine = (label: string) => names().findIndex((name) => name?.includes(label))
+  await press('Gretchin')
+  expect([inLine('Boyz'), inLine('Gretchin'), inLine('Warboss')]).toEqual([0, 1, 2])
+  await press('Warboss')
+  await settled(() => expect(asked.at(-1)).toEqual(['gretchin', 'warboss']))
 })
 
 it('offers another try when the lists cannot be loaded', async () => {

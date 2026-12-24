@@ -212,10 +212,12 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
             updating={updating}
             summary={active && lists ? countLabel(total, 'list') : null}
           />
-          {/* While a new answer loads these are the last one's, so none can be pressed. */}
-          <div className={cn(updatingClass(updating), updating && 'pointer-events-none')}>
-            <MostTaken dimensions={first?.lines ? countedUnder(first.lines) : choices} value={counted} onChange={chooseFacet} />
-          </div>
+          <MostTaken
+            dimensions={first?.lines ? countedUnder(first.lines) : choices}
+            // Each press adds to what is chosen now, while the lines stay those of the faction they were counted for.
+            value={{ ...facets, faction: counted.faction }}
+            onChange={chooseFacet}
+          />
         </div>
         {open.isError ? <Problem>Could not open that list: {errorMessage(open.error)}</Problem> : null}
         {create.saveError ? <Problem>{create.saveError}</Problem> : null}
