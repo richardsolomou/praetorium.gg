@@ -1,13 +1,12 @@
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef } from 'react'
 import type { UnitState } from '../../../core/battle'
-import type { ChoiceUseChange } from '../../../core/armyChoiceUses'
 import type { Army } from '../../sides'
 import { combatantDatasheetQuery, setupPriceQuery } from '../../queries'
 import { Loadout } from '../rosters/builder/Loadout'
 import { CustomUnitSection } from '../rosters/builder/CustomUnit'
 import { BattleChoices, type ChoiceBattle, type FrozenFrom, type UnitChoiceRead, useBattleChoices } from '../rosters/builder/BattleChoices'
-import { type HeldChoicePick, unitChoiceKeys, unitPickClock } from '../../../core/unitChoicePicks'
+import { type HeldChoicePick, type UnitPickChange, unitChoiceKeys, unitPickClock } from '../../../core/unitChoicePicks'
 import { fieldedPlacement, useArmyPickSources } from './armyPickSources'
 import { storedBattleToken } from '../../../contracts/battles'
 import { unitName } from './choiceUnits'
@@ -49,7 +48,7 @@ export function ArmyLoadout({
    * Records the army's use of an army-wide pick this round, or with `unitKey` the unit's own, where this device plays the
    * army while the battle runs.
    */
-  recordChoice?: (rule: string, change: ChoiceUseChange & { rolled?: true }, unitKey?: string) => void
+  recordChoice?: (rule: string, change: UnitPickChange, unitKey?: string) => void
   /** The battle's moment and seats, which a unit's own pick is read against: how long it holds. */
   battle?: UnitPickBattle
   /** The battle whose frozen copy of the army is read for the picks its other units give. */
@@ -266,7 +265,7 @@ function useUnitChoices(
   placed: readonly { key: number; entryId: string }[] | undefined,
   battle: UnitPickBattle | undefined,
   token: string | undefined,
-  record: ((rule: string, change: ChoiceUseChange & { rolled?: true }, unitKey?: string) => void) | undefined,
+  record: ((rule: string, change: UnitPickChange, unitKey?: string) => void) | undefined,
   frozenFrom: FrozenFrom | undefined,
 ): UnitChoiceRead {
   const built = army.roster!.built!

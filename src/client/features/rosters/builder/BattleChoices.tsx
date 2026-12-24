@@ -40,6 +40,7 @@ import {
   type PickArmy,
   type ShownUnitPick,
   unitChoiceRestriction,
+  type UnitPickChange,
   unitPickRecord,
   unitPicksActive,
   unitPicksShown,
@@ -118,7 +119,7 @@ export type UnitChoiceRead = {
   clock: ChoiceClock | null
   /** The battle round its picks are read in where there is no clock. */
   round: number
-  record?: (rule: string, change: ChoiceUseChange & { rolled?: true }, unitKey: string) => void
+  record?: (rule: string, change: UnitPickChange, unitKey: string) => void
 }
 
 /**
@@ -258,9 +259,8 @@ export function useBattleChoices({
       const groups = ownPicks[rule]?.groups ?? []
       const shown = groups[index]
       if (!shown || !unit?.record) return
-      // The unit holds one pick of a rule a round, whichever group it is, so a press goes under the round's pick.
-      const recordedUnder = shown.now.recordedUnder ?? groups.find(({ now }) => now.recordedUnder)?.now.recordedUnder
-      const { change, unitKey } = unitPickRecord(shown.group, { thisRound: shown.now.thisRound, recordedUnder }, label)
+      const roundUnder = groups.find(({ now }) => now.unnamed && now.recordedUnder)?.now.recordedUnder
+      const { change, unitKey } = unitPickRecord(shown.group, shown.now, label, roundUnder)
       unit.record(rule, change, unitKey)
     },
     /** Opens a pick for the unit alone of a rule VS Data records none for it, where this device records the unit's uses. */

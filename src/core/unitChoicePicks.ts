@@ -293,6 +293,7 @@ export function unitPickNow(
     thisRound: thisRound.map(label),
     recordedUnder: thisRound.at(-1)?.unitKey,
     rounds: [...new Set(own.map((use) => use.round))],
+    unnamed: thisRound.some((use) => use.source === undefined),
   }
 }
 
@@ -487,17 +488,26 @@ export function unitPickPress(group: UnitPickGroup, thisRound: readonly string[]
   return { option: label, ...(group.rolled ? { rolled: true as const } : {}) }
 }
 
+/** What a press of a unit's own pick sends beside its option: whether dice gave it, and the source giving the pick. */
+export type UnitPickChange = ChoiceUseChange & { rolled?: true; source?: string }
+
 /**
- * The `use-army-choice` a press of `label` in a unit's group sends (`unitPickPress`), under the member this round's pick
- * of the group was recorded under, so a press on any member of an attached unit changes the one pick, else the member
- * holding the group.
+ * The `use-army-choice` a press of `label` in a unit's group sends (`unitPickPress`), naming the group's source, its
+ * ability or Stratagem, so it changes only that source's pick of the round, under the member this round's pick of the
+ * group was recorded under, so a press on any member of an attached unit changes the one pick, else the member holding the
+ * group. This round's pick recorded with no source, as before presses named one, is changed with none, as the fold keeps
+ * it apart from named ones; a press naming none changes the round's unnamed pick whichever group holds it, so it goes under
+ * that pick's member (`roundUnder`).
  */
 export function unitPickRecord(
   group: UnitPickGroup,
-  now: { thisRound: readonly string[]; recordedUnder?: string | undefined },
+  now: { thisRound: readonly string[]; recordedUnder?: string | undefined; unnamed?: boolean },
   label: string,
-) {
-  return { change: unitPickPress(group, now.thisRound, label), unitKey: now.recordedUnder ?? group.holder }
+  roundUnder?: string,
+): { change: UnitPickChange; unitKey: string } {
+  const source = now.unnamed ? undefined : group.source
+  const unitKey = now.recordedUnder ?? (source === undefined ? roundUnder : undefined) ?? group.holder
+  return { change: { ...unitPickPress(group, now.thisRound, label), ...(source === undefined ? {} : { source }) }, unitKey }
 }
 
 /**
