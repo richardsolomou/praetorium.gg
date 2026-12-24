@@ -21,6 +21,7 @@ import { type VsCurrent, vsCurrentOf } from '../shared/vsCurrent'
 import { type CatalogueComposition, readCatalogueComposition } from './catalogueComposition'
 import { definedEntries, legacyImportIds } from './legacyNames'
 import { shareRecords } from './sharedJson'
+import { completeSteps, type Steps } from '../shared/steps'
 
 /** The frozen map from each BSData datasheet, or `<book>/<datasheet>`, to its VS Data unit (`catalogue/legacy-ids/units.json`). */
 export const legacyUnitIds = legacyIdsSchema.parse(rawUnits).ids
@@ -122,18 +123,31 @@ type ConstructionEntry = Pick<CatalogueComposition['editions'][number], 'base' |
 /** A release line's ID, as `summaries/<id>.construction.json` names its file. */
 const RELEASE_LINE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
+/** Reads and checks a construction file, sharing its records with the other releases read so far. */
+function* constructionSteps(file: string): Steps<VsDataConstruction> {
+  const text = fs.readFileSync(file, 'utf8')
+  yield
+  const json: unknown = JSON.parse(text)
+  yield
+  const parsed = vsDataConstructionSchema.parse(json)
+  for (const records of Object.values(parsed.definitions)) {
+    yield
+    shareRecords(records)
+  }
+  return parsed
+}
+
 /**
  * A rules version's own construction file, or with `folded` the one of the release VS Data folded it into, read from the
  * snapshot `directory` is, or is under for a rules version. A retired rules version no composition entry names still
  * reads its own file where the snapshot pins its release (`summaries.earlier`), so a saved pick holding its VS IDs is
  * built as it was; nothing lists the version, so it is never offered.
  */
-function readConstruction(
-  constructions: Map<string, VsDataConstruction>,
+function constructionFileIn(
   directory: string,
   editionId: string | undefined,
   folded = false,
-): { entry: ConstructionEntry; construction: VsDataConstruction } | null {
+): { entry: ConstructionEntry; file: string } | null {
   const root = editionId && path.basename(path.dirname(directory)) === 'editions' ? path.resolve(directory, '..', '..') : directory
   const named = readCatalogueComposition(root)?.editions.find((candidate) =>
     editionId ? candidate.edition.id === editionId : candidate.base,
@@ -147,19 +161,17 @@ function readConstruction(
     'summaries',
     `${entry.base || folded ? (entry.summaries ?? entry.edition.id) : entry.edition.id}.construction.json`,
   )
-  if (!fs.existsSync(file)) return null
-  const construction = remember(constructions, file, () => {
-    const parsed = vsDataConstructionSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8')))
-    for (const records of Object.values(parsed.definitions)) shareRecords(records)
-    return parsed
-  })
-  return { entry, construction }
+  return fs.existsSync(file) ? { entry, file } : null
 }
 
 /** Reads construction files, each parsed once however many reads of it one load makes. */
 export function constructionReader() {
   const constructions = new Map<string, VsDataConstruction>()
-  return (directory: string, editionId: string | undefined, folded = false) => readConstruction(constructions, directory, editionId, folded)
+  return (directory: string, editionId: string | undefined, folded = false) => {
+    const found = constructionFileIn(directory, editionId, folded)
+    if (!found) return null
+    return { entry: found.entry, construction: remember(constructions, found.file, () => completeSteps(constructionSteps(found.file))) }
+  }
 }
 
 // The shell reads the construction file only through its shared takers, so a snapshot with the same ones shares it.
@@ -205,4 +217,13 @@ export function vsRosterDefinitionsIn(
     ...shell,
     ...(Object.keys(allegiances).length ? { allegiances } : {}),
   }
+}
+
+/** `vsRosterDefinitionsIn` for one rules version, a step at a time: most of it is reading the construction file. */
+export function* vsRosterDefinitionsSteps(directory: string, nameOf: EntryName, editionId: string): Steps<VsRosterWithShell | null> {
+  const found = constructionFileIn(directory, editionId)
+  if (!found) return null
+  const construction = yield* constructionSteps(found.file)
+  yield
+  return vsRosterDefinitionsIn(directory, nameOf, editionId, () => ({ entry: found.entry, construction }))
 }
