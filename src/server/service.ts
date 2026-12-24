@@ -48,7 +48,7 @@ import {
   pointsBudgetOf,
   pointsSpent,
 } from '../core/battle'
-import { type BattleView, battleView } from '../core/battleView'
+import { type BattleView, battleView, saysOffLeaderboard } from '../core/battleView'
 import { battleReport, type ReportEntry } from '../core/battleReport'
 import { battleClock, type BattleClock } from '../core/battleClock'
 import { ROSTER_NOT_USABLE } from '../core/rosterUse'
@@ -821,13 +821,19 @@ export class PraetoriumService {
   ): Promise<{ workspace: BattleWorkspace; screen: SeatedScreen }> {
     const { history } = await this.mustAct(token, userId)
     const refereeName = await this.refereeName(history)
-    const workspace = this.workspace(history, userId, refereeName)
+    const { screen } = this.seatedScreen(history, userId, rules, refereeName)
+    const workspace = this.workspace(history, userId, refereeName, screen)
     if (!workspace) throw new Response('this battle exceeds the offline history limit', { status: 409 })
-    return { workspace, screen: this.seatedScreen(history, userId, rules, refereeName).screen }
+    return { workspace, screen }
   }
 
   /** The history a device keeps, with only `userId`'s own alerts and unit notes: a referee's has nobody's. */
-  private workspace(history: BattleHistory, userId: string, refereeName: string | null): BattleWorkspace | undefined {
+  private workspace(
+    { keptOff: _keptOff, ...history }: BattleHistory,
+    userId: string,
+    refereeName: string | null,
+    { view }: SeatedScreen,
+  ): BattleWorkspace | undefined {
     if (history.log.length > 10_000) return undefined
     return {
       ...history,
@@ -835,6 +841,7 @@ export class PraetoriumService {
       serverSeq: history.log.at(-1)?.seq ?? 0,
       serverNow: this.clock(),
       ...(refereeName ? { refereeName } : {}),
+      ...(view.offLeaderboard ? { offLeaderboard: true } : {}),
     }
   }
 
@@ -851,7 +858,7 @@ export class PraetoriumService {
   async submitWithWorkspace(...args: SubmitArgs): Promise<SubmitAnswer & { workspace?: BattleWorkspace }> {
     const [, userId] = args
     const { answer, history, refereeName } = await this.answer(args)
-    return { ...answer, workspace: this.workspace(history, userId, refereeName) }
+    return { ...answer, workspace: this.workspace(history, userId, refereeName, answer.screen) }
   }
 
   /** The one place a command's answer is built, with the history it was drawn from for the device's copy. */
@@ -973,7 +980,7 @@ export class PraetoriumService {
     return {
       screen: {
         kind: 'battle',
-        view: history.offLeaderboard ? { ...view, offLeaderboard: true } : view,
+        view: saysOffLeaderboard(state, history.players, Boolean(history.keptOff)) ? { ...view, offLeaderboard: true } : view,
         clock: battleClock(...fold),
         mission: viewerSide === undefined ? null : missionForSide(viewerSide),
         missions: [...new Set(view.players.map((player) => player.side))].map((side) => ({ side, mission: missionForSide(side) })),

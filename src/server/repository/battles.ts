@@ -9,8 +9,11 @@ type Snapshot = NonNullable<Awaited<ReturnType<ProductOperator['battleByToken']>
 type BattlePlayer = NonNullable<Awaited<ReturnType<AccountRepository['profileByUserId']>>> & { side: number; automated: boolean }
 
 export type BattleSeats = { battle: Snapshot['battle']; players: BattlePlayer[] }
-/** `offLeaderboard` is known only to a battle read by its token, which is how every screen reads one. */
-export type BattleHistory = BattleSeats & { log: Snapshot['log']; offLeaderboard?: true }
+/**
+ * `keptOff`, an administrator's decision, is known only to a battle read by its token, which is how every screen reads one.
+ * It never leaves the server: a screen says only what `saysOffLeaderboard` answers.
+ */
+export type BattleHistory = BattleSeats & { log: Snapshot['log']; keptOff?: true }
 /** A battle as a list reads it, with the digest of its log in place of the log. */
 export type BattleCard = BattleSeats & { digest: BattleDigest; at: number }
 
@@ -98,7 +101,7 @@ export function withBattles<B extends RepositoryBase>(Base: B) {
       return {
         ...(await this.battleSeats(snapshot)),
         log: snapshot.log,
-        ...(snapshot.offLeaderboard ? { offLeaderboard: true } : {}),
+        ...(snapshot.keptOff ? { keptOff: true } : {}),
       }
     }
 

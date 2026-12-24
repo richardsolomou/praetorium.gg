@@ -2,4 +2,4 @@
 'praetorium.gg': minor
 ---
 
-[battles] A battle kept off the leaderboard now says on its page that it doesn't count there, and stays in your history.
+[battles] A finished battle that doesn't count on the leaderboard, such as one scored by hand, now says so on its page.

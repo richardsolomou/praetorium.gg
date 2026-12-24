@@ -65,7 +65,7 @@ export function AdminBattleRow({ battle, hints = NO_HINTS }: { battle: AdminBatt
           </>
         }
         action={
-          <span className="flex flex-wrap justify-end gap-1">
+          <span className="flex flex-wrap justify-end gap-1 max-sm:w-full max-sm:justify-start max-sm:pl-12">
             {battle.keptOff ? (
               <Button
                 variant="outline"

@@ -119,7 +119,7 @@ export type BattleView = {
   /** What the battle has and misses, and what may be recorded now; absent from views an older server drew or a device cached. */
   setup?: BattleSetupStanding
   result: { reason: BattleEndReason; concededBy: PlayerId | null } | null
-  /** Set by the server on a battle kept off the leaderboard; it says neither why nor by whom, which are administrators' alone. */
+  /** Whether the page says the battle doesn't count on the leaderboard (`saysOffLeaderboard`), and never why. */
   offLeaderboard?: true
   missionChoices?: MissionChoiceView[]
   players: {
@@ -248,6 +248,20 @@ export type BattleView = {
   undoable: number | null
   /** Whether taking back that command returns missions from this turn to the deck. */
   undoableDraw: boolean
+}
+
+/**
+ * Whether a battle's page says it doesn't count on the leaderboard: a finished one that ended scored by hand or that an
+ * administrator keeps off. Both read the same, so neither the page nor its data singles out one kept off. A battle with
+ * a seat the table plays, or with a score reported from elsewhere, never says it, kept off or not.
+ */
+export function saysOffLeaderboard(
+  state: Pick<BattleState, 'status' | 'result' | 'settings'>,
+  players: readonly { automated: boolean }[],
+  keptOff: boolean,
+) {
+  if (state.status !== 'finished' || state.result?.reason === 'reported' || players.some((player) => player.automated)) return false
+  return keptOff || Boolean(state.settings.manual)
 }
 
 /**

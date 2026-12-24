@@ -155,6 +155,15 @@ describe.skipIf(!process.env.DATABASE_URL)('standings', () => {
     }
     await midway('by-hand', false)
     expect((await service.standingsService.standings()).overall.rows).toEqual([])
+    // Its page reads the same whether or not an administrator also keeps it off, so nothing in the answer tells why.
+    const shown = async () => [
+      await service.screen('by-hand-token', null),
+      (await service.battleWorkspace('by-hand-token', ALICE)).workspace,
+    ]
+    const byHand = await shown()
+    expect(byHand).toMatchObject([{ view: { offLeaderboard: true } }, { offLeaderboard: true }])
+    await service.adminLeaderboardService.rankBattle('by-hand-token', false, DAVE)
+    expect(await shown()).toEqual(byHand)
     await midway('dealt', true)
     expect((await service.standingsService.standings()).overall.rows.map((row) => [row.id, row.battles, row.won])).toEqual([
       [ALICE, 1, 1],

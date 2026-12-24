@@ -408,7 +408,7 @@ export const battleByToken = readProcedure({ token: t.string() }, async (tx, { t
   if (!battle) return null
   const data = await battleData(tx, battle.id)
   const seated = data.seats.map((seat) => seat.id)
-  return (await battleOffLeaderboard(tx, battle.id, seated)) ? { ...data, offLeaderboard: true } : data
+  return (await battleOffLeaderboard(tx, battle.id, seated)) ? { ...data, keptOff: true } : data
 })
 
 /** How long a battle nobody has started stays in the public and friends feeds after its last command; its players and its event still list it. */

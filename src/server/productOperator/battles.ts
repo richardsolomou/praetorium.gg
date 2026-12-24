@@ -22,7 +22,7 @@ const battleSnapshot = z.object({
     }),
   ),
   /** Set only on a battle read by its token that an administrator keeps off the leaderboard. */
-  offLeaderboard: z.literal(true).optional(),
+  keptOff: z.literal(true).optional(),
 })
 const battleLink = z.object({ invite: z.string(), invitedIds: z.array(z.string()) })
 
