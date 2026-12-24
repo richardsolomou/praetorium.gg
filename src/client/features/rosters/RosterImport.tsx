@@ -25,6 +25,8 @@ import { Choice } from '../../components/Choice'
 import { toast } from 'sonner'
 import { countLabel } from '../../text'
 import { RosterAppImport } from './RosterAppImport'
+import { localEngine } from '../../offline/localRuntime'
+import { prepareImported, seedImported } from './openImported'
 import { reportImportFailure } from './importReport'
 
 import { importedSetup, isMatchedImport, type MatchedImport } from './importedSetup'
@@ -151,7 +153,9 @@ export function RosterImport({
           missing_count: imported.unknown.length,
           unplaced_count: imported.unplaced.length,
         })
-      await invalidateSavedRosters(queryClient)
+      // A list kept on this device refreshed the library when the service took it, so only a device keeping none asks here.
+      if (localEngine()) await seedImported(queryClient, id, imported)
+      else await invalidateSavedRosters(queryClient)
       setOpen(false)
       setText('')
       await navigate({ to: '/rosters/$id', params: { id }, state: winningId ? { discoverySource: 'tournament' } : {} })
@@ -252,6 +256,10 @@ export function RosterImport({
   useEffect(() => {
     if (draftCatalogueId) void queryClient.query(factionQuery(draftCatalogueId)).catch(() => {})
   }, [draftCatalogueId, queryClient])
+  const reviewed = onImport || blocked ? null : (picked ?? bring.data ?? null)
+  useEffect(() => {
+    if (reviewed) prepareImported(queryClient, reviewed)
+  }, [reviewed, queryClient])
   const fromCode = !picked && bring.variables !== undefined && isRosterExchangeCode(bring.variables.file)
   const matchedAll = Boolean(review) && !review?.unknown.length && !review?.unplaced.length
   // An exchange code keeps an entry the rules version cannot build, to replace, which is kept but never matched.

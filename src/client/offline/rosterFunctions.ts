@@ -235,6 +235,23 @@ export async function rosterBootstrap(
   }
 }
 
+/**
+ * What opening a list this device just saved reads, from the copy the save left here, so its screen waits for no second
+ * read; null where no copy is kept, as on a phone shell too old to keep one. `price` and `faction` are the service's own
+ * answers for the list. A list saved this moment has no data update since.
+ */
+export async function justSavedBootstrap(
+  id: string,
+  { price, faction }: Pick<NonNullable<Awaited<ReturnType<typeof server.rosterBootstrap>>>, 'price' | 'faction'>,
+) {
+  const assertAccount = accountGuard()
+  const roster = await localDocument<LocalRoster | null>(`roster:${id}`)
+  if (!roster) return null
+  const access = accessFor(roster, await localEngine()?.storage.read())
+  assertAccount()
+  return { ...access, faction, price, changes: [] }
+}
+
 export async function sharedRoster(args: Parameters<typeof server.sharedRoster>[0]): ReturnType<typeof server.sharedRoster> {
   const local = await localDocument<LocalRoster | null>(`roster:${args.data.id}`)
   if (local !== undefined && (isOffline() || (await hasLocalChanges(`roster:${args.data.id}`)))) return local
