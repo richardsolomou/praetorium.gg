@@ -11,7 +11,7 @@ import type { Side } from '../../sides'
 import { PlayerTint } from './battleColours'
 import { SideNames } from './PlayerName'
 import { tint } from './battleTints'
-import { Elapsed, Remaining } from './Elapsed'
+import { BehindPace, Elapsed, Remaining } from './Elapsed'
 import { FactionMark } from '../../components/FactionMark'
 import { useArmyFaction } from './sideRules'
 
@@ -269,8 +269,9 @@ function SideScore({
             {clock.limitMs ? (
               <>
                 <span aria-hidden>·</span>
-                <span className="sr-only">{holds ? 'Clock running, time left:' : 'Time left:'}</span>
+                <span className="sr-only">{holds ? 'Clock running:' : 'Clock:'}</span>
                 <Remaining clock={clock} side={side.index} className="font-semibold" />
+                {playing ? <BehindPace clock={clock} side={side.index} className="basis-full font-semibold" /> : null}
               </>
             ) : null}
           </p>
