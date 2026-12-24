@@ -54,6 +54,10 @@ describe('storeFeedbackScreenshot', () => {
     expect(await status(storeFeedbackScreenshot(dataUrl('image/jpeg', PNG), memoryObjects().objects))).toBe(400)
   })
 
+  it('refuses a payload holding characters base64 does not use', async () => {
+    expect(await status(storeFeedbackScreenshot(`${dataUrl('image/png', PNG)}!`, memoryObjects().objects))).toBe(400)
+  })
+
   it('refuses an image over the size limit', async () => {
     const large = Buffer.concat([PNG, Buffer.alloc(FEEDBACK_SCREENSHOT_MAX_BYTES)])
     expect(await status(storeFeedbackScreenshot(dataUrl('image/png', large), memoryObjects().objects))).toBe(400)

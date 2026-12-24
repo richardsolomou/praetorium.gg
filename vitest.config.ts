@@ -1,9 +1,7 @@
 import { defineConfig } from 'vitest/config'
 import path from 'node:path'
 import { chunkImportMapPlugin } from './scripts/lib/chunkImportMapPlugin.ts'
-import { stubServerAppPlugin } from './scripts/lib/stubServerAppPlugin.ts'
-
-const clientTests = ['src/client/**/*.test.{ts,tsx}', 'src/routes/**/*.test.{ts,tsx}']
+import { unitProjects } from './scripts/lib/unitTests/projects.ts'
 
 export default defineConfig({
   plugins: [chunkImportMapPlugin()],
@@ -12,16 +10,16 @@ export default defineConfig({
   test: {
     environment: 'node',
     pool: 'forks',
-    // Inline projects extend this file, and Vite concatenates their arrays with its own, so `include` lives only here.
+    // Projects extend this file, and Vite concatenates their arrays with its own, so `include` lives only on them.
     projects: [
+      ...unitProjects(import.meta.dirname),
       {
+        extends: true,
         test: {
-          name: 'server',
-          include: ['src/**/*.test.{ts,tsx}', 'scripts/**/*.test.ts', 'mobile/src/**/*.test.ts'],
-          exclude: clientTests,
+          name: 'integration',
+          include: ['src/**/*.integration.test.ts', 'scripts/**/*.integration.test.ts', 'mobile/src/**/*.integration.test.ts'],
         },
       },
-      { plugins: [stubServerAppPlugin()], test: { name: 'client', include: clientTests } },
     ],
   },
 })
