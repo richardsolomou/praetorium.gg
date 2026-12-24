@@ -122,6 +122,8 @@ export function useBattleSetup({
       // A battle under way keeps how it reads its size, as only its missions may change.
       ...(settingUp || settings.sizeFromSides ? { sizeFromSides: true } : {}),
       clockLimitMinutes: settings.clockLimitMinutes ?? null,
+      // A battle its table set to be scored by hand for good stays so through every other change; choosing a pack ends it.
+      ...(settingUp && settings.manual && !change.missionPackId ? { manual: true } : {}),
     }
     send?.({ kind: 'configure-battle', ...kept, ...change }, then ? { complete: (appended) => appended && then() } : undefined)
   }

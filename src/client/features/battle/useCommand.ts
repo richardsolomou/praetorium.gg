@@ -408,6 +408,10 @@ export function useCommand(token: string, seq: number) {
 
   const send: SendCommand = useCallback(
     (command, options) => {
+      // Points still being counted by hand as the other device deals the mission cards: secondaries now score by their card.
+      const held = queryClient.getQueryData(battleQuery(token).queryKey)
+      if (command.kind === 'score' && command.category === 'secondary' && held?.kind === 'battle' && !held.view.settings.manual)
+        return options?.complete?.(false)
       const blocking = !options?.background && options?.blocking !== false
       // The controls stay enabled until a result shows, so a second tap on them would act on a screen the first already changed.
       const event = lastClick

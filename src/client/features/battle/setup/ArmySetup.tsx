@@ -56,7 +56,9 @@ export function ArmySetup({ setup, side, army }: { setup: BattleSetup; side: Sid
         ) : null}
         <p className="text-xs text-pretty text-dim">
           {mine
-            ? 'Tracks its units and Stratagems. Mission cards need both armies.'
+            ? setup.standing.missionPack === 'none'
+              ? 'Tracks its units while you play.'
+              : 'Tracks its units and Stratagems. Mission cards need both armies.'
             : setup.readOnly
               ? 'They are still choosing it.'
               : `${army.playerName} chooses it on their own device.`}
