@@ -1,6 +1,6 @@
 import { noExclusions } from '../../../core/combatMatchup'
 import { GuideHelp } from '../onboarding/GuideHelp'
-import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { posthog } from 'posthog-js'
 import { ArrowLeftRight, Plus } from 'lucide-react'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -28,7 +28,15 @@ import {
   simulatorLinkFits,
   type SimulatorRosterSource,
 } from '../../../contracts/simulatorState'
-import { battleQuery, combatUnitsQuery, factionIndexQuery, sealedEventRosterQuery, sharedRosterQuery } from '../../queries'
+import type { MatchupEstimateRequest } from '../../../contracts/combatCalculation'
+import {
+  battleQuery,
+  combatUnitsQuery,
+  factionIndexQuery,
+  matchupEstimateQuery,
+  sealedEventRosterQuery,
+  sharedRosterQuery,
+} from '../../queries'
 import { useOfferedSides } from './offeredSides'
 import { rosterTitle } from '../rosters/RosterSummary'
 import { exampleMatchup, useMatchupHistory } from './matchupHistory'
@@ -81,6 +89,8 @@ export const CombatSimulator = memo(function CombatSimulator({
   const [session, setSession] = useState(() => ({ key: 0, shared }))
   const units = useQuery(combatUnitsQuery())
   const example = units.data ? exampleMatchup(units.data) : null
+  // The offers its units open with, read before the example is asked for.
+  useOfferedSides(example?.sides, units)
   const restore = (value: string) => {
     if (!decodeSimulatorState(value)) return
     // A whole new matchup mounts, so it renders after the tap's frame is painted.
@@ -505,6 +515,7 @@ export function CombatSimulatorMatchup({
   ephemeral?: boolean
 }) {
   const opened = useRef(false)
+  const queryClient = useQueryClient()
   const history = useMatchupHistory()
   const remember = ephemeral ? undefined : history.remember
   useEffect(() => {
@@ -530,6 +541,16 @@ export function CombatSimulatorMatchup({
   )
   const [reversed, setReversed] = useState(initial?.swapped ?? false)
   const [attacker, defender] = reversed ? [second, first] : [first, second]
+  const reads = useMemo(
+    () =>
+      attacker.request && defender.request
+        ? {
+            units: { attacker: attacker.request, defender: defender.request },
+            ask: (request: MatchupEstimateRequest) => queryClient.query(matchupEstimateQuery(request)),
+          }
+        : undefined,
+    [attacker.request, defender.request, queryClient],
+  )
   const checkpoints = useRef(new Set<string>())
   const failed = attacker.price.isError || attacker.sheets.isError || defender.price.isError || defender.sheets.isError
   useEffect(() => {
@@ -688,6 +709,7 @@ export function CombatSimulatorMatchup({
         attacker: hasUnloadedMember(attacker.sheets.data?.attachmentErrors),
         defender: hasUnloadedMember(defender.sheets.data?.attachmentErrors),
       }}
+      reads={reads}
       inDialog={inDialog}
       loadoutSpace={attacker.loadoutSpace}
       attackerControl={

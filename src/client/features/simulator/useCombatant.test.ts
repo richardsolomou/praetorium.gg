@@ -8,6 +8,17 @@ import { rosterCombatant } from '../../../shared/rosterCombatRules'
 import { preferenceBook } from '../../../server/combatPreferences.fixtures'
 import { battleCombatRoster } from './battleCombatRoster'
 import { type CombatRoster, useCombatant } from './useCombatant'
+import { COMBAT_BATCH_SIZE, matchupEstimateSchema } from '../../../contracts/combatCalculation'
+import {
+  type CombatAnswer,
+  type CombatRequest,
+  combatMatchup,
+  noExclusions,
+  resolveCombatRequest,
+  strongestWeaponPreferences,
+} from '../../../core/combatMatchup'
+import { estimateMatchup } from '../../../server/functions/simulation'
+import { matchupInputs } from '../../../shared/matchupInputs'
 
 const hooks = vi.hoisted(() => ({
   cursor: 0,
@@ -21,6 +32,9 @@ const hooks = vi.hoisted(() => ({
   optimization: null as unknown,
   stream: vi.fn(),
   worker: vi.fn(),
+  /** How many calculations the server's pool holds now, and the most it held at once. */
+  calculating: 0,
+  waiting: 0,
 }))
 vi.mock('../../functions', async (actual) => ({
   ...(await actual<typeof import('../../functions')>()),
@@ -100,6 +114,30 @@ vi.mock('@tanstack/react-query', async (actual) => ({
     isPlaceholderData: false,
     isError: false,
   }),
+}))
+
+// The server's side of an estimate, reading the same book.
+vi.mock('@tanstack/react-start', () => {
+  const builder = () => ({ validator: () => builder(), handler: (handler: unknown) => handler })
+  return { createServerFn: builder }
+})
+vi.mock('@tanstack/react-start/server', () => ({ getRequest: () => ({ signal: new AbortController().signal }) }))
+vi.mock('../../../server/app', () => ({ app: () => ({ catalogueFor: async () => ({}), rulesFor: async () => null }) }))
+vi.mock('../../../shared/rosterCombatRules', async (actual) => ({
+  ...(await actual<typeof import('../../../shared/rosterCombatRules')>()),
+  datasheetCombatant: (_loaded: unknown, _rules: unknown, data: unknown) => hooks.sheets(data),
+}))
+vi.mock('../../../server/rpc', () => ({ rpc: (work: () => unknown) => work(), mutationRpc: (work: () => unknown) => work() }))
+vi.mock('../../../server/servedVsData', () => ({ servedVsDataUnits: async () => null }))
+vi.mock('../../../server/combatCalculationPool', () => ({
+  combatCalculationPool: {
+    calculate: async (request: CombatRequest) => {
+      hooks.waiting = Math.max(hooks.waiting, ++hooks.calculating)
+      await Promise.resolve()
+      hooks.calculating--
+      return resolveCombatRequest(request)
+    },
+  },
 }))
 
 const initial: SimulatorSide = {
@@ -399,4 +437,88 @@ it('restores rule choices to the saved roster unit the link names', () => {
     roster: { id: 'roster-1', pickIndex: 1 },
   }
   expect(useCombatant(savedRoster(1), side).ruleSelections).toEqual({ command: 2 })
+})
+
+it('is worked out by the server from the units the screen fields, with the choices and result the screen would reach', async () => {
+  const weapon = (id: string, name: string, type: string, values: Record<string, string>) => ({
+    id,
+    name,
+    type,
+    count: 1,
+    values: Object.entries({ A: '2', [type === 'Melee Weapons' ? 'WS' : 'BS']: '3+', S: '5', AP: '-1', D: '1', ...values }).map(
+      ([characteristic, value]) => ({ name: characteristic, value }),
+    ),
+  })
+  const member = (name: string) => ({
+    selected: datasheetFixture({
+      id: name,
+      name,
+      profiles: [
+        {
+          id: `${name}-model`,
+          name,
+          type: 'Unit',
+          values: Object.entries({ T: '4', Sv: '3+', W: '2' }).map(([characteristic, value]) => ({ name: characteristic, value })),
+        },
+        weapon(`${name}-wide`, '➤ Plasma - wide', 'Ranged Weapons', { A: '4' }),
+        weapon(`${name}-tight`, '➤ Plasma - tight', 'Ranged Weapons', { AP: '-3', D: '2' }),
+        weapon(`${name}-blade`, 'Blade', 'Melee Weapons', {}),
+      ],
+    }),
+    models: 1,
+    carriers: [
+      {
+        name,
+        models: 1,
+        modelProfileIds: [`${name}-model`],
+        weapons: [
+          { name: 'Plasma', count: 1 },
+          { name: 'Blade', count: 1 },
+        ],
+      },
+    ],
+    rules: [],
+  })
+  hooks.sheets.mockImplementation(({ picks }: { picks: readonly RosterPick[] }) => ({
+    ...member(picks[0]!.entryId),
+    companions: picks.slice(1).map(({ entryId }, at) => ({ ...member(entryId), pickIndex: at + 1 })),
+    attachmentErrors: [],
+    attachmentOptions: [],
+  }))
+  const side = (over: Partial<SimulatorSide>) => {
+    hooks.slots = []
+    hooks.dependencies = []
+    return render({ ...initial, preferences: {}, ...over })
+  }
+  const attacker = side({})
+  const defender = side({ attached: [{ entryId: 'leader' }] })
+  // Set in another order than the server reads them in.
+  const settings = {
+    preferences: {},
+    excluded: noExclusions(),
+    allocation: [],
+    adjustments: { ranged: { cover: true }, all: { woundModifier: 1, hitModifier: 1 } },
+  }
+  const estimate = estimateMatchup as unknown as (input: {
+    data: unknown
+  }) => Promise<{ inputs: string; preferences: Record<string, string>; answer: CombatAnswer } | null>
+  const found = await estimate({
+    data: matchupEstimateSchema.parse({ ...settings, attacker: attacker.request, defender: defender.request }),
+  })
+  expect(attacker.snapshot?.companions).toHaveLength(2)
+  expect(found?.inputs).toBe(await matchupInputs(attacker.snapshot!, defender.snapshot!, settings, settings.adjustments))
+  const preferences = await strongestWeaponPreferences(
+    attacker.snapshot,
+    defender.snapshot,
+    settings,
+    settings.adjustments,
+    async (requests) => requests.map((request) => resolveCombatRequest(request)),
+  )
+  // Each member's plasma has a mode to pick, so the choices are the search's own.
+  expect(Object.keys(preferences)).not.toEqual([])
+  expect(found?.preferences).toEqual(preferences)
+  const matchup = combatMatchup(attacker.snapshot, defender.snapshot, { ...settings, preferences })
+  expect(found?.answer).toEqual(resolveCombatRequest({ ...matchup.request(settings.adjustments), breakdown: true }))
+  // A few at a time, as the pool refuses every player's calculations once too many wait.
+  expect(hooks.waiting).toBeLessThanOrEqual(COMBAT_BATCH_SIZE)
 })
