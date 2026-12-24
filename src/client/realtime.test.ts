@@ -19,10 +19,13 @@ class SilentSocket {
   close() {}
 }
 
+const tokens = vi.fn(async () => Response.json({ token: 'token' }))
+
 beforeEach(() => {
   vi.stubGlobal('window', Object.assign(new EventTarget(), { location: { host: 'praetorium.gg', protocol: 'https:' } }))
   vi.stubGlobal('WebSocket', SilentSocket)
-  vi.stubGlobal('fetch', async () => Response.json({ token: 'token' }))
+  tokens.mockClear()
+  vi.stubGlobal('fetch', tokens)
   sockets.length = 0
   captured.length = 0
   vi.useFakeTimers()
@@ -49,5 +52,20 @@ describe('realtime connection', () => {
     // Long past Centrifuge's connect timeout and reconnect backoff, so any reconnect it scheduled would have opened.
     await vi.advanceTimersByTimeAsync(60_000)
     expect(sockets).toHaveLength(2)
+  })
+
+  it('asks for a new token as the app returns only once the one it holds has run out', async () => {
+    const { holdRealtimeClient } = await import('./realtime')
+    const held = holdRealtimeClient()
+    await vi.waitFor(() => expect(sockets).toHaveLength(1))
+    const asked: number[] = []
+    for (const away of [60_000, 5 * 60_000]) {
+      vi.setSystemTime(Date.now() + away)
+      window.dispatchEvent(new Event(NATIVE_EVENTS.appResume))
+      await vi.waitFor(() => expect(sockets).toHaveLength(asked.length + 2))
+      asked.push(tokens.mock.calls.length)
+    }
+    held.release()
+    expect(asked).toEqual([1, 2])
   })
 })

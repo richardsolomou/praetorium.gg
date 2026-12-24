@@ -135,7 +135,7 @@ const SIGNAL_WINDOW_MS = 10_000
 const SESSION_SETTLE_MS = 5_000
 
 /** How long a return to the page waits for its connection to say what changed before rereading what may be old. */
-const RETURN_WAIT_MS = 1_500
+const RETURN_WAIT_MS = 2_000
 
 /** The most a channel keeps (`history_size` in `scripts/realtime.ts`), so a longer gap shows as publications missing. */
 const HISTORY_LIMIT = 100

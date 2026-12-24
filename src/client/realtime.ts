@@ -1,6 +1,7 @@
 import { Centrifuge, State, UnauthorizedError } from 'centrifuge'
 import { posthog } from 'posthog-js'
 import { NATIVE_EVENTS } from '../contracts/nativeBridge'
+import { REALTIME_TOKEN_SECONDS } from '../contracts/realtime'
 
 /**
  * Fetches a connection token, or with `battle` a subscription token and the channel it opens. A 401 or 403 refuses this
@@ -22,7 +23,13 @@ export async function realtimeToken(body: { battle?: string } = {}) {
 /** A client for this page's own origin; it fetches and refreshes its connection token itself. */
 export function createRealtimeClient(location: Pick<Location, 'host' | 'protocol'> = window.location) {
   const url = `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/connection/websocket`
-  const client = new Centrifuge(url, { getToken: async () => (await realtimeToken()).token })
+  const client = new Centrifuge(url, {
+    getToken: async () => {
+      const { token } = await realtimeToken()
+      tokenFetchedAt = Date.now()
+      return token
+    },
+  })
   reportOutages(client)
   return client
 }
@@ -32,6 +39,7 @@ export const STATE_INVALIDATED = 3014
 
 let shared: { client: Centrifuge; holders: number; signedIn?: boolean } | undefined
 let listening = false
+let tokenFetchedAt = 0
 
 /**
  * The app shell's foreground signal. The system may have dropped the socket while the app was away without closing it,
@@ -40,6 +48,8 @@ let listening = false
 function resume() {
   if (!shared || shared.client.state === State.Disconnected) return
   shared.client.disconnect()
+  // A token that ran out meanwhile would be refused, and the client then waits before it asks for another.
+  if (Date.now() - tokenFetchedAt >= REALTIME_TOKEN_SECONDS * 1000) shared.client.setToken('')
   shared.client.connect()
 }
 
