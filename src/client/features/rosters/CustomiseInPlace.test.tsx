@@ -185,12 +185,19 @@ it('opens the points only on a priced list, closes them when the price fails, an
   await until(stepper, 'opened the stepper after the retry')
 })
 
-it('ends customise mode when the list is taken in afresh, as another tab’s save', async () => {
-  await mount({ initial: listOf([squad()]) })
+it('ends customise mode, and the removal it was asking about, when the list is taken in afresh, as another tab’s save', async () => {
+  await mount({ initial: listOf([squad({ points: 15 })]) })
   await customise()
-  await act(async () => takeIn(listOf([squad(), squad()], 2)))
+  await act(async () => takeIn(listOf([squad({ points: 15 }), squad()], 2)))
   await until(() => !named('Done'), 'ended customise mode on taking the list in')
   expect(stepper()).toBeNull()
+
+  // The list taken in numbers its units anew, so a removal asked before it may name another unit: it is dropped.
+  await chooseFromMenu(/^Remove.*customisation/)
+  const dialog = () => document.body.querySelector('[role="alertdialog"]')
+  await until(dialog, 'asked before removing the customisation')
+  await act(async () => takeIn(listOf([squad(), squad({ points: 15 })], 3)))
+  await until(() => !dialog(), 'dropped the removal on taking the list in')
 })
 
 it('shows a frozen list’s custom points gold, with nothing to change them', async () => {
