@@ -94,9 +94,12 @@ describe("the side panel's rows for an army whose units pick on their own", () =
   // holds a pick (Strategic Acumen), has a use logged under it, or could get one from a giver (Master Tactician), and no
   // For a unit or giver to add one.
   it("shows only the army's row", () => {
-    const unit = (key: string, name: string) => ({ key, entryId: key.slice(2), name, destroyed: false }) as unknown as UnitState
-    const units = [unit('0-squad', 'Intercessor Squad'), unit('1-captain', 'Captain'), unit('2-lieutenant', 'Lieutenant')]
-    const picks = units.map(({ entryId }) => ({ entryId, models: 1 }))
+    const entryIds = ['squad', 'captain', 'lieutenant']
+    const names = ['Intercessor Squad', 'Captain', 'Lieutenant']
+    const units = entryIds.map(
+      (entryId, at) => ({ key: `${at}-${entryId}`, entryId, name: names[at], destroyed: false }) as unknown as UnitState,
+    )
+    const picks = entryIds.map((entryId) => ({ entryId, models: 1 }))
     const fielded = { ...built, picks, units }
     const logged: ArmyChoiceUse = {
       rule: 'Battle Stances',
@@ -115,13 +118,13 @@ describe("the side panel's rows for an army whose units pick on their own", () =
     ] as never)
     // Each battle unit priced to its pick, as a panel reading units' own picks would read them.
     const price = setupPriceQuery({ ...fielded, detachmentIds: [], fielded: { at: undefined } }, normalisePicks(picks))
-    queryClient.setQueryData(price.queryKey, { units: units.map(({ entryId }, key) => ({ key, entryId })) } as never)
+    queryClient.setQueryData(price.queryKey, { units: entryIds.map((entryId, key) => ({ key, entryId })) } as never)
     const markup = panel(queryClient, {
       ...army,
       roster: { name: 'Fielded', text: '', built: fielded },
       units,
       choiceUses: [logged],
-    } as unknown as Army)
+    })
     const groups = [...markup.matchAll(/<fieldset[^>]*aria-label="([^"]*)"/g)].map((match) => match[1])
     const unitWords = ['Intercessor Squad', 'Captain', 'Lieutenant', 'Strategic Acumen', 'Master Tactician', 'For a unit']
     expect([groups, unitWords.filter((word) => markup.includes(word))]).toEqual([['Battle Stances for the army'], []])
