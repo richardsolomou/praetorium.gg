@@ -216,7 +216,7 @@ export function correctedCarries(
   return changes
 }
 
-/** Whether a use spends its option:a once-per-battle rule's, unless it was rolled, or may have been, where a roll spends nothing. */
+/** Whether a use spends its option: a once-per-battle rule's, unless it was rolled, or may have been, where a roll spends nothing. */
 const spends = (use: ArmyChoiceUse, selection: ChoiceSelection) =>
   selection.repeat === 'once-per-battle' && (!selection.roll || selection.roll.spends || use.rolled === false)
 
