@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.362.7 (2026-12-24)
+
+### Patch Changes
+
+- e2c7d80: [app] When the app can't sign you in with Apple, Google, Discord or GitHub, it now says whether your connection failed or you should use your password instead.
+
 ## 0.362.6 (2026-12-24)
 
 ### Patch Changes
