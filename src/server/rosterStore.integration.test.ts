@@ -1063,11 +1063,15 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     // It changes the Captain's points, and reads the squad as customised in nothing.
     expect(await store.saveRoster({ ...older, picks: picks({ points: 30 }, {}), now: input.now + 1 })).toBe('updated')
     expect(await stored()).toEqual([{ points: 30, removed }, { removed }])
+    // A page of this app opened on a copy that one left takes another away.
+    const stealth = { id: 'core-ability:stealth', name: 'Stealth' }
+    expect(await store.saveRoster({ ...older, picks: picks({ points: 30 }, { removed: [stealth] }), now: input.now + 2 })).toBe('updated')
+    expect(await stored()).toEqual([{ points: 30, removed }, { removed: [...removed, stealth] }])
     // Its Remove customisation takes the Captain's off whole.
-    expect(await store.saveRoster({ ...older, picks: picks(), now: input.now + 2 })).toBe('updated')
-    expect(await stored()).toEqual([null, { removed }])
+    expect(await store.saveRoster({ ...older, picks: picks(), now: input.now + 3 })).toBe('updated')
+    expect(await stored()).toEqual([null, { removed: [...removed, stealth] }])
     // This app puts the squad's back.
-    expect(await store.saveRoster({ ...input, picks: picks(), now: input.now + 3 })).toBe('updated')
+    expect(await store.saveRoster({ ...input, picks: picks(), now: input.now + 4 })).toBe('updated')
     expect(await stored()).toEqual([null, null])
   })
 
