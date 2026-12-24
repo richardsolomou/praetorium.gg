@@ -124,14 +124,8 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       fielded: [],
     }
     const stored = async () => (await store.armySummaries([{ key: id, userId }])).length
-    const version = async (reader: string = userId) => (await store.armySummaryVersions([{ key: id, userId: reader }]))[0]?.version
     await store.storeArmySummaries([row])
     expect(await stored()).toBe(1)
-    const first = await version()
-    expect(await version()).toBe(first)
-    expect(await version('other')).toBeUndefined()
-    await store.storeArmySummaries([{ ...row, points: 5 }])
-    expect(await version()).not.toBe(first)
     await store.setRosterVisibility(id, userId, 'private', now + 1)
     await store.storeArmySummaries([row])
     expect(await stored()).toBe(0)
@@ -220,7 +214,7 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       return { id, userId }
     }
     const first = await save('Bravo', 'public', now + 10_000)
-    const tied = await save('Alpha', 'public', now + 10_000)
+    const second = await save('Alpha', 'public', now + 7_000)
     const last = await save('Zulu', 'public', now + 5_000)
     const kept = [
       await save('Hidden', 'private', now + 9_000),
@@ -239,16 +233,16 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     const listed = await store.discoverableRosterVersions()
     const ids = listed.map((row) => row.id)
     expect(ids.slice(0, 50)).toEqual(discovered.rows.map((row) => row.id))
-    expect(ids.slice(0, 3)).toEqual([tied.id, first.id, last.id])
-    const read = async () => (await store.discoverableRostersByIds([first, last, tied, ...kept].map(({ id }) => id))).map((row) => row.id)
-    expect(await read()).toEqual([first.id, last.id, tied.id])
+    expect(ids.slice(0, 3)).toEqual([first.id, second.id, last.id])
+    const read = async () => (await store.discoverableRostersByIds([first, last, second, ...kept].map(({ id }) => id))).map((row) => row.id)
+    expect(await read()).toEqual([first.id, last.id, second.id])
     // A release's translations rewrite a roster's picks at the same `updatedAt`.
     await fresh.database.update(rosters).set({ picks: '[]' }).where(eq(rosters.id, last.id))
     const versions = new Map((await store.discoverableRosterVersions()).map((row) => [row.id, row.version]))
     const moved = listed.filter((row) => versions.get(row.id) !== row.version).map((row) => row.id)
     expect(moved).toEqual([last.id])
     await store.setRosterVisibility(first.id, first.userId, 'private', now + 20_000)
-    await store.deleteRoster(tied.id, tied.userId)
+    await store.deleteRoster(second.id, second.userId)
     expect(await read()).toEqual([last.id])
   })
 

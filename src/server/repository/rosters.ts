@@ -60,7 +60,6 @@ export const withRosters = forwarding([
   'pushRosters',
   'replaceRosterPointsMarks',
   'armySummaries',
-  'armySummaryVersions',
   'storeArmySummaries',
   'armySummaryCount',
   'rosterPrices',

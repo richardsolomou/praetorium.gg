@@ -4,7 +4,6 @@ import { discoverCountsSchema, rosterViewCountsSchema } from '../core/discoverCo
 const mocks = vi.hoisted(() => ({
   pages: vi.fn(),
   stored: vi.fn(),
-  summaryVersions: vi.fn(),
   under: vi.fn(),
   lists: vi.fn(),
   versions: vi.fn(),
@@ -26,7 +25,7 @@ vi.mock('./app', () => ({
       socialService: { friendships: mocks.friends },
     },
     winningLists: { lists: mocks.lists },
-    repository: { profilesByIds: mocks.owners, armySummaryVersions: mocks.summaryVersions },
+    repository: { profilesByIds: mocks.owners },
   }),
 }))
 vi.mock('./armySummaries', () => ({
@@ -37,6 +36,7 @@ vi.mock('./armySummaries', () => ({
   fingerprintedUnder: mocks.under,
   fingerprintOf: ({ listing }: { listing: { id: string } }) => listing.id,
 }))
+vi.mock('./storedRosterPrices', () => ({ priceRevisionFor: mocks.under }))
 
 const army = {
   battle: 'battle',
@@ -71,9 +71,6 @@ beforeEach(() => {
     yield { armies: [{ seated: ['alice', 'bob'], army }] }
   })
   mocks.stored.mockReset().mockResolvedValue([summary])
-  mocks.summaryVersions
-    .mockReset()
-    .mockImplementation(async (lookups: readonly { key: string }[]) => lookups.map(({ key }) => ({ key, version: '1' })))
   mocks.under.mockReset().mockReturnValue('revision')
   mocks.lists.mockReset().mockReturnValue({ lists: [] })
   mocks.versions.mockReset().mockResolvedValue([])
@@ -113,7 +110,8 @@ it('counts an army the summaries job has not reached under nothing while a filte
 it('serves no Played counts from an earlier read once its hold is over and the refresh fails', async () => {
   expect(played(await counts())).toBe(1)
   vi.advanceTimersByTime(61_000)
-  mocks.summaryVersions.mockRejectedValueOnce(new Error('summaries unavailable'))
+  mocks.under.mockReturnValue('new prices')
+  mocks.stored.mockRejectedValueOnce(new Error('summaries unavailable'))
   await expect(counts()).rejects.toThrow('summaries unavailable')
 })
 
@@ -248,24 +246,21 @@ it('reads again only the rosters saved since the last read, and counts each with
   expect(rows.filter((row) => row.source === 'community' && row.matches('renamed kept'))).toHaveLength(1)
 })
 
-it("reads a battle's army's summary again only once it was stored again, its battle changed or it was deleted", async () => {
+it("reads a battle's army's summary again only once its battle changed, or while none was stored", async () => {
   const points = async () => {
     vi.advanceTimersByTime(61_000)
     return (await counts())!.points
   }
+  mocks.stored.mockResolvedValueOnce([undefined])
+  expect(await points()).toEqual({})
   expect(await points()).toEqual({ '1500-1999': 1 })
   expect(await points()).toEqual({ '1500-1999': 1 })
-  expect(mocks.stored).toHaveBeenCalledTimes(1)
+  expect(mocks.stored).toHaveBeenCalledTimes(2)
   mocks.stored.mockResolvedValue([{ ...summary, points: 900 }])
-  mocks.summaryVersions.mockImplementation(async (lookups: readonly { key: string }[]) => lookups.map(({ key }) => ({ key, version: '2' })))
-  expect(await points()).toEqual({ 'under-1000': 1 })
-  mocks.stored.mockResolvedValue([undefined])
   mocks.pages.mockImplementation(async function* () {
     yield { armies: [{ seated: ['alice', 'bob'], army: { ...army, revision: 2 } }] }
   })
-  expect(await points()).toEqual({})
-  mocks.summaryVersions.mockResolvedValue([])
-  expect(await points()).toEqual({})
+  expect(await points()).toEqual({ 'under-1000': 1 })
   expect(mocks.stored).toHaveBeenCalledTimes(3)
 })
 

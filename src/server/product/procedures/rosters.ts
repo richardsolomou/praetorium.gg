@@ -1,10 +1,9 @@
-import { and, eq, gt, inArray, isNull, ne, notExists, or, sql } from 'drizzle-orm'
+import { and, desc, eq, gt, inArray, isNull, ne, notExists, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { MAX_COLLECTION_DATASHEETS, MAX_COLLECTION_MODELS, MAX_COUNTS_AS, boundedProgress, countsAsList } from '../../../core/collection'
 import { MAX_DATASHEET_PHOTOS, rankCollectionPhotos } from '../../../core/collectionPhotos'
 import { customPointsBudget, pointsBudgetError } from '../../../core/battle'
 import { discoveryPage, ROSTER_DISCOVERY_MAX_PAGE_SIZE, rosterDiscoveryQuerySchema } from '../../../core/rosterDiscovery'
-import { compareRosters } from '../../../core/rosterSort'
 import {
   type PriceRevisions,
   ROSTER_PRICES_MAX,
@@ -22,7 +21,7 @@ import { picksKeepingCustom } from '../../../core/customUnits'
 import { orderVariantGroup } from '../../../core/rosterVariants'
 import { picksSchema } from '../../../contracts/schemas'
 import type * as schema from '../../../db/schema'
-import { armySummaries, rosterPrices, rosters } from '../../../db/schema'
+import { rosterPrices, rosters } from '../../../db/schema'
 import { pricingFingerprint } from '../../pricingFingerprint'
 import { rosterFromRow } from '../../rosterPersistence'
 import { SenderError, t, type Context, type RowOf, procedure, readProcedure } from '../runtime'
@@ -111,17 +110,13 @@ export const discoverRosters = readProcedure({ payload: t.string() }, async (tx,
  * roster's columns to find its own. `version` is the transaction that last wrote the row, so a reader that kept what it
  * read at one version has it still: `updatedAt` stays when a roster's translations rewrite its picks.
  */
-export const discoverableRosterVersions = readProcedure({}, async (tx) => {
-  const { id, name, limit, createdAt, updatedAt } = rosters
-  const found = await tx.sql
-    .select({ id, name, limit, createdAt, updatedAt, version: sql<string>`xmin::text` })
+export const discoverableRosterVersions = readProcedure({}, async (tx) =>
+  tx.sql
+    .select({ id: rosters.id, version: sql<string>`xmin::text` })
     .from(rosters)
     .where(and(eq(rosters.visibility, 'public'), sql`${rosters.hasCustomUnits} is not true`))
-  return found
-    .map((row) => ({ ...row, createdAt: Number(row.createdAt), updatedAt: Number(row.updatedAt) }))
-    .sort(compareRosters('updated-desc'))
-    .map((row) => ({ id: row.id, version: row.version }))
-})
+    .orderBy(desc(rosters.updatedAt), rosters.id),
+)
 
 /** Those of these rosters `discoverRosters` would still list, in the order given: one made private or deleted since is left out. */
 export const discoverableRostersByIds = readProcedure({ ids: t.array(t.string()) }, async (tx, { ids }) => {
@@ -1139,22 +1134,6 @@ export const lookUpArmySummaries = readProcedure({ lookups: t.string() }, async 
   const owners = new Map(lookups.map(({ key, userId }) => [key, userId]))
   const rows = lookups.length ? await tx.db.armySummaries.key.filterAny([...owners.keys()]) : []
   return rows.filter((row) => owners.get(row.key) === row.userId)
-})
-
-/**
- * The version of each of these summaries stored now, the transaction that last wrote its row, so a reader that kept one
- * learns whether it still stands without reading its units again.
- */
-export const armySummaryVersions = readProcedure({ lookups: t.string() }, async (tx, input) => {
-  const lookups = decodePayload(armySummaryLookupSchema.array().max(ARMY_SUMMARIES_MAX), input.lookups, 'Invalid army summaries')
-  if (!lookups.length) return []
-  const owners = new Map(lookups.map(({ key, userId }) => [key, userId]))
-  const { key, userId } = armySummaries
-  const rows = await tx.sql
-    .select({ key, userId, version: sql<string>`xmin::text` })
-    .from(armySummaries)
-    .where(inArray(key, [...owners.keys()]))
-  return rows.flatMap((row) => (owners.get(row.key) === row.userId ? [{ key: row.key, version: row.version }] : []))
 })
 
 export const armySummaryCount = readProcedure({}, async (tx) => tx.db.armySummaries.count())
