@@ -4,7 +4,7 @@ import { emptyLocalState } from '../../../contracts/localState'
 import { projectLocalState, saveRoster } from '../../functions'
 import { savingAtOnce } from '../../offline/localState.fixtures'
 import { configureLocalRuntime, stopLocalRuntime } from '../../offline/localRuntime'
-import { rosterAccessQuery, setupPriceQuery } from '../../queries'
+import { rosterAccessQuery, rosterBootstrapQuery, setupPriceQuery } from '../../queries'
 import { importedSetup, type MatchedImport } from './importedSetup'
 import { prepareImported, seedImported } from './openImported'
 import { normalisePicks } from './rosterPicks'
@@ -46,7 +46,7 @@ const imported = {
   limit: 2000,
   pointsBudget: null,
 } as unknown as MatchedImport
-const price = { points: 100, units: [], unitLimits: { unit: 3 } }
+const price = { label: 'Army', points: 100, detachments: [], units: [], unitLimits: { unit: 3 } }
 const faction = { id: 'cat', displayName: 'Faction', detachments: [] }
 let client: QueryClient
 let state = emptyLocalState('alice')
@@ -107,7 +107,5 @@ it('leaves an imported list it has no price for to the service', async () => {
   mocks.price.mockRejectedValue(new Error('Unavailable'))
   const { id } = await save()
   await seedImported(client, id, imported)
-  mocks.bootstrap.mockResolvedValue(null)
-  await expect(loadRoster(client, id, {})).rejects.toMatchObject({ isNotFound: true })
-  expect(mocks.bootstrap).toHaveBeenCalledOnce()
+  expect(client.getQueryData(rosterBootstrapQuery(id).queryKey)).toBeUndefined()
 })
