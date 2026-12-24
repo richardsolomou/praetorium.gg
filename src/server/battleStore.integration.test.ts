@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { commands } from '../db/schema'
+import { battleSummaries, commands } from '../db/schema'
 import { freshDatabase } from '../db/testDatabase'
 import { ProductOperator } from './productOperator'
 import { attachedRoster, builtRoster } from '../core/battle.fixtures'
@@ -153,6 +153,11 @@ describe.skipIf(!process.env.DATABASE_URL)('battle store', () => {
     expect(await read(practice.battleId)).toBe(0)
     const seated = await conceded(operator)
     expect(await read(seated.battleId, seated.creatorId)).toBe(0)
+    // Only its log can say that a battle is finished once another release wrote its summary.
+    const older = await conceded(operator)
+    await fresh.database.update(battleSummaries).set({ version: -1 }).where(eq(battleSummaries.battleId, older.battleId))
+    expect(await operator.playedRevisionsForOperator([older.battleId], null)).toEqual([])
+    expect(await operator.playedBattlesForOperator([older.battleId], null)).toHaveLength(1)
   })
 
   it('drops a battle army summary on reopening or seating a practice opponent, and stores none after either', async () => {
