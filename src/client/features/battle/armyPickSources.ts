@@ -14,6 +14,29 @@ const unitName = (unit: Pick<UnitState, 'name' | 'nickname'>) => (unit.nickname 
 type Combatant = { battleChoicePicks?: readonly BattleChoicePick[]; selected?: { keywords?: readonly string[] } } | null
 
 /**
+ * Every unit of a fielded list as the battle froze it, read as the side panel reads them, so the panel, a datasheet and
+ * the simulator share one answer.
+ */
+export function armyCombatantsQuery(
+  { roster, playerId, rosterSeq }: Pick<Army, 'roster' | 'playerId' | 'rosterSeq'>,
+  token: string | undefined,
+) {
+  const built = roster?.built
+  const picks = built?.picks ?? []
+  const stored = token ? storedBattleToken(token) : null
+  return combatantDatasheetsQuery({
+    catalogueId: built?.catalogueId ?? '',
+    detachmentIds: built?.detachmentIds ?? [],
+    picks,
+    fielded: true,
+    fieldedAt: roster?.fieldedAt,
+    ...(stored && rosterSeq ? { battle: { token: stored, playerId, rosterSeq } } : {}),
+    pickIndices: picks.map((_, index) => index),
+    inactivePicks: [],
+  })
+}
+
+/**
  * The army's units as the battle stands and the picks its units give others (`PickArmy`), read from every unit's priced
  * pick as the side panel reads them, through the same read, so the two share one answer. Null until it has loaded, and
  * `failed` once the read has failed.
@@ -24,21 +47,9 @@ export function useArmyPickSources(
   priced: readonly { key: number; entryId: string }[] | undefined,
   enabled: boolean,
 ): { sources: Omit<PickArmy, 'stratagems'> | null; failed: boolean } {
-  const built = army.roster?.built
-  const picks = built?.picks ?? []
-  const stored = token ? storedBattleToken(token) : null
   const { data, isError } = useQuery({
-    ...combatantDatasheetsQuery({
-      catalogueId: built?.catalogueId ?? '',
-      detachmentIds: built?.detachmentIds ?? [],
-      picks,
-      fielded: true,
-      fieldedAt: army.roster?.fieldedAt,
-      ...(stored && army.rosterSeq ? { battle: { token: stored, playerId: army.playerId, rosterSeq: army.rosterSeq } } : {}),
-      pickIndices: picks.map((_, index) => index),
-      inactivePicks: [],
-    }),
-    enabled: enabled && picks.length > 0,
+    ...armyCombatantsQuery(army, token),
+    enabled: enabled && Boolean(army.roster?.built?.picks?.length),
   })
   const sources = useMemo(() => (data && priced ? armyPickSources(army.units, priced, data) : null), [army.units, priced, data])
   return { sources, failed: isError }

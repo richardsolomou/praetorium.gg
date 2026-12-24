@@ -16,7 +16,7 @@ import nativeUnits from '../shared/vsNativeUnits.json' with { type: 'json' }
  * The version of what a list's assessment means: its points, its legality verdict and its units' loadouts. Bump it with any
  * change to how those are computed from the same input, so stored summaries made the old way stop answering.
  */
-export const ASSESSMENT_VERSION = 9
+export const ASSESSMENT_VERSION = 10
 
 /**
  * A hash of everything pricing and its verdict read of a list: the price input, the catalogue it folds onto, the points

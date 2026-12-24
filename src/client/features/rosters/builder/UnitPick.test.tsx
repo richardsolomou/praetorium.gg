@@ -4,8 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { BattleChoice } from '../../../../core/battleChoices'
 import type { CombatRule } from '../../../../core/combatRules'
-import type { UnitPickGroup } from '../../../../core/unitChoicePicks'
-import type { UnitPickShown } from './BattleChoices'
+import type { UnitPickGroup, UnitPickShown } from '../../../../core/unitChoicePicks'
 import { UnitPick } from './UnitPick'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true

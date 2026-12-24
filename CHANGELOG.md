@@ -1,5 +1,24 @@
 # praetorium
 
+## 0.357.4 (2026-12-24)
+
+### Patch Changes
+
+- 8efefe7: [rosters] A list typed by hand now imports without section headings when it names its battle size and gives each unit's points in brackets.
+
+## 0.357.3 (2026-12-24)
+
+### Patch Changes
+
+- 0d72eff: [rosters] A unit kept from an older rules version no longer shows as unavailable in some lists on the current rules.
+
+## 0.357.2 (2026-12-24)
+
+### Patch Changes
+
+- b09c8e2: [battles] A battle invite you already joined opens the battle from your notifications, instead of a page saying the link no longer works.
+- a636a45: [battles] Tracking a battle from a roster that can't join it now says why, instead of opening setup with no army and no word.
+
 ## 0.357.1 (2026-12-24)
 
 ### Patch Changes

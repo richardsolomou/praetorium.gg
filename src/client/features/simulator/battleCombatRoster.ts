@@ -2,6 +2,7 @@ import { standingAttachments } from '../../../core/attachedUnits'
 import { onTheTable } from '../../../core/battle'
 import type { BattleView } from '../../../core/battleView'
 import { frozenFaction } from '../../../shared/frozenArmyRules'
+import type { BattleUnitPicks } from './battlePicks'
 import { sealedCombatRoster } from './rosterCombat'
 import type { CombatRoster } from './useCombatant'
 
@@ -11,6 +12,8 @@ export function battleCombatRoster(
   finished = false,
   /** The battle, whose freeze of the attachment shown (`rosterSeq`) the simulator reads. */
   battleToken?: string,
+  /** The options of its army-wide rules the battle recorded for each unit, by the unit's key. */
+  recorded?: BattleUnitPicks,
 ): CombatRoster | null {
   const sealed = sealedCombatRoster(player.roster)
   if (!sealed) return null
@@ -30,6 +33,7 @@ export function battleCombatRoster(
             wargear: unit.wargear ?? [],
           }
         : {}),
+      ...(unit && recorded?.[unit.key] ? { picks: recorded[unit.key] } : {}),
       available: Boolean(unit && (finished || (!unit.destroyed && unit.alive > 0 && onTheTable(unit)))),
     }
   })

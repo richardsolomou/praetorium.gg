@@ -53,11 +53,13 @@ describe('a snapshot with no BSData definitions', () => {
     try {
       const edition = readCatalogueComposition(directory)!.editions.find((entry) => entry.base)!.edition
       const base = loadCatalogue(directory)!
-      const { vs: _read, ...read } = loadCatalogue(directory, edition, { snapshotDirectory: directory })!
-      // `vs` holds functions over the same definitions, which never compare equal.
-      const { vs: _shared, ...shared } = loadCatalogue(directory, edition, { snapshotDirectory: directory, base })!
+      const { vs: _read, vsRosterIn: readIn, ...read } = loadCatalogue(directory, edition, { snapshotDirectory: directory })!
+      // `vs` and `vsRosterIn` are functions, or hold some, over the same definitions, which never compare equal.
+      const { vs: _shared, vsRosterIn: sharedIn, ...shared } = loadCatalogue(directory, edition, { snapshotDirectory: directory, base })!
 
       expect(shared).toEqual(read)
+      // Either reads a pick kept in another rules version there, as the base does.
+      expect([sharedIn, readIn].map((rosterIn) => rosterIn?.(edition.id)?.units)).toEqual([base.vsRoster!.units, base.vsRoster!.units])
       expect(shared.vsRoster).toBe(base.vsRoster)
       // Its own revision, over the base's prices and stat lines.
       expect(shared.revision).not.toBe(base.revision)
