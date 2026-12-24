@@ -44,7 +44,7 @@ import { pushNotifier, silentNotifier, storingNotifier } from './pushNotifier'
 import { noticeRosterPointsChanges } from './rosterPointsNotices'
 import { armySummariesJob, currentSummariesRecheck } from './armySummaries'
 import { productionCatalogueRuntime } from './catalogueRuntime'
-import { completeStepsCooperatively, referenceCatalogue } from './canonicalCatalogue'
+import { completeStepsCooperatively, referenceCatalogue, UNHURRIED } from './canonicalCatalogue'
 import { loadCatalogueHistory } from './catalogueHistory'
 import type { CanonicalCatalogue } from '../contracts/catalogue'
 import type { ServingCatalogue } from './referenceLookups'
@@ -252,7 +252,7 @@ const FREEZE_SWEEP_AGAIN_MS = 2 * 60_000
 /** How long a start whose first build failed waits before it asks again whether another server still answers. */
 const ASK_AGAIN_MS = 15_000
 // An unref'd immediate lets the loop sleep until some other event wakes it; an unref'd timer wakes it within a millisecond.
-const nextTurn = () => yieldToEventLoop(0, undefined, { ref: false })
+const nextTurn = (restMs = 0) => yieldToEventLoop(restMs, undefined, { ref: false })
 
 /**
  * Loads the projections every page needs, then resolves and builds each faction's construction
@@ -346,7 +346,9 @@ const warmDiscoverCounts = () =>
 // The first list imported after a start or a catalogue swap would otherwise read them at once, holding every other request.
 // A release imports each tournament list again when it is first read, so that comes within minutes.
 const prepareImportNames = (names: Steps<void>, current: () => boolean) =>
-  inBackground(names, current).catch((error: unknown) => reportServerFailure({ event: 'import_names_warm_failed', error }, 'warn'))
+  inBackground(names, current, UNHURRIED).catch((error: unknown) =>
+    reportServerFailure({ event: 'import_names_warm_failed', error }, 'warn'),
+  )
 
 // Every start and catalogue swap begins with no roster's picker built. One takes well under a tenth of a second, but the
 // store keeps up to 200, so they are built once the server answers, between its requests, and never hold it back.
@@ -431,12 +433,12 @@ export async function readyOrFailed(ready: () => Promise<void>, askEveryMs = 1_0
   }
 }
 
-const inBackground = (steps: Steps<void>, current: () => boolean) =>
+const inBackground = (steps: Steps<void>, current: () => boolean, { sliceMs, restMs } = { sliceMs: SLICE_MS, restMs: 0 }) =>
   trackWork('catalogue_build', async () => {
     for (;;) {
-      await nextTurn()
+      await nextTurn(restMs)
       if (!current()) return
-      const deadline = performance.now() + SLICE_MS
+      const deadline = performance.now() + sliceMs
       do if (steps.next().done) return
       while (performance.now() < deadline)
     }

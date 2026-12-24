@@ -1,6 +1,6 @@
 import { pickerSteps } from '../shared/pickerUnits'
 import { app } from './app'
-import { completeStepsCooperatively } from './canonicalCatalogue'
+import { completeStepsCooperatively, UNHURRIED } from './canonicalCatalogue'
 import { pickersOpened } from './recentPickers'
 import { reportServerFailure } from './serverTelemetry'
 
@@ -15,12 +15,12 @@ type PickerRequest = {
  * Builds one roster's picker between other requests. Each new battle size, detachment or waived rule prices every
  * datasheet the book offers.
  */
-export async function preparePicker({ catalogueId, battleSize, waivedRules, detachmentIds }: PickerRequest) {
+export async function preparePicker({ catalogueId, battleSize, waivedRules, detachmentIds }: PickerRequest, pace?: typeof UNHURRIED) {
   const instance = app()
   const loaded = await instance.catalogueFor(catalogueId)
   if (!loaded) return null
   const rules = await instance.rulesFor(catalogueId)
-  await completeStepsCooperatively(pickerSteps(loaded, catalogueId, battleSize, waivedRules, detachmentIds))
+  await completeStepsCooperatively(pickerSteps(loaded, catalogueId, battleSize, waivedRules, detachmentIds), pace)
   return { loaded, rules }
 }
 
@@ -37,7 +37,7 @@ export async function prepareRecentPickers(current: () => boolean) {
     // A rules version that is not the default loads only once a player reads it, so its pickers wait for that player.
     if (app().loadsOnDemand(picker.catalogueId)) continue
     try {
-      await preparePicker(picker)
+      await preparePicker(picker, UNHURRIED)
       built++
     } catch (error) {
       reportServerFailure({ event: 'recent_picker_build_failed', error }, 'warn')
