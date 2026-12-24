@@ -125,7 +125,7 @@ describe('what to remember of a unit', () => {
     expect(read(unitsOf([stealth]), 'shooting', false)).toEqual([`Stealth (${condition})`])
     const effects = [{ role: 'defender' as const, phases: ['ranged' as const], options: { cover: true }, ability: 'Stealth' }]
     const support = rule('Artillery Support', [{ label: 'Smoke Shells', effects }])
-    expect(read(unitsOf([stealth], [support]), 'shooting', false)).toEqual(['Stealth (smoke Shells)'])
+    expect(read(unitsOf([stealth], [support]), 'shooting', false)).toEqual(['Stealth (Smoke Shells)'])
   })
 
   it('says once who must lead a unit', () => {
