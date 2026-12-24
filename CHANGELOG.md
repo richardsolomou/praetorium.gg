@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.361.2 (2026-12-24)
+
+### Patch Changes
+
+- c0a137a: [rosters] With **Legends** on, Space Marines and their chapters can add the older units the picker left out, such as the Land Raider Achilles, Ironclad Dreadnought and Fellblade, Chaos Daemons can add the Exalted Seeker Chariot, and each has its own datasheet page.
+
 ## 0.361.1 (2026-12-24)
 
 ### Patch Changes
