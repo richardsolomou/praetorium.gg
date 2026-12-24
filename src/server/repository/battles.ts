@@ -52,6 +52,7 @@ export function withBattles<B extends RepositoryBase>(Base: B) {
     'battleGroups',
     'battleChanges',
     'battleChangesRevision',
+    'playedRevisionsForOperator',
     'submit',
   ])(Base) {
     /** The battle as created, which for a draft may be the untouched one its creator already had. */
@@ -76,7 +77,7 @@ export function withBattles<B extends RepositoryBase>(Base: B) {
     }
 
     async battleByToken(token: string) {
-      const snapshot = await this.product.battleByToken(token)
+      const snapshot = await this.product.battleSeatsByToken(token)
       return snapshot ? this.battleSeats(snapshot) : undefined
     }
 
@@ -85,7 +86,7 @@ export function withBattles<B extends RepositoryBase>(Base: B) {
       return snapshot ? this.battleHistory(snapshot) : undefined
     }
 
-    private async battleSeats(snapshot: Snapshot) {
+    private async battleSeats(snapshot: Pick<Snapshot, 'battle' | 'seats'>) {
       const profiles = await this.seatProfiles([snapshot])
       return { battle: snapshot.battle, players: snapshot.seats.map((seat) => seatPlayer(profiles, seat)) }
     }

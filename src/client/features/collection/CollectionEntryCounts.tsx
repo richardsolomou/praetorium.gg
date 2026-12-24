@@ -1,20 +1,15 @@
-import { useQuery } from '@tanstack/react-query'
 import { ModelCounter } from '../../components/ModelCounter'
-import { collectionCountsQuery, collectionProgressQuery } from '../../queries'
 import { useCollectionProgressMutation } from '../../useCollection'
 import { CollectionCount } from './CollectionCount'
+
+type Counts = { models: number | null; built: number | null; painted: number | null }
 
 /**
  * Built models are some of those owned, and painted models some of those built, so each counter is bounded by the one before.
  * The three stack as rows of one grid, so their buttons line up; too narrow for that, as with large text, each row wraps.
  */
-export function CollectionEntryCounts({ entryId, name }: { entryId: string; name: string }) {
-  const counts = useQuery(collectionCountsQuery())
-  const { data: progress, isPending } = useQuery(collectionProgressQuery())
+export function CollectionEntryCounts({ entryId, name, models, built, painted }: { entryId: string; name: string } & Counts) {
   const mutation = useCollectionProgressMutation()
-  const models = counts.isPending ? null : (counts.data?.[entryId] ?? 1)
-  const built = isPending || models === null ? null : (progress?.[entryId]?.built ?? 0)
-  const painted = built === null ? null : (progress?.[entryId]?.painted ?? 0)
   return (
     <span data-onboarding="collection-counts" className="@container block">
       <span className="grid grid-cols-1 items-center justify-start gap-x-2 gap-y-1.5 @[13.5rem]:grid-cols-[auto_auto_auto]">
@@ -45,5 +40,14 @@ export function CollectionEntryCounts({ entryId, name }: { entryId: string; name
         />
       </span>
     </span>
+  )
+}
+
+/** The same three counts in words as one text, a line for each of the rows their counters take once the entry draws them. */
+export function EntryCountsText({ models, built, painted }: Counts) {
+  return (
+    <p className="-my-0.75 text-xs leading-7.5 @max-[13.5rem]/card:pb-7 whitespace-pre-line text-dim">
+      {`Owned ${models ?? '—'}\nBuilt ${built ?? '—'}\nPainted ${painted ?? '—'}`}
+    </p>
   )
 }

@@ -352,6 +352,7 @@ export const tableBattlefields = createServerFn({ method: 'GET' })
       app().service.sealedEventService.tableBattlefields(
         data.token,
         data.eventToken,
+        await currentUserId(),
         data.round,
         data.table,
         data.missionPackId,

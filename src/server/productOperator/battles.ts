@@ -92,7 +92,7 @@ export function withBattles<B extends ProductBase>(Base: B) {
     }
 
     async battlesForOperator(battleIds: readonly string[]) {
-      return this.read('battles_for_operator', [battleIds], z.array(battleSnapshot))
+      return this.read('battles_for_operator', [battleIds], z.array(readSnapshot))
     }
 
     async playedBattlesForOperator(battleIds: readonly string[], viewerId: string | null) {
@@ -100,6 +100,15 @@ export function withBattles<B extends ProductBase>(Base: B) {
         'played_battles_for_operator',
         [battleIds, viewerId ?? ''],
         z.array(battleSnapshot.extend({ revision: z.number().int().nonnegative() })),
+      )
+    }
+
+    /** Each battle's revision `playedBattlesForOperator` would give now, for those whose stored summary tells. */
+    async playedRevisionsForOperator(battleIds: readonly string[], viewerId: string | null) {
+      return this.read(
+        'played_revisions_for_operator',
+        [battleIds, viewerId ?? ''],
+        z.array(z.object({ battleId: z.string(), revision: z.number().int().nonnegative() })),
       )
     }
 
@@ -276,6 +285,11 @@ export function withBattles<B extends ProductBase>(Base: B) {
         [userId],
         z.array(z.object({ source: z.enum(IMPORT_SOURCES), playerId: z.string(), name: z.string() })),
       )
+    }
+
+    /** A battle's seats without its log. */
+    async battleSeatsByToken(token: string) {
+      return (await this.read('battle_seats_by_token', [token], battleSnapshot.pick({ battle: true, seats: true }).nullable())) ?? undefined
     }
 
     async battleByToken(token: string) {

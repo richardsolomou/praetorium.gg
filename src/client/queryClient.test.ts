@@ -76,6 +76,22 @@ it('lets a run of edits kept on the device go without waiting, and refreshes onb
   client.clear()
 })
 
+it.each([
+  ['a write may still finish a task', ['roster', 'friend', 'battle'], true],
+  ['no write can finish another task', ['roster', 'friend', 'battle', 'tournament'], false],
+])('refreshes onboarding after a save only while %s', async (_case, completedTasks, refreshed) => {
+  vi.stubGlobal('window', {})
+  vi.stubGlobal('navigator', { onLine: true })
+  const client = createQueryClient()
+  client.setQueryData(['onboarding'], { completedTasks })
+  await client
+    .getMutationCache()
+    .build(client, { mutationFn: async () => 'saved' })
+    .execute(undefined)
+  expect(client.getQueryState(['onboarding'])?.isInvalidated).toBe(refreshed)
+  client.clear()
+})
+
 it('does not retry a completed server mutation when snapshot storage fails', async () => {
   vi.stubGlobal('window', {})
   vi.stubGlobal('navigator', { onLine: true })

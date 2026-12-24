@@ -25,8 +25,11 @@ vi.mock('./vsDataPoints', async (importOriginal) => {
   const original = await importOriginal<typeof import('./vsDataPoints')>()
   return {
     ...original,
-    vsRosterDefinitionsIn: (_directory: string, nameOf: (entryId: string) => string | undefined, editionId?: string) => {
-      const roster = original.vsRosterDefinitionsIn(release.directory, nameOf)
+    *vsRosterDefinitionsSteps(...args: Parameters<typeof original.vsRosterDefinitionsSteps>) {
+      const [, nameOf, editionId, constructionIn] = args
+      // A pick saved in an earlier version reads that version's own release, which these snapshots lack.
+      if (!constructionIn) return yield* original.vsRosterDefinitionsSteps(...args)
+      const roster = yield* original.vsRosterDefinitionsSteps(release.directory, nameOf)
       return roster && { ...roster, rulesVersion: editionId ?? roster.rulesVersion }
     },
     vsPointsIn: (_directory: string, nameOf: (entryId: string) => string | undefined) => original.vsPointsIn(release.directory, nameOf),
@@ -221,6 +224,19 @@ it("shares a default version's records with the combined reference and keeps onl
     older: Object.keys(held(`version-2~${book}`)!).toSorted(),
     own: runtime.read('version-2.canonical').datasheets[0]?.name,
   }).toEqual({ shared: true, older: ['catalogueId', 'faction', 'id', 'lookup', 'referenceRoute'], own: 'Intercessor Squad' })
+})
+
+it('reads the startup reference once, though another read asks for it part way through', () => {
+  withEditions(true)
+  const runtime = readCatalogueRuntime(directory, output)
+  const reads = vi.spyOn(fs, 'readFileSync')
+  const steps = runtime.startupSteps()
+  steps.next()
+  runtime.read('version-1.canonical')
+  completeSteps(steps)
+  const files = reads.mock.calls.map(([file]) => path.basename(String(file)))
+  reads.mockRestore()
+  expect(files.filter((file) => file === 'startup.json')).toHaveLength(1)
 })
 
 it("builds the corpus from an older version's full records and reads them from its own runtime reference", () => {

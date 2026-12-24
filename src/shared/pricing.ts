@@ -1,5 +1,14 @@
 import { groupBy, RecentlyUsed, uniqueBy, remember } from '../core/collections'
-import { type AttachmentIndex, armyIds, attachmentPartyOf, carriedNamesOf, inArmy, listAttachmentErrors, roleOn } from '../core/attach'
+import {
+  type AttachmentIndex,
+  type OwnSelections,
+  armyIds,
+  attachmentPartyOf,
+  carriedNamesOf,
+  inArmy,
+  listAttachmentErrors,
+  roleOn,
+} from '../core/attach'
 import { attachmentHost } from '../core/attachedUnits'
 import { routeSlug } from '../core/slug'
 import { vsPickReadIn } from '../core/vsPickUpgrade'
@@ -112,6 +121,12 @@ const sharedBuiltUnitsFor = (loaded: LoadedCatalogue) =>
 const builtAttachments = new WeakMap<AttachmentIndex, WeakMap<BuiltUnit, ReturnType<typeof attachmentPartyOf>>>()
 const builtModelLines = new WeakMap<BuiltUnit, { modelLines: ModelLine[] | undefined; wounds?: number | null }>()
 
+/** A built pick's name, its VS Data unit's in the release that built it; none where that names none. */
+const builtNameOf = (loaded: LoadedCatalogue, vs: BuiltUnit['vs']) => {
+  const unit = vsDefinitionsIn(loaded, vs)?.get('unit', vs.unit.unit)
+  return unit && vsUnitName(unit)
+}
+
 /**
  * A list as its picks are built: every pick built beside the list's Detachments. The whole price and the points alone
  * both start here, so a library row and the editor cannot disagree on a total.
@@ -133,8 +148,7 @@ function rosterForces(
     }
     if (!built) return []
     const source = built
-    const vsUnit = vsDefinitionsIn(loaded, built.vs)?.get('unit', built.vs.unit.unit)
-    const named = vsUnit && vsUnitName(vsUnit)
+    const named = builtNameOf(loaded, built.vs)
     // A unit with no name of its own is named by its entry ID, and says so, so nothing stores or shows that as its name.
     return [{ key, entryId: wanted.entryId, name: named ?? wanted.entryId, ...(named ? {} : { unnamed: true as const }), source, ...built }]
   })
@@ -432,7 +446,7 @@ function savedDatasheetName(
  */
 const unbuiltNameOf = (
   loaded: LoadedCatalogue,
-  data: PriceInput,
+  data: Pick<PriceInput, 'catalogueId'>,
   names: ImportNames['datasheetNames'] | undefined,
   saved: PriceInput['units'][number],
 ) => servedFrozenPick(saved)?.name ?? savedDatasheetName(loaded, names, data.catalogueId, saved.entryId, saved.rulesVersion)
@@ -869,7 +883,7 @@ function calculateRoster(
   // abilities, grants and battle-setup picks read at, as its sheet reads them.
   const selections = [...roster, ...picked.map((unit) => rosterSelectionOf(unit.entryId))]
   const pickAt = new Map(picked.map((unit, at) => [unit, roster.length + at] as const))
-  // The fielded reads a list's attachments ask about, which the simulator's check shares (`rosterAttachmentErrors`).
+  // The fielded reads a list's attachments ask about, which its check outside pricing shares (`rosterAttachmentErrors`).
   const reads = fieldedReadsOf(loaded, data, picked)
   const { vsKeywordsAt, ownSelectionsOf, fieldedNamesOf } = reads
   const unitKeywordsOf = reads.keywordsOf
@@ -960,7 +974,7 @@ function calculateRoster(
   const detachmentLocks = vsData === null ? detachmentLockErrors(loaded, data, picked) : []
   // A saved choice or datasheet the data no longer offers: the list is priced as it can now be built instead.
   const savedChanges: SavedChange[] = savedSelectionErrors(data, picked, loaded, rules?.importNames?.datasheetNames)
-  // The list's attachment check, which the simulator reads too (`rosterAttachmentErrors`), each error said once.
+  // The list's attachment check, which the simulator reads too (`attachmentErrorsAt`), each error said once.
   const attachmentErrorsSaidOnce = uniqueBy(
     listAttachmentErrorsOf(loaded, data, picked, reads, rules?.importNames?.datasheetNames).map(
       ({ position: _position, kind: _kind, ...error }) => error,
@@ -1403,15 +1417,15 @@ function fieldedReadsOf(loaded: LoadedCatalogue, data: PriceInput, picked: reado
  * attachment checked against the VS Data record the roster's book names (`attachmentIndexFor`), with each unit's name,
  * VS Data unit, own selections and fielded keywords in this list.
  */
-function listAttachmentErrorsOf(
+function listAttachmentErrorsOf<Unit extends Pick<PricedPick, 'key' | 'name'>>(
   loaded: LoadedCatalogue,
-  data: PriceInput,
-  picked: readonly PricedPick[],
-  reads: Pick<ReturnType<typeof fieldedReadsOf>, 'keywordsOf' | 'ownSelectionsOf'>,
+  data: Pick<PriceInput, 'catalogueId' | 'detachmentIds' | 'units'>,
+  picked: readonly Unit[],
+  reads: { keywordsOf: (unit: Unit) => string[]; ownSelectionsOf: (unit: Unit) => OwnSelections | undefined },
   names?: ImportNames['datasheetNames'],
 ) {
   const pickedByKey = new Map(picked.map((unit) => [unit.key, unit]))
-  const readOf = <T>(read: (unit: PricedPick) => T) =>
+  const readOf = <T>(read: (unit: Unit) => T) =>
     data.units.map((_, key) => {
       const unit = pickedByKey.get(key)
       return unit && read(unit)
@@ -1431,13 +1445,36 @@ function listAttachmentErrorsOf(
 /**
  * The attachment errors pricing reports for a list (`calculateRosterPrice`'s `attachmentErrors`), before they are said once:
  * each at its unit's position, with its kind. It reads only what the check reads, each pick built as pricing builds it,
- * from the same shared builds, and its fielded reads (`fieldedReadsOf`). The simulator asks this for every loadout it
- * tries, where pricing the whole list each time cost a loadout search a third more.
+ * from the same shared builds, and its fielded reads (`fieldedReadsOf`).
  */
 export function rosterAttachmentErrors(data: PriceInput, loaded: LoadedCatalogue) {
   const { selections: detachmentSelection } = rosterDetachments(loaded, data.catalogueId, data.detachmentIds)
   const { picked } = rosterForces(loaded, data, detachmentSelection, sharedBuiltUnitsFor(loaded))
   return listAttachmentErrorsOf(loaded, data, picked, fieldedReadsOf(loaded, data, picked))
+}
+
+/**
+ * `rosterAttachmentErrors` at `positions`, the units standing together in one attached unit, for a list already built:
+ * `vsUnits` are its picks as VS Data fields them and `keywordsAt` their keywords in it. An attachment is judged by those
+ * units and which others the list holds, so no other unit is read. The simulator asks this for every loadout it tries.
+ */
+export function attachmentErrorsAt(
+  loaded: LoadedCatalogue,
+  data: Pick<PriceInput, 'catalogueId' | 'detachmentIds' | 'units'>,
+  vsUnits: Readonly<Record<number, BuiltUnit['vs']>>,
+  keywordsAt: (position: number) => string[] | null,
+  positions: readonly number[],
+) {
+  const picked = positions.flatMap((key) => {
+    const vs = vsUnits[key]
+    const { entryId } = data.units[key]!
+    return vs ? [{ key, entryId, name: builtNameOf(loaded, vs) ?? entryId, vs }] : []
+  })
+  const reads = {
+    keywordsOf: (unit: (typeof picked)[number]) => keywordsAt(unit.key) ?? [],
+    ownSelectionsOf: (unit: (typeof picked)[number]) => vsOwnSelections(loaded, unit.entryId, unit.vs),
+  }
+  return listAttachmentErrorsOf(loaded, data, picked, reads).filter((error) => positions.includes(error.position))
 }
 
 export function calculateRosterPrice(data: PriceInput, loaded: LoadedCatalogue | null, loadedRules: LoadedRules | null) {

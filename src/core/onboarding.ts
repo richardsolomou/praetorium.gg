@@ -45,6 +45,9 @@ export const isRetiredTourTask = (task: string) => (retiredTourTaskIds as readon
 
 const factTaskIds = ['roster', 'friend', 'battle', 'tournament'] as const
 
+/** Whether everything a player's own doings complete is done, so no write can finish another task; tours are told apart. */
+export const factTasksFinished = ({ completedTasks }: OnboardingProgress) => factTaskIds.every((task) => completedTasks.includes(task))
+
 /** What the rest of the database already says the player has done. */
 export type OnboardingFacts = Record<(typeof factTaskIds)[number], boolean>
 
