@@ -7,7 +7,7 @@ import { fromBattleBaseText, isPraetoriumFamilyText } from '../core/battlebase'
 import { detachmentNameVariants } from '../core/detachmentName'
 import { fromNewRecruitText } from '../core/newRecruit'
 import { matchedPlayName, nonMatchedPlayKind, type NonMatchedPlayKind, normalizedNameVariants } from '../core/name'
-import type { OptionalRuleId } from '../core/battleFormat'
+import { DETACHMENTS_MAX, type OptionalRuleId } from '../core/battleFormat'
 import {
   fromListForgeText,
   fromListForgeShortText,
@@ -859,14 +859,18 @@ function importTextRoster(
       ),
     ),
   ]
-  const detachments = whole.length
+  const matched = whole.length
     ? whole
     : detachmentName
       ? parts.flatMap((part) => detachmentsNamed(part, offered, translations, appNames, loaded))
       : enhancementDetachments()
+  // A list naming none can hold enhancements from more detachments than a saved list takes.
+  const detachments = matched.slice(0, DETACHMENTS_MAX)
   const unknown: UnmatchedName[] = parts
     .filter((part) => !known(part))
     .map((part) => ({ name: part, reason: unmatchedDetachmentReason(part, faction.id, importReachOf(loaded), appNames, removed) }))
+  for (const { id, name } of matched.slice(DETACHMENTS_MAX))
+    unknown.push({ name: vsDetachmentName(loaded, id) ?? name, reason: `a list takes at most ${DETACHMENTS_MAX} detachments` })
   for (const line of unread)
     if (line !== namedDetachment) unknown.push({ name: line, reason: 'this line is not understood by the text importer' })
   const detachmentIds = detachments.map((detachment) => detachment.id)

@@ -52,6 +52,8 @@ export function nodeEnvironment(environment: NodeJS.ProcessEnv, target: 'staging
   ]) {
     if (environment[name]) entries[name] = requiredEnv(name, environment)
   }
+  // Tells the server a redeploy of the revision it runs from a restart (`serverStartRecord.ts`); a re-run keeps its run's ID.
+  if (environment.GITHUB_RUN_ID) entries.DEPLOY_RUN = `${environment.GITHUB_RUN_ID}.${environment.GITHUB_RUN_ATTEMPT ?? 1}`
   if (target === 'production') {
     entries.R2_ACCESS_KEY_ID = requiredEnv('R2_ACCESS_KEY_ID', environment)
     entries.R2_SECRET_ACCESS_KEY = requiredEnv('R2_SECRET_ACCESS_KEY', environment)

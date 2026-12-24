@@ -11,7 +11,8 @@ vi.mock('./serverTelemetry', async (importOriginal) => ({
 }))
 
 let directory: string
-const start = (revision: string) => recordServerStart({ APP_URL: 'https://praetorium.gg', GITHUB_SHA: revision, DATA_DIR: directory })
+const start = (revision: string, run?: string) =>
+  recordServerStart({ APP_URL: 'https://praetorium.gg', GITHUB_SHA: revision, DEPLOY_RUN: run, DATA_DIR: directory })
 
 beforeEach(() => {
   directory = fs.mkdtempSync(path.join(os.tmpdir(), 'server-start-'))
@@ -33,6 +34,14 @@ test('stays silent through a deploy and its rollback', () => {
   start('release-b')
   start('release-a')
   expect(reportServerFailure).not.toHaveBeenCalled()
+})
+
+test('stays silent through a redeploy of the live revision, and reports a restart after it', () => {
+  start('release-a', '1.1')
+  start('release-a', '2.1')
+  expect(reportServerFailure).not.toHaveBeenCalled()
+  start('release-a', '2.1')
+  expect(reportServerFailure).toHaveBeenCalledOnce()
 })
 
 test('starts normally when the record cannot be read', () => {
