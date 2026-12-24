@@ -2,6 +2,7 @@ import { QueryClient } from '@tanstack/react-query'
 import { expect, it } from 'vitest'
 import type { winningList } from '../../functions'
 import { setupPriceQuery } from '../../queries'
+import { rosterSetupOf } from './rosterDraft'
 import { positionedPicks } from './rosterPicks'
 import { openedWinningList, seedWinningListPrice } from './winningListRouteData'
 
@@ -17,7 +18,7 @@ it('puts the price where the roster screen asks for it, so the screen opens on t
   seedWinningListPrice(client, found)
   const opened = openedWinningList(found)
   const asked = positionedPicks(opened.picks.map((pick, key) => ({ ...pick, key })))
-  expect(client.getQueryData(setupPriceQuery(opened, asked, false).queryKey)).toEqual({ points: 90 })
+  expect(client.getQueryData(setupPriceQuery(rosterSetupOf(opened), asked, false).queryKey)).toEqual({ points: 90 })
   client.clear()
 })
 

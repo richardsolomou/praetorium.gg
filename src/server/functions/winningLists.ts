@@ -45,12 +45,16 @@ export const winningList = createServerFn({ method: 'GET' })
   .validator(z.object({ id: z.string().max(64) }))
   .handler(({ data }) =>
     rpc(async () => {
-      const found = await app().winningLists.list(data.id)
+      const instance = app()
+      const found = await instance.winningLists.list(data.id)
       if (!found) throw new Response(WINNING_LIST_GONE, { status: 404 })
       const { list, units, text } = found
       const setup = { ...list, picks: units, waivedRules: undefined, optionalRules: undefined, borrowedDetachmentId: null }
-      // An imported list changes only with the release or the catalogue, and a price is kept by its catalogue.
-      const price = await cachedRosterPrice({ ...setup, id: `tournament-list:${list.id}`, updatedAt: 0 }).catch(() => null)
+      // An imported list changes only with the release or the catalogue, and a price is kept by its catalogue. The list never
+      // waits for a rules version still to be loaded; the screen then asks for the price itself.
+      const price = instance.rulesVersionLoaded(list.catalogueId)
+        ? await cachedRosterPrice({ ...setup, id: `tournament-list:${list.id}`, updatedAt: 0 }).catch(() => null)
+        : null
       return { list, units, text, price }
     }),
   )
