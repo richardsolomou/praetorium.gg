@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, type ReactElement, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, expect, it } from 'vitest'
 import type { CustomUnit } from '../../../../core/customUnits'
 import { savedCustom } from '../customUnitPicks'
 import { UnitPoints, useCustomiseMode, useWrittenAbilities } from './CustomUnit'
@@ -10,16 +10,13 @@ import { LoadoutPaneActions } from '../LoadoutPaneActions'
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 let root: Root
-let container: HTMLElement
-// The DOM project shares one document across files, so start from an empty body.
-beforeEach(() => document.body.replaceChildren())
 afterEach(() => {
   act(() => root.unmount())
   document.body.replaceChildren()
 })
 
 async function mount(element: ReactElement) {
-  container = document.createElement('div')
+  const container = document.createElement('div')
   document.body.append(container)
   root = createRoot(container)
   await act(async () => root.render(element))
@@ -166,7 +163,13 @@ function Writing({ initial, saved }: { initial: CustomUnit; saved: (CustomUnit |
   )
 }
 
-const nameFields = () => [...container.querySelectorAll<HTMLInputElement>('input')]
+/** The written abilities' name fields: a card holds other controls too, as its grants and their switches. */
+const nameFields = () =>
+  [...document.body.querySelectorAll('label')]
+    .filter((label) => label.textContent === 'Ability name')
+    .map((label) => document.getElementById(label.htmlFor) as HTMLInputElement)
+/** Every form control, none of which a pane shows outside customise mode. */
+const controls = () => document.body.querySelectorAll('input, textarea, select, [role="switch"]')
 
 it('keeps a new ability while it has no name, saving nothing for it, with the focus in its name', async () => {
   const saved: (CustomUnit | undefined)[] = []
@@ -210,7 +213,7 @@ it('reads the named abilities as text outside customise mode, offering nothing t
     />,
   )
   expect(button('Add ability')).toBeUndefined()
-  expect(nameFields()).toHaveLength(0)
+  expect(controls()).toHaveLength(0)
   expect(document.body.querySelectorAll('[data-written-ability]')).toHaveLength(1)
   expect(document.body.textContent).toContain('OathRe-roll a hit.')
 })
@@ -256,11 +259,11 @@ it.each([
   ['the list was taken in afresh', ['Take the list in']],
 ])('opens a customised unit without its controls after %s, as its readers see it', async (_left, steps) => {
   await mount(<OpenPane custom={{ abilities: [{ name: 'Oath', description: '' }] }} />)
-  expect(nameFields()).toHaveLength(0)
+  expect(controls()).toHaveLength(0)
   await act(async () => button('Customise unit')!.click())
   expect(nameFields()).toHaveLength(1)
   for (const step of steps) await act(async () => button(step)!.click())
-  expect(nameFields()).toHaveLength(0)
+  expect(controls()).toHaveLength(0)
   expect(document.body.textContent).toContain('Oath')
 })
 
