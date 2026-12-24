@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.363.13 (2026-12-24)
+
+### Patch Changes
+
+- 46825d7: [battles] Stepping back through a battle loads its earlier moments faster.
+
 ## 0.363.12 (2026-12-24)
 
 ### Patch Changes
