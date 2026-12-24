@@ -63,6 +63,7 @@ it.each(['createBattle', 'createSealedEventBattle'] as const)(
 
 it.each([
   ['keeps the service’s copy of a press it took before the window closed', undefined, 'none left'],
+  ['leaves that press for review when another account’s copy is what it reads', 'as bob', 'conflict'],
   ['leaves that press for review once the player went on from the device’s copy', 'before', 'conflict'],
   ['leaves that press for review when the player goes on while it syncs', 'during', 'conflict'],
 ] as const)('%s', async (_name, continued, outcome) => {
@@ -81,7 +82,7 @@ it.each([
   const goOn = () => ({ ...queued(crypto.randomUUID(), false), input: { token: 'battle', expectedSeq: 5 } })
   mocks.workspace.mockImplementation(async () => {
     if (continued === 'during') state = { ...state, operations: [...state.operations, goOn()] }
-    return { workspace: service }
+    return { workspace: service, screen: { kind: 'battle', view: { viewerId: continued === 'as bob' ? 'bob' : 'alice' } } }
   })
   state = {
     ...state,

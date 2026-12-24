@@ -16,7 +16,7 @@ import {
 import { nativeBridgeVersion, supportsNativeLocalState } from '../nativeBridge'
 import { localStateStorage } from './localStorage'
 import { invalidateSyncedQueries } from '../productSignals'
-import { forgetBattleAnswers } from './confirmedBattles'
+import { answersFor, forgetBattleAnswers } from './confirmedBattles'
 import { localWorkKey, meKey } from '../queries/queryKeys'
 
 export const SIGN_IN_TO_SAVE_MESSAGE = 'Sign in before saving changes.'
@@ -140,7 +140,8 @@ async function execute(operation: LocalOperation, state: LocalState): Promise<Sy
         signal: AbortSignal.timeout(15_000),
         data: { token: (operation.input as { token: string }).token },
       }).then(
-        (read) => read.workspace,
+        // Another tab can have signed someone else in, whose copy holds what only they may see.
+        (read) => (answersFor(read, state.owner) ? read.workspace : undefined),
         () => undefined,
       )
       // Read again: the player may have gone on from the device's copy while both requests ran.
