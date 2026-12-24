@@ -1,5 +1,17 @@
 # praetorium
 
+## 0.366.0 (2026-12-24)
+
+### Minor Changes
+
+- 7cffb2d: [rosters] Customise unit can now take away an ability the datasheet prints, such as Deep Strike, and put it back with another tap.
+
+### Patch Changes
+
+- 0a7a605: [events] Open lists of games now follow at once when a group switches between public and private.
+- bd335d6: [app] Coming back to the app or its tab no longer loads everything on screen again when nothing has changed.
+- 0a7a605: [events] The games saved on your device for offline use now follow the groups you're in.
+
 ## 0.365.0 (2026-12-24)
 
 ### Minor Changes
