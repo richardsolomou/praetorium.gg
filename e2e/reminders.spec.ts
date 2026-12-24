@@ -6,9 +6,8 @@ import {
   drawPrompt,
   seededRoster,
   desktopContext,
-  recordFirstTurn,
+  beginBattle,
   setupBattle,
-  setupStep,
   signUp,
   takeTheTurn,
   uniqueName,
@@ -43,10 +42,8 @@ async function turnOffActionReminders(page: Page) {
 async function startReminderBattle(page: Page, roster: string, firstSide?: string) {
   await practiceBattle(page, roster)
   await chooseBattlefield(page)
-  await setupStep(page, 'Secondaries')
-  await expect(page.locator('[data-secondary-deck-ready="false"]')).toHaveCount(0)
-  await recordFirstTurn(page, firstSide)
-  await page.getByRole('button', { name: 'Start battle' }).click()
+  await expect(page.locator('[data-start-battle]')).not.toContainText('Dealing')
+  await beginBattle(page, firstSide)
 }
 
 test('roster reminders cover selected rules and advances from another device', async ({ browser }) => {

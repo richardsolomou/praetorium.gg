@@ -141,7 +141,10 @@ function ItemRow({ setup, item }: { setup: BattleSetup; item: SetupItem }) {
         }
         action={item.done ? 'Change' : draft?.invite ? 'Open' : 'Add'}
         // Only its creator changes who a duel is against, and only through the places the battle opened with.
-        onPress={ask(() => setup.openDialog('opponent'), setup.settingUp && Boolean(view.settings.places))}
+        onPress={ask(
+          () => setup.openDialog('opponent'),
+          setup.settingUp && Boolean(view.settings.places) && (!item.done || view.viewerId === view.creatorId),
+        )}
       />
     )
   }
@@ -175,7 +178,8 @@ function ItemRow({ setup, item }: { setup: BattleSetup; item: SetupItem }) {
               ? 'Sealed roster'
               : `${army.playerName} still chooses it`
         }
-        action={item.done ? 'Change' : 'Choose'}
+        // What opens holds more than the list, which a sealed one never changes.
+        action={item.done ? 'Open' : 'Choose'}
         // An army that is in opens everything about it; one still to come opens the lists it can be.
         onPress={
           setup.readOnly
@@ -278,7 +282,16 @@ function DefaultRows({ setup }: { setup: BattleSetup }) {
           setup.standing.maySetMissionPack && !(view.sealedEventToken && pack && (setup.references?.packs.length ?? 0) < 2),
         )}
       />
-      <Row id="size" done title="Battle size" value={sizeName(setup)} {...change('size', !view.sealedEventToken)} />
+      <Row
+        id="size"
+        done
+        title="Battle size"
+        value={sizeName(setup)}
+        detail={
+          setup.sizeNote ? <span className={setup.sizeNote.problem ? 'text-discarded' : undefined}>{setup.sizeNote.text}</span> : undefined
+        }
+        {...change('size', !view.sealedEventToken)}
+      />
       <Row
         id="clock"
         done

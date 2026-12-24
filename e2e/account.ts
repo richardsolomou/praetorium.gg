@@ -595,13 +595,18 @@ export async function closeSetup(dialog: Locator) {
   await expect(dialog).toBeHidden()
 }
 
-/** Opens where a side's units start: its reserves, its units to set up, and its moves before the first turn. */
-export async function openReserves(page: Page, side: 0 | 1 = 0) {
-  const dialog = page.getByRole('dialog', { name: 'Reserves and deployment', exact: true })
-  const place = onPhone(page) ? page.locator(`[data-setup-row][data-row-side="${side}"]`) : sideCard(page, side)
+/** An army's place before the first turn: on its side's card, or its row in a phone's list. */
+export const armyPlace = (page: Page, side: 0 | 1) =>
+  onPhone(page) ? page.locator(`[data-setup-row^="army-"][data-row-side="${side}"]`) : sideCard(page, side)
+
+/** Opens everything about an army that is in: its list, battle ready, where its units start, and the ways to replace it. */
+export async function openArmy(page: Page, side: 0 | 1 = 0, name?: string) {
+  const dialog = page.getByRole('dialog').filter({ has: page.getByRole('switch', { name: /^Battle ready for / }) })
+  const place = name ? armyPlace(page, side).filter({ hasText: name }) : armyPlace(page, side)
   await retryUntilVisible(dialog, () =>
     place
-      .getByRole('button', { name: /^Reserves and deployment for / })
+      .getByRole('button', { name: /Open$/ })
+      .filter({ hasText: name ?? '' })
       .first()
       .click({ timeout: 2_000 }),
   )
@@ -626,7 +631,7 @@ export async function shareBattleLink(page: Page) {
     if (!(await dialog.isVisible())) {
       const open = onPhone(page)
         ? page.locator('[data-setup-row^="place-"][data-done="false"]').getByRole('button').first()
-        : page.getByRole('button', { name: /^(Share a link|Show the link)$/ }).first()
+        : page.getByRole('button', { name: /^(Share a link|Show the link|Add them|Add your .+)$/ }).first()
       await open.click({ timeout: 1_000 })
     }
     const way = dialog.getByRole('button', { name: /^(Share a link|Show the QR code and link)/ })
@@ -658,11 +663,10 @@ export async function joinBattle(page: Page, link: string, side: 0 | 1) {
 /** Every place somebody still has to take. */
 const openPlaces = (page: Page) => page.locator('[data-setup-row^="place-"][data-done="false"]')
 
-/** Adds an ally place to a side from its card: an empty one, or one of their own for a player playing every side. */
+/** Adds an ally place to a side from the Format row: an empty one, or one of their own for a player playing every side. */
 export async function addAllyPlace(page: Page, side: 0 | 1) {
-  const phone = onPhone(page)
-  const card = phone ? (await openSetup(page, 'format')).locator(`[data-format-side="${side}"]`) : sideCard(page, side)
-  const add = card.getByRole('button', { name: 'Add ally' })
+  const dialog = await openSetup(page, 'format')
+  const add = dialog.locator(`[data-format-side="${side}"]`).getByRole('button', { name: 'Add ally' })
   await expect(add).toBeVisible()
   const playingAll = (await openPlaces(page).count()) === 0
   // A side of two takes no more, so the button goes once the place is there, whoever fills it.
@@ -671,7 +675,7 @@ export async function addAllyPlace(page: Page, side: 0 | 1) {
     await add.click({ timeout: 1_000 })
     await expect(add).toBeHidden({ timeout: 3_000 })
   }).toPass({ timeout: 20_000 })
-  if (phone) await closeSetup(page.getByRole('dialog', { name: 'Format', exact: true }))
+  await closeSetup(dialog)
   if (playingAll) await expect(openPlaces(page)).toHaveCount(0, { timeout: 15_000 })
 }
 
@@ -793,39 +797,41 @@ export async function attachRoster(page: Page, name: string, { forPlayer, side }
   const phone = onPhone(page)
   const player = side === undefined ? (forPlayer ?? (await accountName(page))) : undefined
   const rows = page.locator('[data-setup-row^="army-"]')
-  const place = phone
-    ? side === undefined
-      ? rows.filter({ hasText: forPlayer ? new RegExp(`Their army|${escapeRegExp(forPlayer)}’s army`) : 'Your army' })
-      : rows.and(page.locator(`[data-row-side="${side}"]`))
-    : side === undefined
-      ? page.locator('[data-panel="player"]').filter({ hasText: player! })
-      : sideCard(page, side)
-  const chooser = phone
-    ? place.and(page.locator('[data-done="false"]')).or(place).getByRole('button').first()
-    : place
-        .getByRole('button', {
-          name:
-            player === undefined
-              ? /^Choose army( for .+)?$/
-              : new RegExp(`^(Choose army|Choose army for ${escapeRegExp(player)}|Change roster for ${escapeRegExp(player)})$`),
-        })
-        .first()
+  const place =
+    side !== undefined
+      ? armyPlace(page, side)
+      : phone
+        ? rows.filter({ hasText: forPlayer ? new RegExp(`Their army|${escapeRegExp(forPlayer)}’s army`) : 'Your army' })
+        : page.locator('[data-panel="player"]').filter({ hasText: player! })
+  const choose = phone
+    ? place.and(page.locator('[data-done="false"]')).getByRole('button')
+    : place.getByRole('button', {
+        name: player === undefined ? /^Choose army( for .+)?$/ : new RegExp(`^Choose army( for ${escapeRegExp(player)})?$`),
+      })
   const attached = place.getByText(name, { exact: true }).filter({ visible: true }).first()
-  const dialog = page.getByRole('dialog', { name: /roster$/ })
-  const choice = dialog.getByRole('button', { name: new RegExp(`^${escapeRegExp(name)}\\b`) })
+  const army = page.getByRole('dialog').filter({ has: page.getByRole('switch', { name: /^Battle ready for / }) })
+  const chooser = page.getByRole('dialog', { name: /roster$/ })
+  const choice = chooser.getByRole('button', { name: new RegExp(`^${escapeRegExp(name)}\\b`) })
   // Every choice stays disabled until the server answers, which can outlast a short wait on a
   // loaded runner; a stale shared setup redraws and leaves the chooser open to press again.
   await expect(async () => {
-    if (!(await dialog.isVisible())) {
+    if (!(await chooser.isVisible())) {
+      // Behind the army's own dialog its place leaves the accessibility tree, but not the page.
       if (await attached.isVisible()) return
       // Dispatched rather than pressed: a guide's popover can hang over the card.
-      await chooser.dispatchEvent('click', undefined, { timeout: 1_000 })
+      if (await choose.count()) await choose.first().dispatchEvent('click', undefined, { timeout: 1_000 })
+      else {
+        if (!(await army.isVisible()))
+          await place.getByRole('button', { name: /Open$/ }).first().dispatchEvent('click', undefined, { timeout: 1_000 })
+        await army.getByRole('button', { name: /^Change roster for / }).click({ timeout: 2_000 })
+      }
     }
     await choice.click({ timeout: 5_000 })
-    await expect(dialog).toBeHidden({ timeout: 5_000 })
+    await expect(chooser).toBeHidden({ timeout: 5_000 })
     await expect(attached).toBeVisible({ timeout: 5_000 })
   }).toPass({ timeout: 30_000 })
-  await expect(dialog).toBeHidden()
+  await expect(chooser).toBeHidden()
+  if (await army.isVisible()) await closeSetup(army)
 }
 
 export async function chooseBattlefield(page: Page) {

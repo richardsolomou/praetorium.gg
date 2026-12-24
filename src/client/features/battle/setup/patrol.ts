@@ -13,7 +13,7 @@ import { factionQuery, gameReferencesQuery } from '../../../queries'
 import type { Side } from '../../../sides'
 
 /**
- * The pack a guided battle plays whose primaries go by Detachment, as Combat Patrol's: each side picks its own primary
+ * The pack a battle plays whose primaries go by Detachment, as Combat Patrol's: each side picks its own primary
  * from it rather than taking one from a pairing of Force Dispositions.
  */
 export function usePatrolPack(settings: Pick<BattleView['settings'], 'manual' | 'missionPackId'>) {

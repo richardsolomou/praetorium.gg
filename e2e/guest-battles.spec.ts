@@ -82,6 +82,7 @@ test("a signed-in player's battles page lists their own, their friends' or every
 
 test('a visitor follows a battle still being set up without its controls', async ({ page }) => {
   await page.goto('/battles/preview-public-setup')
-  await expect(page.getByRole('heading', { name: 'Battle setup', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Not started', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Being set up', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Start battle' })).toHaveCount(0)
 })

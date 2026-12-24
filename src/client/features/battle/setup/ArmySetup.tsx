@@ -90,13 +90,13 @@ function ArmyLine({ setup, side, army }: { setup: BattleSetup; side: Side; army:
   ) : (
     <button
       type="button"
-      aria-label={`${army.roster!.name}: ${armySummary(setup, army)}. Change`}
+      aria-label={`${army.roster!.name}: ${armySummary(setup, army)}. Open`}
       className={`${row} hover:bg-raised`}
       onClick={() => setup.openDialog(`army-${army.playerId}`)}
     >
       {body}
       <span className="flex shrink-0 items-center gap-1 text-sm text-info">
-        Change <ChevronRight className="size-4" aria-hidden />
+        Open <ChevronRight className="size-4" aria-hidden />
       </span>
     </button>
   )

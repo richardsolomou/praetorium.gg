@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Navigate } from '@tanstack/react-router'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { FullPageState, PageLoading } from '../../components/PageState'
+import { SpectatedSetup } from './setup/SpectatedSetup'
 import { Spectator } from './Spectator'
 import { Tracker } from './Tracker'
 import { AfterBattle, AfterBattleSharing } from './AfterBattle'
@@ -47,6 +48,8 @@ function WatchedBattle({
   screen: Extract<Awaited<ReturnType<typeof openBattle>>, { kind: 'spectator' }>
 }) {
   useLiveBattle(token)
+  // Until it begins there is no score or turn to follow, only the table's answers.
+  if (screen.view.status === 'setup') return <SpectatedSetup view={screen.view} clock={screen.clock} missions={screen.missions} />
   return <Spectator view={screen.view} clock={screen.clock} missions={screen.missions} report={screen.report} timeline={screen.timeline} />
 }
 

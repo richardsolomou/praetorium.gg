@@ -3,7 +3,6 @@ import {
   befriend,
   choosePlayerDefault,
   chooseRosterDefault,
-  chooseTracking,
   createBattle,
   createRoster,
   newBattle,
@@ -17,7 +16,7 @@ import {
   signOut,
   chooseLibraryAction,
   PHONE,
-  expandStep,
+  setupRow,
 } from './account'
 import { screenshot } from './screenshots'
 
@@ -266,8 +265,7 @@ test('profile defaults apply to rosters while battles infer their format', async
 
   await createBattle(page, { practice: true })
   // A battle takes its size from the lists chosen for it, so the player default never asks for one.
-  await expandStep(page, 'format')
-  await expect(page.locator('#setup-format').getByRole('combobox', { name: 'Battle size' })).toHaveCount(0)
+  await expect(setupRow(page, 'size')).toContainText('Set by the armies')
 })
 
 test('friends use the profile picture shown elsewhere', async ({ browser }) => {
@@ -430,7 +428,6 @@ test('a seated battle signs the opponent in and drops them back into setup', asy
   await expect(guest.getByRole('link', { name: 'Sign in' }).first()).toBeVisible()
 
   await newBattle(host)
-  await chooseTracking(host)
   const link = await shareBattleLink(host)
 
   await guest.goto(link)

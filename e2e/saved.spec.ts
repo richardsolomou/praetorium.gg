@@ -23,6 +23,7 @@ import {
   PHONE,
   startVisitorRoster,
   spelled,
+  sideCard,
 } from './account'
 import { productOperator, productSql, userIdFor, lastPathSegment } from './storage'
 import { screenshot } from './screenshots'
@@ -495,7 +496,7 @@ test('a battle’s roster chooser tells a variant apart from its base', async ({
   })
 
   await createBattle(page, { practice: true })
-  await page.locator('[data-face-off-side="0"]').getByRole('button', { name: 'Choose army', exact: true }).click()
+  await sideCard(page, 0).getByRole('button', { name: 'Choose army', exact: true }).click()
   const chooser = page.getByRole('dialog', { name: 'Choose your roster' })
   const group = chooser.locator('[data-roster-group]')
   await expect(group.locator('[data-roster]')).toHaveCount(2)

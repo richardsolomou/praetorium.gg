@@ -18,10 +18,10 @@ import {
   chooseOption,
   PHONE,
   uploadAvatar,
-  chooseTracking,
   newBattle,
-  setupStep,
-  retryUntilVisible,
+  openSetup,
+  setupRow,
+  sideCard,
 } from './account'
 import {
   productOperator,
@@ -553,9 +553,8 @@ test('a Swiss tournament pairs its rounds and ranks the tables by match points',
   await owner.keyboard.press('Escape')
   await rounds.locator('[data-table="1"]').getByRole('button', { name: 'Start battle' }).click()
   await owner.waitForURL(/\/battles\/[^/]+$/)
-  await expect(owner.getByText(/left/).first()).not.toContainText('Battlefield')
-  // The step folds once its set battlefield loads, which can be just after it was found open.
-  await retryUntilVisible(owner.getByText('The organizer set this battlefield.'), () => setupStep(owner, 'Battlefield'))
+  await expect(setupRow(owner, 'battlefield')).toHaveAttribute('data-done', 'true')
+  await expect((await openSetup(owner, 'battlefield')).getByText('The organizer set this battlefield.')).toBeVisible()
   await screenshot(owner, 'swiss-fixed-battlefield.png', { fullPage: true })
 
   // Settle the table in its log: the rounds are under test, not the game.
@@ -1134,10 +1133,11 @@ test('an eligible casual matchup is directed through its sealed event', async ({
 
   await newBattle(owner)
   const events = await recordEvents(owner)
-  await chooseTracking(owner)
   // Inviting a friend you share a tournament with offers that game instead.
-  const opponentStep = owner.locator('#setup-opponent')
-  await opponentStep.getByRole('button', { name: /^Invite a friend/ }).click()
+  await sideCard(owner, 1)
+    .getByRole('button', { name: /^Invite a friend/ })
+    .click()
+  const opponentStep = owner.getByRole('dialog', { name: 'Add your opponent', exact: true })
   await chooseOption(owner, 'Friend', entrantName)
   const offer = opponentStep.getByRole('link', { name: new RegExp(sealedEventName) })
   await expect(offer).toContainText('You are both in this tournament')
@@ -1740,12 +1740,12 @@ test('a 2v1 event assigns entrant sizes, filters rosters, and prepares a battle'
   await expect(battleChooser.getByRole('button', { name: 'Start battle' })).toBeEnabled()
   await battleChooser.getByRole('button', { name: 'Start battle' }).click()
   await expect(owner).toHaveURL(/\/battles\/[^/?]+$/)
-  // Sealed lists arrive attached, each side's on its face-off card.
-  const ownerSides = owner.locator('[data-face-off-side]')
+  // Sealed lists arrive attached, each side's on its own card.
+  const ownerSides = owner.locator('[data-panel="player"]')
   await expect(ownerSides.filter({ hasText: alliedName }).getByText(alliedName, { exact: true })).toHaveCount(2)
   await expect(ownerSides.filter({ hasText: ownerName })).toHaveCount(1)
   // The pair plays the one card the event settled, not the two its lists chose.
-  await expect(owner.locator('#setup-mission')).toContainText('Priority Assets')
+  await expect(ownerSides.filter({ hasText: alliedName })).toContainText('Priority Assets')
   await expect(owner.locator('main')).not.toContainText('Purge the Foe')
   const battleUrl = owner.url()
   const battlePath = new URL(battleUrl).pathname
@@ -1790,7 +1790,7 @@ test('a 2v1 event assigns entrant sizes, filters rosters, and prepares a battle'
   await expect(alliedBattleChooser.getByLabel('Opponent')).toContainText(ownerName)
   await alliedBattleChooser.getByRole('button', { name: 'Start battle' }).click()
   await expect(allied).toHaveURL(/\/battles\/[^/?]+$/)
-  const alliedSides = allied.locator('[data-face-off-side]')
+  const alliedSides = allied.locator('[data-panel="player"]')
   await expect(alliedSides.filter({ hasText: alliedName }).getByText(alliedName, { exact: true })).toHaveCount(2)
   await expect(alliedSides.filter({ hasText: ownerName })).toHaveCount(1)
 
@@ -1814,7 +1814,7 @@ test('a 2v1 event assigns entrant sizes, filters rosters, and prepares a battle'
   expect((await feed()).battles).toHaveLength(1)
   await owner.setViewportSize({ width: 1440, height: 900 })
   await owner.goto(battleUrl)
-  await expect(owner.locator('[data-face-off-side]')).toHaveCount(2)
+  await expect(owner.locator('[data-panel="player"]')).toHaveCount(2)
   await allied.goto(sealedEventUrl)
   await expect(allied.locator(`a[href="${battlePath}"]`)).toBeVisible()
   expect((await feed(ownerId)).battles).toHaveLength(1)
@@ -2023,14 +2023,14 @@ test('a doubles event pairs teams, filters half-size rosters, and starts a four-
   await expectWithinPage(owner, battleChooser)
   await battleChooser.getByRole('button', { name: 'Start battle' }).click()
   await expect(owner).toHaveURL(/\/battles\/[^/?]+$/)
-  // Sealed lists arrive attached, each side's on its face-off card.
-  const sides = owner.locator('[data-face-off-side]')
+  // Sealed lists arrive attached, each side's on its own card.
+  const sides = owner.locator('[data-panel="player"]')
   await expect(sides).toHaveCount(2)
   await expect(sides.nth(0)).toContainText(names[0])
   await expect(sides.nth(0)).toContainText(names[1])
   // Each pair plays the one card the event settled for its side.
-  await expect(owner.locator('#setup-mission')).toContainText('Priority Assets')
-  await expect(owner.locator('#setup-mission')).toContainText('Purge the Foe')
+  await expect(sides.filter({ hasText: 'Priority Assets' })).toHaveCount(1)
+  await expect(sides.filter({ hasText: 'Purge the Foe' })).toHaveCount(1)
   await expect(sides.getByText('Take and Hold', { exact: true })).toHaveCount(0)
   await expect(sides.nth(1)).toContainText(names[2])
   await expect(sides.nth(1)).toContainText(names[3])

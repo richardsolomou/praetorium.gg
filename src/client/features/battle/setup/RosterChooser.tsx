@@ -14,7 +14,6 @@ import { useRosterChoiceFilter } from '../../rosters/RosterChoiceFilter'
 import { RosterChoices } from '../../rosters/RosterChoices'
 import type { SavedRoster } from '../../rosters/rosterLibrary'
 import type { RosterProblem } from '../../rosters/RosterSummary'
-import { BATTLE_SIZE_CONTROL } from './chrome'
 
 /** The lists an army may field in a battle: your own, those friends lent you, and for a referee the player's public lists. */
 export function RosterChooser({
@@ -31,6 +30,7 @@ export function RosterChooser({
   loading,
   pending,
   onChoose,
+  onChangeSize,
   error,
 }: {
   open: boolean
@@ -50,6 +50,8 @@ export function RosterChooser({
   loading: boolean
   pending: boolean
   onChoose: (roster: SavedRoster, problem?: RosterProblem | null) => void
+  /** Hands over to the battle's size, when no list fits the one it has. */
+  onChangeSize: () => void
   error: string | null
 }) {
   const changingSize = useRef(false)
@@ -60,11 +62,11 @@ export function RosterChooser({
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      // After the close, so the dialog's own focus return to its trigger does not take it back.
+      // After the close, whose step back in the page's history would take the next dialog with it.
       onOpenChangeComplete={(opened) => {
         if (opened || !changingSize.current) return
         changingSize.current = false
-        document.getElementById(BATTLE_SIZE_CONTROL)?.focus()
+        onChangeSize()
       }}
     >
       <DialogContent size="md">

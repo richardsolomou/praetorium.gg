@@ -3,7 +3,7 @@ import { expect, test, type Page } from './test'
 import { ROSTER_WIDE } from './builder.harness'
 import {
   attachRoster,
-  chooseBattlefield,
+  beginBattle,
   chooseUnit,
   createBattle,
   createRoster,
@@ -46,25 +46,14 @@ async function practiceBattleGuide(page: Page, name: string, width: number) {
   await launch(page, '/battles', 'Battle guide')
   await expect(prompt(page)).toContainText('Open a table')
   await createBattle(page, { practice: true })
-  await next(page, 'Opponent and armies')
+  await expect(prompt(page)).toContainText('Fill in what you like')
   await attachRoster(page, name)
   await attachRoster(page, name, { side: 1 })
-  // Setup is one page: the guide moves on as the table answers, and with its own Next where nothing needs answering.
-  await expect(prompt(page)).toContainText('Read your primary mission')
-  await next(page, 'Read your primary mission')
-  await expect(prompt(page)).toContainText('Set the battlefield')
-  await chooseBattlefield(page)
-  await expect(prompt(page)).toContainText('Record the defender')
-  await page.getByRole('group', { name: 'Defender', exact: true }).getByRole('button').first().click()
-  await expect(prompt(page)).toContainText('Choose secondary missions')
-  await expect(page.locator('[data-secondary-deck-ready="false"]')).toHaveCount(0)
-  await next(page, 'Choose secondary missions')
-  await next(page, 'Set reserves and transports')
-  await next(page, 'Deploy the armies')
-  await expect(prompt(page)).toContainText('Record the first turn')
-  await page.getByRole('group', { name: 'First turn', exact: true }).getByRole('button').first().click()
-  await expect(prompt(page)).toContainText('Resolve pre-battle rules')
-  await page.getByRole('button', { name: 'Start battle', exact: true }).click()
+  // Nothing in setup is required, so the guide points at the list once and then at the button that starts the battle.
+  await next(page, 'Fill in what you like')
+  await expect(prompt(page)).toContainText('Start when you are ready')
+  await expect(page.locator('[data-start-battle]')).not.toContainText('Dealing')
+  await beginBattle(page)
   // The opening hand can arrive just after the battle starts, so the turn waits for it or the command phase.
   await expect(
     page

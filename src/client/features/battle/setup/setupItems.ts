@@ -32,7 +32,7 @@ export function setupStanding(view: SetupView, table: readonly Side[]): BattleSe
   if (view.setup) return view.setup
   const settingUp = view.status === 'setup'
   const open = openPlaces(view)
-  const answer = (known: boolean) => (known ? 'in' : 'missing')
+  const answer = (known: boolean): 'in' | 'missing' => (known ? 'in' : 'missing')
   const armed = table.length === 2 && !open.some(Boolean) && view.players.every((player) => player.roster)
   const ready = armed && !view.settings.manual && table.every(missionCardsReady)
   return {
@@ -135,7 +135,8 @@ export function setupItems(
   const settingUp = view.status === 'setup'
   const forNow = scoredByHandForNow(view)
   if (view.status === 'finished') return []
-  const viewerSide = table.find((side) => side.isViewer)?.index ?? 0
+  const yours = table.find((side) => side.isViewer)
+  const viewerSide = yours?.index ?? 0
   const seats: SetupItem[] = [viewerSide, 1 - viewerSide].flatMap((side) => {
     const held = standing.seats.filter((seat) => seat.side === side)
     const armies = held.flatMap(({ playerId, army }): SetupItem[] =>
@@ -143,8 +144,10 @@ export function setupItems(
     )
     const open = held.filter((seat) => seat.playerId === null).length
     const duel = !view.settings.teamBattle
-    // In a duel the opponent is a part of its own beside their army; an ally or a team's opponents bring theirs as they join.
-    const place: SetupItem[] = open || (duel && side !== viewerSide) ? [{ id: `place-${side}`, kind: 'place', side, done: !open }] : []
+    // In a duel the opponent is a part of its own beside their army; an ally or a team's opponents bring theirs as they join,
+    // and a reader with no side of their own, as a referee, has no opponent.
+    const place: SetupItem[] =
+      open || (duel && yours && side !== viewerSide) ? [{ id: `place-${side}`, kind: 'place', side, done: !open }] : []
     const unseated: SetupItem[] =
       open && duel ? [{ id: `army-open-${side}`, kind: 'army', side, done: false, waits: 'Once your opponent is in' }] : []
     return side === viewerSide ? [...armies, ...place] : [...place, ...armies, ...unseated]

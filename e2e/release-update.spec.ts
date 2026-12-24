@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './test'
-import { addUnit, createBattle, retryUntilVisible, seededRoster, setupStep, signUp, uniqueName } from './account'
+import { addUnit, createBattle, retryUntilVisible, openSetup, seededRoster, signUp, uniqueName } from './account'
 import manifest from '../package.json' with { type: 'json' }
 import { screenshot } from './screenshots'
 const { version } = manifest
@@ -255,9 +255,10 @@ test('a stale page sends a queued battle command before a route change reloads i
   })
   await page.reload()
   await expect(page.getByRole('complementary', { name: 'Release update' })).toBeVisible()
-  await setupStep(page, 'Tracking')
+  const pack = await openSetup(page, 'pack')
   holding = true
-  await page.getByRole('button', { name: /^Manual/ }).click()
+  await pack.getByRole('button', { name: /^None/ }).click()
+  await expect(pack).toBeHidden()
   await sent
   await page.evaluate(() => Object.assign(window, { previousDocument: true }))
   await page.getByRole('link', { name: 'Rosters', exact: true }).first().click()

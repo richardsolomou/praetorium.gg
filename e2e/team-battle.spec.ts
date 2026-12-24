@@ -1,3 +1,4 @@
+import type { Locator } from '@playwright/test'
 import { expect, test, type Page } from './test'
 import {
   addUnit,
@@ -5,8 +6,11 @@ import {
   chooseBattlefield,
   createBattle,
   seededRoster,
-  recordFirstTurn,
-  setupStep,
+  beginBattle,
+  closeSetup,
+  openArmy,
+  openSetup,
+  sideCard,
   signUp,
   startBattle,
   takeTheTurn,
@@ -60,35 +64,38 @@ test('a 2v1 draws the allied pair as one side with one pool, whichever side open
   await expect(partner.getByText(allyRoster, { exact: true }).first()).toBeVisible()
   await attachRoster(partner, partnerRoster)
   // Setup groups the allies on one side rather than listing three players flat.
-  const allied = host.locator('[data-face-off-side="1"]')
+  const allied = sideCard(host, 1)
   await expect(allied).toContainText(allyName)
   await expect(allied).toContainText(partnerName)
   // The battlefield follows from both sides' dispositions, so the host has to have seen both armies first.
   await expect(host.getByText(allyRoster, { exact: true }).first()).toBeVisible()
   await expect(host.getByText(partnerRoster, { exact: true }).first()).toBeVisible()
   // The pair shares its side's points, which says who is allied.
-  await expect(ally.locator('[data-face-off-side="1"]').getByText(/ of 2,000 pts shared/)).toBeVisible()
+  await expect(sideCard(ally, 1).getByText(/ of 2,000 pts shared/)).toBeVisible()
 
   // Setting the table is done together, so one device can arrange an army it does not own.
   // Three devices are settling cards at once, so a press that loses that race is pressed again.
-  const bonus = (page: Page, action: 'Add' | 'Remove') =>
-    page.getByRole('button', { name: new RegExp(`^${action} the battle ready bonus for ${allyName}$`) })
+  const onHost = await openArmy(host, 1, allyRoster)
+  const onAlly = await openArmy(ally, 1, allyRoster)
+  const bonus = (dialog: Locator) => dialog.getByRole('switch', { name: `Battle ready for ${allyName}`, exact: true })
   await expect(async () => {
-    if (!(await bonus(ally, 'Add').isVisible())) await bonus(host, 'Remove').click({ timeout: 2_000 })
-    await expect(bonus(ally, 'Add')).toBeVisible({ timeout: 3_000 })
+    if (await bonus(onAlly).isChecked()) await bonus(onHost).click({ timeout: 2_000 })
+    await expect(bonus(onAlly)).not.toBeChecked({ timeout: 3_000 })
   }).toPass({ timeout: 30_000 })
   await expect(async () => {
-    if (!(await bonus(host, 'Remove').isVisible())) await bonus(ally, 'Add').click({ timeout: 2_000 })
-    await expect(bonus(host, 'Remove')).toBeVisible({ timeout: 3_000 })
+    if (!(await bonus(onHost).isChecked())) await bonus(onAlly).click({ timeout: 2_000 })
+    await expect(bonus(onHost)).toBeChecked({ timeout: 3_000 })
   }).toPass({ timeout: 30_000 })
+  await closeSetup(onHost)
+  await closeSetup(onAlly)
   await chooseBattlefield(host)
-  await expect(partner.locator('#setup-secondaries')).toHaveAttribute('data-complete', 'true')
-  await setupStep(partner, 'Secondaries')
+  await expect(partner.locator('[data-start-battle]')).not.toContainText('Dealing')
+  const missions = await openSetup(partner, 'missions')
   // Any player at the table can referee either side's secondary choices.
   await expect(partner.getByRole('group', { name: 'Secondary play' })).toHaveCount(2)
   await expect(partner.getByRole('button', { name: /^Fixed/ })).toHaveCount(2)
-  await recordFirstTurn(host)
-  await host.getByRole('button', { name: 'Start battle' }).click()
+  await closeSetup(missions)
+  await beginBattle(host)
   await takeTheTurn(host)
   await expect(host.getByRole('heading', { name: 'command phase' })).toBeVisible()
   await expect(ally.getByRole('heading', { name: 'command phase' })).toBeVisible()
@@ -118,13 +125,13 @@ test('a 2v1 draws the allied pair as one side with one pool, whichever side open
   await attachRoster(host, hostRoster)
   await attachRoster(partner, partnerRoster)
   // The opener and the partner who joined them are one side, named as one.
-  await expect(ally.locator('[data-face-off-side="0"]')).toContainText(allyName)
-  await expect(ally.locator('[data-face-off-side="0"]')).toContainText(partnerName)
+  await expect(sideCard(ally, 0)).toContainText(allyName)
+  await expect(sideCard(ally, 0)).toContainText(partnerName)
   await expect(partner.getByText(allyRoster, { exact: true }).first()).toBeVisible()
   // The battlefield follows from both sides' dispositions, so the opener has to have seen every army first.
   await expect(ally.getByText(partnerRoster, { exact: true }).first()).toBeVisible()
   // Shared by the pair, which is what says who is allied.
-  await expect(ally.locator('[data-face-off-side="0"]').getByText(/ of 2,000 pts shared/)).toBeVisible()
+  await expect(sideCard(ally, 0).getByText(/ of 2,000 pts shared/)).toBeVisible()
 
   await chooseBattlefield(ally)
   await startBattle(ally, `${allyName} & ${partnerName}`, true, ['Burden Of Trust', 'Assassination'])

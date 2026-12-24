@@ -1,7 +1,18 @@
 import { call, installInspector, names as agentTools } from './webmcpInspector'
 import { recordEvents } from './telemetry.harness'
 import { expect, test, type Locator, type Page } from './test'
-import { befriend, createBattle, retryUntilVisible, setupStep, signInAsPreview, signUp, uniqueName, sealableRoster, PHONE } from './account'
+import {
+  befriend,
+  createBattle,
+  openSetup,
+  retryUntilVisible,
+  setupRow,
+  signInAsPreview,
+  signUp,
+  uniqueName,
+  sealableRoster,
+  PHONE,
+} from './account'
 import { productSql, lastPathSegment, battleIdFor, seatsBySide, appendCommand } from './storage'
 import type { Command } from '../src/core/battle'
 import { expectNoHorizontalOverflow } from './builder.harness'
@@ -49,14 +60,16 @@ test('group members choose their group at battle setup', async ({ browser }) => 
   await joinGroup(member, groupUrl, memberName)
 
   const battleUrl = await createBattle(owner, { opponent: member })
-  await setupStep(owner, 'Tracking')
-  const group = owner.getByRole('combobox', { name: 'Record for a group' })
+  const choice = await openSetup(owner, 'group')
+  const group = choice.getByRole('combobox', { name: 'Record for a group' })
   await expect(group).toHaveText(/No group/)
   await retryUntilVisible(owner.getByRole('option', { name: groupName }), () => group.click())
   await owner.getByRole('option', { name: groupName }).click()
   await expect(group).toHaveText(new RegExp(groupName))
   await group.scrollIntoViewIfNeeded()
   await screenshot(owner, 'group-setup.png')
+  await choice.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(setupRow(owner, 'group')).toContainText(groupName)
 
   const battleId = await battleIdFor(lastPathSegment(battleUrl))
   await expectGroupBattle(battleId)

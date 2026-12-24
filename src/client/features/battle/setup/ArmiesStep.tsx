@@ -27,12 +27,13 @@ type Props = {
   view: BattleView
   sides: Side[]
   attachRoster: (command: RosterAttachment) => Promise<boolean>
+  onChangeSize: () => void
   pending: boolean
   problem: string | null
 }
 
 /** Choosing the list for an army, opened from its card or its row on the checklist by `useHistoryDialog('choose-roster')`. */
-export function ArmyChooser({ view, sides, attachRoster, pending, problem }: Props) {
+export function ArmyChooser({ view, sides, attachRoster, onChangeSize, pending, problem }: Props) {
   /** The army the chooser is picking for, your own or one the table plays, by player id. */
   const [choosingId, , closeChooser] = useHistoryDialog('choose-roster')
   const choosing = sides.flatMap((side) => side.armies).find((army) => army.playerId === choosingId) ?? null
@@ -100,6 +101,7 @@ export function ArmyChooser({ view, sides, attachRoster, pending, problem }: Pro
           else if (rosterWaivers(savedRoster).length) setConfirming(savedRoster)
           else void attach(savedRoster)
         }}
+        onChangeSize={onChangeSize}
         error={rosterQuery.error ? errorMessage(rosterQuery.error) : problem}
       />
       <WaiverConfirmDialog

@@ -112,7 +112,6 @@
    */
   --ease-settle: cubic-bezier(0.16, 1, 0.3, 1);
   --animate-draw: draw 280ms var(--ease-settle);
-  --animate-draw-down: draw-down 420ms var(--ease-settle);
   --animate-strike: strike 320ms var(--ease-settle);
   --animate-figure: figure 260ms var(--ease-settle);
   --animate-navigate: navigate 8s 300ms var(--ease-settle) both;
@@ -129,12 +128,6 @@
     }
     to {
       scale: 0.9 1;
-    }
-  }
-
-  @keyframes draw-down {
-    from {
-      scale: 1 0;
     }
   }
 
@@ -289,7 +282,6 @@ html[data-platform='android'] [data-store-apple] {
     bottom: 4rem;
   }
 
-  html[data-native-app='true'] [data-setup-bar],
   html[data-native-app='true'] [data-replay-timeline] {
     bottom: 4rem;
   }
@@ -401,10 +393,6 @@ html[data-native-app='true'] [data-native-app-content][data-immersive='true'] {
     --toast-bottom: calc(5rem + env(safe-area-inset-bottom));
   }
 
-  html:has([data-setup-bar]) {
-    --toast-bottom: calc(9rem + env(safe-area-inset-bottom));
-  }
-
   /* `TurnControl` reports its own height, which a block reason, the clock button or large text can more than double. */
   html:has([data-turn-control]) {
     --toast-bottom: calc(4.5rem + var(--turn-control-height, 4.5rem) + env(safe-area-inset-bottom));
@@ -421,8 +409,7 @@ html[data-native-app='true'] [data-native-app-content][data-immersive='true'] {
   }
 
   html:not([data-native-app='true']) [data-turn-control],
-  html:not([data-native-app='true']) [data-pane='loadout'],
-  html:not([data-native-app='true']) [data-setup-bar] {
+  html:not([data-native-app='true']) [data-pane='loadout'] {
     bottom: calc(4rem + env(safe-area-inset-bottom));
   }
 
@@ -479,10 +466,13 @@ html[data-native-app='true'] [data-battle-sticky-header] {
   }
 }
 
+@utility step-number {
+  @apply font-display text-4xl leading-none font-bold text-faint tabular-nums sm:text-5xl;
+}
+
 @media (max-width: 1023px) {
   html[data-native-shell='true'] [data-turn-control],
-  html[data-native-shell='true'] [data-pane='loadout'],
-  html[data-native-shell='true'] [data-setup-bar] {
+  html[data-native-shell='true'] [data-pane='loadout'] {
     bottom: 0;
   }
 
@@ -1560,10 +1550,6 @@ html:active-view-transition-type(page) {
 }
 
 /** A big wide assembly-step number beside the step it opens. */
-@utility step-number {
-  @apply font-display text-4xl leading-none font-bold text-faint tabular-nums sm:text-5xl;
-}
-
 @media (max-width: 1023px) {
   html[data-native-shell='true'] [data-replay-timeline] {
     bottom: calc(4rem + env(safe-area-inset-bottom));

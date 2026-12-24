@@ -163,7 +163,9 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
   const pending = sending || quickStart.isPending
   const [focus, setFocus] = useState<Focus>('yours')
   useEffect(() => {
-    advanceOnboarding('battle', 'battle-setup-begin', 'battle-live-score')
+    if (view.status !== 'setup') advanceOnboarding('battle', 'battle-setup-begin', 'battle-live-score')
+  }, [view.status])
+  useEffect(() => {
     const reveal = (next: OnboardingFocus | undefined) => {
       if (next?.step === 'battle-live-side') setFocus('yours')
       if (next?.step === 'battle-live-options' || next?.step === 'battle-live-report') setFocus('battle')

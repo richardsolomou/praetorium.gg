@@ -87,9 +87,6 @@ export function SelectRandom<T>({
   )
 }
 
-/** The battle size control, which the roster chooser hands focus to when no list fits the size. */
-export const BATTLE_SIZE_CONTROL = 'battle-size'
-
 /**
  * Names a force disposition the way the pack does.
  *

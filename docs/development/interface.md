@@ -30,7 +30,7 @@
 
 ## Data shown to readers
 
-- Battle setup opens every step, and one not reached yet is faded and `inert`. A settled step starts collapsed to its answer, and a player may collapse or open any step by hand; that choice is per device and lasts until the page reloads. A collapsed answer reopens its step on a click, except where it names something to read, such as a mission's card or the battlefield's measurements. Choosing, changing and removing an army and its per-army settings live on the face-off cards (`src/client/features/battle/setup/FaceOff.tsx`), not in a step.
+- A battle's setup requires nothing, so its screens say what is missing and never hold the player back for it. Before the first turn a phone shows one checklist and no tabs; from `lg` each side's players and armies are only on that side's card, and the middle lists only what both share, so nothing shows twice. The next part to fill in is the loudest thing on the page and the only green button until nothing is left; a part that is in is a plain tick and its answer. An army that is in is one line to press, and everything about it, reserves and battle ready included, is behind that press (`ArmyDetails`). Every dialog setup opens is held in the page's history (`useHistoryDialog('battle-setup')`), so a phone's Back closes it.
 - Frozen battle and sealed event snapshots show their recorded cards, totals, and version, never today's legality or warnings.
 - A rule shows its VS Data summary through `RuleText`, never the source's wording; a rule without a summary shows its name and structured values, with no placeholder.
 - A copy names its source only while the reader may still open it (`rosterAccess`).

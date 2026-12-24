@@ -54,7 +54,14 @@ export function SetupDialogs({
   const mission = setup.standing.sides.find((side) => side.mission)?.mission ?? table.find((side) => side.mission)?.mission
   return (
     <>
-      <ArmyChooser view={view} sides={table} attachRoster={attachRoster} pending={setup.busy} problem={problem} />
+      <ArmyChooser
+        view={view}
+        sides={table}
+        onChangeSize={() => setup.openDialog('size')}
+        attachRoster={attachRoster}
+        pending={setup.busy}
+        problem={problem}
+      />
       <FactionOnlyArmyChooser
         // The size a faction-only army takes: null until the battle has one, as one sized by its lists before either list.
         limit={factionOnlyFormat(view)?.limit ?? null}

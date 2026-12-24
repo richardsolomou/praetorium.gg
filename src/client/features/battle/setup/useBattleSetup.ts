@@ -4,9 +4,12 @@ import { createContext, useContext, useEffect } from 'react'
 import {
   allowsFactionOnly,
   armyPointsFor,
+  GAME_SIZES,
   openPlaces,
   pointsLabel,
+  rosterBattleFormat,
   sharedSidePoints,
+  shortSides,
   stillFilling,
   teamArmyProblems,
 } from '../../../../core/battle'
@@ -16,7 +19,7 @@ import { isPracticeSeat } from '../../../../core/newBattle'
 import { removeBattlePlayer } from '../../../functions'
 import { battleCommandsSettled } from '../../../pendingWrites'
 import { battleQuery, gameReferencesQuery } from '../../../queries'
-import { type Army, type Side, unitless } from '../../../sides'
+import { type Army, type Side, sideName, unitless } from '../../../sides'
 import { useStoredValue, writeStoredValue } from '../../../storedValue'
 import { useHistoryDialog } from '../../../useHistoryDialog'
 import type { SendCommand } from '../useCommand'
@@ -197,9 +200,30 @@ export function useBattleSetup({
     return settings.teamBattle ? 'Every army in a team battle needs a list.' : 'Choose a saved list for this battle.'
   }
 
+  /** Whose lists set the battle's size and who plays short of it, or what stops them setting one. */
+  const sizeNote = (() => {
+    const format = rosterBattleFormat(view)
+    if (settings.limit === null) {
+      if (!armed) return undefined
+      if (format.problem === 'manual') return { text: 'Choose a size for text-only armies.', problem: true }
+      return {
+        text:
+          format.problem === 'unsupported'
+            ? `A side’s lists add up past the biggest battle size, ${pointsLabel(GAME_SIZES.at(-1)!.limit)}. Choose smaller lists.`
+            : 'Choose lists that make one battle size, or name the size here.',
+        problem: true,
+      }
+    }
+    const short = shortSides(view)[0]
+    const shortSide = short && table.find((side) => side.index === short.side)
+    if (short && shortSide) return { text: `${sideName(shortSide)} brings ${pointsLabel(short.points)} and plays short.`, problem: false }
+    return settings.sizeFromRosters ? { text: 'Set by the armies', problem: false } : undefined
+  })()
+
   return {
     view,
     table,
+    sizeNote,
     standing,
     items,
     /** Before the first turn. */

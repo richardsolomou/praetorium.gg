@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { expect, test } from './test'
 import {
   attachRoster,
-  chooseTracking,
+  sideCard,
   createBattle,
   seededRoster,
   expectNoPageOverflow,
@@ -15,6 +15,8 @@ import {
   startBattle,
   takeTheTurn,
   uniqueName,
+  closeSetup,
+  setupRow,
 } from './account'
 import { lastPathSegment, productOperator, userIdNamed } from './storage'
 import type { Command } from '../src/core/battle'
@@ -27,12 +29,13 @@ test('New battle seats only accounts', async ({ page }) => {
   for (const viewport of [{ width: 1440, height: 900 }, PHONE]) {
     await page.setViewportSize(viewport)
     await newBattle(page)
-    await chooseTracking(page)
-    // The other side comes in by a link to an account, or is played from this device.
-    await expect(page.locator('#setup-opponent').getByRole('group', { name: 'How they join' }).getByRole('button')).toHaveText([
-      /^Share a link/,
-      /^Track on this device/,
-    ])
+    // The other side comes in by a link to an account, or is played from this device: on its card, or behind its row on a phone.
+    if (viewport === PHONE) {
+      const dialog = page.getByRole('dialog', { name: 'Add your opponent', exact: true })
+      await retryUntilVisible(dialog, () => setupRow(page, 'place-1').getByRole('button').click())
+      await expect(dialog.getByRole('listitem').getByRole('button')).toHaveText([/^Share a link/, /^Track on this device/])
+      await closeSetup(dialog)
+    } else await expect(sideCard(page, 1).getByRole('button')).toHaveText([/^Share a link/, /^Track here/])
     await expect(page.locator('main')).not.toContainText('Guest')
     await screenshot(page, `new-battle-${viewport.width}.png`)
   }
@@ -60,8 +63,8 @@ test('a battle that seated a guest before every seat needed an account still ope
   })
 
   await page.goto(`/battles/${token}`)
-  await expect(page.locator('[data-face-off-side="1"]')).toContainText(`${GUEST}Guest`)
-  await expect(page.locator('[data-face-off-side="1"] a[href^="/users/"]')).toHaveCount(0)
+  await expect(sideCard(page, 1)).toContainText(`${GUEST}Guest`)
+  await expect(sideCard(page, 1).locator('a[href^="/users/"]')).toHaveCount(0)
   await expect(page.getByRole('button', { name: /^Invite/ })).toHaveCount(0)
   await attachRoster(page, roster)
   await attachRoster(page, roster, { forPlayer: GUEST })
