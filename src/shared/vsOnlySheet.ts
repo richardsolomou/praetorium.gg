@@ -1,6 +1,6 @@
 import type { AbilityKind, Datasheet } from '../contracts/catalogue'
 import type { RuleSummary } from '../contracts/rules'
-import type { Attachment, VsAttachment } from '../core/attach'
+import type { Attachment, AttachmentIndex, VsAttachment } from '../core/attach'
 import { cachedIn, remember, uniqueBy } from '../core/collections'
 import type { CombatCarrier } from '../core/combatLoadout'
 import type { DatasheetRelationship } from '../core/datasheet'
@@ -83,13 +83,21 @@ const roleOf = (record: VsAttachment) => record.kind ?? (record.joins ? 'support
  * whose records let them join hosts they don't name. The list's own check still judges each.
  */
 export function vsOnlyJoiners(loaded: LoadedCatalogue, catalogueId: string, name: string, unnamed = false): DatasheetRelationship[] {
-  return cachedIn(joiners, loaded, `${catalogueId}:${unnamed}:${name}`, () => joinersOf(loaded, catalogueId, name, unnamed))
+  // Kept with the book's own index, which a book no army data holds gets anew each time (`attachmentIndexFor`).
+  const index = attachmentIndexFor(loaded, catalogueId)
+  return cachedIn(joiners, index, `${catalogueId}:${unnamed}:${name}`, () => joinersOf(loaded, index, catalogueId, name, unnamed))
 }
-const joiners = new WeakMap<LoadedCatalogue, Map<string, DatasheetRelationship[]>>()
+const joiners = new WeakMap<AttachmentIndex, Map<string, DatasheetRelationship[]>>()
 
-function joinersOf(loaded: LoadedCatalogue, catalogueId: string, name: string, unnamed: boolean): DatasheetRelationship[] {
+function joinersOf(
+  loaded: LoadedCatalogue,
+  index: AttachmentIndex,
+  catalogueId: string,
+  name: string,
+  unnamed: boolean,
+): DatasheetRelationship[] {
   const wanted = unitNameKey(name)
-  const records = attachmentIndexFor(loaded, catalogueId).attachments ?? {}
+  const records = index.attachments ?? {}
   return vsOnlyUnitsIn(loaded, catalogueId).flatMap(({ entryId, unit }) => {
     const record = records[entryId]
     if (!record) return []

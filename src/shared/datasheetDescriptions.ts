@@ -17,6 +17,8 @@ import { abilityRecordFacts, vsRecordFactsOf, type VsRuleKey } from './vsDataLeg
 
 /** The names, as `cardName`s, of the unit upgrades a faction's detachments offer, as their VS Data records type them. */
 export function detachmentUpgradeNames(loaded: LoadedCatalogue, catalogueId: string, loadedRules: LoadedRules | null | undefined) {
+  // A pick can name any book, so only one the army data holds is kept.
+  if (!loaded.detachments.has(catalogueId)) return upgradeNamesOf(loaded, catalogueId, loadedRules)
   const byRules = remember(upgradesByRules, loaded, () => new Map<LoadedRules | null, Map<string, ReadonlySet<string>>>())
   const byBook = remember(byRules, loadedRules ?? null, () => new Map<string, ReadonlySet<string>>())
   return remember(byBook, catalogueId, () => upgradeNamesOf(loaded, catalogueId, loadedRules))

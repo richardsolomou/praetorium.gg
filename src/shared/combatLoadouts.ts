@@ -1,6 +1,4 @@
 import { canonicalJson } from '../core/text'
-import { remember } from '../core/collections'
-import type { CombatRule } from '../core/combatRules'
 import { toBase64 } from '../core/base64'
 import { type LoadoutBatch, type LoadoutCandidate, type LoadoutOption, type LoadoutSpace } from '../core/combatLoadouts'
 import { type Selection } from '../core/roster'
@@ -320,10 +318,6 @@ export async function* combatLoadoutCandidates(
   const requested = new Set([requestKey(start.picks)])
   const seen = new Set<string>()
   const equipment = new Set<string>()
-  // Loadouts share most of their rules, whose text is most of a loadout's, so each is written out once and then named.
-  const ruleKeys = new WeakMap<CombatRule, number>()
-  const rulesHeld = new Map<string, number>()
-  const ruleKey = (rule: CombatRule) => remember(ruleKeys, rule, () => remember(rulesHeld, JSON.stringify(rule), () => rulesHeld.size))
   let candidates: LoadoutCandidate[] = []
   let attempts = 1
   let expanded = 0
@@ -404,7 +398,7 @@ export async function* combatLoadoutCandidates(
     // Wargear the simulator cannot see leaves the equipment alike, so what it adds and costs keeps both loadouts.
     const equipmentKey = await digest(
       JSON.stringify([
-        candidate.members.map(({ pick: _pick, rules: held, ...description }) => ({ ...description, rules: held.map(ruleKey) })),
+        candidate.members.map(({ pick: _pick, ...description }) => description),
         candidate.freeAdditions,
         candidate.wargearPoints,
       ]),

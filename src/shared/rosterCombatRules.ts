@@ -80,13 +80,11 @@ import { byId, remember } from '../core/collections'
 import { normalizeCombatKeyword, WEAPON_ABILITY_KINDS } from '../core/combatKeywords'
 import { rulesNamed } from './catalogueRules'
 
-/**
- * What projections of one built roster can share: each unit's support abilities by its place in that roster, so share
- * it only between projections of the same `prepared` roster.
- */
 /** A datasheet rule or profile by its ID, on the datasheet `sheet` holding it. */
 type Holder = { id: string; sheet: string }
+/** What projections of one list can share. */
 type RosterProjectionCache = {
+  /** Each unit's support abilities by its place in the built roster, for projections of the same `prepared` roster alone. */
   supportSources: Map<number, ReturnType<typeof vsOnlySource>>
   /**
    * Each built unit's keywords in its list. They follow the unit's own build, the list's Detachments and whether a Warlord

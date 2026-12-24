@@ -883,7 +883,7 @@ function calculateRoster(
   // abilities, grants and battle-setup picks read at, as its sheet reads them.
   const selections = [...roster, ...picked.map((unit) => rosterSelectionOf(unit.entryId))]
   const pickAt = new Map(picked.map((unit, at) => [unit, roster.length + at] as const))
-  // The fielded reads a list's attachments ask about, which the simulator's check shares (`rosterAttachmentErrors`).
+  // The fielded reads a list's attachments ask about, which its check outside pricing shares (`rosterAttachmentErrors`).
   const reads = fieldedReadsOf(loaded, data, picked)
   const { vsKeywordsAt, ownSelectionsOf, fieldedNamesOf } = reads
   const unitKeywordsOf = reads.keywordsOf
@@ -974,7 +974,7 @@ function calculateRoster(
   const detachmentLocks = vsData === null ? detachmentLockErrors(loaded, data, picked) : []
   // A saved choice or datasheet the data no longer offers: the list is priced as it can now be built instead.
   const savedChanges: SavedChange[] = savedSelectionErrors(data, picked, loaded, rules?.importNames?.datasheetNames)
-  // The list's attachment check, which the simulator reads too (`rosterAttachmentErrors`), each error said once.
+  // The list's attachment check, which the simulator reads too (`attachmentErrorsAt`), each error said once.
   const attachmentErrorsSaidOnce = uniqueBy(
     listAttachmentErrorsOf(loaded, data, picked, reads, rules?.importNames?.datasheetNames).map(
       ({ position: _position, kind: _kind, ...error }) => error,
