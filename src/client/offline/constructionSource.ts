@@ -118,7 +118,6 @@ export function constructionSource(source: OfflineConstructionData | undefined, 
         ...(selected.definitionFacts
           ? { definitionFacts: restoreRuntimeData(selected.definitionFacts, source.definitionFacts!, budget) }
           : {}),
-        ...(selected.datacards && source.datacards ? { datacards: restoreRuntimeData(selected.datacards, source.datacards, budget) } : {}),
         mfm: restoreRuntimeData(selected.mfm, source.mfm, budget),
         ...(selected.vsPoints && source.vsPoints ? { vsPoints: restoreRuntimeData(selected.vsPoints, source.vsPoints, budget) } : {}),
         ...(selected.vsRoster && source.vsRoster ? { vsRoster: restoreRuntimeData(selected.vsRoster, source.vsRoster, budget) } : {}),
