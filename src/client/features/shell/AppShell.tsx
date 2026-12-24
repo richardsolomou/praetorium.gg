@@ -35,6 +35,7 @@ import { ReleaseUpdateNotice } from './ReleaseUpdateNotice'
 import { WhatsNewLink, WhatsNewNotice } from './WhatsNew'
 import { Toaster } from '@/components/ui/sonner'
 import { NavigationProgress } from './NavigationProgress'
+import { AfterScreenHydrates, ScreenHydration } from './ScreenHydration'
 import { useMediaQuery } from '../../useMediaQuery'
 import { PHONE } from './useCompactChrome'
 import { ImpersonationBanner } from './ImpersonationBanner'
@@ -476,12 +477,16 @@ function AppFrame() {
                     data-immersive={immersive || undefined}
                     className={`flex min-h-0 flex-col [&>main]:min-h-0 [&>main]:flex-1 ${immersive ? 'h-[calc(100dvh-var(--app-header))]' : 'flex-1'}`}
                   >
-                    <OfflineReference />
-                    <AppPersistence />
-                    <PressHaptics />
-                    <SyncStatus />
-                    <WebMcp />
-                    <Outlet />
+                    <ScreenHydration>
+                      <AfterScreenHydrates>
+                        <OfflineReference />
+                        <AppPersistence />
+                        <SyncStatus />
+                      </AfterScreenHydrates>
+                      <PressHaptics />
+                      <WebMcp />
+                      <Outlet />
+                    </ScreenHydration>
                   </div>
                   {immersive ? null : <SiteFooter />}
                 </div>
