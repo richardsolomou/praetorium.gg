@@ -1,5 +1,13 @@
 # praetorium
 
+## 0.363.1 (2026-12-24)
+
+### Patch Changes
+
+- 46fb724: [app] Checking for new medals after you save a roster or update your collection is several times faster.
+- f5227e5: [simulator] Optimizing a loadout finishes much sooner and finds the same loadout.
+- 77a04e2: [simulator] A matchup shows its result sooner when you pick a unit, change its size or set a modifier.
+
 ## 0.363.0 (2026-12-24)
 
 ### Minor Changes
