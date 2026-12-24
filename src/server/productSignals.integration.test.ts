@@ -120,6 +120,21 @@ describe.skipIf(!process.env.DATABASE_URL)('product signals', () => {
     })
   })
 
+  it('signals everybody’s events when a group changes who may find it, and only then', async () => {
+    const [ownerId, token] = [randomUUID(), randomUUID()]
+    const terms = { name: 'Crew', description: '', admission: 'automatic', token, now: Date.now() }
+    const update = (input: Record<string, unknown>) =>
+      signalled(() => operator.groupCommand({ op: 'update', actorId: ownerId, ...terms, ...input }, z.unknown()))
+    await operator.groupCommand({ op: 'create', id: randomUUID(), ownerId, visibility: 'public', ...terms }, z.unknown())
+    published.length = 0
+    const events = (signals: Signals[]) => signals.some((one) => one.public.has('sealed-events'))
+    expect([
+      events(await update({ visibility: 'public', name: 'Renamed' })),
+      events(await update({ visibility: 'private' })),
+      events(await update({ visibility: 'public' })),
+    ]).toEqual([false, true, true])
+  })
+
   it('signals administrators when a player saves a private roster', async () => {
     const signals = await signalled(() => operator.saveRoster(rosterInput(randomUUID(), randomUUID())))
     expect(signals.some((one) => one.admin)).toBe(true)
