@@ -346,3 +346,22 @@ it('ticks deployment off while every unit on the table is placed, and lets the p
   await act(async () => units()[1]!.click())
   expect(done()).toBe('true')
 })
+
+it('takes a tick made early back as a unit comes up, and starts afresh for a list brought again', async () => {
+  const { show, settles } = await renderBattle(armies)
+  const deploy = () => document.querySelector<HTMLElement>('[data-setup-row="deploy"]')!
+  const units = () => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] [data-unit-tick]')]
+  await act(async () => deploy().querySelectorAll('button')[1]!.click())
+  await settles(() => expect(units()).toHaveLength(2))
+  await act(async () => units()[0]!.click())
+  await act(async () => deploy().querySelector('button')!.click())
+  expect(deploy().dataset.done).toBe('true')
+  await act(async () => units()[0]!.click())
+  expect(deploy().dataset.done).toBe('false')
+
+  for (const at of [0, 1]) await act(async () => units()[at]!.click())
+  expect(deploy().dataset.done).toBe('true')
+  await show([...armies, [BOB, builtRoster('Theirs', ['Plague Marines'])]])
+  expect(deploy().dataset.done).toBe('false')
+  expect(deploy().textContent).toContain('1 of 2 units placed')
+})

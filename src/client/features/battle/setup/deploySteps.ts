@@ -18,8 +18,8 @@ type Fielded = { army: Army; unit: Standing; name: string }
 // A unit held back is not on the table to deploy or move, and a character and the unit he joined are one unit.
 export const onTable = (unit: Standing) => unit.host.formation === 'battlefield'
 
-/** Where a unit's tick on the Deploy list is kept. */
-export const placedId = (army: Army, unit: Standing) => `${army.playerId}|${unit.host.key}`
+/** Where a unit's tick on the Deploy list is kept: with the list as it was fielded, so one brought again starts afresh. */
+export const placedId = (army: Army, unit: Standing) => `${army.playerId}:${army.rosterSeq ?? ''}|${unit.host.key}`
 export const placedKey = (token: string) => `praetorium.placed.${token}`
 export const placedSchema = z.array(z.string())
 
@@ -100,9 +100,9 @@ export function useDeployTicks(token: string, table: readonly Side[]) {
   return {
     ticked: (step: DeployStep) => ticks[step] === armies || (step === 'deploy' && allPlaced && ticks[step] !== takenBack),
     tick: (step: DeployStep, done: boolean) => store(step, done ? armies : step === 'deploy' && allPlaced ? takenBack : null),
-    /** A unit went down or came back up, so a tick taken back before that no longer holds. */
-    unitPlaced: () => {
-      if (ticks.deploy === takenBack) store('deploy', null)
+    /** A unit went down (`isDown`), or came back up, so a tick taken back before that, or one made with it down, no longer holds. */
+    unitPlaced: (isDown: boolean) => {
+      if (ticks.deploy === takenBack || (!isDown && ticks.deploy === armies)) store('deploy', null)
     },
   }
 }
