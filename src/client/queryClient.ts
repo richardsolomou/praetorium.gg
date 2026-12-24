@@ -10,6 +10,7 @@ import { writeAppSnapshot } from './offline/appStorage'
 import { configureLocalRuntime } from './offline/localRuntime'
 import { projectLocalState } from './functions'
 import { forgetFrozenScreens } from './features/shell/frozenScreen'
+import { liveProductConnected } from './liveProductRefresh'
 import { SETTLE_MS } from './useSettled'
 import {
   favouriteDatasheetsKey,
@@ -35,7 +36,7 @@ export function createQueryClient() {
   const refreshAfterEdits = () => {
     clearTimeout(afterEdits)
     afterEdits = setTimeout(() => {
-      void client.invalidateQueries({ queryKey: onboardingKey() })
+      if (!liveProductConnected()) void client.invalidateQueries({ queryKey: onboardingKey() })
       void writeAppSnapshot(captureAppSnapshot(client)).catch(() => {})
     }, SETTLE_MS)
   }
@@ -46,12 +47,13 @@ export function createQueryClient() {
       mutations: { networkMode: 'always' },
     },
     queryCache: new QueryCache({ onError: reportQueryFailure, onSuccess: (_data, query) => void failing.delete(query) }),
-    // Onboarding progress is folded from rows anything can write, so any successful write may have finished a task.
+    // Onboarding progress is folded from rows many writes reach, and each of those signals it; without a connection to
+    // carry the signal, any successful write may have finished a task.
     // A save made offline posts nothing, so frozen copies of screens are dropped here as well as by `holdingSave`.
     mutationCache: new MutationCache({
       onMutate: forgetFrozenScreens,
       onSuccess: (_data, _variables, _result, mutation) => {
-        if (!mutation.meta?.settles) void client.invalidateQueries({ queryKey: onboardingKey() })
+        if (!mutation.meta?.settles && !liveProductConnected()) void client.invalidateQueries({ queryKey: onboardingKey() })
       },
       onSettled: async (_data, error, _variables, _result, mutation) => {
         forgetFrozenScreens()

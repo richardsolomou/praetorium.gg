@@ -6,9 +6,16 @@ import path from 'node:path'
 export const centrifugoImage = 'centrifugo/centrifugo:v6.10.3@sha256:33fdbbce7d195dde316cbde17bc1d2a17b9e345de82799d1ec3c2bb8916e3803'
 export const centrifugoPort = 8000
 
-// Every namespace keeps only its latest publication: a publication says what to refetch, so replaying the last one recovers
-// a reconnect, and anything older is caught by the refetch a client makes when recovery fails.
-const recovered = { history_size: 1, history_ttl: '5m', force_recovery: true, force_recovery_mode: 'cache' }
+// Each publication names only what itself changed, so a client that was away needs every one it missed: a reconnect replays
+// them, and a page asks for those since it was rendered (`allow_history_for_subscriber`). A gap longer than this history
+// fails to recover, and the client refetches everything.
+const recovered = {
+  history_size: 100,
+  history_ttl: '5m',
+  force_recovery: true,
+  force_recovery_mode: 'stream',
+  allow_history_for_subscriber: true,
+}
 const namespaces = ['user', 'admin', 'public', 'battle'].map((name) => ({ name, ...recovered }))
 
 /**

@@ -1,6 +1,7 @@
-import { useQueryClient } from '@tanstack/react-query'
-import { State, UnauthorizedError, type Subscription } from 'centrifuge'
+import { useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { State, UnauthorizedError, type Centrifuge, type Subscription } from 'centrifuge'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { LivePositions } from '../contracts/realtime'
 import { battleQuery, battlesQuery } from './queries'
 import {
   batchedInvalidation,
@@ -10,11 +11,11 @@ import {
   productFamilies,
   publicProductFamilies,
 } from './productSignals'
-import { setLiveProductRefresh } from './liveProductRefresh'
+import { setLiveProductConnected, setLiveProductRefresh } from './liveProductRefresh'
 import { holdRealtimeClient, realtimeToken, STATE_INVALIDATED } from './realtime'
 import { watchBattleAnswers } from './offline/confirmedBattles'
 import { battleCommandsSettled } from './pendingWrites'
-import { battleReplayKey, meKey, reportKey, scoringDraftsKey } from './queries/queryKeys'
+import { battleReplayKey, livePositionsKey, meKey, reportKey, scoringDraftsKey } from './queries/queryKeys'
 
 /** How long a realtime battle refresh waits for this device's own command to answer. */
 const COMMAND_ANSWER_WAIT_MS = 3_000
@@ -71,13 +72,26 @@ export function useLiveBattle(token: string) {
             token: first,
             getToken: async () => (await realtimeToken({ battle: token })).token,
           })
+          // A reconnect replays every publication it missed in one task, so they are read as one change.
+          let batch: { changes: Set<string>; seqs: (number | undefined)[] } | undefined
+          const flush = () => {
+            const { changes, seqs } = batch!
+            batch = undefined
+            if (stopped) return
+            if (changes.has('rules')) refreshAll()
+            // A log change that names no command always refetches, whatever the others name.
+            else if (changes.has('log')) refresh(seqs.includes(undefined) ? undefined : Math.max(...(seqs as number[])))
+            else if (changes.has('drafts')) void queryClient.invalidateQueries({ queryKey: scoringDraftsKey(token) })
+          }
           opened.on('publication', ({ data }: { data: { changes?: string[]; seq?: number } }) => {
-            const changes = data.changes ?? []
-            if (changes.includes('rules')) refreshAll()
-            else if (changes.includes('log')) refresh(data.seq)
-            else if (changes.includes('drafts')) void queryClient.invalidateQueries({ queryKey: scoringDraftsKey(token) })
+            if (!batch) {
+              batch = { changes: new Set(), seqs: [] }
+              queueMicrotask(flush)
+            }
+            for (const change of data.changes ?? []) batch.changes.add(change)
+            if (data.changes?.includes('log')) batch.seqs.push(data.seq)
           })
-          // Each subscribe follows a gap the battle may have moved in; a recovered one replays the latest publication itself.
+          // Each subscribe follows a gap the battle may have moved in; a recovered one replays what it missed itself.
           opened.on('subscribed', ({ wasRecovering, recovered }) => {
             setSubscribed(true)
             if (!wasRecovering || !recovered) refreshAll()
@@ -119,6 +133,31 @@ const SIGNAL_WINDOW_MS = 10_000
  */
 const SESSION_SETTLE_MS = 5_000
 
+/** The most a channel keeps (`history_size` in `scripts/realtime.ts`), so a longer gap shows as publications missing. */
+const HISTORY_LIMIT = 100
+
+/**
+ * Everything published to this viewer's channels since the page was rendered, or null when any of it could be missing:
+ * the page carries no positions, was rendered for someone else, or a channel's history no longer reaches back that far.
+ */
+async function missedSince(client: Centrifuge, queryClient: QueryClient) {
+  const positions = queryClient.getQueryData<LivePositions>(livePositionsKey())
+  const me = queryClient.getQueryData<{ id: string; role: string } | null>(meKey())
+  if (!positions || (me && !positions[`user:${me.id}`]) || (me?.role === 'admin' && !positions['admin:users'])) return null
+  try {
+    const missed = await Promise.all(
+      Object.entries(positions).map(async ([channel, since]) => {
+        const { publications, offset } = await client.history(channel, { since, limit: HISTORY_LIMIT })
+        if (publications.length !== offset - since.offset) throw new Error('The missed publications are gone')
+        return publications.map(({ data }) => ({ channel, data }))
+      }),
+    )
+    return missed.flat()
+  } catch {
+    return null
+  }
+}
+
 /** Keeps every page's product queries current from the page's realtime connection, or by polling while it is down. */
 export function LiveProduct({ signedIn }: { signedIn: boolean }) {
   useLiveProduct(signedIn)
@@ -157,6 +196,7 @@ export function useLiveProduct(signedIn: boolean) {
   useEffect(() => {
     // The connection token names who is signed in, so a change of sign-in reconnects with a new one.
     const { client, release } = holdRealtimeClient({ signedIn })
+    let stopped = false
     let synced = false
     let resyncing = false
     let settling: ReturnType<typeof setTimeout> | undefined
@@ -171,12 +211,14 @@ export function useLiveProduct(signedIn: boolean) {
     }
     const joined = () => {
       setConnected(true)
+      setLiveProductConnected(true)
       // What changed between this page's reads and its first connection was never published to it.
-      if (!synced) resync()
+      if (!synced) void catchUp()
       synced = true
     }
     const lost = ({ code }: { code: number }) => {
       setConnected(false)
+      setLiveProductConnected(false)
       // The session behind this connection ended or changed, so the page reads who is signed in again.
       if (code !== STATE_INVALIDATED && code < 3500) return
       clearTimeout(settling)
@@ -191,6 +233,13 @@ export function useLiveProduct(signedIn: boolean) {
       else if (channel === 'public:signals') refreshPublic(data.scope)
       else if (channel === 'public:discover') refreshActivity()
     }
+    /** Replays what was published since the server began rendering this page, or refetches everything when that is unknown. */
+    const catchUp = async () => {
+      const missed = await missedSince(client, queryClient)
+      if (stopped) return
+      if (missed) for (const each of missed) publication(each)
+      else resync()
+    }
     if (client.state === State.Connected) joined()
     client.on('connected', joined)
     client.on('connecting', lost)
@@ -204,7 +253,9 @@ export function useLiveProduct(signedIn: boolean) {
       client.off('subscribed', subscribed)
       client.off('publication', publication)
       clearTimeout(settling)
+      stopped = true
       setConnected(false)
+      setLiveProductConnected(false)
       release()
     }
   }, [queryClient, refresh, refreshActivity, refreshEverything, refreshPublic, signedIn])
