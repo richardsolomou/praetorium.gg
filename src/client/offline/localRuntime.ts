@@ -16,6 +16,7 @@ import {
 import { nativeBridgeVersion, supportsNativeLocalState } from '../nativeBridge'
 import { localStateStorage } from './localStorage'
 import { invalidateSyncedQueries } from '../productSignals'
+import { forgetBattleAnswers } from './confirmedBattles'
 import { localWorkKey, meKey } from '../queries/queryKeys'
 
 export const SIGN_IN_TO_SAVE_MESSAGE = 'Sign in before saving changes.'
@@ -79,6 +80,7 @@ export function stopLocalRuntime() {
   runtime = undefined
   projected = undefined
   projectedWork = undefined
+  forgetBattleAnswers()
 }
 
 /** Whether a change made on this device, not adopted from a closed window, waits behind `operation` on its battle. */

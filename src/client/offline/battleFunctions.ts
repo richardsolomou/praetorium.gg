@@ -41,6 +41,7 @@ import {
 } from './localRuntime'
 import { battleRules, builtConstruction, hasLocalConstruction, loadLocalRules, localConstruction, localRules } from './construction'
 import { cachedRead, cachedPage, filteredPage } from './reads'
+import { battleRequest, forgetBattleAnswers, newestAnswer } from './confirmedBattles'
 import { afterPaint } from '../afterPaint'
 import { isFetchNetworkFailure } from '../networkErrors'
 import { battleKey, battlesKey, meKey, opponentsKey, reportKey } from '../queries/queryKeys'
@@ -69,19 +70,25 @@ export async function openBattle(args: Parameters<typeof server.openBattle>[0]):
   try {
     const result = await cachedRead(battleKey(args.data.token), async () => {
       // A battle saved on this device is one this account sits in, so its history downloads alongside the screen.
+      const request = battleRequest(args.data.token, owner?.id ?? null)
       const download = workspace && localEngine() ? battleWorkspace(args) : undefined
       download?.catch(() => {})
       const screen = await server.openBattle(args)
-      if (screen?.kind === 'battle' && owner && screen.view.viewerId === owner.id && localEngine()) {
-        const fresh = await (download ?? battleWorkspace(args))
-        await rememberBattle(fresh.workspace, owner.id)
+      if (!screen || screen.kind === 'unavailable') {
+        forgetBattleAnswers(args.data.token)
+        return screen
+      }
+      if (screen.kind === 'battle' && owner && screen.view.viewerId === owner.id && localEngine()) {
+        const read = await (download ?? battleWorkspace(args))
+        const newest = newestAnswer(request, read)
+        await rememberBattle(newest.workspace ?? read.workspace, owner.id)
         if (await hasSyncableChanges(resource)) {
           const current = await localDocument<BattleWorkspace>(resource)
           if (current && localOwner()?.id === owner.id) return screenOf(current, owner.id)
         }
-        return fresh.screen
+        return newest.screen
       }
-      return screen
+      return newestAnswer(request, { screen }).screen
     })
     return result
   } catch (error) {
@@ -397,6 +404,7 @@ async function submitSaved(
 ): ReturnType<typeof server.submit> {
   const resource = `battle:${args.data.token}`
   let unreachable: unknown
+  const request = battleRequest(args.data.token, ownerId)
   const answer = connected
     ? await server.submit({ ...args, data: { ...args.data, workspace: true, operationId } }).catch((error: unknown) => {
         if (!playable || !isFetchNetworkFailure(error)) throw error
@@ -419,12 +427,14 @@ async function submitSaved(
       await settle()
       return answer
     }
-    const fresh = answer.workspace ?? (await battleWorkspace({ data: { token: args.data.token } })).workspace
+    const read = answer.workspace ?? (await battleWorkspace({ data: { token: args.data.token } })).workspace
+    // A refetch that started before the command can have landed first with another seat's later one.
+    const { screen, workspace: fresh = read } = newestAnswer(request, { screen: answer.screen, workspace: read })
     await settle(fresh)
     await rememberBattle(fresh, ownerId)
     // A newer acknowledged copy saved meanwhile came with its own screen, which the command queue keeps over this one.
     const current = (await hasSyncableChanges(resource)) && (await localDocument<BattleWorkspace>(resource))
-    return { result: answer.result, screen: current ? await screenOf(current, ownerId) : answer.screen }
+    return { result: answer.result, screen: current ? await screenOf(current, ownerId) : screen }
   }
   // The queue takes the place of the press's save, so it comes after it.
   await saving
