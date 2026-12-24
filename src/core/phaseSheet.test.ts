@@ -70,6 +70,19 @@ it('lists an ability with no recorded phase apart, and leaves out what the list 
   })
 })
 
+it('says beside a unit when an ability granted for a time holds', () => {
+  const condition = 'while Dark Angels Bodyguard applies'
+  const projection = {
+    selected: datasheetFixture({ id: 'Lion', name: 'Lion', abilities: [ability('Lone Operative', { kind: 'core', condition })] }),
+    companions: [],
+  }
+  const units = phaseUnits([{ key: '0', name: 'Lion', pickIndex: 0 }], [projection])
+  const { phases } = phaseSheet({ units, detachmentRules: [], stratagems: [], ruleKey: () => '' })
+  expect(phases.flatMap(({ groups }) => groups.flatMap(({ entries }) => entries))).toMatchObject([
+    { name: 'Lone Operative', limit: condition },
+  ])
+})
+
 it('names a rule once for every unit that holds it, and keeps two rules of one name apart', () => {
   const icon = (vsDataId: string) => [ability('Icon', { ...timed('command', 'your-turn'), vsDataId })]
   const { placed } = sheetOf([

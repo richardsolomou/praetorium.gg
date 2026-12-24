@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { type Command, type LoggedCommand, reduceBattle, validate } from './battle'
-import { advanceTimes, battleClock, clockMs, latestTurnRound, remainingMs } from './battleClock'
+import { advanceTimes, battleClock, behindPaceMs, clockMs, latestTurnRound, remainingMs } from './battleClock'
 import { ALICE, BOB, PLAYERS, advance, log, started, turns } from './battle.fixtures'
 
 const MINUTE = 60_000
@@ -185,5 +185,32 @@ describe('the clock limit', () => {
 
   it('is absent unless the table set one', () => {
     expect(remainingMs(clockOf(...started()), 10 * MINUTE, 0)).toBeNull()
+  })
+})
+
+describe('falling behind pace', () => {
+  // Alice's first turn starts at minute 3 of the log, with 24 of her 100 minutes planned for round 1.
+  const clock = clockOf(limited(100), ...started())
+
+  it('is zero while the side is within the round’s share', () => {
+    expect(behindPaceMs(clock, 27 * MINUTE, 0)).toBe(0)
+  })
+
+  it('counts the time past the round’s share', () => {
+    expect(behindPaceMs(clock, 33 * MINUTE, 0)).toBe(6 * MINUTE)
+  })
+
+  it('allows the next round’s share once the side’s next turn begins', () => {
+    const next = clockOf(limited(100), ...started(), ...turns(6, ALICE), ...turns(6, BOB))
+    expect(behindPaceMs({ ...next, spans: [{ side: 0, round: 1, phase: 'end', ms: 30 * MINUTE }] }, null, 0)).toBe(0)
+  })
+
+  it('is absent in the last round', () => {
+    const last = { ...clock, running: null, spans: [{ side: 0, round: 5, phase: 'end' as const, ms: 120 * MINUTE }] }
+    expect(behindPaceMs(last, null, 0)).toBeNull()
+  })
+
+  it('is absent without a limit', () => {
+    expect(behindPaceMs(clockOf(...started()), 90 * MINUTE, 0)).toBeNull()
   })
 })

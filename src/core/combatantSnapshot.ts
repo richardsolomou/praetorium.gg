@@ -45,6 +45,45 @@ export function defaultSnapshot(projection: FieldedCombatant) {
   )
 }
 
+/**
+ * A unit no battle holds as the simulator's screen fields it, at full strength, with the rule choices the player made. The
+ * screen and the server build it here alike, so an answer the server worked out ahead matches (`matchupInputs`). A unit
+ * with a member that could not be loaded can't be calculated.
+ */
+export function standaloneSnapshot(
+  read: FieldedMember & {
+    companions: readonly (FieldedMember & { pickIndex: number })[]
+    attachmentErrors: readonly { message: string; unloaded?: true }[]
+  },
+  { picks, pickIndex, models }: { picks: readonly { attachedTo?: number }[]; pickIndex: number; models: number },
+  { choices, active, appliedDefenceSources }: ReturnType<typeof combatRuleSelections>,
+) {
+  const joinsNothing = (index: number) => picks[index]?.attachedTo === undefined
+  return {
+    sheet: read.selected,
+    bodyguard: joinsNothing(pickIndex),
+    startingModels: models,
+    models,
+    damage: 0,
+    carriers: read.carriers,
+    allocationRequired: read.attachmentErrors.some((error) => error.unloaded),
+    rules: active(read.rules),
+    ruleChoices: choices,
+    appliedDefenceSources: appliedDefenceSources(read.rules),
+    companions: read.companions.map((member) => ({
+      sheet: member.selected,
+      bodyguard: joinsNothing(member.pickIndex),
+      models: member.models,
+      startingModels: member.models,
+      damage: 0,
+      carriers: member.carriers,
+      allocationRequired: false,
+      rules: active(member.rules),
+      appliedDefenceSources: appliedDefenceSources(member.rules),
+    })),
+  } satisfies CombatantSnapshot
+}
+
 /** A printed characteristic as a number, where a dash is none of it, as an Aircraft's objective control. */
 const printedValue = (value: string | undefined) => (plainDashes(value?.trim() ?? '') === '-' ? 0 : Number.parseInt(value ?? '', 10))
 
