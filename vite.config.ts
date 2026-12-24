@@ -1,3 +1,4 @@
+import { clientChunkGroups } from './scripts/lib/clientChunks.ts'
 import { chunkImportMapPlugin } from './scripts/lib/chunkImportMapPlugin.ts'
 import { offlineAppPlugin } from './scripts/lib/offlineAppPlugin.ts'
 import tailwindcss from '@tailwindcss/vite'
@@ -18,14 +19,7 @@ export default defineConfig(({ mode }): UserConfig => {
       sourcemap: 'hidden',
       rolldownOptions: {
         output: {
-          codeSplitting: {
-            groups: [
-              {
-                name: 'telemetry',
-                test: (id) => id.includes('posthog-js') || id.includes('@posthog'),
-              },
-            ],
-          },
+          codeSplitting: { groups: clientChunkGroups },
         },
       },
     },
