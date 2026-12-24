@@ -16,6 +16,7 @@ import {
   amountOf,
   ANTI_TARGETS,
   antiOf,
+  fitsWeapon,
   hasAbility,
   holdsKeyword,
   NUMBERED_ABILITIES,
@@ -23,6 +24,7 @@ import {
   withAbility,
   withAmount,
   withAnti,
+  withPutBack,
 } from '../weaponAbilities'
 import { printedValue } from './CustomStats'
 
@@ -102,7 +104,7 @@ function WeaponAbilities({
           key={keyword}
           type="button"
           aria-label={`Put ${keyword} back on ${weapon}`}
-          onClick={() => onChange([...keywords, keyword])}
+          onClick={() => onChange(withPutBack(keywords, keyword))}
           className={`${ABILITY} border-dashed border-custom/60 text-faint hover:text-bone`}
         >
           <span className="line-through">{keyword}</span>
@@ -140,18 +142,17 @@ function AbilityChoices({
   keywords: readonly string[]
   onChange: (keywords: string[]) => void
 }) {
-  const offered = ({ only }: { only?: 'ranged' | 'melee' }) => !only || (only === 'melee') === melee
   const anti = antiOf(keywords)
-  const targets = ANTI_TARGETS.filter((target) => !anti.some((held) => held.target === target.toLowerCase()))
+  const targets = ANTI_TARGETS.filter((target) => !anti.some((held) => held.target === target))
   return (
     <div className="space-y-3">
       <fieldset className="flex min-w-0 flex-wrap gap-1.5" aria-label="Abilities">
-        {PLAIN_ABILITIES.filter(offered).map(({ name }) => (
+        {PLAIN_ABILITIES.filter((ability) => fitsWeapon(ability, melee)).map(({ name }) => (
           <Chip key={name} label={name} checked={hasAbility(keywords, name)} onChange={(on) => onChange(withAbility(keywords, name, on))} />
         ))}
       </fieldset>
       <fieldset className="flex min-w-0 flex-wrap gap-1.5" aria-label="Abilities with a number">
-        {NUMBERED_ABILITIES.filter(offered).map(({ name, amounts = [] }) => {
+        {NUMBERED_ABILITIES.filter((ability) => fitsWeapon(ability, melee)).map(({ name, amounts = [] }) => {
           const held = amountOf(keywords, name)
           // One a datasheet prints past those on offer, such as Rapid Fire 9, stays among them.
           const values = held === undefined || amounts.includes(held) ? amounts : [...amounts, held]
@@ -166,22 +167,14 @@ function AbilityChoices({
             />
           )
         })}
-        {anti.map(({ keyword, target, roll }) => (
+        {anti.map(({ target, roll }) => (
           <StepModifier
-            key={keyword}
-            name={`Anti-${target.replaceAll(/\b[a-z]/g, (letter) => letter.toUpperCase())}`}
+            key={target}
+            name={`Anti-${target}`}
             label={`Anti-${target}`}
             options={[[undefined, '—'], ...[6, 5, 4, 3, 2].map((each) => [each, `${each}+`] as const)]}
             value={roll}
-            onChange={(next) =>
-              onChange(
-                withAnti(
-                  keywords,
-                  target.replaceAll(/\b[a-z]/g, (letter) => letter.toUpperCase()),
-                  next,
-                ),
-              )
-            }
+            onChange={(next) => onChange(withAnti(keywords, target, next))}
           />
         ))}
       </fieldset>

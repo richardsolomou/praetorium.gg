@@ -84,6 +84,9 @@ function parseCombatKeyword(text: string): CombatKeyword | null {
   return null
 }
 
+/** What tells one weapon keyword from another however each is printed: BLAST is Blast 1, but no Sustained Hits 2 a 1. */
+export const combatKeywordKey = (text: string) => JSON.stringify(combatKeyword(text) ?? normalizeCombatKeyword(text))
+
 /** The kind of weapon keyword a phrase names with or without its amount, as "Rapid Fire weapons" does. */
 export const combatKeywordKind = (text: string) => (combatKeyword(text) ?? combatKeyword(`${text} 1`))?.kind
 

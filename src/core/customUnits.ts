@@ -70,8 +70,8 @@ export type CustomUnit = {
   /** By VS Data weapon-line ID. */
   weapons?: Record<string, z.infer<typeof weaponStatsSchema>>
   /**
-   * Set beside the first range or abilities a weapon is given, and kept from then on. An app that can't read those drops
-   * this with them, so a save without it lacks them rather than putting them back as printed (`picksKeepingWeaponRows`).
+   * Set on every customisation code that reads weapon ranges and abilities writes or is served. An app that can't read
+   * those drops this with them, so one sent without it came through such an app (`picksKeepingWeaponRows`).
    */
   weaponRows?: true
 }
@@ -161,14 +161,24 @@ function withStoredCustom(
  * that app still sends one it dropped figures from, so nothing comes back on it.
  */
 export function picksKeepingWeaponRows(picks: string, stored: string, listCatalogueId: string) {
-  if (!stored.includes('"weaponRows"')) return picks
+  if (!stored.includes('"weapons"')) return picks
   return withStoredCustom(picks, stored, listCatalogueId, (sent, kept) => {
-    if (!sent || sent.weaponRows || !kept?.weaponRows) return sent
+    if (!sent || sent.weaponRows || !kept?.weapons || !changesWeaponRows({ custom: kept })) return sent
     const weapons = { ...sent.weapons }
-    for (const [line, { range, keywords }] of Object.entries(kept.weapons ?? {})) {
-      if (range === undefined && keywords === undefined) continue
-      weapons[line] = { ...weapons[line], ...(range === undefined ? {} : { range }), ...(keywords === undefined ? {} : { keywords }) }
+    for (const [line, stats] of Object.entries(kept.weapons)) {
+      // One this app gave a copy an older app had left on the device stands over the stored one.
+      const { range = stats.range, keywords = stats.keywords, ...own } = weapons[line] ?? {}
+      if (range !== undefined || keywords !== undefined)
+        weapons[line] = { ...own, ...(range === undefined ? {} : { range }), ...(keywords === undefined ? {} : { keywords }) }
     }
-    return { ...sent, weapons, weaponRows: true }
+    return { ...sent, weapons }
   })
+}
+
+/** Picks as the roster stores them, each customisation marked as read with its weapons' ranges and abilities (`weaponRows`). */
+export function picksWithWeaponRows(picks: string) {
+  if (!picks.includes('"custom"')) return picks
+  const read = JSON.parse(picks) as StoredPick[]
+  if (read.every(({ custom }) => !custom || custom.weaponRows)) return picks
+  return JSON.stringify(read.map((pick) => (pick.custom ? { ...pick, custom: { ...pick.custom, weaponRows: true } } : pick)))
 }

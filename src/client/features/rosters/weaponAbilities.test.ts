@@ -18,8 +18,8 @@ it('changes the ability a weapon has in its place, however its datasheet spells 
   expect(withAmount(printed, 'Sustained Hits', '1')).toEqual(['BLAST', 'Sustained Hits 1', 'ANTI-VEHICLE 4+'])
   const both = withAnti(printed, 'Monster', 3)
   expect(antiOf(both).map(({ target, roll }) => [target, roll])).toEqual([
-    ['vehicle', 4],
-    ['monster', 3],
+    ['Vehicle', 4],
+    ['Monster', 3],
   ])
   expect(withAnti(both, 'Vehicle', undefined)).toEqual(['BLAST', 'SUSTAINED HITS D3', 'Anti-Monster 3+'])
 })

@@ -1,5 +1,5 @@
 import { diceExpression, type DiceExpression } from '../../../core/combat'
-import { normalizeCombatKeyword } from '../../../core/combatKeywords'
+import { combatKeywordKey } from '../../../core/combatKeywords'
 import { CUSTOM_MODIFIER, type CustomUnit, isCustomPick } from '../../../core/customUnits'
 import type { Datasheet, DatasheetCharacteristicKind } from '../../../contracts/catalogue'
 import { datasheetCharacteristicKindOf } from '../../../core/datasheetStructure'
@@ -106,9 +106,13 @@ const storedDice = (printed: string | undefined, dice: DiceExpression) => {
 /** The figure rolled as another kind: dice become the most they roll, a flat number becomes one die, and a D3 and a D6 swap. */
 export function withDiceKind(printed: string | undefined, current: string | undefined, kind: DiceKind): string | undefined {
   const { dice, sides, bonus } = readDice(printed, current)
-  if (kind === 0) return storedDice(printed, { dice: 0, sides: 6, bonus: dice * sides + bonus })
+  if (kind === 0) return storedDice(printed, { dice: 0, sides: 6, bonus: Math.min(100, dice * sides + bonus) })
   return storedDice(printed, dice ? { dice, sides: kind, bonus } : { dice: 1, sides: kind, bonus: 0 })
 }
+
+/** A stored figure as the steps below write it, since an agent can send a D6 as `1d6`; nothing where it is the printed one. */
+export const dicedValue = (printed: string | undefined, current: string | undefined) =>
+  current === undefined ? undefined : storedDice(printed, readDice(printed, current))
 
 /** Each of `values` as a step, the printed one as no change. */
 const diceStepsOf = (printed: string | undefined, values: DiceExpression[]) =>
@@ -119,7 +123,7 @@ export function diceSteps(printed: string | undefined, current: string | undefin
   const at = readDice(printed, current)
   const base = diceExpression(printed ?? '')
   const most = Math.max(at.bonus, base?.bonus ?? 0) + 6
-  const bonuses = Array.from({ length: Math.min(100, most) + 1 }, (_, bonus) => bonus).filter((bonus) => at.dice || bonus)
+  const bonuses = Array.from({ length: Math.min(100, most) + 1 }, (_, bonus) => bonus).filter((bonus) => at.dice || bonus || !at.bonus)
   return diceStepsOf(
     printed,
     bonuses.map((bonus) => ({ ...at, bonus })),
@@ -183,20 +187,12 @@ const withLines = <K extends 'units' | 'weapons'>(custom: CustomUnit, key: K, li
 export const withUnitStat = <S extends UnitStat>(custom: CustomUnit, ids: readonly string[], stat: S, value: UnitStats[S] | undefined) =>
   withLines(custom, 'units', withField(custom.units, ids, stat, value))
 
-export function withWeaponStat<S extends WeaponStat>(
-  custom: CustomUnit,
-  id: string,
-  stat: S,
-  value: WeaponStats[S] | undefined,
-): CustomUnit {
-  const next = withLines(custom, 'weapons', withField(custom.weapons, [id], stat, value))
-  // Says the app read these, so the server tells one put back as printed from one an older app dropped (`weaponRows`).
-  return (stat === 'range' || stat === 'keywords') && value !== undefined ? { ...next, weaponRows: true } : next
-}
+export const withWeaponStat = <S extends WeaponStat>(custom: CustomUnit, id: string, stat: S, value: WeaponStats[S] | undefined) =>
+  withLines(custom, 'weapons', withField(custom.weapons, [id], stat, value))
 
 /** A weapon's abilities, or none of its own where they are the printed ones again, in whatever order. */
 export function withWeaponKeywords(custom: CustomUnit, id: string, printed: readonly string[], keywords: string[]) {
-  const key = (list: readonly string[]) => JSON.stringify(list.map(normalizeCombatKeyword).toSorted())
+  const key = (list: readonly string[]) => JSON.stringify(list.map(combatKeywordKey).toSorted())
   return withWeaponStat(custom, id, 'keywords', key(printed) === key(keywords) ? undefined : keywords)
 }
 
@@ -246,9 +242,9 @@ const MARKED_WEAPON_STATS: Partial<Record<DatasheetCharacteristicKind, WeaponSta
 
 /** A weapon's abilities marked as changed from the printed ones, where the customisation gives it any those lack. */
 function markedKeywords(value: Datasheet['profiles'][number]['values'][number], printed: string) {
-  const held = new Set(splitWeaponKeywords(printed).map(normalizeCombatKeyword))
+  const held = new Set(splitWeaponKeywords(printed).map(combatKeywordKey))
   const own = splitWeaponKeywords(value.baseValue ?? value.value)
-  if (own.every((keyword) => held.has(normalizeCombatKeyword(keyword)))) return value
+  if (own.every((keyword) => held.has(combatKeywordKey(keyword)))) return value
   return { ...value, baseValue: printed, modifiers: [CUSTOM_MODIFIER, ...(value.modifiers ?? [])] }
 }
 

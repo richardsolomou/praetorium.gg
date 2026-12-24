@@ -15,6 +15,7 @@ import { grants, sustainedKey } from '../../simulator/matchupModifiers'
 import {
   DICE_KINDS,
   diceCountSteps,
+  dicedValue,
   diceKind,
   diceSteps,
   invulnerableSteps,
@@ -235,7 +236,7 @@ function DiceFigure({
   name,
   label,
   printed,
-  value,
+  value: stored,
   onChange,
 }: {
   name: string
@@ -244,6 +245,7 @@ function DiceFigure({
   value: string | undefined
   onChange: (value: string | undefined) => void
 }) {
+  const value = dicedValue(printed, stored)
   const kind = diceKind(printed, value)
   const counts = diceCountSteps(printed, value)
   return (

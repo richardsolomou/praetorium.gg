@@ -3,6 +3,8 @@ import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, expect, it } from 'vitest'
 import type { CustomUnit } from '../../../../core/customUnits'
+import { withPutBack } from '../weaponAbilities'
+import { customWeaponFigures } from './CustomStats'
 import { customWeaponAbilities } from './CustomWeaponAbilities'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -58,4 +60,37 @@ it('takes a printed ability away and puts it back, adds others, and leaves alone
   // Unticked by the name the simulator reads, however the datasheet spells it.
   await press('Assault')
   expect(keywords()).toEqual(['Heavy', 'Sustained Hits 2', 'Lethal Hits'])
+})
+
+it('puts a printed ability back in place of the same one at another amount, never beside it', () => {
+  expect(withPutBack(['Heavy', 'Sustained Hits 2'], 'SUSTAINED HITS 1')).toEqual(['Heavy', 'SUSTAINED HITS 1'])
+  expect(withPutBack(['Anti-Monster 2+', 'Anti-Vehicle 2+'], 'Anti-Vehicle 4+')).toEqual(['Anti-Monster 2+', 'Anti-Vehicle 4+'])
+  expect(withPutBack(['Anti-Monster 2+'], 'Anti-Vehicle 4+')).toEqual(['Anti-Monster 2+', 'Anti-Vehicle 4+'])
+})
+
+it('sets a weapon’s Attacks flat or as dice, starting from a figure an agent spelled its own way', async () => {
+  let stored: string | undefined
+  const gun = { id: 'gun', name: 'Gun', type: 'Ranged Weapons', values: [{ name: 'A', value: '2' }] }
+  function Editor() {
+    const [custom, setCustom] = useState<CustomUnit>({ weapons: { gun: { attacks: '1d6' } } })
+    const onChange = (next: CustomUnit) => {
+      stored = next.weapons?.gun?.attacks
+      setCustom(next)
+    }
+    return customWeaponFigures({ printed: { profiles: [gun] }, custom, onChange })(gun, gun.values[0]!)
+  }
+  const container = document.createElement('div')
+  document.body.append(container)
+  root = createRoot(container)
+  await act(async () => root.render(<Editor />))
+  await press('Change Gun A, 2')
+  await press('More Gun A')
+  expect(stored).toBe('D6+1')
+  await press('D3')
+  await press('More Gun A dice')
+  expect(stored).toBe('2D3+1')
+  await press('Flat')
+  expect(stored).toBe('7')
+  await press('Reset Gun A')
+  expect(stored).toBeUndefined()
 })

@@ -134,7 +134,9 @@ export const customUnitSchema = z.object({
   weaponRows: z
     .literal(true)
     .optional()
-    .describe("Set by code that reads a weapon's range and keywords; a customisation saved without it keeps the stored ones."),
+    .describe(
+      "Set by code that reads a weapon's range and keywords; a customisation saved without it keeps the stored ones. Keep it as read.",
+    ),
 })
 
 /** `custom` as an agent sends it: a key it doesn't take is refused by name at every level, as the agent's pick refuses one. */
