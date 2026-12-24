@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { armySummariesFor, armySummariesJob, currentSummariesRecheck, pickedSummariesFor, storedPlayedSummaries } from './armySummaries'
 import { currentFingerprint, playedFingerprint, priceRevision, pricingFingerprint } from './pricingFingerprint'
 import { rosterAssessment } from './rosterStatus'
+import { discoveryPage, type RosterDiscoveryQuery } from '../core/rosterDiscovery'
 
 const reads = vi.hoisted(() => ({
   factionIndexFor: vi.fn(),
@@ -266,22 +267,52 @@ describe('the recheck of the current version’s stored summaries', () => {
     expect(written()).toEqual([{ ...row(2_006), ...priced }])
   })
 
-  it('corrects the other books’ lists though one book fails to price, and checks again at the next catalogue', async () => {
-    const broken = 'broken-book'
+  it('corrects the others in a book though one list fails to price, and tries that one again before it fails', async () => {
     publicLists(2_007, 2_008)
-    const { rosters } = await reads.service.rosterService.discoverRosters()
-    rosters[0].priceable.catalogueId = broken
-    const fingerprint = currentFingerprint(rosters[0].priceable, priceRevision(PRICES, EVERY))!
-    reads.repository.armySummaries.mockResolvedValue([{ ...row(2_007), catalogueId: broken, fingerprint }, row(2_008)])
+    reads.repository.armySummaries.mockResolvedValue([row(2_007), row(2_008)])
     const price = prices.cachedRosterAssessmentsFor.getMockImplementation()!
-    prices.cachedRosterAssessmentsFor.mockImplementation(async (lists: { catalogueId: string }[], ...rest: unknown[]) => {
-      if (lists.some(({ catalogueId }) => catalogueId === broken)) throw new Error('book unreadable')
-      return price(lists, ...rest)
+    let tries = 0
+    prices.cachedRosterAssessmentsFor.mockImplementation(async (lists: { limit: number }[], ...rest: unknown[]) => {
+      if (!lists.some(({ limit }) => limit === 2_007)) return price(lists, ...rest)
+      if (lists.length === 1) tries += 1
+      throw new Error('list unreadable')
     })
-    const recheck = currentSummariesRecheck()
-    await expect(recheck(() => true)).rejects.toThrow('book unreadable')
-    expect(written()).toEqual([{ ...row(2_008), ...priced }])
-    await expect(recheck(() => true)).rejects.toThrow('book unreadable')
+    await expect(currentSummariesRecheck()(() => true)).rejects.toThrow('list unreadable')
+    expect({ tries, corrected: written()[0] }).toEqual({ tries: 3, corrected: { ...row(2_008), ...priced } })
+  })
+
+  it('runs again some minutes after a read or a write failed', async () => {
+    publicLists(2_011)
+    reads.repository.armySummaries.mockResolvedValue([row(2_011)])
+    reads.repository.armySummaries.mockRejectedValueOnce(new Error('no database'))
+    reads.repository.storeArmySummaries.mockRejectedValueOnce(new Error('no database'))
+    await currentSummariesRecheck()(() => true)
+    const corrected = written().at(-1)
+    const waits = timers.wait.mock.calls.filter(([ms]) => ms >= 60_000).length
+    // One wait before the first walk, and one before each of the two that followed a failure.
+    expect({ corrected, waits }).toEqual({ corrected: { ...row(2_011), ...priced }, waits: 3 })
+  })
+
+  it('still reads a list that is edited while the walk is on an earlier page', async () => {
+    const limits = Array.from({ length: 51 }, (_, index) => 3_000 + index)
+    const lists = limits.map((limit) => ({
+      ...input(limit),
+      userId: 'owner',
+      name: 'list',
+      visibility: 'public',
+      createdAt: 10_000 - limit,
+      updatedAt: 10_000 - limit,
+    }))
+    reads.service.rosterService.discoverRosters.mockImplementation(async (query: RosterDiscoveryQuery) => {
+      const { rows, nextCursor } = discoveryPage(lists, query)
+      lists.at(-1)!.updatedAt = 20_000
+      return { rosters: rows.map((list) => ({ priceable: input(list.limit), owner: { id: 'owner' } })), nextCursor }
+    })
+    reads.repository.armySummaries.mockImplementation(async (lookups: { key: string }[]) =>
+      limits.map(row).filter(({ key }) => lookups.some((lookup) => lookup.key === key)),
+    )
+    await currentSummariesRecheck()(() => true)
+    expect(written()).toHaveLength(limits.length)
   })
 
   it('corrects what this process holds when another server already corrected the row', async () => {

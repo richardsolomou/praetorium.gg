@@ -185,12 +185,17 @@ const RECHECK_AFTER_MS = 2 * 60_000
 /** How long the recheck pauses after each page of lists, so requests are served in between. */
 const RECHECK_PAUSE_MS = 100
 
+/** How often a recheck that failed runs again, and how long after, so a short database outage doesn't end it. */
+const RECHECK_RETRIES = 2
+const RECHECK_RETRY_MS = 5 * 60_000
+
 /**
  * Prices every public list on the current rules version once per process, from the list alone, and stores again each one
  * whose stored summary differs: a release that changes how a list prices without a new `ASSESSMENT_VERSION` keeps every
  * key, so its rows would otherwise answer until the list or the prices change. How many differed is reported as one
  * warning, since each is a missed version. A list with no row that answers is left to its next reader. It stops once
- * `current` says a newer catalogue replaced its own, whose warm-up then runs it again.
+ * `current` says a newer catalogue replaced its own, whose warm-up then runs it again. A walk that failed, or could not
+ * price every list, runs again `RECHECK_RETRIES` times before it fails.
  */
 export function currentSummariesRecheck() {
   let done = false
@@ -230,14 +235,46 @@ export function currentSummariesRecheck() {
   return async (current: () => boolean) => {
     if (done) return
     await pause(RECHECK_AFTER_MS, undefined, { ref: false })
-    await trackWork('army_summaries_recheck', () => run(current))
+    for (let left = RECHECK_RETRIES; ; left--) {
+      try {
+        return await trackWork('army_summaries_recheck', () => run(current))
+      } catch (error) {
+        if (!left) throw error
+      }
+      await pause(RECHECK_RETRY_MS, undefined, { ref: false })
+    }
   }
+}
+
+/**
+ * Each list with its summary as it prices now, uncached, so no price held or stored answers for the one being checked. Lists
+ * that fail to price together are priced one at a time, and `onFailure` takes the error of each that still fails.
+ */
+async function pricedNow<L extends { priceable: Priceable }>(
+  lists: readonly L[],
+  onFailure: (error: unknown) => void,
+): Promise<(L & { summary: ArmySummary })[]> {
+  try {
+    const assessments = await cachedRosterAssessmentsFor(
+      lists.map(({ priceable }) => priceable),
+      { cache: false },
+    )
+    return lists.map((list, index) => ({ ...list, summary: summaryOf(assessments[index]!) }))
+  } catch (error) {
+    if (lists.length === 1) {
+      onFailure(error)
+      return []
+    }
+  }
+  const alone = []
+  for (const list of lists) alone.push(...(await pricedNow([list], onFailure)))
+  return alone
 }
 
 /**
  * Each of these lists that a stored summary answers for with its summary as it prices now, and the row to store for each
  * whose stored one differs. A list with no total could not be priced at all, which says nothing of the one stored, so it is
- * left out. A book that fails to price leaves the others checked, and `failed` holds the first error.
+ * left out. One that fails to price leaves the others checked, and `failed` holds the first error.
  */
 async function recheckedSummaries(lists: readonly SummarisedArmy[], versions: VersionOf) {
   const lookups = lists.map(({ listing }) => ({ key: listing.id, userId: listing.userId }))
@@ -251,23 +288,11 @@ async function recheckedSummaries(lists: readonly SummarisedArmy[], versions: Ve
   const rows: StoredArmySummary[] = []
   const priced: { row: StoredArmySummary; summary: ArmySummary }[] = []
   let failed: { error: unknown } | undefined
-  for (const book of groupBy(answered, ({ row }) => row.catalogueId).values()) {
-    try {
-      // Uncached, so no price held or stored answers for the one being checked.
-      const assessments = await cachedRosterAssessmentsFor(
-        book.map(({ priceable }) => priceable),
-        { cache: false },
-      )
-      for (const [index, { row }] of book.entries()) {
-        const summary = summaryOf(assessments[index]!)
-        if (summary.points === null) continue
-        priced.push({ row, summary })
-        const now = { ...row, ...summary }
-        if (!isDeepStrictEqual(now, { ...row })) rows.push(now)
-      }
-    } catch (error) {
-      failed ??= { error }
-    }
+  for (const { row, summary } of await pricedNow(answered, (error) => (failed ??= { error }))) {
+    if (summary.points === null) continue
+    priced.push({ row, summary })
+    const now = { ...row, ...summary }
+    if (!isDeepStrictEqual(now, { ...row })) rows.push(now)
   }
   return { priced, rows, failed }
 }
