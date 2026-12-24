@@ -1,4 +1,12 @@
-import { COMBAT_PHASES, inRange, rerollRank, type CombatInput, type CombatPhase } from './combat'
+import {
+  COMBAT_PHASES,
+  inRange,
+  rerollRank,
+  rollAdjustmentMatters,
+  SNAP_SHOOTING_IGNORES,
+  type CombatInput,
+  type CombatPhase,
+} from './combat'
 import type { CombatAdjustments } from './combatAdjustments'
 
 /** One situational modifier a caller set, by its path in the adjustments, such as `weapons.ranged.damage`. */
@@ -11,8 +19,8 @@ type Leaf = { path: string; value: unknown; phases: readonly CombatPhase[]; with
 /** A value that turns nothing on: an unset field, a false switch, or a zero step. */
 const inactive = (value: unknown) => value === undefined || value === false || value === 0
 
-const without = <Holder extends object>(holder: Holder | undefined, field: string): Holder =>
-  Object.fromEntries(Object.entries(holder ?? {}).filter(([key]) => key !== field)) as Holder
+export const without = <Holder extends object>(holder: Holder | undefined, ...fields: readonly string[]): Holder =>
+  Object.fromEntries(Object.entries(holder ?? {}).filter(([key]) => !fields.includes(key))) as Holder
 
 // Numeric steps add up across scopes, while every other choice a phase makes replaces the one All makes.
 const ADDS = new Set(['hitModifier', 'woundModifier', 'skill', 'strength', 'attacks', 'ap', 'damage'])
@@ -105,6 +113,13 @@ function adjustmentLeaves(adjustments: CombatAdjustments): Leaf[] {
       : []),
   ]
 }
+
+export const SNAP_SHOOTING_REASON =
+  'Fire Overwatch hits on its own unmodified roll, with no re-rolls or Critical Hits, whatever the BS or modifiers.'
+const HIT_FIELDS = new Set<string>([...SNAP_SHOOTING_IGNORES.options, ...SNAP_SHOOTING_IGNORES.weapon])
+/** Whether a phase is Snap Shooting, which takes nothing from this modifier. */
+export const snapShootingIgnores = (input: CombatInput | null | undefined, field: string, value?: unknown) =>
+  Boolean(input?.options.snapShooting) && (HIT_FIELDS.has(field) || (field === 'commandReroll' && value === 'hit'))
 
 /** Whether every attack that reaches the target can already re-roll that roll, so a Command Re-roll has no die left to take. */
 function alreadyRerolled(input: CombatInput, kind: 'hit' | 'wound') {
@@ -245,16 +260,25 @@ export function ignoredAdjustments(
     const reached = built.filter((phase) => attacking.has(phase))
     if (!reached.length)
       return [{ modifier: leaf.path, value: leaf.value, reason: `The attacker makes no ${built.join(' or ')} attacks here.` }]
-    const unchangedIn = (phase: CombatPhase) =>
-      leaf.without.every((other) => JSON.stringify(scenario(phase, other)) === JSON.stringify(scenarios[phase]))
+    // A BS or WS step can change the weapon and still no roll, where it passes 2+ or 6+ or the weapon ignores Cover.
+    const same = (current: CombatInput, other: CombatInput | null) =>
+      leaf.field === 'skill' && other ? !rollAdjustmentMatters(current, other, 'hit') : JSON.stringify(other) === JSON.stringify(current)
+    const unchangedIn = (phase: CombatPhase) => leaf.without.every((other) => same(scenarios[phase]!, scenario(phase, other)))
     const unchanged = reached.every(unchangedIn)
-    const sustained = sustainedInert(leaf, reached, adjustments, scenarios, unchangedIn)
+    // Snap Shooting has a reason of its own, so any other is given for the phases it leaves.
+    const snap = reached.filter((phase) => snapShootingIgnores(scenarios[phase], leaf.field, leaf.value))
+    const others = reached.filter((phase) => !snap.includes(phase))
+    const sustained = others.length ? sustainedInert(leaf, others, adjustments, scenarios, unchangedIn) : undefined
     const rerolled =
       leaf.field === 'commandReroll' &&
       (leaf.value === 'hit' || leaf.value === 'wound') &&
-      reached.every((phase) => alreadyRerolled(scenarios[phase]!, leaf.value as 'hit' | 'wound'))
-    return unchanged || rerolled || sustained
-      ? [{ modifier: leaf.path, value: leaf.value, reason: ignoredReason(leaf, reached, adjustments, scenarios, sustained) }]
-      : []
+      others.length > 0 &&
+      others.every((phase) => alreadyRerolled(scenarios[phase]!, leaf.value as 'hit' | 'wound'))
+    if (!unchanged && !rerolled && !sustained) return []
+    const reasons = [
+      ...(snap.length ? [SNAP_SHOOTING_REASON] : []),
+      ...(others.length ? [ignoredReason(leaf, others, adjustments, scenarios, sustained)] : []),
+    ]
+    return [{ modifier: leaf.path, value: leaf.value, reason: reasons.join(' ') }]
   })
 }

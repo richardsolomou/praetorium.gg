@@ -49,6 +49,7 @@ const rollSteps = (rolls: readonly number[], restoreSix: boolean) => [
 const situations = {
   ranged: [
     ['cover', 'Cover (−1 BS)'],
+    ['plungingFire', 'Plunging Fire (+1 BS)'],
     ['halfRange', 'Half range'],
     ['heavy', 'Heavy'],
   ],
@@ -304,7 +305,7 @@ export const ManualModifiers = memo(function ManualModifiers({
                         ineffective={(option) => !modifierChoiceHasEffect('ranged', 'attack', 'indirectFire', option)}
                       />
                     ) : null}
-                    {plans[scope]?.weapons.some((entry) => entry.lethal) ? (
+                    {plans[scope]?.weapons.some((entry) => entry.lethal) && !matchup.options(scope, adjustments).snapShooting ? (
                       <Chip
                         label="Decline Lethal Hits"
                         checked={!matchup.options(scope, adjustments).lethal}

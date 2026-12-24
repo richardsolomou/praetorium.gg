@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { calculateCombat, calculateCombatSequence, calculateCombatSteps, hitRollNeeded, type CombatInput } from './combat'
 import { combatMatchup, noExclusions, resolveCombatRequest, strongestWeaponPreferences, type CombatantSnapshot } from './combatMatchup'
 import { combatAttacks, sequenceKey, sequencePreference } from './combatScenario'
+import { adjustCombatWeapon } from './combatAdjustments'
+import { ignoredAdjustments } from './combatAdjustmentEffects'
+import { SHOOTING_TYPE_KEY } from './combatProfiles'
 import type { Datasheet } from './datasheet'
 import { datasheetFixture } from './datasheet.fixtures'
 
@@ -113,6 +116,107 @@ describe('the hit roll a weapon needs', () => {
 
   it('is nothing for a weapon that never rolls to hit', () => {
     expect(hitRollNeeded({ ...weapon, torrent: true, hitModifier: -1 }, options)).toBeNull()
+  })
+
+  it('takes Plunging Fire off the BS, but not for Indirect Fire', () => {
+    const plunging = { ...options, plungingFire: true }
+    expect(hitRollNeeded(weapon, plunging)).toBe(2)
+    expect(hitRollNeeded({ ...weapon, indirectFire: true, skill: 5 }, { ...plunging, indirectFire: 'spotted' })).toBe(6)
+  })
+
+  it('offsets every BS modifier before keeping it between 2+ and 6+', () => {
+    const covered = { ...options, cover: true }
+    const steady = { ...weapon, skill: 2 }
+    expect(hitRollNeeded(steady, { ...covered, plungingFire: true })).toBe(2)
+    expect(hitRollNeeded(adjustCombatWeapon(steady, { skill: 1 }), covered)).toBe(2)
+    const poor = adjustCombatWeapon({ ...weapon, skill: 6 }, { skill: -1 })
+    expect([hitRollNeeded(poor, options), hitRollNeeded(poor, { ...options, plungingFire: true })]).toEqual([6, 6])
+  })
+})
+
+describe('Fire Overwatch and Plunging Fire in a matchup', () => {
+  const values = (entries: Record<string, string>) => Object.entries(entries).map(([name, value]) => ({ name, value }))
+  const armed = (keywords: string[], snapShooting?: number): CombatantSnapshot => ({
+    sheet: datasheetFixture({
+      keywords,
+      profiles: [
+        { id: 'model', name: 'Unit', type: 'Unit', values: values({ T: '4', Sv: '3+', W: '2' }) },
+        {
+          id: 'gun',
+          name: 'Gun',
+          type: 'Ranged Weapons',
+          count: 1,
+          values: values({ Range: '36"', A: '2', BS: '3+', S: '4', AP: '0', D: '1', Keywords: 'Heavy' }),
+        },
+        {
+          id: 'carbine',
+          name: 'Carbine',
+          type: 'Ranged Weapons',
+          count: 1,
+          values: values({ Range: '24"', A: '2', BS: '3+', S: '4', AP: '0', D: '1', Keywords: 'Assault' }),
+        },
+      ],
+    }),
+    models: 1,
+    carriers: [
+      {
+        name: 'Unit',
+        models: 1,
+        weapons: [
+          { name: 'Gun', count: 1, profileIds: ['gun'] },
+          { name: 'Carbine', count: 1, profileIds: ['carbine'] },
+        ],
+      },
+    ],
+    ...(snapShooting
+      ? { rules: [{ name: 'Fire Overwatch', effects: [{ role: 'attacker', phases: ['ranged'], options: { snapShooting } }] }] }
+      : {}),
+  })
+  const target = armed(['Infantry'])
+  const adjusted = {
+    ranged: { plungingFire: true, cover: true, hitModifier: 1, lethal: false },
+    weapons: { ranged: { skill: 1, sustained: 1 } },
+  }
+  const matchup = (attacker: CombatantSnapshot, defender = target, preferences = {}) =>
+    combatMatchup(attacker, defender, { preferences, excluded: noExclusions(), allocation: [] })
+
+  it('gives no Plunging Fire where either unit is an AIRCRAFT unit', () => {
+    const plunging = (attacker: string[], defender: string[]) =>
+      matchup(armed(attacker), armed(defender)).options('ranged', adjusted).plungingFire
+    expect([
+      plunging(['Vehicle'], ['Infantry']),
+      plunging(['Vehicle', 'Aircraft'], ['Infantry']),
+      plunging(['Infantry'], ['Aircraft']),
+    ]).toEqual([true, undefined, undefined])
+  })
+
+  it('names every modifier Fire Overwatch leaves without effect, Plunging Fire among them', () => {
+    const { scenario } = matchup(armed(['Infantry'], 5))
+    expect(scenario('ranged', adjusted)).toEqual(scenario('ranged', {}))
+    const reason = expect.stringContaining('Fire Overwatch hits on its own unmodified roll')
+    expect(ignoredAdjustments({ ...adjusted, ranged: { ...adjusted.ranged, commandReroll: 'hit' } }, scenario)).toEqual([
+      { modifier: 'ranged.plungingFire', value: true, reason },
+      { modifier: 'ranged.cover', value: true, reason },
+      { modifier: 'ranged.hitModifier', value: 1, reason },
+      { modifier: 'ranged.commandReroll', value: 'hit', reason },
+      { modifier: 'weapons.ranged.skill', value: 1, reason },
+      { modifier: 'weapons.ranged.sustained', value: 1, reason },
+    ])
+  })
+
+  it('names a manual BS step past 2+ as doing nothing unless Cover takes it up', () => {
+    const { scenario } = matchup(armed(['Infantry']))
+    const ignored = (cover: boolean) =>
+      ignoredAdjustments({ ranged: { cover }, weapons: { all: { skill: 1 }, ranged: { skill: 1 } } }, scenario).map(
+        ({ modifier }) => modifier,
+      )
+    expect([ignored(false), ignored(true)]).toEqual([['weapons.all.skill', 'weapons.ranged.skill'], []])
+  })
+
+  it('fires every weapon in Fire Overwatch, whatever shooting type the unit was left on', () => {
+    const fired = (attacker: CombatantSnapshot) =>
+      matchup(attacker, target, { [SHOOTING_TYPE_KEY]: 'assault' }).scenario('ranged', {})!.weapons.length
+    expect([fired(armed(['Infantry'])), fired(armed(['Infantry'], 6))]).toEqual([1, 2])
   })
 })
 

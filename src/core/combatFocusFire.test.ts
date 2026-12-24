@@ -24,6 +24,7 @@ const side = (snapshot: CombatantSnapshot, rules: CombatRule[] = []): FocusFireS
   choices: Object.fromEntries(rules.map((rule) => [combatRuleKey(rule), 1])),
 })
 const shoots = (attacker: FocusFireSide): FocusFireStep => ({ side: attacker, phase: 'ranged', adjustments: {}, preferences: {} })
+const fights = (attacker: FocusFireSide): FocusFireStep => ({ ...shoots(attacker), phase: 'melee' })
 const stratagem = (role: 'attacker' | 'defender', label = 'Active'): CombatRule => ({
   id: 'stratagem',
   name: 'Hold Fast',
@@ -76,4 +77,18 @@ it('refuses one Stratagem used by two attackers in a phase', () => {
   const using = shoots(side(unit('1'), [stratagem('attacker')]))
   expect(focusFireOrderProblems([using, using])).toEqual([expect.stringContaining('Hold Fast is used once per shooting phase')])
   expect(focusFireOrderProblems([using, shoots(side(unit('1')))])).toEqual([])
+})
+
+it('refuses another unit shooting beside Fire Overwatch, and lets it fight', () => {
+  const overwatch = side({
+    ...unit('1'),
+    rules: [{ name: 'Fire Overwatch', effects: [{ role: 'attacker', phases: ['ranged'], options: { snapShooting: 6 } }] }],
+  })
+  const refused = (...attacks: FocusFireStep[]) => focusFireSequence(side(unit('1')), attacks).refusals
+  const reason = expect.stringContaining('no other unit can shoot in the same calculation')
+  expect(refused(shoots(overwatch), shoots(side(unit('1'))))).toEqual([[], [reason]])
+  expect(refused(shoots(side(unit('1'))), shoots(overwatch))).toEqual([[], [reason]])
+  // A unit with its gun switched off makes no attacks in the phase, so it is no second shooter.
+  const holding = { ...shoots(side(unit('1'))), excluded: { ranged: ['gun'], melee: [] } }
+  expect(refused(holding, shoots(overwatch), fights(side(unit('1'))))).toEqual([[], [], []])
 })

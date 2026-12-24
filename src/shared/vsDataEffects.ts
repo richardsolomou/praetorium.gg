@@ -15,6 +15,7 @@ import type {
   UnitKeywordPath,
   WeaponChange,
   WrittenAbilityGrant,
+  OverwatchHit,
 } from '../core/textFacts'
 import type { CoreAbility } from '../core/vsDataConstruction'
 import type { ChoiceMoment, ChoiceSelection } from '../core/battleChoices'
@@ -743,8 +744,8 @@ const coreStratagemLimit = z.enum(['phase', 'turn', 'battle-round', 'battle'])
 /**
  * What a rule changes about using the Fire Overwatch or Heroic Intervention Stratagem (vs-data#267): its CP, its other
  * uses, the Hit roll Fire Overwatch hits on, or an enemy unit it cannot target. The core Stratagems themselves are VS Data's
- * own records. No fight the simulator runs is either Stratagem's, so the rule's facts say only that it changes them
- * (`coreStratagemChanges`).
+ * own records. The rule itself still acts outside a fight (`coreStratagemChanges`): the Fire Overwatch Stratagem reads the
+ * Hit rolls it gives (`overwatchHits`), and the simulator runs nothing else of either Stratagem.
  */
 const coreStratagemsSchema = z
   .array(
@@ -1574,6 +1575,32 @@ function detailConditions(blocks: Readonly<Record<string, unknown>>): Pick<TextF
   return { ...(armyFaction ? { armyFaction } : {}), ...(factionReplacement ? { factionReplacement } : {}) }
 }
 
+/** The Hit rolls a rule gives its unit's Fire Overwatch: `hitsOn`, then the better one some conditions give in its place. */
+function overwatchHitsOf(entries: z.infer<typeof coreStratagemsSchema>): OverwatchHit[] {
+  const hit = (hitsOn: number, conditions: readonly VsDataCondition[], more: boolean): OverwatchHit => {
+    const units = conditions.filter((condition) => condition.kind === 'for-units' && !condition.excludedKeywords)
+    const stated = conditions.flatMap((condition) =>
+      condition.kind === 'leading' || units.includes(condition) ? [] : [conditionLabel(condition)],
+    )
+    const keywords = units.flatMap((condition) => ('keywords' in condition ? condition.keywords : []))
+    return {
+      hitsOn,
+      ...(stated.length ? { when: stated.join(' · ') } : {}),
+      ...(conditions.some((condition) => condition.kind === 'leading') ? { led: true as const } : {}),
+      ...(keywords.length ? { keywords } : {}),
+      ...(more ? { more: true as const } : {}),
+    }
+  }
+  return entries.flatMap(({ stratagem, target, hitsOn, hitsOnInstead, conditions = [], more = false }) =>
+    stratagem !== 'fire-overwatch' || target !== 'unit'
+      ? []
+      : [
+          ...(hitsOn === undefined ? [] : [hit(hitsOn, conditions, more)]),
+          ...(hitsOnInstead ? [hit(hitsOnInstead.hitsOn, [...conditions, ...hitsOnInstead.conditions], more)] : []),
+        ],
+  )
+}
+
 /**
  * The facts one VS Data record's effect blocks state, in the shape Praetorium's rules read. A block VS Data holds back as
  * unresolved states nothing, so what it would cover reads as not calculated, as an unread text does.
@@ -1591,6 +1618,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
   const weaponUpgrade = blockOf(blocks, 'weaponUpgrade')
   const restores = blockOf(blocks, 'restores')
   const coreStratagems = blockOf(blocks, 'coreStratagems')
+  const overwatchHits = overwatchHitsOf(coreStratagems ?? [])
   // A rule's own reminder says when a player acts on it; the moves and Battle-shock tests it states say so where it has none.
   const implied = uniqueBy(
     [
@@ -1731,6 +1759,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
     // fight (`actsOutsideCombat`). A heal acts between attacks, where no fight the simulator runs reaches, so states none.
     ...(restores ? { modelReturns: true } : {}),
     ...(coreStratagems ? { coreStratagemChanges: true } : {}),
+    ...(overwatchHits.length ? { overwatchHits } : {}),
     ...(reminder
       ? {
           reminder: {
@@ -1802,12 +1831,13 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
 /**
  * The fact kinds whose effect is wholly outside a fight: arriving from reserves, building or joining the army, moving
  * outside a fight, gaining CP at a moment of the battle, bringing destroyed models back, and changing how the Fire
- * Overwatch and Heroic Intervention Stratagems are used, which no fight the simulator runs is. `references` and
+ * Overwatch and Heroic Intervention Stratagems are used, which the Stratagem reads rather than the rule. `references` and
  * `reminder` state no effect, so they place a rule neither in nor out of one.
  */
 const OUTSIDE_COMBAT = new Set<keyof TextFacts>([
   'modelReturns',
   'coreStratagemChanges',
+  'overwatchHits',
   'cpGain',
   'cpGainEvent',
   'cpGainClaim',

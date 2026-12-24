@@ -1,4 +1,4 @@
-import type { CombatPhase, CombatResult } from './combat'
+import type { CombatInput, CombatPhase, CombatResult } from './combat'
 import { combineAttackAdjustments, type CombatAdjustments } from './combatAdjustments'
 import { focusFireSteps, type CombatantSnapshot, type CombatRequest, type FocusFireAttack } from './combatMatchup'
 import { combatRuleChoices, combatRuleKey, combatRuleOptions, ruleInSequence, woundsRemainingRange, type CombatRule } from './combatRules'
@@ -106,6 +106,21 @@ function carryProblems(attacks: readonly FocusFireTurn[], defender: FocusFireSid
 }
 
 /**
+ * Why units cannot shoot together, by the attack it stops: Fire Overwatch shoots in the opponent's Movement phase, when no
+ * other unit shoots. Units with no attacks to make there don't count, and any may fight afterwards.
+ */
+function overwatchProblems(attacks: readonly FocusFireTurn[], inputs: readonly (CombatInput | null)[]) {
+  const shooting = stepsIn(attacks, 'ranged').filter((at) => inputs[at]?.weapons.length || inputs[at]?.mortalWounds?.length)
+  const overwatch = shooting.find((at) => inputs[at]!.options.snapShooting)
+  if (overwatch === undefined || shooting.length < 2) return null
+  const name = attacks[overwatch]!.side.name ?? `Attacker ${overwatch + 1}`
+  return {
+    at: shooting[1]!,
+    reason: `${name} uses Fire Overwatch, which shoots in the opponent's Movement phase, so no other unit can shoot in the same calculation. The others can still fight in melee.`,
+  }
+}
+
+/**
  * Several units' attacks on one defender in order: each step's matchup and calculation (`focusFireSteps`), why a step
  * cannot be calculated, and the `steps` request for those before the first that cannot, null when that is every one.
  */
@@ -116,6 +131,11 @@ export function focusFireSequence(defender: FocusFireSide, attacks: readonly Foc
     allocation,
   )
   const carried = carryProblems(attacks, defender, steps[0]?.matchup.sequenceError)
+  const overwatch = overwatchProblems(
+    attacks,
+    steps.map(({ input }) => input),
+  )
+  if (overwatch) carried[overwatch.at]!.push(overwatch.reason)
   const refusals = steps.map(({ matchup, input }, at) => {
     const plan = matchup.plans[attacks[at]!.phase]
     const reasons = [...(matchup.target?.error ? [matchup.target.error] : []), ...(plan?.errors ?? []), ...carried[at]!]

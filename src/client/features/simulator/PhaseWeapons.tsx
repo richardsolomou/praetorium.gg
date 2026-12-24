@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { WeaponProfiles } from '../../components/DatasheetProfiles'
 import type { Datasheet } from '../../../contracts/catalogue'
-import { diceExpression, type CombatPhase } from '../../../core/combat'
+import { diceExpression, inRange, type CombatOptions, type CombatPhase } from '../../../core/combat'
 import type { CombatantSnapshot } from '../../../core/combatMatchup'
 import type { WeaponAdjustment } from '../../../core/combatAdjustments'
 import { adjustedCharacteristic } from '../../../core/combatRules'
@@ -24,10 +24,12 @@ export function weaponToggleGroups(entries: readonly { profile: Datasheet['profi
 }
 
 const SHOOTING_PENALTY = '−1 to hit from this shooting type'
+const OVERWATCH_ROLL = 'Fire Overwatch hits on this unmodified roll'
 const MANUAL_MODIFIERS = 'Manual modifiers'
 
-/** The profile with the hit roll its shooting type leaves it needing, so the card reads what the calculation uses. */
-export function withPenalisedHitRoll(profile: Datasheet['profiles'][number], { needed, moved }: { needed: number; moved: boolean }) {
+type NeededRoll = { needed: number; moved: boolean; overwatch?: boolean }
+/** The profile with the hit roll its shooting type or Fire Overwatch leaves it needing, so the card reads what the calculation uses. */
+export function withPenalisedHitRoll(profile: Datasheet['profiles'][number], { needed, moved, overwatch }: NeededRoll) {
   return {
     ...profile,
     values: profile.values.map((value) => {
@@ -39,8 +41,9 @@ export function withPenalisedHitRoll(profile: Datasheet['profiles'][number], { n
         baseValue: value.baseValue ?? value.value,
         modifiers: [
           ...(value.modifiers ?? []),
-          ...(moved ? [SHOOTING_PENALTY] : []),
-          ...(needed === printed + Number(moved) ? [] : ['other modifiers']),
+          ...(overwatch
+            ? [OVERWATCH_ROLL]
+            : [...(moved ? [SHOOTING_PENALTY] : []), ...(needed === printed + Number(moved) ? [] : ['other modifiers'])]),
         ],
       }
     }),
@@ -78,7 +81,7 @@ export const PhaseWeapons = memo(function PhaseWeapons({
   plan,
   hitRolls,
   statAdjustment,
-  distance,
+  options,
   attacker,
   busy,
   error,
@@ -92,8 +95,8 @@ export const PhaseWeapons = memo(function PhaseWeapons({
   hitRolls: ReturnType<CombatMatchupView['hitRolls']>
   /** The manual stat modifiers this phase's weapons get, shown on their cards. */
   statAdjustment: WeaponAdjustment
-  /** Inches to the target, beyond which a weapon makes no attacks. */
-  distance: number | undefined
+  /** The phase's options, which hold how far the target is and whether the unit uses Fire Overwatch. */
+  options: CombatOptions | undefined
   attacker: CombatantSnapshot | null
   busy: boolean
   error: string | undefined
@@ -103,14 +106,15 @@ export const PhaseWeapons = memo(function PhaseWeapons({
   onIncludedChange: (key: string, included: boolean) => void
 }) {
   const title = PHASE_TITLES[phase]
-  const penalisedRoll = (id: string) => {
+  const penalisedRoll = (id: string): NeededRoll | null => {
     const roll = hitRolls.get(id)
+    if (options?.snapShooting) return roll?.needed ? { needed: roll.needed, moved: false, overwatch: true } : null
     const penalised = plan?.used.some(({ profile, weapon }) => profile.id === id && (weapon?.hitModifier ?? 0) < 0)
     return penalised && roll?.needed ? { needed: roll.needed, moved: roll.needed !== roll.withoutPenalty } : null
   }
   const outOfRange = (id: string) => {
-    const range = plan?.used.find(({ profile }) => profile.id === id)?.weapon?.range
-    return distance !== undefined && range !== undefined && range < distance
+    const weapon = plan?.used.find(({ profile }) => profile.id === id)?.weapon
+    return Boolean(weapon && options && !inRange(weapon, options))
   }
   return (
     <section aria-label={`${title} results`} aria-busy={busy} className="min-w-0 space-y-2">
@@ -173,7 +177,10 @@ export const PhaseWeapons = memo(function PhaseWeapons({
                   {group.some((profile) => penalisedRoll(profile.id)?.moved) ? (
                     <p className="px-3 pb-2 text-xs text-dim">{SHOOTING_PENALTY}</p>
                   ) : null}
-                  {unreached ? <p className="px-3 pb-2 text-xs text-dim">Out of range at {distance}"</p> : null}
+                  {group.some((profile) => penalisedRoll(profile.id)?.overwatch) ? (
+                    <p className="px-3 pb-2 text-xs text-dim">{OVERWATCH_ROLL}</p>
+                  ) : null}
+                  {unreached ? <p className="px-3 pb-2 text-xs text-dim">Out of range at {options?.distance}"</p> : null}
                 </div>
               </div>
             )
