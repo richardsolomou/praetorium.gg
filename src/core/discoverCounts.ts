@@ -87,6 +87,7 @@ export type DiscoverRow = {
  * summary is stored without them, so what it holds under these is unknown, not empty.
  */
 const PRICED_FACETS: ReadonlySet<CountFacet> = new Set(['unit', 'points', 'legality'])
+const unread = (row: DiscoverRow, facet: CountFacet) => row.source === 'played' && row.points === null && PRICED_FACETS.has(facet)
 
 type IndexedFaction = Parameters<typeof rulesVersionStatus>[0] & {
   id: string
@@ -145,7 +146,7 @@ function fits(
   factions: ReadonlyMap<string, IndexedFaction>,
 ) {
   // An unpriced army fails these filters whichever way they are set, as one excluding a value could still hold it.
-  if (row.source === 'played' && row.points === null && PRICED_FACETS.has(facet) && facetActive(chosen)) return false
+  if (unread(row, facet) && facetActive(chosen)) return false
   return facet === 'detachment' ? takesDetachments(chosen, row, factions) : facetMatches(chosen, values)
 }
 
@@ -172,6 +173,7 @@ export function discoverCounts(
     chosen: filter,
     valuesOf: (row, facet) => valuesOf(row, facet, factions, filter.unit),
     fits: (row, facet, chosen, values) => fits(row, facet, chosen, values, factions),
+    unread,
   }
   const { counts, outOf } = countFacetsOutOf(read, counting)
   // Asked for all of its Detachments, each faction's lists answer only to its own, so across factions the total holds the
@@ -217,7 +219,7 @@ export function rosterViewCounts(
     valuesOf: (row, facet) => {
       if (facet === 'owner') return row.ownerId ? [row.ownerId] : []
       // A battle's army with no stored summary (`readPlayed`) is priced only by the feed that reads it.
-      if (row.source === 'played' && row.points === null && PRICED_FACETS.has(facet)) return undefined
+      if (unread(row, facet)) return undefined
       return valuesOf(row, facet, factions, filter.unit)
     },
     fits: (row, facet, chosen, values) => (facet === 'detachment' ? takesDetachments(chosen, row, factions) : facetMatches(chosen, values)),

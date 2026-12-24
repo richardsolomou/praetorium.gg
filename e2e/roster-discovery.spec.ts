@@ -170,6 +170,19 @@ test('the old discovery address keeps its filters in Discover', async ({ page })
   ])
 })
 
+test('Discover names what a faction takes with no source chosen, and the public list does not', async ({ page }) => {
+  // The seeded battles field this Detachment.
+  await page.goto('/rosters?view=discover&faction=necrons')
+  const taken = page.getByRole('group', { name: 'Most taken Detachments' }).getByRole('button', { name: /^Cursed Legion/ })
+  await expect(taken).toHaveAccessibleName(/, taken by \d+(%| lists?)/, { timeout: 60_000 })
+  await taken.click()
+  await expect(page).toHaveURL(/detachment=/)
+  await expect(taken).toHaveAttribute('aria-pressed', 'true')
+  await page.goto('/rosters?view=public&faction=necrons')
+  await expect(page.getByRole('heading', { name: 'Public rosters' })).toBeVisible()
+  await expect(page.locator('[data-most-taken]')).toHaveCount(0)
+})
+
 test('Discover offers loadout filters across a large faction with Legends visible', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('praetorium:hidden-datasheet-sources', '[]'))
   await page.goto(SPACE_MARINES_DISCOVER)

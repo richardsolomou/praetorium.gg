@@ -7,10 +7,11 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { Button } from '@/components/ui/button'
 import { attachedUnitCount, attachmentHost } from '../../../core/attachedUnits'
 import type { BuiltRoster, FormatRuleId, Secondary, Stratagem } from '../../../core/battle'
+import { blockingErrors } from '../../../core/rosterLegality'
 import { enforces, type OptionalRuleId, ROSTER_NAME_MAX_LENGTH, waivedFormatRules } from '../../../core/battle'
 import type { RosterPick } from '../../../core/roster'
 import { useAbilityReminders } from './useAbilityReminders'
-import type { RosterSource, RosterVisibility } from '../../../core/savedRoster'
+import type { OlderCopy, RosterSource, RosterVisibility } from '../../../core/savedRoster'
 import type { Datasheet } from '../../../contracts/catalogue'
 import { rosterMatchup, type SimulatorRosterSource } from '../../../contracts/simulatorState'
 import { factionIndexQuery, factionQuery, type Fielded, meQuery, setupPriceQuery, unitsQuery } from '../../queries'
@@ -112,8 +113,8 @@ type Props = {
     updatedAt?: number
     archived?: boolean
   }
-  /** `initial` is a copy an older app left on this device, without the customisations the server kept. */
-  olderCopy?: boolean
+  /** Whether `initial` is a copy an older app left on this device, and what of the server's it lacks. */
+  olderCopy?: OlderCopy
   initialFaction?: RosterSetupFaction | null
   snapshotEdition?: Pick<CatalogueEdition, 'id' | 'name' | 'status'> | null
   /**
@@ -767,7 +768,7 @@ export function ListBuilder({
   const points = frozen ? frozen.points : (priced?.points ?? 0)
   const pointsUnchecked = !frozen && !priced && priceUnanswered && picks.length > 0
   const over = enforces(waivedRules, 'points-limit') && (frozen ? frozen.points > budget : Boolean(priced && priced.points > budget))
-  const illegal = !frozen && Boolean(priced && (priced.errors.length || priced.detachmentError))
+  const illegal = !frozen && Boolean(priced && (blockingErrors(priced.errors, waivedRules).length || priced.detachmentError))
 
   // The shelves draw a card per datasheet; the header says how many units the list
   // brings, which is the same fold the library and the battle count it by.
@@ -1353,6 +1354,7 @@ export function ListBuilder({
               : undefined
           }
           errors={priced?.errors ?? []}
+          waivedRules={waivedRules}
           onResetOptions={pricePending ? undefined : edit.resetUnavailable}
           unhandled={priced?.unhandled ?? []}
           waivers={waivers}

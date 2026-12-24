@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { olderCopyOf } from '../core/savedRoster'
 import { predatesEventHosts } from './savedSealedEvents'
 
 export const MAX_APP_SNAPSHOT_BYTES = 10_000_000
@@ -84,6 +85,16 @@ const ROSTER_READS = new Set(['roster-access', 'roster-bootstrap'])
 export const unflaggedRosterRead = (key: readonly unknown[], data: unknown): data is { roster: unknown } =>
   ROSTER_READS.has(String(key[0])) && typeof data === 'object' && data !== null && 'roster' in data && !('olderCopy' in data)
 
+/** A roster read whose roster is a device copy, by its marks, saved by code that dropped the abilities a customisation takes away. */
+const deviceCopyWithoutRemoved = (key: readonly unknown[], data: unknown): data is { roster: object } =>
+  ROSTER_READS.has(String(key[0])) &&
+  typeof data === 'object' &&
+  data !== null &&
+  'roster' in data &&
+  typeof data.roster === 'object' &&
+  data.roster !== null &&
+  olderCopyOf(data.roster) === 'removed'
+
 const snapshotSchema = z.object({
   version: z.literal(1),
   owner: z.string().min(1).max(256).nullable(),
@@ -124,8 +135,10 @@ export function parseAppSnapshot(value: unknown): AppSnapshot | null {
   )
   // This release saves every roster read with the flag (`captureAppSnapshot`), so one without it is an older release's,
   // whose roster lacks the customisations the server kept: an editor opened on it saves as one opened on an older copy.
-  snapshot.queries = snapshot.queries.map((query) =>
-    unflaggedRosterRead(query.key, query.data) ? { ...query, data: { ...query.data, olderCopy: true } } : query,
-  )
+  // One flagged as none of those can still hold a device copy a release before this left, without the abilities taken away.
+  snapshot.queries = snapshot.queries.map((query) => {
+    if (unflaggedRosterRead(query.key, query.data)) return { ...query, data: { ...query.data, olderCopy: true } }
+    return deviceCopyWithoutRemoved(query.key, query.data) ? { ...query, data: { ...query.data, olderCopy: 'removed' } } : query
+  })
   return snapshot
 }

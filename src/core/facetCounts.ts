@@ -26,6 +26,8 @@ export type FacetCounting<Row, Key extends string> = {
   fits?: (row: Row, key: Key, facet: Facet | undefined, values: readonly string[]) => boolean
   /** Rows counted as one, such as a list and its variants: each value counts the ones any of them matches once. */
   countedAs?: (row: Row) => string
+  /** Whether a row reads as carrying nothing under a filter only because it is unknown: that filter's `countedOutOf` leaves it out. */
+  unread?: (row: Row, key: Key) => boolean
 }
 
 const carriesChosen = (_row: unknown, _key: string, facet: Facet | undefined, values: readonly string[]) => facetMatches(facet, values)
@@ -156,7 +158,7 @@ function outOf<Row, Key extends string>(read: readonly Read<Row, Key>[], countin
     const standingAsked = facetActive(standing)
     let total = 0
     for (const { row, values, failing } of read) {
-      if (failing && failing !== key) continue
+      if ((failing && failing !== key) || counting.unread?.(row, key)) continue
       const carried = values[at]
       if (!standingAsked || (carried !== undefined && fits(row, key, standing, carried))) total += 1
     }

@@ -180,7 +180,7 @@ function dispositionLine(disposition: ListTextRoster['disposition']) {
 
 /**
  * What a customisation for narrative play changes, for a text list's "Custom:" line: its points, the abilities the player
- * wrote, and whether it changes printed stats. None where the pick is no custom unit (`isCustomPick`).
+ * wrote, the printed ones it takes away, and whether it changes printed stats. None where the pick is no custom unit (`isCustomPick`).
  */
 export function customTextParts(pick: { custom?: CustomUnit } | undefined): string[] {
   const custom = pick?.custom
@@ -188,7 +188,8 @@ export function customTextParts(pick: { custom?: CustomUnit } | undefined): stri
   const changed = custom.points ? [`${custom.points > 0 ? '+' : '-'}${Math.abs(custom.points)} points`] : []
   const abilities = (custom.abilities ?? []).map((ability) => ability.name.trim()).filter(Boolean)
   const stats = isCustomPick({ custom: { units: custom.units, weapons: custom.weapons } }) ? ['changed stats'] : []
-  return [...changed, ...abilities, ...stats]
+  const removed = (custom.removed ?? []).map((ability) => `without ${ability.name}`)
+  return [...changed, ...abilities, ...removed, ...stats]
 }
 
 function unitLines(

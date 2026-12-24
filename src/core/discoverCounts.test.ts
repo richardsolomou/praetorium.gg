@@ -54,3 +54,10 @@ test('a unit an army lists once is counted, and found, by any entry ID its lists
     { unit: { grinder: 2, 'old-grinder': 2, nobz: 1 }, found: 2 },
   ])
 })
+
+test("a battle's army not priced yet stays out of what units are shared by, and in what factions are", () => {
+  const boyz = [{ entryId: 'boyz', models: 10, wargear: {}, enhancements: [], unit: 0 }]
+  const priced: DiscoverRow = { ...row([]), source: 'played', units: boyz, points: 80 }
+  const { unit, outOf } = discoverCounts([priced, { ...row([]), source: 'played' }], {}, factions, 0)
+  expect([unit, outOf?.unit, outOf?.faction]).toEqual([{ boyz: 1 }, 1, 2])
+})

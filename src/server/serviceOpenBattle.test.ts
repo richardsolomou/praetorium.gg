@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import type { Command, LoggedCommand, Refusal } from '../core/battle'
 import { reduceBattle } from '../core/battle'
 import { ALICE, BOB, NAMES, builtRoster } from '../core/battle.fixtures'
+import { expandReplayFrames } from '../core/replayFrames'
 import type { LoadedRules } from '../shared/rules'
 import type { RepositoryPort } from './productRepository'
 import { PraetoriumService } from './service'
@@ -111,4 +112,39 @@ it('deals the missions the rules give a battle begun without them, and says so o
 it('fields an army from its faction alone in a battle its creator already plays by hand', async () => {
   const { service, history } = openBattle([BOB])
   expect(await service.factionOnlyArmyFormat('token', ALICE, BOB, history.log.length, 2000)).toEqual({ limit: 2000, pointsBudget: null })
+})
+
+it('replays several moments at once, in the order asked, each as it replays alone', async () => {
+  const { service, append, history } = openBattle()
+  const other = { ...award, vp: 2 }
+  const dealt = { ...rules, primaries: [...rules.primaries, { key: 'other', name: 'Other', awards: [other] }] } as LoadedRules
+  const list = builtRoster('Ours', ['Intercessors']) as Extract<Command, { kind: 'attach-roster' }>
+  const reminders = [{ ability: 'Oath', text: 'Private to Alice' }] as unknown as NonNullable<typeof list.roster.reminders>
+  history.log = history.log.slice(0, 1)
+  append(ALICE, { ...list, roster: { ...list.roster, reminders } })
+  append(BOB, builtRoster('Theirs', ['Intercessors']))
+  // Setup shows this card with its own awards. The mission the battle then deals replaces it, and must not take them over.
+  append(ALICE, { kind: 'set-prep', stratagems: [], secondaries: [], primary: { key: 'other', name: 'Other' }, secondaryMode: 'tactical' })
+  append(ALICE, { kind: 'begin-battle', firstPlayerId: ALICE })
+  append(ALICE, { kind: 'score', category: 'primary', delta: 5 })
+  append(ALICE, { kind: 'undo', target: 6 })
+  const seqs = history.log.map((entry) => entry.seq).toReversed()
+  for (const [reader, own] of [
+    [ALICE, true],
+    [BOB, false],
+    [null, false],
+  ] as const) {
+    const batch = await service.replayBatch('token', reader, seqs, dealt)
+    if (batch.kind !== 'replay-batch') throw new Error('the battle can be replayed')
+    const frames = expandReplayFrames(batch.first, batch.deltas)
+    expect(frames).toEqual(await Promise.all(seqs.map((seq) => service.replayAt('token', reader, seq, dealt))))
+    // Newest first: the undo, the score, the start and the last of setup.
+    expect(frames.slice(0, 4).map(({ view }) => [view.players[0]!.primary, view.players[0]!.primaryCard?.awards])).toEqual([
+      [0, [award]],
+      [5, [award]],
+      [0, [award]],
+      [0, [other]],
+    ])
+    expect(JSON.stringify(frames).includes('Private to Alice')).toBe(own)
+  }
 })

@@ -10,6 +10,8 @@ import { captureAppSnapshot, restoreAppSnapshot } from './offline/appSnapshot'
 import { writeAppSnapshot } from './offline/appStorage'
 import { configureLocalRuntime } from './offline/localRuntime'
 import { projectLocalState } from './functions'
+import { liveProductRefresh } from './liveProductRefresh'
+import { waitsForSignals } from './productSignals'
 import { forgetFrozenScreens } from './features/shell/frozenScreen'
 import { SETTLE_MS } from './useSettled'
 import {
@@ -27,6 +29,9 @@ import {
  * the library's default, which schedules no timer, so the request's data is freed with it.
  */
 const UNUSED_DATA_KEPT_MS = typeof window === 'undefined' ? Infinity : 30 * 60_000
+
+/** Coming back to the page rereads what may be old, except what `useLiveProduct` rereads only once it knows it changed. */
+const refetchOnWindowFocus = (query: Pick<Query, 'queryKey' | 'state'>) => !(liveProductRefresh() && waitsForSignals(query))
 
 /** One client per browser session and one per server request, so cached data never crosses between users. */
 export function createQueryClient() {
@@ -48,7 +53,7 @@ export function createQueryClient() {
   const client = new QueryClient({
     // A second is long enough that queries hydrated from the server render are not fetched again straight away.
     defaultOptions: {
-      queries: { staleTime: 1000, gcTime: UNUSED_DATA_KEPT_MS, networkMode: 'always' },
+      queries: { staleTime: 1000, gcTime: UNUSED_DATA_KEPT_MS, networkMode: 'always', refetchOnWindowFocus },
       mutations: { networkMode: 'always' },
     },
     queryCache: new QueryCache({ onError: reportQueryFailure, onSuccess: (_data, query) => void failing.delete(query) }),
@@ -70,7 +75,7 @@ export function createQueryClient() {
   const saved = offlineData()
   if (saved) {
     client.setDefaultOptions({
-      queries: { retry: false, staleTime: 1000, gcTime: UNUSED_DATA_KEPT_MS, networkMode: 'always' },
+      queries: { retry: false, staleTime: 1000, gcTime: UNUSED_DATA_KEPT_MS, networkMode: 'always', refetchOnWindowFocus },
       mutations: { networkMode: 'always' },
     })
     if (window.PraetoriumAppSnapshot) restoreAppSnapshot(client, window.PraetoriumAppSnapshot)

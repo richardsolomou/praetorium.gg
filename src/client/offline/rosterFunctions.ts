@@ -11,6 +11,7 @@ import { currentRosterIds } from '../../core/retiredCatalogueIds'
 import { convertedSetup } from '../../core/rosterSetup'
 import { datasheetSchema, picksSchema, saveRosterSchema, type PriceInput } from '../../contracts/schemas'
 import { withHeldVs } from '../../core/savedPicks'
+import { type OlderCopy, olderCopyOf } from '../../core/savedRoster'
 import * as server from './sharedReads'
 import { syncRoster } from '../../server/functions/offline'
 import { builtConstruction, hasLocalConstruction, localConstruction } from './construction'
@@ -29,7 +30,7 @@ import { rosterLoadoutDatasheets, savedPickRead } from '../../shared/rosterReads
 import { rosterFaction } from '../../shared/rosterFaction'
 import { variantUnitName } from '../../shared/variantNames'
 import { listUnitCount } from '../../core/attachedUnits'
-import { rosterUseProblem } from '../../core/rosterLegality'
+import { rosterLegalityProblem } from '../../core/rosterLegality'
 import { loadSavedQuery, offlineData, referenceData } from './runtime'
 import { orderVariantGroup, variantName } from '../../core/rosterVariants'
 import type { LocalState } from '../../contracts/localState'
@@ -95,7 +96,7 @@ function accessFor(roster: LocalRoster, state?: LocalState) {
     // A copy an older app left here, without the mark `downloaded` gives: a builder opened on it says so in every save
     // (`fromOlderCopy`), even once a refetch has marked the device copy under it. Beside the roster, not on it, as code
     // that queues the roster itself would send the flag where no schema takes it.
-    olderCopy: (roster as { customUnits?: true }).customUnits !== true,
+    olderCopy: olderCopyOf(roster),
     editable: true,
     faction: factionFor(roster.catalogueId) ?? cached?.faction ?? null,
     variants: variants.length ? variants : (cached?.variants ?? []),
@@ -127,10 +128,11 @@ function pricedRoster(roster: LocalRoster) {
  * A roster from a server read as this device keeps it, marked as read by code that knows customisations, so an edit of
  * it says so (`saveRoster`). A copy an older app saved has no mark, since it lacks the customisations the server kept.
  */
-const downloaded = (roster: LocalRoster | undefined) => (roster ? { ...roster, customUnits: true as const } : null)
+const downloaded = (roster: LocalRoster | undefined) =>
+  roster ? { ...roster, customUnits: true as const, removedAbilities: true as const } : null
 
 /** A read answered from this device says beside its roster whether an older app left that copy (`accessFor`). */
-type DeviceRead<T> = T extends object ? T & { olderCopy?: boolean } : T
+type DeviceRead<T> = T extends object ? T & { olderCopy?: OlderCopy } : T
 
 export async function rosterAccess(
   args: Parameters<typeof server.rosterAccess>[0],
@@ -244,10 +246,10 @@ export async function sharedRoster(args: Parameters<typeof server.sharedRoster>[
 
 export async function saveRoster(
   /**
-   * `fromOlderCopy`: the picks were built from a copy an older app left on this device, which lacks the customisations.
+   * `fromOlderCopy`: the picks were built from a copy an older app left on this device, and what it lacks (`OlderCopy`).
    * `settling`: one of a run of edits, kept on this device at once and sent to the service once they pause.
    */
-  { fromOlderCopy, settling, ...save }: Parameters<typeof server.saveRoster>[0] & { fromOlderCopy?: boolean; settling?: boolean },
+  { fromOlderCopy, settling, ...save }: Parameters<typeof server.saveRoster>[0] & { fromOlderCopy?: OlderCopy; settling?: boolean },
   reviewed?: RosterInput,
   reviewedOwner?: string | null,
   serverReview?: ReviewedServerSave,
@@ -256,8 +258,9 @@ export async function saveRoster(
   // unit's customisation unless its picks come from a copy an older app left on this device; one queued by an older
   // version of the app says neither, and the server keeps that list's units on their cheapest and keeps their stored
   // customisations.
-  const customUnits = fromOlderCopy ? undefined : (true as const)
-  const args = { ...save, data: { ...save.data, printedDefaults: true as const, customUnits } }
+  const customUnits = fromOlderCopy === true ? undefined : (true as const)
+  const removedAbilities = fromOlderCopy ? undefined : (true as const)
+  const args = { ...save, data: { ...save.data, printedDefaults: true as const, customUnits, removedAbilities } }
   const owner = localOwner()?.id
   if (reviewedOwner !== undefined && (owner ?? null) !== reviewedOwner) throw new Error(ACCOUNT_CHANGED_AFTER_REVIEW)
   if (!localEngine()) {
@@ -302,6 +305,8 @@ export async function saveRoster(
   // A copy an older app saved here lacks the customisations the server kept, so an edit of it says nothing of them and
   // the server keeps them; only a copy this code downloaded or saved carries the mark (`downloaded`).
   if (previous && (previous as { customUnits?: true }).customUnits !== true) delete input.customUnits
+  // The same for one saved by an app that read customisations but not the abilities they take away.
+  if (previous && (previous as { removedAbilities?: true }).removedAbilities !== true) delete input.removedAbilities
   const now = Math.max(Date.now(), (previous?.updatedAt ?? 0) + 1)
   const roster: LocalRoster = {
     ...input,
@@ -525,7 +530,7 @@ export async function setRosterVisibility(
   if (!roster?.editable) throw new Error('You do not own this roster.')
   if (localOwner()?.id !== owner) throw new Error('The account changed before these edits could be saved.')
   // A read that fell back to an older app's copy says so, even if a refetch marks the device copy before this save.
-  await saveRoster({ data: { ...draftFor(roster.roster), visibility: args.data.visibility }, fromOlderCopy: roster.olderCopy === true })
+  await saveRoster({ data: { ...draftFor(roster.roster), visibility: args.data.visibility }, fromOlderCopy: roster.olderCopy })
   return null
 }
 
@@ -721,7 +726,7 @@ async function assessedRoster(roster: LocalRoster, owner: string, signal?: Abort
       }
       return {
         points: price?.points ?? null,
-        problem: price ? (rosterUseProblem(price, roster)?.kind ?? null) : null,
+        problem: price ? (rosterLegalityProblem(price, roster)?.kind ?? null) : null,
         label: roster.name || price?.label || '',
       }
     },

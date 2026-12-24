@@ -94,6 +94,8 @@ type SaveRosterInput = {
   copiedFromRosterId?: string | null
   /** Sent by code that starts a choice on its printed default; without it the product database keeps each unit on its cheapest. */
   printedDefaults?: boolean
+  /** Sent by code that reads the abilities a customisation takes away; without it the product database keeps the stored ones. */
+  removedAbilities?: boolean
   /** Sent by code that reads a unit's customisation; without it the product database keeps each unit's stored one. */
   customUnits?: boolean
   visibility: RosterVisibility
@@ -223,6 +225,7 @@ export function withRosters<B extends ProductBase>(Base: B) {
             optionalRules: input.optionalRules ?? '[]',
             borrowedDetachmentId: input.borrowedDetachmentId ?? null,
             printedDefaults: input.printedDefaults === true ? true : undefined,
+            removedAbilities: input.removedAbilities === true ? true : undefined,
             customUnits: input.customUnits === true ? true : undefined,
           }),
         ],

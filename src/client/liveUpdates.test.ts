@@ -1,4 +1,4 @@
-import { QueryClient, type QueryKey } from '@tanstack/react-query'
+import { QueryClient, QueryObserver, type QueryKey } from '@tanstack/react-query'
 import { State } from 'centrifuge'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => ({
     history: ReturnType<typeof vi.fn>
   },
   subscriptions: [] as (Emitter & { subscribe: ReturnType<typeof vi.fn> })[],
+  dropClosedGroups: vi.fn(async () => {}),
 }))
 
 vi.mock('react', () => ({
@@ -43,6 +44,7 @@ vi.mock('./queries', () => ({
   battleQuery: (token: string) => ({ queryKey: ['battle', token] }),
   battlesQuery: () => ({ queryKey: ['battles'] }),
 }))
+vi.mock('./offline/groupCopies', () => ({ dropClosedGroups: mocks.dropClosedGroups }))
 vi.mock('./realtime', () => ({
   STATE_INVALIDATED: 3014,
   holdRealtimeClient: () => ({ client: mocks.client, release: vi.fn() }),
@@ -59,6 +61,7 @@ const BATTLE: QueryKey = ['battle', TOKEN]
 beforeEach(() => {
   vi.useFakeTimers()
   vi.stubGlobal('window', globalThis)
+  vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'visible' }))
   mocks.effects = []
   mocks.subscriptions = []
   mocks.queries = new QueryClient()
@@ -180,6 +183,25 @@ async function joinWith(history: (channel: string, options: Since) => unknown, m
   return [['friendships'], ['public-battles'], ['collection']].map(refetched)
 }
 
+it('checks the saved groups when a connection can’t say what it missed', async () => {
+  mocks.dropClosedGroups.mockClear()
+  await openProduct()
+  expect(mocks.dropClosedGroups).toHaveBeenCalledOnce()
+})
+
+it.each([
+  ['a change to the player’s groups that moves their events', { scopes: ['groups', 'sealed-events'] }, 1],
+  ['a change to their tournaments', { scopes: ['sealed-events', 'onboarding'] }, 0],
+  ['a change to a group alone', { scopes: ['groups'] }, 0],
+])('checks the saved groups after %s', async (_change, data, checks) => {
+  await openProduct()
+  // Joining checks them once itself, and the next check waits for that one's window to end.
+  await vi.advanceTimersByTimeAsync(10_000)
+  mocks.dropClosedGroups.mockClear()
+  mocks.client.emit('publication', { channel: 'user:player-1', data })
+  expect(mocks.dropClosedGroups).toHaveBeenCalledTimes(checks)
+})
+
 it('refetches nothing on joining when nothing was published since the page was rendered', async () => {
   expect(await joinWith((_channel, { since }) => ({ publications: [], offset: since.offset }))).toEqual([false, false, false])
 })
@@ -247,4 +269,75 @@ it('rereads who is signed in once a session the server ended has had time to be 
   const early = refetched(meKey())
   await vi.advanceTimersByTimeAsync(1)
   expect([early, refetched(meKey())]).toEqual([false, true])
+})
+
+/** An open page whose friends are on screen, with how often they were read since, and the player's return to it. */
+async function awayFromFriends() {
+  await openProduct()
+  const read = vi.fn(async () => ({}))
+  mocks.queries.setQueryData(['friendships'], {})
+  const close = new QueryObserver(mocks.queries, { queryKey: ['friendships'], queryFn: read, staleTime: 1_000 }).subscribe(() => {})
+  // Old by now, and still short of the poll that this file's `useState`, never connected, leaves running.
+  await vi.advanceTimersByTimeAsync(5_000)
+  const comeBack = async (forMs: number) => {
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.advanceTimersByTimeAsync(forMs)
+    return read.mock.calls.length
+  }
+  return { read, comeBack, close }
+}
+const joins = (recovered: boolean) => {
+  mocks.client.state = State.Connected
+  mocks.client.emit('connected', {})
+  mocks.client.emit('subscribed', { channel: 'user:player-1', wasRecovering: true, recovered })
+}
+
+it.each([
+  ['the connection stayed up', State.Connected, async () => ({}), () => {}, 0],
+  ['the connection comes back and replays what was missed', State.Connecting, undefined, () => joins(true), 0],
+  ['the connection comes back and can’t say what was missed', State.Connecting, undefined, () => joins(false), 1],
+  ['the connection stays away', State.Connecting, undefined, () => {}, 1],
+  ['the system dropped the connection unseen', State.Connected, () => new Promise(() => {}), () => {}, 1],
+])('on the player’s return, when %s, rereads what is on screen only if it may have changed', async (_case, state, answer, then, reads) => {
+  const { read, comeBack, close } = await awayFromFriends()
+  mocks.client.state = state
+  if (answer) mocks.client.history.mockImplementation(answer)
+  const atOnce = await comeBack(500)
+  then()
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect([atOnce, read.mock.calls.length]).toEqual([0, reads])
+  close()
+})
+
+it('does not take an answer from before the player left again for one about what changed since', async () => {
+  const { read, comeBack, close } = await awayFromFriends()
+  let answer!: (history: object) => void
+  mocks.client.history.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+  mocks.client.history.mockImplementation(() => new Promise(() => {}))
+  await comeBack(500)
+  await comeBack(500)
+  answer({})
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(read).toHaveBeenCalledTimes(1)
+  close()
+})
+
+it('rereads what is on screen at once on the player’s return while live updates are off', async () => {
+  const { comeBack, close } = await awayFromFriends()
+  mocks.client.state = State.Disconnected
+  expect(await comeBack(0)).toBe(1)
+  close()
+})
+
+it('reads a change that was waiting for its window as soon as the player returns', async () => {
+  const { read, comeBack, close } = await awayFromFriends()
+  const signal = () => mocks.client.emit('publication', { channel: 'user:player-1', data: { scopes: ['friends'] } })
+  signal()
+  await vi.advanceTimersByTimeAsync(1)
+  signal()
+  await vi.advanceTimersByTimeAsync(1)
+  mocks.client.history.mockImplementation(async () => ({}))
+  const before = read.mock.calls.length
+  expect([before, await comeBack(0)]).toEqual([1, 2])
+  close()
 })

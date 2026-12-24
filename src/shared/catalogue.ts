@@ -39,6 +39,7 @@ import {
   type VsRosterUnit,
   vsAbilityBearers,
   vsAbilityShare,
+  vsActingAbilities,
   vsCarriedAbilities,
   vsHeldAbilities,
   vsLinkedAbilities,
@@ -256,7 +257,8 @@ export function contextualAbilitiesIn(
   // A unit only VS picks make is granted what VS Data's records say, as its sheet shows (`walk`).
   const vsOnly = vsOnlyAt(context, context.unitSelectionIndex)
   // With no tree, a VS pick holds its own rules by VS Data's records, by the names its sheet prints them under
-  // (`vsOnlySheet`), as an Inquisitor's Authority of the Inquisition, which lets it embark with the unit it leads.
+  // (`vsOnlySheet`), as an Inquisitor's Authority of the Inquisition, which lets it embark with the unit it leads: as
+  // printed, one its player took away among them, since what a transport carries stands as printed.
   const picked = context.unitSelectionIndex === undefined ? undefined : context.vsAtSelection?.[context.unitSelectionIndex]
   const vsDefinitions = ownRules && picked ? (context.vsDefinitions ?? vsDefinitionsOf(loaded)) : null
   const vsOwn = vsDefinitions ? [...vsHeldAbilities(vsDefinitions, picked!)].map((id) => loaded.vsRoster?.abilities?.names[id] ?? id) : []
@@ -1171,7 +1173,7 @@ function vsHoldingAt(loaded: LoadedCatalogue, context: Pick<DatasheetContext, 's
   const definitions = picked ? vsDefinitionsOf(loaded) : null
   const links = loaded.vsRoster?.abilities
   if (!picked || !definitions || !links) return null
-  const held = vsHeldAbilities(definitions, picked)
+  const held = vsActingAbilities(definitions, picked)
   const carried = vsCarriedAbilities(definitions, picked)
   const linked = vsLinkedAbilities(definitions, picked.unit)
   const sheet = context.selections[at]?.id

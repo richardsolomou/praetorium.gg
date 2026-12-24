@@ -1,5 +1,69 @@
 # praetorium
 
+## 0.366.0 (2026-12-24)
+
+### Minor Changes
+
+- 7cffb2d: [rosters] Customise unit can now take away an ability the datasheet prints, such as Deep Strike, and put it back with another tap.
+
+### Patch Changes
+
+- 0a7a605: [events] Open lists of games now follow at once when a group switches between public and private.
+- bd335d6: [app] Coming back to the app or its tab no longer loads everything on screen again when nothing has changed.
+- 0a7a605: [events] The games saved on your device for offline use now follow the groups you're in.
+
+## 0.365.0 (2026-12-24)
+
+### Minor Changes
+
+- ec4caf7: [rosters] Discover now names the most taken factions, Detachments and units across every list, and choosing a source narrows them to it.
+
+### Patch Changes
+
+- ec4caf7: [rosters] The most taken Detachments and units now show for factions with only a few lists, such as Genestealer Cults and White Scars.
+
+## 0.364.3 (2026-12-24)
+
+### Patch Changes
+
+- 2f868c7: [events] Lists of events and games already open now follow at once when you join, leave or are removed from a group.
+
+## 0.364.2 (2026-12-24)
+
+### Patch Changes
+
+- b2bf565: [events] A group's games and leagues now read the same way on every screen.
+
+## 0.364.1 (2026-12-24)
+
+### Patch Changes
+
+- 7ec23f6: [rosters] Going back from an opened list to Tournament lists or Discover returns you to the row you were on.
+
+## 0.364.0 (2026-12-24)
+
+### Minor Changes
+
+- 2a199f8: [rosters] Untick **List rules** in Format restrictions to play a list that breaks its army's rules, such as one with a Support unit and no unit to attach it to.
+
+## 0.363.14 (2026-12-24)
+
+### Patch Changes
+
+- 90a4474: [battles] An action in a battle just after the site was updated no longer takes up to a second to land.
+
+## 0.363.13 (2026-12-24)
+
+### Patch Changes
+
+- 46825d7: [battles] Stepping back through a battle loads its earlier moments faster.
+
+## 0.363.12 (2026-12-24)
+
+### Patch Changes
+
+- 01709e1: [events] A player who left a public group is no longer offered its games when starting a battle.
+
 ## 0.363.11 (2026-12-24)
 
 ### Patch Changes

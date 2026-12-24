@@ -336,7 +336,7 @@ export function RosterDiscoveryPage({
   const tournamentOnly = discover && sources.tournament && !sources.community && !sources.played
   const { data: linesTally } = useQuery({
     ...discoverCountsQuery(narrowing(discoverCountsFilter(search, factions))),
-    enabled: tournamentOnly && ready,
+    enabled: discover && ready,
   })
   const { data: viewTally } = useQuery({
     ...rosterViewCountsQuery(
@@ -350,7 +350,7 @@ export function RosterDiscoveryPage({
     Object.fromEntries(families.map((faction) => [faction.slug, tallyOf(tally, faction.family)]))
   // Every choice says how many lists it finds, nought included, and one that finds none cannot be chosen. A filter the
   // tally leaves uncounted, while a list it could count is not priced yet, says no number and refuses nothing.
-  // Published lists alone also say what share takes each choice; mixed with other players' it would say little.
+  // In the filters, published lists alone also say what share takes each choice; the most taken lines do for any source.
   const countedUnder = (
     tallies: Partial<Record<string, Record<string, number>>> | null | undefined,
     totals: Partial<Record<string, number>> | undefined,
@@ -522,11 +522,9 @@ export function RosterDiscoveryPage({
               updating={updating}
               summary={!discover && !played && active > 0 && total !== null ? countLabel(total, 'roster') : null}
             />
-            <MostTaken
-              dimensions={tournamentOnly ? countedUnder(wholeTally(linesTally), linesTally?.outOf) : counted}
-              value={facets}
-              onChange={chooseFacet}
-            />
+            {discover ? (
+              <MostTaken dimensions={countedUnder(wholeTally(linesTally), linesTally?.outOf)} value={facets} onChange={chooseFacet} />
+            ) : null}
           </div>
         )}
         {duplicate.isError ? <Problem>Could not duplicate that roster: {errorMessage(duplicate.error)}</Problem> : null}

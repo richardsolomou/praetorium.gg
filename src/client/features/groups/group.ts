@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { createBattle, createSealedEventBattle, refereeBattle, type openGroup } from '../../functions'
-import { groupKey, groupLeagueKey, groupsKey } from '../../queries'
+import { friendSealedEventRostersKey, groupKey, groupLeagueKey, groupsKey, sealedEventsKey } from '../../queries'
 import { AFTER_WRITE } from '../../productSignals'
 import { formatList } from '../../text'
 import { useStartBattle } from '../battles/useStartBattle'
@@ -28,6 +28,9 @@ export function useGroupRefresh(token: string) {
       queryClient.invalidateQueries({ queryKey: groupKey(token) }, AFTER_WRITE),
       queryClient.invalidateQueries({ queryKey: groupsKey() }, AFTER_WRITE),
       queryClient.invalidateQueries({ queryKey: groupLeagueKey(token) }, AFTER_WRITE),
+      // A private group's games are listed to its members alone, so joining or leaving moves them too.
+      queryClient.invalidateQueries({ queryKey: sealedEventsKey() }, AFTER_WRITE),
+      queryClient.invalidateQueries({ queryKey: friendSealedEventRostersKey() }, AFTER_WRITE),
     ])
 }
 

@@ -11,3 +11,14 @@ export function detachmentIds(value: string | null | undefined): string[] {
   const parsed: unknown = JSON.parse(value)
   return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : []
 }
+
+/**
+ * What a roster copy an older app left on a device lacks beside the server's: every customisation (`true`), or only the
+ * abilities they take away (`'removed'`). A copy says by its marks what the code that saved it read (`downloaded`).
+ */
+export type OlderCopy = boolean | 'removed'
+export const olderCopyOf = (roster: object): OlderCopy => {
+  const marks = roster as { customUnits?: true; removedAbilities?: true }
+  if (marks.customUnits !== true) return true
+  return marks.removedAbilities === true ? false : 'removed'
+}

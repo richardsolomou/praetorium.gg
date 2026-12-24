@@ -802,9 +802,10 @@ describe('setup', () => {
       'kotc-epic-heroes',
       'kotc-toughness',
       'kotc-datasheet-copies',
+      'list-rules',
     ])
-    expect(formatRules(2000).map((rule) => rule.id)).toEqual(['points-limit', 'detachment-points', 'warlord'])
-    expect(formatRules(3000).map((rule) => rule.id)).toEqual(['points-limit', 'detachment-points', 'warlord'])
+    expect(formatRules(2000).map((rule) => rule.id)).toEqual(['points-limit', 'detachment-points', 'warlord', 'list-rules'])
+    expect(formatRules(3000).map((rule) => rule.id)).toEqual(['points-limit', 'detachment-points', 'warlord', 'list-rules'])
     expect(formatRules(null)).toEqual([])
   })
 
@@ -829,6 +830,7 @@ describe('setup', () => {
       'The roster costs at most 1,500 points',
       'Take one detachment at any cost, or multiple for up to 3 DP total',
       'Exactly one Character unit is named as the Warlord',
+      'Attachments, unit limits, allies, Detachments, wargear and Enhancements follow the rules',
     ])
   })
 

@@ -23,6 +23,7 @@ import { boughtDetachmentIds } from './rosterDetachments'
 import { vsRecordFactsOf, vsRosterDefinitions } from './vsDataLegality'
 import { vsOptionStatements } from './vsDataOptionLimits'
 import { inBook, pickBookOf } from './vsDataPoints'
+import { removedAbilityIds } from './removedAbilities'
 import { keywordName } from '../core/text'
 
 /** The current rules version's VS Data roster definitions, options and wargear included; null where VS Data checks none. */
@@ -199,7 +200,9 @@ function builtVsPick(
   if (vs && definitions && unit) {
     const { faction, detachments, ...granting } = vsListOf(loaded, list.catalogueId, list.detachmentIds)
     // VS Data prices, checks and arms its choices, so a translated pick's own catalogue choices arm none of it.
-    const built = buildVsUnit({ ...pick, vs }, { definitions, unit, ...(faction ? { army: faction } : {}) })
+    const plain = buildVsUnit({ ...pick, vs }, { definitions, unit, ...(faction ? { army: faction } : {}) })
+    const without = removedAbilityIds(loaded.vsRoster!, definitions, plain.vs.unit, pick.custom)
+    const built = without.length ? { ...plain, vs: { ...plain.vs, unit: { ...plain.vs.unit, without } } } : plain
     // The player edits what VS Data offers the pick, so its choices and Warlord are VS Data's.
     const roster = { roster: { faction: faction ?? '', detachments, ...granting }, warlordElsewhere: context.warlordElsewhere, offered }
     // A Warlord a datasheet must be, as Angron must, is VS Data's too (`warlord: 'required'`), so its toggle says so.

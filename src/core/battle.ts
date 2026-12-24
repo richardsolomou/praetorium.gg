@@ -1226,7 +1226,7 @@ export function reduceBattle(
 }
 
 /** One command as it actually happened, and what the fold knew either side of it. */
-type BattleStep = {
+export type BattleStep = {
   entry: LoggedCommand
   before: { round: number; phase: Phase; active: PlayerId | null; byHand: boolean }
   /** The army the command changed, which is not always the one that sent it. */
@@ -1250,16 +1250,32 @@ export function* replay(state: BattleState, log: readonly LoggedCommand[]): Gene
 
   for (const entry of log) {
     if (entry.command.kind === 'undo' || undone.has(entry.seq)) continue
-    const before = { round: state.round, phase: state.phase, active: state.activePlayerId, byHand: missionsOpen(state) }
-    applyEntry(state, entry)
-    const actor = state.players.find((candidate) => candidate.id === entry.by)
-    const targetId = commandTarget(entry.command, entry.by)
-    yield {
-      entry,
-      before,
-      army: actor ? targetArmy(state, actor, entry.command) : state.players.find((candidate) => candidate.id === targetId),
-    }
+    yield stepOnto(state, entry)
   }
+}
+
+/** Folds one standing command into `state`, the live fold, as `replay` does each of a log's. */
+export function stepOnto(state: BattleState, entry: LoggedCommand): BattleStep {
+  const before = { round: state.round, phase: state.phase, active: state.activePlayerId, byHand: missionsOpen(state) }
+  applyEntry(state, entry)
+  const actor = state.players.find((candidate) => candidate.id === entry.by)
+  const targetId = commandTarget(entry.command, entry.by)
+  return {
+    entry,
+    before,
+    army: actor ? targetArmy(state, actor, entry.command) : state.players.find((candidate) => candidate.id === targetId),
+  }
+}
+
+/**
+ * The battle as a live fold stands now, finished as `reduceBattle` finishes one, for a reader that then folds on. It shares
+ * everything below the seats' own fields with the fold, so it is read before the next command, and only those fields of it
+ * may be replaced.
+ */
+export function standingBattle(live: BattleState): BattleState {
+  const state = { ...live, players: live.players.map((player) => ({ ...player })) }
+  markOverLimit(state)
+  return state
 }
 
 const turnMoment = (state: BattleState) =>

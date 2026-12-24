@@ -290,6 +290,8 @@ export const fieldedUnits = (submitted: readonly SubmittedUnit[]): UnitState[] =
  * are judged last, so the unit that grew is the one left out rather than another passenger.
  */
 export function startingEmbarks(fielded: readonly UnitState[], edited: readonly string[] = []): UnitState[] {
+  // Most lists start nobody embarked, and every fold of a battle asks this of each army it fields, so theirs stay as they are.
+  if (!fielded.some((unit) => unit.startsEmbarkedIn)) return [...fielded]
   const units = fielded.map((unit) => ({ ...unit }))
   const table = settingUp(units)
   const changed = new Set(edited)

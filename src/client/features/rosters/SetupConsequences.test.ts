@@ -100,6 +100,19 @@ it.each([
   )
 })
 
+it('leaves out the rules a list switched off, but not what still stops it being fielded', () => {
+  const errors = [
+    { entryId: 'scouts', entryName: 'Scout Squad', message: 'is limited to 1 per roster', waivable: true },
+    { entryId: 'gone', entryName: 'Old Squad', message: 'this saved datasheet is no longer available; choose a current unit' },
+  ]
+  const candidate = { ...draft, waivedRules: ['list-rules'] }
+  const html = render(65, 65, { candidate, after: { ...price(65), errors } })
+  expect([html.includes('is limited to 1'), html.includes('Old Squad')]).toEqual([false, true])
+  const waivedOnly = render(65, 65, { candidate, after: { ...price(65), errors: errors.slice(0, 1) } })
+  expect(waivedOnly).toContain('Breaks only the list rules it has switched off.')
+  expect(waivedOnly).not.toContain('No reported legality problems.')
+})
+
 it('marks only the unavailable pick illegal when its recovered name is another built unit’s, and names it', () => {
   // The historical and current Terminator Squad IDs: the old one is no longer built, but its recovered name is the new one's.
   const picks = [{ entryId: '13d8-1933-472c-80ed' }, { entryId: 'a05a-33d3-6d3d-c133' }]
