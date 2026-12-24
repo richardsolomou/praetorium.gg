@@ -4,7 +4,7 @@ import { combatFreezeQueue, SWEEP_PAGE, sweepPendingFreezes } from './combatFree
 it('freezes one battle at a time, never queues the same one twice while it waits, and goes on past a failure', async () => {
   const order: string[] = []
   let release!: () => void
-  const freeze = vi.fn(async (battleId: string) => {
+  const freeze = vi.fn(async (battleId: string, _rosterSeq?: number) => {
     order.push(`start ${battleId}`)
     if (battleId === 'first') await new Promise<void>((resolve) => (release = resolve))
     if (battleId === 'failing') throw new Error('freeze failed')
@@ -19,7 +19,11 @@ it('freezes one battle at a time, never queues the same one twice while it waits
   await vi.waitFor(() => expect(order).toEqual(['start first']))
   release()
   await vi.waitFor(() => expect(order).toEqual(['start first', 'end first', 'start failing', 'start second', 'end second']))
-  expect(freeze).toHaveBeenCalledTimes(3)
+  expect(freeze.mock.calls.map(([battleId, rosterSeq]) => [battleId, rosterSeq])).toEqual([
+    ['first', undefined],
+    ['failing', undefined],
+    ['second', 4],
+  ])
 })
 
 it('finishes what waits when the server is told to stop, without its rests, and stops waiting at the deadline', async () => {
@@ -31,13 +35,14 @@ it('finishes what waits when the server is told to stop, without its rests, and 
     await Promise.resolve()
     frozen.push(battleId)
   })
+  // No timer runs out here, so it settles because the freezes have, not at its deadline.
+  vi.useFakeTimers()
   queue('first')
   queue('second')
   await queue.shutdown(1_000)
   expect(frozen).toEqual(['first', 'second'])
   expect(hurried).toEqual([true, true])
 
-  vi.useFakeTimers()
   queue('stuck')
   const stopped = queue.shutdown(1_000)
   await vi.advanceTimersByTimeAsync(1_000)

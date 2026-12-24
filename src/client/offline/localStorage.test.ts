@@ -129,6 +129,13 @@ it('keeps a previously saved document when a replacement exceeds the byte limit'
   ).rejects.toThrow('storage limit')
   expect((await localStateStorage(owner).read()).documents.roster?.data).toBe('Saved army')
 })
+it('counts work waiting to sync towards the byte limit', async () => {
+  const waiting = { id: crypto.randomUUID(), resource: 'roster:one', kind: 'saveRoster', createdAt: 1, status: 'pending' as const }
+  const input = { name: 'x'.repeat(MAX_LOCAL_STATE_BYTES) }
+  await expect(localStateStorage(owner).change((state) => ({ ...state, operations: [{ ...waiting, input }] }))).rejects.toThrow(
+    'storage limit',
+  )
+})
 it('refuses an old writer after account data is cleared', async () => {
   const storage = localStateStorage(owner)
   await storage.read()

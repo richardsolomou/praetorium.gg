@@ -249,9 +249,9 @@ describe('the freeze that follows a fielded list’s answer', () => {
     const reads = (catalogue: typeof fielded) => ({
       catalogueGeneration: {},
       catalogueFor: async () => catalogue,
-      rulesFor: async () => {
+      rulesFor: async (catalogueId: string) => {
         whileRulesLoad(swap)
-        return rules
+        return catalogueId === list.catalogueId ? rules : null
       },
       vsDataSummaries: async () => null,
     })
@@ -297,6 +297,19 @@ describe('the freeze that follows a fielded list’s answer', () => {
     await freezeFieldedLater('battle', 1)
     expect(storeCombatFreeze).not.toHaveBeenCalled()
     expect(deferCombatFreeze).toHaveBeenCalledOnce()
+  })
+
+  it('rests between its steps for other requests, and not on a server told to stop', async () => {
+    const { storeCombatFreeze, field } = server('rests')
+    await field()
+    const timers = vi.spyOn(globalThis, 'setTimeout')
+    const rests = async (stopping?: AbortSignal) => {
+      timers.mockClear()
+      await freezeFieldedLater('battle', 1, stopping)
+      return new Set(timers.mock.calls.map(([, ms]) => (ms ?? 0) > 0))
+    }
+    expect([await rests(), await rests(AbortSignal.abort())]).toEqual([new Set([true]), new Set([false])])
+    expect(storeCombatFreeze).toHaveBeenCalledTimes(2)
   })
 })
 
