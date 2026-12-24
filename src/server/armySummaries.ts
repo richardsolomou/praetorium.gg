@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto'
 import { setImmediate as yieldToEventLoop, setTimeout as pause } from 'node:timers/promises'
 import { isDeepStrictEqual } from 'node:util'
 import {
@@ -185,22 +186,38 @@ const RECHECK_AFTER_MS = 2 * 60_000
 /** How long the recheck pauses after each page of lists, so requests are served in between. */
 const RECHECK_PAUSE_MS = 100
 
+/**
+ * How many lists of each page a recheck prices before it has found a wrong one: about one public list in sixteen, picked
+ * afresh each time, so a change to one list in a hundred is all but sure to show and the next starts look at others.
+ */
+const RECHECK_SAMPLE = 3
+
+/** `count` of `items` at random, or all of them where there are no more. */
+function sampleOf<T>(items: readonly T[], count: number) {
+  const left = [...items]
+  return Array.from({ length: Math.min(count, left.length) }, () => left.splice(randomInt(left.length), 1)[0]!)
+}
+
 /** How often a recheck that failed runs again, and how long after, so a short database outage doesn't end it. */
 const RECHECK_RETRIES = 2
 const RECHECK_RETRY_MS = 5 * 60_000
 
 /**
- * Prices every public list on the current rules version once per process, from the list alone, and stores again each one
- * whose stored summary differs: a release that changes how a list prices without a new `ASSESSMENT_VERSION` keeps every
- * key, so its rows would otherwise answer until the list or the prices change. How many differed is reported as one
- * warning, since each is a missed version. A list with no row that answers is left to its next reader. It stops once
- * `current` says a newer catalogue replaced its own, whose warm-up then runs it again. Without `built`, its catalogue's
+ * Prices a sample of the public lists on the current rules version once per process (`RECHECK_SAMPLE`), from the list
+ * alone, and every one of them once the stored summary of one differs, storing again each that does: a release that
+ * changes how a list prices without a new `ASSESSMENT_VERSION` keeps every key, so its rows would otherwise answer until
+ * the list or the prices change. How many differed is reported as one warning, since each is a missed version. A list with
+ * no row that answers is left to its next reader. It stops once `current` says a newer catalogue replaced its own, whose
+ * warm-up then runs it again. Without `built`, its catalogue's
  * build failed and may price a list wrongly without an error, so it leaves the rows to the first later build that succeeds.
  * A walk that failed, or could not price every list, runs again `RECHECK_RETRIES` times before it fails.
  */
 export function currentSummariesRecheck() {
   let done = false
-  const run = async (current: () => boolean) => {
+  /** Set by the first wrong summary a sample finds, and kept, so a whole walk that fails is a whole one again. */
+  let whole = false
+  /** Walks the lists once: true when a sample found a wrong summary, which it leaves to a whole walk. */
+  const run = async (current: () => boolean): Promise<boolean> => {
     const startedAt = performance.now()
     const versions = await versionsNow()
     let checked = 0
@@ -208,11 +225,12 @@ export function currentSummariesRecheck() {
     let failure: { error: unknown } | undefined
     try {
       for await (const page of publicRostersOn(app().service.rosterService, (catalogueId) => versions(catalogueId) === 'current')) {
-        if (!current()) return
-        const { priced, rows, failed } = await recheckedSummaries(page, versions)
+        if (!current()) return false
+        const { priced, rows, failed } = await recheckedSummaries(whole ? page : sampleOf(page, RECHECK_SAMPLE), versions)
         failure ??= failed
         // A catalogue swapped in meanwhile may have priced some of these.
-        if (!current()) return
+        if (!current()) return false
+        if (!whole && rows.length) return (whole = true)
         // For the rows found right too, since another server may have corrected one after this process read it.
         for (const { row, summary } of priced) knownStored.set(storedKey({ id: row.key, userId: row.userId }, row.fingerprint), summary)
         if (rows.length) await writeInTurn(rows, versions)
@@ -222,10 +240,12 @@ export function currentSummariesRecheck() {
       }
       if (failure) throw failure.error
       done = true
+      return false
     } finally {
       if (corrected) reportServerFailure({ event: 'army_summaries_corrected', summaries: corrected }, 'warn')
       console.info({
         event: 'army_summaries_rechecked',
+        whole,
         checked,
         corrected,
         finished: done,
@@ -238,7 +258,9 @@ export function currentSummariesRecheck() {
     await pause(RECHECK_AFTER_MS, undefined, { ref: false })
     for (let left = RECHECK_RETRIES; ; left--) {
       try {
-        return await trackWork('army_summaries_recheck', () => run(current))
+        return await trackWork('army_summaries_recheck', async () => {
+          if (await run(current)) await run(current)
+        })
       } catch (error) {
         if (!left) throw error
       }

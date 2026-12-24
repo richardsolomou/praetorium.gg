@@ -241,8 +241,9 @@ describe('the recheck of the current version’s stored summaries', () => {
       // The list edited since its row was stored is left to its next reader.
       written: [{ ...row(2_001), ...priced }],
     })
-    expect(prices.cachedRosterAssessmentsFor.mock.calls.filter(([lists]) => lists.length)).toEqual([
-      [[input(2_001), input(2_002)], { cache: false, background: true }],
+    expect(prices.cachedRosterAssessmentsFor.mock.calls.findLast(([lists]) => lists.length)).toEqual([
+      [input(2_001), input(2_002)],
+      { cache: false, background: true },
     ])
     expect(warned).toHaveBeenCalledExactlyOnceWith({ event: 'army_summaries_corrected', summaries: 1 })
   })
@@ -278,7 +279,7 @@ describe('the recheck of the current version’s stored summaries', () => {
       throw new Error('list unreadable')
     })
     await expect(currentSummariesRecheck()(() => true, true)).rejects.toThrow('list unreadable')
-    expect({ tries, corrected: written()[0] }).toEqual({ tries: 3, corrected: { ...row(2_008), ...priced } })
+    expect({ tries, corrected: written()[0] }).toEqual({ tries: 4, corrected: { ...row(2_008), ...priced } })
   })
 
   it('runs again some minutes after a read or a write failed', async () => {
@@ -289,8 +290,18 @@ describe('the recheck of the current version’s stored summaries', () => {
     await currentSummariesRecheck()(() => true, true)
     const corrected = written().at(-1)
     const waits = timers.wait.mock.calls.filter(([ms]) => ms >= 60_000).length
-    // One wait before the first walk, and one before each of the two that followed a failure.
+    // One wait before the first try, and one before each of the two that followed a failure.
     expect({ corrected, waits }).toEqual({ corrected: { ...row(2_011), ...priced }, waits: 3 })
+  })
+
+  it('prices only a sample of the lists while each summary it checks is right', async () => {
+    const limits = Array.from({ length: 40 }, (_, index) => 4_000 + index)
+    publicLists(...limits)
+    reads.repository.armySummaries.mockImplementation(async (lookups: { key: string }[]) =>
+      limits.map((limit) => ({ ...row(limit), ...priced })).filter(({ key }) => lookups.some((lookup) => lookup.key === key)),
+    )
+    await currentSummariesRecheck()(() => true, true)
+    expect({ few: pricedLists() > 0 && pricedLists() < 10, written: written() }).toEqual({ few: true, written: [] })
   })
 
   it('still reads a list that is edited while the walk is on an earlier page', async () => {
@@ -345,7 +356,7 @@ describe('the recheck of the current version’s stored summaries', () => {
     const replaced = written().length
     await recheck(() => true, true)
     await recheck(() => true, true)
-    expect({ replaced, written: written().length, priced: pricedLists() }).toEqual({ replaced: 0, written: 1, priced: 2 })
+    expect({ replaced, written: written().length, priced: pricedLists() }).toEqual({ replaced: 0, written: 1, priced: 3 })
   })
 
   it('leaves every summary alone on a catalogue whose build failed, and corrects them once a later build succeeds', async () => {
