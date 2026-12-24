@@ -86,10 +86,6 @@ async function shelves(
     loading: false,
     showReadiness: false,
     reminderCounts: new Map(),
-    pricePending: false,
-    held: {},
-    unitLimits: new Map(),
-    limitUnlocks: new Map(),
     onSelect,
   } as unknown as ComponentProps<typeof RosterUnitShelves>
   const host = document.createElement('div')

@@ -1,9 +1,10 @@
 import type { RuleSummary } from '../contracts/rules'
 import { unitAbilitySlug } from '../core/summaryMarkdown'
 import type { VsDataUnits } from './vsData'
+import { type VsDataUnitIndex, vsDataPartOf } from './vsDataParts'
 
 /** A release's units with each ability as a summary, as datasheets show them, or as anything else found the same way, such as its id. */
-type UnitsOf<T> = Omit<VsDataUnits, 'abilities'> & { abilities: Record<string, T> }
+type UnitsOf<T> = Omit<VsDataUnitIndex, 'abilities'> & { abilities: Record<string, T> }
 
 /** `unitAbilitySlug` without each word's trailing "s", as a datasheet's "Bomb Squig" is VS Data's "Bomb Squigs". */
 export const abilityKey = (name: string) => unitAbilitySlug(name).replaceAll(/(?<=[a-z0-9]{2}[a-rt-z0-9])s(?=-|$)/g, '')
@@ -12,7 +13,7 @@ export const abilityKey = (name: string) => unitAbilitySlug(name).replaceAll(/(?
  * `units` as the book `catalogueId` reads them: a datasheet its book's own `<book>/<datasheet>` key names another unit
  * for, as a chaos book's Library Titan is a Chaos Titan, is that unit, as `inBook` reads the frozen units map.
  */
-export function unitsInBook<T extends Pick<VsDataUnits, 'units'>>(units: T, catalogueId: string): T {
+export function unitsInBook<T extends { units: Record<string, unknown> }>(units: T, catalogueId: string): T {
   const book = `${catalogueId.slice(catalogueId.indexOf('~') + 1)}/`
   const own = Object.entries(units.units).filter(([key]) => key.startsWith(book))
   return own.length
@@ -46,6 +47,17 @@ function aliased<T>(units: UnitsOf<T>, subject: string, id: string | undefined) 
   const own =
     owner && !shared.startsWith(`${owner}.`) ? units.abilities[`${owner}.${shared.slice(shared.lastIndexOf('.') + 1)}`] : undefined
   return own ?? units.abilities[shared]
+}
+
+/**
+ * The parts (`vsDataPart`) a rule of `subject` is found in: its owner's, and the one its BSData id's alias names, as a
+ * chapter's datasheet holds the Space Marines' abilities. `units` may be the index alone.
+ */
+export function abilityParts(units: UnitsOf<unknown>, subject: string, id?: string): string[] {
+  const alias = id && (units.aliases[`${subject}/${id}`] ?? (units.aliases[id] || id))
+  // An id no alias names is a VS Data record's own only where it reads as one, never a BSData id.
+  const owners = [ownerOf(units, subject), alias?.includes('.') ? alias : undefined]
+  return [...new Set(owners.flatMap((owner) => (owner ? [vsDataPartOf(owner)] : [])))]
 }
 
 /**
