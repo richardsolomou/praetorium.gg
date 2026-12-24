@@ -1,6 +1,13 @@
 import { ignoredAdjustments, type IgnoredAdjustment } from './combatAdjustmentEffects'
 import type { CombatAdjustments } from './combatAdjustments'
-import { noExclusions, resolveCombatRequest, strongestWeaponPreferences, type CombatantSnapshot } from './combatMatchup'
+import {
+  noExclusions,
+  resolveCombatRequest,
+  strongestWeaponPreferences,
+  type CombatAnswer,
+  type CombatantSnapshot,
+  type CombatRequest,
+} from './combatMatchup'
 import { rosterCombatRequest, summarizeRosterCombat, type RosterCombatSummary } from './rosterCombatTable'
 
 /** A unit as a roster table fields it, or why it cannot be. */
@@ -16,15 +23,23 @@ export type RosterPairing = {
 }
 const SUMMARY_PHASES = ['ranged', 'melee', 'combined'] as const
 
-/** One unit against another under `adjustments`, each weapon choice taking the option that does most against that target. */
-export async function rosterPairing(attacker: PairingUnit, defender: PairingUnit, adjustments: CombatAdjustments): Promise<RosterPairing> {
+/**
+ * One unit against another under `adjustments`, each weapon choice taking the option that does most against that target.
+ * `resolve` answers each calculation, of which the pairings of one table ask most more than once.
+ */
+export async function rosterPairing(
+  attacker: PairingUnit,
+  defender: PairingUnit,
+  adjustments: CombatAdjustments,
+  resolve: (request: CombatRequest) => CombatAnswer = (request) => resolveCombatRequest(request),
+): Promise<RosterPairing> {
   try {
     const preferences = await strongestWeaponPreferences(
       attacker.snapshot,
       defender.snapshot,
       { preferences: {}, excluded: noExclusions(), allocation: [] },
       adjustments,
-      async (requests) => requests.map((request) => resolveCombatRequest(request)),
+      async (requests) => requests.map(resolve),
     )
     const { request, unavailable, matchup } = rosterCombatRequest(
       attacker.snapshot,
@@ -33,7 +48,7 @@ export async function rosterPairing(attacker: PairingUnit, defender: PairingUnit
       preferences,
       adjustments,
     )
-    const answer = resolveCombatRequest(request)
+    const answer = resolve(request)
     return {
       summary: summarizeRosterCombat(answer, unavailable),
       kills: Object.fromEntries(
