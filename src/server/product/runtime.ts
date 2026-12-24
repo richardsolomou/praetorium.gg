@@ -49,6 +49,7 @@ export type SealedEntryHeader = Omit<RowOf<typeof schema.sealedEventEntries>, (t
 export type Db = { [K in keyof Tables]: TableApi<Tables[K]> } & {
   rosterHeaders: View<RosterHeader>
   sealedEntryHeaders: View<SealedEntryHeader>
+  battleFinishes: View<Omit<RowOf<typeof schema.battleSummaries>, (typeof views.battleFinishes.without)[number]>>
 }
 
 /** Drizzle over the transaction's own connection, for the few statements the table API cannot express. */
@@ -62,6 +63,7 @@ const views = {
   rosterHeaders: { of: 'rosters', table: schema.rosters, without: ['picks', 'prep', 'tags'] },
   // Who entered an event and on what terms, never the list they sealed.
   sealedEntryHeaders: { of: 'sealedEventEntries', table: schema.sealedEventEntries, without: ['rosterSnapshot'] },
+  battleFinishes: { of: 'battleSummaries', table: schema.battleSummaries, without: ['digest'] },
 } as const
 
 const tableEntries = Object.entries(schema as Record<string, unknown>).filter((entry): entry is [keyof Tables, PgTable] =>
