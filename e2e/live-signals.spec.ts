@@ -113,3 +113,45 @@ test('a visitor’s page is told what it missed before it connected', async ({ p
   await expect.poll(() => socket.heard().match(/"history":/g)?.length).toBe(2)
   expect(socket.heard()).not.toContain('"error"')
 })
+
+/**
+ * What the live server answers when a page, on the token the app gives it, asks for a channel's history: the scopes it
+ * names, or the code it is refused with. Asked over a socket of its own, since the app asks only for its own channels.
+ */
+async function liveHistory(page: Page, channel: string) {
+  return page.evaluate(async (asked) => {
+    const { token } = (await (
+      await fetch('/api/realtime/token', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+    ).json()) as { token: string }
+    const socket = new WebSocket(`ws://${location.host}/connection/websocket`)
+    await new Promise((resolve) => (socket.onopen = resolve))
+    type Reply = { id?: number; error?: { code: number }; history?: { publications?: { data: { scopes?: string[] } }[] } }
+    const reply = (id: number, command: object) =>
+      new Promise<Reply>((resolve) => {
+        socket.addEventListener('message', ({ data }) => {
+          for (const line of String(data).split('\n').filter(Boolean))
+            if ((JSON.parse(line) as Reply).id === id) resolve(JSON.parse(line) as Reply)
+        })
+        socket.send(JSON.stringify({ id, ...command }))
+      })
+    await reply(1, { connect: { token } })
+    const { error, history } = await reply(2, { history: { channel: asked, limit: 100 } })
+    socket.close()
+    return error ? error.code : (history?.publications ?? []).flatMap(({ data }) => data.scopes ?? [])
+  }, channel)
+}
+const PERMISSION_DENIED = 103
+
+test('the live server tells nobody but the player what changed on their own channel', async ({ browser }) => {
+  const [owner, stranger, visitor] = await Promise.all([1, 2, 3].map(async () => (await browser.newContext()).newPage()))
+  const account = await signUp(owner, uniqueName('Channel owner'))
+  await signUp(stranger, uniqueName('Channel stranger'))
+  const channel = `user:${await userIdFor(account.email)}`
+  await (await productOperator()).signalPlayer(channel.slice(5), 'collection')
+  await Promise.all([owner, stranger, visitor].map((page) => page.goto('/factions')))
+
+  // The owner's answer shows there is something to read, so a refusal is not an empty channel.
+  await expect.poll(() => liveHistory(owner, channel)).toContain('collection')
+  for (const page of [stranger, visitor])
+    for (const asked of [channel, 'admin:users', 'battle:any']) expect(await liveHistory(page, asked)).toBe(PERMISSION_DENIED)
+})
