@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { readiness, warm } from './app'
+import { onceReady, readiness, warm } from './app'
 import { prepareReference } from './referenceApi'
 import type { Steps } from '../shared/steps'
 
@@ -210,4 +210,36 @@ it('answers readiness without waiting for the build of a swap on a replica alrea
   void startup.ready().then(() => (answered = true))
   await turns(2)
   expect(answered).toBe(true)
+})
+
+it('tells the reads after the serving build once a newer catalogue replaced theirs', async () => {
+  const instance = { ...projections(), construction: construction(0).steps }
+  const seen: boolean[] = []
+  await warm(instance, true, async (current) => {
+    seen.push(current())
+    instance.construction = construction(0).steps
+    seen.push(current())
+  })
+  expect(seen).toEqual([true, false])
+})
+
+it('starts what follows a warm-up only once the server is ready, and again after each swap', async () => {
+  const happened: string[] = []
+  const finish: (() => void)[] = []
+  const startup = readiness(async () => {
+    await turns(1)
+    onceReady(Promise.resolve(), startup.ready, async () => happened.push('pickers'))
+    await new Promise<void>((resolve) => finish.push(resolve))
+  })
+  startup.warm()
+  void startup.ready().then(() => happened.push('ready'))
+  await turns(5)
+  const whileWarming = [...happened]
+  finish[0]!()
+  await turns(5)
+  // A swap on a server already serving, whose own warm-up it does not wait for.
+  startup.warm()
+  await turns(5)
+
+  expect({ whileWarming, happened }).toEqual({ whileWarming: [], happened: ['ready', 'pickers', 'pickers'] })
 })
