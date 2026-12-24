@@ -25,6 +25,7 @@ export function useCombatOutcome({
   choosing,
   retry,
   entryPoint,
+  matchupKey,
   onCompleted,
 }: {
   scenarios: CombatRequest
@@ -34,12 +35,23 @@ export function useCombatOutcome({
   choosing: boolean
   retry: number
   entryPoint: CombatEntryPoint
+  /** Names the units facing each other, as each matchup reports its outcome once. */
+  matchupKey: string
   onCompleted?: () => void
 }) {
   const [outcome, setOutcome] = useState<{ key: string; attempt: number; answer: CombatAnswer; without?: CombatAnswer } | null>(null)
-  const reported = useRef(false)
-  const completed = useEffectEvent(() => onCompleted?.())
-  const failureReported = useRef(false)
+  const reported = useRef<{ completed?: string; failed?: string }>({})
+  const report = useEffectEvent((telemetry: ReturnType<typeof combatOutcomeEvent>) => {
+    if (telemetry?.name === 'combat_simulation_completed') {
+      onCompleted?.()
+      if (reported.current.completed === matchupKey) return
+      reported.current.completed = matchupKey
+      posthog.capture(telemetry.name, telemetry.properties)
+    } else if (telemetry && reported.current.failed !== matchupKey) {
+      reported.current.failed = matchupKey
+      posthog.capture(telemetry.name, telemetry.properties)
+    }
+  })
   const requestKey = useMemo(() => JSON.stringify(scenarios), [scenarios])
   const comparisonKey = useMemo(() => JSON.stringify(scenariosWithout), [scenariosWithout])
   const canSimulate = Boolean(scenarios.ranged || scenarios.melee)
@@ -56,15 +68,7 @@ export function useCombatOutcome({
       .then(([answer, without]) => {
         if (controller.signal.aborted) return
         setOutcome({ key, attempt: retry, answer, ...(without ? { without } : {}) })
-        const telemetry = combatOutcomeEvent(answer, entryPoint, Boolean(request.sequenceError))
-        if (telemetry?.name === 'combat_simulation_completed') completed()
-        if (telemetry?.name === 'combat_simulation_completed' && !reported.current) {
-          reported.current = true
-          posthog.capture(telemetry.name, telemetry.properties)
-        } else if (telemetry?.name === 'combat_simulation_failed' && !failureReported.current) {
-          failureReported.current = true
-          posthog.capture(telemetry.name, telemetry.properties)
-        }
+        report(combatOutcomeEvent(answer, entryPoint, Boolean(request.sequenceError)))
       })
       .catch(() => {
         if (controller.signal.aborted) return
@@ -76,10 +80,7 @@ export function useCombatOutcome({
             melee: request.melee ? { error: 'The calculation failed. Try again.' } : null,
           },
         })
-        if (!failureReported.current) {
-          failureReported.current = true
-          posthog.capture('combat_simulation_failed', { source: entryPoint, reason: 'calculation' })
-        }
+        report({ name: 'combat_simulation_failed', properties: { source: entryPoint, reason: 'calculation' } })
       })
     return () => controller.abort()
   }, [requestKey, comparisonKey, pending, failed, choosing, retry, entryPoint])

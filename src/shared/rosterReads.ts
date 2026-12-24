@@ -1,25 +1,19 @@
 import type { Datasheet } from '../contracts/catalogue'
 import type { RosterPick } from '../core/roster'
 import type { VsBuiltUnit } from '../core/vsDataBuild'
-import type { LoadedCatalogue } from './catalogueIndex'
+import { type LoadedCatalogue, ownReferenceRoute } from './catalogueIndex'
 import type { LoadedRules } from './rules'
 import { attachmentOfUntreedPick, placedUnits, rosterDatasheetContext, rosterDatasheetSelections } from './rosterDatasheetContext'
-import {
-  datasheetAbilitiesIn,
-  datasheetViewsIn,
-  datasheetIn,
-  shownPickSheet,
-  vsDataAbilityIdOf,
-  withDetachmentGrants,
-  withVsListGrants,
-  withVsShownCharacteristics,
-} from './catalogue'
-import { reminderKey } from '../core/reminders'
+import { withDetachmentGrants, withVsListGrants, withVsShownCharacteristics } from './catalogue'
 import { detachmentUpgradeRecords } from './abilitySummaryRecords'
 import { describeDatasheetAbilities } from './datasheetDescriptions'
 import { detachmentKeywordsIn, fieldedSheet, keywordKey, unmetKeywordsAt, withKeywords } from './fieldedKeywords'
+import { withSavedAlertKeys } from './savedAlertKeys'
 import { vsDefinitionsOf, vsPickFieldedKeywordsFor, vsPickSheetKeywords } from './vsDataBuild'
 import { vsOnlyLoadout, vsReleaseOf } from './vsOnlySheet'
+import { vsCarriersOnShownLines } from './vsCarrierProfiles'
+import { vsFirstPickOf } from './vsDataPicks'
+import { withWeaponUpgrade } from './weaponUpgrade'
 
 type ListData = {
   catalogueId: string
@@ -43,29 +37,22 @@ export function rosterLoadoutDatasheets(
   ownRoster?: ReturnType<typeof rosterDatasheetSelections>,
 ) {
   const { pickIndex } = data
-  const untreed = readsOwnVsSheet(loaded, data)
-  const roster =
-    pickIndex === null ? undefined : untreed && ownRoster ? ownRoster : rosterDatasheetSelections(loaded, data, { picksInOwnBook: untreed })
+  const roster = pickIndex === null ? undefined : (ownRoster ?? rosterDatasheetSelections(loaded, data, { picksInOwnBook: true }))
   const built = roster && pickIndex !== null ? roster.vsUnits[pickIndex] : undefined
-  const own = built && roster && pickIndex !== null && untreed ? vsOwnViews(loaded, { ...data, pickIndex }, roster, built) : null
-  const context = own ? undefined : rosterDatasheetContext(loaded, data, roster)
-  const read = context ? datasheetViewsIn(loaded, data.catalogueId, data.entryId, context) : null
-  const views =
-    own ??
-    (read && context && pickIndex !== null
-      ? { ...read, ...fieldedSheets(loaded, { ...data, pickIndex }, context, { selected: read.selected, available: read.available }) }
-      : read)
-  // With no roster context everyWeapon changes nothing, so both views are one read.
-  const alone = views ? null : listedDatasheet(loaded, data, undefined, false, rules)
-  const vs = own || context ? built : undefined
+  // A pick shows a sheet only as its VS build reads it; one VS Data builds nothing for shows none.
+  const own = built && roster && pickIndex !== null ? vsOwnViews(loaded, { ...data, pickIndex }, roster, built) : null
   const upgradeOf = detachmentUpgradeRecords(loaded, rules, data.detachmentIds)
+  const shown = (sheet: Datasheet) =>
+    withUpgradeRecords(
+      describeDatasheetAbilities(loaded, data.catalogueId, withSavedAlertKeys(loaded, data.entryId, sheet), rules),
+      upgradeOf,
+    )
   return {
-    carriers: views?.carriers ?? [],
-    // A VS pick's models as VS Data fields them, which `carriers`, read from its catalogue tree, are not: that tree can
-    // field other models, as a Canis Rex's also holds Sir Hekhtur.
-    ...(vs ? { vsCarriers: vs.carriers } : {}),
-    selected: withUpgradeRecords(views ? describeDatasheetAbilities(loaded, data.catalogueId, views.selected, rules) : alone, upgradeOf),
-    available: withUpgradeRecords(views ? describeDatasheetAbilities(loaded, data.catalogueId, views.available, rules) : alone, upgradeOf),
+    carriers: own?.carriers ?? [],
+    // A VS pick's models as VS Data fields them, before its shown sheet splits them over its lines (`carriers`).
+    ...(own && built ? { vsCarriers: built.carriers } : {}),
+    selected: own ? shown(own.selected) : null,
+    available: own ? shown(own.available) : null,
   }
 }
 
@@ -124,15 +111,15 @@ export function rosterDatasheet(
     picks?: RosterPick[]
     pickIndex?: number | null
   },
-  listContext: () => ReturnType<typeof rosterDatasheetContext>,
   everyWeapon: boolean,
   rules: LoadedRules | null,
 ): ReturnType<typeof describeDatasheetAbilities> {
-  const { picks, pickIndex } = data
   // A VS pick's sheet in its list is its loadout read's: every weapon it may take, or those it carries. Its list is built
-  // once, in each pick's own book as that read builds it, which also says whether it stands in the list (`placedUnits`),
-  // as its list context would; any other pick reads its tree in its list context (`listContext`).
-  if (picks && isVsPick(data, pickIndex)) {
+  // once, in each pick's own book as that read builds it, which also says whether it stands in the list (`placedUnits`).
+  // Any other datasheet is read as the VS pick the builder adds (`untreedPreview`), as one the picker previews; one VS Data
+  // fields no pick for shows nothing.
+  const { picks, pickIndex } = isVsPick(data, data.pickIndex) ? data : (untreedPreview(loaded, data) ?? data)
+  if (picks && isVsPick({ picks }, pickIndex)) {
     const list = { ...data, detachmentIds: data.detachmentIds ?? [], picks, pickIndex: pickIndex! }
     const ownRoster = rosterDatasheetSelections(loaded, list, { picksInOwnBook: true })
     if (placedUnits(ownRoster.unitSelections).some((unit) => unit.pickIndex === pickIndex)) {
@@ -140,129 +127,32 @@ export function rosterDatasheet(
       return everyWeapon ? sheets.available : sheets.selected
     }
   }
-  return listedDatasheet(loaded, data, listContext(), everyWeapon, rules)
-}
-
-/** A pick's sheet read from its catalogue tree in its list (`context`), or its entry's datasheet alone with none. */
-function listedDatasheet(
-  loaded: LoadedCatalogue,
-  data: Parameters<typeof rosterDatasheet>[1],
-  context: ReturnType<typeof rosterDatasheetContext>,
-  everyWeapon: boolean,
-  rules: LoadedRules | null,
-): ReturnType<typeof describeDatasheetAbilities> {
-  const { picks, pickIndex } = data
-  const shown = context
-    ? shownPickSheet(
-        loaded,
-        data.catalogueId,
-        data.entryId,
-        datasheetIn(loaded, data.catalogueId, data.entryId, { ...context, everyWeapon }),
-      )
-    : datasheetIn(loaded, data.catalogueId, data.entryId)
-  const fielded =
-    shown && context && picks && pickIndex !== undefined && pickIndex !== null
-      ? fieldedSheets(loaded, { ...data, detachmentIds: data.detachmentIds ?? [], picks, pickIndex }, context, { selected: shown }).selected
-      : shown
-  return describeDatasheetAbilities(loaded, data.catalogueId, fielded, rules)
+  return null
 }
 
 /**
- * Whether a pick reads its sheet from its VS build alone (`vsOwnViews`), as pricing reads it, with each unit it stands
- * with built by its own book's entry: a VS pick, whether or not a catalogue tree stands for it, and a frozen entry the
- * catalogue no longer defines. Any other pick reads from its tree. Its alerts are keyed by that sheet
- * (`datasheetReminderAbilities`), as its loadout shows them.
+ * The list a datasheet is read in where its pick holds no VS build, as a unit the picker previews: with its pick as the
+ * builder adds it (`vsFirstPickOf`), in its place in the list, else alone. None for one VS Data fields no pick for.
  */
-export const readsOwnVsSheet = (
+function untreedPreview(
   loaded: LoadedCatalogue,
-  data: { entryId: string; picks?: readonly RosterPick[]; pickIndex?: number | null },
-) => !loaded.index.definitions.has(data.entryId) || isVsPick(data, data.pickIndex)
-
-/**
- * A VS pick's sheet with the alert keys its entry's catalogue profiles had (`mergedKeys`), each on the ability that stands
- * for the VS Data record its profile does: a player's alert saved while the pick read its catalogue tree is keyed by that
- * profile's ID, which a VS Data ability's key never matches. The alert keeps its key, so nothing saved is rewritten; the
- * ability shows it as its own, and its unit fields it. An entry with no catalogue tree has no such keys.
- *
- * The keys come from the entry's tree alone and from its tree in the list (`placed`) with every wargear profile shown: a
- * saved pick held some profiles only once their wargear was taken, as a Vox-caster, and some under another kind or
- * profile than its bare tree prints, as a Cabal of Sorcerers held as a core rule.
- *
- * A profile whose record the sheet doesn't print, or that has none, lends its keys by name instead, to the one ability
- * its sheet prints under that name apart from its value (`abilityNameStem`): the two sheets type some abilities apart, as
- * the tree's Leader and Bondsman against VS Data's core Leader and army rule Bondsman, or the tree's core Damaged 4
- * against VS Data's Damaged: 1-4 Wounds Remaining, and a profile shared by several datasheets, as a Fortification, has
- * another unit's record. One whose record the sheet prints lends to that ability alone, so no other ability of its name
- * shows its alert. The tree must print one name under that stem too, so an alert saved on Daemonic Pact: Khorne never
- * comes back on Daemonic Pact: Tzeentch. An ability the VS Data sheet doesn't print, as one an errata deleted, keeps no key.
- * Only this read knows the old keys, so an alert saved on the VS Data key isn't read by a build that keys the pick by its
- * tree.
- */
-function catalogueAlertKeys(
-  loaded: LoadedCatalogue,
-  catalogueId: string,
-  entryId: string,
-  placed: Parameters<typeof datasheetAbilitiesIn>[3] | undefined,
-): (sheet: Datasheet) => Datasheet {
-  const printed = loaded.index.definitions.has(entryId) ? datasheetIn(loaded, catalogueId, entryId) : null
-  if (!printed) return (sheet) => sheet
-  const held = placed ? datasheetAbilitiesIn(loaded, catalogueId, entryId, { ...placed, everyWargearAbility: true }) : null
-  const byRecord = new Map<string, Set<string>>()
-  // Each name's keys, with the record of the profile that lends them, if it has one.
-  const byName = new Map<string, { record: string | null; key: string }[]>()
-  const treeNames = new Map<string, Set<string>>()
-  // The tree in its list also shows rules VS Data gives, to wargear the catalogue prints none for (`vs:`) or by a
-  // Detachment (`granted:vs:`), which no alert was saved under a catalogue key of.
-  const fromVsData = (id: string) => id.startsWith('vs:') || id.startsWith('granted:vs:')
-  const tree = [...printed.abilities, ...(held?.abilities.filter((ability) => !fromVsData(ability.id)) ?? [])]
-  for (const ability of tree) {
-    const stem = abilityNameStem(ability.name)
-    treeNames.set(stem, new Set([...(treeNames.get(stem) ?? []), ability.name.toLowerCase()]))
-    for (const id of [ability.id, ...(ability.mergedIds ?? [])]) {
-      // A wargear profile that is a Detachment's Upgrade was shown, and keyed, as the Upgrade.
-      const kinds = ability.kind === 'wargear' ? (['wargear', 'upgrade'] as const) : [ability.kind]
-      const keys = kinds.map((kind) => reminderKey({ ...ability, id, kind }))
-      // Core and army rules have no record of their own.
-      const record =
-        ability.kind === 'core' || ability.kind === 'faction' ? null : (vsDataAbilityIdOf(loaded, catalogueId, entryId, id) ?? null)
-      if (record) byRecord.set(record, new Set([...(byRecord.get(record) ?? []), ...keys]))
-      byName.set(stem, [...(byName.get(stem) ?? []), ...keys.map((key) => ({ record, key }))])
-    }
-  }
-  return (sheet) => {
-    const named = new Map<string, number>()
-    for (const ability of sheet.abilities) named.set(abilityNameStem(ability.name), (named.get(abilityNameStem(ability.name)) ?? 0) + 1)
-    const records = new Set(sheet.abilities.flatMap((ability) => ability.vsDataId ?? []))
-    const lentByName = (stem: string) =>
-      stem !== '' && named.get(stem) === 1 && treeNames.get(stem)?.size === 1
-        ? (byName.get(stem) ?? []).flatMap(({ record, key }) => (record && records.has(record) ? [] : [key]))
-        : []
-    let changed = false
-    const abilities = sheet.abilities.map((ability) => {
-      const own = reminderKey(ability)
-      const keys = [
-        ...(ability.vsDataId ? (byRecord.get(ability.vsDataId) ?? []) : []),
-        ...lentByName(abilityNameStem(ability.name)),
-      ].filter((key) => key !== own)
-      if (!keys.length) return ability
-      changed = true
-      return { ...ability, mergedKeys: [...new Set([...(ability.mergedKeys ?? []), ...keys])] }
-    })
-    return changed ? { ...sheet, abilities } : sheet
-  }
+  data: Pick<
+    Parameters<typeof rosterDatasheet>[1],
+    'catalogueId' | 'listCatalogueId' | 'entryId' | 'detachmentIds' | 'picks' | 'pickIndex'
+  >,
+): { picks: RosterPick[]; pickIndex: number } | null {
+  const vs = vsFirstPickOf(loaded, { catalogueId: data.catalogueId, detachmentIds: data.detachmentIds ?? [] }, data.entryId)
+  if (!vs) return null
+  const { picks = [], pickIndex } = data
+  const at = pickIndex ?? -1
+  if (picks[at]?.entryId === data.entryId)
+    return { picks: picks.map((pick, index) => (index === at ? { ...pick, vs } : pick)), pickIndex: at }
+  const ally = data.listCatalogueId && data.listCatalogueId !== data.catalogueId ? { catalogueId: data.catalogueId } : {}
+  return { picks: [{ entryId: data.entryId, ...ally, vs }], pickIndex: 0 }
 }
 
-/** An ability's name apart from the value it prints and its punctuation: "Damaged: 1-4 Wounds Remaining" and "Damaged 4" are "damaged". */
-const abilityNameStem = (name: string) =>
-  name
-    .toLowerCase()
-    .split(/[:(\d"]/)[0]!
-    .replace(/[^a-z' ]+/g, ' ')
-    .trim()
-    .replace(/\s+/g, ' ')
-
 /**
- * The views of a VS pick with no catalogue tree (`vsOnlyLoadout`) in its list: with the abilities its list's Detachment
+ * The views of a VS pick (`vsOnlyLoadout`) in its list: with the abilities its list's Detachment
  * rules give it by the models and keywords VS Data fields it with and the units it stands with, as the simulator reads
  * it (`withDetachmentGrants`), and the keywords they give it (`fieldedSheets`). The list buys its Detachments from its
  * own book, an allied pick's included.
@@ -273,7 +163,8 @@ function vsOwnViews(
   roster: ReturnType<typeof rosterDatasheetSelections>,
   vs: VsBuiltUnit,
 ) {
-  const read = vsOnlyLoadout(loaded, data.catalogueId, data.entryId, vs)
+  const { custom } = data.picks[data.pickIndex] ?? {}
+  const read = vsOnlyLoadout(loaded, data.catalogueId, data.entryId, vs, custom)
   if (!read) return null
   // Its keywords as fielded in its list, those its allegiance, wargear and Detachments give it among them, as pricing
   // matches its grants by (`vsPickFieldedKeywordsFor`); a list's keywords never hang on its points.
@@ -289,12 +180,12 @@ function vsOwnViews(
     vsDefinitions: vsDefinitionsOf(vsReleaseOf(loaded, vs)) ?? undefined,
     ...(data.listCatalogueId ? { listCatalogueId: data.listCatalogueId } : {}),
   }
-  // A pick a catalogue tree stands for keeps its printed datasheet's page, which the panel's keywords and its full
-  // datasheet link read, and its lines take what its wargear and the rules it stands with change, as the simulator
-  // fields it (`withVsShownCharacteristics`), as a Tomb Blade's Shieldvanes, and its weapons and abilities what its list
-  // gives them (`withVsListGrants`), as a Detachment's Assault.
-  const printed = datasheetIn(loaded, data.catalogueId, data.entryId)
-  const placedContext = printed ? rosterDatasheetContext(loaded, data, roster) : undefined
+  // A pick keeps the page its book prints for it, which the panel's keywords and its full datasheet link read
+  // (`ownReferenceRoute`). Its lines take what its wargear
+  // and the rules it stands with change, as the simulator fields it (`withVsShownCharacteristics`), as a Tomb Blade's
+  // Shieldvanes, and its weapons and abilities what its list gives them (`withVsListGrants`), as a Detachment's Assault.
+  const page = untreedPage(loaded, data.catalogueId, data.entryId)
+  const placedContext = rosterDatasheetContext(loaded, data, roster)
   const placed = placedContext ? { ...placedContext, ...context } : undefined
   const shown = (sheet: Datasheet) =>
     placed
@@ -302,29 +193,32 @@ function vsOwnViews(
           loaded,
           data.catalogueId,
           placed,
-          withVsShownCharacteristics(loaded, data.catalogueId, placed, sheet),
+          withVsShownCharacteristics(loaded, data.catalogueId, placed, sheet, custom),
           read.carriers,
         )
       : sheet
-  // Its tree alone under the list's Detachments, which the old keys need, as cheaper to walk than its tree in the list.
-  const tree = placedContext?.selections[placedContext.unitSelectionIndex]
-  const alertKeys = catalogueAlertKeys(
-    loaded,
-    data.catalogueId,
-    data.entryId,
-    tree && { selections: [...roster.detachments, tree], unitSelectionIndex: roster.detachments.length },
-  )
   const granted = (sheet: Datasheet) =>
-    alertKeys(
-      shown({
-        ...withDetachmentGrants(loaded, data.catalogueId, context, sheet),
-        ...(printed ? { slug: printed.slug, referenceRoute: printed.referenceRoute } : {}),
-      }),
-    )
-  return {
+    shown({
+      ...withDetachmentGrants(loaded, data.catalogueId, context, sheet),
+      ...(page ? { slug: page.slug, referenceRoute: page.referenceRoute } : {}),
+    })
+  // The weapon its Enhancement improves, after its other changes, as the simulator fields it. What it could take
+  // (`available`) keeps its printed line, since the Enhancement improves only one of those it carries.
+  const { sheet: selected, carriers } = withWeaponUpgrade(loaded, vs.unit.enhancement, {
+    sheet: granted(read.selected),
     carriers: read.carriers,
-    ...fieldedSheets(loaded, data, roster, { selected: granted(read.selected), available: granted(read.available) }),
+  })
+  return {
+    // Placed on its lines before the shown sheet split them, as for a Shas'ui with one Shield Drone and a Shas'vre with two.
+    carriers: vsCarriersOnShownLines(carriers, selected.profiles),
+    ...fieldedSheets(loaded, data, roster, { selected, available: granted(read.available) }),
   }
+}
+
+/** The page a book prints for a datasheet, from VS Data alone (`ownReferenceRoute`); none where it prints none. */
+function untreedPage(loaded: LoadedCatalogue, catalogueId: string, entryId: string): Pick<Datasheet, 'slug' | 'referenceRoute'> | null {
+  const referenceRoute = ownReferenceRoute(loaded, catalogueId, entryId)
+  return referenceRoute && { slug: referenceRoute.slug, referenceRoute }
 }
 
 /**

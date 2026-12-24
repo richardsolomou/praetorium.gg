@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RosterPick } from '../core/roster'
-import type { LoadedCatalogue } from '../shared/catalogueIndex'
+import { type LoadedCatalogue, treelessCatalogue } from '../shared/catalogueIndex'
 import { calculateRosterPrice } from '../shared/pricing'
 import { textFactsOfVsData } from '../shared/vsDataEffects'
 import { vsRosterData } from '../shared/vsDataLegality'
@@ -107,22 +107,16 @@ const book = bookOf({
       : { id: key, name, type: 'model' as const, categoryLinks: categories('Character') },
   ),
 })
-const loaded = onRoster(
-  { ...book, index: { ...book.index, attachments: vsRoster.attachments, attachmentHosts: vsRoster.attachmentHosts } },
-  vsRoster,
-) as unknown as LoadedCatalogue
+const loaded = onRoster({ ...book, attachments: vsRoster.attachments }, vsRoster) as unknown as LoadedCatalogue
 const picked = (key: keyof typeof entries, attachedTo?: number, enhancement?: string): RosterPick => ({
   entryId: key,
   ...(attachedTo === undefined ? {} : { attachedTo }),
   vs: { models: { [`${entries[key][0]}.model`]: 1 }, options: {}, ...(enhancement ? { enhancement } : {}) },
 })
-const refusals = (units: RosterPick[], detachmentIds: string[] = []) =>
+const refusals = (units: RosterPick[], detachmentIds: string[] = [], on: LoadedCatalogue = loaded) =>
   (
-    calculateRosterPrice(
-      { catalogueId: 'cat', detachmentIds, disposition: null, waivedRules: ['warlord'], limit: 2000, units },
-      loaded,
-      null,
-    )?.errors ?? []
+    calculateRosterPrice({ catalogueId: 'cat', detachmentIds, disposition: null, waivedRules: ['warlord'], limit: 2000, units }, on, null)
+      ?.errors ?? []
   )
     .map((error) => error.message)
     // A host refused, and a bearer its Enhancement's eligibility refuses ("Warboss cannot take Kaptin's Hat").
@@ -152,5 +146,17 @@ describe('the hosts a held VS Data rule adds, as a list checks them', () => {
       refusals([picked('legionaries'), picked('master', 0)], ['det-pactbound']),
       refusals([picked('chosen'), picked('master', 0)], ['det-pactbound']),
     ]).toEqual([['cannot be attached to Legionaries'], []])
+  })
+})
+
+describe('the hosts a held VS Data rule adds, on a rules version with no catalogue tree', () => {
+  // No tree defines the saved entries, as once BSData is gone: every pick is VS Data's alone, and so is what it holds.
+  const treeless = treelessCatalogue({ vsRoster: { ...vsRoster, rulesVersion: 'test' } }, 'test')
+
+  it("lets a Warboss with Kaptin's Hat lead Flash Gitz, and not without it, as with a tree", () => {
+    expect([
+      refusals([picked('gitz'), picked('warboss', 0, 'host.wreckas.kaptins-hat')], ['det-wreckas'], treeless),
+      refusals([picked('gitz'), picked('warboss', 0)], ['det-wreckas'], treeless),
+    ]).toEqual([[], ['cannot be attached to Flash Gitz']])
   })
 })

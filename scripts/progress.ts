@@ -1,13 +1,13 @@
 /**
  * Measures #2007's progress and writes it into two issues: how much of list building comes from VS Data, and how many code
- * paths still read BSData, Game Datacards or the MFM fork. Reads the outputs `scripts/vsDataChoiceParity.ts --json` and
- * `scripts/vsDataAttachmentParity.ts` leave in `--from` for each rules version, the catalogue snapshot and the code itself.
+ * paths still read BSData, Game Datacards or the MFM fork. Reads the catalogue snapshot, the code itself and any choice and
+ * attachment parity outputs in `--from` for each rules version, which the parity tools that compared VS Data with the
+ * BSData catalogue tree wrote before the tree left; without them those sections read as not measured.
  * Names, IDs and counts only. With `--publish`, updates each issue found by its exact title, and comments the headline
  * numbers when they moved. `--corpus` adds the share of tournament lists `scripts/importCorpus.ts run --out` read cleanly,
  * which only a local run has.
  *
  *   pnpm exec tsx scripts/progress.ts [--catalogue catalogue-data] [--from data-dev/progress] [--corpus results.json] [--publish]
- *   pnpm exec tsx scripts/progress.ts editions
  */
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -32,8 +32,7 @@ import {
   type Section,
 } from './lib/progress'
 
-const { values, positionals } = parseArgs({
-  allowPositionals: true,
+const { values } = parseArgs({
   options: {
     catalogue: { type: 'string', default: 'catalogue-data' },
     from: { type: 'string', default: 'data-dev/progress' },
@@ -43,12 +42,6 @@ const { values, positionals } = parseArgs({
 })
 
 const native = JSON.parse(fs.readFileSync('src/shared/vsNativeUnits.json', 'utf8')) as Record<string, string[]>
-
-// The rules versions a parity run covers: those `vsDataChoiceParity.ts --write` keeps VS picks for.
-if (positionals[0] === 'editions') {
-  console.log(JSON.stringify(Object.keys(native)))
-  process.exit(0)
-}
 
 const VS_ISSUE = 'Progress: building from VS Data'
 const REMOVAL_ISSUE = 'Progress: removing BSData, Game Datacards and the MFM fork'
@@ -178,8 +171,7 @@ const detachmentKinds = (release: Release, id: string) =>
 /**
  * Every datasheet VS Data defines and offers, or only those `only` keeps, done once the builder adds it as a VS pick, else why
  * the parity tool keeps it back. One that agrees on every check is kept back for being a Warhammer Legends or Crucible one
- * the picker doesn't offer, which `vsDataChoiceParity.ts --write` leaves to the catalogue, or else is waiting for that run
- * to promote it.
+ * the picker doesn't offer, which the parity run left to the catalogue, or else was waiting for that run to promote it.
  */
 function datasheets(release: Release, only: (unit: Definition<'unit'>) => boolean = () => true): Item[] {
   const verdicts = new Map(release.choice?.units.map((verdict) => [verdict.unit, verdict]))
@@ -446,7 +438,7 @@ const PIPELINE = [
   'scripts/lib/cataloguePatches.ts',
   'scripts/lib/catalogueUpstream.ts',
 ]
-const CANONICAL = ['src/server/canonicalCatalogue.ts', 'src/server/canonicalCatalogueSources.ts', 'src/core/sourceText.ts']
+const CANONICAL = ['src/server/canonicalCatalogue.ts', 'src/core/sourceText.ts']
 /**
  * The modules that read each source's files or hold its IDs; a code path is one of them or a file importing one directly.
  * The permanent bridges for the IDs stored lists, links and battles hold do not count: `catalogue/legacy-ids` (BSData →
@@ -454,17 +446,7 @@ const CANONICAL = ['src/server/canonicalCatalogue.ts', 'src/server/canonicalCata
  * the rules-version folds (`src/core/editionMigrations.ts`).
  */
 const ROOTS: Record<Source, string[]> = {
-  bsdata: [
-    'src/core/catalogue.ts',
-    'src/core/evaluate.ts',
-    'src/core/expand.ts',
-    'src/shared/catalogueIndex.ts',
-    'src/shared/catalogue.ts',
-    'src/server/bsdataRecords.ts',
-    'src/server/definitionTexts.ts',
-    ...CANONICAL,
-    ...PIPELINE,
-  ],
+  bsdata: ['src/shared/catalogueIndex.ts', 'src/shared/catalogue.ts', 'src/server/bsdataRecords.ts', ...CANONICAL, ...PIPELINE],
   gdc: ['src/shared/datacards.ts', 'src/shared/datasheetJoin.ts', ...CANONICAL, ...PIPELINE],
   mfm: ['src/shared/mfm.ts', 'src/shared/unitPoints.ts', ...PIPELINE],
 }

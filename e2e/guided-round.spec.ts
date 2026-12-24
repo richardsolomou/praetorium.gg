@@ -34,7 +34,7 @@ async function claimFinalAwards(card: Locator) {
     .click()
 }
 
-// MFM 1.7 retires New Orders, so a new battle offers it nowhere; core tests cover it for battles set up before.
+// New Orders is a rule of tactical secondaries: offered beside them in the side's own Command phase, and gone after it.
 test('discard CP and carried cards survive a complete two-player round', async ({ page, browser }) => {
   test.setTimeout(180_000)
   const opponent = await (await browser.newContext(desktopContext)).newPage()
@@ -51,8 +51,10 @@ test('discard CP and carried cards survive a complete two-player round', async (
     'chapter-approved-2026-2027.take-and-hold-take-and-hold-layout-a',
   )
   await expect(advanceButton(page)).toBeEnabled()
-  await expect(side.getByRole('button', { name: /^Use New Orders/ })).toHaveCount(0)
-  for (let phase = 0; phase < 5; phase += 1) await advance(page)
+  await expect(side.getByRole('button', { name: 'New Orders · 1 CP' })).toBeEnabled()
+  await advance(page)
+  await expect(side.getByRole('button', { name: 'New Orders · 1 CP' })).toHaveCount(0)
+  for (let phase = 1; phase < 5; phase += 1) await advance(page)
   await page.getByRole('button', { name: 'Pass the turn', exact: true }).click()
   const scoring = page.getByRole('dialog', { name: /^Scoring end of turn points/ })
   await confirmScoring(scoring, 'Pass the turn')
@@ -103,11 +105,14 @@ test('both sides settle source final awards beyond round caps through cold offli
   await page.reload()
   await page.getByRole('button', { name: 'Pass the turn', exact: true }).click()
   const finalTurn = page.getByRole('dialog', { name: /^Scoring end of turn points/ })
-  await expect(finalTurn).toContainText('Final awards: 0 VP')
+  await expect(finalTurn).toContainText('End of battle · 0 VP')
   const primary = finalTurn.locator('[data-due="chapter-approved-2026-2027.gather-intel"]')
-  await expect(primary.getByText('End of battle', { exact: true })).toHaveCount(2)
+  const final = finalTurn.locator('[data-due="chapter-approved-2026-2027.gather-intel:end-of-battle"]')
+  await expect(final.getByRole('button', { name: /plus 5$/ })).toHaveCount(2)
   await primary.getByRole('button', { name: 'Gather Intel plus 4', exact: true }).click()
-  await claimFinalAwards(primary)
+  // A press on the round's rows leaves the end-of-battle card still to answer.
+  await expect(final).not.toHaveAttribute('data-answered')
+  await claimFinalAwards(final)
   await expect(finalTurn.locator('[data-slot="dialog-footer"] output')).toHaveAccessibleName('Scoring 10 VP')
   await expect(finalTurn).toContainText('Primary mission 15/15 this round')
   for (const width of [1440, 390]) {
@@ -134,7 +139,7 @@ test('both sides settle source final awards beyond round caps through cold offli
   const firstFinal = page.getByRole('dialog', { name: /^Scoring end of battle points/ })
   await expect(firstFinal).toBeVisible()
   await expect(page.locator('[data-scoreboard]')).not.toContainText('wins')
-  await claimFinalAwards(firstFinal)
+  await claimFinalAwards(firstFinal.locator('[data-due="chapter-approved-2026-2027.gather-intel:end-of-battle"]'))
   await expect(firstFinal.locator('[data-slot="dialog-footer"] output')).toHaveAccessibleName('Scoring 10 VP')
   await confirmScoring(firstFinal, 'Finish battle')
   await expect(page.locator('[data-scoreboard] h1')).toHaveText('Drawn at 35')

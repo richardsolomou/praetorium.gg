@@ -1,6 +1,5 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { type CatalogueFile, isAbilityProfile } from '../core/catalogue'
 import { abilityKey } from '../shared/vsDataAbilities'
 import type { VsDataSummariesFile } from '../shared/vsData'
 import { readCatalogueComposition } from './catalogueComposition'
@@ -9,18 +8,6 @@ import { readCatalogueComposition } from './catalogueComposition'
 export type AbsentAbility = readonly [datasheet: string, profile: string]
 /** A datasheet, by BSData id, and the `abilityKey` of an ability on it that a rules version does not print. */
 export type AbsentAbilityName = readonly [datasheet: string, key: string]
-
-/**
- * What a rules version's VS Data release marks absent from its datasheets: abilities BSData still gives a datasheet
- * that the version's sources do not print. `directory` is the version's catalogue, under `editions/` unless it is the base.
- */
-export function absentAbilitiesFor(
-  directory: string,
-  editionId?: string,
-): { profiles: readonly AbsentAbility[]; names: readonly AbsentAbilityName[]; retired: readonly string[] } {
-  const release = compactReleaseIn(directory, editionId)
-  return { profiles: release?.absentAbilities ?? [], names: release?.absentAbilityNames ?? [], retired: release?.retiredAbilities ?? [] }
-}
 
 /** A rules version's compacted release, read from the snapshot `directory` is, or is under for a rules version. */
 export function compactReleaseIn(directory: string, editionId?: string) {
@@ -40,90 +27,6 @@ export function compactReleaseIn(directory: string, editionId?: string) {
     keywords?: Record<string, string>
     units?: VsDataSummariesFile['units']
   }
-}
-
-type Hiding = { ids: Set<string>; keys: Set<string> }
-
-/**
- * The files with each absent ability hidden on its datasheet, by its profile's id or, without one, by its name: its
- * profile where the datasheet's entry, or an entry only it links to, holds it, and that entry's link to it where the
- * profile is shared. A datasheet also carries what it marks absent as `absentAbilities`, which the datasheet walk
- * leaves out, so a shared entry another datasheet links to keeps it there. Files are shared between rules versions, so
- * only the path to what changes is copied.
- */
-export function withoutAbsentAbilities(
-  files: CatalogueFile[],
-  absent: readonly AbsentAbility[],
-  named: readonly AbsentAbilityName[] = [],
-  /** Ability profiles, by BSData id, hidden on every datasheet: those only a record retired with no successor names. */
-  retired: readonly string[] = [],
-): CatalogueFile[] {
-  if (!absent.length && !named.length && !retired.length) return files
-  const withheld = new Set(retired)
-  const byDatasheet = new Map<string, Hiding>()
-  const of = (datasheet: string) =>
-    byDatasheet.get(datasheet) ?? byDatasheet.set(datasheet, { ids: new Set(), keys: new Set() }).get(datasheet)!
-  for (const [datasheet, profile] of absent) of(datasheet).ids.add(profile)
-  for (const [datasheet, key] of named) of(datasheet).keys.add(key)
-  const datasheets = new Map(byDatasheet)
-  // An entry only one link reaches belongs to that link's datasheet alone, so it hides there in place.
-  const linksTo = new Map<string, number>()
-  const nodes = new Map<string, Record<string, unknown>>()
-  const linksIn = (node: unknown, found: (target: string) => void): void => {
-    if (Array.isArray(node)) return node.forEach((entry) => linksIn(entry, found))
-    if (!node || typeof node !== 'object') return
-    const fields = node as Record<string, unknown>
-    if (fields.type === 'selectionEntry' && typeof fields.targetId === 'string') found(fields.targetId)
-    for (const value of Object.values(fields)) if (value && typeof value === 'object') linksIn(value, found)
-  }
-  const index = (node: unknown): void => {
-    if (Array.isArray(node)) return node.forEach(index)
-    if (!node || typeof node !== 'object') return
-    const fields = node as Record<string, unknown>
-    if (typeof fields.id === 'string' && !nodes.has(fields.id)) nodes.set(fields.id, fields)
-    for (const value of Object.values(fields)) if (value && typeof value === 'object') index(value)
-  }
-  index(files)
-  linksIn(files, (target) => linksTo.set(target, (linksTo.get(target) ?? 0) + 1))
-  const queue = [...byDatasheet.keys()]
-  for (let id = queue.pop(); id !== undefined; id = queue.pop()) {
-    const hiding = byDatasheet.get(id)!
-    linksIn(nodes.get(id), (target) => {
-      if (linksTo.get(target) !== 1 || byDatasheet.has(target)) return
-      byDatasheet.set(target, hiding)
-      queue.push(target)
-    })
-  }
-  const visit = (node: unknown, hiding: Hiding | undefined): unknown => {
-    if (Array.isArray(node)) {
-      const next = node.map((entry) => visit(entry, hiding))
-      return next.some((entry, at) => entry !== node[at]) ? next : node
-    }
-    if (!node || typeof node !== 'object') return node
-    const fields = node as Record<string, unknown>
-    const active = (typeof fields.id === 'string' && byDatasheet.get(fields.id)) || hiding
-    let changed: Record<string, unknown> | null = null
-    for (const [key, value] of Object.entries(fields)) {
-      const next = visit(value, active)
-      if (next !== value) (changed ??= { ...fields })[key] = next
-    }
-    const byName = typeof fields.name === 'string' && active?.keys.has(abilityKey(fields.name))
-    const retiredHere =
-      ('typeName' in fields && typeof fields.id === 'string' && isAbilityProfile(fields) && withheld.has(fields.id)) ||
-      (fields.type === 'profile' && typeof fields.targetId === 'string' && withheld.has(fields.targetId))
-    const absentHere =
-      !fields.hidden &&
-      (retiredHere ||
-        (active &&
-          (('typeName' in fields && typeof fields.id === 'string' && (active.ids.has(fields.id) || (isAbilityProfile(fields) && byName))) ||
-            (fields.type === 'profile' && ((typeof fields.targetId === 'string' && active.ids.has(fields.targetId)) || byName)) ||
-            // A link to a shared rule, as Lion El'Jonson's Feel No Pain 4+* to the core rule, is absent by its own id.
-            (fields.type === 'rule' && typeof fields.id === 'string' && active.ids.has(fields.id)))))
-    const marked = typeof fields.id === 'string' ? datasheets.get(fields.id) : undefined
-    if (marked) (changed ??= { ...fields }).absentAbilities = { profiles: [...marked.ids], keys: [...marked.keys] }
-    return absentHere ? { ...(changed ?? fields), hidden: true } : (changed ?? node)
-  }
-  return files.map((file) => visit(file, undefined) as CatalogueFile)
 }
 
 type ReleaseAbsences = {

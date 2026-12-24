@@ -10,9 +10,17 @@ import type { TransportCapacity, TransportCondition, TransportPool } from './vsD
  * One allowance a transport prints: how many models it holds, of which keywords, and up to what Wounds. `units`
  * marks an allowance printed in units, such as a Night Scythe's, which counts each passenger unit once whatever its size.
  * `upTo` caps how many models of some keywords ride in it, each still taking its places, as a Sokar-pattern Stormbird's
- * 55 places hold at most one Rhino.
+ * 55 places hold at most one Rhino. `byWounds` seats models of some keywords in it too, whatever `carries` says of them,
+ * each taking as many of its places as its Wounds, as a Mastodon's 45 places hold up to two Dreadnoughts.
  */
-type Pool = { capacity: number; carries: string; maxWounds?: number; units?: true; upTo?: { capacity: number; carries: string }[] }
+type Pool = {
+  capacity: number
+  carries: string
+  maxWounds?: number
+  units?: true
+  upTo?: { capacity: number; carries: string }[]
+  byWounds?: { capacity: number; carries: string }[]
+}
 
 /**
  * A printed transport rule read into what the embark checks need.
@@ -27,6 +35,8 @@ type TransportRule = {
   /** Refuses a model matching `keywords` (if any) with more Wounds than `moreWoundsThan` (if any), unless it matches `except`. */
   excluded: { keywords?: string; moreWoundsThan?: number; except?: string }[]
   space: { keywords?: string; moreWoundsThan?: number; size: number }[]
+  /** The places of models named by VS Data ID, read before `space`, as a Heavy Weapons Team among Death Korps Grenadiers. */
+  modelSpace?: { models: string[]; size: number }[]
 }
 
 export type Passenger = {
@@ -38,6 +48,9 @@ export type Passenger = {
   ridesAs?: readonly string[]
   /** The space each model takes when an ability fixes it, whatever the transport prints. */
   space?: number
+  /** Its models by kind, and how many of each still stand, where a battle tells them apart. */
+  modelLines?: readonly { models: number; model?: string; wounds?: number }[]
+  lines?: readonly { alive: number }[]
   key?: string
   /** A leader riding with the unit it joins, which an allowance in units counts as that one unit. */
   attachedTo?: string
@@ -87,18 +100,18 @@ export type PrintedTransport = {
   alternatives: string[]
   excluded: TransportRule['excluded']
   space: TransportRule['space']
+  modelSpace?: TransportRule['modelSpace']
 }
 
 const printedText = z.string().max(200)
+const capsSchema = z.array(z.object({ capacity: z.number().int().positive().max(1_000), carries: printedText })).max(20)
 const poolSchema = z.object({
   capacity: z.number().int().positive().max(1_000),
   carries: printedText,
   maxWounds: z.number().int().positive().max(1_000).optional(),
   units: z.literal(true).optional(),
-  upTo: z
-    .array(z.object({ capacity: z.number().int().positive().max(1_000), carries: printedText }))
-    .max(20)
-    .optional(),
+  upTo: capsSchema.optional(),
+  byWounds: capsSchema.optional(),
 })
 /** What a battle log may carry of a transport rule, bounded like any other command input. */
 export const printedTransportSchema = z.object({
@@ -126,6 +139,10 @@ export const printedTransportSchema = z.object({
       }),
     )
     .max(20),
+  modelSpace: z
+    .array(z.object({ models: z.array(printedText).max(50), size: z.number().int().positive().max(1_000) }))
+    .max(20)
+    .optional(),
 }) satisfies z.ZodType<PrintedTransport>
 
 /** Null when any sentence says something the checks cannot hold it to: a rule they only partly understand is not enforced partly. */
@@ -195,12 +212,15 @@ export function vsTransport(
   const [instead, ...insteadWith] = second ?? []
   const conditions = (capacity.whenEquipped ?? []).map((condition) => ({ condition, wargear: nameOf(condition) }))
   if (!main || more.length || (second && !instead) || conditions.some(({ wargear }) => !wargear)) return null
-  const pool = ({ limit, count, selectors, maxWounds, upTo }: TransportPool): Pool => ({
+  const caps = (entries: NonNullable<TransportPool['upTo']>) =>
+    entries.map((cap) => ({ capacity: cap.limit, carries: cap.selectors.join(', ') }))
+  const pool = ({ limit, count, selectors, maxWounds, upTo, byWounds }: TransportPool): Pool => ({
     capacity: limit,
     carries: selectors.join(', '),
     ...(maxWounds === undefined ? {} : { maxWounds }),
     ...(count === 'units' ? { units: true as const } : {}),
-    ...(upTo?.length ? { upTo: upTo.map((cap) => ({ capacity: cap.limit, carries: cap.selectors.join(', ') })) } : {}),
+    ...(upTo?.length ? { upTo: caps(upTo) } : {}),
+    ...(byWounds?.length ? { byWounds: caps(byWounds) } : {}),
   })
   return {
     main: pool(main),
@@ -219,6 +239,7 @@ export function vsTransport(
       ...(moreWoundsThan === undefined ? {} : { moreWoundsThan }),
       size,
     })),
+    ...(capacity.modelSpace?.length ? { modelSpace: capacity.modelSpace.map(({ models, size }) => ({ models: [...models], size })) } : {}),
   }
 }
 
@@ -237,7 +258,7 @@ export function transportRule(
 ): TransportRule | null {
   const read = typeof printed === 'object' ? printed : printedTransport(printed)
   if (!read) return null
-  const { main, instead, conditions, pools, alternatives, excluded, space } = read
+  const { main, instead, conditions, pools, alternatives, excluded, space, modelSpace } = read
   if (conditions.length && !wargear) return null
   const selected = conditions.filter((condition) =>
     wargear?.some((piece) => piece.count > 0 && piece.name.toLowerCase() === loadWargear(condition)),
@@ -248,7 +269,9 @@ export function transportRule(
     [{ ...first, carries: [first.carries, ...alternatives].join(' or ') }, ...pools],
     ...(instead ? [[instead, ...(read.insteadWith ?? [])]] : []),
   ]
-  return loads.flat().every((pool) => Number.isSafeInteger(pool.capacity) && pool.capacity > 0) ? { loads, excluded, space } : null
+  return loads.flat().every((pool) => Number.isSafeInteger(pool.capacity) && pool.capacity > 0)
+    ? { loads, excluded, space, ...(modelSpace ? { modelSpace } : {}) }
+    : null
 }
 
 /** Keywords as a rule prints them: "Necron Warrior models" are units with the Necron Warriors keyword. */
@@ -260,14 +283,26 @@ function spelled(keywords: readonly string[]) {
 }
 
 export const countedIn = (pool: Pool) => (pool.units ? 'units' : 'models')
+const capsOf = (pool: Pool) => [...(pool.upTo ?? []), ...(pool.byWounds ?? [])]
 // A refusal names an allowance's caps, as a second Rhino fills a Sokar-pattern Stormbird whatever places are left.
-const capsNamed = (pool: Pool) =>
-  pool.upTo?.length ? ` (up to ${pool.upTo.map((cap) => `${cap.capacity} ${cap.carries}`).join(', ')})` : ''
+const capsNamed = (pool: Pool) => {
+  const caps = capsOf(pool)
+  return caps.length ? ` (up to ${caps.map((cap) => `${cap.capacity} ${cap.carries}`).join(', ')})` : ''
+}
 const capacityOf = (pool: Pool) => (pool.units ? countLabel(pool.capacity, 'unit') : `${pool.capacity} models${capsNamed(pool)}`)
 const described = (load: readonly Pool[]) =>
   load
     .map((pool) => `${pool.capacity} ${pool.carries}${pool.maxWounds ? ` (up to ${pool.maxWounds} Wounds)` : ''}${capsNamed(pool)}`)
     .join(' and ')
+
+/** One way a passenger can ride: an allowance of a load, the places it takes there, and which of its `capsOf` it counts against. */
+type Seat = { pool: number; places: number; caps: number[] }
+
+/** A passenger's standing models by kind, or as one kind where the battle does not tell them apart. */
+const standingModels = ({ alive, wounds, modelLines, lines }: Passenger): { alive: number; model?: string; wounds?: number }[] =>
+  modelLines?.map((line, at) => ({ alive: lines?.[at]?.alive ?? line.models, model: line.model, wounds: line.wounds ?? wounds })) ?? [
+    { alive, wounds },
+  ]
 
 /**
  * Where each passenger rides, or why they cannot all ride together.
@@ -276,68 +311,79 @@ const described = (load: readonly Pool[]) =>
  * recorded, is counted one space per model in the first allowance.
  */
 export function transportLoad(rule: TransportRule, passengers: readonly Passenger[]): TransportLoad | Refusal {
-  // `capped[pool]` marks the caps of that allowance the passenger's models count against.
-  const needs: { models: number; units: number; alive: number; pools: number[]; capped: boolean[][] }[][] = rule.loads.map(() => [])
-  const uncapped = (load: readonly Pool[]) => load.map(() => [])
+  const needs: { units: number; alive: number; seats: Seat[] }[][] = rule.loads.map(() => [])
   for (const passenger of passengers) {
-    if (passenger.alive <= 0) continue
+    const { alive } = passenger
+    if (alive <= 0) continue
     const units = passengers.some((other) => other.key !== undefined && other.key === passenger.attachedTo) ? 0 : 1
     const keywords = passenger.keywords && spelled(passenger.keywords)
     if (!keywords) {
-      rule.loads.forEach((load, at) =>
-        needs[at]!.push({ models: passenger.alive, units, alive: passenger.alive, pools: [0], capped: uncapped(load) }),
-      )
+      for (const load of needs) load.push({ units, alive, seats: [{ pool: 0, places: alive, caps: [] }] })
       continue
     }
     const matches = (selector: string) => matchesKeywordSelector(selector, keywords)
     const ridesAs = passenger.ridesAs && spelled(passenger.ridesAs)
     const admits = ridesAs ? (selector: string) => matchesKeywordSelector(selector, ridesAs) : matches
     const { wounds } = passenger
+    const unmeasured = () =>
+      refuse('transport-capacity-unknown', `${passenger.name} has no single Wounds characteristic for this transport to measure`)
     const refused = rule.excluded.filter(
       (exclusion) => (exclusion.keywords === undefined || admits(exclusion.keywords)) && !(exclusion.except && admits(exclusion.except)),
     )
-    if (wounds === undefined && refused.some((exclusion) => exclusion.moreWoundsThan !== undefined))
-      return refuse('transport-capacity-unknown', `${passenger.name} has no single Wounds characteristic for this transport to measure`)
+    if (wounds === undefined && refused.some((exclusion) => exclusion.moreWoundsThan !== undefined)) return unmeasured()
     if (refused.some((exclusion) => exclusion.moreWoundsThan === undefined || wounds! > exclusion.moreWoundsThan))
       return refuse('transport-ineligible', `this transport cannot carry ${passenger.name}`)
+
+    const models = standingModels(passenger)
+    const placesOf = (size: (kind: (typeof models)[number]) => number) =>
+      passenger.space === undefined ? models.reduce((total, kind) => total + kind.alive * size(kind), 0) : alive * passenger.space
+    // A model an allowance seats by its Wounds rides a load only that way, whatever else the load would make of it.
+    const seatedByWounds = rule.loads.map((load) => load.some((pool) => pool.byWounds?.some((entry) => admits(entry.carries))))
+    if (passenger.space === undefined && seatedByWounds.some(Boolean) && models.some((kind) => kind.alive > 0 && !kind.wounds))
+      return unmeasured()
+    const sizeByName = (model: string | undefined) =>
+      model === undefined ? undefined : rule.modelSpace?.find((entry) => entry.models.includes(model))?.size
     const space = rule.space.filter((entry) => !entry.keywords || matches(entry.keywords))
-    if (passenger.space === undefined && wounds === undefined && space.some((entry) => entry.moreWoundsThan !== undefined))
-      return refuse('transport-capacity-unknown', `${passenger.name} has no single Wounds characteristic for this transport to measure`)
-    const size = passenger.space ?? space.find((entry) => entry.moreWoundsThan === undefined || wounds! > entry.moreWoundsThan)?.size ?? 1
-    const eligible = rule.loads.map((load) =>
-      load.flatMap((pool, at) =>
-        admits(pool.carries) && (pool.maxWounds === undefined || (wounds !== undefined && wounds <= pool.maxWounds)) ? [at] : [],
-      ),
+    if (
+      passenger.space === undefined &&
+      wounds === undefined &&
+      seatedByWounds.some((seated) => !seated) &&
+      space.some((entry) => entry.moreWoundsThan !== undefined) &&
+      models.some((kind) => kind.alive > 0 && sizeByName(kind.model) === undefined)
     )
-    if (eligible.every((pools) => !pools.length)) return refuse('transport-ineligible', `this transport cannot carry ${passenger.name}`)
-    eligible.forEach((pools, at) =>
-      needs[at]!.push({
-        models: passenger.alive * size,
-        units,
-        alive: passenger.alive,
-        pools,
-        capped: rule.loads[at]!.map((pool) => (pool.upTo ?? []).map((cap) => admits(cap.carries))),
+      return unmeasured()
+    const size = space.find((entry) => entry.moreWoundsThan === undefined || wounds! > entry.moreWoundsThan)?.size ?? 1
+    const seats = rule.loads.map((load, at) =>
+      load.flatMap((pool, index): Seat[] => {
+        if (pool.maxWounds !== undefined && (wounds === undefined || wounds > pool.maxWounds)) return []
+        const upTo = pool.upTo ?? []
+        const caps = upTo.flatMap((cap, which) => (admits(cap.carries) ? [which] : []))
+        if (seatedByWounds[at])
+          return (pool.byWounds ?? []).flatMap((entry, which) =>
+            admits(entry.carries) ? [{ pool: index, places: placesOf((kind) => kind.wounds!), caps: [...caps, upTo.length + which] }] : [],
+          )
+        return admits(pool.carries) ? [{ pool: index, places: placesOf((kind) => sizeByName(kind.model) ?? size), caps }] : []
       }),
     )
+    if (seats.every((ways) => !ways.length)) return refuse('transport-ineligible', `this transport cannot carry ${passenger.name}`)
+    seats.forEach((ways, at) => needs[at]!.push({ units, alive, seats: ways }))
   }
   for (const [at, load] of rule.loads.entries()) {
     const used = load.map(() => 0)
-    const capsUsed = load.map((pool) => (pool.upTo ?? []).map(() => 0))
+    const caps = load.map(capsOf)
+    const capsUsed = caps.map((pool) => pool.map(() => 0))
     const loadNeeds = needs[at]!
     // Few units fit in one transport, so trying every allowance for each is cheap.
     const fits = (next: number): boolean =>
       next === loadNeeds.length ||
-      loadNeeds[next]!.pools.some((pool) => {
-        const { units, models, alive, capped } = loadNeeds[next]!
-        const need = load[pool]!.units ? units : models
-        const caps = capped[pool] ?? []
+      loadNeeds[next]!.seats.some(({ pool, places, caps: counted }) => {
+        const { units, alive } = loadNeeds[next]!
+        const need = load[pool]!.units ? units : places
         if (used[pool]! + need > load[pool]!.capacity) return false
-        if (caps.some((hit, cap) => hit && capsUsed[pool]![cap]! + alive > load[pool]!.upTo![cap]!.capacity)) return false
+        if (counted.some((cap) => capsUsed[pool]![cap]! + alive > caps[pool]![cap]!.capacity)) return false
         const take = (sign: 1 | -1) => {
           used[pool]! += sign * need
-          caps.forEach((hit, cap) => {
-            if (hit) capsUsed[pool]![cap]! += sign * alive
-          })
+          for (const cap of counted) capsUsed[pool]![cap]! += sign * alive
         }
         take(1)
         if (fits(next + 1)) return true

@@ -19,7 +19,7 @@ test('the full replay preloads before scrubbing', async ({ page }) => {
   const timeline = page.getByRole('navigation', { name: 'Battle replay timeline' })
   const slider = timeline.getByRole('slider', { name: 'Replay event' })
   await slider.press('Home')
-  await expect(page.getByRole('region', { name: 'Battle scoreboard' })).toContainText('Round 0 of 5')
+  await expect(page.getByRole('region', { name: 'Battle scoreboard' })).toContainText('Not started')
   await expect(timeline).not.toContainText('Loading…')
   expect(singleRequests).toBe(0)
 })

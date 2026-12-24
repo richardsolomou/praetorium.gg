@@ -4,6 +4,7 @@ import {
   type BattleEndReason,
   type BattleSettings,
   type BattleState,
+  type ArmyChoiceUse,
   sideDisposition,
   sideDispositionChoices,
   sideWarlord,
@@ -26,6 +27,8 @@ import {
   type SecondaryStatus,
   type Phase,
   sideCaptain,
+  NEW_ORDERS,
+  newOrdersRefusal,
   type StratagemLimit,
   type UnitState,
   validate,
@@ -35,8 +38,10 @@ import {
   type BuiltRoster,
   undrawnSecondaries,
   refereeSeat,
+  type Refusal,
 } from './battle'
 import { battleUnitCounts } from './attachedUnits'
+import { battleSetupStanding, type BattleSetupStanding, type SetupMission } from './battleSetup'
 import { isPracticeSeat, playedSeatName } from './newBattle'
 import { withoutUnitNotes } from './unitNotes'
 import {
@@ -54,7 +59,9 @@ import {
 } from './missionSelections'
 
 export type MissionSelectionView = Omit<SavedMissionSelection, 'units'> & {
-  units: (SavedMissionUnit & { status: ReturnType<typeof savedMissionUnitStatus> })[]
+  /** A device keeps battle screens across releases, and a unit on one saved before 2026-11-16 has no `joined`. */
+  units: (Omit<SavedMissionUnit, 'joined'> &
+    Partial<Pick<SavedMissionUnit, 'joined'>> & { status: ReturnType<typeof savedMissionUnitStatus> })[]
 }
 export type MissionChoiceView = MissionSelectionPrompt & {
   playerId: string
@@ -96,6 +103,11 @@ export type BattleView = {
   attackerId: PlayerId | null
   /** Who takes the first turn, from the roll-off recorded before the battle begins. */
   firstPlayerId: PlayerId | null
+  /**
+   * Whose turn a finished battle ended in, which reopening it resumes; null before it ends. Absent from an older server's
+   * view, which a reader takes as not said.
+   */
+  resumePlayerId?: PlayerId | null
   settlementRound: number | null
   /** The side captain whose previous-turn scoring is being settled, visible to every seat. */
   settlementPlayerId: PlayerId | null
@@ -104,7 +116,11 @@ export type BattleView = {
   momentSeq: number
   drawAcknowledged: boolean
   settings: BattleSettings
+  /** What the battle has and misses, and what may be recorded now; absent from views an older server drew or a device cached. */
+  setup?: BattleSetupStanding
   result: { reason: BattleEndReason; concededBy: PlayerId | null } | null
+  /** Whether the page says the battle doesn't count on the leaderboard (`saysOffLeaderboard`), and never why. */
+  offLeaderboard?: true
   missionChoices?: MissionChoiceView[]
   players: {
     id: PlayerId
@@ -144,6 +160,14 @@ export type BattleView = {
     secondary: number
     total: number
     painted: boolean
+    /**
+     * Each round's use of the army's army-wide picks, with the phase and turn of each, whether it was rolled and the round it
+     * was completed in: each rule's for the army in the order of their moments, and otherwise in the order they were
+     * recorded or moved, as a correction keeps its use's place, so a unit's newest is its last, why the army's limits block one that synced
+     * over them (`overLimit`), and whether a press kept it from an earlier round (`carried`). Absent from an older server's view, whose
+     * uses carry no phase or turn, `rolled`, `completed`, `overLimit` or `carried`.
+     */
+    choiceUses?: ArmyChoiceUse[]
     paintedPoints: number
     rounds: { round: number; primary: number; secondary: number; total: number }[]
     roster: RosterView | null
@@ -170,6 +194,11 @@ export type BattleView = {
       /** Why it cannot be played now even for 0 CP, so a changed price is refused only for what it costs; absent from older servers. */
       refusalAtAnyCost?: string | null
     }[]
+    /**
+     * The tactical mission sequence's New Orders, and why it cannot be used now; absent from older servers, whose pools
+     * list it among `stratagems` instead.
+     */
+    newOrders?: { cp: number; refusal: string | null }
     secondaries: {
       key: string
       name: string
@@ -182,6 +211,8 @@ export type BattleView = {
     primaryCard: Secondary | null
     missionSelections?: MissionSelectionView[]
     finalPrimary: number
+    /** What the side scored by hand before its battle dealt missions, on no card, corrections aside; absent where nothing changed over. */
+    handScored?: { primary: number; secondary: number }
     secondaryMode: SecondaryMode
     /** Whether this side has a secondary deck, without exposing the cards in it. */
     secondaryDeckReady: boolean
@@ -197,7 +228,7 @@ export type BattleView = {
     secondaryDrawTarget: number
     secondariesToReview: string[]
   }[]
-  /** The conventional ceilings, for display beside a total. */
+  /** The ceilings shown beside a total whose side's mission states none: its pack's, else the conventional ones. */
   guides: { primary: number; secondary: number }
   deploymentId: string | null
   /** The organizer chose the battlefield, so the setup only shows it. */
@@ -220,6 +251,21 @@ export type BattleView = {
 }
 
 /**
+ * Whether a battle's page says it doesn't count on the leaderboard: a finished one whose score was entered by hand, as it
+ * was played or afterwards, or that an administrator keeps off. All read the same, so neither the page nor its data
+ * singles out one kept off. A battle with a seat the table plays never says it, and nor does an imported one that
+ * wouldn't count anyway, kept off or not.
+ */
+export function saysOffLeaderboard(
+  state: Pick<BattleState, 'status' | 'result' | 'settings'>,
+  players: readonly { automated: boolean }[],
+  { keptOff, imported }: { keptOff: boolean; imported: boolean },
+) {
+  if (state.status !== 'finished' || players.some((player) => player.automated)) return false
+  return state.settings.manual || state.result?.reason === 'reported' ? !imported : keptOff
+}
+
+/**
  * The only place visibility is decided.
  *
  * Every route and every server function reads a battle through here, so a new field
@@ -238,6 +284,11 @@ export function battleView(
   viewerId: PlayerId,
   /** The referee's name, which only the account database knows. */
   refereeName: string | null = null,
+  /** What only the rules know (`battleViewRules`). */
+  {
+    guides = { primary: PRIMARY_GUIDE, secondary: SECONDARY_GUIDE },
+    ...deals
+  }: { guides?: BattleView['guides']; dealRefusal?: Refusal | null; missions?: readonly (SetupMission | null)[] } = {},
 ): BattleView {
   const refereeing = refereeSeat(state, viewerId) !== null
   const automated = new Set(players.filter((player) => player.automated).map((player) => player.id))
@@ -266,6 +317,7 @@ export function battleView(
     activePlayerId: state.activePlayerId,
     attackerId: state.attackerId,
     firstPlayerId: state.firstPlayerId,
+    resumePlayerId: state.status === 'finished' ? state.resumePlayerId : null,
     settlementRound: state.pendingSettlement?.round ?? null,
     settlementPlayerId: state.pendingSettlement?.playerId ?? null,
     advanceRequested: state.advanceRequested,
@@ -273,6 +325,7 @@ export function battleView(
     momentSeq: state.momentSeq,
     drawAcknowledged: state.drawAcknowledged,
     settings: state.settings,
+    setup: battleSetupStanding(state, deals),
     result: state.result,
     missionChoices: state.pendingSettlement
       ? []
@@ -298,6 +351,9 @@ export function battleView(
     players: state.players.map((player) => {
       const resources = sideCaptain(state, player.side)
       const units = battleUnitCounts(player.units)
+      // A battle scored by hand plays no cards, so those chosen for later show only in `setup`: a screen that found them here,
+      // an older one included, would deal or score them.
+      const cards = state.settings.missionsLater ? { ...resources, secondaries: [], secondaryDeck: null } : resources
       return {
         id: player.id,
         side: player.side,
@@ -323,6 +379,7 @@ export function battleView(
         secondary: resources.secondary,
         total: resources.primary + resources.secondary + (state.status === 'setup' ? 0 : sidePaintedPoints(state, player.side)),
         painted: player.painted,
+        choiceUses: player.choiceUses,
         /**
          * What the bonus pays this player's side. It joins the total when the battle
          * begins, and it is the side's rather than the seat's — so every seat on a side
@@ -341,6 +398,8 @@ export function battleView(
         unitCount: units.total,
         standing: units.standing,
         deployed: units.deployed,
+        // The whole pool, New Orders' old card included, since Prep, deck repair and the spectator's tally read it. The card
+        // refuses a plain use, and the screen plays it through `newOrders` instead.
         stratagems: resources.stratagems.map((stratagem) => ({
           ...stratagem,
           uses: resources.uses.filter((use) => use.key === stratagem.key).length,
@@ -349,19 +408,21 @@ export function battleView(
           refusal: validate(state, player.id, { kind: 'use-stratagem', key: stratagem.key }),
           refusalAtAnyCost: validate(state, player.id, { kind: 'use-stratagem', key: stratagem.key, cp: 0 }),
         })),
+        newOrders: { cp: NEW_ORDERS.cp, refusal: newOrdersRefusal(state, resources)?.message ?? null },
         primaryCard: resources.primaryCard,
         missionSelections: resources.missionSelections.map((saved) => ({
           ...saved,
           units: saved.units.map((unit) => ({ ...unit, status: savedMissionUnitStatus(state, unit) })),
         })),
         finalPrimary: resources.finalPrimary,
+        ...(resources.handScored ? { handScored: resources.handScored } : {}),
         secondaryMode: resources.secondaryMode,
-        secondaryDeckReady: Boolean(resources.secondaryDeck?.length),
+        secondaryDeckReady: Boolean(cards.secondaryDeck?.length),
         secondariesDrawnThisTurn: resources.secondariesDrawnThisTurn,
         secondaryDrawTarget: secondaryDrawTarget(resources),
         secondariesToReview: resources.secondariesToReview,
-        remainingSecondaries: undrawnSecondaries(resources),
-        secondaries: resources.secondaries.map((secondary) => ({
+        remainingSecondaries: undrawnSecondaries(cards),
+        secondaries: cards.secondaries.map((secondary) => ({
           key: secondary.key,
           name: secondary.name,
           awards: secondary.awards,
@@ -372,7 +433,7 @@ export function battleView(
         })),
       }
     }),
-    guides: { primary: PRIMARY_GUIDE, secondary: SECONDARY_GUIDE },
+    guides,
     deploymentId: state.deploymentId,
     battlefieldFixed: state.battlefieldFixed,
     clockFixed: state.clockFixed,

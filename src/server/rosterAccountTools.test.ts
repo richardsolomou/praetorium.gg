@@ -28,7 +28,7 @@ vi.mock('./app', () => ({
       },
     },
     factionsFor: async () => null,
-    combatUnitsFor: async () => [
+    collectionUnitsFor: async () => [
       {
         catalogueId: 'necrons',
         name: 'Necrons',
@@ -38,6 +38,15 @@ vi.mock('./app', () => ({
         ],
       },
       { catalogueId: 'orks', name: 'Orks', units: [{ id: 'boyz', slug: 'boyz', name: 'Boyz' }] },
+    ],
+    // As without the tree: the simulator's shelves hold only what VS Data defines, whose ids list_units gives and an MCP
+    // write saves, and the collection files every datasheet a player saved.
+    combatUnitsFor: async () => [
+      {
+        catalogueId: 'necrons',
+        name: 'Necrons',
+        units: [{ id: 'vs-only-scarabs', slug: 'canoptek-scarab-swarms', name: 'Canoptek Scarab Swarms', vs: { pick: 'scarabs' } }],
+      },
     ],
   }),
 }))
@@ -93,6 +102,24 @@ it('names each owned datasheet by the id list_units gives, with what it counts a
           built: 20,
           painted: 10,
           countsAs: [{ id: 'immortals', name: 'Immortals' }],
+        },
+      ],
+    },
+  ])
+})
+
+it('names what an entry counts as by a unit only VS Data defines, as list_units gives it', async () => {
+  counts.value = { warriors: 20 }
+  countsAs.value = { warriors: ['vs-only-scarabs', 'retired'] }
+  const result = await call('get_my_collection', { faction: 'necrons' })
+  expect(result.structuredContent?.factions).toMatchObject([
+    {
+      entries: [
+        {
+          countsAs: [
+            { id: 'vs-only-scarabs', name: 'Canoptek Scarab Swarms' },
+            { id: 'retired', name: 'A datasheet from earlier rules' },
+          ],
         },
       ],
     },

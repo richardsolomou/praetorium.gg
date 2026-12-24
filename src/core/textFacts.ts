@@ -1,7 +1,6 @@
 import type { AttachmentClaim } from './attach'
-import type { StatedAllowance } from './battleChoices'
+import type { ChoiceExtraUse, ChoiceOverride, ChoicePick, ChoiceRestriction, ChoiceSelection, StatedAllowance } from './battleChoices'
 import type { CombatFacts } from './combatReading'
-import type { RecoveryReading } from './combatRecovery'
 import type { ReminderSuggestion } from './reminders'
 import type { FrozenCpGain, FrozenEventCpGain } from './abilityCp'
 import type { CoreAbility, WeaponProfileData } from './vsDataConstruction'
@@ -88,6 +87,12 @@ export type StatChange = ShownChangeScope & {
   inCombat?: true
 }
 
+/**
+ * A Hit roll Fire Overwatch hits on by one rule: `when` words what the player confirms, `led` needs the rule's holder leading
+ * a unit and `keywords` a unit matching one of them. `more` marks a rule with terms only its summary gives.
+ */
+export type OverwatchHit = { hitsOn: number; when?: string; led?: true; keywords?: string[]; more?: true }
+
 export type TextFacts = {
   weaponGrants?: WeaponAbilityGrant[]
   reserveSelectors?: string[]
@@ -139,6 +144,8 @@ export type TextFacts = {
   linkedWeapon?: true
   /** The weapon an Enhancement gives its bearer, by VS Data's `givenWeapon`: its name and its one profile. */
   givenWeapon?: { weapon: string; profile: Omit<WeaponProfileData, 'unit' | 'wargear' | 'onlyAgainst' | 'gaps'> }
+  /** What an Enhancement adds to one copy of a weapon its bearer has, by VS Data's `weaponUpgrade`. */
+  weaponUpgrade?: { weapon: string; add: Partial<Record<NonNullable<WeaponChange['characteristic']>['kind'], number>> }
   reminder?: ReminderSuggestion
   /** The 1 CP the rule gains at a fixed moment of the battle, by VS Data's `cpGain`, which a fielded unit holding it freezes. */
   cpGain?: Omit<FrozenCpGain, 'ability'>
@@ -162,10 +169,24 @@ export type TextFacts = {
   /** What the text allows a unit's battle choices, as a second Order, and the options it offers by their plural, as Orders. */
   battleChoiceAllowances?: StatedAllowance[]
   offeredOptions?: string[]
+  /**
+   * The rules, by name, whose options the text gives a unit its own pick of beside its army's, as a Captain's Strategic
+   * Acumen gives one of Combat Doctrines: to the rule's unit, with any unit its bearer leads, or to one friendly unit it
+   * selects, as Master Tactician does. Today's readers show only those two; a pick for a Stratagem's target, units by
+   * keyword or the army is carried for the readers to come.
+   */
+  choicePicks?: ChoicePick[]
+  /**
+   * How often, when and for how long the army picks the options the text offers, and where the text changes another
+   * rule's: extra uses of its spent options, a selection in place of its own, or the only options some units can have.
+   * Nothing reads them yet; a rule that records none limits nothing.
+   */
+  choiceSelection?: ChoiceSelection
+  choiceExtraUses?: ChoiceExtraUse[]
+  choiceOverrides?: ChoiceOverride[]
+  choiceRestrictions?: ChoiceRestriction[]
   /** Wargear the text says the unit has rather than one of its models, as a Plasmacyte, which marks out no model as its bearer. */
   unitHeldWargear?: string[]
-  /** The wounds and models the text restores between attacks, or that it restores them in a way no reader types yet. */
-  recovery?: RecoveryReading
   /** Set where VS Data's `restores` brings destroyed models back, which happens outside attacks. */
   modelReturns?: true
   /**
@@ -173,6 +194,8 @@ export type TextFacts = {
    * enemy can be targeted with them.
    */
   coreStratagemChanges?: true
+  /** The unmodified Hit rolls the rule has its unit's Fire Overwatch attacks hit on, in place of Snap Shooting's 6. */
+  overwatchHits?: OverwatchHit[]
   /** Null where the words take no part in combat. */
   combat?: CombatFacts | null
   /**

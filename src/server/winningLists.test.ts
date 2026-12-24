@@ -2,7 +2,6 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { expect, it, vi } from 'vitest'
-import type { CatalogueIndex } from '../core/catalogue'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import {
   fieldedDatasheets,
@@ -281,18 +280,9 @@ it("reads the last finished import's lists while a newer revision's import is pa
 })
 
 const loadedCatalogue = (revision: string): LoadedCatalogue => ({
-  index: { revision, definitions: new Map(), pointsTypeId: 'pts' } as unknown as CatalogueIndex,
-  characteristicNames: new Map(),
-  datacards: {
-    factions: new Map(),
-    detachmentRules: new Map(),
-    enhancements: new Map(),
-    armyRules: new Map(),
-    constructionDetachments: new Map(),
-  },
+  revision,
   factions: [],
   detachments: new Map(),
-  factionContents: new Map(),
 })
 
 it('serves an older verdict shape as a stand-in until the current shape finishes importing', async () => {
@@ -398,13 +388,7 @@ it('serves verdicts imported under BSData on a catalogue read from VS Data alone
       },
     }),
   )
-  // Naming reads VS Data and the frozen names alone, never a BSData definition, even for a key with no frozen name.
-  const definitions = Object.assign(new Map(), {
-    get: (entryId: string) => {
-      throw new Error(`read the BSData definition of ${entryId}`)
-    },
-  })
-  const catalogue: LoadedCatalogue = { ...vsOnly, index: { ...vsOnly.index, definitions } }
+  const catalogue: LoadedCatalogue = vsOnly
   const verdictOf = (catalogueId: string, datasheets: string[]) => {
     const { id: _, placing: __, record: ___, event: ____, ...verdict } = list('', catalogueId, datasheets)
     return verdict
@@ -421,7 +405,7 @@ it('serves verdicts imported under BSData on a catalogue read from VS Data alone
   await fs.writeFile(
     path.join(directory, 'verdicts.json'),
     JSON.stringify({
-      revision: catalogue.index.revision,
+      revision: catalogue.revision,
       lists: {
         // Marneus Calgar on the early MFM 1.5 Ultramarines book, which folds into the current one.
         [calgarList]: verdictOf('legacy-profiles~a603-5039-f08d-e841', ['profile-unit-a603-5039-f08d-e841-5302-e1f9-0338-76f9']),
@@ -478,4 +462,48 @@ it('surfaces partial lists already saved in verdicts-checking before importing m
   const progress: WinningList[][] = []
   await importableLists(directory, 'r', (found) => progress.push(found.lists))
   expect(progress.map((found) => found.map((entry) => entry.id))).toEqual([[id]])
+})
+
+it('counts a list once towards a unit it holds under two entry IDs, and finds it by either', async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'winning-lists-'))
+  const book = '36d3-36bc-68dd-40ac'
+  const champion = { unit: 'black-templars.emperors-champion', entryId: 'ce18-4cb9-c844-c869', anointed: '6026-02a5-3a68-b768' }
+  const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
+  const catalogue: LoadedCatalogue = vsOnlyCatalogue(
+    vsOnlyLoaded({
+      definitions: {
+        faction: { 'black-templars': record('Black Templars', { parent: 'space-marines' }) },
+        unit: { [champion.unit]: record("Emperor's Champion", { faction: 'black-templars', keywords: ['INFANTRY'], sizes: [1] }) },
+        model: { [`${champion.unit}.model`]: record("Emperor's Champion", { unit: champion.unit, min: 1, max: 1, wargear: {} }) },
+      },
+      factions: [
+        {
+          id: 'black-templars',
+          detachments: [],
+          units: [{ id: champion.unit, name: "Emperor's Champion", tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 100 }] }] }],
+        },
+      ],
+    }),
+  )
+  const id = '79bd96d67c746de718c92002c798f0ce'
+  const { id: _, placing: __, record: ___, event: ____, ...verdict } = list(id, book, [champion.anointed, champion.entryId])
+  await fs.writeFile(
+    path.join(directory, 'events.json'),
+    JSON.stringify([{ eventId: 'gt', name: 'gt', date: '2026-11-14', players: [{ ranking: 1, record: 'W5 L0 D0', list: id }] }]),
+  )
+  await fs.writeFile(path.join(directory, 'verdicts.json'), JSON.stringify({ revision: catalogue.revision, lists: { [id]: verdict } }))
+  const store = winningListsStore(
+    directory,
+    () => catalogue,
+    (error) => {
+      throw error
+    },
+  )
+  await store.prepare()
+  const taking = (entryId: string) => store.unitLists(book, entryId)?.lists.map(({ id: found, models }) => ({ found, models }))
+  expect({ counts: store.unitCounts(book), listed: taking(champion.entryId), other: taking(champion.anointed) }).toEqual({
+    counts: { lists: 1, units: { [champion.entryId]: 1 } },
+    listed: [{ found: id, models: [5, 5] }],
+    other: [{ found: id, models: [5, 5] }],
+  })
 })

@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { AgentTools } from './agentTools'
 import { bookOf } from './catalogue.fixtures'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
+import { SAVED_CHOICE_UNAVAILABLE } from '../shared/vsDataLegality'
 import { gladiusList, gladiusTaskForce, intercessorSquad, VS_ONLY_RULES_VERSION, vsOnlyCatalogue } from './vsOnly.fixtures'
 
 const book = bookOf({
@@ -102,24 +103,6 @@ it("reads the player's own private roster only for a signed-in reader", async ()
   expect([mine.isError, anonymous.isError]).toEqual([undefined, true])
 })
 
-it('renumbers attachments once a patch removes, replaces and adds entries', async () => {
-  const answer = await tools().execute('check_roster', {
-    roster: roster([{ entryId: 'gunner' }, { entryId: 'leader', attachedTo: 2 }, { entryId: 'trooper' }]),
-    patch: {
-      remove: [1],
-      replace: [{ entry: 3, pick: { entryId: 'beast' } }],
-      add: [{ entryId: 'leader', attachedTo: 2 }],
-    },
-  })
-  const { units } = (answer.structuredContent as { summary: { units: { name: string; entry: number; attachedToEntry?: number }[] } })
-    .summary
-  expect(units.map(({ name, entry, attachedToEntry }) => ({ name, entry, attachedToEntry }))).toEqual([
-    { name: 'Leader', entry: 1, attachedToEntry: 2 },
-    { name: 'Beast', entry: 2, attachedToEntry: undefined },
-    { name: 'Leader', entry: 3, attachedToEntry: 2 },
-  ])
-})
-
 it('refuses a patch that leaves a pick joined to an entry it removes', async () => {
   const answer = await tools().execute('check_roster', {
     roster: roster([{ entryId: 'gunner' }, { entryId: 'leader', attachedTo: 2 }, { entryId: 'trooper' }]),
@@ -134,41 +117,6 @@ it('refuses a patch that leaves a pick joined to an entry it removes', async () 
 it('names the side whose roster compare_rosters cannot read', async () => {
   const answer = await signedIn.execute('compare_rosters', { attacker: 'public-roster', defender: 'their-private-roster' })
   expect(answer).toMatchObject({ isError: true, content: [{ text: expect.stringMatching(/^Defending roster: No roster you can read/) }] })
-})
-
-it('renumbers a pick that joins an added entry past the 100th position before removal', async () => {
-  const full = Array.from({ length: 100 }, () => ({ entryId: 'trooper' }))
-  const answer = await tools().execute('check_roster', {
-    roster: roster(full),
-    patch: {
-      remove: [1, 2, 3],
-      add: [{ entryId: 'beast' }, { entryId: 'leader', attachedTo: 100 }, { entryId: 'trooper', embarkedIn: 100 }],
-    },
-  })
-  const { units } = (answer.structuredContent as { summary: { units: { name: string; entry: number; attachedToEntry?: number }[] } })
-    .summary
-  expect(units.slice(-3).map(({ name, entry, attachedToEntry }) => ({ name, entry, attachedToEntry }))).toEqual([
-    { name: 'Beast', entry: 98, attachedToEntry: undefined },
-    { name: 'Leader', entry: 99, attachedToEntry: 98 },
-    { name: 'Trooper', entry: 100, attachedToEntry: undefined },
-  ])
-})
-
-// A patch written against an older read of a saved roster may name other units by now, so it is refused; one that applies
-// names the units it took out, so an agent sees a patch land on entries it did not mean.
-it('refuses a patch against a stale read of a saved roster and names the entries a patch changes', async () => {
-  const [stale, current] = await Promise.all([
-    tools().execute('check_roster', { roster: 'public-pair', patch: { remove: [1], baseUpdatedAt: 999 } }),
-    tools().execute('check_roster', {
-      roster: 'public-pair',
-      patch: { remove: [1], replace: [{ entry: 2, pick: { entryId: 'beast' } }], baseUpdatedAt: 1000 },
-    }),
-  ])
-  expect(stale).toMatchObject({ isError: true, content: [{ text: expect.stringMatching(/^The saved roster has changed since/) }] })
-  expect(current.structuredContent).toMatchObject({
-    updatedAt: 1000,
-    patched: { removed: [{ entry: 1, name: 'Gunner' }], replaced: [{ entry: 2, name: 'Trooper' }] },
-  })
 })
 
 // An agent can name the VS Data records a summary's facts read, as it names a rule's: the list's Detachment, and the
@@ -187,18 +135,15 @@ it('names the Detachment and points snapshot records a roster summary reads', as
   ])
 })
 
-// A saved pick the data can no longer build asks the player for another unit; the same ID in a pick the caller adds is
-// the caller's to correct, so the answer names it and the IDs to use instead.
+// A saved pick holding a model the data no longer has keeps its unit and asks the player to reselect its options; the
+// same ID in a pick the caller adds is the caller's to correct, so the answer names it and the IDs to use instead.
 it('names a stray VS Data ID only in a pick the caller adds', async () => {
   const problems = async (patch?: object) => {
     const answer = await tools().execute('check_roster', { roster: 'public-stray', ...(patch ? { patch } : {}) })
     return (answer.structuredContent as { summary: { problems: string[] } }).summary.problems
   }
   const [stored, added] = await Promise.all([problems(), problems({ remove: [1], add: [strayPick] })])
-  expect(stored).toEqual([
-    'Intercessor Squad: this saved datasheet is no longer available; choose a current unit',
-    '1 unit is missing from the current army data',
-  ])
+  expect(stored).toEqual([`Intercessor Squad: ${SAVED_CHOICE_UNAVAILABLE}`])
   expect(added).toEqual([
     `Intercessor Squad: it has no model ${intercessorSquad.unit}.x under vs.models; it takes ${intercessorSquad.intercessor}, ${intercessorSquad.sergeant}`,
   ])

@@ -25,7 +25,7 @@ To see one first, open the [sample tournament](/tournaments/sample). For a one-o
 
 ![The New tournament dialog with Name, Battle format, Points, Pairing, House rules and the dates.](screenshot:tournament-new 'Battle format, the first choice after the name')
 
-In **House rules**, untick a restriction, such as **Points limit** or **Warlord**, to let lists switch it off. Tick **Legends** or **Crucible** to let lists include those datasheets. A list that needs anything you left off can't be sealed.
+In **House rules**, untick a restriction, such as **Points limit** or **Warlord**, to let lists switch it off. Tick **Legends** or **Crucible** to let lists include those datasheets, or **Custom units** for units a player gave their own points, stats or abilities, as in a narrative campaign. A list that needs anything you left off can't be sealed.
 
 Players see dates in their own timezone. After the **Seal rosters by** deadline nobody can seal or join, and anyone without a sealed roster sits the tournament out and no longer holds up the reveal. You can move either date until the reveal.
 

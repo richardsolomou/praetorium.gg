@@ -63,7 +63,8 @@ function parseCombatKeyword(text: string): CombatKeyword | null {
   const target = restriction === undefined ? undefined : targets(restriction)
   if (target === null) return null
   const suffix = target ? { target } : {}
-  const name = written.replace(/^pistol$/, 'close-quarters').replace(/^twin linked$/, 'twin-linked')
+  // VS Data spells Twin-linked with a space too, as the Indomitor Kill Team's "TWIN -LINKED".
+  const name = written.replace(/^pistol$/, 'close-quarters').replace(/^twin ?-? ?linked$/, 'twin-linked')
   const plain = simple.find((kind) => kind === name)
   if (plain) return { kind: plain, ...suffix }
   const numbered = /^(sustained hits|rapid fire|melta|blast|cleave)\s+(.+)$/.exec(name)
@@ -82,6 +83,9 @@ function parseCombatKeyword(text: string): CombatKeyword | null {
   }
   return null
 }
+
+/** What tells one weapon keyword from another however each is printed: BLAST is Blast 1, but no Sustained Hits 2 a 1. */
+export const combatKeywordKey = (text: string) => JSON.stringify(combatKeyword(text) ?? normalizeCombatKeyword(text))
 
 /** The kind of weapon keyword a phrase names with or without its amount, as "Rapid Fire weapons" does. */
 export const combatKeywordKind = (text: string) => (combatKeyword(text) ?? combatKeyword(`${text} 1`))?.kind

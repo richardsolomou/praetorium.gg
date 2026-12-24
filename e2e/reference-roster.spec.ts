@@ -5,10 +5,14 @@ import { screenshot } from './screenshots'
 
 const DATASHEET = '/factions/necrons/datasheets/imotekh-the-stormlord'
 
+/** Opens a datasheet and starts a roster from it, giving the unit's name as its page heading prints it. */
 async function addFromDatasheet(page: Page, datasheet = DATASHEET) {
   await page.goto(datasheet)
   await page.waitForLoadState('networkidle')
+  // Read before the setup dialog opens, which hides the page behind it.
+  const name = (await page.getByRole('heading', { level: 1 }).first().textContent())?.trim() ?? ''
   await page.getByRole('button', { name: 'Add to roster', exact: true }).click()
+  return name
 }
 
 /** Finishes the roster setup a datasheet's Add to roster opened, on a detachment and Take and Hold. */
@@ -29,7 +33,10 @@ test('a visitor starts a roster from a datasheet and is told when it cannot take
   await expect(page.locator('[data-unit]').filter({ hasText: 'Imotekh the Stormlord' })).toHaveCount(1)
   // Edits are kept once they settle, so leaving waits for the stored draft to hold the unit.
   await expect.poll(() => guestDraft(page)).toContain('"picks":[{')
+  const mode = page.getByRole('group', { name: 'Roster mode' })
+  await mode.getByRole('button', { name: 'Read', exact: true }).click()
 
+  // A refused add leaves the list as it was being read.
   await addFromDatasheet(page)
   await page
     .getByRole('dialog', { name: 'Add Imotekh the Stormlord to a roster' })
@@ -39,6 +46,19 @@ test('a visitor starts a roster from a datasheet and is told when it cannot take
     'The unit was not added. Limit reached: 1 of 1 permitted copies in the roster.',
   )
   await expect(page.locator('[data-unit]').filter({ hasText: 'Imotekh the Stormlord' })).toHaveCount(1)
+  await expect(mode.getByRole('button', { name: 'Read', exact: true })).toHaveAttribute('aria-pressed', 'true')
+
+  // One the list takes switches it to Edit, so the new unit's size and wargear can be set. The link opens as a fresh
+  // page, as in a new tab, where the add can come before hydration reads the stored Read.
+  await addFromDatasheet(page, '/factions/necrons/datasheets/immortals')
+  const toRoster = await page
+    .getByRole('dialog', { name: 'Add Immortals to a roster' })
+    .getByRole('link', { name: /Your unsaved roster/ })
+    .getAttribute('href')
+  await page.goto(toRoster ?? '')
+  await expect(page.locator('[data-unit="Immortals"]')).toHaveCount(1)
+  await expect(page.getByText('Switched to Edit to add Immortals', { exact: true })).toBeVisible()
+  await expect(mode.getByRole('button', { name: 'Edit', exact: true })).toHaveAttribute('aria-pressed', 'true')
 })
 
 test('a conditional core ability explains its grant first in the reference and roster', async ({ browser }) => {
@@ -137,15 +157,16 @@ test('Prosecutor Squad fixed weapons remain visible through resizing, reload and
   await expect(ranged).toHaveText('5')
   await expect(stock).toHaveText('5')
   await page.getByRole('button', { name: 'Back to roster', exact: true }).click()
-  await page.getByRole('button', { name: 'View', exact: true }).click()
+  await page.getByRole('button', { name: 'Read', exact: true }).click()
   await card.getByRole('button', { name, exact: true }).click()
   await expect(page.getByRole('heading', { name: '5× Boltgun', exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: '5× Gun Stock', exact: true })).toBeVisible()
 })
 
 test(`Eradicator melta profiles remain visible through reload and view`, async ({ page }) => {
-  const name = 'Eradicator Squad with Melta Rifles'
-  await addFromDatasheet(page, '/factions/space-marines/datasheets/eradicator-squad-with-melta-rifles')
+  // As its source spells it: BSData's Eradicator Squad with Melta Rifles, VS Data's with melta rifles.
+  const name = await addFromDatasheet(page, '/factions/space-marines/datasheets/eradicator-squad-with-melta-rifles')
+  expect(name).toMatch(/^Eradicator Squad with melta rifles$/i)
   await createFromSetup(page, 'Assault Brethren')
   const card = page.locator(`[data-unit="${name}"]`)
   await card.getByRole('button', { name, exact: true }).click()
@@ -161,7 +182,7 @@ test(`Eradicator melta profiles remain visible through reload and view`, async (
   await page.reload()
   await card.getByRole('button', { name, exact: true }).click()
   await expect(rifles.getByText('HUNTER:Monster/Vehicle', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'View', exact: true }).click()
+  await page.getByRole('button', { name: 'Read', exact: true }).click()
   await card.getByRole('button', { name, exact: true }).click()
   const viewedRifles = page.getByRole('region', { name: /Melta rifle profiles/i })
   await expect(viewedRifles.getByText('HUNTER:Monster/Vehicle', { exact: true }).first()).toBeVisible()

@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { system, bookOf, points, card, withCards } from '../../server/catalogue.fixtures'
 import { packRuntimeData } from '../../contracts/runtimeData'
 import { catalogueEditionSchema } from '../../core/catalogueEdition'
 import type { OfflineConstructionBase, OfflineConstructionSource } from '../../contracts/offlineReference'
@@ -8,14 +7,13 @@ import { battleRules, constructionRead, loadLocalRules, localConstruction } from
 import { buildConstruction } from './constructionSource'
 import { RetiredRulesVersion } from './offlineRefusal'
 import { NO_IMPORT_NAMES } from '../../shared/importNames'
-import { datacardOf } from '../../shared/datasheetJoin'
-import { datasheetIn } from '../../shared/catalogue'
-import { attachmentErrors } from '../../core/attach'
+import { noDatacards } from '../../shared/datacards'
 import { vsRosterData } from '../../shared/vsDataLegality'
-import { offlineRoster } from './offlineRoster.fixtures'
-import { vsCurrentOf } from '../../shared/vsCurrent'
+import { vsFirstPickOf } from '../../shared/vsDataPicks'
+import { treelessDownload } from './offlineRoster.fixtures'
+import { gladiusTaskForce, intercessorSquad, spaceMarines, vsOnlyLoaded } from '../../server/vsOnly.fixtures'
 import { textFactsOfVsData } from '../../shared/vsDataEffects'
-import type { LoadedCatalogue } from '../../shared/catalogueIndex'
+import { treelessCatalogue, type LoadedCatalogue } from '../../shared/catalogueIndex'
 import type { RosterPick } from '../../core/roster'
 import { shareRuntimeData } from '../../contracts/sharedRuntimeData'
 import type { RuntimeData } from '../../contracts/runtimeData'
@@ -69,8 +67,8 @@ function saveDownload(base: OfflineConstructionSource, editions: (OfflineConstru
   })
 }
 
+/** The current rules version's download, or with `versioned` a codex's, its Intercessor Squad costing `cost` for five. */
 function source(cost: number, versioned = false): OfflineConstructionSource {
-  const loaded = bookOf({ selectionEntries: [{ id: 'unit', name: 'Unit', type: 'model', costs: points(cost) }] })
   const rules = {
     factionKeys: new Map(),
     detachmentReferences: new Map(),
@@ -78,22 +76,11 @@ function source(cost: number, versioned = false): OfflineConstructionSource {
     terrainLayouts: [],
     terrainTemplates: [],
   }
+  const costs = [{ models: 5, points: cost }]
+  const units = [{ id: intercessorSquad.unit, name: 'Intercessor Squad', tiers: [{ copies: { from: 1 }, costs }] }]
   return {
-    version: 1,
+    ...treelessDownload(vsOnlyLoaded({ factions: [{ id: spaceMarines.faction, detachments: [], units }] })),
     revision: versioned ? 'codex-revision' : 'base-revision',
-    files: [
-      system,
-      {
-        catalogue: {
-          id: 'cat',
-          name: 'Test catalogue',
-          selectionEntries: [{ id: 'unit', name: 'Unit', type: 'model', costs: points(cost) }],
-        },
-      },
-    ],
-    datacards: packRuntimeData(loaded.datacards),
-    mfm: packRuntimeData(null),
-    vsRoster: packRuntimeData(offlineRoster()),
     rules: packRuntimeData(rules),
     ...(versioned
       ? {
@@ -101,7 +88,7 @@ function source(cost: number, versioned = false): OfflineConstructionSource {
             id: 'codex',
             name: 'Codex',
             status: 'preview',
-            catalogueIds: ['cat'],
+            catalogueIds: [spaceMarines.catalogueId],
             releases: [{ at: 1, status: 'preview' }],
           }),
         }
@@ -109,40 +96,28 @@ function source(cost: number, versioned = false): OfflineConstructionSource {
   }
 }
 
-it('keeps archived profile authority after a versioned offline reconstruction', () => {
-  const saved = source(80, true)
-  const loaded = bookOf({ selectionEntries: [{ id: 'unit', name: 'Unit', type: 'model' }] })
-  loaded.datacards.factions.set(
-    'test-catalogue',
-    withCards(
-      'Test catalogue',
-      new Map([['Unit', card({ points: [{ models: '1', cost: '90', keyword: null, faction: null, detachment: null }] })]]),
-    ),
-  )
-  saved.datacards = packRuntimeData(loaded.datacards)
-  saved.datacardExcludedCatalogueIds = ['cat']
-  const archived = buildConstruction(saved)
-  const ordinary = buildConstruction({ ...saved, datacardExcludedCatalogueIds: undefined })
-  expect({
-    archived: datacardOf(archived.catalogue, 'codex~cat', 'unit'),
-    ordinary: datacardOf(ordinary.catalogue, 'codex~cat', 'unit') !== null,
-  }).toEqual({ archived: null, ordinary: true })
-})
-
+/** A list of the codex's Space Marines. */
+const codexList = { catalogueId: `codex~${spaceMarines.catalogueId}`, detachmentIds: [] }
+/** The points of a list of one Intercessor Squad, as the codex reads its first pick. */
 const assessedPoints = (selected: NonNullable<Awaited<ReturnType<typeof localConstruction>>>) =>
   calculateRosterAssessment(
-    { catalogueId: 'codex~cat', detachmentIds: [], disposition: null, units: [{ entryId: 'unit' }], limit: 1000 },
+    {
+      ...codexList,
+      disposition: null,
+      units: [{ entryId: intercessorSquad.entryId, vs: vsFirstPickOf(selected.catalogue, codexList, intercessorSquad.entryId)! }],
+      limit: 1000,
+    },
     selected.catalogue,
     selected.rules,
   )?.points
 
 it('uses the selected codex prices and legality without changing the base catalogue', async () => {
   saveDownload(source(80), [source(1001, true)])
-  const selected = (await localConstruction('codex~cat'))!
+  const selected = (await localConstruction(codexList.catalogueId))!
   expect({
     points: assessedPoints(selected),
     edition: selected.catalogue.edition?.id,
-    base: (await localConstruction('cat'))?.revision,
+    base: (await localConstruction(spaceMarines.catalogueId))?.revision,
   }).toEqual({
     points: 1001,
     edition: 'codex',
@@ -152,68 +127,64 @@ it('uses the selected codex prices and legality without changing the base catalo
 
 it('reuses a selected source and replaces it after a reference refresh', async () => {
   saveDownload(source(80), [source(80, true)])
-  const first = await localConstruction('codex~cat')
-  expect(await localConstruction('codex~cat')).toBe(first)
+  const first = await localConstruction(codexList.catalogueId)
+  expect(await localConstruction(codexList.catalogueId)).toBe(first)
   saveDownload(source(80), [source(90, true)])
-  expect(await localConstruction('codex~cat')).not.toBe(first)
+  expect(await localConstruction(codexList.catalogueId)).not.toBe(first)
 })
 
 it('reconstructs a named base edition offline with stable caching and current prices', async () => {
   const edition = source(80, true).edition!
   saveDownload(source(80), [{ base: true, version: 1, revision: 'current', edition }])
-  const selected = (await localConstruction('codex~cat'))!
+  const selected = (await localConstruction(codexList.catalogueId))!
   expect({
     points: assessedPoints(selected),
     revision: selected.revision,
     edition: selected.catalogue.edition?.id,
-    cached: (await localConstruction('codex~cat')) === selected,
+    cached: (await localConstruction(codexList.catalogueId)) === selected,
   }).toEqual({ points: 80, revision: 'current', edition: 'codex', cached: true })
 })
 
-it('reconstructs shared archived construction only when selected and keeps its own prices', async () => {
-  const base = source(80)
-  const archived = source(1001, true)
-  const shared = {
+/** `archived` holding what it shares with `base` by reference, as the download writes another rules version (`sharedEdition`). */
+const sharedWith = (archived: OfflineConstructionSource, base: OfflineConstructionSource) =>
+  ({
     ...archived,
     files: archived.files.map((file, index) =>
       shareRuntimeData(file as unknown as RuntimeData, base.files[index] as unknown as RuntimeData, [String(index)]),
     ),
-    datacards: shareRuntimeData(archived.datacards!, base.datacards!),
+    ...(archived.datacards && base.datacards ? { datacards: shareRuntimeData(archived.datacards, base.datacards) } : {}),
     mfm: shareRuntimeData(archived.mfm, base.mfm),
+    vsPoints: shareRuntimeData(archived.vsPoints!, base.vsPoints!),
+    vsRoster: shareRuntimeData(archived.vsRoster!, base.vsRoster!),
     rules: shareRuntimeData(archived.rules, base.rules),
-  } as OfflineConstructionSource
-  saveDownload(base, [shared])
-  expect((await localConstruction('cat'))?.revision).toBe('base-revision')
+  }) as OfflineConstructionSource
+
+it('reconstructs shared archived construction only when selected and keeps its own prices', async () => {
+  const base = source(80)
+  saveDownload(base, [sharedWith(source(1001, true), base)])
+  expect((await localConstruction(spaceMarines.catalogueId))?.revision).toBe('base-revision')
   expect(mocks.read.mock.calls.map(([asset]) => asset)).not.toContain(mocks.reference().download.construction.editions.codex)
-  const selected = (await localConstruction('codex~cat'))!
-  expect({ points: assessedPoints(selected), cached: (await localConstruction('codex~cat')) === selected }).toEqual({
+  const selected = (await localConstruction(codexList.catalogueId))!
+  expect({ points: assessedPoints(selected), cached: (await localConstruction(codexList.catalogueId)) === selected }).toEqual({
     points: 1001,
     cached: true,
   })
 })
 
-// The download still writes an empty cards part only for tabs on releases before F2-7c; a later one may drop it.
-it('reads a download with no cards part, a shared rules version too', async () => {
-  const { datacards: _baseCards, ...base } = source(80)
-  const { datacards: _archivedCards, ...archived } = source(1001, true)
-  const shared = {
-    ...archived,
-    files: archived.files.map((file, index) =>
-      shareRuntimeData(file as unknown as RuntimeData, base.files[index] as unknown as RuntimeData, [String(index)]),
-    ),
-    mfm: shareRuntimeData(archived.mfm, base.mfm),
-    rules: shareRuntimeData(archived.rules, base.rules),
-  } as OfflineConstructionSource
-  saveDownload(base, [shared])
+// The download still writes an empty cards part, which nothing reads, only for tabs on releases before F2-7c; a later one
+// may drop it.
+it('reads a download carrying the empty cards part, a shared rules version too', async () => {
+  const base = { ...source(80), datacards: packRuntimeData(noDatacards()) }
+  saveDownload(base, [sharedWith({ ...source(1001, true), datacards: packRuntimeData(noDatacards()) }, base)])
   expect({
-    base: (await localConstruction('cat'))?.revision,
-    points: assessedPoints((await localConstruction('codex~cat'))!),
+    base: (await localConstruction(spaceMarines.catalogueId))?.revision,
+    points: assessedPoints((await localConstruction(codexList.catalogueId))!),
   }).toEqual({ base: 'base-revision', points: 1001 })
 })
 
 it('builds nothing from a shared source whose base reference is missing', async () => {
-  saveDownload(source(80), [{ ...source(80, true), datacards: { $praetoriumBase: ['missing'] } }])
-  expect(await localConstruction('codex~cat')).toBeNull()
+  saveDownload(source(80), [{ ...source(80, true), rules: { $praetoriumBase: ['missing'] } }])
+  expect(await localConstruction(codexList.catalogueId)).toBeNull()
 })
 
 it.each([PREVIOUS_TERRAIN_GEOMETRY_VERSION, TERRAIN_GEOMETRY_VERSION])(
@@ -277,18 +248,11 @@ it('refuses unavailable codexes offline instead of reading base rules or request
   expect(online).not.toHaveBeenCalled()
 })
 
-it('namespaces the catalogue used to discover detachments', () => {
-  const saved = source(80, true)
-  saved.files[1]!.catalogue!.sharedSelectionEntries = [
-    {
-      id: 'wrapper',
-      name: 'Detachments',
-      type: 'upgrade',
-      selectionEntryGroups: [{ id: 'options', selectionEntries: [{ id: 'detachment-choice', name: 'Test detachment', type: 'upgrade' }] }],
-    },
-  ]
-  const selected = buildConstruction(saved)
-  expect(selected.catalogue.detachments.get('codex~cat')?.options.map((option) => option.id)).toEqual(['detachment-choice'])
+it('offers a rules version’s Detachments under its own book IDs', () => {
+  const selected = buildConstruction(source(80, true))
+  expect(selected.catalogue.detachments.get(codexList.catalogueId)?.options.map((option) => option.id)).toEqual([
+    gladiusTaskForce.detachmentId,
+  ])
 })
 
 it('uses connected reads when the server navigator has no connectivity property', async () => {
@@ -366,57 +330,11 @@ it('keeps exports on the server, which records them, while the device could answ
   expect(await constructionRead('exportRoster', {} as never, online, 'cat')).toBe('server')
 })
 
-it('prints the stat lines VS Data gives the datasheet, as the server does', () => {
-  const saved = source(80)
-  saved.files[1]!.catalogue!.selectionEntries = [
-    {
-      id: 'unit',
-      name: 'Unit',
-      type: 'model',
-      profiles: [{ id: 'unit-profile', name: 'Unit', typeName: 'Unit', characteristics: [{ name: 'T', $text: '4' }] }],
-    },
-  ]
-  const vsProfiles = {
-    units: { unit: 'test.unit' },
-    lines: { 'test.unit': { models: ['Unit'], unit: [{ name: 'Unit', values: { toughness: '5' } }], weapons: [] } },
-  }
-  const { catalogue } = buildConstruction({ ...saved, vsProfiles: packRuntimeData(vsProfiles) })
-  expect(datasheetIn(catalogue, 'cat', 'unit')?.profiles[0]?.values).toEqual([{ name: 'T', value: '5' }])
-})
-
-it('lets a unit join the hosts VS Data gives it, as the server does', () => {
-  const saved = source(80)
-  saved.files[1]!.catalogue!.selectionEntries = [
-    { id: 'lord', name: 'Lord', type: 'model' },
-    { id: 'squad', name: 'Squad', type: 'unit' },
-  ]
-  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
-  const vsRoster = vsRosterData(
-    {
-      release: 'test',
-      rulesVersion: { edition: '11th', update: 'test' },
-      unavailable: [],
-      points: [],
-      definitions: {
-        faction: { host: record('Host', {}) },
-        unit: {
-          'host.lord': record('Lord', { faction: 'host', keywords: [], sizes: [1] }),
-          'host.squad': record('Squad', { faction: 'host', keywords: [], sizes: [5] }),
-        },
-        attachment: { 'host.lord': record('Lord', { unit: 'host.lord', leads: ['host.squad'] }) },
-      },
-    },
-    { books: {}, detachments: {}, units: { lord: 'host.lord', squad: 'host.squad' }, enhancements: {} },
-    null,
-    (id) => ({ lord: 'Lord', squad: 'Squad' })[id],
-  )
-  const { catalogue } = buildConstruction({ ...saved, vsRoster: packRuntimeData(vsRoster) })
-  expect(attachmentErrors([{ entryId: 'lord', attachedTo: 1 }, { entryId: 'squad' }], catalogue.index)).toEqual([])
-})
-
 it("judges a list's attachments and the place each unit takes in the unit it joins as the server does", () => {
   // A Chronomancer leads by its record, and Murdermind's fact names the Destroyers' Support role, which the device reads
   // from the facts its download holds, as the server reads them from its release.
+  // A book the frozen book map names (Necrons), as a catalogue offers only those (`vsOnlyBooks`).
+  const book = 'b654-a18a-ea1-3bf2'
   const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const units: Record<string, [string, string[]]> = {
     'host.lord': ['Lord', ['CHARACTER', 'INFANTRY']],
@@ -454,7 +372,7 @@ it("judges a list's attachments and the place each unit takes in the unit it joi
         },
       },
     },
-    { books: { cat: 'host' }, detachments: { 'cursed-legion': 'host.cursed-legion' }, units: {}, enhancements: {} },
+    { books: { [book]: 'host' }, detachments: { 'cursed-legion': 'host.cursed-legion' }, units: {}, enhancements: {} },
     null,
     () => undefined,
   )
@@ -465,20 +383,14 @@ it("judges a list's attachments and the place each unit takes in the unit it joi
       'ability:host.cursed-legion.murdermind': textFactsOfVsData({ attachment: { units: ['Lokhust Destroyers'], role: 'supports' } }),
     },
   }
-  const book = bookOf({})
-  const server: LoadedCatalogue = {
-    ...book,
-    index: { ...book.index, attachments: served.attachments, attachmentHosts: served.attachmentHosts },
-    vsRoster: served,
-    vs: vsCurrentOf(served, 'mfm-1-6'),
-  }
+  const server = treelessCatalogue({ vsRoster: served }, 'server')
   // The download as the device saves it: this rules version is the base one, released, as a published download names it.
   const saved = { ...source(80), vsRoster: packRuntimeData(served) }
   const edition = catalogueEditionSchema.parse({
     id: 'mfm-1-6',
     name: 'mfm-1-6',
     status: 'released',
-    catalogueIds: ['cat'],
+    catalogueIds: [book],
     releases: [{ at: 1, status: 'released' }],
   })
   const { catalogue: device } = buildConstruction(saved, { ...saved, editions: [{ base: true, version: 1, revision: 'base', edition }] })
@@ -497,7 +409,7 @@ it("judges a list's attachments and the place each unit takes in the unit it joi
   const verdicts = (loaded: LoadedCatalogue) =>
     lists.map((picks) => {
       const priced = calculateRosterPrice(
-        { catalogueId: 'cat', detachmentIds: ['cursed-legion'], disposition: null, waivedRules: ['warlord'], limit: 2000, units: picks },
+        { catalogueId: book, detachmentIds: ['cursed-legion'], disposition: null, waivedRules: ['warlord'], limit: 2000, units: picks },
         loaded,
         null,
       )

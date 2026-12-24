@@ -51,6 +51,11 @@ export type Datasheet = {
      * reference sheet, every ability VS Data links, whose summary the page and search read by it.
      */
     vsDataId?: string
+    /**
+     * The abilities of this sheet it has the player pick from, by VS Data id in printed order, as Triarch Abilities offers
+     * Phaeron of the Stars: the unit has each only while it is picked, so a sheet lists them apart (`abilityPicks`).
+     */
+    offers?: string[]
     /** The keyword a granted ability is limited to, when only some models in the unit have it. */
     models?: string
     /**
@@ -87,8 +92,8 @@ export type Datasheet = {
     mergedIds?: string[]
     /**
      * The alert keys of the granted chips a pick's shown sheet dropped as repeats of this one (`shownPickSheet`), as the
-     * core chip of Condemnatory Psalms beside Seraphim's own copy, whose saved alerts stay this chip's; on a VS pick's
-     * sheet, also the keys its entry's catalogue profiles of the same VS Data record had (`catalogueAlertKeys`).
+     * core chip of Condemnatory Psalms beside Seraphim's own copy, whose saved alerts stay this chip's; on a pick's
+     * sheet, also the keys the ability had while datasheets came from BSData (`withSavedAlertKeys`).
      */
     mergedKeys?: string[]
     /**
@@ -127,6 +132,11 @@ export type Datasheet = {
   woundsCredits?: 'line' | 'unit'
   /** Invulnerable saves only the models bearing some wargear gain, by model, where no profile is those models' alone. */
   bearerSaves?: { model: string; bearers: number; value: string; source: string }[]
+  /**
+   * The stat lines, by VS Data ID, whose invulnerable save a custom unit sets or takes away (`withCustomLines`): their
+   * profiles' saves stand as printed, and VS Data's typed saves for them don't (`withSaves`, `shownSaves`).
+   */
+  customSaves?: string[]
   /** The abilities of the enhancements the unit takes, which pages print with the choice instead of as abilities. */
   enhancements?: Datasheet['abilities']
   composition: string[]

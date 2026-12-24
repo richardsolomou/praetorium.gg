@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { calculateCombat, calculateCombatSequence, calculateCombatSteps, hitRollNeeded, type CombatInput } from './combat'
 import { combatMatchup, noExclusions, resolveCombatRequest, strongestWeaponPreferences, type CombatantSnapshot } from './combatMatchup'
-import type { CombatRecovery } from './combatRecovery'
 import { combatAttacks, sequenceKey, sequencePreference } from './combatScenario'
+import { adjustCombatWeapon } from './combatAdjustments'
+import { ignoredAdjustments } from './combatAdjustmentEffects'
+import { SHOOTING_TYPE_KEY } from './combatProfiles'
 import type { Datasheet } from './datasheet'
 import { datasheetFixture } from './datasheet.fixtures'
 
@@ -115,61 +117,107 @@ describe('the hit roll a weapon needs', () => {
   it('is nothing for a weapon that never rolls to hit', () => {
     expect(hitRollNeeded({ ...weapon, torrent: true, hitModifier: -1 }, options)).toBeNull()
   })
+
+  it('takes Plunging Fire off the BS, but not for Indirect Fire', () => {
+    const plunging = { ...options, plungingFire: true }
+    expect(hitRollNeeded(weapon, plunging)).toBe(2)
+    expect(hitRollNeeded({ ...weapon, indirectFire: true, skill: 5 }, { ...plunging, indirectFire: 'spotted' })).toBe(6)
+  })
+
+  it('offsets every BS modifier before keeping it between 2+ and 6+', () => {
+    const covered = { ...options, cover: true }
+    const steady = { ...weapon, skill: 2 }
+    expect(hitRollNeeded(steady, { ...covered, plungingFire: true })).toBe(2)
+    expect(hitRollNeeded(adjustCombatWeapon(steady, { skill: 1 }), covered)).toBe(2)
+    const poor = adjustCombatWeapon({ ...weapon, skill: 6 }, { skill: -1 })
+    expect([hitRollNeeded(poor, options), hitRollNeeded(poor, { ...options, plungingFire: true })]).toEqual([6, 6])
+  })
 })
 
-describe('two turns of the same attacks', () => {
-  // One attack that always hits and wounds on a 2+ against three one-wound models, which it can never wipe in two turns.
-  const shot = (): CombatInput => {
-    const input = phase('ranged', 1)
-    return {
-      ...input,
-      target: { groups: [{ models: 3, toughness: 4, save: 7, invulnerable: null, wounds: 1 }], feelNoPain: null },
-      weapons: [{ ...input.weapons[0]!, count: 1, torrent: true, strength: 8 }],
-    }
+describe('Fire Overwatch and Plunging Fire in a matchup', () => {
+  const values = (entries: Record<string, string>) => Object.entries(entries).map(([name, value]) => ({ name, value }))
+  const armed = (keywords: string[], snapShooting?: number): CombatantSnapshot => ({
+    sheet: datasheetFixture({
+      keywords,
+      profiles: [
+        { id: 'model', name: 'Unit', type: 'Unit', values: values({ T: '4', Sv: '3+', W: '2' }) },
+        {
+          id: 'gun',
+          name: 'Gun',
+          type: 'Ranged Weapons',
+          count: 1,
+          values: values({ Range: '36"', A: '2', BS: '3+', S: '4', AP: '0', D: '1', Keywords: 'Heavy' }),
+        },
+        {
+          id: 'carbine',
+          name: 'Carbine',
+          type: 'Ranged Weapons',
+          count: 1,
+          values: values({ Range: '24"', A: '2', BS: '3+', S: '4', AP: '0', D: '1', Keywords: 'Assault' }),
+        },
+      ],
+    }),
+    models: 1,
+    carriers: [
+      {
+        name: 'Unit',
+        models: 1,
+        weapons: [
+          { name: 'Gun', count: 1, profileIds: ['gun'] },
+          { name: 'Carbine', count: 1, profileIds: ['carbine'] },
+        ],
+      },
+    ],
+    ...(snapShooting
+      ? { rules: [{ name: 'Fire Overwatch', effects: [{ role: 'attacker', phases: ['ranged'], options: { snapShooting } }] }] }
+      : {}),
+  })
+  const target = armed(['Infantry'])
+  const adjusted = {
+    ranged: { plungingFire: true, cover: true, hitModifier: 1, lethal: false },
+    weapons: { ranged: { skill: 1, sustained: 1 } },
   }
-  const heal: CombatRecovery = {
-    heals: 'unit',
-    wounds: { dice: 0, sides: 3, bonus: 1 },
-    moment: { at: 'phase-end', phase: 'command', turn: 'own' },
-    reach: { to: 'own' },
-  }
+  const matchup = (attacker: CombatantSnapshot, defender = target, preferences = {}) =>
+    combatMatchup(attacker, defender, { preferences, excluded: noExclusions(), allocation: [] })
 
-  it('gives no uncapped means for a sequence with a step between its phases, which the larger target cannot follow', () =>
-    expect(calculateCombatSequence([shot(), shot()], undefined, [], { between: [undefined, (lost) => lost] })).not.toHaveProperty(
-      'uncappedDamage',
-    ))
-
-  it('loses each turn’s 5/6 of a model with no recovery, and only the second turn’s once a heal returns the first', () => {
-    const twice = (recovery: CombatRecovery[]) =>
-      resolveCombatRequest({ ranged: shot(), melee: null, sustained: { phases: ['ranged'], recovery } }).sustained?.result?.meanDamage
-    expect(twice([])).toBeCloseTo(10 / 6)
-    expect(twice([heal])).toBeCloseTo(5 / 6)
+  it('gives no Plunging Fire where either unit is an AIRCRAFT unit', () => {
+    const plunging = (attacker: string[], defender: string[]) =>
+      matchup(armed(attacker), armed(defender)).options('ranged', adjusted).plungingFire
+    expect([
+      plunging(['Vehicle'], ['Infantry']),
+      plunging(['Vehicle', 'Aircraft'], ['Infantry']),
+      plunging(['Infantry'], ['Aircraft']),
+    ]).toEqual([true, undefined, undefined])
   })
 
-  it('resolves every phase of the turn in both turns', () => {
-    // Each turn a shot that wounds on 2+ (5/6) and a Strength 3 blow that wounds on 5+ (1/3) against three models: 7/3
-    // lost, less the 25/324 chance all four land past the third. A second shot in place of the second blow gives more.
-    const shooting = shot()
-    const melee = {
-      ...shooting,
-      weapons: [{ ...shooting.weapons[0]!, strength: 3 }],
-      options: { ...shooting.options, phase: 'melee' as const },
-    }
-    expect(
-      resolveCombatRequest({ ranged: shooting, melee, sustained: { phases: ['ranged', 'melee'], recovery: [] } }).sustained?.result
-        ?.meanDamage,
-    ).toBeCloseTo(7 / 3 - 25 / 324)
+  it('names every modifier Fire Overwatch leaves without effect, Plunging Fire among them', () => {
+    const { scenario } = matchup(armed(['Infantry'], 5))
+    expect(scenario('ranged', adjusted)).toEqual(scenario('ranged', {}))
+    const reason = expect.stringContaining('Fire Overwatch hits on its own unmodified roll')
+    expect(ignoredAdjustments({ ...adjusted, ranged: { ...adjusted.ranged, commandReroll: 'hit' } }, scenario)).toEqual([
+      { modifier: 'ranged.plungingFire', value: true, reason },
+      { modifier: 'ranged.cover', value: true, reason },
+      { modifier: 'ranged.hitModifier', value: 1, reason },
+      { modifier: 'ranged.commandReroll', value: 'hit', reason },
+      { modifier: 'weapons.ranged.skill', value: 1, reason },
+      { modifier: 'weapons.ranged.sustained', value: 1, reason },
+    ])
   })
 
-  it('refuses two turns against a target whose losses the sequence cannot represent', () =>
-    expect(
-      resolveCombatRequest({
-        ranged: shot(),
-        melee: null,
-        sequenceError: 'Shared defence.',
-        sustained: { phases: ['ranged'], recovery: [] },
-      }).sustained,
-    ).toEqual({ error: 'Shared defence.' }))
+  it('names a manual BS step past 2+ as doing nothing unless Cover takes it up', () => {
+    const { scenario } = matchup(armed(['Infantry']))
+    const ignored = (cover: boolean) =>
+      ignoredAdjustments({ ranged: { cover }, weapons: { all: { skill: 1 }, ranged: { skill: 1 } } }, scenario).map(
+        ({ modifier }) => modifier,
+      )
+    expect([ignored(false), ignored(true)]).toEqual([['weapons.all.skill', 'weapons.ranged.skill'], []])
+  })
+
+  it('fires every weapon in Fire Overwatch, whatever shooting type the unit was left on', () => {
+    const fired = (attacker: CombatantSnapshot) =>
+      matchup(attacker, target, { [SHOOTING_TYPE_KEY]: 'assault' }).scenario('ranged', {})!.weapons.length
+    expect([fired(armed(['Infantry'])), fired(armed(['Infantry'], 6))]).toEqual([1, 2])
+  })
 })
 
 describe("a datasheet's order of weapons", () => {
@@ -270,44 +318,73 @@ describe("a datasheet's order of weapons", () => {
     for (const [at, value] of listed.entries()) expect(reversed[at]).toBeCloseTo(value, 9)
   })
 
-  it('settles choices that interact the same whichever carrier the unit lists first', async () => {
-    const mode = (id: string, attacks: string, damage: string) => ({
-      ...weapon(id, id, damage),
-      values: values({ A: attacks, BS: '2+', S: '8', AP: '0', D: damage }),
-    })
-    // One two-wound model: any 2-damage wound destroys it, a 1-damage wound only with another. With the other launcher at
-    // its first mode, the beta launcher does most with two 1-damage shots, yet with the alpha's two 2-damage shots its
-    // single 2-damage shot does more.
-    const launchers = {
-      alpha: { name: 'Alpha', modes: [mode('alpha single', '1', '1'), mode('alpha twin', '2', '2')] },
-      beta: { name: 'Beta', modes: [mode('beta heavy', '1', '2'), mode('beta twin', '2', '1')] },
-    }
-    const squad = (carriers: (typeof launchers)[keyof typeof launchers][]): CombatantSnapshot => ({
-      ...unit(
-        carriers.flatMap(({ modes }) => modes),
-        [],
-      ),
-      models: 2,
-      carriers: carriers.map(({ name, modes }) => ({
-        name,
-        models: 1,
-        weapons: [{ name: `${name} launcher`, count: 1, profileIds: modes.map(({ id }) => id) }],
-      })),
-    })
-    const lone: CombatantSnapshot = {
-      ...target,
-      sheet: { ...target.sheet, profiles: [{ id: 'target', name: 'Target', type: 'Unit', values: values({ T: '4', Sv: '7+', W: '2' }) }] },
+  const mode = (id: string, attacks: string, damage: string) => ({
+    ...weapon(id, id, damage),
+    values: values({ A: attacks, BS: '2+', S: '8', AP: '0', D: damage }),
+  })
+  // One two-wound model: any 2-damage wound destroys it, a 1-damage wound only with another. With the other launcher at
+  // its first mode, the beta launcher does most with two 1-damage shots, yet with the alpha's two 2-damage shots its
+  // single 2-damage shot does more.
+  const launchers = {
+    alpha: { name: 'Alpha', modes: [mode('alpha single', '1', '1'), mode('alpha twin', '2', '2')] },
+    beta: { name: 'Beta', modes: [mode('beta heavy', '1', '2'), mode('beta twin', '2', '1')] },
+  }
+  const squad = (carriers: { name: string; modes: Datasheet['profiles'] }[]): CombatantSnapshot => ({
+    ...unit(
+      carriers.flatMap(({ modes }) => modes),
+      [],
+    ),
+    models: carriers.length,
+    carriers: carriers.map(({ name, modes }) => ({
+      name,
       models: 1,
-    }
+      weapons: [{ name: `${name} launcher`, count: 1, profileIds: modes.map(({ id }) => id) }],
+    })),
+  })
+  const twoWounds: CombatantSnapshot = {
+    ...target,
+    sheet: { ...target.sheet, profiles: [{ id: 'target', name: 'Target', type: 'Unit', values: values({ T: '4', Sv: '7+', W: '2' }) }] },
+    models: 1,
+  }
+
+  it('settles choices that interact the same whichever carrier the unit lists first', async () => {
     const destroys = async (attacker: CombatantSnapshot) => {
-      const preferences = await strongestWeaponPreferences(attacker, lone, choices, {}, async (requests) =>
+      const preferences = await strongestWeaponPreferences(attacker, twoWounds, choices, {}, async (requests) =>
         requests.map((request) => resolveCombatRequest(request)),
       )
-      return resolveCombatRequest(combatMatchup(attacker, lone, { ...choices, preferences }).request({})).ranged?.result?.wipe
+      return resolveCombatRequest(combatMatchup(attacker, twoWounds, { ...choices, preferences }).request({})).ranged?.result?.wipe
     }
     const best = 1 - (1 - (5 / 6) ** 2) ** 3
     expect(await destroys(squad([launchers.alpha, launchers.beta]))).toBeCloseTo(best, 9)
     expect(await destroys(squad([launchers.beta, launchers.alpha]))).toBeCloseTo(best, 9)
+  })
+
+  it('settles up to 16 combinations of choices together, and more one at a time', async () => {
+    // Two identical modes that wound the target only on a 6, so they barely move what the launchers do.
+    const sidearm = (name: string) => ({
+      name,
+      modes: ['a', 'b'].map((at) => ({
+        ...weapon(`${name} ${at}`, `${name} ${at}`, '1'),
+        values: values({ A: '1', BS: '2+', S: '1', AP: '0', D: '1' }),
+      })),
+    })
+    const search = async (attacker: CombatantSnapshot) => {
+      let scenarios = 0
+      const preferences = await strongestWeaponPreferences(attacker, twoWounds, choices, {}, async (requests) => {
+        scenarios += requests.length
+        return requests.map((request) => resolveCombatRequest(request))
+      })
+      const picked = combatMatchup(attacker, twoWounds, { ...choices, preferences }).plans.ranged?.active.map(({ profile }) => profile.id)
+      return { picked, scenarios }
+    }
+    // Four two-mode weapons make 16 combinations, every one scored, so the beta launcher listed first still keeps the
+    // heavy mode that does most beside the alpha's twin shots.
+    const sixteen = await search(squad([launchers.beta, launchers.alpha, sidearm('Left'), sidearm('Right')]))
+    expect(sixteen.picked).toEqual(expect.arrayContaining(['beta heavy', 'alpha twin']))
+    // A fifth makes 32, settled one choice at a time: scoring every combination would ask for at least 32 scenarios.
+    const thirtyTwo = await search(squad([launchers.beta, launchers.alpha, sidearm('Left'), sidearm('Right'), sidearm('Rear')]))
+    expect(thirtyTwo.picked).toHaveLength(5)
+    expect(thirtyTwo.scenarios).toBeLessThan(32)
   })
 
   const fired = (profiles: Datasheet['profiles'], keywords: string[] = []) =>

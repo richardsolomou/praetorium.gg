@@ -45,6 +45,51 @@ it('says why a roster choice did not stick when setup changed underneath it', as
   expect(setProblem).toHaveBeenLastCalledWith('The setup changed while that was saving. Choose the roster again.')
 })
 
+it('says which points counted by hand were lost to a deal on the other device', async () => {
+  writeAppSnapshot.mockResolvedValue(undefined)
+  submit.mockResolvedValueOnce({
+    result: { outcome: 'stale' },
+    screen: { kind: 'battle', view: { status: 'playing', seq: 1, settings: { manual: false } } },
+  })
+  const setProblem = vi.fn()
+  const score = (category: string, delta: number) => ({ command: { kind: 'score', category, delta } as never, basedOn: 0, byHand: true })
+  await drain({ setProblem, queued: { current: [score('secondary', 3), score('primary', 2)] } })
+  expect(setProblem).toHaveBeenLastCalledWith(
+    '3 secondary VP and 2 primary VP weren’t saved: the mission cards were just dealt. Add them on the card.',
+  )
+})
+
+describe('a setup choice another device moved past', () => {
+  const stale = (view: object) => {
+    writeAppSnapshot.mockResolvedValue(undefined)
+    submit.mockResolvedValueOnce({ result: { outcome: 'stale' }, screen: { kind: 'battle', view: { status: 'setup', seq: 1, ...view } } })
+  }
+  const press = (command: object) => ({ command: command as never, basedOn: 0 })
+  const attacker = (attackerId: string) => press({ kind: 'set-attacker', attackerId })
+
+  it('says it did not stick when the new screen shows another choice', async () => {
+    stale({ attackerId: 'bob' })
+    const setProblem = vi.fn()
+    await drain({ setProblem, queued: { current: [attacker('alice')] } })
+    expect(setProblem).toHaveBeenLastCalledWith('That choice didn’t save. Choose it again.')
+  })
+
+  it('says nothing when the other device made the same choice', async () => {
+    stale({ attackerId: 'alice' })
+    const setProblem = vi.fn()
+    await drain({ setProblem, queued: { current: [attacker('alice')] } })
+    expect(setProblem).toHaveBeenLastCalledWith(null)
+  })
+
+  it('says so for a choice queued behind it that is dropped with it', async () => {
+    stale({ attackerId: 'alice', deploymentId: 'dawn', settings: { terrainLayoutId: 'a' } })
+    const setProblem = vi.fn()
+    const battlefield = press({ kind: 'set-battlefield', patternId: 'dusk', terrainLayoutId: 'b' })
+    await drain({ setProblem, queued: { current: [attacker('alice'), battlefield] } })
+    expect(setProblem).toHaveBeenLastCalledWith('That choice didn’t save. Choose it again.')
+  })
+})
+
 describe('the command queue after a failed command', () => {
   it('drops a tap built from the same screen as a failed tap', () => {
     const tap = queued(4)
@@ -105,6 +150,43 @@ describe('a press the opponent got to first', () => {
   })
 })
 
+describe('taking the turn after the other device settled it', () => {
+  const settle = { command: { kind: 'settle-opponent-turn' } as never, basedOn: 4 }
+  const answer = (view: object) =>
+    submit.mockResolvedValueOnce({ result: { outcome: 'stale', seq: 6 }, screen: { kind: 'battle', view: { seq: 6, ...view } } })
+  const asked = async (view: object, queue: object[] = [settle]) => {
+    answer(view)
+    writeAppSnapshot.mockResolvedValue(undefined)
+    capture.mockClear()
+    const setProblem = vi.fn()
+    await drain({ setProblem, seen: { current: 5 }, queued: { current: queue as never } })
+    return { problem: setProblem.mock.lastCall?.[0], counted: capture.mock.calls.some(([event]) => event === 'battle_command_failed') }
+  }
+
+  it.each(['playing', 'finished'])('says nothing and counts no failure when the %s screen shows the turn settled', async (status) => {
+    expect(await asked({ status, settlementRound: null })).toEqual({ problem: null, counted: false })
+  })
+
+  it('asks again when the answered screen still owes the settlement', async () => {
+    expect((await asked({ status: 'playing', settlementRound: 2 })).problem).toBe('Your opponent got there first. Try that again.')
+  })
+
+  it('asks again for a live mission repair whose choices the answered screen already holds', async () => {
+    const repair = { command: { kind: 'set-prep', secondaryMode: 'fixed', secondaries: [] } as never, basedOn: 4 }
+    const captain = { id: 'alice', secondaryMode: 'fixed', secondaries: [] }
+    const view = { status: 'playing', settlementRound: null, viewerId: 'alice', players: [captain] }
+    expect((await asked(view, [repair])).problem).toBe('Your opponent got there first. Try that again.')
+  })
+
+  it('asks again when a press queued behind it is dropped with it', async () => {
+    const draw = { command: { kind: 'draw-secondaries', secondaries: [] } as never, basedOn: 4 }
+    expect(await asked({ status: 'playing', settlementRound: null }, [settle, draw])).toEqual({
+      problem: 'Your opponent got there first. Try that again.',
+      counted: true,
+    })
+  })
+})
+
 describe('a command sent while the connection drops', () => {
   it('asks the player to check their connection and reports nothing', async () => {
     submit.mockRejectedValueOnce(new TypeError('Load failed'))
@@ -132,6 +214,55 @@ describe('a write that holds only for the screen it was worked out from', () => 
     submit.mockClear().mockResolvedValue({ result: { outcome: 'appended' }, screen: { kind: 'battle', view: { seq: 6 } } })
     await drain({ seen: { current: 4 }, queued: { current: [settle, settle] } })
     expect(submit.mock.calls.map(([{ data }]) => data.expectedSeq)).toEqual([5, 5])
+  })
+})
+
+describe('a later step of a correction the other seat wrote ahead of', () => {
+  const answer = (outcome: string, seq: number, picks: string) => ({
+    result: { outcome, seq },
+    screen: { kind: 'battle', view: { seq, status: 'playing', picks } },
+  })
+  const first = { command: { kind: 'use-army-choice' } as never, basedOn: 4 }
+  const later = (complete = vi.fn()) => ({
+    ...first,
+    holds: ((view: { picks: string }) => view.picks) as never,
+    failed: 'Only part of that correction was saved.',
+    saved: Promise.resolve('saved-behind'),
+    complete,
+  })
+  const sent = () => submit.mock.calls.map(([{ data }]) => [data.expectedSeq, data.operationId])
+
+  it('is sent again as a new command at the newer history when the army’s picks read the same there', async () => {
+    writeAppSnapshot.mockResolvedValue(undefined)
+    submit
+      .mockClear()
+      .mockResolvedValueOnce(answer('appended', 5, 'swapping'))
+      .mockResolvedValueOnce(answer('stale', 6, 'swapping'))
+      .mockResolvedValueOnce(answer('appended', 7, 'swapped'))
+    const setProblem = vi.fn()
+    const complete = vi.fn()
+    await drain({ seen: { current: 4 }, setProblem, queued: { current: [first, later(complete)] } })
+    expect(sent()).toEqual([
+      [4, undefined],
+      [5, 'saved-behind'],
+      [6, undefined],
+    ])
+    expect(complete).toHaveBeenCalledExactlyOnceWith(true)
+    expect(setProblem).toHaveBeenLastCalledWith(null)
+  })
+
+  it('stops, saying what was saved, when the other seat changed the army’s picks', async () => {
+    writeAppSnapshot.mockResolvedValue(undefined)
+    submit
+      .mockClear()
+      .mockResolvedValueOnce(answer('appended', 5, 'swapping'))
+      .mockResolvedValueOnce(answer('stale', 6, 'changed'))
+    const setProblem = vi.fn()
+    const behind = vi.fn()
+    await drain({ seen: { current: 4 }, setProblem, queued: { current: [first, later(), later(behind)] } })
+    expect(sent()).toHaveLength(2)
+    expect(behind).toHaveBeenCalledExactlyOnceWith(false)
+    expect(setProblem).toHaveBeenLastCalledWith('Only part of that correction was saved.')
   })
 })
 

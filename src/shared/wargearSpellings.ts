@@ -12,6 +12,7 @@ export const SPELLINGS: Record<string, string | string[]> = {
   agonizer: 'agoniser',
   'astartes-chainblade': 'astartes-chainsword',
   'astartes-chainsword': 'chainsword',
+  'astartes-grenade-launcher': 'grenade-launcher',
   'astraeus-las-ripper': 'astareus-las-ripper',
   'axe-morkai': 'axe-of-morkai',
   'befouled-fangs-and-claws': 'befouled-claws-and-fangs',
@@ -26,8 +27,10 @@ export const SPELLINGS: Record<string, string | string[]> = {
   'corsair-blaster': 'blaster',
   'corsair-shredder': 'shredder',
   'commisars-pistol': 'commissars-pistol',
+  'comms-array': 'multiwave-comms-array',
   'death-korps-of-krieg-medi-pack': 'death-korps-medi-pack',
   'demolition-charge': 'demolition-charges',
+  'dimensional-isolator': 'transdimensional-isolator',
   'distendible-jaw': 'distensible-jaw',
   'dreadnought-fist': 'dreadnought-combat-weapon',
   'exo-armour-grenade-launcher': 'exoarmour-grenade-launcher',
@@ -107,6 +110,8 @@ export const UNIT_SPELLINGS: Record<string, Record<string, string>> = {
   'space-marines.centurion-assault-squad': { 'centurion-assault-launchers': 'centurion-assault-launcher' },
   // VS Data (rules-mfm-1-7-v0.1.2) names the Initiates' Strength 5 melee profile Knives and Fists; BSData keeps Close combat weapon.
   'black-templars.crusader-squad': { 'close-combat-weapon': 'knives-and-fists' },
+  // New Recruit shortens the arm weapon VS Data and the app name whole.
+  'chaos-knights.knight-despoiler': { 'battle-cannon': 'despoiler-battle-cannon', 'heavy-stubber': 'diabolus-heavy-stubber' },
   // VS Data (rules-mfm-1-7-v0.1.3) names the Harpy's twin-linked cannons without "Twin", under IDs that keep it; BSData and
   // the printed card keep "Twin", and a Carnifex's single cannons share VS Data's spelling.
   'tyranids.harpy': { 'twin-stranglethorn-cannon': 'stranglethorn-cannon', 'twin-heavy-venom-cannon': 'heavy-venom-cannon' },
@@ -121,6 +126,8 @@ function vsSpellingsOf(bsdataKey: string, unit?: string) {
 /** Reviewed weapons BSData lists beside the wargear that carries them, where VS Data files the weapon as a profile of its carrier: weapon → carrier, both as `wargearKey`s. */
 export const CARRIED: Record<string, string> = {
   'drone-burst-cannon': 'recon-drone',
+  // The app prints a Captain in Gravis Armour's boltstorm gauntlet's melee profile as a Power fist.
+  'power-fist': 'boltstorm-gauntlet',
   'twin-pulse-blaster': 'mv15-gun-drone',
 }
 
@@ -181,6 +188,18 @@ export const vsSpelling = (name: string, vsKeys: ReadonlySet<string>, unit?: str
 export function vsKeySpelling(bsdataKey: string, vsKeys: ReadonlySet<string>, unit?: string) {
   const key = bsdataKey.replace(ARTICLE, '')
   return vsKeys.has(key) ? key : (vsSpellingsOf(key, unit).find((spelling) => vsKeys.has(spelling)) ?? key)
+}
+
+/**
+ * A printed wargear key as VS Data spells it where the two differ only in number, as a list's "Icarus autocannons" is a
+ * Knight's one "Twin Icarus autocannon": its singular, a plural read as the twin of one, or its plural. Undefined where
+ * none of these is among `vsKeys`, or more than one is, as a unit holding both a heavy bolter and a twin heavy bolter.
+ */
+export function vsNumberSpelling(key: string, vsKeys: ReadonlySet<string>): string | undefined {
+  const one = key.endsWith('s') ? key.slice(0, -1) : undefined
+  const spellings = one ? [one, ...(one.startsWith('twin-') ? [] : [`twin-${one}`])] : [`${key}s`]
+  const held = spellings.filter((spelling) => vsKeys.has(spelling))
+  return held.length === 1 ? held[0] : undefined
 }
 
 /** A VS Data weapon's key, which `vsSpelledKey` matches a BSData weapon against; each source prints articles the other omits. */

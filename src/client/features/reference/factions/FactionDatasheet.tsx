@@ -10,7 +10,14 @@ import { FactionBreadcrumb } from './FactionBreadcrumb'
 import { datasheetProfilesByKind, isWrittenInvulnerableSave, NON_STATLINE_KINDS, statlineValues } from '../../../../core/datasheetStructure'
 import { abilityRecordKey, costConditions } from '../../../../core/datasheet'
 import type { Datasheet, StructuredDatasheetProfile } from '../../../../contracts/catalogue'
-import { abilitySectionOf, abilitySections, attachmentGroups, printsTransportRule, referenceAbilities } from '../../../datasheet'
+import {
+  abilityPicks,
+  abilitySectionOf,
+  abilitySections,
+  attachmentGroups,
+  printsTransportRule,
+  referenceAbilities,
+} from '../../../datasheet'
 import { useHiddenDatasheetSources } from '../../../datasheetSources'
 import { datasheetSlugQuery, referenceChangesQuery, topFourUnitListsQuery } from '../../../queries'
 import { baseFootprints } from './hobbyKitBases'
@@ -44,6 +51,7 @@ import { TournamentListSources } from '../../rosters/TournamentListSources'
 import { FactionGames } from './FactionGames'
 import { NextStep } from '../NextStep'
 import { ContinueGuestDraft } from '../../rosters/ContinueGuestDraft'
+import type { ListedEntries } from '../../../../core/listedUnits'
 import { datasheetMatchup } from '../../../../contracts/simulatorState'
 import { useLightFirstPaint } from '../../shell/useLightFirstPaint'
 
@@ -81,7 +89,7 @@ export function FactionDatasheet() {
           actions={
             <div className="flex flex-wrap items-center gap-1">
               <AddToRoster faction={faction} entryId={sheet.id} name={sheet.name} />
-              <DatasheetAddMenu entryId={sheet.id} name={sheet.name} />
+              <DatasheetAddMenu entryId={sheet.id} listedAs={faction.listedAs} name={sheet.name} />
               <SimulateDatasheet catalogueId={faction.id} entryId={sheet.id} />
               <ModelPhotosLink name={sheet.name} />
               <Tooltip>
@@ -158,7 +166,7 @@ export function FactionDatasheet() {
                 entryId={sheet.id}
                 vsUnitId={sheet.vsUnitId}
               />
-              <Relationships sheet={sheet} abilityIds={relationshipAbilityIds} />
+              <Relationships sheet={sheet} listedAs={faction.listedAs} abilityIds={relationshipAbilityIds} />
               <TopFourLists faction={faction} entryId={sheet.id} name={sheet.name} />
               <PointsChanges faction={faction} slug={sheet.slug} />
               <DatasheetPhotos entryId={sheet.id} name={sheet.name} />
@@ -234,7 +242,8 @@ export function Abilities({
         />
       </span>
     ))
-  const of = (kind: AbilityKind) => abilities.filter((ability) => abilitySectionOf(ability) === kind)
+  const { picks, always } = abilityPicks(abilities)
+  const of = (kind: AbilityKind) => always.filter((ability) => abilitySectionOf(ability) === kind)
   const core = of('core')
   const faction = of('faction')
   const datasheet = of('datasheet')
@@ -261,6 +270,15 @@ export function Abilities({
     ) : null
   return [
     block,
+    ...picks.map(({ ability, options }) => (
+      <section id={`ability-${ability.id}`} key={ability.id} className="scroll-mt-header">
+        <SectionHeading title={ability.name} count={options.length} />
+        <div className="mb-3">
+          <AbilityRule ability={ability} rules={rules} catalogueId={catalogueId} summary={summaries?.[ability.id]} />
+        </div>
+        {cards(options)}
+      </section>
+    )),
     ...SEPARATE_ABILITY_KINDS.map((kind) => {
       const found = of(kind)
       return found.length ? (
@@ -542,13 +560,15 @@ const RELATIONSHIP_TAG = 'chip inline-flex min-h-6 items-center border-edge py-0
 
 export function Relationships({
   sheet,
+  listedAs,
   abilityIds = noAnchorIds,
 }: {
   sheet: Pick<Datasheet, 'attachments' | 'leadsBeside' | 'leaders' | 'supporters'>
+  listedAs?: ListedEntries
   abilityIds?: readonly string[]
 }) {
   const hidden = useHiddenDatasheetSources()
-  const groups = attachmentGroups(sheet, hidden)
+  const groups = attachmentGroups(sheet, hidden, listedAs)
   if (!groups.length) return <ReferenceAnchors prefix="ability" ids={abilityIds} />
   return (
     <section id="relationships">

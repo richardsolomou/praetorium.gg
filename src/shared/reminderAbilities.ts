@@ -1,16 +1,22 @@
-import { detachmentRuleSubject, fieldedReminders, reminderKey, type AbilityReminder, type ReminderSubject } from '../core/reminders'
+import {
+  chosenReminderAbilities,
+  detachmentRuleSubject,
+  fieldedReminders,
+  reminderKey,
+  type AbilityReminder,
+  type ReminderSubject,
+} from '../core/reminders'
 import type { RosterPick } from '../core/roster'
 import { abilitySummaryRecords } from './abilitySummaryRecords'
 import { routeSlug } from '../core/slug'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { pickCpGains } from './abilityCpGains'
-import { datasheetAbilitiesIn, datasheetIn, vsDetachmentRules } from './catalogue'
-import { describeDatasheetAbilities, describedAbilityKind, detachmentUpgradeNames } from './datasheetDescriptions'
+import { vsDetachmentRules } from './catalogue'
 import { detachmentReference } from './detachmentReference'
 import { boughtDetachmentIds } from './rosterDetachments'
 import type { LoadedRules } from './rules'
 import { rosterDatasheetContext, rosterDatasheetSelections } from './rosterDatasheetContext'
-import { readsOwnVsSheet, rosterLoadoutDatasheets } from './rosterReads'
+import { rosterLoadoutDatasheets } from './rosterReads'
 
 type ReminderRoster = { catalogueId: string; detachmentIds: readonly string[]; picks: readonly RosterPick[] }
 type FieldedUnit = {
@@ -19,9 +25,9 @@ type FieldedUnit = {
   choices: readonly {
     kind?: 'enhancement' | 'upgrade'
     chosen: string
-    options?: readonly { id: string; description?: string | null; vsDataId?: string }[]
+    options?: readonly { id: string; description?: string | null; vsDataId?: string; mergedIds?: readonly string[] }[]
   }[]
-  fixedEnhancements?: readonly { id: string; description?: string | null; vsDataId?: string }[]
+  fixedEnhancements?: readonly { id: string; description?: string | null; vsDataId?: string; mergedIds?: readonly string[] }[]
 }
 
 /** Each unit pick of a roster, with the datasheet it fields as: its position, catalogue, entry and context. */
@@ -31,7 +37,7 @@ function pickSheets(loaded: LoadedCatalogue, roster: ReminderRoster) {
   return prepared.unitSelections.flatMap(({ pickIndex }) => {
     const context = rosterDatasheetContext(loaded, { ...data, pickIndex }, prepared)
     const pick = data.picks[pickIndex]
-    return context && pick ? [{ pickIndex, catalogueId: pick.catalogueId ?? data.catalogueId, entryId: pick.entryId, context }] : []
+    return context && pick ? [{ pickIndex, catalogueId: pick.catalogueId ?? data.catalogueId, entryId: pick.entryId }] : []
   })
 }
 
@@ -40,33 +46,30 @@ export function datasheetReminderAbilities(
   loaded: LoadedCatalogue,
   rules: LoadedRules | null,
   roster: ReminderRoster,
-): [number, string[]][] {
-  return heldReminderAbilities(loaded, rules, roster).map(([pickIndex, held]) => [pickIndex, [...held.keys()]])
+): [number, string[], number[]][] {
+  return heldReminderAbilities(loaded, rules, roster).map(shownKeys)
 }
 
+type HeldAbility = { keys: string[]; record: string | undefined }
+const shownKeys = ([pickIndex, held]: [number, HeldAbility[]]): [number, string[], number[]] => [
+  pickIndex,
+  held.flatMap(({ keys }) => keys),
+  held.map(({ keys }) => keys.length),
+]
+
 /**
- * Each pick's datasheet abilities by alert key, each with the VS Data record its summary reads by where it has one
+ * Each pick's datasheet abilities by their alert keys, each with the VS Data record its summary reads by where it has one
  * (`abilitySummaryRecords`), the record a fielded alert freezes.
  */
-function heldReminderAbilities(
-  loaded: LoadedCatalogue,
-  rules: LoadedRules | null,
-  roster: ReminderRoster,
-): [number, Map<string, string | undefined>][] {
-  const upgradeNames = detachmentUpgradeNames(loaded, roster.catalogueId, rules)
+function heldReminderAbilities(loaded: LoadedCatalogue, rules: LoadedRules | null, roster: ReminderRoster): [number, HeldAbility[]][] {
   const recordOf = abilitySummaryRecords(loaded, rules, roster)
   const ownRosterOf = ownRosterOnce(loaded, roster)
-  return pickSheets(loaded, roster).flatMap(({ pickIndex, catalogueId, entryId, context }) => {
-    const own = ownVsSheet(loaded, rules, roster, { pickIndex, catalogueId, entryId }, ownRosterOf)
-    const sheet = own ?? datasheetAbilitiesIn(loaded, catalogueId, entryId, context)
+  return pickSheets(loaded, roster).flatMap(({ pickIndex, catalogueId, entryId }) => {
+    const sheet = ownVsSheet(loaded, rules, roster, { pickIndex, catalogueId, entryId }, ownRosterOf)
     if (!sheet) return []
-    const held = new Map<string, string | undefined>()
-    for (const ability of sheet.abilities) {
-      const described = own ? ability : { ...ability, kind: describedAbilityKind(ability, upgradeNames) }
-      const record = recordOf(described, { entryId, catalogueId })
-      for (const key of alertKeysOf(described)) held.set(key, held.get(key) ?? record)
-    }
-    return [[pickIndex, held]]
+    return [
+      [pickIndex, sheet.abilities.map((ability) => ({ keys: alertKeysOf(ability), record: recordOf(ability, { entryId, catalogueId }) }))],
+    ]
   })
 }
 
@@ -84,10 +87,7 @@ function ownRosterOnce(loaded: LoadedCatalogue, roster: ReminderRoster) {
     ))
 }
 
-/**
- * The sheet a pick that reads its VS build alone (`readsOwnVsSheet`) shows in its loadout, whose abilities its alerts are
- * set on; null for any other pick, whose alerts are keyed by its catalogue tree.
- */
+/** The sheet a pick shows in its loadout, whose abilities its alerts are set on; null for one VS Data builds nothing for. */
 function ownVsSheet(
   loaded: LoadedCatalogue,
   rules: LoadedRules | null,
@@ -95,7 +95,6 @@ function ownVsSheet(
   pick: { pickIndex: number; catalogueId: string; entryId: string },
   ownRosterOf: () => ReturnType<typeof rosterDatasheetSelections>,
 ) {
-  if (!readsOwnVsSheet(loaded, { ...pick, picks: roster.picks })) return null
   const data = {
     catalogueId: pick.catalogueId,
     ...(pick.catalogueId === roster.catalogueId ? {} : { listCatalogueId: roster.catalogueId }),
@@ -118,18 +117,21 @@ const alertKeysOf = (ability: ReminderSubject & { id: string }) => [
  * The VS Data record each unit's alerts freeze, by unit and alert key: its datasheet abilities' (`heldReminderAbilities`)
  * and those of the Enhancements and Upgrades it takes, which pricing files by their records.
  */
-function unitReminderRecords(held: readonly [number, ReadonlyMap<string, string | undefined>][], units: readonly FieldedUnit[]) {
+function unitReminderRecords(held: readonly [number, readonly HeldAbility[]][], units: readonly FieldedUnit[]) {
   const records = new Map<number, Map<string, string>>()
   const add = (unit: number, key: string, record: string | undefined) => {
     if (!record) return
     const ofUnit = records.get(unit) ?? new Map<string, string>()
     records.set(unit, ofUnit.set(key, ofUnit.get(key) ?? record))
   }
-  for (const [pickIndex, abilities] of held) for (const [key, record] of abilities) add(pickIndex, key, record)
+  for (const [pickIndex, abilities] of held) for (const { keys, record } of abilities) for (const key of keys) add(pickIndex, key, record)
   for (const { key: unit, choices, fixedEnhancements = [] } of units) {
-    for (const { kind, chosen, options } of choices)
-      if (kind) add(unit, `${kind}:${chosen}`, options?.find((option) => option.id === chosen)?.vsDataId)
-    for (const enhancement of fixedEnhancements) add(unit, `enhancement:${enhancement.id}`, enhancement.vsDataId)
+    for (const choice of choices) {
+      const record = choice.options?.find((option) => option.id === choice.chosen)?.vsDataId
+      for (const key of chosenReminderAbilities([choice]).flat()) add(unit, key, record)
+    }
+    for (const enhancement of fixedEnhancements)
+      for (const key of chosenReminderAbilities([], [enhancement]).flat()) add(unit, key, enhancement.vsDataId)
   }
   return records
 }
@@ -150,22 +152,19 @@ function currentDescriptions(
     if (subject.description) descriptions.set(reminderKey(subject), subject.description)
   }
   const ownRosterOf = ownRosterOnce(loaded, roster)
-  for (const { pickIndex, catalogueId, entryId, context } of pickSheets(loaded, roster)) {
+  for (const { pickIndex, catalogueId, entryId } of pickSheets(loaded, roster)) {
     const own = ownVsSheet(loaded, rules, roster, { pickIndex, catalogueId, entryId }, ownRosterOf)
-    if (own) {
-      for (const ability of own.abilities)
-        if (ability.description) for (const key of alertKeysOf(ability)) descriptions.set(key, ability.description)
-    } else
-      describeDatasheetAbilities(loaded, catalogueId, datasheetIn(loaded, catalogueId, entryId, context), rules)?.abilities.forEach(add)
+    for (const ability of own?.abilities ?? [])
+      if (ability.description) for (const key of alertKeysOf(ability)) descriptions.set(key, ability.description)
   }
   for (const { id, cards } of detachments) cards.forEach((rule) => add(detachmentRuleSubject(id, rule)))
+  const describe = (keys: readonly string[], description: string | null | undefined) => {
+    if (description) for (const key of keys) descriptions.set(key, description)
+  }
   for (const { choices, fixedEnhancements = [] } of units) {
-    for (const { kind, chosen, options: chosenFrom } of choices) {
-      const option = kind && chosenFrom?.find((candidate) => candidate.id === chosen)
-      if (option) add({ id: option.id, kind, name: '', description: option.description })
-    }
-    for (const enhancement of fixedEnhancements)
-      add({ id: enhancement.id, kind: 'enhancement', name: '', description: enhancement.description })
+    for (const choice of choices)
+      describe(chosenReminderAbilities([choice]).flat(), choice.options?.find((option) => option.id === choice.chosen)?.description)
+    for (const enhancement of fixedEnhancements) describe(chosenReminderAbilities([], [enhancement]).flat(), enhancement.description)
   }
   return descriptions
 }
@@ -203,7 +202,7 @@ export function fieldingReminders(
   return fieldedReminders(
     current,
     { detachmentIds: detachments.map(({ id }) => id), units },
-    held.map(([pickIndex, abilities]) => [pickIndex, [...abilities.keys()]]),
+    held.map(shownKeys),
     warlordRules,
     detachmentRuleRecords(loaded, roster.catalogueId, detachments),
     unitReminderRecords(held, units),

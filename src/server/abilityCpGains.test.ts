@@ -7,13 +7,13 @@ import { ALICE, BOB, log, NAMES, PLAYERS } from '../core/battle.fixtures'
 import { battleReport } from '../core/battleReport'
 import { commandSchema } from '../core/commands'
 import { withFrozenCpGains } from '../shared/abilityCpGains'
-import { datasheetAbilitiesIn } from '../shared/catalogue'
-import { rosterDatasheetContext, rosterDatasheetSelections } from '../shared/rosterDatasheetContext'
 import { textFactsOfVsData, vsDataEffectsPath } from '../shared/vsDataEffects'
 import { vsRosterData } from '../shared/vsDataLegality'
+import { vsFirstPickOf } from '../shared/vsDataPicks'
 import { bsdataRecordsIn } from './bsdataRecords'
 import { ability, bookOf, onRoster } from './catalogue.fixtures'
 import { vsDataReleaseFiles, writeFiles } from './vsData.fixtures'
+import { gladiusList, spaceMarines, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
 import { compactVsDataRelease } from './vsDataRelease'
 
 /** A `cpGain` block for every moment VS Data spells, as its release publishes them, by the profile that holds each. */
@@ -118,39 +118,59 @@ function loadedRelease() {
   )
 }
 
-it('freezes every typed CP gain a pick holds through its attach-roster, and nothing an unresolved block or unproven holder gives', () => {
-  const loaded = loadedRelease()
+// As a VS-only Space Marine Captain's datasheet prints Transhuman Strategist, an army rule VS Data lists among the unit's
+// rules (`armyRules`) and not among its own abilities.
+it('freezes the CP gain of an army rule a unit only VS Data defines prints, as its sheet shows it', () => {
+  const captain = 'space-marines.test-captain'
+  const strategist = 'space-marines.transhuman-strategist'
+  const definition = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const loaded = vsOnlyCatalogue(
+    vsOnlyLoaded({
+      definitions: {
+        unit: {
+          [captain]: definition('Test Captain', {
+            faction: spaceMarines.faction,
+            coreAbilities: [],
+            factionKeywords: ['ADEPTUS ASTARTES'],
+            keywords: ['CHARACTER', 'INFANTRY', 'ADEPTUS ASTARTES'],
+            sizes: [1],
+            armyRules: [strategist],
+          }),
+        },
+        model: { [`${captain}.captain`]: definition('Test Captain', { unit: captain, min: 1, max: 1, wargear: {} }) },
+      },
+      factions: [
+        {
+          id: spaceMarines.faction,
+          detachments: [],
+          units: [{ id: captain, name: 'Test Captain', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 80 }] }] }],
+        },
+      ],
+      rules: [rule(strategist, 'Transhuman Strategist', { cpGain: blocks.transhuman!.cpGain })],
+    }),
+  )
+  const entryId = `vs:${captain}`
+  const vs = { ...vsFirstPickOf(loaded, gladiusList, entryId)!, warlord: `${captain}.captain` }
   const fielded: Roster = {
-    name: 'Host',
-    text: 'Lord\nWarrior',
+    name: 'Marines',
+    text: 'Test Captain',
     built: {
-      catalogueId: 'cat',
+      catalogueId: spaceMarines.catalogueId,
       revision: 'rev',
       limit: 2000,
       detachment: null,
       disposition: null,
-      detachmentIds: [],
-      picks: [{ entryId: 'lord' }, { entryId: 'warrior' }],
+      detachmentIds: [...gladiusList.detachmentIds],
+      picks: [{ entryId, vs }],
       printedDefaults: true,
-      units: [
-        { key: '0-lord', entryId: 'lord', name: 'Lord', points: 100, models: 1 },
-        { key: '1-warrior', entryId: 'warrior', name: 'Warrior', points: 100, models: 1 },
-      ],
+      units: [{ key: '0-captain', entryId, name: 'Test Captain', points: 80, models: 1 }],
     },
   }
   // Stored and read back as the log keeps it.
   const command = commandSchema.parse(JSON.parse(JSON.stringify({ kind: 'attach-roster', roster: withFrozenCpGains(fielded, loaded) })))
-  const [lord, warrior] = reduceBattle(['alice'], [{ seq: 1, by: 'alice', at: 0, command }]).players[0]!.units
-
-  expect(lord?.cpGains?.toSorted((left, right) => left.ability.localeCompare(right.ability))).toEqual([
-    { ability: 'Grand Strategist', timing: { moment: 'phase-start', phase: 'command', turn: 'your-turn' }, condition: 'on-battlefield' },
-    { ability: 'Opening Gambit', timing: { moment: 'round-end', phase: null, turn: 'either', firstRoundOnly: true } },
-    { ability: 'Reckoning', timing: { moment: 'turn-end', phase: null, turn: 'your-turn' } },
+  expect(reduceBattle(['alice'], [{ seq: 1, by: 'alice', at: 0, command }]).players[0]!.units[0]?.cpGains).toEqual([
     { ability: 'Transhuman Strategist', timing: { moment: 'round-start', phase: null, turn: 'either' }, condition: 'warlord' },
-    { ability: 'Vigil', timing: { moment: 'turn-start', phase: null, turn: 'either' } },
-    { ability: 'Volley Command', timing: { moment: 'phase-end', phase: 'shooting', turn: 'opponent-turn' } },
   ])
-  expect(warrior?.cpGains).toBeUndefined()
 })
 
 it('freezes a Detachment rule’s CP gain on an event by its ID, which its side claims by name within the round’s 1 CP', () => {
@@ -227,34 +247,6 @@ const companionsBattle = (attach: Command, ...after: [string, Command][]) =>
     [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
     ...after,
   )
-
-it('freezes the CP gains a roll, an event or a choice decides, which its side claims by name within the round’s 1 CP', () => {
-  const attach = companionsAttach(true)
-  const rolled: Command = { kind: 'adjust-cp', delta: 1, claim: 'Rolled Fortune' }
-  const chosen: Command = { kind: 'adjust-cp', delta: 1, claim: 'Labyrinthine Cunning' }
-  const before = reduceBattle(PLAYERS, companionsBattle(attach))
-  const claimed = reduceBattle(PLAYERS, companionsBattle(attach, [ALICE, rolled]))
-
-  // The Detachment's rule, then the Lord's ability; the typed event gain stays its own list.
-  expect([claimAbilityCpGains(before, 0), claimAbilityCpGains(before, 1)]).toEqual([
-    [{ ability: 'Labyrinthine Cunning' }, { ability: 'Rolled Fortune' }],
-    [],
-  ])
-  expect(eventAbilityCpGains(before, 0)).toEqual([{ ability: 'Heroes of Legend', conditional: true }])
-  // Claimed by its own field, which an older server's schema strips to the plain 1 CP, never as a due ability.
-  expect([
-    validate(before, ALICE, rolled),
-    validate(before, ALICE, chosen),
-    validate(before, BOB, rolled),
-    validate(before, ALICE, { kind: 'adjust-cp', delta: 1, ability: 'Rolled Fortune' }),
-  ]).toEqual([null, null, 'that ability gains no command point now', 'that ability gains no command point now'])
-  expect(validate(before, ALICE, { ...rolled, delta: 2 })).toBe('an ability gains 1 command point')
-  expect([claimed.players[0]!.cp - before.players[0]!.cp, validate(claimed, ALICE, chosen)]).toEqual([
-    1,
-    'a side can gain at most 1 additional command point per battle round',
-  ])
-  expect(battleReport(NAMES, companionsBattle(attach, [ALICE, rolled])).at(-1)?.text).toBe('Alice gains 1 CP from Rolled Fortune')
-})
 
 // As an older server stores the list, and an older client reads a newer log, with no claims frozen.
 it('folds a log without frozen claims as before, a claim logged against one still crediting its 1 CP', () => {
@@ -361,47 +353,6 @@ describe('an ability a bought Detachment rule gives some models', () => {
     return reduceBattle(['alice'], [{ seq: 1, by: 'alice', at: 0, command }]).players[0]!.units.map((unit) => unit.cpGains)
   }
 
-  it('freezes its CP gain onto the models holding the keyword, by the record the grant links', () =>
-    expect(gainsOf(legion(grant))).toEqual([
-      [{ ability: 'Strategic Commander', timing: { moment: 'phase-start', phase: 'command', turn: 'your-turn' }, condition: 'warlord' }],
-      undefined,
-    ]))
-
   it('freezes none where the grant holds only under a further condition', () =>
     expect(gainsOf(legion({ ...grant, conditional: true }))).toEqual([undefined, undefined]))
-
-  // The chip reads its rule by the record the grant links, and shows where a unit holding it as its own faction ability does.
-  it('links the granted chip to its record, a faction ability where a unit holds the record as one', () => {
-    const chip = (loaded: ReturnType<typeof legion>) => {
-      const data = { catalogueId: 'cat', detachmentIds: ['legion'], picks: [{ entryId: 'ammentar' }, { entryId: 'warrior' }] }
-      const context = rosterDatasheetContext(loaded, { ...data, pickIndex: 0 }, rosterDatasheetSelections(loaded, data))
-      const sheet = context && datasheetAbilitiesIn(loaded, 'cat', 'ammentar', context)
-      return sheet?.abilities.flatMap(({ name, kind, grantRecord, factionAbility }) =>
-        grantRecord ? [{ name, kind, grantRecord, factionAbility }] : [],
-      )
-    }
-    const linked = { name: 'Strategic Commander', kind: 'core', grantRecord: 'shared.strategic-commander' }
-    expect(chip(legion(grant))).toEqual([{ ...linked, factionAbility: undefined }])
-    expect(chip(legion(grant, {}, { 'host.warrior': ['shared.strategic-commander'] }))).toEqual([{ ...linked, factionAbility: true }])
-  })
-
-  // A grant whose ability has no record of its own names the rule stating it, whose facts are that rule's, never the chip's.
-  it('reads the record that states a granted ability for its text alone, never its CP gain', () => {
-    const { record: _record, ...unlinked } = grant
-    const stated = legion({ ...unlinked, statedIn: 'shared.strategic-commander' })
-    const data = { catalogueId: 'cat', detachmentIds: ['legion'], picks: [{ entryId: 'ammentar' }, { entryId: 'warrior' }] }
-    const context = rosterDatasheetContext(stated, { ...data, pickIndex: 0 }, rosterDatasheetSelections(stated, data))
-    const sheet = context && datasheetAbilitiesIn(stated, 'cat', 'ammentar', context)
-    const chip = sheet?.abilities.find((held) => held.name === 'Strategic Commander')
-    expect(chip?.grantStatedIn).toBe('shared.strategic-commander')
-    expect(chip?.grantRecord).toBeUndefined()
-    expect(gainsOf(stated)).toEqual([undefined, undefined])
-  })
-
-  // As Imotekh holds Strategic Commander as his own faction ability: VS Data names his unit in the shared record alone.
-  it('freezes a shared record’s CP gain onto a unit VS Data names in it, which its datasheet holds by no alias', () =>
-    expect(gainsOf(legion({ ...grant, conditional: true }, { 'host.warrior': ['shared.strategic-commander'] }))).toEqual([
-      undefined,
-      [{ ability: 'Strategic Commander', timing: { moment: 'phase-start', phase: 'command', turn: 'your-turn' }, condition: 'warlord' }],
-    ]))
 })

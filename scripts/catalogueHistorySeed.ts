@@ -18,9 +18,7 @@ import { parseArgs } from 'node:util'
 import { type ChangeSource, catalogueChanges } from '../src/core/catalogueChanges'
 import { appendHistory, type CatalogueHistoryEntry } from '../src/core/catalogueHistory'
 import { writeCatalogueHistory } from '../src/server/catalogueHistory'
-import { CANONICAL_CATALOGUE_SOURCE_NAMES } from '../src/server/canonicalCatalogueSources'
 import { catalogueBaseUrl, remoteRevocations } from '../src/server/catalogueSnapshot'
-import { catalogueSourcesSchema } from '../src/server/catalogueSources'
 import {
   compareInOrder,
   dailyCheckpoints,
@@ -35,8 +33,8 @@ import {
 import type { WorkerResult, WorkerTask } from './catalogueHistoryWorker'
 import { userCacheRoot } from './lib/catalogueCache'
 import { git } from './lib/git'
+import { HISTORY_SOURCE_NAMES } from './lib/catalogueHistoryCompile'
 
-const root = path.join(import.meta.dirname, '..')
 const { values } = parseArgs({
   options: {
     out: { type: 'string' },
@@ -88,12 +86,19 @@ async function listed() {
 const published = snapshotsToCompare(await listed(), (await remoteRevocations(base)).snapshots)
 if (!published.length) throw new Error('the bucket lists no published snapshots')
 
+/**
+ * The retired BSData tree's upstream. `catalogue/sources.json` no longer pins it, but the days before
+ * publishing began were built from it, so the seed still replays its history from here.
+ */
+const RETIRED_HISTORY_UPSTREAM = { definitions: { repository: 'richardsolomou/wh40k-11e', branch: 'main' } } satisfies Record<
+  (typeof HISTORY_SOURCE_NAMES)[number],
+  { repository: string; branch: string; path?: string }
+>
+
 /** Each compiled source's clone, fetched once and kept for the next run. */
 function upstreamSources() {
-  const config = catalogueSourcesSchema.parse(JSON.parse(fs.readFileSync(path.join(root, 'catalogue', 'sources.json'), 'utf8')))
-  return CANONICAL_CATALOGUE_SOURCE_NAMES.map((name) => {
-    const source = config[name]
-    if (!source) throw new Error(`catalogue/sources.json pins no ${name} to seed the history from`)
+  return HISTORY_SOURCE_NAMES.map((name) => {
+    const source: { repository: string; branch: string; path?: string } = RETIRED_HISTORY_UPSTREAM[name]
     const directory = path.join(clonesRoot, source.repository.replace('/', '__'))
     if (fs.existsSync(path.join(directory, 'HEAD')) || fs.existsSync(path.join(directory, '.git'))) {
       git(directory, 'fetch', '--quiet', 'origin', source.branch)
@@ -113,14 +118,7 @@ function upstreamSources() {
     }
     const ref = `refs/heads/${source.branch}`
     if (fs.existsSync(path.join(directory, 'FETCH_HEAD'))) git(directory, 'update-ref', ref, 'FETCH_HEAD')
-    const log = git(
-      directory,
-      'log',
-      '--first-parent',
-      '--format=%H %ct',
-      ref,
-      ...('path' in source && source.path ? ['--', source.path] : []),
-    )
+    const log = git(directory, 'log', '--first-parent', '--format=%H %ct', ref, ...(source.path ? ['--', source.path] : []))
     const commits: SourceCommit[] = log
       .trim()
       .split('\n')
@@ -129,7 +127,7 @@ function upstreamSources() {
         const [sha, seconds] = line.split(' ')
         return { sha: sha!, at: Number(seconds) * 1000 }
       })
-    return { name, directory, repository: source.repository, path: 'path' in source ? source.path : undefined, commits }
+    return { name, directory, repository: source.repository, path: source.path, commits }
   })
 }
 

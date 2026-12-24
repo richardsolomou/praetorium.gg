@@ -1,16 +1,16 @@
 import { expect, it } from 'vitest'
-import { buildConstruction, loadConstructionData, retiredFromDownload } from './constructionSource'
+import { buildConstruction, constructionSource, loadConstructionData, retiredFromDownload } from './constructionSource'
 import { downloadedRoster } from '../../contracts/offlineReference'
 import { packRuntimeData } from '../../contracts/runtimeData'
 import { shareRuntimeData } from '../../contracts/sharedRuntimeData'
 import type { VsRecordFacts } from '../../core/textFacts'
 import { offlineRoster } from './offlineRoster.fixtures'
+import { TREELESS_FILES } from '../../contracts/offlineReference'
 
 const catalogue = {
-  version: 1,
+  version: 2,
   revision: 'base',
-  files: [],
-  datacards: {},
+  files: [...TREELESS_FILES],
   mfm: null,
   vsRoster: packRuntimeData(offlineRoster()),
   editions: [],
@@ -62,8 +62,7 @@ it('reads the rest of a download whose import names part cannot be read', async 
 
 it('reads the VS Data of a download published before it named its rules version as the base rules version', () => {
   const vsRoster = { books: {}, detachments: {}, units: {}, enhancements: {}, attachments: {}, attachmentHosts: [] }
-  const files = [{ gameSystem: { id: 'gs', name: 'Test', costTypes: [{ id: 'pts', name: 'pts' }] } }]
-  const source = { ...catalogue, files, rules: {}, vsRoster } as never
+  const source = { ...catalogue, rules: {}, vsRoster } as never
   const edition = { id: 'mfm-1-6', name: 'MFM 1.6', status: 'released' }
   const data = { ...catalogue, rules: {}, vsRoster, editions: [{ base: true, version: 1, revision: 'base', edition }] } as never
   expect(buildConstruction(source, data).catalogue.vsRoster?.rulesVersion).toBe('mfm-1-6')
@@ -85,14 +84,13 @@ it('reads VS Data record facts alike from a download holding each distinct facts
     attachmentHosts: [],
     facts: held,
   })
-  const files = [{ gameSystem: { id: 'gs', name: 'Test', costTypes: [{ id: 'pts', name: 'pts' }] } }]
   const base = { id: 'mfm-1-6', name: 'MFM 1.6', status: 'released' }
   const earlier = { id: 'mfm-1-5', name: 'MFM 1.5', status: 'released' }
   // The current rules version's facts, and an earlier one's, which a pick saved there reads from its part as the download
   // shares it against the current rules version's.
   const read = (format: (held: ReturnType<typeof roster>) => unknown) => {
     const current = packRuntimeData(format(roster(facts)))
-    const saved = { ...catalogue, files, rules: {}, vsRoster: current }
+    const saved = { ...catalogue, rules: {}, vsRoster: current }
     const data = {
       ...saved,
       shared: true,
@@ -102,12 +100,14 @@ it('reads VS Data record facts alike from a download holding each distinct facts
       ],
     }
     const built = buildConstruction(saved as never, data as never).catalogue
-    return [built.vsRoster?.facts, built.vsRosterIn?.('mfm-1-5')?.facts]
+    // A list on the current rules version's own book ID reads that pick too.
+    const own = buildConstruction(constructionSource(data as never, `${base.id}~sm`)!, data as never).catalogue
+    return [built.vsRoster?.facts, built.vsRosterIn?.('mfm-1-5')?.facts, own.vsRosterIn?.('mfm-1-5')?.facts]
   }
   expect(JSON.stringify(packRuntimeData(downloadedRoster(roster(facts)))).match(/linkedWeapon/g)).toHaveLength(1)
   expect([read(downloadedRoster), read((held) => held)]).toEqual([
-    [facts, earlierFacts],
-    [facts, earlierFacts],
+    [facts, earlierFacts, earlierFacts],
+    [facts, earlierFacts, earlierFacts],
   ])
 })
 

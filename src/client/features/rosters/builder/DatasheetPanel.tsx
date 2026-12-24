@@ -6,11 +6,13 @@ import { datasheetProfilesByKind, isWrittenInvulnerableSave } from '../../../../
 import type { DatasheetSource } from '../../../datasheetSources'
 import type { RosterPick } from '../../../../core/roster'
 import type { Datasheet, DatasheetRelationship } from '../../../../contracts/catalogue'
-import { datasheetQuery, type Fielded } from '../../../queries'
+import { datasheetQuery, factionIndexQuery, type Fielded } from '../../../queries'
+import { factionFor } from '../../../factions'
 import { useSettled } from '../../../useSettled'
 import { distinctUnitLines, UnitLines, WeaponSummary } from '../../../components/DatasheetProfiles'
 import { GRANTED_TAG_CLASS, Keyword, KeywordExplanation, KEYWORD_TAG_CLASS, UnitKeywords } from '../../../components/Keyword'
 import {
+  abilityPicks,
   abilitySectionOf,
   abilitySections,
   attachmentGroups,
@@ -26,10 +28,10 @@ import { useTransportCapacity } from '../../../components/TransportCapacity'
 import { ProfileRules } from '../ProfileRules'
 import { ReminderButton, type ReminderControls } from '../ReminderButton'
 import { Problem } from '../../../components/Problem'
-import { isVsOnlyEntry } from '../../../../shared/vsDataPoints'
 import { abilityRecordKey } from '../../../../core/datasheet'
 import { formatList } from '../../../../core/text'
 import type { DetachmentRule } from './useDetachmentRules'
+import { useWrittenAbilities } from './CustomUnit'
 
 const ROW_LABEL = 'eyebrow mr-1'
 
@@ -67,7 +69,11 @@ type Props = {
   everyWeapon?: boolean
   /** The units this transport makes the Scouts move for (`scoutingPassengers`), shown as the Scouts they give it. */
   scoutsFor?: readonly string[]
+  /** The abilities the player wrote for the unit, listed with its own, and changed there while customising. */
+  written?: WrittenAbilities
 }
+
+type WrittenAbilities = Parameters<typeof useWrittenAbilities>[0]
 
 /** The Scouts a Dedicated Transport takes from what it carries, as a chip added by its passengers. */
 const carriedScouts = (passengers: readonly string[] | undefined): Datasheet['abilities'] =>
@@ -91,6 +97,7 @@ export function DatasheetPanel({
   fielded = false,
   everyWeapon = false,
   scoutsFor,
+  written,
 }: Props) {
   // Only once the player stops changing the list, so a held stepper asks once.
   const detachments = useSettled(detachmentIds)
@@ -99,7 +106,6 @@ export function DatasheetPanel({
   // The roster settles after the entry changes, so until its pick is this entry the server
   // would build the sheet from another unit's context. Do not put a roster it will discard in the URL.
   const contextual = settledIndex !== null && settledPicks[settledIndex]?.entryId === entryId
-  const vsOnly = Boolean(entryId && isVsOnlyEntry(entryId))
   const { data: fetchedSheet, isError } = useQuery({
     ...datasheetQuery(
       catalogueId,
@@ -111,16 +117,17 @@ export function DatasheetPanel({
       fielded,
       listCatalogueId,
     ),
-    enabled: providedSheet === undefined && Boolean(catalogueId && entryId) && !vsOnly,
+    enabled: providedSheet === undefined && Boolean(catalogueId && entryId),
     placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[2] === entryId ? previous : undefined),
   })
   const sheet = providedSheet === undefined ? fetchedSheet : providedSheet
-  const referenceRoute = sheet ? sheet.referenceRoute : undefined
+  // Null once the sheet is in and no book prints it a page, so its link isn't left loading.
+  const referenceRoute = sheet ? (sheet.referenceRoute ?? null) : undefined
 
   useEffect(() => {
-    onReferenceRoute?.(entryId ? { entryId, route: vsOnly ? null : referenceRoute } : null)
+    onReferenceRoute?.(entryId ? { entryId, route: referenceRoute } : null)
     return () => onReferenceRoute?.(null)
-  }, [entryId, onReferenceRoute, referenceRoute, vsOnly])
+  }, [entryId, onReferenceRoute, referenceRoute])
   const vsDataSaves = useVsDataUnit(catalogueId, entryId ?? '', Boolean(catalogueId && entryId), sheet?.vsUnitId)?.invulnerableSaves
 
   if (!entryId) {
@@ -130,18 +137,9 @@ export function DatasheetPanel({
       </div>
     )
   }
-  if (vsOnly && providedSheet === undefined) {
-    return (
-      <div className="flex h-full items-center justify-center p-6">
-        <p className="max-w-64 text-center text-xs text-dim">
-          Only the official app's data has this unit, so its datasheet and the Tabletop Simulator file can't show it yet. Its points and
-          list checks are as the app has them.
-        </p>
-      </div>
-    )
-  }
   if (!sheet) {
-    return isError && providedSheet === undefined ? (
+    // A null answer is a unit the rules version has no datasheet for, which waiting won't bring.
+    return (isError || fetchedSheet === null) && providedSheet === undefined ? (
       <div className="flex h-full items-center justify-center p-6">
         <Problem className="max-w-52 text-center text-xs">This datasheet could not be loaded. Try again shortly.</Problem>
       </div>
@@ -152,7 +150,10 @@ export function DatasheetPanel({
 
   const model = primaryUnitProfile(sheet)
   const lines = distinctUnitLines(sheet)
-  const saves = shownSaves(model ? { profiles: lines.length > 1 ? lines : [model], bearerSaves: sheet.bearerSaves } : sheet, vsDataSaves)
+  const saves = shownSaves(
+    model ? { profiles: lines.length > 1 ? lines : [model], bearerSaves: sheet.bearerSaves, customSaves: sheet.customSaves } : sheet,
+    vsDataSaves,
+  )
   const structured = datasheetProfilesByKind(sheet)
   // The unit carries none of its options yet, so a count would read as its loadout.
   const uncounted = (profiles: typeof structured.ranged) =>
@@ -187,8 +188,9 @@ export function DatasheetPanel({
         reminders={abilityReminders}
         detachmentRules={detachmentRules}
         detachmentRuleOwners={detachmentRuleOwners}
+        written={written}
         keywords={
-          sheet.referenceRoute ? (
+          sheet.keywords.length ? (
             <UnitKeywords key="keywords" className="min-w-0" sheet={sheet} heading={<h3 className={ROW_LABEL}>Keywords:</h3>} />
           ) : null
         }
@@ -201,7 +203,12 @@ export function DatasheetPanel({
         vsUnitId={sheet.vsUnitId}
         abilities={sheet.abilities}
       />
-      <RelationshipSummary sheet={sheet} hiddenSources={hiddenAttachmentSources} onSelect={onRelationshipSelect} />
+      <RelationshipSummary
+        sheet={sheet}
+        catalogueId={catalogueId}
+        hiddenSources={hiddenAttachmentSources}
+        onSelect={onRelationshipSelect}
+      />
     </div>
   )
   const unitKey = datasheetUnit(catalogueId, sheet.id)
@@ -217,14 +224,17 @@ export function DatasheetPanel({
 
 function RelationshipSummary({
   sheet,
+  catalogueId,
   hiddenSources,
   onSelect,
 }: {
   sheet: Pick<Datasheet, 'attachments' | 'leadsBeside' | 'leaders' | 'supporters'>
+  catalogueId: string
   hiddenSources?: ReadonlySet<DatasheetSource>
   onSelect?: (entryId: string, name: string) => void
 }) {
-  const groups = attachmentGroups(sheet, hiddenSources)
+  const { data: factions } = useQuery(factionIndexQuery())
+  const groups = attachmentGroups(sheet, hiddenSources, factionFor(factions, catalogueId)?.listedAs)
   if (!groups.length) return null
   return (
     <section className="phone-bleed min-w-0 border-t border-edge bleed-px-0 pt-3">
@@ -300,6 +310,7 @@ export function AbilitySummary({
   detachmentRules,
   detachmentRuleOwners,
   keywords,
+  written: writtenAbilities,
 }: {
   abilities: Datasheet['abilities']
   rules: Datasheet['keywordRules']
@@ -310,13 +321,24 @@ export function AbilitySummary({
   detachmentRuleOwners?: Readonly<Record<string, string>>
   /** The unit's keywords, listed after its abilities as on a printed datasheet. */
   keywords?: ReactNode
+  written?: WrittenAbilities
 }) {
+  const written = useWrittenAbilities(writtenAbilities)
   const ownerOf = (rule: DetachmentRule | undefined) => {
     const detachmentId = rule?.detachmentId ?? rule?.id?.split('/')[0]
     return detachmentId ? detachmentRuleOwners?.[detachmentId] : undefined
   }
-  const sections = Object.entries(abilitySections).map(([kind, title]) => {
-    const found = abilities.filter((ability) => abilitySectionOf(ability) === kind)
+  const { picks, always } = abilityPicks(abilities)
+  const groups: { kind: string; title: string; found: Datasheet['abilities']; pick?: Datasheet['abilities'][number] }[] = [
+    ...Object.entries(abilitySections).map(([kind, title]) => ({
+      kind,
+      title,
+      found: always.filter((ability) => abilitySectionOf(ability) === kind),
+    })),
+    // A pick's options stand under the rule that offers them, apart from what the unit always has.
+    ...picks.map(({ ability, options }) => ({ kind: `pick:${ability.id}`, title: ability.name, found: options, pick: ability })),
+  ]
+  const sections = groups.map(({ kind, title, found, pick }) => {
     if (!found.length) return null
     if (kind === 'core' || kind === 'faction') {
       const described = [
@@ -341,7 +363,14 @@ export function AbilitySummary({
                 <Keyword
                   name={ability.name}
                   rules={described}
-                  className={reminders ? 'leading-none hover:text-bone' : ability.source ? GRANTED_TAG_CLASS : KEYWORD_TAG_CLASS}
+                  className={
+                    reminders
+                      ? // The chip around the label carries the granted colour, which the label's own colour would hide.
+                        `leading-none ${ability.source ? '!text-info hover:!text-bone' : 'hover:text-bone'}`
+                      : ability.source
+                        ? GRANTED_TAG_CLASS
+                        : KEYWORD_TAG_CLASS
+                  }
                   note={note}
                   condition={ability.condition}
                   grantSource={ability.source}
@@ -378,52 +407,54 @@ export function AbilitySummary({
       )
       return { row }
     }
-    const cards = (
-      <div className="phone-bleed mt-2 border-t border-edge">
-        {found.map((ability) => {
-          // A rule the list's detachment gives the unit, as Possessed Slaughterband's Brazen Fury on Eightbound, is that
-          // detachment's: the one that is its VS Data record, else the one of its name where either names no record, as
-          // two rules naming different records are different rules whatever they are called.
-          const byRecord = ability.vsDataId ? detachmentRules?.find((rule) => rule.vsDataId === ability.vsDataId) : undefined
-          const granted = byRecord ?? detachmentRules?.find((rule) => rule.name === ability.name && (!ability.vsDataId || !rule.vsDataId))
-          const owner = ownerOf(granted)
-          const worded = ability.description ? (
-            <RuleText text={ability.description} rules={rules} name={ability.name} abilityId={ability.id} />
-          ) : null
-          // The VS Data record the ability is comes before the words its text prints, which name a record by its file; a
-          // detachment's own record is read in that detachment's rules version, as its chip reads it.
-          const recordCatalogue = byRecord && owner ? ownerCatalogueId(owner) : catalogueId
-          const text =
-            ability.vsDataId && recordCatalogue ? (
-              <SummaryById catalogueId={recordCatalogue} id={ability.vsDataId} unpublished={worded} />
-            ) : (
-              worded
-            )
-          const body = (
-            <>
-              <div className="flex items-start justify-between gap-2">
-                <h3 className="text-xs">{ability.source ?? ability.name}</h3>
-                {reminders ? <ReminderButton subject={ability} controls={reminders} rule={text} /> : null}
-              </div>
-              {ability.source ? <p className="eyebrow mt-1">{ability.name}</p> : null}
-              {text}
-            </>
-          )
-          return (
-            <article key={ability.id} className="relative border-b border-edge bleed-px-2 py-2.5">
-              {owner ? <DatasheetUnit.Provider value={owner}>{body}</DatasheetUnit.Provider> : body}
-            </article>
-          )
-        })}
-      </div>
-    )
-    if (kind === 'datasheet') return { cards }
+    const articles = found.map((ability) => {
+      // A rule the list's detachment gives the unit, as Possessed Slaughterband's Brazen Fury on Eightbound, is that
+      // detachment's: the one that is its VS Data record, else the one of its name where either names no record, as
+      // two rules naming different records are different rules whatever they are called.
+      const byRecord = ability.vsDataId ? detachmentRules?.find((rule) => rule.vsDataId === ability.vsDataId) : undefined
+      const granted = byRecord ?? detachmentRules?.find((rule) => rule.name === ability.name && (!ability.vsDataId || !rule.vsDataId))
+      const owner = ownerOf(granted)
+      const worded = ability.description ? (
+        <RuleText text={ability.description} rules={rules} name={ability.name} abilityId={ability.id} />
+      ) : null
+      // The VS Data record the ability is comes before the words its text prints, which name a record by its file; a
+      // detachment's own record is read in that detachment's rules version, as its chip reads it.
+      const recordCatalogue = byRecord && owner ? ownerCatalogueId(owner) : catalogueId
+      const text =
+        ability.vsDataId && recordCatalogue ? (
+          <SummaryById catalogueId={recordCatalogue} id={ability.vsDataId} unpublished={worded} />
+        ) : (
+          worded
+        )
+      const body = (
+        <>
+          <div className="flex items-start justify-between gap-2">
+            <h3 className="text-xs">{ability.source ?? ability.name}</h3>
+            {reminders ? <ReminderButton subject={ability} controls={reminders} rule={text} /> : null}
+          </div>
+          {ability.source ? <p className="eyebrow mt-1">{ability.name}</p> : null}
+          {text}
+        </>
+      )
+      return (
+        <article key={ability.id} className="relative border-b border-edge bleed-px-2 py-2.5">
+          {owner ? <DatasheetUnit.Provider value={owner}>{body}</DatasheetUnit.Provider> : body}
+        </article>
+      )
+    })
+    if (kind === 'datasheet') return { cards: articles }
+    const offered = pick?.vsDataId && catalogueId ? <SummaryById catalogueId={catalogueId} id={pick.vsDataId} /> : null
+    const cards = <div className="phone-bleed mt-2 border-t border-edge">{articles}</div>
     return {
       section: (
         <section key={kind} data-ruled-rows>
-          <h2 className="rubric">
-            {title} <span className="readout text-faint">{found.length}</span>
-          </h2>
+          <div className="flex items-start justify-between gap-2">
+            <h2 className="rubric">
+              {title} <span className="readout text-faint">{found.length}</span>
+            </h2>
+            {pick && reminders ? <ReminderButton subject={pick} controls={reminders} rule={offered} /> : null}
+          </div>
+          {offered}
           {cards}
         </section>
       ),
@@ -474,12 +505,24 @@ export function AbilitySummary({
   // As on a printed datasheet: one Abilities block, its CORE: and FACTION: chips over the datasheet's own abilities, then
   // the keywords. The list's detachment rules the unit plays under sit with the army-wide rules, under FACTION:.
   const above = [...sections.flatMap((part) => (part && 'row' in part ? [part.row] : [])), detachment].filter(Boolean)
-  const cards = sections.find((part) => part && 'cards' in part)?.cards
+  // The abilities the player wrote follow the datasheet's own, and a unit with none still shows the heading to add them under.
+  const own = sections.find((part) => part && 'cards' in part)?.cards
+  const writtenCards = written.cards.length ? written.cards : null
+  const cards =
+    own || writtenCards ? (
+      <div className="phone-bleed mt-2 border-t border-edge">
+        {own}
+        {writtenCards}
+      </div>
+    ) : null
   const below = [keywords].filter(Boolean)
   const block =
-    above.length || cards || below.length ? (
+    above.length || cards || below.length || written.action ? (
       <section key="abilities" data-ruled-rows={cards && !below.length ? '' : undefined}>
-        <h2 className="rubric">Abilities</h2>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="rubric">Abilities</h2>
+          {written.action}
+        </div>
         {above.length ? <div className="mt-2 space-y-1.5">{above}</div> : null}
         {cards}
         {below.length ? <div className={`${cards ? 'mt-3' : 'mt-2'} space-y-1.5`}>{below}</div> : null}

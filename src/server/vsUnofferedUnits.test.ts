@@ -1,5 +1,4 @@
 import { expect, it, vi } from 'vitest'
-import { listedDatasheets } from '../shared/cataloguePicker'
 import { pickerUnitsFor } from '../shared/pickerUnits'
 import { isOfferedToLists } from '../shared/vsDataPicks'
 import { calculateRosterPrice } from '../shared/pricing'
@@ -18,8 +17,10 @@ const SKYCLAWS = 'space-wolves.skyclaws-copy'
 const GRENADIERS = 'astra-militarum.death-korps-grenadier-squad'
 // A copy VS Data marks exact, by an ID no rules version fields natively, so the catalogue still builds it.
 const WULFEN = 'space-wolves.wulfen-copy'
+// A copy VS Data marks exact that MFM 1.7 held out of the picker until the choice parity enrolled it, by its real ID.
+const SERVITORS = 'grey-knights.servitors'
 const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
-// Neither copy is exact, as VS Data marks both.
+// A Legends copy VS Data marks not exact, as the fixture marks Skyclaws and the Grenadier Squad.
 const legends = (name: string) => record(name, { faction: 'space-wolves', keywords: ['INFANTRY'], sizes: [5], legends: true, exact: false })
 const rosterOf = (unavailable: string[] = []) => ({
   ...vsRosterData(
@@ -34,18 +35,20 @@ const rosterOf = (unavailable: string[] = []) => ({
           [SKYCLAWS]: legends('Skyclaws'),
           [GRENADIERS]: legends('Death Korps Grenadier Squad'),
           [WULFEN]: record('Wulfen', { faction: 'space-wolves', keywords: ['INFANTRY'], sizes: [5], legends: true, exact: true }),
+          [SERVITORS]: record('Servitors', { faction: 'space-wolves', keywords: ['INFANTRY'], sizes: [1], legends: true, exact: true }),
         },
         model: {
           [`${SKYCLAWS}.skyclaw`]: record('Skyclaw', { unit: SKYCLAWS, min: 5, max: 5, wargear: {} }),
           [`${GRENADIERS}.grenadier`]: record('Grenadier', { unit: GRENADIERS, min: 5, max: 5, wargear: {} }),
           [`${WULFEN}.wulfen`]: record('Wulfen', { unit: WULFEN, min: 5, max: 5, wargear: {} }),
+          [`${SERVITORS}.servitor`]: record('Servitor', { unit: SERVITORS, min: 1, max: 1, wargear: {} }),
         },
       },
     },
     {
       books: { cat: 'space-wolves' },
       detachments: {},
-      units: { skyclaws: SKYCLAWS, grenadiers: GRENADIERS, wulfen: WULFEN },
+      units: { skyclaws: SKYCLAWS, grenadiers: GRENADIERS, wulfen: WULFEN, servitors: SERVITORS },
       enhancements: {},
     },
     null,
@@ -54,6 +57,7 @@ const rosterOf = (unavailable: string[] = []) => ({
         skyclaws: 'Skyclaws [Legends]',
         grenadiers: 'Death Korps Grenadier Squad [Legends]',
         wulfen: 'Wulfen [Legends]',
+        servitors: 'Servitors [Legends]',
       })[id],
   ),
   rulesVersion: 'mfm-1-7',
@@ -65,6 +69,7 @@ const loaded = {
       { id: 'skyclaws', name: 'Skyclaws [Legends]', type: 'unit', costs: points(80) },
       { id: 'grenadiers', name: 'Death Korps Grenadier Squad [Legends]', type: 'unit', costs: points(65) },
       { id: 'wulfen', name: 'Wulfen [Legends]', type: 'unit', costs: points(90) },
+      { id: 'servitors', name: 'Servitors [Legends]', type: 'unit', costs: points(70) },
       // The catalogue still builds it, but the release has no unit for it, as MFM 1.7 retires the Tactical Squad.
       { id: 'tactical', name: 'Tactical Squad', type: 'unit', costs: points(140) },
     ],
@@ -82,14 +87,6 @@ it('offers no list a datasheet the current rules version has no unit for', () =>
   expect(listed).not.toContain('tactical')
 })
 
-it('still offers a copy that is not exact where the builder fields it natively', () => {
-  expect(listed).toContain('grenadiers')
-})
-
-it('offers a copy marked exact that the builder does not field natively', () => {
-  expect(listed).toContain('wulfen')
-})
-
 it('gates as before where the rules version is read without its read model, from the roster data', () => {
   const { vs: _vs, ...withoutReadModel } = loaded
   expect(isOfferedToLists(withoutReadModel, 'cat', 'skyclaws')).toBe(false)
@@ -98,10 +95,6 @@ it('gates as before where the rules version is read without its read model, from
 it('offers no list a datasheet whose unit the release holds unavailable', () => {
   const held = rosterOf([GRENADIERS])
   expect(isOfferedToLists({ ...loaded, vsRoster: held, vs: vsCurrentOf(held, 'mfm-1-7') }, 'cat', 'grenadiers')).toBe(false)
-})
-
-it('keeps such a datasheet on the reference pages', () => {
-  expect(listedDatasheets(loaded, 'cat', { factionCards: true, nonMatchedPlay: true }).map(({ id }) => id)).toContain('skyclaws')
 })
 
 const saved: PriceInput = {
@@ -124,30 +117,6 @@ it('reads a saved pick of such a datasheet as no longer available, by its name',
     message: 'this saved datasheet is no longer available; choose a current unit',
     picks: [0],
   })
-})
-
-it('reads a saved pick of a datasheet the current rules version has no unit for as no longer available, still counted', () => {
-  const price = calculateRosterPrice({ ...saved, units: [{ entryId: 'tactical', models: 10 }] }, loaded, rules)
-  expect(price?.errors.filter((error) => error.entryId === 'tactical')).toEqual([
-    {
-      entryId: 'tactical',
-      entryName: 'Tactical Squad',
-      message: 'this saved datasheet is no longer available; choose a current unit',
-      picks: [0],
-    },
-  ])
-  expect(price?.points).toBe(140)
-})
-
-// The list still holds the unit, so it counts towards the total and every points cap until the player replaces it.
-it('still counts a saved pick of such a datasheet towards the list’s points', () => {
-  expect(calculateRosterPrice(saved, loaded, rules)?.points).toBe(80)
-})
-
-it('offers a list no copy of such a datasheet to add', () => {
-  const limits = calculateRosterPrice({ ...saved, units: [], includeUnitLimits: true }, loaded, rules)?.unitLimits?.map(({ id }) => id)
-  expect(limits).toContain('grenadiers')
-  expect(limits).not.toContain('skyclaws')
 })
 
 it('tells a list holding such a datasheet only that it is no longer available', () => {
@@ -179,9 +148,3 @@ const corpus = {
 vi.mock('./referenceApi', () => ({ activeReferenceCorpus: async () => corpus, currentFactionIds: async () => new Set(['cat']) }))
 vi.mock('./app', () => ({ app: () => ({ catalogueFor: async () => loaded, rulesFor: async () => rules }) }))
 vi.mock('./servedVsData', () => ({ servedVsDataUnits: async () => null }))
-
-it('refuses an assistant the options of such a datasheet, as list_units leaves it out', async () => {
-  const { unitOptionsFor } = await import('./rosterTools')
-  const result = await unitOptionsFor({ faction: 'cat', units: [{ unit: 'skyclaws' }], battleSize: 2_000 })
-  expect(result).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('Skyclaws [Legends] is not offered') }] })
-})

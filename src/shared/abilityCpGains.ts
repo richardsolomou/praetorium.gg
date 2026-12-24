@@ -14,13 +14,13 @@ import type { VsRecordFacts } from '../core/textFacts'
 import { currentRosterIds } from '../core/retiredCatalogueIds'
 import type { RosterPick } from '../core/roster'
 import { vsHeldAbilities } from '../core/vsDataRoster'
-import { datasheetAbilitiesIn, vsDetachmentRules } from './catalogue'
+import { vsDetachmentRules } from './catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
-import { rosterDatasheetContext, rosterDatasheetSelections } from './rosterDatasheetContext'
+import { rosterDatasheetSelections } from './rosterDatasheetContext'
 import { boughtDetachmentIds } from './rosterDetachments'
-import { vsDataRecordOfBsdata } from './vsData'
 import { vsDefinitionsOf } from './vsDataBuild'
 import { inBook } from './vsDataPoints'
+import { vsOnlyArmyRules } from './vsOnlySheet'
 
 type GainRoster = { catalogueId: string; detachmentIds: readonly string[]; picks: readonly RosterPick[] }
 
@@ -31,13 +31,11 @@ type GainRoster = { catalogueId: string; detachmentIds: readonly string[]; picks
 export type PickCpGains = { gains: FrozenCpGain[]; claims: string[]; warlordArmyRules: string[]; warlord: boolean }
 
 /**
- * Each pick's typed CP gains, by its place in the list: the `cpGain` of every VS Data record a pick holds. A pick holds a
- * record when its datasheet, as the list fields it, shows a rule or profile VS Data aliases to that record, or shows an
- * ability by its VS Data ID, as one a bought Detachment rule gives it outright by the record its grant links; a pick only
- * VS Data defines holds the abilities VS Data's links give it (`vsHeldAbilities`). Either holds a `shared.*` record VS
- * Data names its unit in, as Strategic Commander is one record for every unit with it. Words never decide it, and a pick
- * no typed link proves holds nothing. Each record freezes once a pick. A record whose `cpGain` VS Data leaves unresolved
- * (`cpGainClaim`) is held the same way, by name, for its side to claim.
+ * Each pick's typed CP gains, by its place in the list: the `cpGain` of every VS Data record a pick holds. A pick holds
+ * the abilities VS Data's links give it (`vsHeldAbilities`), the army rules its sheet lists (`vsOnlyArmyRules`), and a
+ * `shared.*` record VS Data names its unit in, as Strategic Commander is one record for every unit with it. Words never decide it, and a pick no typed link proves holds nothing. Each record freezes once
+ * a pick. A record whose `cpGain` VS Data leaves unresolved (`cpGainClaim`) is held the same way, by name, for its side to
+ * claim.
  */
 export const pickCpGains = (loaded: LoadedCatalogue, roster: GainRoster): Map<number, PickCpGains> => readCpGains(loaded, roster).found
 
@@ -45,38 +43,50 @@ const typed = new WeakMap<VsRecordFacts, boolean>()
 const typesCpGains = (facts: VsRecordFacts) =>
   remember(typed, facts, () => Object.values(facts).some((held) => held.cpGain !== undefined || held.cpGainClaim))
 
-/** Each pick's gains (`pickCpGains`), with the picks that build, in the order a list's frozen units follow them. */
-function readCpGains(loaded: LoadedCatalogue, roster: GainRoster) {
-  const facts = loaded.vsRoster?.facts
+/** A VS Data record a pick holds, by its key, with its name, and `faction` for an army rule its sheet prints as its own. */
+export type HeldRecord = { record: string; name: string; kind?: 'faction' }
+
+/**
+ * The records each pick of a list holds, by its place in the list, with the picks that build in the order a list's frozen
+ * units follow them: what its VS build gives it (`vsHeldAbilities`), the army rules its sheet lists (`vsOnlyArmyRules`),
+ * and a `shared.*` record VS Data names its unit in, as Strategic Commander. Words never decide it.
+ */
+export function heldRecordsOf(loaded: LoadedCatalogue, roster: GainRoster) {
   const links = loaded.vsRoster?.abilities
-  const found = new Map<number, PickCpGains>()
-  // A rules version none of whose records gains CP, as every one before VS Data wrote `cpGain`, has nothing to walk.
-  if (!facts || !links || !typesCpGains(facts)) return { found, placed: [] }
+  const held = new Map<number, HeldRecord[]>()
+  if (!links) return { held, placed: [] }
   const data = { catalogueId: roster.catalogueId, detachmentIds: [...roster.detachmentIds], picks: [...roster.picks] }
   const prepared = rosterDatasheetSelections(loaded, data)
   const definitions = vsDefinitionsOf(loaded)
   for (const unit of prepared.unitSelections) {
     const pick = data.picks[unit.pickIndex]
     if (!pick) continue
-    const held: { record: string; name: string; kind?: string }[] = []
-    if (unit.selectionIndex === undefined) {
-      for (const id of unit.vs && definitions ? vsHeldAbilities(definitions, unit.vs.unit) : [])
-        held.push({ record: `ability:${id}`, name: links.names[id] ?? id })
-    } else {
-      const context = rosterDatasheetContext(loaded, { ...data, pickIndex: unit.pickIndex }, prepared)
-      const sheet = context && datasheetAbilitiesIn(loaded, pick.catalogueId ?? data.catalogueId, pick.entryId, context)
-      for (const ability of sheet ? [...sheet.abilities, ...(sheet.enhancements ?? [])] : []) {
-        // A Detachment's grant holds outright only without a condition; a starred one waits on what its rule's summary says.
-        if (ability.id.startsWith('granted:') && ability.condition) continue
-        const linked = ability.vsDataId ?? ability.grantRecord
-        const record = linked ? `ability:${linked}` : vsDataRecordOfBsdata(links.records, ability.id, pick.entryId)
-        if (record) held.push({ record, name: ability.name, kind: ability.kind })
-      }
-    }
+    const records: HeldRecord[] = []
     const vsUnit = unit.vs?.unit.unit ?? inBook(loaded.vsRoster?.units, pick.catalogueId ?? data.catalogueId, pick.entryId)
+    const shared = (vsUnit && links.shared?.[vsUnit]) || []
+    // A pick holds what its VS build gives it, and the army rules its sheet lists (`vsOnlyArmyRules`), as Transhuman Strategist.
+    const own = unit.vs && definitions ? [...vsHeldAbilities(definitions, unit.vs.unit)] : []
+    for (const id of own) records.push({ record: `ability:${id}`, name: links.names[id] ?? id })
+    const definition = unit.vs && definitions?.get('unit', unit.vs.unit.unit)
+    for (const id of definition ? vsOnlyArmyRules(loaded, pick.catalogueId ?? data.catalogueId, definition, own) : [])
+      records.push({ record: `ability:${id}`, name: links.names[id] ?? id, kind: 'faction' })
     // A shared record is an army rule each unit it names prints as its own faction ability, as Strategic Commander.
-    for (const id of (vsUnit && links.shared?.[vsUnit]) || [])
-      held.push({ record: `ability:${id}`, name: links.names[id] ?? id, kind: 'faction' })
+    for (const id of shared) records.push({ record: `ability:${id}`, name: links.names[id] ?? id, kind: 'faction' })
+    held.set(unit.pickIndex, records)
+  }
+  return { held, placed: prepared.unitSelections }
+}
+
+/** Each pick's gains (`pickCpGains`), with the picks that build, in the order a list's frozen units follow them. */
+function readCpGains(loaded: LoadedCatalogue, roster: GainRoster) {
+  const facts = loaded.vsRoster?.facts
+  const found = new Map<number, PickCpGains>()
+  // A rules version none of whose records gains CP, as every one before VS Data wrote `cpGain`, has nothing to walk.
+  if (!facts || !loaded.vsRoster?.abilities || !typesCpGains(facts)) return { found, placed: [] }
+  const { held: heldByPick, placed } = heldRecordsOf(loaded, roster)
+  for (const unit of placed) {
+    const held = heldByPick.get(unit.pickIndex)
+    if (!held) continue
     const seen = new Set<string>()
     const gains: FrozenCpGain[] = []
     const claims: string[] = []
@@ -95,7 +105,7 @@ function readCpGains(loaded: LoadedCatalogue, roster: GainRoster) {
     if (gains.length || claims.length)
       found.set(unit.pickIndex, { gains: gains.slice(0, CP_GAINS_MAX), claims, warlordArmyRules, warlord: unit.warlord === true })
   }
-  return { found, placed: prepared.unitSelections }
+  return { found, placed }
 }
 
 /** The rules VS Data gives the Detachments a list buys (`boughtDetachmentIds`), read by each rule's own ID, by name. */

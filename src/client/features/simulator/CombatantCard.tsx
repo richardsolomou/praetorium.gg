@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { MAX_COMBAT_MODELS } from '../../../core/combat'
-import { modelCountChoices } from '../../../core/unitSize'
+import { modelCountChoices } from '../../../core/unitShape'
 import { FactionLabel, FactionMark } from '../../components/FactionMark'
 import { factionFor } from '../../factions'
 import { showsOptionalDatasheet, useHiddenDatasheetSources } from '../../datasheetSources'
@@ -39,11 +39,14 @@ export function CombatantCard({
   side,
   combatant,
   rosters,
+  heading = side,
   headingAction,
 }: {
   side: string
   combatant: Combatant
   rosters?: RosterNavigation
+  /** What the card is headed, where that says more than its side. */
+  heading?: string
   headingAction?: ReactNode
 }) {
   const [loadoutIndex, setLoadoutIndex] = useState<number | null>(null)
@@ -170,7 +173,7 @@ export function CombatantCard({
     <div className="min-w-0 py-3">
       <div className="mb-3 flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1" aria-label={`${side} unit actions`}>
         <div className="flex shrink-0 items-center gap-2">
-          <h2 className="rubric">{side}</h2>
+          <h2 className="rubric">{heading}</h2>
           {!combatant.roster ? (
             <ControlTooltip
               label={
@@ -575,7 +578,7 @@ function RosterCaption({
 }) {
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-dim" aria-label={`${side} roster`}>
-      <span className="flex min-w-0 flex-1 basis-56 items-center gap-2">
+      <span className="flex min-w-0 flex-1 basis-32 items-center gap-2">
         <ScrollText className="size-4 shrink-0 text-info" aria-hidden />
         <span className="min-w-0 truncate">
           From <span className="text-bone">{name}</span>

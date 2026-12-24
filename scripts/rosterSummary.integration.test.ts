@@ -1,9 +1,10 @@
-import fs from 'node:fs'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type { PriceInput } from '../src/contracts/schemas'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
+import { referenceEntryNamed } from './lib/bookDatasheets'
+import { holdsSummaries } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
@@ -35,7 +36,7 @@ const TOMB_BLADES: PriceInput['units'][number] = {
   },
 }
 
-describe.skipIf(!fs.existsSync(directory))('the wargear check_roster says a list leaves off', () => {
+describe.skipIf(!holdsSummaries(directory))('the wargear check_roster says a list leaves off', () => {
   beforeAll(() => {
     snapshot.value = sharedSnapshot(directory)
   }, 180_000)
@@ -65,10 +66,8 @@ describe.skipIf(!fs.existsSync(directory))('the wargear check_roster says a list
   /** An Aeldari list of Corsair Voidscarred as VS Data fields them, leaving their free Mistshield off, and these picks after. */
   const voidscarred = (...after: PriceInput['units']) => {
     const loaded = snapshot.value!.catalogue as LoadedCatalogue
-    const catalogueId = [...loaded.index.catalogues.values()].find((book) => book.name === 'Xenos - Aeldari')!.id
-    const entryId = [...loaded.index.datasheets.get(catalogueId)!].find(
-      (id) => loaded.index.definitions.get(id)?.name === 'Corsair Voidscarred',
-    )!
+    const catalogueId = loaded.factions.find((book) => book.name === 'Xenos - Aeldari')!.id
+    const entryId = referenceEntryNamed(loaded, catalogueId, 'Corsair Voidscarred')!
     const vs = vsFirstPickOf(loaded, { catalogueId, detachmentIds: [] }, entryId)!
     return rosterSummary({
       catalogueId,

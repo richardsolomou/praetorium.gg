@@ -18,10 +18,8 @@ import { idsIn } from '../src/shared/vsDataPoints'
 import { ownUnitInBook } from './lib/bookUnits'
 import { collisionVersions, taggedCollisions } from './lib/taggedCollisions'
 import { readVsDataRelease } from '../src/server/vsDataSummaries'
-import { definedEntries, legacyImportIds, namedByVsLoaders } from '../src/server/legacyNames'
-import { frozenNameIn } from '../src/server/vsDataPoints'
-import { nameOf } from '../src/core/catalogue'
-import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
+import { definedEntries } from '../src/server/legacyNames'
+import { holdsSummaries } from './lib/vsSnapshotPicks'
 
 const source = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 /**
@@ -81,7 +79,7 @@ const releases = () =>
     .flatMap((file) => [readVsDataRelease(source, path.basename(file, '.json'))].filter((release) => release !== null))
 
 // A test that reads a release or construction file cold takes a cold-load budget: the 30s default can run out on CI.
-describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen Game Datacards IDs', () => {
+describe.skipIf(!holdsSummaries(source))('frozen Game Datacards IDs', () => {
   it('lead every saved mission card, battlefield and twist to the current pack', { timeout: 180_000 }, () => {
     const pack = readVsDataRelease(source)!.missionPacks.flatMap((entry) => [
       ...entry.primaries,
@@ -115,37 +113,40 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen Game Dat
   })
 })
 
-// CI always has a snapshot, so there a missing one fails these instead of skipping them.
-describe.skipIf(!process.env.CI && !fs.existsSync(path.join(source, 'summaries')))(
-  'frozen BSData datasheet IDs in every rules version',
-  () => {
-    it('have the construction file of every rules version catalogue/sources.json pins', () => {
-      const pinned = [sources.summaries, ...sources.summaries.earlier].map(({ asset }) => /^vs-data-(.+)-rule-summaries-/.exec(asset)![1]!)
-      expect(pinned.filter((version) => !fs.existsSync(path.join(source, 'summaries', `${version}.construction.json`)))).toEqual([])
+describe.skipIf(!holdsSummaries(source))('frozen BSData datasheet IDs in every rules version', () => {
+  it('have the construction file of every rules version catalogue/sources.json pins', () => {
+    const pinned = [sources.summaries, ...sources.summaries.earlier].map(({ asset }) => /^vs-data-(.+)-rule-summaries-/.exec(asset)![1]!)
+    expect(pinned.filter((version) => !fs.existsSync(path.join(source, 'summaries', `${version}.construction.json`)))).toEqual([])
+  })
+
+  describe('read as the collision rule allows', () => {
+    let read: ReturnType<typeof taggedCollisions> | undefined
+    const ruled = () => (read ??= taggedCollisions(units.ids, collisionVersions(source)))
+
+    it('never read a Legends or Crucible datasheet as the unit an untagged datasheet reads as', { timeout: 300_000 }, () => {
+      expect(ruled().collisions.map(({ version, key, name, unit }) => `${version ?? 'current'} ${key} ${name}: ${unit}`)).toEqual([])
     })
 
-    describe('read as the collision rule allows', () => {
-      let read: ReturnType<typeof taggedCollisions> | undefined
-      const ruled = () => (read ??= taggedCollisions(units.ids, collisionVersions(source)))
-
-      it('never read a Legends or Crucible datasheet as the unit an untagged datasheet reads as', { timeout: 300_000 }, () => {
-        expect(ruled().collisions.map(({ version, key, name, unit }) => `${version ?? 'current'} ${key} ${name}: ${unit}`)).toEqual([])
-      })
-
-      it('leave only the known keys no datasheet of their rules version is named for', { timeout: 300_000 }, () => {
-        // In MFM 1.7: the 85 profile keys only rules versions before MFM 1.6 named, and the key of the VS-only Captain on
-        // Bike [Legends], which no BSData datasheet is.
-        expect(ruled().unnamed).toHaveLength(86)
-      })
+    it('leave only the known keys no datasheet of their rules version is named for', { timeout: 300_000 }, () => {
+      // In MFM 1.7: the 85 profile keys only rules versions before MFM 1.6 named, and the key of the VS-only Captain on
+      // Bike [Legends], which no BSData datasheet is.
+      expect(ruled().unnamed).toHaveLength(86)
     })
-  },
-)
+  })
+})
 
-describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen BSData datasheet IDs', () => {
+describe.skipIf(!holdsSummaries(source))('frozen BSData datasheet IDs', () => {
+  // Only the rules versions the snapshot offers: a retired line's construction file (`summaries.earlier`) is kept only so
+  // saved picks of it still build, and its maps are as that release left them.
+  const offeredVersion = (file: string) =>
+    file.endsWith('.construction.json') &&
+    (readCatalogueComposition(source)?.editions ?? []).some(
+      (entry) => path.basename(file, '.construction.json') === (entry.summaries ?? entry.edition.id),
+    )
   it('read every datasheet as the unit its rules version’s release aliases it on', { timeout: 180_000 }, () => {
     const disagreements = fs
       .readdirSync(path.join(source, 'summaries'))
-      .filter((file) => file.endsWith('.construction.json'))
+      .filter(offeredVersion)
       .flatMap((file) => {
         const edition = path.basename(file, '.construction.json')
         const summaries = JSON.parse(fs.readFileSync(path.join(source, 'summaries', `${edition}.json`), 'utf8')) as {
@@ -178,7 +179,7 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen BSData d
     const base = readCatalogueComposition(source)!.editions.find((entry) => entry.base)!.edition.id
     const wrong = fs
       .readdirSync(path.join(source, 'summaries'))
-      .filter((file) => file.endsWith('.construction.json'))
+      .filter(offeredVersion)
       .flatMap((file) => {
         const edition = path.basename(file, '.construction.json')
         const definitions = vsDataDefinitions(
@@ -204,7 +205,7 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen BSData d
       const base = readCatalogueComposition(source)!.editions.find((entry) => entry.base)!.edition.id
       const wrong = fs
         .readdirSync(path.join(source, 'summaries'))
-        .filter((file) => file.endsWith('.construction.json'))
+        .filter(offeredVersion)
         .flatMap((file) => {
           const edition = path.basename(file, '.construction.json')
           const definitions = vsDataDefinitions(
@@ -244,7 +245,7 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen BSData d
   )
 })
 
-describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen VS Data IDs', () => {
+describe.skipIf(!holdsSummaries(source))('frozen VS Data IDs', () => {
   const constructions = new Map<string, VsDataDefinitions | null>()
   const releaseOf = (edition: string) => {
     const file = path.join(source, 'summaries', `${edition}.construction.json`)
@@ -283,6 +284,13 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen VS Data 
       expect(unresolved('units', 'unit', units.ids)).toEqual([])
     },
   )
+
+  // Base sizes and import names read a datasheet's unit as frozen, so one the release retires reads as no unit there.
+  it('read every datasheet of the current rules version as its retired unit’s single replacement', { timeout: 180_000 }, () => {
+    const definitions = releaseOf(readCatalogueComposition(source)!.editions.find((entry) => entry.base)!.edition.id)
+    const retired = [...idsIn(units.ids, null)].filter(([, unit]) => definitions.current(unit) !== unit)
+    expect(retired.map(([key, unit]) => `${key}: ${unit}, replaced by ${definitions.current(unit)}`)).toEqual([])
+  })
 
   it('lead every saved Detachment to one its rules version defines', { timeout: 180_000 }, () => {
     expect(unresolved('detachments', 'detachment', detachments.ids)).toEqual([])
@@ -346,49 +354,7 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen VS Data 
   })
 })
 
-describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen BSData names', () => {
-  // Imports read a book, datasheet or Detachment only by the names frozen for its ID (`scripts/freezeImportNames.ts`).
-  it('name every book, datasheet and Detachment of the current rules version', { timeout: 180_000 }, () => {
-    const { catalogue } = sharedSnapshot(source)
-    const unnamed = [
-      ...[...catalogue.index.catalogues.keys()].filter((id) => !legacyImportIds.bookNames.has(id)),
-      ...catalogue.factions.flatMap(({ id }) =>
-        [...(catalogue.index.datasheets.get(id) ?? [])].filter((entry) => !legacyImportIds.datasheetNames.has(entry)),
-      ),
-      ...[...catalogue.detachments.values()].flatMap(({ options }) =>
-        options.filter((option) => !legacyImportIds.detachmentNames.has(option.id)).map((option) => option.id),
-      ),
-    ]
-    expect([...new Set(unnamed)]).toEqual([])
-  })
-
-  it('list every datasheet and Enhancement option of the current rules version VS Data names', { timeout: 180_000 }, () => {
-    const { catalogue } = sharedSnapshot(source)
-    const base = readCatalogueComposition(source)?.editions.find((entry) => entry.base)?.edition.id ?? ''
-    const listed = [...(definedEntries.get(base) ?? [])]
-    expect(listed).toEqual([...namedByVsLoaders].filter((id) => catalogue.index.definitions.has(id)).toSorted())
-  })
-
-  // Enhancement prices and attachment hosts match by these names, so a rename the freeze hasn't caught breaks them unseen.
-  it('spell every listed entry of the current rules version as its catalogue does', { timeout: 180_000 }, () => {
-    const { catalogue } = sharedSnapshot(source)
-    const base = readCatalogueComposition(source)?.editions.find((entry) => entry.base)?.edition.id
-    const name = frozenNameIn(base)
-    const { definitions } = catalogue.index
-    const respelled = [...(definedEntries.get(base ?? '') ?? [])].filter((id) => name(id) !== nameOf(definitions.get(id)!, definitions))
-    expect(respelled, 'refreeze with `pnpm exec tsx scripts/freezeImportNames.ts <catalogue directory>`').toEqual([])
-  })
-
-  // A New Recruit share link names every entry by its ID, read only through the frozen names, so one a catalogue patch adds
-  // reads as unknown there until it is frozen.
-  it('name every entry of the current rules version', { timeout: 180_000 }, () => {
-    const { catalogue } = sharedSnapshot(source)
-    const unnamed = [...catalogue.index.definitions.keys()].filter(
-      (id) => !legacyImportIds.datasheetNames.has(id) && !legacyImportIds.entryNames.has(id),
-    )
-    expect(unnamed, 'freeze their names with `pnpm exec tsx scripts/freezeImportNames.ts <catalogue directory>`').toEqual([])
-  })
-
+describe.skipIf(!holdsSummaries(source))('frozen BSData names', () => {
   it('list the defined entries of every rules version the snapshot carries', () => {
     const versions = readCatalogueComposition(source)?.editions.map((entry) => entry.edition.id) ?? []
     expect(versions.filter((version) => !definedEntries.get(version)?.size)).toEqual([])

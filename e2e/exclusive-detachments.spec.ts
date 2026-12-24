@@ -11,6 +11,8 @@ test(`roster setup keeps every detachment in place and explains one that shares 
   await chooseBattleSize(dialog, /^Onslaught · 3,000 points/)
   const detachments = dialog.getByRole('button', { name: /^Select / })
   const names = async () => (await detachments.allInnerTexts()).map((text) => text.split('\n')[0])
+  // The list loads after a size is chosen, and reading it does not wait.
+  await expect(detachments.first()).toBeVisible()
   const offered = await names()
   await dialog.getByRole('button', { name: 'Select Awakened Dynasty', exact: true }).click()
 

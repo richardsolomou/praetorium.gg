@@ -2,11 +2,17 @@ import { execFileSync } from 'node:child_process'
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeAll, beforeEach, expect, test } from 'vitest'
 import { nativeRuntime } from './mobileDeliveryPlan'
 
 const repository = path.resolve(import.meta.dirname, '..')
 let root: string
+/** The runtime of the unchanged checkout, which the first test shows every fresh copy shares. */
+let baseline: ReturnType<typeof nativeRuntime>
+
+beforeAll(() => {
+  baseline = nativeRuntime(repository, 'ios')
+})
 
 beforeEach(() => {
   root = mkdtempSync(path.join(os.tmpdir(), 'praetorium-native-runtime-'))
@@ -27,14 +33,15 @@ function append(file: string) {
   writeFileSync(target, '// fingerprint probe\n', { flag: 'a' })
 }
 
-test('keeps the native runtime stable across checkout paths', () => {
-  expect(nativeRuntime(root, 'ios')).toEqual(nativeRuntime(repository, 'ios'))
+// The copy holds no `src`, so `mobile-validation.yml` needn't start for a change there.
+test('keeps the native runtime stable across checkout paths and without the web app', () => {
+  expect(nativeRuntime(root, 'ios')).toEqual(baseline)
+  expect(nativeRuntime(root, 'android')).toEqual(nativeRuntime(repository, 'android'))
 })
 
 test.each(['mobile/App.tsx', 'mobile/src/navigation.ts', 'mobile/watch/Tests/BattleSessionTests.swift', 'mobile/watch/.build/probe.swift'])(
   'keeps the installed native runtime for %s edits',
   (file) => {
-    const baseline = nativeRuntime(root, 'ios')
     append(file)
     expect(nativeRuntime(root, 'ios')).toEqual(baseline)
   },
@@ -43,14 +50,12 @@ test.each(['mobile/App.tsx', 'mobile/src/navigation.ts', 'mobile/watch/Tests/Bat
 test.each(['mobile/watch/WatchStore.swift', 'mobile/modules/praetorium-web-swipe/ios/PraetoriumWebSwipeModule.swift'])(
   'changes the native runtime for %s edits',
   (file) => {
-    const baseline = nativeRuntime(root, 'ios')
     append(file)
     expect(nativeRuntime(root, 'ios').runtimeVersion).not.toBe(baseline.runtimeVersion)
   },
 )
 
 test('changes the native runtime for native permission configuration', () => {
-  const baseline = nativeRuntime(root, 'ios')
   const file = path.join(root, 'mobile/app.json')
   const config = JSON.parse(readFileSync(file, 'utf8'))
   config.expo.ios.infoPlist.NSCameraUsageDescription = 'Camera access'
@@ -59,7 +64,6 @@ test('changes the native runtime for native permission configuration', () => {
 })
 
 test('changes the native runtime for build profile changes', () => {
-  const baseline = nativeRuntime(root, 'ios')
   const file = path.join(root, 'mobile/eas.json')
   const config = JSON.parse(readFileSync(file, 'utf8'))
   config.build.production.ios = { buildConfiguration: 'Debug' }
@@ -68,7 +72,6 @@ test('changes the native runtime for build profile changes', () => {
 })
 
 test('preserves the native runtime while reporting a public version bump', () => {
-  const baseline = nativeRuntime(root, 'ios')
   const file = path.join(root, 'mobile/app.json')
   const config = JSON.parse(readFileSync(file, 'utf8'))
   config.expo.version = '99.0.0'

@@ -12,11 +12,11 @@ import {
   disabledCatalogueSources,
   isSnapshotSourceName,
   readRevisions,
+  RETIRED_SOURCE_NAMES,
   revisionsOf,
   SNAPSHOT_SOURCE_NAMES,
   type SnapshotSourceName,
 } from './catalogueSources'
-import { CANONICAL_CATALOGUE_SOURCE_NAMES } from './canonicalCatalogueSources'
 import pRetry from 'p-retry'
 import { errorHasCode } from './errorHasCode'
 import { readCatalogueComposition } from './catalogueComposition'
@@ -32,7 +32,7 @@ import {
   type ExtractedFile,
 } from './catalogueArchive'
 import { PRIVATE_CATALOGUE_BASE, fetchCatalogueObject } from './catalogueStore'
-import { boundedBytes, byteLimit } from './boundedBody'
+import { byteLimit } from './boundedBody'
 import { replaceDirectory } from './replaceDirectory'
 import { replaceFile, replaceFileSync } from './replaceFile'
 import { isSafeRelativePath } from './relativePath'
@@ -164,7 +164,6 @@ export function configuredCatalogueRevocations() {
 }
 
 function sourceDirectoryComplete(directory: string, name: SnapshotSourceName) {
-  if (name === 'battlemaster') return filesUnder(path.join(directory, name, 'layouts')).length > 0
   return filesUnder(path.join(directory, name)).length > 0
 }
 
@@ -185,10 +184,9 @@ export function distributableCatalogueFile(name: string): boolean {
   if (editionFile) return editionFile === 'revision.json' || distributableCatalogueFile(editionFile)
   if (name === 'revision.json' || name === 'provenance.json' || name === '.snapshot.json' || name === '.snapshot-manifest.json')
     return false
-  if (name.startsWith('definitions/')) return /^definitions\/[^/]+\.json$/.test(name)
-  // Retired sources, which a rules version kept whole from an older snapshot may still hold: nothing reads them.
-  if (name.startsWith('rules/') || name.startsWith('datacards/')) return false
-  return true
+  // Retired sources, which a materialized directory or a rules version kept whole from an older snapshot may still
+  // hold: no snapshot built now carries them, so a stale BSData tree never rides into a package.
+  return !RETIRED_SOURCE_NAMES.some((source) => name.startsWith(`${source}/`))
 }
 
 function provenance(
@@ -207,7 +205,7 @@ function provenance(
       return {
         name,
         revision: revisions[name],
-        origin: 'repository' in source ? `https://github.com/${source.repository}` : source.baseUrl,
+        origin: `https://github.com/${source.repository}`,
         ...('path' in source && source.path ? { path: source.path } : {}),
         license: source.license,
         ...(source.licenseUrl ? { licenseUrl: source.licenseUrl } : {}),
@@ -217,8 +215,21 @@ function provenance(
   }
 }
 
+/** The sources a package leaves out: those `CATALOGUE_DISABLED_SOURCES` disables and those `revocations.json` revokes. */
+export function excludedCatalogueSources(): ReadonlySet<SnapshotSourceName> {
+  return new Set([...disabledCatalogueSources(), ...catalogueRevocations.sources])
+}
+
+/**
+ * Whether the directory still holds the retired BSData catalogue tree, as one materialized before the catalogue was
+ * built from VS Data alone does. A reference catalogue compiled there would read the tree, so none is compiled or packed.
+ */
+export function holdsRetiredCatalogueTree(directory: string) {
+  return fs.existsSync(path.join(directory, 'definitions'))
+}
+
 function packedSnapshot(directory: string) {
-  const disabled = new Set([...disabledCatalogueSources(), ...catalogueRevocations.sources])
+  const disabled = excludedCatalogueSources()
   const { included, revisions } = includedSources(directory, disabled)
   const bytes = new Map<string, Uint8Array>()
   const unique = new Map<string, Uint8Array>()
@@ -226,9 +237,6 @@ function packedSnapshot(directory: string) {
   for (const name of filesUnder(directory).filter(distributableCatalogueFile)) {
     const source = name.split('/')[0] ?? ''
     if ((SNAPSHOT_SOURCE_NAMES as readonly string[]).includes(source) && disabled.has(source as SnapshotSourceName)) continue
-    if (name.startsWith('canonical/') && CANONICAL_CATALOGUE_SOURCE_NAMES.some((dependency) => disabled.has(dependency))) {
-      continue
-    }
     if (name.startsWith('editions/') && SNAPSHOT_SOURCE_NAMES.some((dependency) => disabled.has(dependency)))
       throw new Error('cannot publish editions with disabled snapshot sources')
     const file = path.join(directory, name)
@@ -254,6 +262,9 @@ export function packCatalogueSnapshot(
   objectsDirectory?: string,
   authoringRevision?: string,
 ) {
+  // Its reference catalogue may have been compiled from the tree, which would ride into the package with it.
+  if (holdsRetiredCatalogueTree(directory))
+    throw new Error('catalogue data holds the retired BSData tree: materialize it again before packing')
   const packed = packedSnapshot(directory)
   if (authoringRevision) {
     if (!/^[a-f0-9]{40}$/.test(authoringRevision)) throw new Error('catalogue authoring revision is invalid')
@@ -609,38 +620,6 @@ export async function fetchSnapshot(
   }
   report('catalogue snapshot is ready')
   return true
-}
-
-/**
- * The files under `prefix` in the snapshot `pointer` names, keyed by their path under it, each checked against
- * the manifest's hash. Reads only those objects, not the whole snapshot.
- */
-export async function fetchSnapshotFiles(baseUrl: string, prefix: string, pointer = catalogueLock.pointer) {
-  if (!pointer.objects) throw new Error('catalogue snapshot is not published as objects')
-  const response = await fetchCatalogueObject(`${baseUrl}/manifests/${pointer.id}.json`)
-  if (!response.ok) throw new Error(`catalogue manifest answered ${response.status}`)
-  const manifest = readManifest(await boundedBytes(response, MAX_MANIFEST_BYTES, 'catalogue manifest is too large'), pointer)
-  if (manifest.format !== FORMAT || !manifest.files) throw new Error('catalogue object manifest is invalid')
-  // Only the source read here: a source this build disables elsewhere in the snapshot is no reason to refuse it.
-  const read = manifestSources(manifest).filter((name) => name === prefix)
-  assertCatalogueSnapshotAllowed(pointer, read, configuredCatalogueRevocations())
-  const wanted = Object.entries(manifest.files).filter(([name]) => name.startsWith(`${prefix}/`))
-  if (!wanted.length) throw new Error(`catalogue snapshot has no ${prefix} files`)
-  if (wanted.some(([, objectHash]) => !isSha256(objectHash))) throw new Error('catalogue object hash is invalid')
-  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'catalogue-files-'))
-  try {
-    const files = new Map<string, Uint8Array>()
-    await forEachConcurrently(wanted, 8, async ([name, objectHash]) => {
-      const object = await fetchCatalogueObject(`${baseUrl}/objects/${objectHash}.gz`)
-      if (!object.ok) throw new Error(`catalogue object answered ${object.status}`)
-      const file = path.join(work, randomUUID())
-      await downloadCatalogueObject(object, file, objectHash)
-      files.set(name.slice(prefix.length + 1), new Uint8Array(fs.readFileSync(file)))
-    })
-    return files
-  } finally {
-    fs.rmSync(work, { recursive: true, force: true })
-  }
 }
 
 export async function fetchPinnedSnapshot(directory: string, baseUrl: string, report: (message: string) => void = () => {}) {

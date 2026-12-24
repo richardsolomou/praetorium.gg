@@ -55,6 +55,8 @@ export type Army = {
   /** How many units the army plays after attachments are formed. */
   unitCount: number
   painted: boolean
+  /** Each round's use of the army's army-wide picks, as Combat Doctrines; empty from an older server's view. */
+  choiceUses: NonNullable<ViewPlayer['choiceUses']>
   /** What the bonus will pay at the end. It is not in the running score. */
   paintedPoints: number
   /** What the list actually costs, summed from the units as submitted. */
@@ -123,6 +125,7 @@ export type Side = {
   secondaryDrawTarget: ViewPlayer['secondaryDrawTarget']
   secondariesToReview: ViewPlayer['secondariesToReview']
   stratagems: ViewPlayer['stratagems']
+  newOrders?: ViewPlayer['newOrders']
   /** The mission this side plays, which is not always the one the viewer plays. */
   mission: SideMission | null
 }
@@ -181,6 +184,7 @@ export function sides(view: BattleView, missions: readonly { side: number; missi
         secondaryDrawTarget: captain.secondaryDrawTarget,
         secondariesToReview: captain.secondariesToReview,
         stratagems: captain.stratagems,
+        newOrders: captain.newOrders,
         mission: missions.find((entry) => entry.side === index)?.mission ?? null,
       },
     ]
@@ -276,6 +280,7 @@ function toArmy(player: ViewPlayer, refereeing: boolean): Army {
     units: player.units,
     unitCount: player.unitCount,
     painted: player.painted,
+    choiceUses: player.choiceUses ?? [],
     paintedPoints: player.paintedPoints,
     points: units?.length ? pointsSpent({ units }) : null,
   }

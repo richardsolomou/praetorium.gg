@@ -17,6 +17,11 @@ import { PrimaryMission, type ReferenceCard, SecondaryMissions, type StratagemTe
 import { Stratagems } from './Stratagems'
 import { tint } from './battleTints'
 import { ManualScore } from './ManualScore'
+import { PANEL_BAND } from './panelBand'
+import { PhaseReminders } from './PhaseReminders'
+import { ArmyChoiceUses } from './ArmyChoiceUses'
+import { ArmySetup, OpenPlaces, SeatLine, SideFooter } from './setup/ArmySetup'
+import { useSetup } from './setup/useBattleSetup'
 
 type Props = {
   view: BattleView
@@ -60,6 +65,10 @@ export const SidePanel = memo(function SidePanel({
   className = '',
 }: Props) {
   const colours = tint(side.index)
+  const setup = useSetup()
+  const settingUp = view.status === 'setup'
+  // A part shows once the battle knows it, so an army still to come leaves no empty cards behind it.
+  const missionsKnown = !settingUp || (Boolean(side.primaryCard) && view.settings.missionPackId !== null)
   const cards = {
     view,
     side,
@@ -68,12 +77,13 @@ export const SidePanel = memo(function SidePanel({
     referenceFor,
     guides,
     // The other side's cards are read, not played, so they keep to names and totals.
-    compact: !side.played,
+    // Before the first turn there are no rounds to read either.
+    compact: !side.played || settingUp,
   }
   // The side's command points head what they are spent on, so the count sits beside the stratagems rather than on a row of its own.
   const commandPoints = (
-    <div className="flex min-h-9 flex-wrap items-center gap-x-2 gap-y-1">
-      <h3 className="text-base font-semibold text-bone">{side.stratagems.length ? 'Stratagems' : 'Command points'}</h3>
+    <div className={PANEL_BAND}>
+      <h3>{side.stratagems.length ? 'Stratagems' : 'Command points'}</h3>
       <p className="mr-auto flex items-baseline gap-1 text-dim">
         <span key={side.cp} data-stat="cp" className={`figure animate-figure text-xl leading-none ${colours.score}`}>
           {side.cp}
@@ -81,7 +91,14 @@ export const SidePanel = memo(function SidePanel({
         <span className="text-xs">CP</span>
       </p>
       {/* Only the people playing a side gain its command points, so the other side's panel just shows the count. */}
-      {side.played ? <GainCp side={side} pending={pending} send={send} className="h-8 px-2.5 text-xs" /> : null}
+      {side.played && !settingUp ? (
+        <GainCp
+          side={side}
+          pending={pending}
+          send={send}
+          className="h-8 border-parchment/40 px-2.5 text-xs text-parchment hover:bg-parchment/10"
+        />
+      ) : null}
     </div>
   )
   const stratagems = side.stratagems.length ? (
@@ -99,6 +116,24 @@ export const SidePanel = memo(function SidePanel({
       />
     </div>
   ) : null
+  // Each army's own picks, as allies keep their own Combat Doctrines; the other side's read, not played. They follow the
+  // reminders, which carry what this phase asks of the player.
+  const choiceUses =
+    view.status === 'setup'
+      ? null
+      : side.armies.map((army) => (
+          <ArmyChoiceUses
+            key={army.playerId}
+            army={army}
+            token={view.token}
+            battle={view}
+            actionable={army.played && view.status === 'playing'}
+            pending={pending || blocked}
+            send={send}
+            named={side.armies.length > 1}
+          />
+        ))
+  const reminders = <PhaseReminders view={view} side={side} />
   return (
     <section
       data-onboarding={side.isViewer ? 'battle-live-side' : undefined}
@@ -123,29 +158,46 @@ export const SidePanel = memo(function SidePanel({
               <PlayerName army={army} />
               <PlayerRatingChange view={view} playerId={army.playerId} />
             </h2>
+            {setup?.settingUp ? <SeatLine setup={setup} side={side} army={army} /> : null}
             <ArmyIdentity army={army} className="mt-0.5" />
             {/*
              * The list itself, over the battle rather than away from it, and where its
              * losses are recorded. Casualties are a live action, so setup and a finished
              * battle open the same army with nothing to press.
              */}
-            <ArmyRoster
-              token={view.token}
-              onSimulate={onSimulate}
-              army={army}
-              finished={view.status === 'finished'}
-              side={side}
-              actionable
-              pending={pending}
-              blocked={blocked}
-              send={send}
-            />
+            {/* Read and recorded during the game; before it, all of this is behind the army's own line below. */}
+            {settingUp && setup ? null : (
+              <ArmyRoster
+                token={view.token}
+                battle={view}
+                onSimulate={onSimulate}
+                army={army}
+                finished={view.status === 'finished'}
+                side={side}
+                actionable
+                pending={pending}
+                blocked={blocked}
+                send={send}
+                choiceRound={view.status === 'playing' ? view.round : 0}
+              />
+            )}
+            {setup ? <ArmySetup setup={setup} side={side} army={army} /> : null}
           </div>
         ))}
       </div>
+      {setup ? (
+        <>
+          <OpenPlaces setup={setup} side={side.index} />
+          <SideFooter setup={setup} side={side.index} />
+        </>
+      ) : null}
 
-      {view.settings.manual ? (
-        <ManualScore side={side} actionable pending={pending} send={send} />
+      {!missionsKnown ? null : view.settings.manual ? (
+        <>
+          <ManualScore side={side} actionable pending={pending} send={send} />
+          {reminders}
+          {choiceUses}
+        </>
       ) : (
         <>
           {stratagems ? null : commandPoints}
@@ -157,7 +209,11 @@ export const SidePanel = memo(function SidePanel({
               <div data-missions className="min-w-0 space-y-3">
                 <SecondaryMissions {...cards} />
               </div>
-              {stratagems}
+              <div className="min-w-0 space-y-5">
+                {stratagems}
+                {reminders}
+                {choiceUses}
+              </div>
             </div>
           </div>
         </>
@@ -236,7 +292,7 @@ export function GainCp({ side, pending, send, className }: Pick<Props, 'side' | 
         </DropdownMenuContent>
       </DropdownMenu>
       <Button
-        variant="secondary"
+        variant="outline"
         size="xs"
         className={className}
         disabled={pending || !side.canGainCp}

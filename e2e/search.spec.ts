@@ -1,24 +1,30 @@
-import { expect, test } from './test'
-import { retryUntilVisible, scrollSearchResultIntoView, nextFrames } from './account'
+import { expect, type Page, test } from './test'
+import { retryUntilVisible, scrollSearchResultIntoView, nextFrames, spelled } from './account'
 import { screenshot } from './screenshots'
+
+/** Opens global search, or reopens it: a closed search stays drawn while it leaves the page, so only an expanded one counts. */
+const openSearch = (page: Page) =>
+  retryUntilVisible(page.getByRole('combobox', { expanded: true }), () =>
+    page.getByRole('button', { name: 'Search Praetorium', exact: true }).filter({ visible: true }).click(),
+  )
+
+/** Closes global search and waits for it to leave, since its headings and results would otherwise stand beside the page's own. */
+async function closeSearch(page: Page) {
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('combobox')).toBeHidden()
+}
 
 test('global search retains page shortcuts before a query is entered', async ({ page }) => {
   await page.goto('/search')
-  await retryUntilVisible(page.getByRole('combobox'), () =>
-    page.getByRole('button', { name: 'Search Praetorium', exact: true }).filter({ visible: true }).click(),
-  )
+  await openSearch(page)
   await expect(page.getByRole('option', { name: /^Home / })).toBeVisible()
   await page.getByRole('combobox').press('Enter')
   await expect(page).toHaveURL('/')
 })
 
 test('global search closes when the page changes without a pick', async ({ page }) => {
-  const openSearch = () =>
-    retryUntilVisible(page.getByRole('combobox'), () =>
-      page.getByRole('button', { name: 'Search Praetorium', exact: true }).filter({ visible: true }).click(),
-    )
   await page.goto('/docs')
-  await openSearch()
+  await openSearch(page)
   // Holding the server's answers keeps Factions loading, the case where the router has not yet resolved the new page.
   let release = () => {}
   const held = new Promise<void>((resolve) => (release = resolve))
@@ -30,7 +36,7 @@ test('global search closes when the page changes without a pick', async ({ page 
   await expect(page).toHaveURL('/factions')
   await expect(page.getByRole('combobox')).toBeHidden()
   // The back button stands in for any link outside the dialog, such as an onboarding step's.
-  await openSearch()
+  await openSearch(page)
   // A CSS locator, since the open dialog hides the page from role queries; Docs still showing means Factions is loading.
   await expect(page.locator('h1').first()).toHaveText('Docs')
   await page.goBack()
@@ -82,7 +88,7 @@ test('browser search decodes unit names and offers typo matches', async ({ page 
   await expect(
     page
       .getByRole('main')
-      .getByRole('link', { name: /C'tan Shard of the Nightbringer/ })
+      .getByRole('link', { name: spelled("C'tan Shard of the Nightbringer") })
       .first(),
   ).toBeVisible()
   await page.goto('/search?q=Immortls')
@@ -100,7 +106,7 @@ test('browser search decodes unit names and offers typo matches', async ({ page 
   await expect(
     page
       .getByRole('main')
-      .getByRole('link', { name: /C'tan Shard of the Nightbringer/ })
+      .getByRole('link', { name: spelled("C'tan Shard of the Nightbringer") })
       .first(),
   ).toBeVisible()
 })
@@ -114,9 +120,7 @@ test('the search page shows the same results as global autocomplete', async ({ p
       .getByRole('link', { name: /^Necrons/ })
       .first(),
   ).toBeVisible()
-  await retryUntilVisible(page.getByRole('combobox'), () =>
-    page.getByRole('button', { name: 'Search Praetorium', exact: true }).filter({ visible: true }).click(),
-  )
+  await openSearch(page)
   await page.getByRole('combobox').fill('Necrons')
   await expect(page.getByRole('option').first()).toBeVisible()
   await expect(
@@ -133,7 +137,7 @@ test('the search page shows the same results as global autocomplete', async ({ p
   await expect(lastOption).toBeInViewport()
   const lastLabel = await lastOption.textContent()
   await screenshot(page, 'virtual-global-end.png')
-  await page.keyboard.press('Escape')
+  await closeSearch(page)
   const scroller = page.getByRole('region', { name: 'Search results' })
   expect(await scroller.getByRole('link').count()).toBeLessThan(50)
   await scroller.evaluate((element) => {
@@ -145,13 +149,11 @@ test('the search page shows the same results as global autocomplete', async ({ p
   const detachments = page.getByRole('region', { name: 'Search results' })
   await expect(detachments.locator('[data-faction-mark]').first()).toBeVisible()
   await screenshot(page, 'detachment-page.png')
-  await retryUntilVisible(page.getByRole('combobox'), () =>
-    page.getByRole('button', { name: 'Search Praetorium', exact: true }).filter({ visible: true }).click(),
-  )
+  await openSearch(page)
   await page.getByRole('combobox').fill('Awakened Dynasty')
   await expect(page.getByRole('option', { name: /Awakened Dynasty/ }).locator('[data-faction-mark]')).toBeVisible()
   await screenshot(page, 'detachment-global.png')
-  await page.keyboard.press('Escape')
+  await closeSearch(page)
   await page.getByRole('searchbox', { name: 'Search Praetorium', exact: true }).fill('Factions')
   await expect(page.getByRole('heading', { name: 'Pages', exact: true })).toBeVisible()
   await expect(
@@ -173,9 +175,7 @@ test(`enhancement and stratagem names open their detachment`, async ({ page }) =
   await result.click()
   await expect(page.getByRole('heading', { name: 'Auric Champions', exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Superior Creation', exact: true })).toBeVisible()
-  await retryUntilVisible(page.getByRole('combobox'), () =>
-    page.getByRole('button', { name: 'Search Praetorium', exact: true }).filter({ visible: true }).click(),
-  )
+  await openSearch(page)
   await page.getByRole('combobox').fill('Superior Creation')
   await expect(page.getByRole('option', { name: /Auric Champions/ }).first()).toBeVisible()
   await page.getByRole('combobox').press('Enter')
@@ -188,9 +188,7 @@ test(`enhancement and stratagem names open their detachment`, async ({ page }) =
       .getByRole('link', { name: /Auric Champions/ })
       .first(),
   ).toBeVisible()
-  await retryUntilVisible(page.getByRole('combobox'), () =>
-    page.getByRole('button', { name: 'Search Praetorium', exact: true }).filter({ visible: true }).click(),
-  )
+  await openSearch(page)
   await page.getByRole('combobox').fill('Gilded Champion')
   await expect(page.getByRole('option', { name: /Auric Champions/ }).first()).toBeVisible()
   await screenshot(page, 'stratagem-global.png')
@@ -206,9 +204,7 @@ test('stratagem names and weapon traits explain their matches', async ({ page })
     const result = page.getByRole('main').getByRole('link', { name: unit }).first()
     await scrollSearchResultIntoView(page, result)
     await expect(result).toContainText(reason)
-    await retryUntilVisible(page.getByRole('combobox'), () =>
-      page.getByRole('button', { name: 'Search Praetorium', exact: true }).filter({ visible: true }).click(),
-    )
+    await openSearch(page)
     await page.getByRole('combobox').fill(query)
     const option = page.getByRole('option', { name: unit }).first()
     await scrollSearchResultIntoView(page, option)
@@ -223,9 +219,7 @@ test('both searches debounce typing for 250 milliseconds and retain prior result
     .getByRole('link', { name: /Auric Champions/ })
     .first()
   await expect(result).toContainText('Superior Creation enhancement')
-  await retryUntilVisible(page.getByRole('combobox'), () =>
-    page.getByRole('button', { name: 'Search Praetorium', exact: true }).filter({ visible: true }).click(),
-  )
+  await openSearch(page)
   await page.getByRole('combobox').fill('Superior Creation')
   await expect(page.getByRole('option').first()).toContainText('Superior Creation enhancement')
   await page.clock.install()
@@ -244,13 +238,9 @@ test('both searches debounce typing for 250 milliseconds and retain prior result
 
 test('search remembers opened results on this device until they are removed', async ({ page }) => {
   await page.goto('/search')
-  const openSearch = () =>
-    retryUntilVisible(page.getByRole('combobox'), () =>
-      page.getByRole('button', { name: 'Search Praetorium', exact: true }).filter({ visible: true }).click(),
-    )
   const recent = page.getByRole('region', { name: 'Recent' })
   for (const name of ['Immortals', 'Overlord']) {
-    await openSearch()
+    await openSearch(page)
     await page.getByRole('combobox').fill(name)
     await scrollSearchResultIntoView(page, page.getByRole('option', { name: new RegExp(name) }).first())
     await page
@@ -260,7 +250,7 @@ test('search remembers opened results on this device until they are removed', as
     await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
   }
   await page.reload()
-  await openSearch()
+  await openSearch(page)
   await expect(recent.getByRole('button', { name: /^(Immortals|Overlord)/ })).toHaveText([/^Overlord/, /^Immortals/])
   await recent.getByRole('button', { name: 'Remove Overlord from recent searches' }).click()
   await expect(recent.getByRole('button', { name: /^(Immortals|Overlord)/ })).toHaveText([/^Immortals/])
@@ -299,9 +289,7 @@ test.describe('resizing at 390px', () => {
       }
     }
     await page.setViewportSize({ width: 390, height: 844 })
-    await retryUntilVisible(page.getByRole('combobox'), () =>
-      page.getByRole('button', { name: 'Search Praetorium', exact: true }).filter({ visible: true }).click(),
-    )
+    await openSearch(page)
     const search = page.getByRole('combobox')
     await search.fill('Immortals')
     const option = page.getByRole('option', { name: /^Immortals/ }).first()

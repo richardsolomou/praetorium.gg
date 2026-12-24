@@ -122,8 +122,15 @@ export async function uploadAvatar(page: Page) {
   await expect(page.getByText('Profile saved.')).toBeVisible()
 }
 
-/** Signs out from the account menu, reopening the menu until it shows: a press before hydration opens nothing. */
+/** Signs out and waits until the app has, so the page a test opens next is a visitor's. */
 export async function signOut(page: Page) {
+  await pressSignOut(page)
+  await expect(page.getByRole('link', { name: 'Sign in', exact: true }).first()).toBeVisible()
+  await expect(page).toHaveURL('/')
+}
+
+/** Presses Sign out in the account menu, reopening the menu until it shows: a press before hydration opens nothing. */
+export async function pressSignOut(page: Page) {
   const item = page.getByRole('menuitem', { name: 'Sign out', exact: true })
   await retryUntilVisible(item, () =>
     page
@@ -231,13 +238,31 @@ export async function followLink(link: Locator, url: string | RegExp) {
   }).toPass({ timeout: 10_000 })
 }
 
+/** `text` as pattern source that either catalogue's spelling of it matches, for `spelled`. */
+const spellingSource = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replaceAll(/['’]/g, "['’]")
+
+/**
+ * Matches a catalogue name as either catalogue spells it: anywhere in a name, at its `start`, or only whole with `exact`.
+ * VS Data writes `C’tan` and `Bloat-Drone` where the tree wrote `C'tan` and `Bloat-drone`. Keep UI copy, such as a
+ * keyword in a match explanation, out of it: players should keep seeing that as they do today.
+ */
+export function spelled(text: string, { exact = false, start = false } = {}) {
+  const source = spellingSource(text)
+  return new RegExp(exact ? `^${source}$` : start ? `^${source}` : source, 'i')
+}
+
+/** A CSS selector for an element whose `attribute` holds catalogue `value` in either catalogue's spelling. */
+export function spelledAttribute(attribute: string, value: string) {
+  const plain = value.replaceAll('’', "'")
+  return `:is([${attribute}="${plain}" i], [${attribute}="${plain.replaceAll("'", '’')}" i])`
+}
+
 /** The catalogue unit picker lists every faction's units behind one search; each option names its faction. */
 export async function chooseUnit(page: Page, side: string, faction: string, name: string) {
   const search = page.getByPlaceholder('Search units…')
   await retryUntilVisible(search, () => page.getByRole('combobox', { name: `${side} unit`, exact: true }).click())
   await search.fill(`${name} ${faction}`)
-  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  await page.getByRole('option', { name: new RegExp(`^${escaped}, ${faction}(?:, \\d+ pts)?$`) }).click()
+  await page.getByRole('option', { name: new RegExp(`^${spellingSource(name)}, ${faction}(?:, \\d+ pts)?$`, 'i') }).click()
   // The next pick looks for the same search box, so it must not find this one still closing.
   await expect(search).toBeHidden()
 }
@@ -345,7 +370,7 @@ export async function addUnit(page: Page, name: string) {
   await page.getByLabel('Add a unit').fill(name)
   await waitForRosterSave(page, () =>
     page
-      .getByRole('button', { name: `Add ${name}`, exact: true })
+      .getByRole('button', { name: spelled(`Add ${name}`, { exact: true }) })
       .first()
       .click(),
   )
@@ -537,36 +562,85 @@ export async function newBattle(page: Page) {
   return page.url()
 }
 
-/** Opens a setup step that collapsed once the table settled it, and keeps it open until the page reloads. */
-export async function expandStep(page: Page, id: string) {
-  const expand = page.locator(`#setup-${id}`).getByRole('button', { name: /^Expand / })
-  if (await expand.isVisible()) await expand.click()
+/** Below this width the battle page keeps one list before the first turn; from it, each side's players and armies are on its card. */
+const onPhone = (page: Page) => (page.viewportSize()?.width ?? 1280) < 1024
+
+/** One part of the battle's setup on its checklist, by its id: `missions`, `battlefield`, `attacker`, `pack`, `size`, `clock`, `format`. */
+export const setupRow = (page: Page, id: string) => page.locator(`[data-setup-row="${id}"]`)
+
+/** A side's own card, which a wide screen keeps beside the battle, before the first turn and after it. */
+export const sideCard = (page: Page, side: 0 | 1) => page.locator(`[data-panel][data-side="${side}"]`)
+
+const SETUP_DIALOGS = {
+  missions: 'Missions',
+  battlefield: 'Battlefield',
+  attacker: 'Attacker and defender',
+  pack: 'Mission pack',
+  size: 'Battle size',
+  clock: 'Chess clock',
+  format: 'Format',
+  group: 'Group',
+} as const
+
+/** Opens the dialog a part of the checklist is answered in, and returns it. */
+export async function openSetup(page: Page, id: keyof typeof SETUP_DIALOGS) {
+  const dialog = page.getByRole('dialog', { name: SETUP_DIALOGS[id], exact: true })
+  await retryUntilVisible(dialog, () => setupRow(page, id).getByRole('button').first().click({ timeout: 2_000 }))
+  return dialog
 }
 
-/** Sets the Tracking step, Guided from the start, and waits until the Opponent step above it is open. */
-export async function chooseTracking(page: Page, tracking: 'Guided' | 'Manual' = 'Guided') {
-  await expandStep(page, 'format')
-  const choice = page.locator('#setup-format').getByRole('group', { name: 'How you track it' })
-  const button = choice.getByRole('button', { name: new RegExp(`^${tracking}`) })
-  const opponentStep = page.locator('#setup-opponent')
-  await expect(async () => {
-    if ((await opponentStep.getAttribute('data-locked')) === 'false' && (await button.getAttribute('aria-pressed')) === 'true') return
-    await button.click({ timeout: 1_000 })
-    await expect(opponentStep).toHaveAttribute('data-locked', 'false', { timeout: 3_000 })
-    await expect(button).toHaveAttribute('aria-pressed', 'true', { timeout: 3_000 })
-  }).toPass({ timeout: 20_000 })
+/** Closes a setup dialog, which gives the page behind it back to role queries. */
+export async function closeSetup(dialog: Locator) {
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(dialog).toBeHidden()
 }
 
-/** Shares the battle's link from the Opponent step and returns it. */
+/** An army's place before the first turn: on its side's card, or its row in a phone's list. */
+export const armyPlace = (page: Page, side: 0 | 1) =>
+  onPhone(page) ? page.locator(`[data-setup-row^="army-"][data-row-side="${side}"]`) : sideCard(page, side)
+
+/** Opens everything about an army that is in: its list, battle ready, where its units start, and the ways to replace it. */
+export async function openArmy(page: Page, side: 0 | 1 = 0, name?: string) {
+  const dialog = page.getByRole('dialog').filter({ has: page.getByRole('switch', { name: /^Battle ready for / }) })
+  const place = name ? armyPlace(page, side).filter({ hasText: name }) : armyPlace(page, side)
+  await retryUntilVisible(dialog, () =>
+    place
+      .getByRole('button', { name: /Open$/ })
+      .filter({ hasText: name ?? '' })
+      .first()
+      .click({ timeout: 2_000 }),
+  )
+  return dialog
+}
+
+/** Plays the battle without a mission pack, so the table scores it by hand. */
+export async function playWithoutPack(page: Page) {
+  if ((await setupRow(page, 'pack').textContent())?.includes('Scored by hand')) return
+  const dialog = await openSetup(page, 'pack')
+  await dialog.getByRole('button', { name: /^None/ }).click()
+  await expect(dialog).toBeHidden()
+  await expect(setupRow(page, 'pack')).toContainText('Scored by hand')
+}
+
+/** Shares the battle's link from the opponent's card, or their row on a phone, and returns it. */
 export async function shareBattleLink(page: Page) {
-  const step = page.locator('#setup-opponent')
-  const link = step.locator('p.font-mono')
+  const dialog = page.getByRole('dialog', { name: /^(Add your opponent|Players)$/ })
+  const link = dialog.locator('p.font-mono')
   await expect(async () => {
     if (/^https?:/.test((await link.textContent({ timeout: 500 }).catch(() => '')) ?? '')) return
-    await step.getByRole('button', { name: 'Show the QR code and link' }).click({ timeout: 1_000 })
+    if (!(await dialog.isVisible())) {
+      const open = onPhone(page)
+        ? page.locator('[data-setup-row^="place-"][data-done="false"]').getByRole('button').first()
+        : page.getByRole('button', { name: /^(Share a link|Show the link|Add them|Add your .+)$/ }).first()
+      await open.click({ timeout: 1_000 })
+    }
+    const way = dialog.getByRole('button', { name: /^(Share a link|Show the QR code and link)/ })
+    if (!(await link.isVisible()) && (await way.isVisible())) await way.click({ timeout: 1_000 })
     await expect(link).toHaveText(/^https?:/, { timeout: 3_000 })
   }).toPass({ timeout: 20_000 })
-  return (await link.textContent())!.trim()
+  const url = (await link.textContent())!.trim()
+  await closeSetup(dialog)
+  return url
 }
 
 /** Opens a battle's link and joins it on `side`, choosing it where both sides have an open place. */
@@ -586,33 +660,42 @@ export async function joinBattle(page: Page, link: string, side: 0 | 1) {
   }).toPass({ timeout: 30_000 })
 }
 
-/** Adds an ally place to a side from its face-off card: an empty one, or one of their own for a player playing every side. */
+/** Every place somebody still has to take. */
+const openPlaces = (page: Page) => page.locator('[data-setup-row^="place-"][data-done="false"]')
+
+/** Adds an ally place to a side from the Format row: an empty one, or one of their own for a player playing every side. */
 export async function addAllyPlace(page: Page, side: 0 | 1) {
-  const card = page.locator(`[data-face-off-side="${side}"]`)
-  const add = card.getByRole('button', { name: 'Add ally' })
-  const playingAll = await page.locator('[data-face-off-side="1"]').getByText('On this device').first().isVisible()
+  const dialog = await openSetup(page, 'format')
+  const add = dialog.locator(`[data-format-side="${side}"]`).getByRole('button', { name: 'Add ally' })
+  await expect(add).toBeVisible()
+  const playingAll = (await openPlaces(page).count()) === 0
   // A side of two takes no more, so the button goes once the place is there, whoever fills it.
   await expect(async () => {
     if (!(await add.isVisible())) return
     await add.click({ timeout: 1_000 })
     await expect(add).toBeHidden({ timeout: 3_000 })
   }).toPass({ timeout: 20_000 })
-  if (playingAll) await expect(card.locator('[data-open-place]')).toHaveCount(0, { timeout: 15_000 })
+  await closeSetup(dialog)
+  if (playingAll) await expect(openPlaces(page)).toHaveCount(0, { timeout: 15_000 })
 }
 
 /** Has this player track every side on this device, which fills every open place with one of their own. */
 export async function playBothSides(page: Page) {
-  const step = page.locator('#setup-opponent')
-  const seated = page.locator('[data-face-off-side="1"]').getByText('On this device')
+  const dialog = page.getByRole('dialog', { name: /^(Add your opponent|Players)$/ })
+  await expect(setupRow(page, 'pack')).toBeVisible()
   await expect(async () => {
-    if (await seated.isVisible()) return
-    await step.getByRole('button', { name: /^Track on this device/ }).click({ timeout: 1_000 })
-    await expect(seated).toBeVisible({ timeout: 5_000 })
+    if ((await openPlaces(page).count()) === 0) return
+    if (onPhone(page)) {
+      if (!(await dialog.isVisible())) await openPlaces(page).getByRole('button').first().click({ timeout: 1_000 })
+      await dialog.getByRole('button', { name: /^Track on this device/ }).click({ timeout: 1_000 })
+    } else await page.getByRole('button', { name: 'Track here', exact: true }).first().click({ timeout: 1_000 })
+    await expect(openPlaces(page)).toHaveCount(0, { timeout: 5_000 })
   }).toPass({ timeout: 30_000 })
+  if (await dialog.isVisible()) await closeSetup(dialog)
 }
 
 /**
- * Opens a battle on a fresh draft, Guided unless `manual`, and fills its places: with the opener's own, or with
+ * Opens a battle on a fresh draft, without a mission pack where `manual`, and fills its places: with the opener's own, or with
  * the players whose pages are given, who join through the shared link. The opener sits on the first side;
  * `yourAlly` joins them there, and `opponent`, `ally` and `secondOpponent` take the other side.
  */
@@ -635,7 +718,7 @@ export async function createBattle(
   } = {},
 ) {
   const url = await newBattle(page)
-  await chooseTracking(page, manual ? 'Manual' : 'Guided')
+  if (manual) await playWithoutPack(page)
   if (practice) await playBothSides(page)
   if (yourAlly) await addAllyPlace(page, 0)
   if (ally || secondOpponent) await addAllyPlace(page, 1)
@@ -661,113 +744,112 @@ export async function practiceBattle(page: Page, roster: string, { opponentRoste
   return url
 }
 
-/**
- * Presses a choice until the shared answer shows it, unless the table has already answered
- * or the battle does not play the step that asks it.
- */
-async function pressUntilChosen(choice: Locator, button: Locator) {
-  const chosen = async () => !(await choice.isVisible()) || (await choice.locator('button[aria-pressed="true"]').count()) > 0
-  await expect(async () => {
-    if (await chosen()) return
-    await button.click({ timeout: 1_000 })
-    await expect.poll(chosen, { timeout: 1_000 }).toBe(true)
-  }).toPass({ timeout: 20_000 })
-}
-
 /** Tests that are not about deployment order use the first side as the defender, unless one was chosen. */
 async function chooseDefender(page: Page) {
-  const choice = page.getByRole('group', { name: 'Defender', exact: true })
-  await pressUntilChosen(choice, choice.getByRole('button').first())
+  const row = setupRow(page, 'attacker')
+  await expect(async () => {
+    if ((await row.count()) === 0 || (await row.getAttribute('data-done')) === 'true') return
+    const dialog = await openSetup(page, 'attacker')
+    await dialog.getByRole('group', { name: 'Defender', exact: true }).getByRole('button').first().click({ timeout: 2_000 })
+    await expect(row).toHaveAttribute('data-done', 'true', { timeout: 3_000 })
+  }).toPass({ timeout: 20_000 })
 }
 
 /** Sides whose armies offer several Force Dispositions and name none play the first one offered. */
 async function settleDispositions(page: Page) {
-  const asked = page.getByRole('group', { name: /^Force Disposition for / })
+  const row = setupRow(page, 'missions')
+  await expect(row).toBeVisible()
+  if ((await row.getAttribute('data-done')) === 'true') return
+  const dialog = await openSetup(page, 'missions')
+  const asked = dialog.getByRole('group', { name: /^Force Disposition for / })
   for (let at = 0; at < (await asked.count()); at += 1) {
     const group = asked.nth(at)
-    const first = group.getByRole('button').first()
-    if (await first.isEnabled()) await pressUntilChosen(group, first)
+    await expect(async () => {
+      if (await group.locator('button[aria-pressed="true"]').count()) return
+      await group.getByRole('button').first().click({ timeout: 1_000 })
+      await expect(group.locator('button[aria-pressed="true"]')).toHaveCount(1, { timeout: 2_000 })
+    }).toPass({ timeout: 20_000 })
   }
+  await closeSetup(dialog)
 }
 
-/** Records the first-turn roll-off, and a defender if nobody has, the last answers setup asks for before Start battle. */
-export async function recordFirstTurn(page: Page, firstSide?: string) {
-  await chooseDefender(page)
-  const step = page.locator('#setup-first-turn')
-  const choice = page.getByRole('group', { name: 'First turn' })
-  const recorded = async () => {
-    if ((await step.getAttribute('data-complete')) !== 'true') return false
-    if (!firstSide) return true
-    await expandStep(page, 'first-turn')
-    return choice.getByRole('button', { name: firstSide, pressed: true }).isVisible()
-  }
+/** Presses Start battle and answers who goes first: the side named, or the first one. */
+export async function beginBattle(page: Page, firstSide?: string) {
+  const start = page.locator('[data-start-battle]')
+  const dialog = page.getByRole('dialog', { name: 'Who goes first?', exact: true })
   await expect(async () => {
-    if (await recorded()) return
-    await setupStep(page, 'First turn')
-    await (firstSide ? choice.getByRole('button', { name: firstSide }) : choice.getByRole('button').first()).click({ timeout: 1_000 })
-    await expect.poll(recorded, { timeout: 1_000 }).toBe(true)
-  }).toPass({ timeout: 20_000 })
-}
-
-/** Brings a setup step into view, expanded even when settled, which keeps it open until the page reloads. */
-export async function setupStep(page: Page, label: string | RegExp) {
-  const section = page.getByRole('region', { name: label, exact: true })
-  // A phone restores the tab's remembered scroll for a few seconds after a page opens, and only a player's own input stops it.
-  await expect(async () => {
-    await section.scrollIntoViewIfNeeded()
-    await expect(section).toBeInViewport({ timeout: 1_000 })
-  }).toPass({ timeout: 10_000 })
-  const expand = section.getByRole('button', { name: /^Expand / })
-  if (await expand.isVisible()) await expand.click()
+    if ((await start.count()) === 0) return
+    if (!(await dialog.isVisible())) await start.getByRole('button', { name: 'Start battle', exact: true }).click({ timeout: 2_000 })
+    const choice = dialog.getByRole('group', { name: 'First turn' })
+    const side = firstSide ? choice.getByRole('button', { name: firstSide }) : choice.getByRole('button').first()
+    if ((await side.getAttribute('aria-pressed', { timeout: 2_000 })) !== 'true') await side.click({ timeout: 2_000 })
+    await dialog.getByRole('button', { name: /^Start, / }).click({ timeout: 3_000 })
+    await expect(start).toHaveCount(0, { timeout: 5_000 })
+  }).toPass({ timeout: 30_000 })
 }
 
 /**
- * Attaches a saved list to an army from its face-off card: your own by default, a named player's, or the first one
- * still without a list on `side`, such as a place you play yourself, which is named after its list once it has one.
+ * Attaches a saved list to an army from its side's card, or its row on a phone: your own by default, a named player's, or
+ * the first one still without a list on `side`, such as a place you play yourself, which is named after its list once it
+ * has one.
  */
 export async function attachRoster(page: Page, name: string, { forPlayer, side }: { forPlayer?: string; side?: 0 | 1 } = {}) {
+  const phone = onPhone(page)
   const player = side === undefined ? (forPlayer ?? (await accountName(page))) : undefined
-  const card =
-    player === undefined ? page.locator(`[data-face-off-side="${side}"]`) : page.locator('[data-face-off-side]').filter({ hasText: player })
-  const chooser = card.getByRole('button', {
-    name:
-      player === undefined
-        ? /^Choose army( for .+)?$/
-        : new RegExp(`^(Choose army|Choose army for ${escapeRegExp(player)}|Change roster for ${escapeRegExp(player)})$`),
-  })
-  const attached = card.getByText(name, { exact: true }).first()
-  const dialog = page.getByRole('dialog', { name: /roster$/ })
-  const choice = dialog.getByRole('button', { name: new RegExp(`^${escapeRegExp(name)}\\b`) })
+  const rows = page.locator('[data-setup-row^="army-"]')
+  const place =
+    side !== undefined
+      ? armyPlace(page, side)
+      : phone
+        ? rows.filter({ hasText: forPlayer ? new RegExp(`Their army|${escapeRegExp(forPlayer)}’s army`) : 'Your army' })
+        : page.locator('[data-panel="player"]').filter({ hasText: player! })
+  const choose = phone
+    ? place.and(page.locator('[data-done="false"]')).getByRole('button')
+    : place.getByRole('button', {
+        name: player === undefined ? /^Choose army( for .+)?$/ : new RegExp(`^Choose army( for ${escapeRegExp(player)})?$`),
+      })
+  const attached = place.getByText(name, { exact: true }).filter({ visible: true }).first()
+  const army = page.getByRole('dialog').filter({ has: page.getByRole('switch', { name: /^Battle ready for / }) })
+  const chooser = page.getByRole('dialog', { name: /roster$/ })
+  const choice = chooser.getByRole('button', { name: new RegExp(`^${escapeRegExp(name)}\\b`) })
   // Every choice stays disabled until the server answers, which can outlast a short wait on a
   // loaded runner; a stale shared setup redraws and leaves the chooser open to press again.
   await expect(async () => {
-    if (!(await dialog.isVisible())) {
+    if (!(await chooser.isVisible())) {
+      // Behind the army's own dialog its place leaves the accessibility tree, but not the page.
       if (await attached.isVisible()) return
-      // Dispatched rather than pressed: a guide's popover can hang over the face-off.
-      await chooser.first().dispatchEvent('click', undefined, { timeout: 1_000 })
+      // Dispatched rather than pressed: a guide's popover can hang over the card.
+      if (await choose.count()) await choose.first().dispatchEvent('click', undefined, { timeout: 1_000 })
+      else {
+        if (!(await army.isVisible()))
+          await place.getByRole('button', { name: /Open$/ }).first().dispatchEvent('click', undefined, { timeout: 1_000 })
+        await army.getByRole('button', { name: /^Change army for / }).click({ timeout: 2_000 })
+      }
     }
     await choice.click({ timeout: 5_000 })
-    await expect(dialog).toBeHidden({ timeout: 5_000 })
+    await expect(chooser).toBeHidden({ timeout: 5_000 })
     await expect(attached).toBeVisible({ timeout: 5_000 })
   }).toPass({ timeout: 30_000 })
-  await expect(dialog).toBeHidden()
+  await expect(chooser).toBeHidden()
+  if (await army.isVisible()) await closeSetup(army)
 }
 
 export async function chooseBattlefield(page: Page) {
-  const battlefieldStep = page.locator('#setup-battlefield')
-  if ((await battlefieldStep.getAttribute('data-complete')) === 'true') return
+  const row = setupRow(page, 'battlefield')
+  if ((await row.getAttribute('data-done')) === 'true') return
   await settleDispositions(page)
-  await setupStep(page, 'Battlefield')
   // By position, not by name: which layouts a matchup offers follows the pinned rules data.
   // A choice that loses a race with the other device redraws without it, so press again.
   await expect(async () => {
-    if ((await battlefieldStep.getAttribute('data-complete')) === 'true') return
-    await page
+    if ((await row.getAttribute('data-done')) === 'true') return
+    const dialog = await openSetup(page, 'battlefield')
+    await dialog
       .getByRole('button', { name: /^Select layout / })
       .first()
       .click({ timeout: 2_000 })
-    await expect(battlefieldStep).toHaveAttribute('data-complete', 'true', { timeout: 3_000 })
+    await expect(row).toHaveAttribute('data-done', 'true', { timeout: 3_000 })
   }).toPass({ timeout: 30_000 })
+  await expect(page.getByRole('dialog', { name: 'Battlefield', exact: true })).toBeHidden()
 }
 
 /** The button that ends the current phase or passes the turn. */
@@ -1030,13 +1112,10 @@ export async function playTurn(page: Page) {
 
 export async function startBattle(page: Page, firstSide?: string, takeOpeningTurn = true, openingSecondaries: readonly string[] = []) {
   await chooseBattlefield(page)
-  await setupStep(page, 'Secondaries')
-  // One per side this table settles cards for, so every one of them has to be ready. A phone
-  // shows one side of the step at a time, so the hand only has to be there.
-  await expect(page.locator('[data-secondary-deck-ready]').first()).toBeAttached()
-  await expect(page.locator('[data-secondary-deck-ready="false"]')).toHaveCount(0)
-  await recordFirstTurn(page, firstSide)
-  await page.getByRole('button', { name: 'Start battle' }).click()
+  await chooseDefender(page)
+  // Every side's cards are recorded, so the battle starts with its missions dealt rather than scored by hand.
+  await expect(page.locator('[data-start-battle]')).toContainText('Both armies and missions are in')
+  await beginBattle(page, firstSide)
   // The hand is dealt over the board, and a modal hides the board from the accessibility
   // tree, so the prompt has to be cleared before the phase can be read.
   await expect(
@@ -1109,14 +1188,15 @@ export async function setupBattle(
 ) {
   const url = await createBattle(host, { opponent: guest })
   await attachRoster(host, hostRoster)
-  await expect(guest.getByText(hostRoster, { exact: true }).first()).toBeVisible()
+  await expect(guest.getByText(hostRoster, { exact: true }).filter({ visible: true }).first()).toBeVisible()
   await attachRoster(guest, guestRoster)
-  await expect(host.getByText(guestRoster, { exact: true }).first()).toBeVisible()
+  await expect(host.getByText(guestRoster, { exact: true }).filter({ visible: true }).first()).toBeVisible()
   // Cards are chosen while the battle is still being set up, not once it is running.
   if (beforeStart) {
     await chooseBattlefield(host)
-    await setupStep(host, 'Secondaries')
+    const missions = await openSetup(host, 'missions')
     await beforeStart()
+    await closeSetup(missions)
   }
   await startBattle(host, undefined, true, openingSecondaries)
   await expect(guest.getByRole('heading', { name: 'command phase' })).toBeVisible()
@@ -1261,27 +1341,49 @@ export async function expectNoHorizontalOverflow(scope: Locator) {
   expect(await scope.evaluateAll(fitsBesideBleed)).toBe(true)
 }
 
-const NECRON_UNITS = { Immortals: '821d-665-499f-e895', 'Lokhust Destroyers': 'd8f0-1727-fcdd-7ee9' }
+/**
+ * A Necrons pick that carries its VS Data models beside its legacy entry ID, so it builds from VS Data on every catalogue,
+ * with or without the tree that the entry ID names.
+ */
+function necronPick(tree: RosterPick, unit: string, model: string, count = 1, warlord = false): RosterPick {
+  const id = `necrons.${unit}.${model}`
+  return { ...tree, vs: { models: { [id]: count }, options: {}, ...(warlord ? { warlord: id } : {}) } }
+}
+
+const NECRON_UNITS = {
+  Immortals: necronPick({ entryId: '821d-665-499f-e895' }, 'immortals', 'immortal', 5),
+  'Lokhust Destroyers': necronPick({ entryId: 'd8f0-1727-fcdd-7ee9' }, 'lokhust-destroyers', 'lokhust-destroyer'),
+}
+
+/** A Skorpekh Lord as the list's Warlord. */
+const SKORPEKH_LORD = necronPick(
+  { entryId: '6733-60f-2fbe-e3bd', toggles: { '6f49-3919-b28c-3c0d': 1 } },
+  'skorpekh-lord',
+  'skorpekh-lord',
+  1,
+  true,
+)
 
 /**
  * A legal 1,000-point Necrons list that spends most of its points, as Discover asks of a community roster before it shows
  * it: 935 points and no Immortals, so a test can add a squad of them, as one row, and stay inside 90% to 110% of its limit.
+ * The seeded battles field its Detachment too, so Discover's filters offer that before a new count finds this list.
  */
 export async function discoverableRoster(page: Page, name: string) {
-  const warriors = { entryId: '5c25-2188-d5fe-ef0d', models: 20 }
-  const doomsdayArk = { entryId: '166f-78e9-3ef-63a0' }
+  const warriors = necronPick({ entryId: '5c25-2188-d5fe-ef0d', models: 20 }, 'necron-warriors', 'necron-warrior', 20)
+  const doomsdayArk = necronPick({ entryId: '166f-78e9-3ef-63a0' }, 'doomsday-ark', 'doomsday-ark')
   await seededRoster(page, {
     faction: 'Necrons',
-    detachment: 'Awakened Dynasty',
+    detachment: 'Cursed Legion',
     name,
     limit: 1000,
     picks: [
-      { entryId: '6733-60f-2fbe-e3bd', toggles: { '6f49-3919-b28c-3c0d': 1 } },
+      SKORPEKH_LORD,
       warriors,
       warriors,
       doomsdayArk,
       doomsdayArk,
-      { entryId: NECRON_UNITS['Lokhust Destroyers'], models: 3 },
+      necronPick({ entryId: 'd8f0-1727-fcdd-7ee9', models: 3 }, 'lokhust-destroyers', 'lokhust-destroyer', 3),
     ],
   })
 }
@@ -1292,13 +1394,12 @@ export async function sealableRoster(
   name: string,
   { limit, extraUnit }: { limit?: number; extraUnit?: keyof typeof NECRON_UNITS } = {},
 ) {
-  const skorpekhLord = { entryId: '6733-60f-2fbe-e3bd', toggles: { '6f49-3919-b28c-3c0d': 1 } }
   await seededRoster(page, {
     faction: 'Necrons',
     detachment: 'Cursed Legion',
     name,
     limit,
-    picks: [skorpekhLord, ...(extraUnit ? [{ entryId: NECRON_UNITS[extraUnit] }] : [])],
+    picks: [SKORPEKH_LORD, ...(extraUnit ? [NECRON_UNITS[extraUnit]] : [])],
   })
   return lastPathSegment(page.url())
 }

@@ -85,6 +85,10 @@ const storedBy = (ids: Readonly<Record<string, string>>, rulesVersion: string | 
   return stored
 }
 
+/** Whether the frozen map gives `rulesVersion` IDs of its own, so its names join to other IDs than the base's do. */
+export const freezesOwnIds = (legacy: Pick<LegacyImportIds, 'units' | 'detachments'>, rulesVersion: string) =>
+  [legacy.units, legacy.detachments].some((ids) => Object.keys(ids).some((key) => key.startsWith(`${rulesVersion}~`)))
+
 /**
  * A release's names joined to the IDs saved rosters store in `rulesVersion`: a unit through the frozen map or its
  * `bsdata.*` aliases in `entries`, a Detachment through the frozen map, which also gives it BSData's names to be read by.

@@ -1,17 +1,16 @@
-import { completeStepsCooperatively } from './canonicalCatalogue'
+import { completeStepsCooperatively, vsReferenceDatasheet } from './canonicalCatalogue'
 import { stepThrough } from '../shared/steps'
 import { searchFieldsOf, unitSummaries } from '../shared/cataloguePicker'
 import { isReferenceDatasheet, type LoadedCatalogue } from '../shared/catalogueIndex'
 import { coreRulesFirst } from '../shared/ruleDocuments'
 import type { FactionDatasheet } from '../contracts/catalogue'
 import { isFull, type ServingCatalogue } from './referenceLookups'
-import { datasheetInBySlug } from '../shared/catalogue'
 import { remember } from '../core/collections'
 import { searchDatasheetEntries, type DatasheetSearchFields } from '../core/datasheetSearch'
 import { datasheetPageBySlug } from '../core/datasheetSlug'
 import { armyKeywords, withArmyRuleKeywords } from '../core/armyRuleKeywords'
-import { describeDatasheetAbilities } from '../shared/datasheetDescriptions'
-import { withVsReferenceKeywords, withVsReferenceProfiles, withVsReferenceSearchFields } from '../shared/vsReferenceSheet'
+import { withVsReferenceSearchFields } from '../shared/vsReferenceSheet'
+import { listedAsIn } from '../shared/vsDataOffers'
 import type { LoadedRules } from '../shared/rules'
 import { ruleIndexOf, ruleSectionOf } from './rulesCore'
 
@@ -30,20 +29,8 @@ export function referenceDatasheetBySlug(sources: ReferenceSources, data: { cata
     return page && withArmyRuleKeywords(page, armyKeywords(army))
   }
   const loaded = sources.catalogue()
-  const projected = loaded ? datasheetInBySlug(loaded, data.catalogueId, data.slug) : null
-  // With its VS Data unit's profiles, described after so its weapon keyword rules are the printed weapons', and its
-  // keywords, as the compiled page has (`canonicalCatalogueSteps`).
-  const sheet =
-    loaded && projected
-      ? describeDatasheetAbilities(
-          loaded,
-          data.catalogueId,
-          withVsReferenceProfiles(loaded, data.catalogueId, projected.id, projected),
-          sources.rules(),
-          { reference: true },
-        )
-      : null
-  return loaded && sheet ? withVsReferenceKeywords(loaded, data.catalogueId, sheet.id, sheet) : sheet
+  // No tree prints the page: it is read from VS Data alone, as the compiled reference reads it.
+  return loaded ? vsReferenceDatasheet(loaded, data.catalogueId, data.slug, sources.rules()) : null
 }
 
 function referenceRuleDocuments(sources: ReferenceSources) {
@@ -72,7 +59,10 @@ export async function referenceFactionDatasheets(catalogue: LoadedCatalogue, dat
       const fields = searchFieldsOf(catalogue, data.catalogueId, entryId)
       return fields && withVsReferenceSearchFields(catalogue, data.catalogueId, entryId, fields)
     })
-  const units = unitSummaries(catalogue, data.catalogueId, options).get()
+  const listedAs = listedAsIn(catalogue, data.catalogueId)
+  const units = unitSummaries(catalogue, data.catalogueId, options)
+    .get()
+    .filter((unit) => !listedAs.has(unit.id))
   return searchDatasheetEntries(units, data.query, (unit) => fieldsOf(unit.id)).flatMap((unit): FactionDatasheet[] =>
     isReferenceDatasheet(catalogue, data.catalogueId, unit.id) ? [{ ...unit, keywords: fieldsOf(unit.id)?.keywords ?? [] }] : [],
   )

@@ -4,11 +4,12 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { bsdataRecordsIn } from './bsdataRecords'
 import { missionPack, vsDataReleaseFiles, writeFiles } from './vsData.fixtures'
-import { checkVsDataRelease, compactVsDataRelease, vsDataReleaseErrors, writeVsDataConstruction } from './vsDataRelease'
+import { checkVsDataRelease, compactVsDataRelease, retiredVsDataLine, vsDataReleaseErrors, writeVsDataConstruction } from './vsDataRelease'
 import { vsDataConstructionSchema, vsDataDefinitions } from '../core/vsDataConstruction'
 import { vsDataRecordOfBsdata, vsDataSummariesSchema, vsDataUnitSchema } from '../shared/vsData'
 import { actsOutsideCombat, textFactsOfVsData, vsDataEffectsPath } from '../shared/vsDataEffects'
-import { unitOption } from '../shared/vsDataUnitLines'
+import type { RuleSummaryBlock } from '../contracts/rules'
+import { optionsWithSharedLimits, unitOption } from '../shared/vsDataUnitLines'
 
 const record = { kind: 'ability', id: 'necrons.test.phase-shift', aliases: [], summary: 'Move one unit.' }
 let directory: string
@@ -44,6 +45,18 @@ it('refuses a release for an MFM no rules version plays', () => {
   expect(() => checkVsDataRelease(directory, [{ id: 'mfm-1-6', name: 'MFM 1.6' }])).toThrow(
     'describes 11th MFM 1.5, which no rules version plays',
   )
+})
+
+// An earlier pinned release keeps only its construction file, under the line its tag names, so saved picks holding its VS
+// IDs still build: a wrong line would file it beside the playing version's, or drop it.
+it('names the retired line an earlier release’s tag gives, and none for a release a rules version plays', () => {
+  fs.rmSync(directory, { recursive: true })
+  writeFiles(directory, vsDataReleaseFiles([record], 'MFM 1.5'))
+  const editions = [{ id: 'mfm-1-6', name: 'MFM 1.6' }]
+  expect(retiredVsDataLine(directory, editions, 'rules-mfm-1-5-v0.1.30')).toBe('mfm-1-5')
+  expect(retiredVsDataLine(directory, [...editions, { id: 'mfm-1-5', name: 'MFM 1.5' }], 'rules-mfm-1-5-v0.1.30')).toBeNull()
+  expect(() => retiredVsDataLine(directory, editions, 'v0.1.30')).toThrow('describes 11th MFM 1.5, which no rules version plays')
+  expect(() => retiredVsDataLine(directory, editions, 'rules-mfm-1-6-v0.1.30')).toThrow('which no rules version plays')
 })
 
 it('keeps the credit each adapted record names, once', () => {
@@ -487,6 +500,34 @@ it('keeps a capped allowance, as a Sokar-pattern Stormbird carries one Rhino', (
   expect(compact.units[unit].transport).toEqual(capacity)
 })
 
+it('keeps the models a transport seats by their Wounds, and names those it sizes by ID', () => {
+  const unit = 'astra-militarum.arvus-lighter'
+  const team = 'astra-militarum.death-korps-grenadier-squad.heavy-weapons-team'
+  const roster = (kind: string, id: string, data: unknown, name = id) => ({ kind, id, name, aliases: [], category: 'rosters', data })
+  const loads = [[{ count: 'models', limit: 12, selectors: ['INFANTRY'], byWounds: [{ limit: 2, selectors: ['DREADNOUGHT'] }] }]]
+  const files = vsDataReleaseFiles([
+    record,
+    roster('unit', unit, { sizes: [1] }),
+    roster('model', `${unit}.arvus-lighter`, { unit, min: 1, max: 1 }, 'Arvus Lighter'),
+    roster('unit', 'astra-militarum.death-korps-grenadier-squad', { sizes: [9] }),
+    roster('model', team, { unit: 'astra-militarum.death-korps-grenadier-squad', min: 0, max: 1 }, 'Heavy Weapons Team'),
+    {
+      kind: 'transport-profile',
+      id: unit,
+      aliases: [],
+      category: 'profiles',
+      data: { unit, capacity: { loads, modelSpace: [{ models: [team], size: 2 }] } },
+    },
+  ])
+  fs.rmSync(directory, { recursive: true })
+  writeFiles(directory, files)
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  const compact = JSON.parse(fs.readFileSync(file, 'utf8'))
+  fs.rmSync(file)
+  expect(compact.units[unit].transport).toEqual({ loads, modelSpace: [{ models: ['Heavy Weapons Team'], size: 2 }] })
+})
+
 it('keeps every spelling the localisation gives a unit, its pieces, a Detachment and a force disposition, English first', () => {
   fs.rmSync(directory, { recursive: true })
   const entries = [
@@ -644,8 +685,8 @@ describe('the words a served option gives the reference page and the builder', (
   const option = (id: string, data: Record<string, unknown>) =>
     roster('roster-option', `${unit}.${id}`, { unit, carrier: `${unit}.trooper`, per: 'carrier', choose: { min: 0, max: 1 }, ...data })
   const wargear = (...names: string[]) => names.map((name) => roster('wargear', `${unit}.${name.toLowerCase()}`, {}, name))
-  /** Each of the unit's options as `unitOption` words it from the compacted release, one plain string each. */
-  function optionWords(unitData: Record<string, unknown>, options: ReturnType<typeof option>[], models = { min: 5, max: 10 }) {
+  /** The unit as the server serves it once the release is compacted. */
+  function servedUnit(unitData: Record<string, unknown>, options: ReturnType<typeof option>[], models = { min: 5, max: 10 }) {
     fs.rmSync(directory, { recursive: true })
     writeFiles(
       directory,
@@ -654,7 +695,7 @@ describe('the words a served option gives the reference page and the builder', (
         roster('unit', unit, { faction: 'host', keywords: [], ...unitData }),
         roster('model', `${unit}.trooper`, { unit, ...models, wargear: { [`${unit}.bolter`]: 1 } }, 'Trooper'),
         ...options,
-        ...wargear('Bolter', 'Flamer', 'Melta', 'Banner'),
+        ...wargear('Bolter', 'Flamer', 'Melta', 'Banner', 'Plasma', 'Pistol'),
       ]),
     )
     const file = `${directory}.json`
@@ -662,16 +703,46 @@ describe('the words a served option gives the reference page and the builder', (
     // Read through the schema the server parses the snapshot with, so a field it drops loses its words here too.
     const served = vsDataUnitSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8')).units[unit])
     fs.rmSync(file)
-    return served.options.map((offered) =>
-      unitOption(offered)
-        .flatMap((block) => ('paragraph' in block ? [block.paragraph] : block.items))
-        .map((runs) => runs.map((run) => run.text).join(''))
-        .join(' '),
-    )
+    return served
+  }
+  const plain = (blocks: RuleSummaryBlock[]) =>
+    blocks
+      .flatMap((block) => ('paragraph' in block ? [block.paragraph] : block.items))
+      .map((runs) => runs.map((run) => run.text).join(''))
+      .join(' ')
+  /**
+   * Each of the unit's options as `unitOption` words it from the compacted release, one plain string each, then each limit
+   * the unit's options share, which it says once.
+   */
+  function optionWords(unitData: Record<string, unknown>, options: ReturnType<typeof option>[], models?: { min: number; max: number }) {
+    const served = servedUnit(unitData, options, models)
+    return [...served.options.map((offered) => plain(unitOption(offered, served.sharedLimits))), ...(served.sharedLimits ?? [])]
   }
   const flamer = { choices: [`${unit}.flamer`], replaces: { [`${unit}.bolter`]: 1 } }
+  // As a Canoness's: one choice of her pistols, and one of every weapon she can take.
+  const canoness = {
+    unitData: {
+      sizes: [1],
+      optionGroups: [
+        { max: 1, options: [{ option: `${unit}.flamer` }, { option: `${unit}.melta` }] },
+        { max: 1, options: [{ option: `${unit}.flamer` }, { option: `${unit}.melta` }, { option: `${unit}.banner` }] },
+      ],
+    },
+    options: [
+      option('flamer', flamer),
+      option('melta', { choices: [`${unit}.melta`], replaces: { [`${unit}.bolter`]: 1 } }),
+      option('banner', { choices: [`${unit}.banner`] }),
+    ],
+    models: { min: 1, max: 1 },
+  }
 
-  it.each([
+  it.each<{
+    limit: string
+    unitData: Record<string, unknown>
+    options: ReturnType<typeof option>[]
+    models?: { min: number; max: number }
+    words: string[]
+  }>([
     {
       limit: 'a maximum the unit’s size sets',
       unitData: { sizes: [5, 6, 7, 8, 9, 10] },
@@ -703,8 +774,20 @@ describe('the words a served option gives the reference page and the builder', (
       unitData: { sizes: [5, 10], optionGroups: [{ max: 1, options: [{ option: `${unit}.flamer` }, { option: `${unit}.banner` }] }] },
       options: [option('flamer', flamer), option('banner', { choices: [`${unit}.banner`] })],
       words: [
-        'Each Trooper can take Banner. At most 1 Flamer or Banner, across the unit’s options.',
-        'Each Trooper can take Flamer in place of Bolter. At most 1 Flamer or Banner, across the unit’s options.',
+        'Each Trooper can take Banner. Counts towards the shared limit below.',
+        'Each Trooper can take Flamer in place of Bolter. Counts towards the shared limit below.',
+        'At most 1 Flamer or Banner, across the unit’s options.',
+      ],
+    },
+    {
+      limit: 'two one-of groups that overlap across several options',
+      ...canoness,
+      words: [
+        'Each Trooper can take Banner. Counts towards shared limit 2 below.',
+        'Each Trooper can take Flamer in place of Bolter. Counts towards shared limits 1 and 2 below.',
+        'Each Trooper can take Melta in place of Bolter. Counts towards shared limits 1 and 2 below.',
+        'At most 1 Flamer or Melta, across the unit’s options.',
+        'At most 1 Flamer, Melta or Banner, across the unit’s options.',
       ],
     },
     {
@@ -713,8 +796,55 @@ describe('the words a served option gives the reference page and the builder', (
       options: [option('banner', { choices: [`${unit}.banner`], per: undefined })],
       words: ['One Trooper can take Banner.'],
     },
-  ])('says $limit', ({ unitData, options, words }) => {
-    expect(optionWords(unitData, options)).toEqual(words)
+  ])('says $limit', ({ unitData, options, models, words }) => {
+    expect(optionWords(unitData, options, models)).toEqual(words)
+  })
+
+  it('says each shared limit in full on a builder row, which shows its option alone', () => {
+    const served = servedUnit(canoness.unitData, canoness.options, canoness.models)
+    expect(optionsWithSharedLimits(served).map((offered) => plain(unitOption(offered)))).toEqual([
+      'Each Trooper can take Banner. At most 1 Flamer, Melta or Banner, across the unit’s options.',
+      'Each Trooper can take Flamer in place of Bolter. At most 1 Flamer or Melta, across the unit’s options. At most 1 Flamer, Melta or Banner, across the unit’s options.',
+      'Each Trooper can take Melta in place of Bolter. At most 1 Flamer or Melta, across the unit’s options. At most 1 Flamer, Melta or Banner, across the unit’s options.',
+    ])
+  })
+
+  it('still says each shared limit on its options to a client older than sharedLimits, whose schema drops it', () => {
+    const { options } = servedUnit(canoness.unitData, canoness.options, canoness.models)
+    expect(options.map(({ shares: _dropped, ...offered }) => plain(unitOption(offered)))).toEqual([
+      'Each Trooper can take Banner. At most 1 Flamer, Melta or Banner, across the unit’s options.',
+      'Each Trooper can take Flamer in place of Bolter. At most 1 Flamer or Melta, across the unit’s options. At most 1 Flamer, Melta or Banner, across the unit’s options.',
+      'Each Trooper can take Melta in place of Bolter. At most 1 Flamer or Melta, across the unit’s options. At most 1 Flamer, Melta or Banner, across the unit’s options.',
+    ])
+  })
+
+  it('numbers the shared limits from the first a stated option points to, past one only unstated options share', () => {
+    // Plasma and Pistol have a maximum the unit's size sets, which has no words, so the group listed first goes unsaid.
+    const bySize = { bySize: [{ size: 1, min: 0, max: 1 }] }
+    const served = servedUnit(
+      {
+        ...canoness.unitData,
+        optionGroups: [
+          { max: 1, options: [{ option: `${unit}.plasma` }, { option: `${unit}.pistol` }] },
+          ...canoness.unitData.optionGroups,
+        ],
+      },
+      [
+        ...canoness.options,
+        option('plasma', { choices: [`${unit}.plasma`], ...bySize }),
+        option('pistol', { choices: [`${unit}.pistol`], ...bySize }),
+      ],
+      canoness.models,
+    )
+    expect(served.sharedLimits).toEqual([
+      'At most 1 Flamer or Melta, across the unit’s options.',
+      'At most 1 Flamer, Melta or Banner, across the unit’s options.',
+    ])
+    expect(served.options.filter(({ shares }) => shares).map((offered) => plain(unitOption(offered, served.sharedLimits)))).toEqual([
+      'Each Trooper can take Banner. Counts towards shared limit 2 below.',
+      'Each Trooper can take Flamer in place of Bolter. Counts towards shared limits 1 and 2 below.',
+      'Each Trooper can take Melta in place of Bolter. Counts towards shared limits 1 and 2 below.',
+    ])
   })
 })
 
@@ -957,6 +1087,175 @@ it('holds back an effect block Praetorium cannot read as unresolved', () => {
   })
 })
 
+// An older reader held back the whole options block on `picks` (vs-data#471); one it still can't read is held back so.
+it('keeps a pick of another rule’s options under its rule’s name, and holds back one it cannot read', () => {
+  const compacted = (to: string) => {
+    fs.rmSync(directory, { recursive: true, force: true })
+    const options = { offered: ['Doctrines'], picks: [{ rule: { kind: 'ability', id: 'space-marines.combat-doctrines' }, to }] }
+    const fields = { options }
+    writeFiles(
+      directory,
+      vsDataReleaseFiles([{ ...record, data: { facts: { format: 'vs-data-facts', version: '1', fields } } }], 'MFM 1.6', [
+        { kind: 'ability', id: 'space-marines.combat-doctrines', name: 'Combat Doctrines' },
+      ]),
+    )
+    const file = `${directory}.json`
+    compactVsDataRelease(directory, file)
+    return JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8')).effects['ability:necrons.test.phase-shift'].options
+  }
+  expect([compacted('selected-friendly'), compacted('enemy')]).toEqual([
+    { offered: ['Doctrines'], picks: [{ rule: 'Combat Doctrines', to: 'selected-friendly' }] },
+    { unresolved: 'Praetorium cannot read this options block' },
+  ])
+})
+
+// The pick limits: a reader that did not know one held back the whole options block, its unit picks and allowances too.
+it('keeps a rule’s options beside each pick limit, naming every rule a limit is about', () => {
+  fs.rmSync(directory, { recursive: true, force: true })
+  const doctrines = { kind: 'ability', id: 'space-marines.combat-doctrines' }
+  const ownPick = { rule: doctrines, to: 'unit' }
+  const unitsPick = {
+    rule: doctrines,
+    to: 'units',
+    recipientKeywords: ['TERMINATOR'],
+    with: 'adds',
+    options: ['Assault Doctrine'],
+    all: true,
+    notArmyPick: true,
+    rolled: true,
+    copies: { ability: 'Strategic Acumen', keywords: ['CAPTAIN'] },
+    limit: 'once-per-battle',
+    lasts: 'phase',
+  }
+  const harbingers = {
+    choose: 1,
+    roll: { count: 2, spends: true, duplicates: 'rerolled' },
+    at: [{ at: 'battle-start' }, { at: 'phase-start', phase: 'command', turn: 'own', rounds: [1, 2, 4] }],
+    repeat: 'once-per-battle',
+    lasts: 'battle',
+    stacks: true,
+    starts: ['Deathly Terror'],
+  }
+  const eachRound = { choose: 1, at: [{ at: 'round-start' }], repeat: 'free', lasts: 'battle-round' }
+  const limits = {
+    selection: { selection: harbingers },
+    extraUses: { extraUses: [{ rule: doctrines, options: ['Assault Doctrine'], count: 1, whileArmyHas: ['MARNEUS CALGAR'] }] },
+    picks: { picks: [ownPick, unitsPick] },
+    overrides: { overrides: [{ rule: doctrines, selection: eachRound }] },
+    restricts: { restricts: [{ rule: doctrines, only: ['Assault Doctrine'], units: ['DEATH COMPANY'] }] },
+  }
+  const existing = { offered: ['Doctrines'], allowances: [{ options: 'Doctrines', extra: 1 }], picks: [ownPick] }
+  const records = Object.entries(limits).map(([member, limit]) => ({
+    ...record,
+    id: `space-marines.test.${member}`,
+    name: `Test ${member}`,
+    data: { facts: { format: 'vs-data-facts', version: '1', fields: { options: { ...existing, ...limit } } } },
+  }))
+  writeFiles(directory, vsDataReleaseFiles(records, 'MFM 1.6', [{ ...doctrines, name: 'Combat Doctrines' }]))
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  const effects = JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8')).effects
+  const read = new Set([
+    'offeredOptions',
+    'battleChoiceAllowances',
+    'choicePicks',
+    'choiceSelection',
+    'choiceExtraUses',
+    'choiceOverrides',
+    'choiceRestrictions',
+  ])
+  const factsOf = (member: string) =>
+    Object.fromEntries(
+      Object.entries(textFactsOfVsData(effects[`ability:space-marines.test.${member}`])).filter(([fact]) => read.has(fact)),
+    )
+  const own = { rule: 'Combat Doctrines', to: 'unit' }
+  const kept = { offeredOptions: ['Doctrines'], battleChoiceAllowances: [{ options: 'Doctrines', extra: 1 }], choicePicks: [own] }
+  expect(Object.keys(limits).map(factsOf)).toEqual([
+    {
+      ...kept,
+      choiceSelection: {
+        ...harbingers,
+        at: [{ moment: 'battle-start' }, { moment: 'phase-start', phase: 'command', turn: 'your-turn', rounds: [1, 2, 4] }],
+      },
+    },
+    { ...kept, choiceExtraUses: [{ rule: 'Combat Doctrines', options: ['Assault Doctrine'], count: 1, whileArmyHas: ['MARNEUS CALGAR'] }] },
+    { ...kept, choicePicks: [own, { ...unitsPick, rule: 'Combat Doctrines' }] },
+    {
+      ...kept,
+      choiceOverrides: [
+        { rule: 'Combat Doctrines', selection: { ...eachRound, at: [{ moment: 'round-start', phase: null, turn: 'either' }] } },
+      ],
+    },
+    { ...kept, choiceRestrictions: [{ rule: 'Combat Doctrines', only: ['Assault Doctrine'], units: ['DEATH COMPANY'] }] },
+  ])
+})
+
+// Code Chivalric's Oath is a Deed and a Quality, each picked on its own as Read Mission Objectives ends, and Heroes of
+// Legend puts its own selection in place (vs-data selection.parts): a reader that refused either held back both blocks.
+it('compiles a selection in parts at Read Mission Objectives, and an override of it, inside a whole an older reader takes', () => {
+  fs.rmSync(directory, { recursive: true })
+  const code = { kind: 'ability', id: 'imperial-knights.code-chivalric' }
+  const oath = {
+    choose: 1,
+    roll: { count: 1, spends: true, duplicates: 'no-effect' },
+    at: [{ at: 'read-mission-objectives' }],
+    repeat: 'free',
+    lasts: 'until-completed',
+    parts: [
+      { name: 'Deed', options: ['Deed A', 'Deed B'] },
+      { name: 'Quality', options: ['Quality A', 'Quality B'], lasts: 'battle' },
+    ],
+  }
+  const heroes = { ...oath, at: [...oath.at, { at: 'turn-start', turn: 'own' }], repeat: 'once-per-battle', stacks: true }
+  const records = [
+    {
+      ...record,
+      ...code,
+      name: 'Code Chivalric',
+      data: { facts: { format: 'vs-data-facts', version: '1', fields: { options: { selection: oath } } } },
+    },
+    {
+      ...record,
+      id: 'imperial-knights.questoris-companions.heroes-of-legend',
+      name: 'Heroes of Legend',
+      data: { facts: { format: 'vs-data-facts', version: '1', fields: { options: { overrides: [{ rule: code, selection: heroes }] } } } },
+    },
+  ]
+  writeFiles(directory, vsDataReleaseFiles(records, 'MFM 1.7'))
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  const effects = JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8')).effects
+  const facts = (id: string) => {
+    const { choiceSelection, choiceOverrides } = textFactsOfVsData(effects[`ability:${id}`])
+    return { choiceSelection, choiceOverrides }
+  }
+  // Praetorium takes every moment before the first battle round from round 1, so it reads Read Mission Objectives as
+  // battle formations, the moment a reader before it knows. Around the parts, each with its own pick, the whole is what a
+  // bundle from before parts reads of these facts once it strips them: both parts' picks at once, no roll, for the battle.
+  const parts = [
+    { name: 'Deed', options: ['Deed A', 'Deed B'], choose: 1, roll: oath.roll, lasts: 'until-completed' },
+    { name: 'Quality', options: ['Quality A', 'Quality B'], choose: 1, roll: oath.roll, lasts: 'battle' },
+  ]
+  const whole = { choose: 2, repeat: 'free', lasts: 'battle', parts }
+  expect([facts(code.id), facts('imperial-knights.questoris-companions.heroes-of-legend')]).toEqual([
+    { choiceSelection: { ...whole, at: [{ moment: 'battle-formations' }] }, choiceOverrides: undefined },
+    {
+      choiceSelection: undefined,
+      choiceOverrides: [
+        {
+          rule: 'Code Chivalric',
+          selection: {
+            ...whole,
+            at: [{ moment: 'battle-formations' }, { moment: 'turn-start', phase: null, turn: 'your-turn' }],
+            repeat: 'once-per-battle',
+            stacks: true,
+          },
+        },
+      ],
+    },
+  ])
+})
+
 // A transport's `splitsUnit` sits in the same `roster` block as `movement` and `addsUnits` (vs-data#269).
 it('keeps a roster block that splits a transported unit, with the movement beside it', () => {
   fs.rmSync(directory, { recursive: true })
@@ -1071,6 +1370,112 @@ it('reads moving over every model and terrain, and a Battle-shock test for the u
   ])
 })
 
+// VS Data facts v1 grew by two optional fields (vs-data#383, vs-data#331), which a reader before them holds back.
+it('reads mortal wounds for the unit a typed When names, and wargear a model carries more than one of', () => {
+  fs.rmSync(directory, { recursive: true })
+  const combatOf = (conditions: unknown[], effect: Record<string, unknown>) => ({
+    readings: [
+      { choices: [{ conditions, effects: [{ role: 'attacker', attacks: ['melee'], ...effect }] }], default: 0, roles: ['attacker'] },
+    ],
+    trees: [[{ reading: 0 }]],
+    contexts: { 'own.one.known': 0 },
+  })
+  const mortalWounds = {
+    timing: 'outside-attacks',
+    rolls: 1,
+    perModel: true,
+    to: 'triggering',
+    outcomes: [{ min: 6, max: 6, damage: { dice: 0, sides: 6, bonus: 1 } }],
+  }
+  const blade = 'drukhari.test.blade'
+  const withFields = (id: string, fields: Record<string, unknown>) => ({
+    ...record,
+    id: `drukhari.test.${id}`,
+    data: { facts: { format: 'vs-data-facts', version: '1', fields } },
+  })
+  writeFiles(
+    directory,
+    vsDataReleaseFiles(
+      [
+        withFields('field', {
+          stratagem: { limit: 'phase', when: { at: 'phase', after: 'enemy-declared-charge' }, target: { unresolved: 'Not typed.' } },
+          combat: combatOf([], { mortalWounds }),
+        }),
+        withFields('blades', {
+          combat: combatOf([{ kind: 'carries', wargear: [blade], count: 2 }], { characteristic: { name: 'attacks', add: 1 } }),
+        }),
+      ],
+      undefined,
+      [{ kind: 'wargear', id: blade, name: 'Blade' }],
+    ),
+  )
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  const { effects } = JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8'))
+  // A reader before them holds back each block as `{ unresolved: 'Praetorium cannot read this combat block' }`.
+  expect([effects['ability:drukhari.test.field'].combat.unresolved, effects['ability:drukhari.test.blades'].combat.unresolved]).toEqual([
+    undefined,
+    undefined,
+  ])
+  expect(effects['ability:drukhari.test.field'].combat.readings[0].choices[0].effects[0].mortalWounds).toEqual(mortalWounds)
+  const choices = textFactsOfVsData(effects['ability:drukhari.test.blades']).combat?.leaves[0]?.compiled?.choices
+  expect(choices?.map(({ label, carries, carriesCounts }) => ({ label, carries, carriesCounts }))).toEqual([
+    { label: 'Carries 2 × Blade', carries: [blade], carriesCounts: { [blade]: 2 } },
+  ])
+})
+
+// The simulator drops mortal wounds outside the attacks before it reads `to`, so one in the attacks would lose its unit.
+it('holds back mortal wounds for the unit a typed When names in the attacks', () => {
+  fs.rmSync(directory, { recursive: true })
+  const fields = (timing: string) => ({
+    stratagem: { limit: 'phase', when: { at: 'phase', after: 'enemy-declared-charge' }, target: { unresolved: 'Not typed.' } },
+    combat: {
+      readings: [
+        {
+          choices: [
+            {
+              conditions: [],
+              effects: [
+                {
+                  role: 'attacker',
+                  attacks: ['melee'],
+                  mortalWounds: {
+                    timing,
+                    rolls: 1,
+                    to: 'triggering',
+                    outcomes: [{ min: 6, max: 6, damage: { dice: 0, sides: 6, bonus: 1 } }],
+                  },
+                },
+              ],
+            },
+          ],
+          default: 0,
+          roles: ['attacker'],
+        },
+      ],
+      trees: [[{ reading: 0 }]],
+      contexts: { 'own.one.known': 0 },
+    },
+  })
+  const timings = ['before', 'after']
+  writeFiles(
+    directory,
+    vsDataReleaseFiles(
+      timings.map((timing) => ({
+        ...record,
+        id: `drukhari.test.${timing}`,
+        data: { facts: { format: 'vs-data-facts', version: '1', fields: fields(timing) } },
+      })),
+    ),
+  )
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  const { effects } = JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8'))
+  expect(timings.map((timing) => effects[`ability:drukhari.test.${timing}`].combat.unresolved)).toEqual(
+    timings.map(() => 'Praetorium cannot read this combat block'),
+  )
+})
+
 // A rule may act in a fight through a field Praetorium does not know, so compaction keeps a marker of it beside the
 // blocks it reads, and the simulator never takes such a rule as acting only outside a fight.
 it('keeps a field it cannot read as a marker beside the blocks it reads', () => {
@@ -1098,8 +1503,8 @@ it('reads a CP gain as a block that acts outside a fight', () => {
   expect([blocks, actsOutsideCombat(textFactsOfVsData(blocks))]).toEqual([fields, true])
 })
 
-// What a rule changes about Fire Overwatch and Heroic Intervention (vs-data#267) is kept as a block, and no fight the
-// simulator runs is either Stratagem's, so it leaves out a rule that only changes them rather than list it as not calculated.
+// What a rule changes about Fire Overwatch and Heroic Intervention (vs-data#267) is kept as a block. The simulator leaves out
+// a rule that only changes them rather than list it as not calculated: Fire Overwatch itself reads the Hit rolls it gives.
 it('reads a coreStratagems block as one that acts outside a fight', () => {
   const release = path.join(directory, 'release')
   const coreStratagems = [
@@ -1109,6 +1514,12 @@ it('reads a coreStratagems block as one that acts outside a fight', () => {
       target: 'unit',
       hitsOn: 5,
       hitsOnInstead: { hitsOn: 4, conditions: [{ kind: 'stated', label: 'On an objective marker you control' }] },
+    },
+    {
+      stratagem: 'fire-overwatch',
+      target: 'unit',
+      hitsOn: 3,
+      conditions: [{ kind: 'leading' }, { kind: 'for-units', keywords: ['GUARDIANS'] }],
     },
     { stratagem: 'heroic-intervention', target: 'unit', cp: { add: -1 }, otherUses: 'uncounted', perTarget: 'phase', optional: true },
     {
@@ -1126,6 +1537,11 @@ it('reads a coreStratagems block as one that acts outside a fight', () => {
   compactVsDataRelease(release, file)
   const blocks = JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8')).effects['ability:necrons.test.phase-shift']
   expect([blocks, actsOutsideCombat(textFactsOfVsData(blocks))]).toEqual([fields, true])
+  expect(textFactsOfVsData(blocks).overwatchHits).toEqual([
+    { hitsOn: 5 },
+    { hitsOn: 4, when: 'On an objective marker you control' },
+    { hitsOn: 3, led: true, keywords: ['GUARDIANS'] },
+  ])
 })
 
 // Destroyed models a rule brings back (vs-data#268) return after the phase's attacks or in another phase, so compaction
@@ -1247,12 +1663,21 @@ it('keeps each Enhancement’s eligibility from its rule facts, under its Detach
           facts: { format: 'vs-data-facts', version: '1', fields: { enhancement: { type: 'model', points: 10, eligibility } } },
         },
       },
+      // The roster definition alone says the Detachment gives it on its own, as Pantheon of Woe gives a C'tan its Enhancement.
+      {
+        kind: 'enhancement',
+        id: 'necrons.test.relic',
+        name: 'Relic',
+        aliases: [],
+        category: 'rosters',
+        data: { formatVersion: 2, detachment: 'necrons.test', automatic: true, eligibility },
+      },
     ]),
   )
   const file = `${directory}.construction.json`
   writeVsDataConstruction(directory, file)
   expect(vsDataConstructionSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8'))).definitions.enhancement).toEqual({
-    'necrons.test.relic': { name: 'Relic', data: { type: 'model', points: 10, eligibility, detachment: 'necrons.test' } },
+    'necrons.test.relic': { name: 'Relic', data: { type: 'model', points: 10, eligibility, automatic: true, detachment: 'necrons.test' } },
   })
 })
 
@@ -1552,6 +1977,36 @@ it('keeps a pack’s battle rounds, battle ready bonus and each primary’s Deta
   ])
   expect(() => compacted({ battleRounds: { count: 4 } })).toThrow('lasts 4 battle rounds')
   expect(() => compacted({ battleReady: { vp: 5 } })).toThrow('pays 5 VP battle ready')
+})
+
+it('compacts core rules that print the CP, Fixed Missions and New Orders battles play, or none, refusing others', () => {
+  const compacted = (id: string, fields?: Record<string, unknown>, version = '1') => {
+    fs.rmSync(directory, { recursive: true, force: true })
+    const facts = fields && { facts: { format: 'vs-data-facts', version, fields } }
+    writeFiles(directory, vsDataReleaseFiles([record, { kind: 'core-rule', id, aliases: [], summary: 'A core rule.', data: facts }]))
+    const file = `${directory}.json`
+    compactVsDataRelease(directory, file)
+    fs.rmSync(file)
+  }
+  const swap = { cp: 1, perBattle: 1, phase: 'command', at: 'phase-end', discard: 1, draw: 1 }
+  const tactical = 'chapter-approved.tactical-secondary-missions'
+  for (const [id, fields] of [
+    ['gain-core-cp', undefined],
+    ['gain-core-cp', { coreCp: { cp: 1 } }],
+    ['chapter-approved.select-secondary-missions', { secondaryChoice: { fixed: 2 } }],
+    [tactical, { tacticalSwap: swap }],
+    ['deploy-armies', { coreCp: { cp: 2 } }],
+  ] as const)
+    expect(() => compacted(id, fields)).not.toThrow()
+  expect(() => compacted('gain-core-cp', { coreCp: { cp: 2 } })).toThrow('gains 2 CP a Command phase; battles gain 1')
+  expect(() => compacted('chapter-approved.select-secondary-missions', { secondaryChoice: { fixed: 3 } })).toThrow('picks 3 Fixed Missions')
+  expect(() => compacted(tactical, { tacticalSwap: { ...swap, cp: 2 } })).toThrow('swaps a tactical mission for 2 CP')
+  expect(() => compacted(tactical, { tacticalSwap: { ...swap, perBattle: 2 } })).toThrow('1 CP, twice a battle,')
+  expect(() => compacted(tactical, { tacticalSwap: { ...swap, phase: 'movement' } })).toThrow('in the movement phase')
+  expect(() => compacted(tactical, { tacticalSwap: { ...swap, discard: 2 } })).toThrow('discarding 2 and drawing 1')
+  expect(() => compacted(tactical, { tacticalSwap: { ...swap, draw: 2 } })).toThrow('discarding 1 and drawing 2')
+  expect(() => compacted('gain-core-cp', { coreCp: { cp: '1' } })).toThrow('gives a coreCp this build cannot read')
+  expect(() => compacted('gain-core-cp', { coreCp: { cp: 1 } }, '2')).toThrow('gives vs-data-facts this build cannot read')
 })
 
 it('joins the separate objective setup to its pack and layout when compacting a release', () => {

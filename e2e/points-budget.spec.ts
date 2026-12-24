@@ -1,5 +1,5 @@
 import { expect, test, type Page } from './test'
-import { savedArmy, waitForRosterSave, openRosterSetup, practiceBattle, desktopContext } from './account'
+import { armyPlace, savedArmy, setupRow, sideCard, waitForRosterSave, openRosterSetup, practiceBattle, desktopContext } from './account'
 import { expectNoHorizontalOverflow } from './builder.harness'
 import { screenshot } from './screenshots'
 
@@ -106,10 +106,12 @@ test('a custom points budget is validated, enforced, saved and fielded', async (
   })
 
   await practiceBattle(page, `${name} renamed`)
-  const armies = page.locator('[data-face-off-side="0"]').locator('..')
+  const armies = page.locator('main')
   await atEachWidth(page, async (width) => {
-    await expect(armies.getByText(/^[\d,]+ of 2,500 pts · /).first()).toBeVisible()
-    await expect(page.locator('#setup-mission')).toHaveAttribute('data-locked', 'false')
+    // A phone's list names the army, and what it costs is behind its press.
+    if (width >= 1024) await expect(sideCard(page, 0).getByText(/^[\d,]+ of 2,500 pts · /)).toBeVisible()
+    else await expect(armyPlace(page, 0)).toContainText(`${name} renamed`)
+    await expect(setupRow(page, 'missions')).toBeVisible()
     await expectNoHorizontalOverflow(armies)
     await screenshot(armies, `budget-battle-${width}.png`)
   })

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from './test'
+import { expect, test, type Locator, type Page } from './test'
 import {
   confirmRosterSetup,
   seededRoster,
@@ -12,6 +12,8 @@ import {
   takeWargear,
   chooseBattleSize,
   PHONE,
+  spelled,
+  spelledAttribute,
 } from './account'
 import { expectWorkSynced } from './storage'
 import {
@@ -208,7 +210,7 @@ test('the filters narrow the book to what is worth taking', async ({ browser, pa
   await page.getByRole('button', { name: 'Add Immortals', exact: true }).click()
 
   await page.getByLabel('Add a unit').fill('Deceiver')
-  const ctan = page.getByRole('button', { name: "Add C'tan Shard of the Deceiver", exact: true })
+  const ctan = page.getByRole('button', { name: spelled("Add C'tan Shard of the Deceiver", { exact: true }) })
   await expect(ctan).toBeVisible()
   // Points fit goes on where something still fits, so a search it would empty cannot grey it first.
   await page.getByLabel('Add a unit').fill('Immortals')
@@ -540,30 +542,32 @@ test('a smaller desktop moves the picker into a drawer without losing unit detai
   await expect(picker).toBeVisible()
 
   await picker.getByLabel('Add a unit').fill('Deceiver')
-  const name = picker.getByText("C'tan Shard of the Deceiver", { exact: true })
+  const name = picker.getByText(spelled("C'tan Shard of the Deceiver", { exact: true }))
   await expect(name).toBeVisible()
   expect(await name.evaluate((element) => getComputedStyle(element).whiteSpace)).toBe('normal')
 
-  await picker.getByRole('button', { name: "Add C'tan Shard of the Deceiver", exact: true }).click()
+  await picker.getByRole('button', { name: spelled("Add C'tan Shard of the Deceiver", { exact: true }) }).click()
   await picker.getByRole('button', { name: 'Close' }).click()
-  const card = page.locator('[data-unit="C\'tan Shard of the Deceiver"]')
+  const card = page.locator(spelledAttribute('data-unit', "C'tan Shard of the Deceiver"))
   await expect
     .poll(async () => {
-      const cardName = await card.getByText("C'tan Shard of the Deceiver", { exact: true }).boundingBox()
+      const cardName = await card.getByText(spelled("C'tan Shard of the Deceiver", { exact: true })).boundingBox()
       const configuredWargear = await card.getByText(/^Cosmic insanity/).boundingBox()
       return Boolean(cardName && configuredWargear && configuredWargear.y >= cardName.y + cardName.height)
     })
     .toBe(true)
   expect(
-    await card.getByText("C'tan Shard of the Deceiver", { exact: true }).evaluate((element) => getComputedStyle(element).whiteSpace),
+    await card
+      .getByText(spelled("C'tan Shard of the Deceiver", { exact: true }))
+      .evaluate((element) => getComputedStyle(element).whiteSpace),
   ).toBe('normal')
   expect(await card.getByText(/^Cosmic insanity/).evaluate((element) => getComputedStyle(element).whiteSpace)).toBe('normal')
   await page
-    .locator('[data-unit="C\'tan Shard of the Deceiver"]')
-    .getByRole('button', { name: /^C'tan Shard of the Deceiver/ })
+    .locator(spelledAttribute('data-unit', "C'tan Shard of the Deceiver"))
+    .getByRole('button', { name: spelled("C'tan Shard of the Deceiver", { start: true }) })
     .click()
   await expect(loadout.locator('[data-slot="full-datasheet-link"]')).toBeVisible()
-  await expect(loadout.getByRole('heading', { name: "C'tan Shard of the Deceiver" })).toBeVisible()
+  await expect(loadout.getByRole('heading', { name: spelled("C'tan Shard of the Deceiver") })).toBeVisible()
   await expect(loadout.getByText('330 pts')).toBeVisible()
   await expect(loadout.getByText('Monster', { exact: true })).toBeVisible()
   await expect(loadout.getByText('Invulnerable save', { exact: true })).toBeVisible()
@@ -921,6 +925,37 @@ test('Cadian Shock Troops can take their full special weapon allowance', async (
   await expect(page.getByText('Within the points limit')).toBeAttached()
 })
 
+test('an option says what taking it does to the unit’s points', async ({ page }) => {
+  const suits = 'Crisis Fireknife Battlesuits'
+  await openBuilder(page, "T'au Empire", 'Retaliation Cadre')
+  await add(page, suits)
+  const card = page.locator(`[data-unit="${suits}"]`)
+  await card.getByRole('button', { name: suits, exact: true }).click()
+  const loadout = page.locator('aside[aria-label="Loadout"]')
+  const total = async () => Number.parseInt(await card.locator('[data-points]').innerText(), 10)
+  const change = async (row: Locator) => Number((await row.getByText(/^[+−]\d+ (?:each|pts)$/).innerText()).replace('−', '-').split(' ')[0])
+
+  // The suits start with a priced Missile pod, so its Plasma rifle saves and the pod costs its points again to put back.
+  const box = loadout.locator('[data-one-of$="shasui-missile-pod"]')
+  const rifle = box.locator('li[aria-label="Plasma rifle"]')
+  const full = await total()
+  const saving = await change(rifle)
+  expect(saving).toBeLessThan(0)
+  await rifle.getByRole('button', { name: 'More Plasma rifle' }).click()
+  await expect.poll(total).toBe(full + saving)
+  expect(await change(box.locator('li[aria-label="Missile pod"]'))).toBe(-saving)
+  await rifle.getByRole('button', { name: 'Fewer Plasma rifle' }).click()
+  await expect.poll(total).toBe(full)
+
+  // A lone model's menu compares with what it holds now, so the pod is dearer once the rifle is held.
+  await loadout.getByRole('combobox', { name: 'Change Missile pod' }).click()
+  const cheaper = page.getByRole('option', { name: /^Plasma rifle/ })
+  const menuSaving = await change(cheaper)
+  expect(menuSaving).toBeLessThan(0)
+  await cheaper.click()
+  await expect.poll(total).toBe(full + menuSaving)
+})
+
 test('a long unit name wraps inside the loadout pane on a small phone', async ({ page }) => {
   await openBuilder(page, 'Astra Militarum', 'Combined Arms')
   await add(page, 'Militarum Tempestus Command Squad')
@@ -979,7 +1014,7 @@ async function orkLoadoutVariants(page: Page) {
   await add(page, 'Nobz')
   await add(page, 'Boyz')
   const mode = page.getByRole('group', { name: 'Roster mode' })
-  await expect(mode.getByRole('button', { name: 'View', exact: true })).toHaveAttribute('aria-pressed', 'false')
+  await expect(mode.getByRole('button', { name: 'Read', exact: true })).toHaveAttribute('aria-pressed', 'false')
   await expectNoPageOverflow(page)
   await expectNoHorizontalOverflow(page.locator('[data-slot="roster-units"]'))
 
@@ -1084,7 +1119,7 @@ async function orkLoadoutVariants(page: Page) {
   await press('Kombi-skorcha and Kustom Choppa')
   await expect(boyz).toContainText('Kustom Choppa')
   await expect(boyz).toContainText('Kombi-skorcha')
-  await page.getByRole('button', { name: 'View', exact: true }).click()
+  await page.getByRole('button', { name: 'Read', exact: true }).click()
   const melee = loadout.locator('section').filter({ has: page.locator(':scope > p', { hasText: /^Melee/ }) })
   const ranged = loadout.locator('section').filter({ has: page.locator(':scope > p', { hasText: /^Ranged$/ }) })
   // The Boyz read VS Data's sheet, whose line keeps the weapon's name where the catalogue renamed it for War Horde.
@@ -1132,15 +1167,16 @@ test('Plague Marine variants share a model card', async ({ page }) => {
 test('Ork loadout variants share compact model cards', async ({ page }) => {
   await signUp(page, 'Richard')
   await orkLoadoutVariants(page)
-  // The pass ends in View, which the reader's next roster keeps, here on a phone.
+  // The pass ends in Read, which the reader's next roster keeps, here on a phone. Adding a unit there is building the
+  // list, so it switches to Edit and says so.
   await page.setViewportSize(PHONE)
   await seededRoster(page, { faction: 'Orks', detachment: 'War Horde' })
   await add(page, 'Nobz')
+  await expect(page.getByText('Switched to Edit to add Nobz', { exact: true })).toBeVisible()
   await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
-  await expect(page.getByRole('group', { name: 'Roster mode' }).getByRole('button', { name: 'View', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  )
+  const mode = page.getByRole('group', { name: 'Roster mode' })
+  await expect(mode.getByRole('button', { name: 'Edit', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await mode.getByRole('button', { name: 'Read', exact: true }).click()
   await expectNoPageOverflow(page)
   await expectNoHorizontalOverflow(page.locator('[data-slot="roster-units"]'))
   await page.locator('[data-unit="Nobz"]').getByRole('button', { name: /^Nobz/ }).click()

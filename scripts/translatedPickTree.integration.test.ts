@@ -1,11 +1,10 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { rosterCombatant } from '../src/shared/rosterCombatRules'
 import type { LoadedRules } from '../src/shared/rules'
 import { buildPick } from '../src/shared/vsDataBuild'
-import { loadSnapshot } from './lib/catalogueSnapshotLoad'
+import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
+import { holdsVsData } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 const aeldari = '34a5-8c7e-f468-82d1'
@@ -13,12 +12,12 @@ const wraithknight = '9049-3d27-e0d4-924b'
 const leftArm = 'cf1d-2009-4d08-c00a/1603-a55a-1b30-74f4'
 const heavyWraithcannon = '45fe-f9a6-a991-a2d1'
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a saved pick read through its translation', () => {
+describe.skipIf(!holdsVsData(directory))('a saved pick read through its translation', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
 
   beforeAll(() => {
-    ;({ catalogue: loaded, rules } = loadSnapshot(directory))
+    ;({ catalogue: loaded, rules } = sharedSnapshot(directory))
   })
 
   const list = { catalogueId: aeldari, detachmentIds: [] }
@@ -35,7 +34,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a saved pi
   // VS Data arms a VS pick, so the catalogue choices a translation kept beside its `vs` arm none of its tree.
   it('builds a Wraithknight from its VS Data choices alone, whatever catalogue choices it kept', () => {
     const fresh = { entryId: wraithknight, vs }
-    expect(buildPick(loaded, translated, list, {})!.selection).toEqual(buildPick(loaded, fresh, list, {})!.selection)
+    expect(buildPick(loaded, translated, list, {})!.vs).toEqual(buildPick(loaded, fresh, list, {})!.vs)
   })
 
   // Its kept catalogue choices change nothing it fights with, down to the order it lists its weapons in.

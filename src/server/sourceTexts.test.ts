@@ -5,13 +5,12 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { catalogueSources } from './catalogueSources'
 import type { CatalogueComposition } from './catalogueComposition'
-import { publishedTexts, sourceTexts, textFileId, textSourcePaths, upstreamUrl } from './sourceTexts'
+import { sourceTexts, textFileId, textSourcePaths, upstreamUrl } from './sourceTexts'
 import { resolvedText, textTokensIn } from '../core/sourceText'
 
-const base = {
-  ...catalogueSources,
-  definitions: { ...catalogueSources.definitions, repository: 'owner/definitions', revision: 'd'.repeat(40) },
-}
+// The BSData pin a snapshot from before the VS-only cut records, which these tests read as history.
+const definitions = { repository: 'owner/definitions', branch: 'main', revision: 'd'.repeat(40), license: null }
+const base = { ...catalogueSources, definitions }
 const fork = { repository: 'owner/fork', branch: 'codex', revision: 'f'.repeat(40), license: null }
 const composition = {
   format: 'praetorium.catalogue-composition.v1',
@@ -60,6 +59,11 @@ describe('where a snapshot file lives upstream', () => {
 
   it('finds no upstream for an edition kept whole from an older snapshot', () => {
     expect(upstreamUrl('editions/retained/definitions/Necrons.json', composition)).toBeNull()
+  })
+
+  // A retained snapshot that kept no composition named only its BSData commit, and no package carries that tree now.
+  it('finds no upstream for an edition kept whole from a snapshot that recorded no composition', () => {
+    expect(upstreamUrl('editions/retained/definitions/Necrons.json', composition, () => ({ composition: null }))).toBeNull()
   })
 
   it('finds no upstream for a file outside the text sources', () => {
@@ -115,42 +119,5 @@ describe('the files a reader can load', () => {
 
   it('lists nothing outside the text sources', () => {
     expect(Object.keys(files)).toHaveLength(2)
-  })
-})
-
-describe('the tokens a snapshot file publishes', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-published-texts-'))
-  fs.writeFileSync(
-    path.join(root, 'composition.json'),
-    JSON.stringify({
-      format: 'praetorium.catalogue-composition.v1',
-      baseSources: catalogueSources,
-      overlays: [],
-      editions: [
-        {
-          edition: {
-            id: 'codex',
-            name: 'Codex',
-            status: 'released',
-            default: false,
-            catalogueIds: ['a'],
-            releases: [{ at: 1, status: 'released' }],
-          },
-          sources: {},
-          overlays: [],
-        },
-      ],
-    }),
-  )
-  const token = (file: string) => publishedTexts(path.join(root, file))('Re-roll a Hit roll of 1.', 'prose')
-
-  it('is the same for a rules version’s unchanged copy of a file, so the copies share one text', () => {
-    expect(token('editions/codex/definitions/Necrons.json')).toBe(token('definitions/Necrons.json'))
-  })
-
-  it('names the file by its upstream address', () => {
-    expect(textTokensIn(token('definitions/Necrons.json'))[0]?.file).toBe(
-      textFileId(raw(catalogueSources.definitions.repository, catalogueSources.definitions.revision, 'Necrons.json')),
-    )
   })
 })

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { transportLoadOf } from './battleUnits'
+import { casualtyRefusal, fieldedUnits, transportLoadOf } from './battleUnits'
 import { frozenUnits } from './rosterSnapshot'
-import { type Passenger, transportLoad, transportRule, vsTransport } from './transport'
+import { type Passenger, printedTransportSchema, transportLoad, transportRule, vsTransport } from './transport'
 
 const RHINO =
   'This model has a **transport capacity** of 12 **Adeptus Astartes Infantry** models. It cannot transport **Gravis/Jump Pack/Terminator** models.'
@@ -371,6 +371,127 @@ describe("VS Data's typed transport capacity", () => {
     expect(aboard(rhino(), tacticals(31))).toMatchObject({ code: 'transport-full' })
     // Two Rhinos take 50 of the 55 places, but only one may ride.
     expect(aboard(rhino(), rhino())).toMatchObject({ code: 'transport-full' })
+  })
+
+  describe('models an allowance seats by their Wounds', () => {
+    const aboard = (capacity: Parameters<typeof vsTransport>[0], ...passengers: Passenger[]) => {
+      // A battle log carries the capacity through its schema, which an older one leaves without the field.
+      const frozen = printedTransportSchema.parse(vsTransport(capacity))
+      return transportLoad(transportRule(frozen)!, passengers)
+    }
+    const mastodon: Parameters<typeof vsTransport>[0] = {
+      loads: [
+        [{ limit: 45, count: 'models', selectors: ['ADEPTUS ASTARTES INFANTRY'], byWounds: [{ limit: 2, selectors: ['DREADNOUGHT'] }] }],
+      ],
+    }
+    const dreadnought = (wounds?: number): Passenger => ({
+      name: 'Dreadnought',
+      alive: 1,
+      ...(wounds ? { wounds } : {}),
+      keywords: ['Faction: Adeptus Astartes', 'Vehicle', 'Walker', 'Dreadnought'],
+    })
+
+    it('take a Mastodon’s places by their Wounds beside its infantry', () => {
+      expect(used(aboard(mastodon, dreadnought(8), marines('Tactical Squad', 37)))).toEqual([45])
+      expect(aboard(mastodon, dreadnought(8), marines('Tactical Squad', 38))).toMatchObject({ code: 'transport-full' })
+    })
+
+    it('are capped by number whatever places are left', () => {
+      expect(used(aboard(mastodon, dreadnought(8), dreadnought(8)))).toEqual([16])
+      expect(used(aboard(mastodon, dreadnought(8), dreadnought(8), dreadnought(8)))).toBe(
+        'this transport can carry at most 45 models (up to 2 DREADNOUGHT)',
+      )
+    })
+
+    it('are not counted where their Wounds are unknown', () => {
+      expect(aboard(mastodon, dreadnought())).toMatchObject({ code: 'transport-capacity-unknown' })
+    })
+
+    it('ride an Orca Dropship only that way, though its own keywords admit them and its spaces size them', () => {
+      const orca: Parameters<typeof vsTransport>[0] = {
+        loads: [[{ limit: 48, count: 'models', selectors: ['T’AU EMPIRE INFANTRY'], byWounds: [{ limit: 6, selectors: ['BATTLESUIT'] }] }]],
+        space: [{ selectors: ['BATTLESUIT'], moreWoundsThan: 3, size: 4 }],
+      }
+      const suits = (alive: number, wounds: number, kind: string): Passenger => ({
+        name: 'Battlesuits',
+        alive,
+        wounds,
+        keywords: ["Faction: T'au Empire", kind, 'Battlesuit'],
+      })
+      expect(used(aboard(orca, suits(6, 5, 'Infantry')))).toEqual([30])
+      expect(aboard(orca, suits(6, 5, 'Infantry'), suits(1, 5, 'Infantry'))).toMatchObject({ code: 'transport-full' })
+      expect(used(aboard(orca, suits(1, 14, 'Vehicle'), suits(3, 5, 'Infantry')))).toEqual([29])
+    })
+  })
+
+  describe('a Death Korps Grenadier Squad, whose Heavy Weapons Team alone takes two places', () => {
+    const arvus = vsTransport({
+      loads: [[{ limit: 10, count: 'models', selectors: ['ASTRA MILITARUM INFANTRY'] }]],
+      space: [{ selectors: ['DEATH KORPS GRENADIER SQUAD'], size: 2 }],
+      modelSpace: [
+        { models: ['squad.sergeant', 'squad.grenadiers'], size: 1 },
+        { models: ['squad.team'], size: 2 },
+      ],
+    })!
+    const line = (name: string, models: number, model?: string) => ({ name, models, ...(model ? { model } : {}), wargear: [] })
+    const fielded = (modelLines: ReturnType<typeof line>[]) =>
+      fieldedUnits([
+        { key: 'arvus', name: 'Arvus Lighter', points: 0, models: 1, transportCapacity: printedTransportSchema.parse(arvus) },
+        {
+          key: 'squad',
+          name: 'Death Korps Grenadier Squad',
+          points: 0,
+          models: modelLines.reduce((total, { models }) => total + models, 0),
+          modelLines,
+          keywords: ['Faction: Astra Militarum', 'Infantry', 'Death Korps Grenadier Squad'],
+        },
+      ])
+    // The grenadier with a meltagun is named for it, so only the model's ID finds it in the capacity.
+    const squad = [
+      line('Grenadier Sergeant', 1, 'squad.sergeant'),
+      line('Meltagun', 1, 'squad.grenadiers'),
+      line('Grenadiers', 6, 'squad.grenadiers'),
+      line('Heavy Weapons Team', 1, 'squad.team'),
+    ]
+
+    it('is counted per model', () => {
+      const [transport, passengers] = fielded(squad)
+      expect(transportLoadOf(transport, [passengers!])).toMatchObject([{ used: 10 }])
+    })
+
+    it('takes its largest size where an older battle froze no model IDs', () => {
+      const [transport, passengers] = fielded(squad.slice(0, 3).map(({ name, models }) => line(name, models)))
+      expect(transportLoadOf(transport, [passengers!])).toMatchObject({ code: 'transport-full' })
+    })
+
+    it('needs the places of the model that comes back', () => {
+      const [transport, passengers] = fielded(squad)
+      const other = {
+        ...passengers!,
+        key: 'other',
+        models: 1,
+        alive: 1,
+        modelLines: undefined,
+        lines: undefined,
+        keywords: ['Faction: Astra Militarum', 'Infantry'],
+      }
+      const standing = (alive: number[]) => [
+        transport!,
+        { ...other, embarkedIn: 'arvus' },
+        {
+          ...passengers!,
+          embarkedIn: 'arvus',
+          alive: alive.reduce((total, count) => total + count, 0),
+          lines: alive.map((count) => ({ alive: count, damage: 0 })),
+        },
+      ]
+      const back = (alive: number[], at: number) =>
+        casualtyRefusal(standing(alive), { kind: 'wound-unit', unitKey: 'squad', delta: 1, line: at })
+      // The team needs two of the ten places back, so it fits beside eight taken and not beside nine.
+      expect(back([1, 1, 5, 0], 3)).toBeNull()
+      expect(back([1, 1, 6, 0], 3)).toMatchObject({ code: 'transport-full' })
+      expect(back([1, 1, 5, 1], 2)).toMatchObject({ code: 'transport-full' })
+    })
   })
 
   it('leaves a capacity to the printed rule where the wargear changing it has no name', () => {

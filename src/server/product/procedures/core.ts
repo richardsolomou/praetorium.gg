@@ -7,6 +7,7 @@ import {
   ROSTER_ENGAGEMENT_WINDOW,
   trendingCursor,
 } from '../../../core/rosterTrending'
+import type { BattleState, Command } from '../../../core/battle'
 import { sealedEventTitle, type SealedEventAdmission } from '../../../core/sealedEvent'
 import { hiddenListGameOpen, hiddenListGamePastAt, isGroupOrganizer } from '../../../core/group'
 import { isGuestSeat } from '../../../core/newBattle'
@@ -23,6 +24,7 @@ import {
   dropCollectionPhoto,
   dropScoringDrafts,
   eventPoints,
+  exclusionKey,
   friendshipBetween,
   groupMemberRows,
   holdToSide,
@@ -346,6 +348,8 @@ export async function deleteBattle(ctx: Context, battleId: string) {
   await ctx.db.eventBattles.battleId.delete(battleId)
   await ctx.db.groupBattles.battleId.delete(battleId)
   await ctx.db.battleImports.battleId.delete(battleId)
+  await ctx.db.leaderboardExclusions.key.delete(exclusionKey('battle', battleId))
+  await ctx.db.leaderboardReviews.battleId.delete(battleId)
   for (const row of await ctx.db.importedSeats.battleId.filter(battleId)) await ctx.db.importedSeats.key.delete(row.key)
   await ctx.db.battleDrafts.battleId.delete(battleId)
   await ctx.db.battleInvites.battleId.delete(battleId)
@@ -498,6 +502,26 @@ export async function battleGroupIds(ctx: Context, seats: readonly { id: string;
     if (shared) groupIds.push(row.groupId)
   }
   return groupIds
+}
+
+/** The group a league fixture's battle counts for, its league's whether that still runs or has ended; null for any other battle. */
+export async function fixtureGroupId(ctx: Context, battleId: string) {
+  const link = await ctx.db.eventBattles.battleId.find(battleId)
+  if (!link) return null
+  const league = (await ctx.db.groupLeagues.id.find(link.eventId)) ?? (await ctx.db.pastGroupLeagues.id.find(link.eventId))
+  return league?.groupId ?? null
+}
+
+/**
+ * Whether a command would take a league fixture out of its league's group, by choosing another, none, or undoing the choice
+ * that put it there. A fixture moved out before this was refused plays on, and can only go back.
+ */
+export async function movesFixture(ctx: Context, battleId: string, state: BattleState, command: Command) {
+  const undone = command.kind === 'undo' && state.undoable?.kind === 'set-battle-group'
+  if (command.kind !== 'set-battle-group' && !undone) return false
+  const groupId = await fixtureGroupId(ctx, battleId)
+  if (groupId === null) return false
+  return command.kind === 'set-battle-group' ? command.groupId !== groupId : state.groupId === groupId
 }
 
 /** Rewrites a battle's group index row from its log, so a choice and its undo both land in the index. */
@@ -704,6 +728,12 @@ export const deleteUserData = procedure({ userId: t.string() }, async (ctx, { us
     .values({ id: userId, deletedAt: Number(ctx.now) })
     .onConflictDoNothing()
   await ctx.db.userOnboarding.userId.delete(userId)
+  await ctx.db.leaderboardExclusions.key.delete(exclusionKey('player', userId))
+  // What a former administrator decided stands, without saying who decided it.
+  for (const row of await ctx.db.leaderboardExclusions.excludedBy.filter(userId))
+    await ctx.db.leaderboardExclusions.key.update({ ...row, excludedBy: undefined })
+  for (const row of await ctx.db.leaderboardReviews.reviewedBy.filter(userId))
+    await ctx.db.leaderboardReviews.battleId.update({ ...row, reviewedBy: undefined })
   await ctx.db.pushPreferences.userId.delete(userId)
   for (const row of await ctx.db.notices.userId.filter(userId)) await ctx.db.notices.id.delete(row.id)
   await ctx.db.playerDefaults.userId.delete(userId)

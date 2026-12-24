@@ -19,6 +19,8 @@ import {
   pointInPolygon,
   polygonCentroid,
   portraitPoint,
+  isWorkedOut,
+  publishedMeasurements,
   type LabelBox,
   svgPoints,
   terrainAreaJoins,
@@ -200,7 +202,8 @@ export function TerrainBoard({
       {detailed && layout.geometry ? (
         <TerrainMeasurements
           geometry={layout.geometry}
-          measurements={[...placement, ...(show.includes('published') ? layout.geometry.areas.flatMap((area) => area.measurements) : [])]}
+          measurements={[...placement, ...(show.includes('published') ? publishedMeasurements(layout.geometry) : [])]}
+          publisherUrl={layout.publisherUrl}
           flipped={flipped}
           arrowId={(source) => `${patternId}-arrow-${source}`}
           objectives={objectivePositions}
@@ -565,12 +568,14 @@ function matInches(value: number) {
 function TerrainMeasurements({
   geometry,
   measurements: all,
+  publisherUrl,
   flipped,
   arrowId,
   objectives,
 }: {
   geometry: TerrainGeometry
   measurements: Measurement[]
+  publisherUrl?: string
   flipped: boolean
   arrowId: (source: PlacementReference | 'published') => string
   objectives: { x: number; y: number }[]
@@ -633,6 +638,7 @@ function TerrainMeasurements({
         key: `${measurement.from.x}-${measurement.from.y}-${measurement.to.x}-${measurement.to.y}-${index}`,
         source,
         ruler: measurement.ruler ?? false,
+        dashed: isWorkedOut(measurement, publisherUrl),
         from,
         to,
         text,
@@ -645,7 +651,7 @@ function TerrainMeasurements({
 
   return (
     <g>
-      {annotations.map(({ key, source, ruler, from, to, label }) =>
+      {annotations.map(({ key, source, ruler, dashed, from, to, label }) =>
         ruler ? (
           <line key={key} x1={to.x} y1={to.y} x2={label.x} y2={label.y} className={measurementColours[source].stroke} strokeWidth=".1" />
         ) : (
@@ -657,6 +663,7 @@ function TerrainMeasurements({
             y2={to.y}
             className={measurementColours[source].stroke}
             strokeWidth=".12"
+            strokeDasharray={dashed ? '.5 .35' : undefined}
             markerEnd={`url(#${arrowId(source)})`}
           />
         ),

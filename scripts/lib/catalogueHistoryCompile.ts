@@ -1,14 +1,19 @@
 import type { ChangeSource } from '../../src/core/catalogueChanges'
 import { compileCanonicalCatalogueFromSnapshot, snapshotRules } from '../../src/server/canonicalCatalogue'
-import { CANONICAL_CATALOGUE_SOURCE_NAMES } from '../../src/server/canonicalCatalogueSources'
-import { loadCatalogue } from '../../src/server/catalogueIndex'
-import { datasheetsOf } from '../../src/shared/catalogueIndex'
+import { holdsCatalogueTree, loadCatalogue } from '../../src/server/catalogueIndex'
 import fs from 'node:fs'
 import path from 'node:path'
 import { isSnapshotSourceName, type SnapshotSourceName } from '../../src/server/catalogueSources'
 import { readCatalogueComposition } from '../../src/server/catalogueComposition'
 import { type CatalogueEdition, editionLabel } from '../../src/core/catalogueEdition'
 import { factionsFor } from '../../src/shared/factionReferences'
+import { vsOnlyUnitsIn } from '../../src/shared/vsDataOffers'
+
+/**
+ * The sources a change source compiles from where the snapshot holds the catalogue tree. One with no tree compiles from VS Data's release alone (`TREELESS_HISTORY_SOURCE_NAMES`).
+ */
+export const HISTORY_SOURCE_NAMES = ['definitions'] as const satisfies readonly SnapshotSourceName[]
+const TREELESS_HISTORY_SOURCE_NAMES = ['summaries'] as const satisfies readonly SnapshotSourceName[]
 
 const priced = ({ name, points }: { name: string; points: number | null }) => ({ name, points })
 
@@ -65,15 +70,20 @@ function compiledEditionChangeSource(
   sources: readonly SnapshotSourceName[],
   edition?: CatalogueEdition,
 ): ChangeSource | null {
-  const missing = CANONICAL_CATALOGUE_SOURCE_NAMES.filter((name) => !sources.includes(name))
+  const required = holdsCatalogueTree(directory) ? HISTORY_SOURCE_NAMES : TREELESS_HISTORY_SOURCE_NAMES
+  const missing = required.filter((name) => !sources.includes(name))
   if (missing.length) throw new Error(`it carries no ${missing.join(', ')}`)
   const catalogue = loadCatalogue(directory, edition)
   if (!catalogue) return null
   const rules = snapshotRules(directory, catalogue)
   const canonical = compileCanonicalCatalogueFromSnapshot(catalogue, rules, directory)
   const publishedIds = new Set(canonical.datasheets.map((sheet) => sheet.id))
+  // A book offers the units VS Data reads its frozen datasheets as, allies included, as the picker does.
+  const offered = (catalogueId: string) => vsOnlyUnitsIn(catalogue, catalogueId).map(({ entryId }) => entryId)
   const offers = catalogue.factions.flatMap((faction) =>
-    [...datasheetsOf(catalogue.index, faction.id)].filter((id) => publishedIds.has(id)).map((id) => ({ catalogueId: faction.id, id })),
+    offered(faction.id)
+      .filter((id) => publishedIds.has(id))
+      .map((id) => ({ catalogueId: faction.id, id })),
   )
   const source = changeSource(canonical, offers)
   if (!edition) return source

@@ -156,13 +156,13 @@ it('submits New Orders against the player’s real deck at the requested sequenc
   await call(ALICE, 'submit_battle_action', {
     token: 'battle-1',
     expectedSeq: 4,
-    command: { kind: 'use-new-orders', stratagemKey: 'new-orders', secondaryKey: held.key },
+    command: { kind: 'use-new-orders', secondaryKey: held.key },
   })
   expect(submit).toHaveBeenLastCalledWith(
     'battle-1',
     ALICE,
     4,
-    { kind: 'use-new-orders', stratagemKey: 'new-orders', secondaryKey: held.key, secondary: available },
+    { kind: 'use-new-orders', secondaryKey: held.key, secondary: available },
     null,
     undefined,
     true,
@@ -384,10 +384,100 @@ it('refuses a fixed secondary the card cannot be taken as, before recording anyt
   ])
 })
 
-it('tells an agent a battle cannot begin until both armies are in', async () => {
-  seated(ALICE, [[ALICE, roster('Ultramarines')]])
-  const response = await call(ALICE, 'get_my_battle', { token: 'battle-1' })
-  expect(response.result.structuredContent.next.begin.refusal).toBe('both armies need a list')
+it('has an agent begin a battle missing an army by hand, then says what still keeps its missions from being dealt', async () => {
+  // Rules are loaded, whose own checks a battle begun by hand waits for.
+  rules.value = { primaries: [], secondaries: [], deployments: [], terrainLayouts: [], missions: new Map() }
+  const first: [string, Command] = [ALICE, { kind: 'set-first-turn', firstPlayerId: BOB }]
+  seated(ALICE, [[ALICE, roster('Ultramarines')], first])
+  const { begin } = (await call(ALICE, 'get_my_battle', { token: 'battle-1' })).result.structuredContent.next
+  expect(begin).toEqual({ send: { kind: 'begin-battle', firstPlayerId: BOB, missions: 'later' }, refusal: null, scoring: 'by-hand' })
+
+  seated(ALICE, [[ALICE, roster('Ultramarines')], first, [ALICE, begin.send]])
+  const { next } = (await call(ALICE, 'get_my_battle', { token: 'battle-1' })).result.structuredContent
+  const waiting = (next.setup.steps as { step: string; done: boolean }[]).filter(({ done }) => !done).map(({ step }) => step)
+  expect([next.stage, next.scoring, waiting]).toEqual([
+    'playing',
+    'by-hand',
+    ['Format', 'Armies', 'Battlefield', 'Defender', 'Secondaries'],
+  ])
+  expect(next.setup.mayDeal).toBe(false)
+})
+
+it('has an agent begin a battle set to manual with an army missing, which stays by hand with nothing to deal', async () => {
+  rules.value = { primaries: [], secondaries: [], deployments: [], terrainLayouts: [], missions: new Map() }
+  const setup: [string, Command][] = [
+    [
+      ALICE,
+      {
+        kind: 'configure-battle',
+        limit: 2000,
+        missionPackId: null,
+        terrainLayoutId: null,
+        twistId: null,
+        clockLimitMinutes: null,
+        manual: true,
+      },
+    ],
+    [ALICE, roster('Ultramarines')],
+    [ALICE, { kind: 'set-first-turn', firstPlayerId: BOB }],
+  ]
+  seated(ALICE, setup)
+  const { begin } = (await call(ALICE, 'get_my_battle', { token: 'battle-1' })).result.structuredContent.next
+  expect(begin).toEqual({ send: { kind: 'begin-battle', firstPlayerId: BOB, missions: 'later' }, refusal: null, scoring: 'by-hand' })
+
+  seated(ALICE, [...setup, [ALICE, begin.send]])
+  const { next } = (await call(ALICE, 'get_my_battle', { token: 'battle-1' })).result.structuredContent
+  // Setup lists what a battle still waits for before its missions are dealt, and this one never deals any.
+  expect([next.stage, next.scoring, next.setup]).toEqual(['playing', 'by-hand', undefined])
+})
+
+it('deals both sides’ missions only when an agent asks for it, in one command', async () => {
+  const card = (key: string) => ({ key, name: key, awards: [] })
+  const deck = [card('assassination'), card('bring-it-down')]
+  rules.value = { primaries: [card('take-and-hold')], secondaries: deck, deployments: [], terrainLayouts: [] }
+  const state = reduceBattle(
+    PLAYERS,
+    log(
+      [
+        ALICE,
+        {
+          kind: 'configure-battle',
+          limit: 2000,
+          missionPackId: 'chapter-approved',
+          terrainLayoutId: null,
+          twistId: null,
+          sizeFromSides: true,
+          clockLimitMinutes: null,
+        },
+      ],
+      [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE, missions: 'later' }],
+      [ALICE, roster('Ultramarines')],
+      [BOB, roster('Death Guard')],
+    ),
+  )
+  const mission = { id: 'take-and-hold', name: 'Take and Hold', deploymentIds: [] }
+  const view = battleView({ token: 'battle-1' }, NAMES, state, ALICE, null, { missions: [mission, mission] })
+  seatedBattle.mockResolvedValue({ screen: { kind: 'battle', view, missions: [] }, state })
+  const { next } = (await call(ALICE, 'get_my_battle', { token: 'battle-1' })).result.structuredContent
+  const waiting = (next.setup.steps as { step: string; done: boolean }[]).filter(({ done }) => !done).map(({ step }) => step)
+  expect([next.setup.mayDeal, waiting, next.setup.secondaryOptions.map((option: { key: string }) => option.key)]).toEqual([
+    true,
+    ['Battlefield', 'Defender'],
+    ['assassination', 'bring-it-down'],
+  ])
+
+  submit.mockResolvedValue({ screen: begunScreen(), result: { outcome: 'appended' } })
+  const sent = async (command: object) => {
+    await battleAction(command)
+    return submit.mock.lastCall?.[3]
+  }
+  const cards = { stratagems: [], secondaries: [], secondaryDeck: deck, primary: card('take-and-hold'), secondaryMode: 'tactical' }
+  expect(await sent({ kind: 'deal-missions' })).toEqual({ kind: 'set-prep', playerId: ALICE, ...cards, deals: { playerId: BOB, ...cards } })
+  expect(await sent({ kind: 'set-secondaries', mode: 'tactical', playerId: BOB })).toMatchObject({ playerId: BOB, primary: null })
+  const configured = await sent({ kind: 'configure-battle', twistId: 'fog' })
+  expect(configured).toMatchObject({ missionPackId: 'chapter-approved', twistId: 'fog' })
+  expect(configured).not.toHaveProperty('manual')
+  seatedBattle.mockReset()
 })
 
 it('lets an agent begin a duel of faction-only armies from its missions and first turn alone', async () => {

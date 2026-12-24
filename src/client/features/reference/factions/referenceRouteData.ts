@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { notFound, redirect } from '@tanstack/react-router'
+import { answersToDetachmentSlug } from '../../../../core/detachmentName'
 import { factionReferenceHref } from '../../../../core/factionReferenceRoute'
 import {
   datasheetPreview,
@@ -90,7 +91,8 @@ export async function loadFactionDatasheet(queryClient: QueryClient, catalogueId
 export function factionDatasheetHead(loaderData: Awaited<ReturnType<typeof loadFactionDatasheet>> | undefined, origin: string) {
   if (!loaderData) return {}
   const { faction, sheet } = loaderData
-  const path = factionReferenceHref(faction, `/datasheets/${sheet.slug}`)
+  // A unit printed under several entry IDs keeps a page at each, all filed under the one its lists show it by.
+  const path = factionReferenceHref(faction, `/datasheets/${sheet.listedSlug ?? sheet.slug}`)
   const { title, description } = datasheetPreview(sheet, faction.displayName)
   return pageHead(origin, {
     title,
@@ -113,7 +115,11 @@ export async function loadFactionDetachment(queryClient: QueryClient, catalogueI
     queryClient.query({ ...favouriteDetachmentsQuery(), staleTime: 'static' }),
   ])
   if (!faction) throw notFound()
-  const route = faction.detachments.find((detachment) => detachment.slug === detachmentId)?.referenceRoute
+  // An address under an alias of its name, as one saved before VS Data respelled it, opens the page of its own slug.
+  const listed =
+    faction.detachments.find((detachment) => detachment.slug === detachmentId) ??
+    faction.detachments.find((detachment) => answersToDetachmentSlug(detachment.slug, detachmentId))
+  const route = listed && (listed.referenceRoute ?? { catalogueId: faction.slug, slug: listed.slug })
   if (route && (route.catalogueId !== faction.slug || route.slug !== detachmentId))
     throw redirect({
       to: '/factions/$catalogueId/detachments/$detachmentId',

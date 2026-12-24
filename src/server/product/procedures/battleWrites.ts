@@ -48,6 +48,7 @@ import {
   fixClock,
   friendshipBetween,
   friendshipKey,
+  fixtureGroupId,
   GROUP_MEMBERS_ONLY,
   groupActivity,
   groupMemberRows,
@@ -151,7 +152,7 @@ export const groupsVisibleTo = readProcedure({ userId: t.string(), limit: t.u32(
   return listed
 })
 
-/** The group a battle counts for, and the groups it could, for its setup. */
+/** The group a battle counts for, and the groups it could, for its setup; a league fixture has its league's alone. */
 export const battleGroups = readProcedure({ battleId: t.string() }, async (tx, { battleId }) => {
   if (battleId.length > MAX_ID_LENGTH) throw new SenderError('Invalid battle')
   const summary = (group: RowOf<typeof schema.groups>) => ({
@@ -162,14 +163,18 @@ export const battleGroups = readProcedure({ battleId: t.string() }, async (tx, {
   })
   const currentId = (await tx.db.groupBattles.battleId.find(battleId))?.groupId
   const current = currentId ? await tx.db.groups.id.find(currentId) : undefined
+  const fixture = await fixtureGroupId(tx, battleId)
   const options = []
   for (const groupId of await battleGroupIds(tx, (await battleData(tx, battleId)).seats)) {
+    if (fixture !== null && groupId !== fixture) continue
     const group = await tx.db.groups.id.find(groupId)
     if (group) options.push(summary(group))
   }
   return {
     current: current ? summary(current) : null,
     options,
+    // A fixture moved out before that was refused can still be put back.
+    locked: fixture !== null && fixture === currentId,
   }
 })
 
@@ -419,7 +424,9 @@ export async function seatPlayerIn(tx: Context, args: unknown[]) {
   const invite = await tx.db.battleInvites.battleId.find(input.battleId)
   if (invite?.invitedIds.includes(input.userId))
     await tx.db.battleInvites.battleId.update({ ...invite, invitedIds: invite.invitedIds.filter((id) => id !== input.userId) })
-  for (const seat of [...seats, { id: input.userId }]) await touchProduct(tx, seat.id, 'battles', 'onboarding')
+  for (const seat of seats) await touchProduct(tx, seat.id, 'battles', 'onboarding')
+  // An invitation they already read now leads to this battle; answering their notices below moves only unread ones.
+  await touchProduct(tx, input.userId, 'battles', 'onboarding', 'notifications')
   // A practice opponent's battles are nobody else's to watch.
   if (input.by !== input.userId) await dropBattleSummaries(tx, input.battleId)
   await resolveBattleNotices(tx, input.battleId, [input.userId])
@@ -445,6 +452,8 @@ export async function removeBattlePlayerIn(tx: Context, args: unknown[]) {
   await touchBattleSeats(tx, battleId)
   for (const player of await tx.db.battleUsers.battleId.filter(battleId)) await touchProduct(tx, player.userId, 'battles', 'onboarding')
   await tx.db.battleUsers.key.delete(seat.key)
+  // An invitation they hold leads to its link again rather than this battle, even one already read, which nothing else refreshes.
+  await touchProduct(tx, userId, 'notifications')
   // Back to a draft, so no seat's summary may stay.
   await dropBattleSummaries(tx, battleId)
   // The link they joined through would let them straight back in, so the creator shares a new one.

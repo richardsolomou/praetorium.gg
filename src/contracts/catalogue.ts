@@ -42,6 +42,8 @@ export type PickerUnit = UnitSummary & {
   unattachable?: true
   /** Its VS Data unit, as its book names it, which an attach menu matches a host name against (`Attachment.hostUnits`). */
   vsUnit?: string
+  /** The entry ID the picker lists its unit by, where this one is another of the same unit's (`listedAsIn`). */
+  listedAs?: string
 }
 
 /** Listed as values, so the reference API's OpenAPI document publishes the same names a datasheet's provenance holds. */
@@ -227,6 +229,7 @@ export type CanonicalCatalogue = {
     | 87
     | 88
     | 89
+    | 90
   revisions: Record<string, string>
   datasheets: CanonicalDatasheet[]
   detachments: CanonicalDetachment[]

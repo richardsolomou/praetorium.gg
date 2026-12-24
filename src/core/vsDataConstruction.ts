@@ -1,5 +1,8 @@
 import { z } from 'zod'
 
+/** One kind's records in a construction file, by ID. */
+export const vsDataRecordsSchema = z.record(z.string(), z.object({ name: z.string(), data: z.record(z.string(), z.unknown()) }))
+
 /**
  * What list building and datasheets read from one rules version's VS Data release: every roster definition and datasheet
  * profile by kind and ID, with its name, the Enhancements by their rule facts, the units it marks absent or retired and
@@ -9,7 +12,7 @@ import { z } from 'zod'
 export const vsDataConstructionSchema = z.object({
   release: z.string(),
   rulesVersion: z.object({ edition: z.string(), update: z.string() }),
-  definitions: z.record(z.string(), z.record(z.string(), z.object({ name: z.string(), data: z.record(z.string(), z.unknown()) }))),
+  definitions: z.record(z.string(), vsDataRecordsSchema),
   /** Units the rules version does not have, though other sources name them: no roster may hold them. */
   unavailable: z.array(z.string()).default([]),
   /** The one unit each retired unit is replaced by, where it names one, which a list holding the retired unit reads as. */
@@ -27,7 +30,16 @@ export type Counts = Record<string, number>
 /** `allegiance` and `wargear` hold only in a unit's conditional keywords, for a unit that took that allegiance or carries that wargear. */
 export type When = { faction?: string; detachment?: string; warlord?: string; allegiance?: string; wargear?: string }
 type RosterBounds = { min?: number; max?: number }
-export type UnitLimit = RosterBounds & { keywords: string[]; detachments?: (RosterBounds & { detachment: string })[] }
+/**
+ * At most `max` units with all `keywords`, or matching any one of `anyOf`, and with `exclusive` units that all fit one
+ * alternative; `keywords` then lists every keyword the alternatives name (VS Data's `UnitLimit`).
+ */
+export type UnitLimit = RosterBounds & {
+  keywords: string[]
+  anyOf?: string[][]
+  exclusive?: true
+  detachments?: (RosterBounds & { detachment: string })[]
+}
 export type AllyLimit = { keywords: string[]; battleSize: string; max: number; free?: { keywords: string[]; per: string[] }[] }
 export type Ally = {
   units: string[]
@@ -246,7 +258,9 @@ export type AttachmentData = {
 }
 /**
  * One allowance of a load: up to `limit` models or units matching any of `selectors`, each a keyword or a run of them,
- * of which at most each `upTo` entry's `limit` models match its selectors.
+ * of which at most each `upTo` entry's `limit` models match its selectors. Each `byWounds` entry seats up to `limit` more
+ * models in it that match its own selectors, whatever `selectors` say, each taking as many of its places as its Wounds; a
+ * model that matches one rides only that way.
  */
 export type TransportPool = {
   limit: number
@@ -254,6 +268,7 @@ export type TransportPool = {
   selectors: string[]
   maxWounds?: number
   upTo?: { limit: number; selectors: string[] }[]
+  byWounds?: { limit: number; selectors: string[] }[]
 }
 /** A pool that replaces a transport's first while one of its models carries the wargear, or while the model itself stands. */
 export type TransportCondition = ({ wargear: string; model?: undefined } | { model: string; wargear?: undefined }) & { pool: TransportPool }
@@ -263,6 +278,8 @@ export type TransportCapacity = {
   whenEquipped?: TransportCondition[]
   excluded?: { selectors?: string[]; moreWoundsThan?: number; except?: string[] }[]
   space?: { selectors?: string[]; moreWoundsThan?: number; size: number }[]
+  /** The places of models no selector tells apart from the rest of their unit, by model ID; read before `space`. */
+  modelSpace?: { models: string[]; size: number }[]
 }
 export type TransportProfileData = { unit: string; capacity?: TransportCapacity; firingDeck?: number; gaps?: Gap[] }
 /**
@@ -275,6 +292,8 @@ export type EnhancementData = {
   type: 'model' | 'unit' | 'upgrade'
   perRoster?: number
   outsideLimit?: true
+  /** The Detachment gives it to each unit its eligibility admits, which takes no other choice to hold it. */
+  automatic?: true
   eligibility: {
     anyOf: { keywords?: string[]; factionKeywords?: string[]; unit?: { id: string } }[]
     excludedKeywords?: string[]
@@ -311,7 +330,8 @@ export type PointsUnit = {
   name: string
   legends?: true
   tiers: { copies: { from: number; to?: number }; costs: PointsCost[] }[]
-  wargear?: { item: string; points: OrUnresolved<number> }[]
+  /** `option`, a roster option of the unit, limits the price to the copies its selections add. */
+  wargear?: { item: string; option?: string; points: OrUnresolved<number> }[]
 }
 export type PointsSnapshot = {
   id: string

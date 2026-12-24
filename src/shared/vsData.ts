@@ -204,7 +204,8 @@ export const vsDataTerrainSchema = z.discriminatedUnion('kind', [
       z.object({
         id: z.string(),
         name: z.string().optional(),
-        footprint: z.object({ at: terrainPointSchema, rotation: z.number() }),
+        // A summary compacted before footprints kept their size still reads; its pieces then get no worked-out distances.
+        footprint: z.object({ at: terrainPointSchema, width: z.number().optional(), height: z.number().optional(), rotation: z.number() }),
         outline: z.array(terrainPointSchema),
         group: z.string().nullable(),
         objective: z.object({ id: z.string(), at: terrainPointSchema }).nullable(),
@@ -270,16 +271,21 @@ export type VsDataBaseSize = z.infer<typeof vsDataBaseSizeSchema>
 export type VsDataSingleBase = z.infer<typeof singleBaseSchema>
 export type VsDataEquippedBase = z.infer<typeof equippedBaseSchema>
 
+/** Caps on some of an allowance's passengers: up to `limit` models matching any of `selectors`. */
+const vsDataTransportCapsSchema = z.array(z.object({ limit: z.number().int(), selectors: z.array(z.string()) }))
 /**
  * One allowance of a transport's load: up to `limit` models or units matching a selector, with no more Wounds than
  * `maxWounds`, and of those at most `upTo`'s `limit` models matching its selectors, as a Sokar-pattern Stormbird's one Rhino.
+ * `byWounds` seats up to its `limit` models matching its selectors too, each taking its Wounds in places, as a Mastodon's
+ * two Dreadnoughts.
  */
 const vsDataTransportPoolSchema = z.object({
   count: z.string(),
   limit: z.number().int(),
   selectors: z.array(z.string()),
   maxWounds: z.number().int().optional(),
-  upTo: z.array(z.object({ limit: z.number().int(), selectors: z.array(z.string()) })).optional(),
+  upTo: vsDataTransportCapsSchema.optional(),
+  byWounds: vsDataTransportCapsSchema.optional(),
 })
 /**
  * What a datasheet shows of a unit from VS Data's roster definitions and transport facts, with models and wargear
@@ -331,8 +337,18 @@ export const vsDataUnitSchema = z.object({
        * release compacted before they were kept, and for an option whose limits those words can't say faithfully.
        */
       limits: z.array(z.string()).optional(),
+      /**
+       * The places among the unit's `sharedLimits` of each limit it counts towards with other options. `limits` still says
+       * each of those in full, for a client built before `sharedLimits`; one that reads them says them once instead.
+       */
+      shares: z.array(z.number().int()).optional(),
     }),
   ),
+  /**
+   * The limits several options share, said once for the unit rather than on each option they count (`vsOptionStatements`),
+   * as a Canoness's one choice among all her weapons.
+   */
+  sharedLimits: z.array(z.string()).optional(),
   /**
    * Each invulnerable save the unit's profiles print: a model's own where it is not the unit's, the attacks it is only
    * against, and whether a condition, summarized in the release's `unit-profile` record of `profile`, limits it.
@@ -385,6 +401,8 @@ export const vsDataUnitSchema = z.object({
           }),
         )
         .optional(),
+      // The places of models `space` can't tell apart from the rest of their unit, by name; it wins over `space`.
+      modelSpace: z.array(z.object({ models: z.array(z.string()), size: z.number().int() })).optional(),
       firingDeck: z.number().int().optional(),
     })
     .optional(),
@@ -488,6 +506,8 @@ export const vsDataSummariesSchema = z.object({
   retiredAbilities: z.array(z.string()).optional(),
   /** Each unit's datasheet data by VS Data id; its BSData aliases are in `entries` under `unit:<id>`. */
   units: z.record(z.string(), vsDataUnitSchema).default({}),
+  /** The abilities each ability has the player pick from, by VS Data id in printed order. */
+  offers: z.record(z.string(), z.array(z.string())).optional(),
   /** Each faction's VS Data id by its name. */
   factions: z.record(z.string(), z.string()).default({}),
   /** Every spelling the official app gives each name in any language, which imports read lists by. */

@@ -6,6 +6,13 @@ A higher average doesn't always mean a better chance to wipe the unit. Only the 
 
 If the attacker would usually destroy the whole target, you may see **uncapped kills** instead of models lost. That's the average models destroyed if the target had enough models to absorb every attack.
 
+Under **avg. damage** and **avg. models lost**, two more figures weigh the result against points. Hover or tap either for what it counts.
+
+- **Per 100 pts** is the wounds the target loses on average for every 100 points attacking, attached units included. It counts wounds actually lost, so it stops at the target's total.
+- **Pts lost** is the points of the enemy models destroyed on average. Each unit's points, enhancements included, are shared equally between its models at the size it was fielded, so a wounded model still standing removes nothing.
+
+If a unit on either side has no points, the figure that needs them is left out.
+
 With a **Command Re-roll** chosen, the bar also shows how much it changes each figure compared with not using it.
 
 ## Compare phases
@@ -15,6 +22,22 @@ Open **Breakdown**. **Shooting** and **Melee** each start from the defender's cu
 Hover or tap a wounds or models figure to see the chance of at least each number.
 
 ![The results bar with Breakdown open, showing Shooting, Melee and Combined rows.](screenshot:compare-loadouts-breakdown 'Combined carries shooting survivors into melee')
+
+## See where each weapon's attacks stop
+
+Further down **Breakdown**, **Shooting by weapon** and **Melee by weapon** follow each weapon through its phase on its own, as averages. Each step stands as high as the attacks still going, so the biggest drop is the roll that stops most of them:
+
+- **Attacks** it makes while the target still stands. A weapon makes none once the weapons before it have destroyed the target.
+- **Hits**, with extra hits from Sustained Hits.
+- **Wounds**, with hits that wound automatically from Lethal Hits.
+- **Unsaved**: wounds no save stopped, with those from Devastating Wounds that allow none.
+- **Damage**: the wounds the target loses. Damage past a model's last wound, or left over once the target is destroyed, isn't counted, and neither is what Feel No Pain stops.
+
+Each weapon's damage adds up to the **Wounds** figure of that phase. Mortal wounds from abilities have a line of their own, since no weapon inflicts them.
+
+## Compare several attackers
+
+With more than one attacker, the bar shows what they do together. **Breakdown** starts with **Damage by attacker**: the wounds and models each unit takes, and its share of the damage as a bar. A unit attacking later meets a weaker target, so its share depends on the order. The phases and weapons below that are the first unit's on its own.
 
 ## Recent simulations and sharing
 

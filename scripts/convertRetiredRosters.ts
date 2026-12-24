@@ -16,13 +16,14 @@ import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
 import { rosterFromRow } from '../src/server/rosterPersistence'
 import rawPin from '../src/shared/savedPicks.pin.json' with { type: 'json' }
 import { calculateRosterPrice, savedRosterPriceInput } from '../src/shared/pricing'
+import { bookNameIn, frozenBookName } from '../src/shared/factionNames'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 import { u64 } from './lib/productionRosters'
 import { connect, databaseUrl } from '../src/db/database'
-import { vsDefinitionsIn } from './lib/savedPickTranslation'
 import { unavailablePickBreached, unavailablePickOn } from './lib/rosterIdRewrite'
 import {
   carriedDefaults,
+  vsDefinitionsIn,
   convertedLoadout,
   convertRetiredList,
   type RosterConversions,
@@ -170,8 +171,7 @@ for await (const line of lines) {
       const before = price(stored)!
       const carry = carriedDefaults(stored, before, {
         definitionsOf,
-        base: { edition: baseEdition, index: catalogue.index },
-        loaded: editions.catalogueFor(stored.catalogueId)!,
+        baseEdition,
       })
       const converted = convertRetiredList(stored, price, detachmentsOffered, carry)
       const { record, unavailable } = converted
@@ -207,7 +207,8 @@ for await (const line of lines) {
       if (record.dispositionBefore !== record.dispositionAfter)
         count(`force disposition: ${record.dispositionBefore ?? 'none'} → ${record.dispositionAfter ?? 'none'}`)
       for (const detachment of record.repick.detachments) count(`Detachment to re-pick: ${detachment.name ?? detachment.id}`)
-      const book = editions.catalogueFor(list.catalogueId)?.index.catalogues.get(list.catalogueId)?.name ?? 'unnamed book'
+      const loadedBook = editions.catalogueFor(list.catalogueId)
+      const book = (loadedBook && bookNameIn(loadedBook, list.catalogueId)) ?? frozenBookName(list.catalogueId) ?? 'unnamed book'
       for (const [at, id] of list.detachmentIds.entries())
         if (id !== stored.detachmentIds[at] && !record.repick.detachments.some((detachment) => detachment.id === id))
           count(`Detachment carried in ${book}: ${vsDetachmentOf(id) ?? id}`)
@@ -216,7 +217,6 @@ for await (const line of lines) {
       const nameOf = (index: number) => before.units.find((unit) => unit.key === index)?.name ?? 'unpriced'
       // The record names none of these where the retired rules could not; the count keeps each apart by its stored entry ID.
       const labelOf = (unit: { pick: number; name?: string }) => unit.name ?? stored.picks[unit.pick]?.entryId ?? nameOf(unit.pick)
-      for (const unit of record.carried) count(`default loadout carried: ${labelOf(unit)}`)
       for (const unit of record.repick.wargear) count(`default loadout changed, to re-pick: ${labelOf(unit)}`)
       for (const index of carry.underChoices) count(`default loadout changed under a stored choice: ${nameOf(index)}`)
       if (record.pointsBefore !== record.pointsAfter) count('lists whose points change')

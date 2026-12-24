@@ -5,7 +5,7 @@ import { hunterTargets } from '../core/wargearNames'
 import { combatUnitTarget, type CombatMember } from '../core/combatUnit'
 import { combatSurvivors } from '../core/combatSurvivors'
 import { datasheetFixture } from '../core/datasheet.fixtures'
-import { vsBearerLineId, vsBuiltUnit } from '../core/vsDataBuild'
+import { vsBearerLineId, vsBuiltUnit, vsHeldCopies } from '../core/vsDataBuild'
 import { vsDataDefinitions } from '../core/vsDataConstruction'
 import { vsAbilityBearers } from '../core/vsDataRoster'
 import {
@@ -18,6 +18,7 @@ import {
   withBearerLines,
 } from './vsCarrierProfiles'
 import type { VsProfilesIndex } from './vsDataProfiles'
+import { vsOnlyCarriers } from './vsOnlySheet'
 
 const profile = (id: string, name: string) => ({ id, name, type: 'Melee Weapons', values: [] })
 const carrying = (...names: string[]): CombatCarrier[] => [{ name: 'Model', models: 1, weapons: names.map((name) => ({ name, count: 1 })) }]
@@ -384,7 +385,7 @@ describe('a VS pick defending on VS Data’s own stat lines, each model on its l
       expect([wounds(1), wounds(2)]).toEqual([7, 8])
     })
 
-    it('adds it once where its bearers carry uneven copies, as a Shas’ui with one Shield Drone beside a Shas’vre with two', () => {
+    it('adds it for the copies each bearer carries, as a Shas’ui with one Shield Drone beside a Shas’vre with two', () => {
       const record = (name: string, data: Record<string, unknown>) => ({ name, data })
       const model = (id: string) => record(id, { unit: 'suits', min: 1, max: 1, wargear: {} })
       const drones = (bearer: string) =>
@@ -423,12 +424,12 @@ describe('a VS pick defending on VS Data’s own stat lines, each model on its l
         }
       }
       expect([read(1, 2), read(2, 2)]).toEqual([
-        { copies: [1, 1], wounds: [7, 7] },
+        { copies: [1, 2], wounds: [7, 8] },
         { copies: [2, 2], wounds: [8, 8] },
       ])
     })
 
-    it('adds it once where a weapon swap splits two Shas’ui with one each onto two lines and the simulator stacks both on one', () => {
+    it('adds it to each Shas’ui once a weapon swap splits two Shas’ui with one each onto two lines', () => {
       const record = (name: string, data: Record<string, unknown>) => ({ name, data })
       const definitions = vsDataDefinitions({
         release: 'test',
@@ -467,11 +468,11 @@ describe('a VS pick defending on VS Data’s own stat lines, each model on its l
         defence: fielded.profiles,
       }
       const splitGroups = combatUnitTarget({ sheet, models: 2, carriers: fielded.carriers, rules: [] }, 'ranged').target?.groups ?? []
-      // As on main: the line holding both pieces gains one Wound, not two, as the sheet counts one each.
+      // The build gives each Shas'ui one drone, as the sheet counts them, so each gains one Wound.
       expect({
         copies: vsAbilityBearers(definitions, picked, 'drone').map((group) => group.copies ?? 1),
         wounds: splitGroups.flatMap((group) => Array.from({ length: group.models }, () => group.wounds)).toSorted((a, b) => a - b),
-      }).toEqual({ copies: [1], wounds: [6, 7] })
+      }).toEqual({ copies: [1], wounds: [7, 7] })
     })
   })
 
@@ -546,6 +547,56 @@ describe('a VS pick whose wargear changes the characteristics of some of a line�
     expect(groups({ sheet, models: 3, carriers: vsCarriersOnBearerLines(carriers, profiles, catalogueLines), rules: [drone] })).toEqual([
       { models: 2, toughness: 5, save: 3, wounds: 4 },
       { models: 1, toughness: 5, save: 3, wounds: 5 },
+    ])
+  })
+
+  it('stands a model its build gave none of the piece on the fewest copies’ line where its line’s models each bear some', () => {
+    // The sheet prints no "Suits" line: its Shas'ui bear one drone each and its Shas'vre two, though the build stacked the
+    // Shas'ui's both on one of them.
+    const profiles = [
+      line(vsBearerLineId('suits', 'vs:drone'), 'Suits (Shield Drone)', stats('5')),
+      line(vsBearerLineId('suits', vsHeldCopies('vs:drone', 2)), 'Suits (2× Shield Drone)', stats('6')),
+    ]
+    const placed = vsCarriersOnBearerLines(
+      [
+        { name: 'Broadside Shas’ui', models: 1, weapons: [], abilities: { 'vs:drone': 1 } },
+        { name: 'Broadside Shas’ui', models: 1, weapons: [] },
+        { name: 'Broadside Shas’vre', models: 1, weapons: [], abilities: { 'vs:drone': 1 }, copies: { 'vs:drone': 2 } },
+      ],
+      profiles,
+      new Map(),
+    )
+    expect(placed.map((carrier) => carrier.modelProfileIds)).toEqual([[profiles[0]!.id], [profiles[0]!.id], [profiles[1]!.id]])
+  })
+
+  it('keeps a model of another line on its own line where every model of the shared one bears some of the piece', () => {
+    // The sheet prints no "Suits" line, its Shas'ui bearing one drone and its Shas'vre two, beside a "Pilot" line whose
+    // Gunner no line is named for: the Gunner stands on the Pilot line, not on the Suits' drone line.
+    const profiles = [
+      line(vsBearerLineId('vs:suits', 'vs:drone'), 'Suits (Shield Drone)', stats('5')),
+      line(vsBearerLineId('vs:suits', vsHeldCopies('vs:drone', 2)), 'Suits (2× Shield Drone)', stats('6')),
+      line('vs:pilot', 'Pilot', stats('4')),
+    ]
+    type Line = VsProfilesIndex['lines'][string]['unit'][number]
+    const unitLine = (id: string, modelIds: string[]): Line => ({
+      id,
+      name: id === 'suits' ? 'Suits' : 'Pilot',
+      modelIds,
+      values: {},
+      saves: [],
+    })
+    const twoLines: CombatCarrier[] = [
+      { name: 'Broadside Shas’ui', model: 'ui', models: 1, weapons: [], abilities: { 'vs:drone': 1 } },
+      { name: 'Pilot Gunner', model: 'gunner', models: 1, weapons: [] },
+    ]
+    const placed = vsOnlyCarriers(
+      [unitLine('suits', ['ui', 'vre']), unitLine('pilot', ['gunner'])],
+      vsCarriersOnBearerLines(twoLines, profiles, new Map()),
+      profiles,
+    )
+    expect(placed.map(({ modelProfileIds, keywords }) => [modelProfileIds, keywords])).toEqual([
+      [[profiles[0]!.id], ['Suits']],
+      [['vs:pilot'], ['Pilot']],
     ])
   })
 })

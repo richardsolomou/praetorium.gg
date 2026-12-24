@@ -14,6 +14,7 @@ colors:
   chart-blue: '#9db6d4'
   admin-violet: '#b9a0df'
   supporter-gold: '#e8cf86'
+  custom-gold: '#e8cf86'
   measure-terrain: '#c39bff'
   measure-lines: '#f57fd8'
   measure-edges: '#f4e25c'
@@ -138,8 +139,8 @@ components:
 
 ## Colors
 
-- Code names: Field Green is `parchment` (`primary` and `ring` in generated components), Side A Red also `destructive`, Map Green `achieved`, Signal Amber `discarded`, Chart Blue `info`, Admin Violet `admin`, Supporter Gold `supporter`; Void is the page, Panel `panel`, Runner `runner`.
-- One job per colour, always paired with a label or form: Field Green action, selection, focus and current; Side A/B red and blue the two sides (red also danger, destructive actions and input errors), which a battle and its battle-list card repaint in each side's first player's colour, with every name in its own player's colour (`PlayerTint`) and a side's score and top rule in a blend through all its players' colours, the same colour every player's name wears outside battles through `nameColour` (`src/core/playerColours.ts`: a fixed palette whose neighbours differ in lightness or chroma as well as hue, kept clear of amber, gold and Bone; each colour has a text form readable on Panel and a fill, deep under Bone ink where the text form is too light to carry it, through `side-a-fill` and `side-a-ink`; the player's choice or one from their id, with any player moved off a colour whose family someone seated earlier already holds, or that protanopia, deuteranopia or tritanopia would make look the same as one); Map Green achieved, best and success, deeper and more saturated than Field Green so a result never reads as a control; Amber warnings and discarded, never a step still to do (Bone says what comes next); Rust losses, which red-green colour blindness pulls close to Map Green, so a won, drawn or lost mark also carries its letter, word or form; Chart Blue links and secondary information; violet and gold role marks; `measure-*` the terrain board's distances, one per thing measured from, in hues the board itself never uses.
+- Code names: Field Green is `parchment` (`primary` and `ring` in generated components), Side A Red also `destructive`, Map Green `achieved`, Signal Amber `discarded`, Chart Blue `info`, Admin Violet `admin`, Supporter Gold `supporter`, Custom Gold `custom`; Void is the page, Panel `panel`, Runner `runner`.
+- One job per colour, always paired with a label or form: Field Green action, selection, focus and current; Side A/B red and blue the two sides (red also danger, destructive actions and input errors), which a battle and its battle-list card repaint in each side's first player's colour, with every name in its own player's colour (`PlayerTint`) and a side's score and top rule in a blend through all its players' colours, the same colour every player's name wears outside battles through `nameColour` (`src/core/playerColours.ts`: a fixed palette whose neighbours differ in lightness or chroma as well as hue, kept clear of amber, gold and Bone; each colour has a text form readable on Panel and a fill, deep under Bone ink where the text form is too light to carry it, through `side-a-fill` and `side-a-ink`; the player's choice or one from their id, with any player moved off a colour whose family someone seated earlier already holds, or that protanopia, deuteranopia or tritanopia would make look the same as one); Map Green achieved, best and success, deeper and more saturated than Field Green so a result never reads as a control; Amber warnings and discarded, never a step still to do (Bone says what comes next); Rust losses, which red-green colour blindness pulls close to Map Green, so a won, drawn or lost mark also carries its letter, word or form; Chart Blue links, secondary information and what a bonus changes; violet and Supporter Gold role marks; Custom Gold what a player customised for narrative play (a changed figure or save, a changed stepper, the Custom tag) and, while customise mode is on, the mode itself (the pane's top edge, its Done, a written ability's edge and the dotted line under each figure to tap), Supporter Gold's value under its own name and never beside a role mark, with a figure a bonus also changes staying Chart Blue; `measure-*` the terrain board's distances, one per thing measured from, in hues the board itself never uses.
 - Force dispositions each wear one colour wherever they appear, chosen or tagged (`dispositionTone` in `src/client/components/rosterSetup.ts`): Take and Hold Map Green, Purge the Foe Side A Red, Disruption Side B Blue, Reconnaissance violet, Priority Assets amber.
 - Unit keywords are Field Green text on a faint green chip (`Keyword.tsx`).
 - What's new tints each app area with its own muted hue (`area-*`), on the area's icon and filter only, used nowhere else.
@@ -171,7 +172,7 @@ components:
 - The native app stands its tabs as a 5rem column from 1024px, the open tab on a Raised plate.
 - Every top-level page opens with `PageHeader`: a Masthead band with an Edge bottom rule, title and description with actions beside them.
 - Lists are rows divided by Edge hairlines (`divide-y divide-edge`, `border-y border-edge`) on the page itself; a group of rows may sit in one part when it needs to stand apart, never one part per row and never a part inside a part.
-- Battle: from `lg` the two sides stand as columns beside the scoreboard, each under a 2px top rule in its side's colour. The playing side leads with its stratagems outside the command phase and with its missions in it; CP sits in the "Stratagems" heading beside them. The other side's column is compact, names and totals only. Below `lg` the turn bar is pinned above the tab bar and the page ends with its height to spare.
+- Battle: from `lg` the two sides stand as columns beside the scoreboard, each under a 2px top rule in its side's colour. The playing side leads with its stratagems outside the command phase and with its missions in it; CP sits in the "Stratagems" heading beside them. Each section heading stands on a Raised strip (`PANEL_BAND`), its rows in line with its words, so a heading reads as a label and the underlined names as what to press. The other side's column is compact, names and totals only. Below `lg` the turn bar is pinned above the tab bar and the page ends with its height to spare.
 - Wide data scrolls sideways in its own region, first column and header sticky.
 - Touch fields stay at least 16px, or iOS zooms.
 
@@ -193,7 +194,7 @@ components:
 ## Motion
 
 - Motion settles: `--ease-settle`, fast in, no overshoot, exits faster than entrances.
-- A line that becomes current (a tab's underline, the open phone tab's bar, a `now` line segment) draws out from its start, 280ms; a setup step's line draws down.
+- A line that becomes current (a tab's underline, the open phone tab's bar, a `now` line segment) draws out from its start, 280ms.
 - A discarded mission card's strike inks in.
 - A score, command point or roster points figure that changes rises into place, 260ms, keyed on its value.
 - Battle events that arrive while the log is open slide in at its top; the ones it opened with stay still.

@@ -122,7 +122,7 @@ export function attackSequence({ target, weapons, options, mortalWounds = [] }: 
   for (const weapon of weapons) {
     if (killed === models) return { damage, killed }
     const defending = toughness()
-    const { indirect, skill, hitBonus, hitMinimum, woundBonus, wound } = attackRolls(weapon, options, defending)
+    const { skill, hitBonus, hitMinimum, rerolls: hitRerolls, criticals, woundBonus, wound } = attackRolls(weapon, options, defending)
     const halfRange = ranged && options.halfRange
     const inflict = (mortal = false) => {
       const protection = combatGroupProtection(target, target.groups[current]!)
@@ -195,10 +195,10 @@ export function attackSequence({ target, weapons, options, mortalWounds = [] }: 
                 skill,
                 hitBonus,
                 weapon.criticalHit ?? 6,
-                indirect ? 'none' : bestReroll(options.hitReroll, weapon.hitReroll),
+                hitRerolls ? bestReroll(options.hitReroll, weapon.hitReroll) : 'none',
                 random,
                 hitMinimum,
-                left.hit > 0 && !indirect,
+                left.hit > 0 && hitRerolls,
               ),
               'hit',
             )
@@ -206,6 +206,7 @@ export function attackSequence({ target, weapons, options, mortalWounds = [] }: 
         if (!hit.success) continue
         if (weapon.successfulCriticalHit && hit.value >= weapon.successfulCriticalHit) hit.critical = true
         if (weapon.allHitsCritical && !weapon.torrent) hit.critical = true
+        if (!criticals) hit.critical = false
         resolveHit(hit.critical && weapon.lethal && options.lethal)
         if (hit.critical && killed < models) {
           const sustained = roll(weapon.sustained, random)

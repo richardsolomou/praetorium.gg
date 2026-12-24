@@ -134,6 +134,10 @@ function referencedRuleNames(text: string): string[] {
 export const allowancesIn = (text: string, facts?: TextFactsByKey, holder?: string) =>
   statedIn(text, facts, holder).recorded.flatMap((fact) => fact.battleChoiceAllowances ?? [])
 
+/** The rules whose options a text gives a unit its own pick of, recorded for each token it holds. */
+export const choicePicksIn = (text: string, facts?: TextFactsByKey, holder?: string) =>
+  statedIn(text, facts, holder).recorded.flatMap((fact) => fact.choicePicks ?? [])
+
 /** The options a rule's text offers by their plural, recorded for each token it holds. */
 export const offeredOptionsOf = (text: string, facts?: TextFactsByKey) =>
   statedIn(text, facts).recorded.flatMap((fact) => fact.offeredOptions ?? [])

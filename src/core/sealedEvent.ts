@@ -29,6 +29,7 @@ import { teamDisposition, teamDispositionChoices } from './teamDisposition'
 import { teamWarlord, teamWarlordChoices } from './teamWarlord'
 import { formatList } from './text'
 import { DAY_MS } from './listFilter'
+import { nicknamedUnit } from './unitNotes'
 
 export const SEALED_EVENT_VISIBILITIES = ['public', 'private'] as const
 export type SealedEventVisibility = (typeof SEALED_EVENT_VISIBILITIES)[number]
@@ -543,10 +544,11 @@ export function sealedEventWarlordValid(roster: Roster, legacy = false) {
 
 /**
  * What an event lets a sealed list do beyond matched play: switch off one of its battle size's restrictions, or bring
- * Legends or Crucible datasheets. An event created before organizers chose this records none (null) and keeps sealing
- * whatever a list switches off; a new one starts from strict matched play.
+ * Legends or Crucible datasheets or custom units. An event created before organizers chose this records none (null) and
+ * keeps sealing whatever a list switches off; a new one starts from strict matched play.
  */
-const SEALED_EVENT_ALLOWANCES = [...FORMAT_RULE_IDS, ...NON_MATCHED_PLAY_KINDS] as const
+const LIST_CONTENT_ALLOWANCES = [...NON_MATCHED_PLAY_KINDS, 'custom-units'] as const
+const SEALED_EVENT_ALLOWANCES = [...FORMAT_RULE_IDS, ...LIST_CONTENT_ALLOWANCES] as const
 export type SealedEventAllowance = (typeof SEALED_EVENT_ALLOWANCES)[number]
 export type SealedEventAllowanceOption = Omit<FormatRule, 'id'> & { id: SealedEventAllowance }
 export const sealedEventAllowancesSchema = z.array(z.enum(SEALED_EVENT_ALLOWANCES)).max(SEALED_EVENT_ALLOWANCES.length)
@@ -561,10 +563,16 @@ export function parseSealedEventAllowances(stored: string): SealedEventAllowance
 }
 
 const WARLORD_RULES: ReadonlySet<string> = new Set<SealedEventAllowance>(['warlord', 'kotc-warlord'])
-const NON_MATCHED_PLAY: ReadonlySet<string> = new Set(NON_MATCHED_PLAY_KINDS)
+const NEVER_ASSUMED: ReadonlySet<string> = new Set([...WARLORD_RULES, 'custom-units'])
 const NON_MATCHED_PLAY_LABELS: Record<NonMatchedPlayKind, string> = { legends: 'Legends', crucible: 'Crucible' }
+const LIST_CONTENT: ReadonlySet<string> = new Set(LIST_CONTENT_ALLOWANCES)
+const LIST_CONTENT_OPTIONS = [
+  ...NON_MATCHED_PLAY_KINDS.map((id) => ({ id, label: NON_MATCHED_PLAY_LABELS[id], hint: 'Datasheets matched play leaves out' })),
+  { id: 'custom-units' as const, label: 'Custom units', hint: 'Units given their own points, stats or abilities' },
+]
 
-export const isNonMatchedPlayAllowance = (id: SealedEventAllowance): id is NonMatchedPlayKind => NON_MATCHED_PLAY.has(id)
+/** Whether an allowance lets lists bring something, as Legends and custom units do, rather than switch a restriction off. */
+export const isNonMatchedPlayAllowance = (id: SealedEventAllowance) => LIST_CONTENT.has(id)
 
 /**
  * The allowances an organizer can choose for this rule, in reading order, described at the event's battle size, which
@@ -578,7 +586,7 @@ export function sealedEventAllowanceOptions(
 ): SealedEventAllowanceOption[] {
   return [
     ...formatRules(rosterLimit, undefined, sizes).filter((rule) => format === '1v1' || !WARLORD_RULES.has(rule.id)),
-    ...NON_MATCHED_PLAY_KINDS.map((id) => ({ id, label: NON_MATCHED_PLAY_LABELS[id], hint: 'Datasheets matched play leaves out' })),
+    ...LIST_CONTENT_OPTIONS,
   ]
 }
 
@@ -591,14 +599,17 @@ export function offeredSealedEventAllowances(
   return sealedEventAllowanceOptions(format, rosterLimit).flatMap((option) => (allowances.includes(option.id) ? [option.id] : []))
 }
 
-/** What an event allows in effect: its recorded allowances, or for an older event every waiver but the Warlord a sealed event always asked for. */
+/**
+ * What an event allows in effect: its recorded allowances, or for an older event every waiver but the Warlord a sealed
+ * event always asked for and the custom units it always refused.
+ */
 export function effectiveSealedEventAllowances(
   format: TableShape,
   rosterLimit: number,
   allowances: readonly SealedEventAllowance[] | null,
 ) {
   return (
-    allowances ?? sealedEventAllowanceOptions(format, rosterLimit).flatMap((option) => (WARLORD_RULES.has(option.id) ? [] : [option.id]))
+    allowances ?? sealedEventAllowanceOptions(format, rosterLimit).flatMap((option) => (NEVER_ASSUMED.has(option.id) ? [] : [option.id]))
   )
 }
 
@@ -609,9 +620,15 @@ export const waivedWarlordRules = (roster: Roster) => (roster.built?.waivedRules
 export const sealedEventWarlordWaived = (roster: Roster, allowances: readonly string[] | null) =>
   allowances !== null && waivedWarlordRules(roster).some((rule) => allowances.includes(rule))
 
-/** Why this event refuses a list it would otherwise seal, or null; an event with no allowances recorded refuses nothing here. */
+/**
+ * Why this event refuses a list it would otherwise seal, or null. An event refuses a custom unit unless its organizer
+ * allowed them, one with no allowances recorded too; otherwise an event with none recorded refuses nothing here.
+ */
 export function sealedEventAllowanceRefusal(roster: Roster, allowances: readonly string[] | null): string | null {
   const built = roster.built
+  const custom = built?.units.find((unit) => unit.custom)
+  if (custom && !allowances?.includes('custom-units'))
+    return `This event doesn’t allow custom units, such as ${nicknamedUnit(custom.name, custom.nickname)}. Remove their customisation, then seal again.`
   if (allowances === null || !built) return null
   const waived = waivedFormatRules(built.limit, built.waivedRules).filter((rule) => !allowances.includes(rule.id))
   if (waived.length)

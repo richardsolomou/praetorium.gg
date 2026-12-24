@@ -1,4 +1,5 @@
 import type { RuleSummaryBlock, RuleSummaryInline } from '../contracts/rules'
+import { countLabel } from '../core/text'
 import type { VsDataUnit } from './vsData'
 
 export type Line = RuleSummaryInline[]
@@ -26,6 +27,18 @@ export const listed = <T>(items: readonly T[], last = 'or', comma = ','): (T | s
     ...(at === 0 ? [] : [at < items.length - 1 ? `${comma} ` : comma === ',' ? ` ${last} ` : `${comma} ${last} `]),
     item,
   ])
+/** Numbers in order, each run of at least `shortest` consecutive ones as a range: "5–7", "10". */
+export function numberRuns(numbers: readonly number[], shortest = 2) {
+  const sorted = [...new Set(numbers)].toSorted((left, right) => left - right)
+  const runs: string[] = []
+  for (let start = 0; start < sorted.length;) {
+    let end = start
+    while (sorted[end + 1] === sorted[end]! + 1) end++
+    runs.push(...(end - start + 1 >= shortest ? [`${sorted[start]}–${sorted[end]}`] : sorted.slice(start, end + 1).map(String)))
+    start = end + 1
+  }
+  return runs
+}
 export const counted = (items: readonly (readonly [string, number])[]) =>
   items.map(([name, count]) => (count === 1 ? name : `${count} × ${name}`))
 
@@ -113,6 +126,7 @@ type CarriedPool = {
   selectors: readonly string[]
   maxWounds?: number
   upTo?: readonly { limit: number; selectors: readonly string[] }[]
+  byWounds?: readonly { limit: number; selectors: readonly string[] }[]
 }
 
 /**
@@ -126,6 +140,8 @@ export function transportLines(
     whenEquipped?: readonly ({ wargear?: string; model?: string } & { pool: CarriedPool })[]
     excluded?: readonly { selectors?: readonly string[]; moreWoundsThan?: number; except?: readonly string[] }[]
     space?: readonly { selectors?: readonly string[]; moreWoundsThan?: number; size: number }[]
+    /** Models by ID, as `nameOf` names them, or by the name a served unit gives them. */
+    modelSpace?: readonly { models: readonly string[]; size: number }[]
   },
   nameOf: (piece: { wargear?: string; model?: string }) => string | undefined = () => undefined,
 ): Line[] {
@@ -146,8 +162,18 @@ export function transportLines(
         ` model${cap.limit === 1 ? '' : 's'}`,
       ]),
       pool.upTo?.length ? ')' : '',
+      ...(pool.byWounds ?? []).flatMap((entry) => [
+        ` (including up to ${entry.limit} `,
+        selectors(entry.selectors),
+        entry.limit === 1 ? ' model, ' : ' models, each ',
+        'taking the space of as many models as its Wounds)',
+      ]),
     )
   }
+  const ways = [...(transport.loads ?? []), ...(transport.whenEquipped ?? []).map(({ pool }) => [pool])]
+  // Places a release still gives such models in `space` are for a reader older than `byWounds`, and would contradict it.
+  const byWounds = (keyword: string) =>
+    ways.length > 0 && ways.every((load) => load.some((pool) => pool.byWounds?.some((entry) => entry.selectors.includes(keyword))))
   const loads = (transport.loads ?? []).map((load) => line(...listed(load.map(carried), 'and')))
   const first = transport.loads?.[0]?.[0]
   return [
@@ -166,14 +192,22 @@ export function transportLines(
         '.',
       ),
     ),
-    ...(transport.space ?? []).map((space) =>
-      line(
-        space.selectors?.length ? [...selectors(space.selectors), ' models'] : 'Each model',
-        moreWounds(space.moreWoundsThan),
-        space.selectors?.length ? ' take' : ' takes',
-        ` the space of ${space.size} models.`,
+    ...(transport.space ?? [])
+      .filter(({ selectors: named }) => !named?.length || !named.every(byWounds))
+      .map((space) =>
+        line(
+          space.selectors?.length ? [...selectors(space.selectors), ' models'] : 'Each model',
+          moreWounds(space.moreWoundsThan),
+          space.selectors?.length ? ' take' : ' takes',
+          ` the space of ${space.size} models.`,
+        ),
       ),
-    ),
+    ...(transport.modelSpace ?? []).flatMap(({ models, size }) => {
+      const names = models.flatMap((model) => nameOf({ model }) ?? [])
+      return names.length
+        ? [line('Models named ', ...listed(names), ` take the space of ${countLabel(size, 'model')}, whatever their keywords.`)]
+        : []
+    }),
   ]
 }
 
@@ -182,12 +216,54 @@ const optionTakers = (option: VsDataUnit['options'][number]) =>
 
 /**
  * One option a unit's models take, in Praetorium's words: what it allows, then a short list of the limits on its choices,
- * each as the option's statement words it (`vsOptionStatements`) where the served option carries one, else its caps.
+ * each as the option's statement words it (`vsOptionStatements`) where the served option carries one, else its caps. A
+ * limit it shares with other options is pointed to among the unit's `shared` ones, which `sharedLimitLines` words below.
  */
-export const unitOption = (option: VsDataUnit['options'][number]): RuleSummaryBlock[] => optionTakenBy(option)
+export const unitOption = (option: VsDataUnit['options'][number], shared?: readonly string[]): RuleSummaryBlock[] =>
+  optionTakenBy(option, undefined, shared)
+
+/** Where an option counts towards limits it shares with the unit's other options, said below them once for the unit. */
+function sharesSaid(shares: readonly number[] | undefined, shared: readonly string[] | undefined) {
+  if (!shares?.length || !shared?.length) return []
+  if (shared.length === 1) return [line('Counts towards the shared limit below.')]
+  // Runs of three or more as ranges, since a unit can share a limit on each of a dozen weapons: "shared limits 2–17".
+  const several = shares.length > 1 ? 's' : ''
+  return [
+    line(
+      `Counts towards shared limit${several} `,
+      ...listed(
+        numberRuns(
+          shares.map((at) => at + 1),
+          3,
+        ),
+        'and',
+      ),
+      ' below.',
+    ),
+  ]
+}
+
+/** The limits several of a unit's options share (`VsDataUnit['sharedLimits']`), each once, numbered where there are several. */
+export const sharedLimitLines = (shared: readonly string[] = []) =>
+  shared.map((limit, at) => `Shared limit${shared.length > 1 ? ` ${at + 1}` : ''}: ${limit}`)
+
+/**
+ * The unit's options with each shared limit said again on every option it counts, for a surface that shows one option
+ * at a time, as the builder's wargear rows, where a pointer to the unit's list would point to nothing. A release already
+ * says them in place on each option (`statedOption`); one compacted before it did gets them after its own limits.
+ */
+export const optionsWithSharedLimits = (unit: Pick<VsDataUnit, 'options' | 'sharedLimits'>) =>
+  unit.options.map(({ shares, ...option }) => {
+    const missing = (shares ?? []).flatMap((at) => unit.sharedLimits?.[at] ?? []).filter((limit) => !option.limits?.includes(limit))
+    return missing.length ? { ...option, limits: [...(option.limits ?? []), ...missing] } : option
+  })
 
 /** `unitOption` said of `who`, where the option reaches fewer models than its carrier names, as one of them alone. */
-export function optionTakenBy(option: VsDataUnit['options'][number], who = option.taker ?? optionTakers(option)): RuleSummaryBlock[] {
+export function optionTakenBy(
+  option: VsDataUnit['options'][number],
+  who = option.taker ?? optionTakers(option),
+  shared?: readonly string[],
+): RuleSummaryBlock[] {
   // Semicolons keep a choice of several pieces, as "Holy fire and Plasma gun", from reading as separate choices.
   const comma = option.choices.some((choice) => choice.includes(' and ')) ? ';' : ','
   const how =
@@ -201,8 +277,14 @@ export function optionTakenBy(option: VsDataUnit['options'][number], who = optio
     ...listed(counted(via.replaces), 'and'),
   ])
   const instead = option.replaces?.length ? [' in place of ', ...listed(counted(option.replaces), 'and'), ...routes] : []
+  // A release says each shared limit in full on its options too, for clients older than `sharedLimits`; given the unit's
+  // `shared`, it is said once below the options instead, and the option points to it.
+  const repeated = new Set(shared && option.shares?.map((at) => shared[at]))
   const limits =
-    option.limits?.map((limit) => line(limit)) ??
+    (option.limits && [
+      ...option.limits.filter((limit) => !repeated.has(limit)).map((limit) => line(limit)),
+      ...sharesSaid(option.shares, shared),
+    ]) ??
     (option.caps ?? []).map((cap) =>
       line(
         `At most ${cap.max} `,

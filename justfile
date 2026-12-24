@@ -74,9 +74,10 @@ test-unit *args:
 test-integration *args:
     pnpm test:integration {{ args }}
 
-# Archive tests, which read the last BSData snapshot and never run in CI; run them before publishing a translator run
-test-archive *args:
-    pnpm test:archive {{ args }}
+# Rebalance the CI integration machines from the median suite times several full CI runs recorded (main skips the lane when the pull request ran it in full)
+integration-durations +runs:
+    for run in {{ runs }}; do gh run download "$run" --pattern 'integration-times-*' --dir "${TMPDIR:-/tmp}/praetorium-integration-times-$run"; done
+    pnpm exec tsx scripts/integrationDurations.ts $(for run in {{ runs }}; do ls "${TMPDIR:-/tmp}/praetorium-integration-times-$run"/*/*.json; done)
 
 # Time a busy round's end, every table reporting while every player reads the standings, against a throwaway Postgres
 load-test-round *args:
@@ -136,17 +137,9 @@ catalogue-audit *args:
 catalogue-history-seed *args:
     pnpm catalogue:history-seed {{ args }}
 
-# Ratchet description coverage across the fetched rules sources
-descriptions:
-    pnpm catalogue:descriptions
-
-# Check the synced catalogue's error restrictions and VS Data coverage
+# Check that VS Data prices every unit the synced catalogue lists
 points:
     pnpm catalogue:points
-
-# Write everything the app can say about the synced data. Add --compare before.json to list what a snapshot lost
-coverage *args:
-    pnpm catalogue:coverage {{ args }}
 
 # Measure agent retrieval against the verified active snapshot
 reference-evaluate:

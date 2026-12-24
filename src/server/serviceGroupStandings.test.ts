@@ -28,6 +28,7 @@ function repositoryFor({ members = [ALICE, BOB], visibility = 'private', counted
     groupByToken: vi.fn().mockResolvedValue(groupRecord(members, visibility, '1:1')),
     battlesByGroup: vi.fn().mockResolvedValue({ battles: [battleCard(history)], nextCursor: null }),
     practiceOpponents: vi.fn().mockResolvedValue([]),
+    leaderboardExclusions: vi.fn().mockResolvedValue([]),
     profilesByIds: vi.fn().mockResolvedValue(new Map()),
   }
 }
@@ -58,6 +59,13 @@ const rows = async (service: PraetoriumService, viewerId: string | null = ALICE)
 
 it('rates the battles chosen for the group', async () => {
   expect(await rows(fixture())).toEqual([ALICE, BOB])
+})
+
+it('leaves a battle an administrator keeps off the leaderboard out of the group’s ratings and form', async () => {
+  const repository = repositoryFor()
+  repository.leaderboardExclusions.mockResolvedValue([{ kind: 'battle', subjectId: 'battle', excludedBy: null, excludedAt: 0 }])
+  const standings = await serviceOf(repository).groupResultsService.groupStandings('group', ALICE)
+  expect([standings!.table.rows, standings!.summary.form]).toEqual([[], {}])
 })
 
 it('counts the battles of the group’s games', async () => {

@@ -3,13 +3,13 @@ import { VS_ENHANCEMENT, vsUnitChoices, vsUnitToggles } from './unitChoices'
 import { type VsDataConstruction, vsDataDefinitions } from './vsDataConstruction'
 import {
   checkVsRoster,
+  countedEnhancements,
   enhancementAdmits,
   keywordsOf,
   priceVsRoster,
   type VsRoster,
   vsAbilityBearers,
   vsHeldAbilities,
-  vsNameLimitUnheld,
   vsUnitAllowance,
 } from './vsDataRoster'
 
@@ -37,7 +37,10 @@ const construction: VsDataConstruction = {
           },
         ],
       }),
-      order: record('Order', { unitLimits: [{ keywords: ['EMPEROR’S CHAMPION'], max: 1 }] }),
+      // Either kind of leader, never both, as T'au takes Commander Farsight or an Ethereal.
+      cadre: record('Cadre', {
+        unitLimits: [{ keywords: ['COMMANDER', 'ETHEREAL'], anyOf: [['COMMANDER'], ['ETHEREAL']], exclusive: true }],
+      }),
       court: record('Court', {
         allies: [
           {
@@ -62,6 +65,7 @@ const construction: VsDataConstruction = {
         abilities: ['host.rider.charge'],
       }),
       'host.hero': record('Hero', { faction: 'host', keywords: ['CHARACTER', 'EPIC HERO', 'INFANTRY'], sizes: [1] }),
+      'host.lord': record('Lord', { faction: 'host', keywords: ['CHARACTER', 'EPIC HERO', 'INFANTRY'], sizes: [1] }),
       'host.rider': record('Rider', {
         faction: 'host',
         keywords: ['INFANTRY', 'CHARACTER'],
@@ -74,12 +78,26 @@ const construction: VsDataConstruction = {
       'host.envoy': record('Envoy', { faction: 'host', keywords: ['INFANTRY'], sizes: [1] }),
       'host.squad': record('Squad', { faction: 'host', keywords: ['INFANTRY'], sizes: [5] }),
       'host.pack': record('Pack', { faction: 'host', keywords: ['INFANTRY'], sizes: [6] }),
+      // Fixed to two compositions, its team standing in for two troopers, as the Death Korps Grenadier Squad is.
+      'host.platoon': record('Platoon', {
+        faction: 'host',
+        keywords: ['INFANTRY'],
+        sizes: [9, 10],
+        compositions: [
+          { 'host.platoon.sergeant': { min: 1, max: 1 }, 'host.platoon.trooper': { min: 9, max: 9 } },
+          {
+            'host.platoon.sergeant': { min: 1, max: 1 },
+            'host.platoon.trooper': { min: 7, max: 7 },
+            'host.platoon.team': { min: 1, max: 1 },
+          },
+        ],
+      }),
       'titan.engine': record('Engine', { faction: 'titan', keywords: ['TITANIC'], sizes: [1] }),
       'band.boss': record('Boss', { faction: 'band', keywords: ['CHARACTER', 'INFANTRY'], sizes: [1] }),
       'band.retinue': record('Retinue', { faction: 'band', keywords: ['INFANTRY'], sizes: [2] }),
       'court.crew': record('Crew', { faction: 'court', keywords: ['INFANTRY'], sizes: [1] }),
-      'order.champion': record('Emperor’s Champion', { faction: 'order', keywords: ['CHARACTER', "EMPEROR'S CHAMPION"], sizes: [1] }),
-      'order.herald': record('Emperor’s Champion', { faction: 'order', keywords: ['CHARACTER', 'EMPEROR’S CHAMPION'], sizes: [1] }),
+      'cadre.commander': record('Commander', { faction: 'cadre', keywords: ['CHARACTER', 'COMMANDER'], sizes: [1] }),
+      'cadre.ethereal': record('Ethereal', { faction: 'cadre', keywords: ['CHARACTER', 'ETHEREAL'], sizes: [1] }),
     },
     model: {
       'host.walker.walker': record('Walker', {
@@ -90,6 +108,7 @@ const construction: VsDataConstruction = {
       }),
       'host.captain.captain': record('Captain', { unit: 'host.captain', min: 1, max: 1, wargear: { 'host.captain.shield': 1 } }),
       'host.hero.hero': record('Hero', { unit: 'host.hero', min: 1, max: 1, wargear: {} }),
+      'host.lord.lord': record('Lord', { unit: 'host.lord', min: 1, max: 1, wargear: {}, warlord: 'required' }),
       'host.rider.rider': record('Rider', { unit: 'host.rider', min: 1, max: 1, wargear: {} }),
       'host.oracle.oracle': record('Oracle', { unit: 'host.oracle', min: 1, max: 1, wargear: {}, warlord: false }),
       'host.agent.agent': record('Agent', { unit: 'host.agent', min: 1, max: 1, wargear: {} }),
@@ -98,6 +117,9 @@ const construction: VsDataConstruction = {
       'host.squad.trooper': record('Trooper', { unit: 'host.squad', min: 4, max: 4, wargear: {} }),
       'host.pack.hunter': record('Hunter', { unit: 'host.pack', min: 3, max: 6, wargear: {} }),
       'host.pack.hound': record('Hound', { unit: 'host.pack', min: 0, max: 3, wargear: {} }),
+      'host.platoon.sergeant': record('Sergeant', { unit: 'host.platoon', min: 1, max: 1, wargear: {} }),
+      'host.platoon.trooper': record('Trooper', { unit: 'host.platoon', min: 7, max: 9, wargear: {} }),
+      'host.platoon.team': record('Team', { unit: 'host.platoon', min: 0, max: 1, wargear: {} }),
       'titan.engine.engine': record('Engine', { unit: 'titan.engine', min: 1, max: 1, wargear: {} }),
       'band.boss.boss': record('Boss', { unit: 'band.boss', min: 1, max: 1, wargear: {} }),
       'band.retinue.master': record('Master', { unit: 'band.retinue', min: 1, max: 1, keywords: ['CHARACTER'], wargear: {} }),
@@ -231,6 +253,7 @@ const construction: VsDataConstruction = {
                 },
               ],
             },
+            { id: 'host.platoon', name: 'Platoon', tiers: [{ copies: { from: 1 }, costs: [{ models: 10, points: 110 }] }] },
           ],
         },
       ],
@@ -260,6 +283,54 @@ describe('priceVsRoster', () => {
     expect(priceVsRoster(definitions, roster([{ unit: 'host.captain' }])).points).toBe(80)
   })
 
+  describe('with an item priced through the option that adds it', () => {
+    const spare = 'host.captain.spare'
+    /** The Captain, who carries one Shield and can add another, with the Shield at `prices`. */
+    const book = (prices: { option?: string; points: number }[]) =>
+      vsDataDefinitions({
+        ...construction,
+        definitions: {
+          ...construction.definitions,
+          'roster-option': {
+            [spare]: record('Spare', { unit: 'host.captain', choose: { min: 0, max: 1 }, choices: ['host.captain.shield'] }),
+          },
+        },
+        points: [
+          {
+            id: 'test',
+            factions: [
+              {
+                id: 'host',
+                detachments: [],
+                units: [
+                  {
+                    id: 'host.captain',
+                    name: 'Captain',
+                    tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 60 }] }],
+                    wargear: prices.map((price) => ({ item: 'host.captain.shield', ...price })),
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      })
+    const plain = { unit: 'host.captain' }
+    const armed = { ...plain, options: { [spare]: { 'host.captain.shield': 1 } } }
+
+    it.each([
+      { shape: 'beside its own price', prices: [{ points: 5 }, { option: spare, points: 20 }], alone: 65, added: 85 },
+      { shape: 'listed before its own price', prices: [{ option: spare, points: 20 }, { points: 5 }], alone: 65, added: 85 },
+      { shape: 'and nowhere else', prices: [{ option: spare, points: 20 }], alone: 60, added: 80 },
+    ])('charges the option’s price $shape for only the copies it adds', ({ prices, alone, added }) => {
+      const priced = book(prices)
+      expect(priceVsRoster(priced, roster([plain])).points).toBe(alone)
+      expect(priceVsRoster(priced, roster([armed])).points).toBe(added)
+      const offered = vsUnitChoices(priced, plain).find((choice) => choice.key === spare)
+      expect(offered?.options).toEqual([expect.objectContaining({ id: 'host.captain.shield', points: 20 })])
+    })
+  })
+
   it('prices a unit at the row naming one of the roster’s Detachments', () => {
     expect(priceVsRoster(definitions, roster([{ unit: 'host.agent' }])).points).toBe(30)
   })
@@ -279,6 +350,15 @@ describe('priceVsRoster', () => {
   it('prices a unit at the row whose mix its model counts are', () => {
     const pack = { unit: 'host.pack', models: { 'host.pack.hunter': 6, 'host.pack.hound': 0 } }
     expect(priceVsRoster(definitions, roster([pack])).points).toBe(170)
+  })
+
+  it('prices each composition of a unit fixed to them at the one row its table prints', () => {
+    const platoon = (models: Record<string, number>) => priceVsRoster(definitions, roster([{ unit: 'host.platoon', models }])).units[0]
+    expect(platoon({ 'host.platoon.sergeant': 1, 'host.platoon.trooper': 9 })).toMatchObject({ points: 110, unpriced: [] })
+    expect(platoon({ 'host.platoon.sergeant': 1, 'host.platoon.trooper': 7, 'host.platoon.team': 1 })).toMatchObject({
+      points: 110,
+      unpriced: [],
+    })
   })
 })
 
@@ -355,6 +435,15 @@ describe('checkVsRoster', () => {
 
   it('refuses the Warlord to a model its datasheet keeps from the role', () => {
     expect(codes([{ unit: 'host.oracle', warlord: 'host.oracle.oracle' }])).toEqual(['warlord-ineligible'])
+  })
+
+  // A SUPREME COMMANDER must be the Warlord, unless another one is.
+  it('needs a model that must be the Warlord to hold it beside a Warlord who need not', () => {
+    const lord = { unit: 'host.lord', models: { 'host.lord.lord': 1 } }
+    const required = (units: VsRoster['units']) => codes(units).filter((code) => code === 'warlord-required')
+    expect(required([lord, { unit: 'host.hero', warlord: 'host.hero.hero' }])).toEqual(['warlord-required'])
+    expect(required([{ ...lord, warlord: 'host.lord.lord' }, { unit: 'host.hero' }])).toEqual([])
+    expect(required([{ ...lord, warlord: 'host.lord.lord' }, lord])).toEqual([])
   })
 
   it('gives the Warlord to such a model where a Detachment grants it', () => {
@@ -434,15 +523,37 @@ describe('vsUnitAllowance', () => {
   it('counts the roster’s other units against a shared keyword limit', () => {
     expect(vsUnitAllowance(definitions, roster([{ unit: 'band.retinue' }], 'band', []), 'band.boss').limit).toBe(0)
   })
+
+  it('takes no unit of one alternative of an exclusive limit beside a unit of the other', () => {
+    expect(vsUnitAllowance(definitions, roster([{ unit: 'cadre.ethereal' }], 'cadre', []), 'cadre.commander').limit).toBe(0)
+    expect(vsUnitAllowance(definitions, roster([{ unit: 'cadre.commander' }], 'cadre', []), 'cadre.commander').limit).toBeNull()
+  })
 })
 
-describe('vsNameLimitUnheld', () => {
-  it('finds a faction limit naming the unit in a spelling its keywords do not hold exactly', () => {
-    expect(vsNameLimitUnheld(definitions, roster([], 'order', []), 'order.champion')).toBe(true)
+describe('countedEnhancements', () => {
+  const relic = construction.definitions.enhancement!['host.guard.relic']!
+  const given = (name: string, more: Record<string, unknown> = {}) => ({
+    ...relic,
+    name,
+    data: { ...relic.data, automatic: true, ...more },
+  })
+  const giving = vsDataDefinitions({
+    ...construction,
+    definitions: {
+      ...construction.definitions,
+      enhancement: {
+        ...construction.definitions.enhancement,
+        'host.guard.aura': given('Aura', { eligibility: { anyOf: [{ keywords: ['VEHICLE'] }] } }),
+        'host.guard.spark': given('Spark', { eligibility: { anyOf: [{ keywords: ['VEHICLE'] }] }, outsideLimit: true }),
+      },
+    },
   })
 
-  it('leaves a unit whose keywords hold its faction’s name limit exactly', () => {
-    expect(vsNameLimitUnheld(definitions, roster([], 'order', []), 'order.herald')).toBe(false)
+  it('counts each Enhancement once, with those a Detachment gives a unit and none outside the limit', () => {
+    const drilled = { unit: 'host.agent', enhancement: 'host.guard.drill' }
+    const units = [{ unit: 'host.captain', enhancement: 'host.guard.relic' }, drilled, drilled]
+    expect(countedEnhancements(giving, roster(units))).toBe(2)
+    expect(countedEnhancements(giving, roster([...units, { unit: 'host.walker' }]))).toBe(3)
   })
 })
 

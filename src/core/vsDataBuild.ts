@@ -1,5 +1,5 @@
 import type { CombatCarrier } from './combatLoadout'
-import type { ModelKind } from './modelKinds'
+import type { ModelKind } from './unitShape'
 import { vsModelKinds } from './unitChoices'
 import type { VsPick } from './roster'
 import type { Counts, VsDataDefinitions } from './vsDataConstruction'
@@ -55,8 +55,9 @@ export const vsPickedUnit = (unitId: string, pick: VsPick): VsRosterUnit => ({
 })
 
 /**
- * The unit a VS pick fields. Each selection goes to one model of its option's carrier, taken from the largest group still
- * holding what it replaces, so "two of ten swap their bolter for a plasma gun" is two models apart from eight; a
+ * The unit a VS pick fields. Each selection goes to one model of its option's carrier, taken from the group holding the
+ * fewest of its pieces, then the largest, among those still holding what it replaces, so "two of ten swap their bolter
+ * for a plasma gun" is two models apart from eight, and two Shield Drones go to two Shas'ui whatever else they swap; a
  * selection no model can take, as a second piece one model holds, stays on its carrier's first group. An option without
  * a carrier belongs to the unit's only model where it fields one, else to the model holding what it replaces, else to the
  * unit. What the unit holds stands on no model (`models: 0`), as the catalogue's unit equipment does. `army` is the
@@ -84,12 +85,18 @@ export function vsBuiltUnit(definitions: VsDataDefinitions, unitId: string, pick
         for (const [id, k] of gained) add(unitWide, id, k * n)
         continue
       }
+      // How many of the choice's pieces each of a line's models already holds, so a second copy goes to a model only once
+      // every one that can take the option holds one, as the builder's sheet counts them (`vsAbilityBearers`).
+      const holding = (line: Line) => [...gained.keys()].reduce((sum, id) => sum + (line.each.get(id) ?? 0), 0)
       let left = n
       while (left > 0) {
         const line = lines
           .filter((candidate) => candidate.model === carrier && holds(candidate.each, lost))
           .reduce<Line | undefined>(
-            (largest, candidate) => (!largest || candidate.models > largest.models ? candidate : largest),
+            (best, candidate) =>
+              !best || holding(candidate) < holding(best) || (holding(candidate) === holding(best) && candidate.models > best.models)
+                ? candidate
+                : best,
             undefined,
           )
         if (!line) break
@@ -195,6 +202,12 @@ export const vsAbilityId = (ability: string) => `vs:${ability}`
 
 /** The id of the line a datasheet prints for the bearers, among a line's models, of an ability they hold (`vsAbilityId`). */
 export const vsBearerLineId = (lineId: string, held: string) => `${lineId}|${held}`
+
+/**
+ * What a bearer line holds (`vsBearerLineId`) for an ability whose bearers carry `copies` of the piece bringing it: the
+ * ability, with the count where more than one, so a Shas'vre with two Shield Drones stands apart from a Shas'ui with one.
+ */
+export const vsHeldCopies = (ability: string, copies = 1) => (copies > 1 ? `${ability}×${copies}` : ability)
 
 /** The sizes a unit steps between, or none where it fields every size from its smallest to its largest. */
 export function steppedSizes(sizes: readonly number[]): number[] | undefined {

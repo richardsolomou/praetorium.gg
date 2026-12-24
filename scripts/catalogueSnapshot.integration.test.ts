@@ -40,31 +40,19 @@ afterEach(() => {
   delete process.env.CATALOGUE_DISABLED_SOURCES
 })
 
+/** A materialized VS-only catalogue: every current source, and no BSData tree. */
 function completeCatalogue(root: string) {
   const catalogue = path.join(root, 'catalogue')
-  for (const name of ['definitions', 'points']) {
-    fs.mkdirSync(path.join(catalogue, name), { recursive: true })
-    fs.writeFileSync(path.join(catalogue, name, 'test.json'), '{"catalogue":true}\n')
-  }
-  fs.writeFileSync(path.join(catalogue, 'definitions', 'test.json'), '{"catalogue":{"id":"cat","name":"Test"}}\n')
-  fs.writeFileSync(
-    path.join(catalogue, 'definitions', 'system.json'),
-    '{"gameSystem":{"id":"gs","name":"Test","costTypes":[{"id":"pts","name":"pts"}]}}\n',
-  )
-  fs.mkdirSync(path.join(catalogue, 'battlemaster', 'layouts'), { recursive: true })
-  fs.writeFileSync(path.join(catalogue, 'battlemaster', 'layouts', 'test.json'), '{}\n')
   fs.mkdirSync(path.join(catalogue, 'icons'), { recursive: true })
   fs.writeFileSync(path.join(catalogue, 'icons', 'test.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>\n')
   fs.mkdirSync(path.join(catalogue, 'translations'), { recursive: true })
   fs.writeFileSync(path.join(catalogue, 'translations', 'es.json'), '{}\n')
   fs.mkdirSync(path.join(catalogue, 'summaries'), { recursive: true })
   fs.writeFileSync(path.join(catalogue, 'summaries', 'manifest.json'), '{"records":[]}\n')
+  fs.writeFileSync(path.join(catalogue, 'summaries', 'test.json'), '{"catalogue":true}\n')
   fs.writeFileSync(
     path.join(catalogue, 'revision.json'),
     `${JSON.stringify({
-      definitions: 'definitions-revision',
-      points: 'points-revision',
-      battlemaster: 'battlemaster-revision',
       icons: 'icons-revision',
       translations: 'translations-revision',
       summaries: 'summaries-revision',
@@ -142,21 +130,27 @@ it('rejects a release descriptor that substitutes a different authoring commit',
   ).toThrow('authoring revision does not match')
 })
 
-it('packs and verifies a complete catalogue', () => {
+// A directory materialized before the cut still holds the tree, which would ride into the package and its reference catalogue.
+it('refuses to pack a catalogue directory that still holds the retired BSData tree', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-snapshot-'))
   roots.push(root)
   const catalogue = completeCatalogue(root)
+  fs.mkdirSync(path.join(catalogue, 'definitions'))
+  fs.writeFileSync(path.join(catalogue, 'definitions', 'test.json'), '{"catalogue":{"id":"cat","name":"Test"}}\n')
+  fs.writeFileSync(
+    path.join(catalogue, 'definitions', 'system.json'),
+    '{"gameSystem":{"id":"gs","name":"Test","costTypes":[{"id":"pts","name":"pts"}]}}\n',
+  )
   const archive = path.join(root, 'snapshot.zip')
-  const environment = {
-    ...process.env,
-    CATALOGUE_DIR: catalogue,
-    CATALOGUE_SNAPSHOT_FILE: archive,
-    CATALOGUE_AUTHORING_REVISION: 'a'.repeat(40),
-  }
 
-  execFileSync('pnpm', ['catalogue:snapshot', 'pack'], { env: environment })
-  expect(snapshotEntries(fs.readFileSync(archive))['catalogue/canonical/catalogue.json']).toBeDefined()
-  expect(() => execFileSync('pnpm', ['catalogue:snapshot', 'verify'], { env: environment })).not.toThrow()
+  expect(() =>
+    execFileSync('pnpm', ['catalogue:snapshot', 'pack'], {
+      env: { ...process.env, CATALOGUE_DIR: catalogue, CATALOGUE_SNAPSHOT_FILE: archive, CATALOGUE_AUTHORING_REVISION: 'a'.repeat(40) },
+      stdio: 'pipe',
+    }),
+  ).toThrow(/retired BSData tree/)
+  expect(() => packCatalogueSnapshot(catalogue, archive, path.join(root, 'pointer.json'))).toThrow(/retired BSData tree/)
+  expect(fs.existsSync(archive)).toBe(false)
 })
 
 it('attributes retained source data to its authored original repository', () => {
@@ -169,15 +163,13 @@ it('attributes retained source data to its authored original repository', () => 
       format: 'praetorium.catalogue-composition.v1',
       overlays: [],
       editions: [],
-      baseSources: { ...catalogueSources, definitions: { ...catalogueSources.definitions, repository: 'original/rules' } },
+      baseSources: { ...catalogueSources, icons: { ...catalogueSources.icons, repository: 'original/icons' } },
     }),
   )
   const archive = path.join(root, 'snapshot.zip')
   packCatalogueSnapshot(directory, archive, path.join(root, 'pointer.json'))
   const provenance = JSON.parse(new TextDecoder().decode(snapshotEntries(fs.readFileSync(archive))['catalogue/provenance.json']))
-  expect(provenance.sources.find((source: { name: string }) => source.name === 'definitions').origin).toBe(
-    'https://github.com/original/rules',
-  )
+  expect(provenance.sources.find((source: { name: string }) => source.name === 'icons').origin).toBe('https://github.com/original/icons')
 })
 
 it('installs a published snapshot using its explicit pointer', () => {
@@ -217,8 +209,8 @@ it('rejects a changed file in an installed snapshot', () => {
   fs.writeFileSync(path.join(destination, '.snapshot.json'), JSON.stringify(pointer))
   fs.writeFileSync(path.join(destination, '.snapshot-manifest.json'), snapshotEntries(fs.readFileSync(archive))['manifest.json']!)
   expect(verifyInstalledSnapshot(destination).id).toBe(installedSnapshot(destination)?.id)
-  fs.writeFileSync(path.join(destination, 'definitions', 'test.json'), '{"catalogue":false}\n')
-  expect(() => verifyInstalledSnapshot(destination)).toThrow('catalogue snapshot has an invalid definitions/test.json')
+  fs.writeFileSync(path.join(destination, 'translations', 'es.json'), '{"changed":true}\n')
+  expect(() => verifyInstalledSnapshot(destination)).toThrow('catalogue snapshot has an invalid translations/es.json')
 })
 
 it('rejects an archive that does not match its pointer', () => {
@@ -228,7 +220,7 @@ it('rejects an archive that does not match its pointer', () => {
   const pointerFile = path.join(root, 'pointer.json')
   const catalogue = completeCatalogue(root)
   packCatalogueSnapshot(catalogue, archive, pointerFile)
-  fs.writeFileSync(path.join(catalogue, 'points', 'test.json'), '{"catalogue":"changed"}\n')
+  fs.writeFileSync(path.join(catalogue, 'translations', 'es.json'), '{"changed":true}\n')
   packCatalogueSnapshot(catalogue, archive, path.join(root, 'other-pointer.json'))
 
   expect(() => verifySnapshotArchive(archive, pointerFile)).toThrow('catalogue snapshot archive checksum does not match')
@@ -272,8 +264,9 @@ it('installs the previous snapshot format during the source rollout', async () =
 })
 
 it('omits source paths that no product or catalogue check reads', () => {
-  expect(distributableCatalogueFile('definitions/Space Marines.json')).toBe(true)
-  expect(distributableCatalogueFile('definitions/README.md')).toBe(false)
+  expect(distributableCatalogueFile('definitions/Space Marines.json')).toBe(false)
+  expect(distributableCatalogueFile('editions/retained/definitions/Space Marines.json')).toBe(false)
+  expect(distributableCatalogueFile('translations/es.json')).toBe(true)
   expect(distributableCatalogueFile('rules/data/core/_reports/report.json')).toBe(false)
   expect(distributableCatalogueFile('datacards/11th/gdc/space_marines.json')).toBe(false)
   expect(distributableCatalogueFile('editions/retained/datacards/11th/gdc/space_marines.json')).toBe(false)
@@ -285,14 +278,15 @@ it('omits unused files from a packed snapshot', () => {
   const catalogue = completeCatalogue(root)
   const archiveFile = path.join(root, 'snapshot.zip')
   const pointerFile = path.join(root, 'pointer.json')
-  fs.writeFileSync(path.join(catalogue, 'definitions', 'README.md'), 'not consumed')
+  fs.mkdirSync(path.join(catalogue, 'datacards', '11th', 'gdc'), { recursive: true })
+  fs.writeFileSync(path.join(catalogue, 'datacards', '11th', 'gdc', 'space_marines.json'), '{}')
   fs.mkdirSync(path.join(catalogue, 'rules', 'data', 'core', '_reports'), { recursive: true })
   fs.writeFileSync(path.join(catalogue, 'rules', 'data', 'core', '_reports', 'report.json'), '{}')
 
   packCatalogueSnapshot(catalogue, archiveFile, pointerFile)
 
   const entries = snapshotEntries(fs.readFileSync(archiveFile))
-  expect(entries['catalogue/definitions/README.md']).toBeUndefined()
+  expect(entries['catalogue/datacards/11th/gdc/space_marines.json']).toBeUndefined()
   expect(entries['catalogue/rules/data/core/_reports/report.json']).toBeUndefined()
 })
 
@@ -311,32 +305,6 @@ it('packs the data-update history and hashes it in the manifest', () => {
   const entries = snapshotEntries(fs.readFileSync(archiveFile))
   const manifest = JSON.parse(new TextDecoder().decode(entries['manifest.json'])) as { files: Record<string, string> }
   expect(manifest.files['changes/history.json']).toBe(createHash('sha256').update(history).digest('hex'))
-})
-
-it('does not compile or pack a canonical catalogue without definitions', () => {
-  const source = 'definitions'
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-snapshot-'))
-  roots.push(root)
-  const catalogue = completeCatalogue(root)
-  const archiveFile = path.join(root, 'snapshot.zip')
-  const pointerFile = path.join(root, 'pointer.json')
-  fs.mkdirSync(path.join(catalogue, 'canonical'))
-  fs.writeFileSync(path.join(catalogue, 'canonical', 'catalogue.json'), '{"stale":true}\n')
-  fs.rmSync(path.join(catalogue, source), { recursive: true })
-
-  execFileSync('pnpm', ['catalogue:snapshot', 'pack'], {
-    env: {
-      ...process.env,
-      CATALOGUE_DIR: catalogue,
-      CATALOGUE_SNAPSHOT_FILE: archiveFile,
-      CATALOGUE_SNAPSHOT_POINTER_FILE: pointerFile,
-      CATALOGUE_DISABLED_SOURCES: source,
-      CATALOGUE_AUTHORING_REVISION: 'a'.repeat(40),
-    },
-  })
-
-  expect(fs.existsSync(path.join(catalogue, 'canonical', 'catalogue.json'))).toBe(false)
-  expect(snapshotEntries(fs.readFileSync(archiveFile))['catalogue/canonical/catalogue.json']).toBeUndefined()
 })
 
 it('refuses a revoked snapshot before installing it', async () => {
@@ -415,7 +383,7 @@ it('stores duplicate content once and shares its installed disk blocks', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-dedup-'))
   roots.push(root)
   const source = completeCatalogue(root)
-  fs.writeFileSync(path.join(source, 'points', 'copy.json'), '{"catalogue":true}\n')
+  fs.writeFileSync(path.join(source, 'summaries', 'copy.json'), '{"catalogue":true}\n')
   const archive = path.join(root, 'snapshot.zip')
   const pointer = packCatalogueSnapshot(source, archive, path.join(root, 'pointer.json'))
   const entries = unzipSync(fs.readFileSync(archive))
@@ -423,7 +391,7 @@ it('stores duplicate content once and shares its installed disk blocks', () => {
   expect(Object.keys(entries).filter((name) => name === `objects/${duplicateHash}`)).toHaveLength(1)
   const installed = path.join(root, 'installed')
   installSnapshotArchive(installed, archive, pointer, null)
-  expect(fs.statSync(path.join(installed, 'points/test.json')).ino).toBe(fs.statSync(path.join(installed, 'points/copy.json')).ino)
+  expect(fs.statSync(path.join(installed, 'summaries/test.json')).ino).toBe(fs.statSync(path.join(installed, 'summaries/copy.json')).ino)
   expect(verifyInstalledSnapshot(installed)).toEqual(pointer)
 })
 
@@ -434,8 +402,8 @@ it('preserves a ZIP header spanning input chunks', () => {
   const content = Buffer.alloc(65536 - 102 - 10, ' ')
   content[0] = 34
   content[content.length - 1] = 34
-  fs.writeFileSync(path.join(source, 'points/padding.json'), content)
-  fs.writeFileSync(path.join(source, 'points/suffix.json'), JSON.stringify(' '.repeat(70000)))
+  fs.writeFileSync(path.join(source, 'summaries/padding.json'), content)
+  fs.writeFileSync(path.join(source, 'summaries/suffix.json'), JSON.stringify(' '.repeat(70000)))
   const archive = path.join(root, 'snapshot.zip')
   const pointer = packCatalogueSnapshot(source, archive, path.join(root, 'pointer.json'))
   const entries = unzipSync(fs.readFileSync(archive))
@@ -445,7 +413,7 @@ it('preserves a ZIP header spanning input chunks', () => {
   fs.writeFileSync(archive, bytes)
   const installed = path.join(root, 'installed')
   installSnapshotArchive(installed, archive, { ...pointer, archiveSha256: createHash('sha256').update(bytes).digest('hex') }, null)
-  expect(fs.readFileSync(path.join(installed, 'points/padding.json'))).toEqual(content)
+  expect(fs.readFileSync(path.join(installed, 'summaries/padding.json'))).toEqual(content)
 })
 
 it('reads the private bucket with signed requests', async () => {
@@ -553,7 +521,7 @@ it('rejects traversal paths even when the manifest and archive hashes match', ()
   const pointer = packCatalogueSnapshot(completeCatalogue(root), archive, path.join(root, 'pointer.json'))
   const entries = unzipSync(fs.readFileSync(archive))
   const manifest = JSON.parse(Buffer.from(entries['manifest.json']!).toString('utf8'))
-  manifest.files['../escape.json'] = manifest.files['points/test.json']
+  manifest.files['../escape.json'] = manifest.files['summaries/test.json']
   entries['manifest.json'] = Buffer.from(JSON.stringify(manifest))
   const changed = zipSync(entries)
   fs.writeFileSync(archive, changed)
@@ -580,7 +548,7 @@ it('downloads only missing content when another snapshot is installed', async ()
   const prior = packCatalogueSnapshot(source, archive, pointerFile)
   const installed = path.join(root, 'installed')
   installSnapshotArchive(installed, archive, prior, null)
-  fs.writeFileSync(path.join(source, 'points/test.json'), '{"changed":true}')
+  fs.writeFileSync(path.join(source, 'summaries/test.json'), '{"changed":true}')
   const objects = path.join(root, 'objects')
   const next = packCatalogueSnapshot(source, archive, pointerFile, objects)
   const requests: string[] = []
@@ -615,13 +583,13 @@ it('keeps the old snapshot when a downloaded shared object has the wrong hash', 
   roots.push(root)
   const source = completeCatalogue(root)
   // An unchanged file whose object the next snapshot still holds, served in place of the changed one.
-  fs.writeFileSync(path.join(source, 'points/kept.json'), '{"catalogue":true}\n')
+  fs.writeFileSync(path.join(source, 'summaries/kept.json'), '{"catalogue":true}\n')
   const archive = path.join(root, 'snapshot.zip')
   const pointerFile = path.join(root, 'pointer.json')
   const prior = packCatalogueSnapshot(source, archive, pointerFile)
   const installed = path.join(root, 'installed')
   installSnapshotArchive(installed, archive, prior, null)
-  fs.writeFileSync(path.join(source, 'points/test.json'), '{"changed":true}')
+  fs.writeFileSync(path.join(source, 'summaries/test.json'), '{"changed":true}')
   const objects = path.join(root, 'objects')
   const next = packCatalogueSnapshot(source, archive, pointerFile, objects)
   const wrong = fs.readFileSync(path.join(objects, createHash('sha256').update('{"catalogue":true}\n').digest('hex') + '.gz'))

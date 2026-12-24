@@ -1,3 +1,5 @@
+import { cn } from '@/lib/utils'
+import { updatingClass } from '../../components/FilterBar'
 import { GuideHelp } from '../onboarding/GuideHelp'
 import { pageLinkTabClass, PageLinkTabs } from '../../components/PageTabs'
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
@@ -127,79 +129,81 @@ export function BattlesPage({ view: asked, search, order }: { view: BattlesView;
           />
         ) : null}
         {view === 'mine' && !filtered ? <DraftResume viewerId={me?.id} onDelete={setDeleting} /> : null}
-        {matches ??
-          (view === 'mine' ? (
-            battles.length ? (
-              <>
-                <TitledShelf
-                  title="In progress"
-                  battles={battles.filter((battle) => battle.status !== 'finished')}
-                  viewerId={me?.id}
-                  onDelete={setDeleting}
-                  limit={limit}
-                />
-                <div>
+        <div className={cn('space-y-6', updatingClass(feed.isPlaceholderData))}>
+          {matches ??
+            (view === 'mine' ? (
+              battles.length ? (
+                <>
                   <TitledShelf
-                    title="Finished"
-                    battles={battles.filter((battle) => battle.status === 'finished')}
+                    title="In progress"
+                    battles={battles.filter((battle) => battle.status !== 'finished')}
                     viewerId={me?.id}
                     onDelete={setDeleting}
                     limit={limit}
                   />
+                  <div>
+                    <TitledShelf
+                      title="Finished"
+                      battles={battles.filter((battle) => battle.status === 'finished')}
+                      viewerId={me?.id}
+                      onDelete={setDeleting}
+                      limit={limit}
+                    />
+                    {more}
+                  </div>
+                </>
+              ) : (
+                <PageState
+                  headingLevel={2}
+                  title="No battles yet"
+                  explanation={TRACKER_PITCH}
+                  icon={Swords}
+                  action={<NewBattle source="battles" />}
+                />
+              )
+            ) : view === 'friends' ? (
+              battles.length ? (
+                <div>
+                  <div className="phone-bleed">
+                    <BattleShelf name="Friends' games" battles={battles} limit={limit} />
+                  </div>
                   {more}
                 </div>
-              </>
-            ) : (
-              <PageState
-                headingLevel={2}
-                title="No battles yet"
-                explanation={TRACKER_PITCH}
-                icon={Swords}
-                action={<NewBattle source="battles" />}
-              />
-            )
-          ) : view === 'friends' ? (
-            battles.length ? (
+              ) : (
+                <div data-friends-empty>
+                  <PageState
+                    headingLevel={2}
+                    title="No friends' games yet."
+                    explanation="Games your friends play appear here, apart from the ones you sit in."
+                    icon={Users}
+                    action={
+                      <Link to="/friends" className={buttonClass({ variant: 'outline' })}>
+                        <Users /> Your friends
+                      </Link>
+                    }
+                  />
+                </div>
+              )
+            ) : battles.length ? (
               <div>
                 <div className="phone-bleed">
-                  <BattleShelf name="Friends' games" battles={battles} limit={limit} />
+                  <BattleShelf name="Public games" battles={battles} limit={limit} />
                 </div>
                 {more}
               </div>
             ) : (
-              <div data-friends-empty>
-                <PageState
-                  headingLevel={2}
-                  title="No friends' games yet."
-                  explanation="Games your friends play appear here, apart from the ones you sit in."
-                  icon={Users}
-                  action={
-                    <Link to="/friends" className={buttonClass({ variant: 'outline' })}>
-                      <Users /> Your friends
-                    </Link>
-                  }
-                />
-              </div>
-            )
-          ) : battles.length ? (
-            <div>
-              <div className="phone-bleed">
-                <BattleShelf name="Public games" battles={battles} limit={limit} />
-              </div>
-              {more}
-            </div>
-          ) : (
-            <PageState
-              headingLevel={2}
-              title={me ? 'No other public battles yet.' : 'No public battles yet.'}
-              explanation={
-                me
-                  ? "Other players' public games appear here; your own are under Mine."
-                  : 'Games will appear here when players start a public battle.'
-              }
-              icon={Swords}
-            />
-          ))}
+              <PageState
+                headingLevel={2}
+                title={me ? 'No other public battles yet.' : 'No public battles yet.'}
+                explanation={
+                  me
+                    ? "Other players' public games appear here; your own are under Mine."
+                    : 'Games will appear here when players start a public battle.'
+                }
+                icon={Swords}
+              />
+            ))}
+        </div>
       </PageContent>
       <DeleteBattleDialog battle={deleting} onClose={() => setDeleting(null)} />
     </main>

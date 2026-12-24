@@ -6,9 +6,8 @@ import {
   drawPrompt,
   seededRoster,
   desktopContext,
-  recordFirstTurn,
+  beginBattle,
   setupBattle,
-  setupStep,
   signUp,
   takeTheTurn,
   uniqueName,
@@ -43,10 +42,8 @@ async function turnOffActionReminders(page: Page) {
 async function startReminderBattle(page: Page, roster: string, firstSide?: string) {
   await practiceBattle(page, roster)
   await chooseBattlefield(page)
-  await setupStep(page, 'Secondaries')
-  await expect(page.locator('[data-secondary-deck-ready="false"]')).toHaveCount(0)
-  await recordFirstTurn(page, firstSide)
-  await page.getByRole('button', { name: 'Start battle' }).click()
+  await expect(page.locator('[data-start-battle]')).not.toContainText('Dealing')
+  await beginBattle(page, firstSide)
 }
 
 test('roster reminders cover selected rules and advances from another device', async ({ browser }) => {
@@ -229,6 +226,8 @@ test('Cleanse expires when another device ends the Shooting phase', async ({ bro
   const hostRoster = await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty' })
   await setupBattle(page, opponent, { hostRoster, guestRoster, openingSecondaries: ['Cleanse', 'Assassination'] })
   await advance(page)
+  // The pass shows on the player's own screen first; pressed before it arrives here, this ends the same Command phase.
+  await expect(opponent.getByRole('heading', { name: 'movement phase' })).toBeVisible()
   await advance(opponent)
   const reminder = page.getByRole('dialog', { name: /Battle reminders?/ })
   await expect(reminder.getByRole('heading', { name: 'Cleanse', exact: true })).toBeVisible()
@@ -404,4 +403,58 @@ test('an alert set in one roster follows the player into another and fires in ba
     await reminder.getByRole('button', { name: 'End the phase', exact: true }).click()
     await expect(reminder).toBeHidden()
   }
+})
+
+test('an alert for the end of the opponent’s Fight phase shows before the turn that follows asks anything', async ({ browser }) => {
+  test.setTimeout(180_000)
+  const page = await (await browser.newContext(desktopContext)).newPage()
+  const opponent = await (await browser.newContext(desktopContext)).newPage()
+  await signUp(opponent, uniqueName('Fight end opponent'))
+  const opponentRoster = await seededRoster(opponent, { faction: 'Death Guard', detachment: 'Shamblerot Vectorium' })
+  await signUp(page, uniqueName('Fight end player'))
+  const roster = await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Fight end alerts' })
+  await addUnit(page, 'Plasmancer')
+  await page
+    .getByRole('button', { name: /^Plasmancer/ })
+    .first()
+    .click()
+  await makeWarlord(page, 'Plasmancer')
+  await addUnit(page, 'Immortals')
+  await waitForRosterSave(page, () => attach(page, 'Plasmancer', 'Immortals'))
+  await page.getByLabel('Set alert for Living Lightning').click()
+  const editor = page.getByRole('dialog', { name: 'Living Lightning' })
+  await editor.getByRole('combobox', { name: 'When' }).first().click()
+  await page.getByRole('option', { name: 'End of phase', exact: true }).click()
+  await editor.getByRole('combobox', { name: 'Phase' }).first().click()
+  await page.getByRole('option', { name: 'Fight', exact: true }).click()
+  await editor.getByRole('combobox', { name: 'Whose turn' }).first().click()
+  await page.getByRole('option', { name: 'Opponent’s turn', exact: true }).click()
+  await expect(editor.getByText("Alert: End of opponent's Fight phase")).toBeVisible()
+  await saveAlert(editor, 'Living Lightning')
+
+  // The opponent hosts, so theirs is the first turn.
+  await setupBattle(opponent, page, { hostRoster: opponentRoster, guestRoster: roster })
+  for (let phase = 0; phase < 4; phase += 1) await advance(opponent)
+  await expect(page.getByRole('heading', { name: 'fight phase' })).toBeVisible()
+  // The opponent ends the Fight phase and passes the turn while the player is away.
+  const battle = page.url()
+  await page.goto('/')
+  await advance(opponent)
+  await advance(opponent)
+  // The player's draw also opens on the opponent's device and hides the board from role queries, so read the phase itself.
+  await expect(opponent.locator('[data-scoreboard] h1')).toContainText('command phase', { ignoreCase: true })
+  await page.goto(battle)
+
+  const reminder = page.getByRole('dialog', { name: 'Battle reminder', exact: true })
+  const nextPrompt = page.getByRole('dialog', { name: /^Scoring end of their turn|secondary missions$/ })
+  await expect(reminder).toContainText("End of opponent's Fight phase")
+  await expect(reminder.getByRole('heading', { name: 'Living Lightning', exact: true })).toBeVisible()
+  await screenshot(page, 'fight-end-alert-before-scoring.png')
+  // Nothing is owed for the first turn, so a device settles it on its own; the alert then still holds back the draw.
+  await expect(page.getByText('Finish the previous turn’s scoring first.', { exact: true })).toBeHidden()
+  await expect(reminder).toBeVisible()
+  await expect(nextPrompt).toBeHidden()
+  await reminder.getByRole('button', { name: 'Dismiss', exact: true }).click()
+  await expect(reminder).toBeHidden()
+  await expect(nextPrompt.first()).toBeVisible()
 })

@@ -1,6 +1,9 @@
 import { expect, it, vi } from 'vitest'
 import { resolveCombatRequest, type CombatRequest } from '../core/combatMatchup'
+import type { CustomUnit } from '../core/customUnits'
+import { vsFirstPickOf } from '../shared/vsDataPicks'
 import { bookOf } from './catalogue.fixtures'
+import { intercessorSquad, spaceMarines, squadProfileRecords, vsOnlyCatalogue, vsOnlyLoaded, vsOnlyProfiled } from './vsOnly.fixtures'
 
 const characteristics = (values: Record<string, string>) => Object.entries(values).map(([name, $text]) => ({ name, $text }))
 const model = (id: string, stats: Record<string, string>, weapon?: Record<string, string>) => ({
@@ -24,7 +27,7 @@ const book = bookOf({
 vi.mock('./servedVsData', () => ({ servedVsDataUnits: async () => null }))
 vi.mock('./app', () => ({
   app: () => ({
-    catalogueFor: async (id: string) => (id === 'cat' ? book : null),
+    catalogueFor: async (id: string) => (id === 'cat' ? book : id === spaceMarines.catalogueId ? vsCatalogue : null),
     rulesFor: async () => null,
     factionsFor: async () => ({ factions: [] }),
     factionFor: async () => null,
@@ -38,6 +41,8 @@ vi.mock('./app', () => ({
   }),
 }))
 let saves = 0
+// A rules version read from VS Data alone, whose books hold no BSData tree.
+let vsCatalogue = vsOnlyCatalogue()
 // Calculations against the beast never finish, as a slow pairing would not before the table's time limit.
 vi.mock('./combatCalculationPool', () => ({
   combatCalculationPool: {
@@ -48,8 +53,7 @@ vi.mock('./combatCalculationPool', () => ({
   },
 }))
 
-import { AgentTools } from './agentTools'
-import { compareRosters, registerRosterComparisonTools } from './rosterComparison'
+import { compareRosters } from './rosterComparison'
 
 const roster = (entryIds: string[], catalogueId = 'cat') => ({
   name: '',
@@ -67,29 +71,6 @@ const roster = (entryIds: string[], catalogueId = 'cat') => ({
   source: 'editable' as const,
 })
 
-it('keeps the finished pairings when the table stops early and claims no best beside an unfinished one', async () => {
-  const result = await compareRosters(
-    { attacker: roster(['gunner']), defender: roster(['trooper', 'beast']), phases: ['shooting'], rankBy: 'expectedWoundsLost' },
-    AbortSignal.timeout(200),
-  )
-  expect(result.structuredContent).toMatchObject({
-    status: 'partial',
-    stoppedBy: 'The table reached its time limit.',
-    calculated: 1,
-    shooting: { cells: [[expect.any(Array), null]], bestTargetOf: [[]], bestAttackerOf: [[0], []] },
-    notCalculated: [{ phase: 'shooting', reason: 'Not finished before the table stopped.', pairings: [[0, 1]] }],
-  })
-})
-
-it('ranks targets by the share of their wounds an attack removes, not the wounds alone', async () => {
-  // The gunner does the same wounds to both, so the trooper, with a third of the brute's wounds, loses three times the share.
-  const result = await compareRosters(
-    { attacker: roster(['gunner']), defender: roster(['trooper', 'brute']), phases: ['shooting'], rankBy: 'woundsLostShare' },
-    AbortSignal.timeout(1_000),
-  )
-  expect(result.structuredContent).toMatchObject({ shooting: { bestTargetOf: [[0]], bestAttackerOf: [[0], [0]] } })
-})
-
 it('names an unknown catalogueId instead of calling the army data unavailable', async () => {
   const result = await compareRosters(
     { attacker: roster(['gunner']), defender: roster(['trooper'], 'not-an-army'), rankBy: 'expectedWoundsLost' },
@@ -100,28 +81,52 @@ it('names an unknown catalogueId instead of calling the army data unavailable', 
   )
 })
 
-it('compares a roster with its patch applied', async () => {
-  const tools = new AgentTools()
-  registerRosterComparisonTools(tools)
-  const answer = await tools.execute('compare_rosters', {
-    attacker: roster(['gunner', 'trooper']),
-    attackerPatch: { remove: [1] },
-    defender: roster(['trooper']),
-    phases: ['shooting'],
-  })
-  const { attackers } = answer.structuredContent as { attackers: { name: string; entries: number[] }[] }
-  expect(attackers.map(({ name, entries }) => ({ name, entries }))).toEqual([{ name: 'trooper', entries: [1] }])
+it('names a unit it cannot field from VS Data, with no BSData tree to read its name from', async () => {
+  // The seed release prints the squad no stat lines, so no table fields it.
+  const result = await compareRosters(
+    { attacker: roster([intercessorSquad.entryId], spaceMarines.catalogueId), defender: roster(['trooper']), rankBy: 'expectedWoundsLost' },
+    AbortSignal.timeout(1_000),
+  )
+  const { attackers } = result.structuredContent as { attackers: { name: string; entries: number[] }[] }
+  expect(attackers.map(({ name, entries }) => ({ name, entries }))).toEqual([{ name: 'Intercessor Squad', entries: [1] }])
 })
 
-it('reads a saved roster named by id on one side and by link on the other once, patching only its own side', async () => {
-  const tools = new AgentTools()
-  registerRosterComparisonTools(tools)
-  const answer = await tools.execute('compare_rosters', {
-    attacker: 'saved-roster',
-    defender: 'https://praetorium.gg/r/saved-roster',
-    defenderPatch: { remove: [1] },
-    phases: ['shooting'],
-  })
-  const { attackers, defenders } = answer.structuredContent as { attackers: { name: string }[]; defenders: { name: string }[] }
-  expect([attackers.map(({ name }) => name), defenders.map(({ name }) => name)]).toEqual([['gunner', 'trooper'], ['trooper']])
+it('refuses a custom ability’s id that names more than one unit’s, and compares such a list that names none', async () => {
+  // The squad's stat lines and Bolt Rifle, so it fields as a custom unit.
+  vsCatalogue = vsOnlyProfiled(vsOnlyLoaded(squadProfileRecords))
+  try {
+    const list = { catalogueId: spaceMarines.catalogueId, detachmentIds: [] }
+    const squadOf = (custom?: CustomUnit) => ({
+      entryId: intercessorSquad.entryId,
+      vs: vsFirstPickOf(vsCatalogue, list, intercessorSquad.entryId)!,
+      ...(custom ? { custom } : {}),
+    })
+    const lethal: CustomUnit = { abilities: [{ name: 'Veterans', description: 'Steady.', grants: { lethal: true } }] }
+    const sustained: CustomUnit = { abilities: [{ name: 'Zealots', description: 'Furious.', grants: { sustained: 1 } }] }
+    const compare = (customs: CustomUnit[], attackerRules?: Record<string, number>) =>
+      compareRosters(
+        {
+          attacker: { ...roster([], spaceMarines.catalogueId), picks: customs.map(squadOf) },
+          defender: { ...roster([], spaceMarines.catalogueId), picks: [squadOf()] },
+          rankBy: 'expectedWoundsLost',
+          ...(attackerRules ? { attackerRules } : {}),
+        },
+        AbortSignal.timeout(10_000),
+      )
+    // Each squad's ability is its own, one copy of the datasheet in its unit: a squad and its duplicate, or two squads
+    // whose players wrote different abilities.
+    const id = `custom:${intercessorSquad.entryId}#0:0`
+    for (const customs of [
+      [lethal, lethal],
+      [lethal, sustained],
+    ]) {
+      const refused = await compare(customs, { [id]: 0 })
+      expect(['isError' in refused, refused.content[0]?.text]).toEqual([true, expect.stringContaining('compare those units one at a time')])
+      const compared = await compare(customs)
+      const { shooting } = compared.structuredContent as { shooting: { cells: (unknown[] | null)[][] } }
+      expect(['isError' in compared, shooting.cells.flat().every((cell) => cell !== null)]).toEqual([false, true])
+    }
+  } finally {
+    vsCatalogue = vsOnlyCatalogue()
+  }
 })

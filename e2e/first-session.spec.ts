@@ -3,7 +3,8 @@ import { ROSTER_WIDE } from './builder.harness'
 import {
   advance,
   createRoster,
-  setupStep,
+  closeSetup,
+  openSetup,
   signUpThroughForm,
   startBattle,
   uniqueName,
@@ -122,18 +123,17 @@ test('a casual player practises a round, corrects an action and reviews the fini
   await screenshot(page, 'roster-actions.png')
   await practiceBattle(page, roster)
   // Both hands are dealt once both armies are in.
-  await expect(page.locator('#setup-secondaries')).toHaveAttribute('data-complete', 'true')
-  await setupStep(page, 'Secondaries')
-  // A phone shows one side of the step at a time, so each hand is switched to before it is set.
-  const sides = page.getByRole('region', { name: 'Secondaries' }).getByRole('group', { name: 'Show side' })
-  const decks = page.locator('[data-secondary-deck-ready]')
+  await expect(page.locator('[data-start-battle]')).not.toContainText('Dealing')
+  const missions = await openSetup(page, 'missions')
+  const decks = missions.locator('[data-secondary-deck-ready="true"]')
+  await expect(decks).toHaveCount(2)
   for (let at = 0; at < (await decks.count()); at += 1) {
-    if (await sides.isVisible()) await sides.getByRole('button').nth(at).click()
     const prep = decks.nth(at)
     await prep.getByRole('button', { name: /^Fixed Select/ }).click()
     await prep.getByRole('button', { name: /^Select Engage on All Fronts$/i }).click()
     await prep.getByRole('button', { name: 'Select Bring It Down', exact: true }).click()
   }
+  await closeSetup(missions)
   await startBattle(page)
   await expect(page.getByRole('heading', { name: 'command phase', exact: true })).toBeVisible()
   await expect(page.getByText('New to the tracker?', { exact: true })).toBeHidden()

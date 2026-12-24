@@ -1,0 +1,118 @@
+import { expect, it } from 'vitest'
+import type { Stratagem } from './battle'
+import type { CombatRule, CombatRuleChoice } from './combatRules'
+import type { Datasheet } from './datasheet'
+import { datasheetFixture } from './datasheet.fixtures'
+import { phaseUnits } from './phaseReminders'
+import { phaseSheet, type SheetDetachmentRule } from './phaseSheet'
+
+type Ability = Datasheet['abilities'][number]
+const ability = (name: string, extra: Partial<Ability> = {}): Ability => ({
+  id: name,
+  name,
+  description: null,
+  kind: 'datasheet',
+  ...extra,
+})
+const timed = (phase: 'command' | 'movement', turn: 'your-turn' | 'opponent-turn'): Partial<Ability> => ({
+  reminder: { timings: [{ moment: 'phase-start', phase, turn }] },
+})
+const rule = (name: string, choices: CombatRuleChoice[]) =>
+  ({
+    id: name,
+    name,
+    source: 'Unit',
+    description: '',
+    scope: 'unit',
+    reading: { compiled: { choices, defaultChoice: 1 }, legacyDefault: 1 },
+  }) as unknown as CombatRule
+const stratagem = (name: string, extra: Partial<Stratagem> = {}): Stratagem => ({ key: name, name, cp: 1, limit: 'phase', ...extra })
+
+function sheetOf(
+  squads: { name: string; abilities: Ability[]; rules?: CombatRule[] }[],
+  more: { detachmentRules?: SheetDetachmentRule[]; stratagems?: Stratagem[] } = {},
+) {
+  const rows = squads.map(({ name }, at) => ({ key: String(at), name, pickIndex: at }))
+  const projections = squads.map(({ name, abilities, rules = [] }) => ({
+    selected: datasheetFixture({ id: name, name, abilities }),
+    rules,
+    companions: [],
+  }))
+  const sheet = phaseSheet({
+    units: phaseUnits(rows, projections),
+    detachmentRules: [],
+    stratagems: [],
+    ruleKey: ({ vsDataId }) => vsDataId ?? '',
+    ...more,
+  })
+  const entry = ({ name, holders }: { name: string; holders: string[] }) => `${name}: ${holders.join(', ')}`
+  return {
+    placed: Object.fromEntries(
+      sheet.phases.flatMap(({ phase, groups }) =>
+        groups.map(({ turn, entries, stratagems }) => [`${phase} ${turn}`, [...entries.map(entry), ...stratagems.map(({ name }) => name)]]),
+      ),
+    ),
+    untimed: sheet.untimed.map(entry),
+  }
+}
+
+it('lists an ability with no recorded phase apart, and leaves out what the list or datasheet already states', () => {
+  const abilities = [
+    ability('Guardian Protocols'),
+    ability('Leader', { kind: 'core' }),
+    ability('Transport'),
+    ability('Damaged: 1-5 Wounds Remaining'),
+    ability('Infiltrators', { kind: 'core' }),
+  ]
+  expect(sheetOf([{ name: 'Lychguard', abilities }])).toEqual({
+    placed: {},
+    untimed: ['Guardian Protocols: Lychguard', 'Infiltrators: Lychguard'],
+  })
+})
+
+it('names a rule once for every unit that holds it, and keeps two rules of one name apart', () => {
+  const icon = (vsDataId: string) => [ability('Icon', { ...timed('command', 'your-turn'), vsDataId })]
+  const { placed } = sheetOf([
+    { name: 'Acolytes', abilities: icon('acolytes') },
+    { name: 'Acolytes', abilities: icon('acolytes') },
+    { name: 'Neophytes', abilities: icon('neophytes') },
+  ])
+  expect(placed).toEqual({ 'command your-turn': ['Icon: Acolytes ×2', 'Icon: Neophytes'] })
+})
+
+it('leaves what damage costs a model to the battle, which knows how damaged it is', () => {
+  const damaged = rule('Weakened', [
+    { label: '1–5 wounds remaining', effects: [{ role: 'attacker', phases: ['ranged'], options: { hitModifier: -1 } }] },
+  ])
+  expect(sheetOf([{ name: 'Tank', abilities: [ability('Weakened')], rules: [damaged] }])).toEqual({ placed: {}, untimed: [] })
+})
+
+it('takes from the Detachment the rules no datasheet holds, by their recorded timing or as untimed', () => {
+  const detachmentRules: SheetDetachmentRule[] = [
+    { name: 'Swift', detachment: 'Raiders', ...timed('movement', 'opponent-turn') },
+    { name: 'Hidden', detachment: 'Raiders' },
+  ]
+  expect(sheetOf([{ name: 'Squad', abilities: [] }], { detachmentRules })).toEqual({
+    placed: { 'movement opponent-turn': ['Swift: Raiders'] },
+    untimed: ['Hidden: Raiders'],
+  })
+})
+
+it('places a Stratagem in each phase and turn it can be used', () => {
+  const stratagems = [
+    stratagem('Re-roll', { turn: 'either' }),
+    stratagem('Dread', {
+      phases: ['shooting', 'fight'],
+      turn: 'either',
+      windows: [
+        { phase: 'shooting', turn: 'opponent-turn' },
+        { phase: 'fight', turn: 'either' },
+      ],
+    }),
+  ]
+  expect(sheetOf([], { stratagems }).placed).toEqual({
+    'any either': ['Re-roll'],
+    'shooting opponent-turn': ['Dread'],
+    'fight either': ['Dread'],
+  })
+})

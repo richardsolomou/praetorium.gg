@@ -29,6 +29,12 @@ export type DigestSeat = {
   copied: { catalogueId: string; detachmentIds: string[] } | null
   /** The datasheets the army fielded, by entry ID. */
   fielded: string[]
+  /**
+   * Whether the army fielded a custom unit, as its units were frozen, which Discover never lists. A digest folded before
+   * this field reads as not custom, so `BATTLE_DIGEST_VERSION` stays: only armies fielded with a custom unit through an
+   * older release lack it.
+   */
+  custom?: true
   unitCount: number
   primary: number
   secondary: number
@@ -78,6 +84,8 @@ export function battleDigest(state: BattleState, log: readonly Pick<LoggedComman
     seats: state.players.map((player) => {
       const built = player.roster?.built
       const opposing = opposingSide(state, player.side)
+      // Cards chosen for a battle still scored by hand, or one that ended so, were never played.
+      const played = !state.settings.missionsLater
       const copy =
         built &&
         copiedArmy({
@@ -108,6 +116,7 @@ export function battleDigest(state: BattleState, log: readonly Pick<LoggedComman
         fielded: [
           ...new Set([...(built?.picks ?? []).map((pick) => pick.entryId), ...(built?.units ?? []).flatMap((unit) => unit.entryId ?? [])]),
         ],
+        ...(built?.units.some((unit) => unit.custom) ? { custom: true as const } : {}),
         unitCount: listUnitCount(built?.picks ?? []),
         primary: player.primary,
         secondary: player.secondary,
@@ -124,7 +133,7 @@ export function battleDigest(state: BattleState, log: readonly Pick<LoggedComman
           const detachment = player.stratagems.find((stratagem) => stratagem.key === key)?.detachment
           return { key, name, cp, ...(detachment ? { detachment } : {}) }
         }),
-        cards: [...new Map(player.secondaries.map((secondary) => [secondary.key, secondary])).values()]
+        cards: [...new Map((played ? player.secondaries : []).map((secondary) => [secondary.key, secondary])).values()]
           .filter((secondary) => player.secondaryStatus[secondary.key] !== 'returned')
           .map(({ key, name }) => ({ key, name, points: player.scored[key] ?? 0 })),
         primaryCard: player.primaryCard ? { key: player.primaryCard.key, name: player.primaryCard.name } : null,

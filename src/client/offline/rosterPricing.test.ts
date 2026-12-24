@@ -4,17 +4,18 @@ import { QueryClient } from '@tanstack/react-query'
 import { emptyLocalState } from '../../contracts/localState'
 import { saveRosterSchema } from '../../contracts/schemas'
 import { packRuntimeData } from '../../contracts/runtimeData'
-import { bookOf, system, points } from '../../server/catalogue.fixtures'
+import { intercessorSquad, spaceMarines, vsOnlyLoaded } from '../../server/vsOnly.fixtures'
+import { vsFirstPickOf } from '../../shared/vsDataPicks'
 import { savedRosterPage, homeRosters, rosterBootstrap, projectLocalState } from '../functions'
 import { captureAppSnapshot, restoreAppSnapshot } from './appSnapshot'
 import { priceQuery, savedRosterPageQuery } from '../queries/rosters'
 import { savedRosterPageKey } from '../queries/queryKeys'
-import { buildIndex } from '../../core/catalogue'
+import { treelessCatalogue } from '../../shared/catalogueIndex'
 import type { LocalRoster } from './localRuntime'
 import { savedDownload } from './savedReference.fixtures'
 // The roster module's own projection, which `../functions` loads lazily, so the test projects before it reads.
 import { projectLocalState as projectRosters } from './rosterFunctions'
-import { offlineRoster } from './offlineRoster.fixtures'
+import { treelessDownload } from './offlineRoster.fixtures'
 
 const mocks = vi.hoisted(() => ({
   page: vi.fn(),
@@ -34,9 +35,9 @@ vi.mock('./runtime', async (actual) => ({ ...(await actual<typeof import('./runt
 vi.mock('./referenceStore', async () => (await import('./savedReference.fixtures')).storedPartReader)
 // These read connected and offline construction; the construction worker answers neither.
 vi.mock('./constructionWorker', () => ({ deviceConstructionRead: () => null, prepareDeviceConstruction: () => {} }))
-vi.mock('../../core/catalogue', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../core/catalogue')>()
-  return { ...actual, buildIndex: vi.fn(actual.buildIndex) }
+vi.mock('../../shared/catalogueIndex', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../shared/catalogueIndex')>()
+  return { ...actual, treelessCatalogue: vi.fn(actual.treelessCatalogue) }
 })
 const client = new QueryClient()
 let state = emptyLocalState('alice')
@@ -56,14 +57,18 @@ vi.mock('./localRuntime', () => ({
   localDocument: async (resource: string) => structuredClone(state.documents[resource]?.data),
   hasLocalChanges: async (resource: string) => state.operations.some((operation) => operation.resource === resource),
 }))
+/** The downloaded rules, which price an Intercessor Squad at 85 points. */
+const loaded = vsOnlyLoaded()
+const download = treelessDownload(loaded)
+const list = { catalogueId: spaceMarines.catalogueId, detachmentIds: [] }
+const squad = { entryId: intercessorSquad.entryId, vs: vsFirstPickOf(loaded, list, intercessorSquad.entryId)! }
 const roster: LocalRoster = {
   ...saveRosterSchema.parse({
     name: 'Army',
-    catalogueId: 'cat',
-    detachmentIds: [],
+    ...list,
     disposition: null,
     limit: 1000,
-    picks: [{ entryId: 'unit' }],
+    picks: [squad],
     prep: null,
   }),
   id: 'army',
@@ -96,21 +101,11 @@ beforeEach(() => {
   state.documents['roster:army'] = { data: roster, serverVersion: 1 }
   client.clear()
   client.setQueryData(['me'], { id: 'alice' })
-  const catalogue = bookOf({ selectionEntries: [{ id: 'unit', name: 'Unit', type: 'model', costs: points(80) }] })
   mocks.reference.mockReturnValue(
     savedDownload([], {
       construction: {
-        version: 1,
+        ...download,
         revision: 'first',
-        files: [
-          system,
-          {
-            catalogue: { id: 'cat', name: 'Catalogue', selectionEntries: [{ id: 'unit', name: 'Unit', type: 'model', costs: points(80) }] },
-          },
-        ],
-        datacards: packRuntimeData(catalogue.datacards),
-        mfm: packRuntimeData(null),
-        vsRoster: packRuntimeData(offlineRoster()),
         rules: packRuntimeData({
           factionKeys: new Map(),
           detachmentReferences: new Map(),
@@ -122,13 +117,13 @@ beforeEach(() => {
   mocks.summaries.mockResolvedValue([roster])
   mocks.page.mockResolvedValue([row])
   mocks.home.mockResolvedValue({ count: 1, rosters: [{ roster, ...row }] })
-  vi.mocked(buildIndex).mockClear()
+  vi.mocked(treelessCatalogue).mockClear()
 })
 afterEach(() => vi.unstubAllGlobals())
 
 it('uses one server batch without inspecting downloaded rules for clean library rows', async () => {
   const result = await savedRosterPage({ data: { ids: ['army'] } })
-  expect({ result, requests: mocks.page.mock.calls.length, rules: vi.mocked(buildIndex).mock.calls.length }).toEqual({
+  expect({ result, requests: mocks.page.mock.calls.length, rules: vi.mocked(treelessCatalogue).mock.calls.length }).toEqual({
     result: [row],
     requests: 1,
     rules: 0,
@@ -140,7 +135,7 @@ it('uses the server Home calculation without rebuilding the local catalogue', as
   expect({
     points: result.rosters[0]?.points,
     requests: mocks.home.mock.calls.length,
-    rules: vi.mocked(buildIndex).mock.calls.length,
+    rules: vi.mocked(treelessCatalogue).mock.calls.length,
   }).toEqual({
     points: 80,
     requests: 1,
@@ -172,7 +167,7 @@ it('calculates real offline points and legality from unsynced choices without ma
   pending({ ...roster, updatedAt: 2, limit: 100, picks: [...roster.picks, ...roster.picks] })
   const result = await savedRosterPage({ data: { ids: ['army'] } })
   expect({ points: result[0]?.points, problem: result[0]?.problem, requests: mocks.page.mock.calls.length }).toEqual({
-    points: 160,
+    points: 170,
     problem: 'over-limit',
     requests: 0,
   })
@@ -180,7 +175,7 @@ it('calculates real offline points and legality from unsynced choices without ma
 
 it('calculates library points locally after a failed connected request', async () => {
   mocks.page.mockRejectedValue(new TypeError('Failed to fetch'))
-  expect((await savedRosterPage({ data: { ids: ['army'] } }))[0]?.points).toBe(80)
+  expect((await savedRosterPage({ data: { ids: ['army'] } }))[0]?.points).toBe(85)
 })
 
 it('retains an acknowledged edit made while the server batch was in flight', async () => {
@@ -208,7 +203,7 @@ it('rejects an old account batch rather than giving it to the new account', asyn
 
 it('does not calculate clean downloaded roster projections when restoring work online', () => {
   projectLocalState(state)
-  expect({ bootstrap: client.getQueryData(['roster-bootstrap', 'army']), rules: vi.mocked(buildIndex).mock.calls.length }).toEqual({
+  expect({ bootstrap: client.getQueryData(['roster-bootstrap', 'army']), rules: vi.mocked(treelessCatalogue).mock.calls.length }).toEqual({
     bootstrap: undefined,
     rules: 0,
   })
@@ -224,7 +219,7 @@ it('persists a server price with its exact choices so it is immediately availabl
   expect({
     cached: restored.getQueryData(query.queryKey),
     changed: restored.getQueryData(priceQuery('cat', [], null, 1000, [...roster.picks, ...roster.picks]).queryKey),
-    rules: vi.mocked(buildIndex).mock.calls.length,
+    rules: vi.mocked(treelessCatalogue).mock.calls.length,
   }).toEqual({ cached: data, changed: undefined, rules: 0 })
 })
 

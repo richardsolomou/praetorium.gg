@@ -1,9 +1,9 @@
 import { expect, type Page, test } from './test'
 import {
   addUnit,
-  chooseBattlefield,
   seededRoster,
-  setupStep,
+  closeSetup,
+  openArmy,
   signUp,
   uniqueName,
   waitForRosterSave,
@@ -35,11 +35,7 @@ test('the deployment checklist identifies two Land Raiders by their passengers',
     )
   }
   await practiceBattle(page, roster)
-  await chooseBattlefield(page)
-  const defender = page.getByRole('group', { name: 'Defender', exact: true })
-  await defender.getByRole('button').first().click()
-  await setupStep(page, 'Deploy')
-  const deploy = page.getByRole('region', { name: 'Deploy', exact: true })
+  const deploy = await openArmy(page)
   const first = deploy.getByRole('button', { name: `Land Raider #1 Embarked: ${SQUAD}`, exact: true })
   const second = deploy.getByRole('button', { name: 'Land Raider #2 Embarked: Terminator Squad', exact: true })
   await expect(first).toBeVisible()
@@ -97,7 +93,7 @@ test('custom names distinguish embarked squads and attached units on a phone', a
 
   await page.reload()
   await cards(page)
-  await page.getByRole('button', { name: 'View', exact: true }).click()
+  await page.getByRole('button', { name: 'Read', exact: true }).click()
   await expect(rhino).toContainText(`EmbarkedAlpha · ${SQUAD} #1 + Commander · Captain`)
   await expectNoHorizontalOverflow(rhino)
   await shot(rhino, 'roster-embark-custom-transport-phone.png')
@@ -109,10 +105,9 @@ test('custom names distinguish embarked squads and attached units on a phone', a
   await page.evaluate(() => (document.documentElement.style.fontSize = ''))
 
   await practiceBattle(page, roster)
-  await setupStep(page, 'Reserves')
-  const reserves = page.getByRole('region', { name: 'Reserves', exact: true })
-  await expect(reserves.getByText(`Embarked: Alpha · ${SQUAD} #1 with Commander · Captain`, { exact: true })).toHaveCount(2)
-  await expect(reserves.getByText('Embarked in Ironclad · Rhino', { exact: true })).toHaveCount(2)
+  const reserves = await openArmy(page)
+  await expect(reserves.getByText(`Embarked: Alpha · ${SQUAD} #1 with Commander · Captain`, { exact: true }).first()).toBeVisible()
+  await expect(reserves.getByText('Embarked in Ironclad · Rhino', { exact: true })).toHaveCount(1)
   await shot(reserves, 'roster-embark-custom-setup-phone.png')
 })
 
@@ -139,16 +134,18 @@ test('a unit embarked in the builder starts in its transport at battle setup', a
   await expect(rhino.getByRole('button', { name: 'Disembark', exact: true })).toBeVisible()
 
   await practiceBattle(page, roster)
-  await setupStep(page, 'Reserves')
-  const reserves = page.getByRole('region', { name: 'Reserves', exact: true })
-  await expect(reserves.getByText('Embarked in Rhino')).toHaveCount(2)
+  const reserves = await openArmy(page)
+  await expect(reserves.getByText('Embarked in Rhino')).toHaveCount(1)
   await shot(reserves, `roster-embark-setup.png`)
 
   await reserves
     .getByRole('button', { name: `Start ${SQUAD} in Battlefield`, exact: true })
     .first()
     .click()
-  await expect(reserves.getByText('Embarked in Rhino')).toHaveCount(1)
+  await expect(reserves.getByText('Embarked in Rhino')).toHaveCount(0)
+  // Each army starts its own units, so the other side's keep the start their list gave them.
+  await closeSetup(reserves)
+  await expect((await openArmy(page, 1)).getByText('Embarked in Rhino')).toHaveCount(1)
 })
 
 test('an attached unit is joined and embarked from its outline, not its cards', async ({ browser }) => {
@@ -176,12 +173,12 @@ test('an attached unit is joined and embarked from its outline, not its cards', 
   await expect(rhino.getByRole('button', { name: 'Disembark', exact: true })).toHaveCount(1)
   await shot(led, `roster-embark-outline.png`)
 
-  await page.getByRole('button', { name: 'View', exact: true }).click()
+  await page.getByRole('button', { name: 'Read', exact: true }).click()
   await expect(bar).toContainText('Unit embarked inRhino')
   await expect(bar.getByRole('button')).toHaveCount(0)
   await expect(inside.filter({ hasText: 'Embarked in' })).toHaveCount(0)
   await shot(led, `roster-embark-outline-view.png`)
-  await page.getByRole('button', { name: 'Build', exact: true }).click()
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
 
   await waitForRosterSave(page, () => bar.getByRole('button', { name: 'Remove', exact: true }).click(), 'embarkedIn')
   await expect(bar).not.toContainText('Unit embarked in')

@@ -1,9 +1,14 @@
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { catalogueSourcesSchema, type CatalogueSourceConfig, type SourceName } from '../../src/server/catalogueSources'
+import {
+  catalogueSourcesSchema,
+  disabledCatalogueSources,
+  type CatalogueSourceConfig,
+  type SnapshotSourceName,
+} from '../../src/server/catalogueSources'
 import { catalogueCompositionSchema, type CatalogueComposition } from '../../src/server/catalogueComposition'
-import { battlemasterCatalogue, fetchInto } from '../../src/server/sync'
+import { fetchInto } from '../../src/server/sync'
 import { userCacheRoot } from './catalogueCache'
 
 /** The commit a GitHub branch points at now. */
@@ -34,66 +39,33 @@ export async function cachedUpstream(repository: string, revision: string, sourc
   return sourcePath ? path.join(directory, sourcePath) : directory
 }
 
+/**
+ * The sources a live refresh follows, each moved to its branch's head: the icons and the translations. Releases move
+ * only when a new one is chosen, and the composition is returned as it is, as no source it could overlay or replace is
+ * followed any more.
+ */
 export async function resolveCatalogueUpstream(
   sources: CatalogueSourceConfig,
   composition: CatalogueComposition | null,
   report: (message: string) => void = () => {},
+  /** Sources the build leaves out (`CATALOGUE_DISABLED_SOURCES`): kept at their pins, never followed. */
+  disabled: ReadonlySet<SnapshotSourceName> = disabledCatalogueSources(),
 ) {
-  const names: SourceName[] = ['definitions']
-  for (const entry of composition?.editions ?? []) {
-    if (entry.edition.status === 'retired' && !entry.snapshot && (entry.base || names.some((name) => !entry.sources[name])))
-      throw new Error(`${entry.edition.id} must pin every source before updating the current rules`)
-  }
-  const heads = new Map<string, string>()
   let changed = false
-  const revision = (label: string, before: string, after: string) => {
-    if (before !== after) {
+  const resolve = <T extends NonNullable<CatalogueSourceConfig['translations']>>(source: T, label: string): T => {
+    if (disabled.has(label as SnapshotSourceName)) return source
+    const head = upstreamHead(source.repository, source.branch)
+    if (head !== source.revision) {
       changed = true
-      report(`${label}: ${before} -> ${after}`)
+      report(`${label}: ${source.revision} -> ${head}`)
     }
-    return after
+    return { ...source, revision: head }
   }
-  const resolve = <T extends CatalogueSourceConfig['definitions']>(source: T, label: string): T => {
-    const key = `${source.repository}@${source.branch}`
-    const head = heads.get(key) ?? upstreamHead(source.repository, source.branch)
-    heads.set(key, head)
-    return { ...source, revision: revision(label, source.revision, head) }
-  }
-  // Battlemaster's terrain corrections (catalogue/patches/battlemaster) are written against one catalogue and refused
-  // against any other, so following it fails every refresh: the pin moves only with corrections rewritten for the new one.
-  const terrain = (await battlemasterCatalogue(sources.battlemaster)).revision
-  if (terrain !== sources.battlemaster.revision)
-    report(
-      `battlemaster: held at ${sources.battlemaster.revision}; upstream serves ${terrain}, which needs its terrain corrections rewritten`,
-    )
   const nextSources = catalogueSourcesSchema.parse({
-    ...Object.fromEntries(
-      [...names, 'icons' as const].flatMap((name) => {
-        const source = sources[name]
-        return source ? [[name, resolve(source, name)]] : []
-      }),
-    ),
+    icons: resolve(sources.icons, 'icons'),
     ...(sources.translations ? { translations: resolve(sources.translations, 'translations') } : {}),
     // A release is pinned by its archive and moves only when a new release is chosen.
     ...(sources.summaries ? { summaries: sources.summaries } : {}),
-    battlemaster: sources.battlemaster,
   })
-  const nextComposition = composition
-    ? catalogueCompositionSchema.parse({
-        ...composition,
-        overlays: composition.overlays.map((overlay) => resolve(overlay, `overlay ${overlay.source}`)),
-        editions: composition.editions.map((entry) =>
-          entry.edition.status === 'retired' || entry.snapshot
-            ? entry
-            : {
-                ...entry,
-                sources: Object.fromEntries(
-                  Object.entries(entry.sources).map(([name, source]) => [name, resolve(source, `${entry.edition.id}/${name}`)]),
-                ),
-                overlays: entry.overlays.map((overlay) => resolve(overlay, `${entry.edition.id}/overlay ${overlay.source}`)),
-              },
-        ),
-      })
-    : null
-  return { sources: nextSources, composition: nextComposition, changed }
+  return { sources: nextSources, composition: composition && catalogueCompositionSchema.parse(composition), changed }
 }

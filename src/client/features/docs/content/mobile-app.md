@@ -2,7 +2,7 @@ The Praetorium app opens the same site as praetorium.gg, with the same account, 
 
 ## Get the app
 
-On iPhone and iPad, install [Praetorium from the App Store](https://apps.apple.com/app/praetorium-gg/id6806875244). Safari on those devices also offers it in a banner at the top of praetorium.gg. On Android, install [Praetorium from Google Play](https://play.google.com/store/apps/details?id=gg.praetorium). On a computer, Home shows both store badges under its opening band, and an Android phone shows only Google Play's. Signed in, **Not now** hides them, and they stay away while you have opened the app in the past month. [Apps](/apps) lists the app with every AI assistant Praetorium works in.
+On iPhone and iPad, install [Praetorium from the App Store](https://apps.apple.com/app/praetorium-gg/id6806875244). Safari on those devices also offers it in a banner at the top of praetorium.gg. On Android, install [Praetorium from Google Play](https://play.google.com/store/apps/details?id=gg.praetorium). On a computer, Home shows both store badges under its opening band, and an Android phone shows only Google Play's. Signed in, they sit in Home's **Apps** section. [Apps](/apps) lists the app with every AI assistant Praetorium works in.
 
 ## Sign in on the app
 
@@ -18,7 +18,7 @@ If the app can't reach Praetorium when it opens, it shows the copy saved on your
 
 Changes you make offline are saved on the phone and sync when you're back online. The bar then shows how many are waiting. Choose **Details** to open **Saved changes**, where **Sync now** tries again and **Export saved changes** downloads them as a file. Keep the app installed until they've synced.
 
-A battle change you make just before closing the app is saved on the phone too, and syncs the next time you open it. That includes drawing cards; if Praetorium had already drawn the cards, you keep the ones it drew once the app syncs. Several quick changes in a row sync in the order you made them. If your opponent changed the battle first, or an earlier change didn't go through, it waits in **Saved changes** for you to review.
+A roster edit is saved on the phone as you make it, so one made just before you close the app or leave the page is kept, and it syncs once your edits pause. A battle change you make just before closing the app is saved on the phone too, and syncs the next time you open it. That includes drawing cards; if Praetorium had already drawn the cards, you keep the ones it drew once the app syncs. Several quick changes in a row sync in the order you made them. If your opponent changed the battle first, or an earlier change didn't go through, it waits in **Saved changes** for you to review.
 
 If nothing has been saved on the phone yet, the app shows **Praetorium could not load**. Reconnect and choose **Try again**.
 

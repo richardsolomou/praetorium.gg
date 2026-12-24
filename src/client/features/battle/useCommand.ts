@@ -2,7 +2,7 @@ import { type QueryClient, useQueryClient } from '@tanstack/react-query'
 import { posthog } from 'posthog-js'
 import { type RefObject, useCallback, useEffect, useRef, useState } from 'react'
 import type { z } from 'zod'
-import type { Command, SubmitResult } from '../../../core/battle'
+import type { Command } from '../../../core/battle'
 import type { submitSchema } from '../../../contracts/schemas'
 import { isRosterNotUsable } from '../../../core/rosterUse'
 import { OfflineRefusal } from '../../offline/offlineRefusal'
@@ -16,7 +16,7 @@ import { writeAppSnapshot } from '../../offline/appStorage'
 import { isFetchNetworkFailure } from '../../networkErrors'
 import { battleCommandsPending, sendingBattleCommands } from '../../pendingWrites'
 import { forgetWaitingPress, predictedBattle, savedBattleAt, saveWaitingPress } from '../../offline/battleFunctions'
-import { asSentence } from '../../text'
+import { asSentence, formatList } from '../../text'
 
 /** An army the server builds before it is attached: a saved list it prices and freezes, or one from a faction alone. */
 export type RosterAttachment = Extract<z.infer<typeof submitSchema>['command'], { kind: 'attach-saved-roster' | 'attach-army-only' }>
@@ -33,14 +33,31 @@ export type SendCommand = (
     /** The screen worked out on this device now shows the command, ahead of the service's answer. */
     shown?: () => void
     complete?: (appended: boolean) => void
+    /**
+     * For a later step of a write sent as several commands, as Correct's swap: the part of the screen the step relies on.
+     * The step goes only to the history the step ahead of it answered with; when the other seat wrote first and the newer
+     * screen reads the same here, it is sent again there as a new command, which the service checks afresh.
+     */
+    holds?: (view: BattleView) => string
+    /** What the player is told when the command doesn't land, as which steps ahead of it were saved. */
+    failed?: string
+    /** Counted in a battle scored by hand, so it is dropped, and said so, once the other device has dealt the mission cards. */
+    byHand?: boolean
   },
 ) => void
+/** Why a command failed, a new object each time, so the same reason twice in a row is said twice. */
+export type CommandProblem = { text: string }
 type QueuedCommand = {
   command: SubmittedCommand
   basedOn: number
   background?: boolean
   onlyAt?: number
   complete?: (appended: boolean) => void
+  holds?: (view: BattleView) => string
+  failed?: string
+  byHand?: boolean
+  /** How many times a stale later step was sent again (`holds`). */
+  tries?: number
   /** The operation ID a press made while another waited on its answer was saved on the device under (`saveWaitingPress`). */
   saved?: Promise<string | null>
 }
@@ -57,14 +74,96 @@ export const confirmedSeq = (screen: { view: { seq: number } }) => predictions.g
 /** Commands that change the result, felt as a success; every other one the player sends is a light tap. */
 const MOMENTS = new Set<string>(['score', 'score-secondary', 'score-settlement', 'acknowledge-scoring', 'begin-battle', 'end-battle'])
 
-function explain(result: SubmitResult, setup: boolean, command: SubmittedCommand) {
+type Answer = Awaited<ReturnType<typeof submit>>
+type BattleScreen = Extract<NonNullable<Answer['screen']>, { kind: 'battle' }>
+type BattleView = BattleScreen['view']
+/** How many times a later step is sent again after the other seat wrote first, so a busy table can't keep it looping. */
+const STEP_RETRIES = 2
+
+const SETUP_CHANGED = 'That choice didn’t save. Choose it again.'
+
+/** What a player counting by hand is told once the other device's deal beats their last points. */
+function lostToDeal(commands: readonly SubmittedCommand[]) {
+  const lost = new Map<string, number>()
+  for (const command of commands) {
+    if (command.kind === 'score') lost.set(`${command.category} VP`, (lost.get(`${command.category} VP`) ?? 0) + command.delta)
+    if (command.kind === 'adjust-cp') lost.set('CP', (lost.get('CP') ?? 0) + command.delta)
+  }
+  const amounts = [...lost].filter(([, delta]) => delta)
+  if (!amounts.length) return null
+  const one = amounts.length === 1 && Math.abs(amounts[0]![1]) === 1
+  const onCard = amounts.every(([what, delta]) => what !== 'CP' && delta > 0)
+  const said = formatList(amounts.map(([what, delta]) => `${delta < 0 ? '−' : ''}${Math.abs(delta)} ${what}`))
+  const next = onCard ? `Add ${one ? 'it' : 'them'} on the card.` : 'Make the change again.'
+  return `${said} ${one ? 'wasn’t' : 'weren’t'} saved: the mission cards were just dealt. ${next}`
+}
+
+function explain({ result, screen }: Answer, item: QueuedCommand, queued: readonly QueuedCommand[]) {
   if (result.outcome === 'appended') return null
+  if (item.byHand && screen?.kind === 'battle' && !screen.view.settings.manual) {
+    const dropped = afterFailedCommand(queued, item, screen.view.seq).dropped
+    return lostToDeal([item, ...dropped].filter((press) => press.byHand).map((press) => press.command))
+  }
+  if (result.outcome !== 'stale') return asSentence(result.reason)
+  if (screen?.kind !== 'battle') return 'Your opponent got there first. Try that again.'
+  const { view } = screen
+  const setup = view.status === 'setup'
   // A roster choice leaves its chooser open, unchanged, so it has to say why.
-  if (result.outcome === 'stale' && setup)
-    return isRosterAttachment(command) ? 'The setup changed while that was saving. Choose the roster again.' : null
-  // Shared setup redraws from the winner; live controls remain available to retry.
-  if (result.outcome === 'stale') return 'Your opponent got there first. Try that again.'
-  return asSentence(result.reason)
+  if (setup && isRosterAttachment(item.command)) return 'The setup changed while that was saving. Choose the roster again.'
+  // The screen redraws from the winner, which needs no word when it already shows this press: in setup, when both made
+  // the same choice; in play, when the other device settled the same turn, which clears the pending settlement or
+  // finishes the battle. A press it doesn't show, this one or one queued behind it that is dropped with it, has to be
+  // made again, so it says so.
+  const shown = (command: SubmittedCommand) =>
+    setup ? choiceStands(view, command) : command.kind === 'settle-opponent-turn' && view.settlementRound === null
+  const dropped = afterFailedCommand(queued, item, view.seq).dropped
+  if ([item, ...dropped].every((press) => press.background || shown(press.command))) return null
+  // Live controls remain available to retry.
+  return setup ? SETUP_CHANGED : 'Your opponent got there first. Try that again.'
+}
+
+/**
+ * Whether the screen the service answered with already shows what a setup press chose, as when another device made the
+ * same choice first. A press this can't read counts as not shown, so it is never dropped without a word.
+ */
+export function choiceStands(view: BattleScreen['view'], command: SubmittedCommand): boolean {
+  const acting = () =>
+    view.players.find((player) => player.id === ('playerId' in command && command.playerId ? command.playerId : view.viewerId))
+  switch (command.kind) {
+    case 'set-setup-checked':
+      return (view.setupChecked ?? []).includes(command.step) === command.checked
+    case 'set-attacker':
+      return view.attackerId === command.attackerId
+    case 'set-first-turn':
+      return view.firstPlayerId === command.firstPlayerId
+    case 'set-side-disposition':
+      return view.players.some((player) => player.side === command.side && player.disposition === command.disposition)
+    case 'set-side-warlord':
+      return view.players.some((player) => player.side === command.side && player.warlord === command.playerId)
+    case 'set-battle-group':
+      return view.groupId === command.groupId
+    case 'set-deployment':
+      return view.deploymentId === command.patternId
+    case 'set-battlefield':
+      return view.deploymentId === command.patternId && view.settings.terrainLayoutId === command.terrainLayoutId
+    case 'set-painted':
+      return acting()?.painted === command.painted
+    case 'set-unit-formation': {
+      const unit = acting()?.units.find((candidate) => candidate.key === command.unitKey)
+      return unit?.formation === command.formation && unit.embarkedIn === command.transportKey
+    }
+    case 'set-prep': {
+      const captain = acting()
+      const keys = (cards: readonly { key: string }[]) => cards.map((card) => card.key).join()
+      return (
+        captain?.secondaryMode === command.secondaryMode &&
+        captain.primaryCard?.key === command.primary?.key &&
+        keys(captain.secondaries) === keys(command.secondaries)
+      )
+    }
+    default:
+      return false
+  }
 }
 
 /**
@@ -125,6 +224,8 @@ async function sendQueued({
   unshown?: RefObject<Set<QueuedCommand>>
 }) {
   draining.current = true
+  // The service's newest answer in this run, the history a later step was worked out against (`holds`).
+  let answered: BattleView | undefined
   try {
     while (queued.current.length) {
       const item = queued.current.shift()
@@ -134,11 +235,19 @@ async function sendQueued({
         // Only a press saved while it waited yields first: any other is sent in this tick, so a command queued right after
         // it, as an effect queues one, finds it ahead (`saveWaitingPress`).
         const operationId = item.saved ? ((await item.saved.catch(() => null)) ?? undefined) : undefined
+        const expected = item.holds && answered ? item.holds(answered) : undefined
+        if (expected !== undefined) item.onlyAt = answered!.seq
         const expectedSeq = item.onlyAt ?? seen.current
-        const { result, screen } = await submit({ data: { token, expectedSeq, command: item.command, operationId } })
-        const setup = screen?.kind === 'battle' && screen.view.status === 'setup'
-        const problem = explain(result, setup, item.command)
-        if (!item.background || result.outcome === 'refused') setProblem(problem)
+        const answer = await submit({ data: { token, expectedSeq, command: item.command, operationId } })
+        const { result, screen } = answer
+        const again =
+          result.outcome === 'stale' &&
+          expected !== undefined &&
+          screen?.kind === 'battle' &&
+          (item.tries ?? 0) < STEP_RETRIES &&
+          item.holds!(screen.view) === expected
+        const problem = again || result.outcome === 'appended' ? null : (item.failed ?? explain(answer, item, queued.current))
+        if (!again && (!item.background || result.outcome === 'refused')) setProblem(problem)
         // A realtime refetch that landed while this command was in flight can hold a newer screen than its answer, and so can
         // the predictions of commands queued behind it, unless this one failed and they are about to be dropped.
         const shown = queryClient.setQueryData(battleQuery(token).queryKey, (held) =>
@@ -154,6 +263,14 @@ async function sendQueued({
         if (shown?.kind === 'battle' && screen?.kind === 'battle' && shown.view.seq === screen.view.seq) predictions.delete(shown)
         if (projection?.current && screen?.kind === 'battle') projection.current.confirmed = screen
         if (screen?.kind === 'battle') seen.current = Math.max(seen.current, screen.view.seq)
+        if (screen?.kind === 'battle') answered = screen.view
+        if (again) {
+          // Its saved copy was taken back with the stale answer (`submit`), so it goes again under a new operation ID.
+          item.saved = undefined
+          item.tries = (item.tries ?? 0) + 1
+          queued.current.unshift(item)
+          continue
+        }
         // Before the snapshot write yields, so the screen and anything shown ahead of it change in one render.
         item.complete?.(result.outcome === 'appended')
         void queryClient.invalidateQueries({ queryKey: reportKey(token) })
@@ -170,8 +287,9 @@ async function sendQueued({
           const authoritativeSeq = screen?.kind === 'battle' ? screen.view.seq : item.basedOn
           const { kept, dropped } = afterFailedCommand(queued.current, item, authoritativeSeq)
           for (const candidate of dropped) drop(candidate)
-          // A stale press drops nothing when nothing was queued behind it, but its player still has to press again.
-          if (dropped.length || (result.outcome === 'stale' && !item.background))
+          // A stale press drops nothing when nothing was queued behind it, but its player still has to press again, unless
+          // the answered screen already shows it.
+          if (dropped.length || (result.outcome === 'stale' && !item.background && problem))
             posthog.capture('battle_command_failed', {
               command: item.command.kind,
               reason: result.outcome,
@@ -264,12 +382,14 @@ export const DOUBLE_TAP_MS = 300
  * Sends commands sequentially against the latest history this device has seen.
  *
  * Every response carries the authoritative screen. Refusals remain visible, setup
- * collisions quietly redraw, and live collisions ask the player to retry. The queue
- * prevents one device's taps from racing under the battle-wide `expectedSeq`.
+ * collisions redraw and ask again only for a choice the new screen doesn't show, and
+ * live collisions ask the player to retry. The queue prevents one device's taps from
+ * racing under the battle-wide `expectedSeq`.
  */
 export function useCommand(token: string, seq: number) {
   const queryClient = useQueryClient()
-  const [problem, setProblem] = useState<string | null>(null)
+  const [problem, setFailure] = useState<CommandProblem | null>(null)
+  const setProblem = useCallback((text: string | null) => setFailure(text === null ? null : { text }), [])
   const [pending, setPending] = useState(false)
   const [settling, setSettling] = useState(false)
   /** The history this hook last saw, which runs ahead of props between renders. */
@@ -307,10 +427,15 @@ export function useCommand(token: string, seq: number) {
       setPending(value)
     }
     return drainCommands({ token, queryClient, seen, queued, draining, setPending: answered, setProblem, projection, unshown })
-  }, [queryClient, settle, token])
+  }, [queryClient, setProblem, settle, token])
 
   const send: SendCommand = useCallback(
     (command, options) => {
+      const held = options?.byHand ? queryClient.getQueryData(battleQuery(token).queryKey) : undefined
+      if (held?.kind === 'battle' && !held.view.settings.manual) {
+        setProblem(lostToDeal([command]))
+        return options?.complete?.(false)
+      }
       const blocking = !options?.background && options?.blocking !== false
       // The controls stay enabled until a result shows, so a second tap on them would act on a screen the first already changed.
       const event = lastClick
@@ -321,6 +446,9 @@ export function useCommand(token: string, seq: number) {
         background: options?.background,
         onlyAt: options?.onlyAt,
         complete: options?.complete,
+        holds: options?.holds,
+        failed: options?.failed,
+        byHand: options?.byHand,
       }
       // A command queued behind one still waiting on its answer is saved on the device now, against the history that one
       // leaves, rather than only when its turn to send comes.
@@ -347,7 +475,7 @@ export function useCommand(token: string, seq: number) {
           })
       void drain()
     },
-    [drain, queryClient, seq, settle, token],
+    [drain, queryClient, seq, setProblem, settle, token],
   )
 
   const attachRoster = useCallback(
@@ -361,7 +489,7 @@ export function useCommand(token: string, seq: number) {
         setPending(true)
         void drain()
       }),
-    [drain, seq, token],
+    [drain, seq, setProblem, token],
   )
 
   return { send, attachRoster, problem, pending: pending || settling }

@@ -305,7 +305,11 @@ export function withGroupsAndTournaments<B extends ProductBase>(Base: B) {
     }
 
     async battleGroups(battleId: string) {
-      return this.read('battle_groups', [battleId], z.object({ current: battleGroup.nullable(), options: z.array(battleGroup) }))
+      return this.read(
+        'battle_groups',
+        [battleId],
+        z.object({ current: battleGroup.nullable(), options: z.array(battleGroup), locked: z.boolean() }),
+      )
     }
 
     async groupCommand<S extends z.ZodType>(command: Record<string, unknown>, result: S): Promise<z.output<S>> {

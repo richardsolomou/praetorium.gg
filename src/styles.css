@@ -55,6 +55,8 @@
   --color-info: #9db6d4;
   --color-admin: #b9a0df;
   --color-supporter: #e8cf86;
+  /* What a player customised for narrative play: Supporter Gold's value, its own token so the two can part. */
+  --color-custom: #e8cf86;
   --color-side-a: #f57a7a;
   --color-side-a-fill: #f57a7a;
   --color-side-a-ink: #0f1113;
@@ -110,7 +112,6 @@
    */
   --ease-settle: cubic-bezier(0.16, 1, 0.3, 1);
   --animate-draw: draw 280ms var(--ease-settle);
-  --animate-draw-down: draw-down 420ms var(--ease-settle);
   --animate-strike: strike 320ms var(--ease-settle);
   --animate-figure: figure 260ms var(--ease-settle);
   --animate-navigate: navigate 8s 300ms var(--ease-settle) both;
@@ -127,12 +128,6 @@
     }
     to {
       scale: 0.9 1;
-    }
-  }
-
-  @keyframes draw-down {
-    from {
-      scale: 1 0;
     }
   }
 
@@ -191,12 +186,14 @@
     scroll-behavior: auto !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    /* None at all: `transition-property` starts as `all`, so any duration here makes every element draw its old size
+     * for a few frames after a resize. */
+    transition-duration: 0s !important;
   }
 
   /* Its own rule: a browser without this pseudo-element would drop the whole list above. */
   ::details-content {
-    transition-duration: 0.01ms !important;
+    transition-duration: 0s !important;
   }
 }
 
@@ -285,7 +282,6 @@ html[data-platform='android'] [data-store-apple] {
     bottom: 4rem;
   }
 
-  html[data-native-app='true'] [data-setup-bar],
   html[data-native-app='true'] [data-replay-timeline] {
     bottom: 4rem;
   }
@@ -293,6 +289,14 @@ html[data-platform='android'] [data-store-apple] {
 
 html[data-native-app='true'] [data-native-app-frame] {
   padding-bottom: 4rem;
+}
+
+/*
+ * The application's shell already keeps the page below the status bar. Android's WebView still reports the status bar's
+ * inset, which would leave that much blank space above every dialog header; iOS reports 0.
+ */
+html[data-native-app='true'] {
+  --dialog-inset-top: 0px;
 }
 
 html[data-native-app='true'] main [data-results-summary] {
@@ -334,7 +338,7 @@ html[data-native-app='true'] [data-native-app-content][data-immersive='true'] {
     max-height: none;
     translate: none;
     border-width: 0;
-    padding-top: env(safe-area-inset-top);
+    padding-top: var(--dialog-inset-top);
     padding-bottom: env(safe-area-inset-bottom);
   }
 
@@ -343,6 +347,14 @@ html[data-native-app='true'] [data-native-app-content][data-immersive='true'] {
     bottom: auto;
     height: calc(100dvh - 4rem - env(safe-area-inset-bottom));
     padding-bottom: 0;
+  }
+
+  /*
+   * The application's tabs are a flat 4rem: its shell already keeps the page clear of the system bars. Android's WebView
+   * still reports the navigation bar's inset, which here would leave a strip of the page showing between prompt and tabs.
+   */
+  html[data-native-app='true']:has([data-battle-prompt]) [data-slot='dialog-content'] {
+    height: calc(100dvh - 4rem);
   }
 
   /* Battle prompts are non-modal here, so nothing else stops a swipe on one scrolling the page behind it. */
@@ -381,10 +393,6 @@ html[data-native-app='true'] [data-native-app-content][data-immersive='true'] {
     --toast-bottom: calc(5rem + env(safe-area-inset-bottom));
   }
 
-  html:has([data-setup-bar]) {
-    --toast-bottom: calc(9rem + env(safe-area-inset-bottom));
-  }
-
   /* `TurnControl` reports its own height, which a block reason, the clock button or large text can more than double. */
   html:has([data-turn-control]) {
     --toast-bottom: calc(4.5rem + var(--turn-control-height, 4.5rem) + env(safe-area-inset-bottom));
@@ -395,9 +403,13 @@ html[data-native-app='true'] [data-native-app-content][data-immersive='true'] {
     --toast-bottom: calc(1rem + env(safe-area-inset-bottom));
   }
 
+  /* The roster's points bar reports its height too, so a message about a unit never covers the total it changed. */
+  html:has([data-roster-footer]) {
+    --toast-bottom: calc(4.5rem + var(--roster-footer-height, 5rem) + env(safe-area-inset-bottom));
+  }
+
   html:not([data-native-app='true']) [data-turn-control],
-  html:not([data-native-app='true']) [data-pane='loadout'],
-  html:not([data-native-app='true']) [data-setup-bar] {
+  html:not([data-native-app='true']) [data-pane='loadout'] {
     bottom: calc(4rem + env(safe-area-inset-bottom));
   }
 
@@ -454,10 +466,13 @@ html[data-native-app='true'] [data-battle-sticky-header] {
   }
 }
 
+@utility step-number {
+  @apply font-display text-4xl leading-none font-bold text-faint tabular-nums sm:text-5xl;
+}
+
 @media (max-width: 1023px) {
   html[data-native-shell='true'] [data-turn-control],
-  html[data-native-shell='true'] [data-pane='loadout'],
-  html[data-native-shell='true'] [data-setup-bar] {
+  html[data-native-shell='true'] [data-pane='loadout'] {
     bottom: 0;
   }
 
@@ -767,6 +782,54 @@ html[data-native-app='true'] [data-battle-sticky-header] {
   .pack-stratagem dt {
     font-size: 0.9em;
   }
+
+  /*
+   * The phase sheet runs on through its columns, so a short phase leaves no gap beside it, and each phase opens on a solid
+   * bar a player can find across a table. A Stratagem's parts run on as sentences, since a column has no room for labels.
+   */
+  .pack-phases {
+    column-gap: 5mm;
+    font-size: 7.5pt;
+
+    @media print, (width >= 40rem) {
+      columns: 3;
+    }
+
+    .pack-section > h2 {
+      column-span: none;
+      margin: 0 0 1.2mm;
+      padding: 0.6mm 1.5mm;
+      background: #000 !important;
+      color: white !important;
+      font-size: 10pt;
+      print-color-adjust: exact;
+    }
+    .pack-subhead {
+      margin-top: 0;
+      border-bottom: 0.6pt solid #000 !important;
+    }
+    .pack-rule {
+      margin-bottom: 1.6mm;
+    }
+    .pack-stratagem {
+      :is(dl, dl > div) {
+        display: block;
+      }
+      dl > div + div {
+        margin-top: 0.4mm;
+      }
+      dt {
+        display: inline;
+        font-weight: 700;
+      }
+      dt::after {
+        content: ': ';
+      }
+      :is(dd, dd > p:first-child) {
+        display: inline;
+      }
+    }
+  }
 }
 
 @media print {
@@ -870,6 +933,12 @@ html[data-native-app='true'] [data-battle-sticky-header] {
 
   /* The fixed phone header's height, which sticky bars and anchor targets clear; the desktop rail sits beside the page instead. */
   --app-header: 3rem;
+
+  /*
+   * The status bar's height a full-screen dialog clears at its top; `src/client/components/Dialog.tsx` offsets its header
+   * buttons by it, and global search, the battle round summary and the onboarding guide's prompts clear it the same way.
+   */
+  --dialog-inset-top: env(safe-area-inset-top);
 
   /* Phone toasts rise from the foot, above the tab bar and any bar pinned over it, so they never cover the state at the top. */
   --toast-bottom: calc(1rem + env(safe-area-inset-bottom));
@@ -1481,10 +1550,6 @@ html:active-view-transition-type(page) {
 }
 
 /** A big wide assembly-step number beside the step it opens. */
-@utility step-number {
-  @apply font-display text-4xl leading-none font-bold text-faint tabular-nums sm:text-5xl;
-}
-
 @media (max-width: 1023px) {
   html[data-native-shell='true'] [data-replay-timeline] {
     bottom: calc(4rem + env(safe-area-inset-bottom));

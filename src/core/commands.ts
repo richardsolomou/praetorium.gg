@@ -33,6 +33,9 @@ import { CLAIM_CP_GAINS_MAX, CP_GAIN_CONDITIONS, CP_GAIN_EVENTS, CP_GAINS_MAX, E
 import { MISSION_SELECTION_KINDS } from './missionSelections'
 import { UNIT_NICKNAME_MAX_LENGTH, UNIT_NOTE_MAX_LENGTH } from './unitNotes'
 import { PROFILE_NAME_MAX_LENGTH } from './profileName'
+import { frozenPickSchema } from './frozenPicks'
+import { atMost, customAbilitySchema, unitStatsSchema, weaponStatsSchema } from './customUnits'
+import { abilityGrantsSchema } from './combatAdjustments'
 
 const id = z.string().min(1).max(64)
 /** A Stratagem, mission card, deployment, layout or twist: VS Data's IDs run past 64 characters. */
@@ -43,9 +46,64 @@ export const clockLimitMinutes = z.number().int().min(5).max(300)
 /** One side's final victory points as `report-result` takes them. */
 export const reportedVp = z.number().int().min(0).max(999)
 const name = z.string().min(1).max(ROSTER_NAME_MAX_LENGTH)
+
+/** The most rules a list freezes pick limits for, and the most options, moments and entries one rule's limits name. */
+export const CHOICE_LIMITS_MAX = 24
+export const CHOICE_LIMIT_ENTRIES_MAX = 16
+const choiceOptions = z.array(name).min(1).max(CHOICE_LIMIT_ENTRIES_MAX)
+const choiceCount = z.number().int().min(1).max(CHOICE_LIMIT_ENTRIES_MAX)
+const choiceRoll = z.object({ count: choiceCount, spends: z.boolean(), duplicates: z.enum(['rerolled', 'no-effect']) })
+const choiceLasts = z.enum(['phase', 'battle-round', 'next-own-turn', 'next-own-command-phase', 'battle', 'until-completed'])
+const choiceSelectionSchema = z.object({
+  choose: choiceCount,
+  roll: choiceRoll.optional(),
+  at: z
+    .array(
+      z.union([
+        reminderTimingSchema.and(
+          z.object({ rounds: z.array(z.number().int().min(1).max(BATTLE_ROUNDS)).min(1).max(BATTLE_ROUNDS).optional() }),
+        ),
+        z.object({ moment: z.enum(['battle-formations', 'battle-start']) }),
+      ]),
+    )
+    .min(1)
+    .max(CHOICE_LIMIT_ENTRIES_MAX),
+  repeat: z.enum(['free', 'once-per-battle']),
+  lasts: choiceLasts,
+  stacks: z.literal(true).optional(),
+  starts: choiceOptions.optional(),
+  // Each part's own pick of a pick made of parts (`ChoicePart`). A bundle from before parts strips them and reads the
+  // whole around them, which the compile writes never to limit more than the parts do.
+  parts: z
+    .array(z.object({ name, options: choiceOptions, choose: choiceCount, roll: choiceRoll.optional(), lasts: choiceLasts }))
+    .min(2)
+    .max(CHOICE_LIMIT_ENTRIES_MAX)
+    .optional(),
+})
+/** One rule's frozen pick limits (`FrozenChoiceLimit`), which only fielding writes; it drops any this refuses. */
+export const choiceLimitSchema = z.object({
+  rule: name,
+  selection: choiceSelectionSchema.optional(),
+  selectionFrom: name.optional(),
+  extraUses: z
+    .array(z.object({ source: name, options: choiceOptions.optional(), count: z.number().int().min(1).max(CHOICE_LIMIT_ENTRIES_MAX) }))
+    .min(1)
+    .max(CHOICE_LIMIT_ENTRIES_MAX)
+    .optional(),
+  restrictions: z
+    .array(z.object({ source: name, only: choiceOptions, units: choiceOptions }))
+    .min(1)
+    .max(CHOICE_LIMIT_ENTRIES_MAX)
+    .optional(),
+  allActive: name.optional(),
+  addedBy: z.array(name).min(1).max(CHOICE_LIMIT_ENTRIES_MAX).optional(),
+})
+const choiceLimitsSchema = z.array(choiceLimitSchema).min(1).max(CHOICE_LIMITS_MAX)
 export const MODEL_LINES_MAX = 20
 /** The pieces one line of a unit's models by kind can carry. */
 const KIND_LINE_PIECES_MAX = 50
+/** The other options one use of an army-wide pick can name as still used that round: more than any rule offers. */
+export const ARMY_CHOICE_ALONGSIDE_MAX = 12
 const modelLine = z
   .number()
   .int()
@@ -66,6 +124,26 @@ export const kindLinesSchema = z
 export { id as idSchema, name as nameSchema, rosterLimit as rosterLimitSchema, ruleId as ruleIdSchema }
 export const detachmentIdSchema = z.string().min(1).max(128)
 const vsId = z.string().min(1).max(256)
+
+/** `custom` as a pick stores it, and as the stored list returns it (`savedCustom`). */
+export const customUnitSchema = z.object({
+  points: z.int().min(-1000).max(1000).optional(),
+  abilities: z.array(customAbilitySchema).max(5).optional(),
+  units: z.record(vsId, unitStatsSchema).refine(atMost(10)).optional(),
+  weapons: z.record(vsId, weaponStatsSchema).refine(atMost(30)).optional(),
+})
+
+/** `custom` as an agent sends it: a key it doesn't take is refused by name at every level, as the agent's pick refuses one. */
+export const agentCustomUnitSchema = customUnitSchema
+  .extend({
+    abilities: z
+      .array(customAbilitySchema.extend({ grants: abilityGrantsSchema.strict().optional() }).strict())
+      .max(5)
+      .optional(),
+    units: z.record(vsId, unitStatsSchema.strict()).refine(atMost(10)).optional(),
+    weapons: z.record(vsId, weaponStatsSchema.strict()).refine(atMost(30)).optional(),
+  })
+  .strict()
 export const vsPickSchema = z.object({
   models: z.record(vsId, z.number().int().min(0).max(60)),
   options: z.record(vsId, z.record(vsId, z.number().int().min(0).max(60))),
@@ -128,6 +206,12 @@ export const rosterPickSchema = z.object({
     ),
   nickname: z.string().max(UNIT_NICKNAME_MAX_LENGTH).optional(),
   note: z.string().max(UNIT_NOTE_MAX_LENGTH).optional(),
+  // Read through `isCustomPick`, never on its own: an empty customisation is no custom unit.
+  custom: customUnitSchema
+    .optional()
+    .describe(
+      "The player's own changes for narrative play: points added or taken away, abilities they wrote, and unit and weapon stat lines, keyed by VS Data line ID, that replace the printed ones. Keep it as read.",
+    ),
   floor: z
     .literal(true)
     .optional()
@@ -140,6 +224,11 @@ export const rosterPickSchema = z.object({
   rulesVersion: id
     .optional()
     .describe('The earlier rules version this unit was saved in before its list moved to another; keep it as read, never set it.'),
+  // A record that no longer reads, as one a later version wrote, is dropped rather than refusing the whole list.
+  frozen: frozenPickSchema
+    .optional()
+    .catch(undefined)
+    .describe('The unit as it was last built before VS Data, for a unit to reselect; keep it as read, never set it.'),
 })
 const phase = z.enum(PHASES)
 const missed = z.object({ round: z.number().int().min(1).max(BATTLE_ROUNDS), phase, turn: id }).optional()
@@ -274,6 +363,12 @@ export type FrozenArmyRules = z.infer<typeof frozenArmyRulesSchema>
 export const frozenCombatSchema = z.object({
   table: z.array(z.string().max(1_000_000)).max(100_000),
   units: z.record(z.string().max(400), z.string().max(1_000_000)),
+  /**
+   * The keys of `units` the catalogue builds no projection for, as a retired datasheet, which read as no unit. Only the
+   * backfill freezes one, where today's read has none either; an older server drops it and reads such a request from the
+   * catalogue, as it did.
+   */
+  unavailable: z.array(z.string().max(400)).max(1_000).optional(),
 })
 export type FrozenCombat = z.infer<typeof frozenCombatSchema>
 const battlePrep = z.object({
@@ -380,6 +475,8 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
             .array(z.object({ ability: name }))
             .max(CLAIM_CP_GAINS_MAX)
             .optional(),
+          // Limits a later version wrote that no longer read are dropped rather than refusing the whole list: it limits nothing.
+          choiceLimits: choiceLimitsSchema.optional().catch(undefined),
           borrowedDetachment: z.string().max(ROSTER_NAME_MAX_LENGTH).optional(),
           units: z
             .array(
@@ -388,6 +485,7 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
                 name: name,
                 nickname: z.string().max(UNIT_NICKNAME_MAX_LENGTH).optional(),
                 note: z.string().max(UNIT_NOTE_MAX_LENGTH).optional(),
+                custom: z.literal(true).optional(),
                 points: z.number().int().min(0).max(10_000),
                 models: z.number().int().min(0).max(100),
                 wounds: z.number().int().min(1).max(100).optional(),
@@ -396,6 +494,7 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
                     z.object({
                       name: name,
                       models: z.number().int().min(1).max(100),
+                      model: z.string().max(200).optional(),
                       wounds: z.number().int().min(1).max(100).optional(),
                       wargear: z.array(z.object({ name: name, count: z.number().int().min(1).max(100) })).max(50),
                     }),
@@ -467,6 +566,9 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
     kind: z.literal('set-prep'),
     ...battlePrep.shape,
     playerId: id.optional(),
+    // The other side's cards, which make it deal the missions of a battle scored by hand. A reader before it strips it and
+    // records the first side's cards alone.
+    deals: battlePrep.extend({ playerId: id }).optional(),
   }),
   z.object({ kind: z.literal('deploy-unit'), unitKey: id, deployed: z.boolean(), playerId: id.optional() }),
   z.object({
@@ -478,6 +580,27 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
   }),
   z.object({ kind: z.literal('pick-unit-grant'), unitKey: id, rule: name, picked: z.boolean(), playerId: id.optional() }),
   z.object({ kind: z.literal('set-painted'), painted: z.boolean(), playerId: id.optional() }),
+  z.object({
+    kind: z.literal('use-army-choice'),
+    rule: name,
+    option: name.nullable(),
+    // The options used this round that stay used beside it, for a rule that allows more than one at once.
+    alongside: z.array(name).min(1).max(ARMY_CHOICE_ALONGSIDE_MAX).optional(),
+    // Whether the option was rolled (true) or chosen (false); absent when the player didn't say.
+    rolled: z.boolean().optional(),
+    // The use of an option in a round already recorded that this one corrects, rather than a use this round; with
+    // `completes`, the use to mark completed, which a reader before it strips and reads as correcting the use to itself.
+    corrects: z
+      .object({ round: z.number().int().min(1).max(BATTLE_ROUNDS), option: name, completes: z.literal(true).optional() })
+      .optional(),
+    // An earlier moment the use is recorded at instead, beside that round's others, or the corrected use moves to.
+    missed,
+    unitKey: id.optional(),
+    // The ability or Stratagem giving a unit's pick, as Master Tactician, so two givers' picks in one round stay apart.
+    // Read before anything sends it; a reader before it strips it and keeps the unit's newest pick that round.
+    source: name.optional(),
+    playerId: id.optional(),
+  }),
   z.object({ kind: z.literal('wound-unit'), unitKey: id, delta: z.number().int(), line: modelLine, playerId: id.optional() }),
   z.object({ kind: z.literal('damage-unit'), unitKey: id, delta: z.number().int(), line: modelLine, playerId: id.optional() }),
   z.object({ kind: z.literal('set-deployment'), patternId: ruleId.nullable() }),
@@ -494,7 +617,7 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
   }),
   z.object({
     kind: z.literal('use-new-orders'),
-    stratagemKey: ruleId,
+    stratagemKey: ruleId.optional(),
     secondaryKey: ruleId,
     secondary,
     cp: z.number().int().min(0).max(STRATAGEM_CP_MAX).optional(),
@@ -542,7 +665,14 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('acknowledge-scoring'), playerId: id.optional() }),
   z.object({ kind: z.literal('select-secret'), secondary, playerId: id.optional() }),
   z.object({ kind: z.literal('reveal-secret'), playerId: id.optional() }),
-  z.object({ kind: z.literal('begin-battle'), firstPlayerId: id, attackerId: id.optional() }),
+  // `missions` absent, as in every log from before it, begins a battle whose whole table is set. A reader before it strips it
+  // and folds a battle scored by hand as one that dealt missions from the start.
+  z.object({
+    kind: z.literal('begin-battle'),
+    firstPlayerId: id,
+    attackerId: id.optional(),
+    missions: z.enum(['dealt', 'later']).optional(),
+  }),
   z.object({
     kind: z.literal('adjust-cp'),
     delta: z.number().int(),

@@ -20,6 +20,8 @@ import { unitBattleDetailsQuery } from '../../queries'
 import { advanceOnboarding } from '../onboarding/onboarding'
 import { editedPicks, embarkCards, putBacks } from './builder/embarkModel'
 import { samePriceContext } from './builder/pricePlaceholder'
+import { removedUnit } from './builder/removedUnit'
+import { offerUndo } from './builder/offerUndo'
 import { type AttachLink, batchFits, heldWith, pickEditor, requestedUnit } from './builder/usePicks'
 import type { FrozenRoster } from './ListBuilder'
 import type { KeyedPick } from './rosterPicks'
@@ -40,13 +42,28 @@ export function useRosterEdits({
   annotated,
   held,
   allocateKey,
+  takenIn,
   catalogueId,
-  price: { priced, units, pickUnits, pricePending, priceLoading, priceFailed, priceRequest, unitLimits, limitUnlocks, firstPicks },
+  price: {
+    priced,
+    units,
+    pickUnits,
+    pricePending,
+    pricedPicks,
+    priceLoading,
+    priceFailed,
+    priceRequest,
+    unitLimits,
+    limitUnlocks,
+    listedAs,
+    firstPicks,
+  },
   frozen,
   building,
   editable,
   locked,
   requested,
+  onRequestedAdd,
   setSelected,
 }: {
   picks: KeyedPick[]
@@ -54,6 +71,8 @@ export function useRosterEdits({
   annotated: readonly RosterPick[]
   held: Readonly<Record<string, number>>
   allocateKey: () => number
+  /** Counts each time the list is taken in whole, which numbers its units afresh. */
+  takenIn: number
   catalogueId: string
   price: ReturnType<typeof useRosterPrice>
   frozen?: FrozenRoster
@@ -61,11 +80,25 @@ export function useRosterEdits({
   editable: boolean
   locked: boolean
   requested?: { entryId: string; onSettled: () => void }
+  /** Told when a requested datasheet is added, so a list being read can switch to Edit. */
+  onRequestedAdd?: (entryId: string) => void
   setSelected: (index: number | null) => void
 }) {
   const edit = useMemo(
-    () => pickEditor(setPicks, { catalogueId, units: pickUnits, limits: pricePending ? undefined : unitLimits, firstPicks }, allocateKey),
-    [allocateKey, catalogueId, firstPicks, pickUnits, pricePending, setPicks, unitLimits],
+    () =>
+      pickEditor(
+        setPicks,
+        {
+          catalogueId,
+          units: pickUnits,
+          limits: pricePending ? undefined : unitLimits,
+          listedAs,
+          firstPicks,
+          repricing: pricedPicks ?? pricePending,
+        },
+        allocateKey,
+      ),
+    [allocateKey, catalogueId, firstPicks, listedAs, pickUnits, pricePending, pricedPicks, setPicks, unitLimits],
   )
   const carried = units.some(canTransport)
   const { data: battleDetails, isPlaceholderData: battleDetailsPending } = useQuery({
@@ -122,6 +155,7 @@ export function useRosterEdits({
   const judged = shownEmbarks.current
   const embarks = carried && judged ? judged.cards : null
   const editor = useRef(edit)
+  const listed = useRef({ picks, pickUnits })
   /**
    * What an edit reports is the list it leaves behind, read once the edit has landed.
    * The size of a list is not the number of picks in it, so no edit is a reliable
@@ -129,26 +163,52 @@ export function useRosterEdits({
    * already there, and dropping the unit it joined leaves it standing on its own.
    */
   const reporting = useRef<{
-    event: 'roster_unit_added' | 'roster_unit_removed' | 'roster_unit_duplicated'
+    event: 'roster_unit_added' | 'roster_unit_removed' | 'roster_unit_restored' | 'roster_unit_duplicated'
     reference?: 'datasheet' | 'loadout'
   } | null>(null)
   useLayoutEffect(() => {
     editor.current = edit
+    listed.current = { picks, pickUnits }
     const report = reporting.current
     if (!report) return
     reporting.current = null
     posthog.capture(report.event, { unit_count: attachedUnitCount(picks), ...(report.reference ? { reference: report.reference } : {}) })
     if (report.event === 'roster_unit_added') advanceOnboarding('roster', 'roster-add', 'roster-list')
-  }, [edit, picks])
+  }, [edit, picks, pickUnits])
+  const [requestRefusal, setRequestRefusal] = useState<string | null>(null)
+  // The messages offering a removed unit back. They go with the builder, and with the numbering their units are known by.
+  const undoable = useRef(new Set<string>())
+  useEffect(() => {
+    const offered = undoable.current
+    return () => {
+      for (const id of offered) toast.dismiss(id)
+      offered.clear()
+    }
+    // Both are only what ends the offer: neither is read here.
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
+  }, [takenIn, editable])
   const drop = useCallback(
     (index: number) => {
+      const removed = removedUnit(listed.current.picks, index)
+      const unit = listed.current.pickUnits[index]
       editor.current.drop(index)
       reporting.current = { event: 'roster_unit_removed' }
       setSelected(null)
+      if (!removed) return
+      const id = `removed-unit-${removed.pick.key}`
+      const warlord = Boolean(removed.pick.vs?.warlord ?? unit?.toggles.some((toggle) => toggle.name === 'Warlord' && toggle.selected))
+      undoable.current.add(id)
+      offerUndo(id, removed.pick.nickname || unit?.name || 'Unit', () => {
+        if (listed.current.picks.length >= 100) {
+          setRequestRefusal('A roster can hold up to 100 units.')
+          return
+        }
+        editor.current.restore(removed, warlord)
+        reporting.current = { event: 'roster_unit_restored' }
+      })
     },
     [setSelected],
   )
-  const [requestRefusal, setRequestRefusal] = useState<string | null>(null)
   const [queuedAdds, setQueuedAdds] = useState<
     { entryId: string; context: readonly unknown[]; link?: AttachLink; loadout?: readonly RosterPick[] }[]
   >([])
@@ -158,7 +218,7 @@ export function useRosterEdits({
     setRequestRefusal(exceedsRoster(queuedAdds.flatMap((entry) => entry.loadout ?? [entry])) ? 'A roster can hold up to 100 units.' : null)
     setQueuedAdds((current) => {
       const queuedPicks = current.flatMap((entry) => entry.loadout ?? [entry])
-      if (exceedsRoster(queuedPicks) || !batchFits(adding, held, unitLimits, queuedPicks)) return current
+      if (exceedsRoster(queuedPicks) || !batchFits(adding, held, unitLimits, queuedPicks, listedAs)) return current
       return [...current, { entryId, context: priceRequest.queryKey, ...extra }]
     })
   }
@@ -181,7 +241,7 @@ export function useRosterEdits({
     if (!samePriceContext(next.context, priceRequest.queryKey)) return
     const wanted = next.loadout ?? [{ entryId: next.entryId }]
     const outcome = wanted
-      .map((pick, at) => requestedUnit(pick.entryId, heldWith(held, wanted, at), unitLimits, limitUnlocks))
+      .map((pick, at) => requestedUnit(pick.entryId, heldWith(held, wanted, at, [], listedAs), unitLimits, limitUnlocks))
       .find((answer) => answer.kind === 'refused')
     if (outcome?.kind === 'refused') {
       setRequestRefusal(outcome.message)
@@ -191,7 +251,7 @@ export function useRosterEdits({
     else editor.current.add(next.entryId, next.link)
     reporting.current = { event: 'roster_unit_added', ...(next.loadout ? { reference: 'loadout' as const } : {}) }
     if (next.link) posthog.capture('roster_attachment_updated', { attached: true })
-  }, [editable, held, limitUnlocks, priceFailed, priceLoading, pricePending, priceRequest.queryKey, queuedAdds, unitLimits])
+  }, [editable, held, limitUnlocks, listedAs, priceFailed, priceLoading, pricePending, priceRequest.queryKey, queuedAdds, unitLimits])
   const requestHandled = useRef(false)
   const requestedHeld = requested ? (held[requested.entryId] ?? 0) : 0
   const limitsKnown = Boolean(priced) && !pricePending && !priceFailed
@@ -209,13 +269,14 @@ export function useRosterEdits({
     requestHandled.current = true
     if (outcome.kind === 'add') {
       editor.current.add(requested.entryId)
+      onRequestedAdd?.(requested.entryId)
       reporting.current = { event: 'roster_unit_added', reference: 'datasheet' }
     } else {
       setRequestRefusal(outcome.message)
       posthog.capture('roster_unit_add_refused', { reason: outcome.reason, reference: 'datasheet' })
     }
     requested.onSettled()
-  }, [editable, limitUnlocks, limitsKnown, locked, requested, requestedHeld, unitLimits])
+  }, [editable, limitUnlocks, limitsKnown, locked, onRequestedAdd, requested, requestedHeld, unitLimits])
   const duplicate = useCallback((index: number) => {
     editor.current.duplicate(index)
     reporting.current = { event: 'roster_unit_duplicated' }

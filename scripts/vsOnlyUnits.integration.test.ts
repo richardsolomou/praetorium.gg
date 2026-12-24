@@ -1,23 +1,19 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { saveRosterSchema } from '../src/contracts/schemas'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { pickerUnitsFor } from '../src/shared/pickerUnits'
 import { calculateRosterPrice, savedRosterPriceInput } from '../src/shared/pricing'
-import { vsDataOffer } from '../src/shared/vsDataOffers'
 import { rosterFromRow, rosterRow } from '../src/server/rosterPersistence'
 import type { LoadedRules } from '../src/shared/rules'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
-import { isVsOnlyEntry } from '../src/shared/vsDataPoints'
+import { vsUnitIdOf } from '../src/shared/vsDataBuild'
 import { rosterCombatants } from '../src/shared/rosterCombatants'
 import { combatUnitsFor } from '../src/shared/combatUnits'
-import { buildUnit, type RosterPick } from '../src/core/roster'
+import { type RosterPick } from '../src/core/roster'
 import type { Datasheet } from '../src/contracts/catalogue'
 import type { CombatCarrier } from '../src/core/combatLoadout'
-import { vsSpelledWargear, withImportedVsPicks } from '../src/shared/importedVsPicks'
-import { importVsMaps } from '../src/server/importVsMaps'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
+import { holdsVsData } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
@@ -114,7 +110,7 @@ const storedRow: Pick<
 
 const sizesOf = (points: LegendsPoints) => (typeof points === 'number' ? [points] : points)
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a unit only VS Data defines', () => {
+describe.skipIf(!holdsVsData(directory))('a unit only VS Data defines', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
 
@@ -151,7 +147,6 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a unit onl
       'saves and reopens each in a %s list at its VS Data points for every size',
       (book, units) => {
         const list = listOf(book)
-        const read = vsDataOffer(loaded, list.catalogueId)!.units
         const built = units.flatMap(({ entryId, unit, points }) => {
           const first = vsFirstPickOf(loaded, list, entryId)
           return sizesOf(points).map((each, size) => {
@@ -181,7 +176,8 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a unit onl
             price?.builtAsSaved,
             price?.units.map((priced) => [
               priced.entryId,
-              read.get(priced.entryId),
+              // A list saved by the catalogue's entry ID reads it as that datasheet's VS Data unit, as the builder offers it.
+              vsUnitIdOf(loaded, list.catalogueId, priced.entryId),
               priced.points,
               models === null ? null : priced.size.models,
             ]),
@@ -194,70 +190,6 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a unit onl
         )
       },
       60_000,
-    )
-
-    // A list saved before the builder fielded the Deimos Predator by VS Data holds its catalogue choices and no `vs`, and
-    // reopens as that catalogue pick; enrolling the unit only lets the import's translation read it as a VS pick, so a
-    // swapped turret and sponsons must come through that translation and back out of a stored row unchanged.
-    it(
-      'reads a stored catalogue pick of a hidden datasheet with swapped weapons as a VS pick of the same loadout',
-      { timeout: 60_000 },
-      () => {
-        const list = listOf('Imperium - Adeptus Astartes - Space Marines')
-        const deimos = 'space-marines.deimos-predator'
-        const legacy: RosterPick = {
-          entryId: '569e-478f-3778-555b',
-          choices: {
-            // A Conversion Beam Cannon for the Plasma Destroyer, and 2 Lascannons in the sponsons.
-            '16e4-cf54-8e7b-e1bf/3791-a268-a833-74d0': '9e4-58a3-4c93-fb7',
-            '16e4-cf54-8e7b-e1bf/7038-b6e4-3613-f04b': '698f-e165-4eec-6a80',
-          },
-        }
-        const stored = reopen(list, [legacy]).picks
-        const price = (units: readonly RosterPick[]) =>
-          calculateRosterPrice({ ...list, disposition: null, limit: 2000, units: [...units] }, loaded, rules)
-        const legacyPrice = price(stored)!
-        const [converted] = withImportedVsPicks(
-          stored,
-          list,
-          loaded,
-          (entryId) => buildUnit(entryId, loaded.index),
-          importVsMaps(),
-          legacyPrice,
-          price,
-        )
-        const reopened = reopen(list, converted ? [converted] : []).picks
-        const vsPrice = price(reopened)
-        const spelled = (priced: typeof vsPrice, pick: RosterPick | undefined) =>
-          priced?.units[0] && pick ? vsSpelledWargear(loaded, list.catalogueId, priced.units[0], pick, undefined) : []
-        const rendered = spelled(vsPrice, reopened[0])
-        expect([
-          stored,
-          converted?.choices,
-          converted?.vs,
-          reopened,
-          vsPrice?.builtAsSaved,
-          vsPrice?.units[0]?.points,
-          rendered.filter((piece) => /conversion-beam-cannon|plasma-destroyer/.test(piece)),
-          rendered,
-        ]).toEqual([
-          [legacy],
-          // The translation drops only Enhancement and upgrade choices, so the ordinary wargear choices stay.
-          legacy.choices,
-          {
-            models: { [`${deimos}.deimos-predator`]: 1 },
-            options: {
-              [`${deimos}.deimos-predator-plasma-destroyer`]: { [`${deimos}.conversion-beam-cannon`]: 1 },
-              [`${deimos}.deimos-predator-wargear`]: { [`${deimos}.2-lascannon`]: 1 },
-            },
-          },
-          [converted],
-          true,
-          115,
-          ['1x conversion-beam-cannon'],
-          spelled(legacyPrice, stored[0]),
-        ])
-      },
     )
   })
 
@@ -315,7 +247,8 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a unit onl
 
     it('fights as one unit with a Leader it offers joined to it', { timeout: 60_000 }, () => {
       const [alone] = fight([pick(sodality)])
-      const captain = alone?.attachmentOptions.find((option) => option.name === 'Shield-Captain')
+      // VS Data spells the Shield‑Captain with a non-breaking hyphen.
+      const captain = alone?.attachmentOptions.find((option) => option.name === 'Shield\u2011Captain')
       const [guard, leader] = fight([pick(sodality), { ...pick(captain?.entryId ?? ''), attachedTo: 0 }])
       expect([
         captain?.kind,
@@ -348,25 +281,6 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a unit onl
         ruleOf(leader, 'Ministorum Sermon')?.source,
         ruleOf(leader, 'Ministorum Sermon')?.reading?.compiled?.defaultChoice,
       ]).toEqual(['Ministorum Priest', 'Sanctifiers', 1])
-    })
-
-    // In a Sisters list the Ministorum Priest is a unit only VS Data defines, and a Sisters of Battle Squad the catalogue's,
-    // so the unit they make holds a member of each.
-    it('reads the rules a unit only VS Data defines brings to a catalogue unit it leads', { timeout: 60_000 }, () => {
-      const sisters = listOf('Imperium - Adepta Sororitas')
-      const squad = {
-        entryId: pickerUnitsFor(loaded, rules, sisters.catalogueId, '').find((unit) => unit.name === 'Sisters of Battle Squad')?.id ?? '',
-      }
-      const [alone] = fight([squad], sisters)
-      const priest = alone?.attachmentOptions.find((option) => option.name === 'Ministorum Priest' && isVsOnlyEntry(option.entryId))
-      const [led] = fight([squad, { entryId: priest?.entryId ?? '', vs: priest?.vs, attachedTo: 0 }], sisters)
-      const hatred = led?.rules.find((rule) => rule.name === 'Holy Hatred')
-      expect([Boolean(priest?.vs), hatred?.source, hatred?.reading?.compiled?.defaultChoice, led?.attachmentErrors]).toEqual([
-        true,
-        'Ministorum Priest',
-        1,
-        [],
-      ])
     })
   })
 })

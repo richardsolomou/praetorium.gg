@@ -1,5 +1,5 @@
 import type { RosterPick } from '../../../core/roster'
-import { combatDamageStateSelections, combatRuleSelections } from '../../../core/combatRules'
+import { combatDamageStateSelections, combatRuleSelections, withBattlePicks } from '../../../core/combatRules'
 import type { CombatantSnapshot } from '../../../core/combatMatchup'
 import type { combatantDatasheet } from '../../functions'
 import { combatAtHealth, lineSurvivors } from '../../../core/combatSurvivors'
@@ -63,10 +63,17 @@ function atBattleHealth<T extends CombatMember>(unit: T, live: LiveUnit) {
 }
 
 export function rosterCombatSnapshot(
-  data: ProjectedCombatant,
+  projected: ProjectedCombatant,
   picks: readonly RosterPick[],
   live?: { units: NonNullable<CombatRoster['battle']>['units']; pickIndex: number },
 ): CombatantSnapshot {
+  // An attached unit is one unit, so its members' copies of a rule all start on its host's recorded options.
+  const recorded = live?.units[live.pickIndex]?.picks
+  const data = {
+    ...projected,
+    rules: withBattlePicks(projected.rules, recorded),
+    companions: projected.companions.map((member) => ({ ...member, rules: withBattlePicks(member.rules, recorded) })),
+  }
   const selections = combatRuleSelections(
     [...data.rules, ...data.companions.flatMap((member) => member.rules)],
     live
@@ -92,7 +99,7 @@ export function rosterCombatSnapshot(
     companions: data.companions
       .filter((member) => !live || live.units[member.pickIndex]?.available)
       .map((member) => {
-        const projected = {
+        const fielded = {
           sheet: member.selected,
           models: member.models,
           startingModels: member.models,
@@ -102,7 +109,7 @@ export function rosterCombatSnapshot(
           rules: selections.active(member.rules),
           appliedDefenceSources: selections.appliedDefenceSources(member.rules),
         }
-        return live ? atBattleHealth(projected, live.units[member.pickIndex]!) : projected
+        return live ? atBattleHealth(fielded, live.units[member.pickIndex]!) : fielded
       }),
   }
   return live ? atBattleHealth(snapshot, live.units[live.pickIndex]!) : snapshot

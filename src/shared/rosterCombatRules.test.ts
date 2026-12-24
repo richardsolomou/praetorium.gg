@@ -20,10 +20,6 @@ const rule = (description: string, keywords: string[] = []): CombatRule => ({
 const readableRules = (rules: CombatRule[]) => readableCombatant({ rules, companions: [] }).rules
 
 describe('rules the simulator can compile on a device without their words', () => {
-  it('keeps a rule that carries its own words', () => {
-    expect(readableRules([rule(words)])).toEqual([rule(words)])
-  })
-
   it('leaves out a rule named by a token that nothing recorded', () => {
     expect(readableRules([rule(tokenFor(words))])).toEqual([])
   })
@@ -36,53 +32,39 @@ describe('rules the simulator can compile on a device without their words', () =
 })
 
 describe('the weapon an Enhancement gives a VS pick', () => {
-  const sword = { id: 'sword-line', name: "Imperium's Sword", type: 'Melee Weapons', values: [] }
-  const option = {
-    id: 'sword-option',
-    name: "Imperium's Sword",
-    profiles: [{ id: 'sword-line', name: "Imperium's Sword", typeName: 'Melee Weapons' }],
-  }
-  const loaded = {
-    index: { definitions: new Map([[option.id, option]]), shared: new Map() },
-    vsRoster: { enhancements: { 'brethren/sword-option': 'brethren.sword' } },
-  } as never
+  const profile = { range: 'melee' as const, attacks: 4, skill: 2, strength: 5, armourPenetration: -2, damage: 'D3', keywords: [] }
+  const recording = (enhancement: string, weapon: string) =>
+    ({ vsRoster: { facts: { [`ability:${enhancement}`]: { givenWeapon: { weapon, profile } } } }, keywords: [] }) as never
+  const loaded = recording('brethren.sword', "Imperium's Sword")
   const pick = { entryId: 'apothecary', vs: { models: {}, options: {}, enhancement: 'brethren.sword' } }
-  const catalogue = [{ name: 'Apothecary', models: 1, weapons: [{ name: "Imperium's Sword", count: 1, profileIds: ['sword-line'] }] }]
 
   it('is held once by a bearer VS Data already arms with it', () => {
     const armed = {
       sheet: { profiles: [] } as never,
       carriers: [{ name: 'Apothecary', models: 1, weapons: [{ name: 'Imperium’s Sword', count: 1, profileIds: ['vs:sword'] }] }],
     }
-    const { carriers } = withEnhancementWeapons(loaded, pick, { profiles: [sword] } as never, catalogue, armed)
+    const { carriers } = withEnhancementWeapons(loaded, pick, armed)
     expect(carriers[0]!.weapons).toHaveLength(1)
   })
 
   it('is held once by a bearer VS Data arms with it under its name without the article', () => {
-    const thief = { id: 'thief-line', name: 'The Thief of Secrets', type: 'Melee Weapons', values: [] }
-    const given = { id: 'thief-option', name: 'The Thief of Secrets', profiles: [{ ...thief, typeName: 'Melee Weapons' }] }
-    const book = {
-      index: { definitions: new Map([[given.id, given]]), shared: new Map() },
-      vsRoster: { enhancements: { 'book/thief-option': 'book.thief' } },
-    } as never
     const bearer = { entryId: 'lord', vs: { models: {}, options: {}, enhancement: 'book.thief' } }
-    const catalogued = [{ name: 'Lord', models: 1, weapons: [{ name: 'The Thief of Secrets', count: 1, profileIds: [thief.id] }] }]
     const armed = {
       sheet: { profiles: [] } as never,
       carriers: [{ name: 'Lord', models: 1, weapons: [{ name: 'Thief of Secrets', count: 1, profileIds: ['vs:thief'] }] }],
     }
-    const { carriers } = withEnhancementWeapons(book, bearer, { profiles: [thief] } as never, catalogued, armed)
+    const { carriers } = withEnhancementWeapons(recording('book.thief', 'The Thief of Secrets'), bearer, armed)
     expect(carriers[0]!.weapons).toHaveLength(1)
   })
 
-  it('is given at the catalogue’s profile to a bearer VS Data does not arm with it', () => {
+  it('is given at its record’s profile to a bearer VS Data does not arm with it', () => {
     const pistol = { name: 'Absolvor bolt pistol', count: 1, profileIds: ['vs:pistol'] }
     const armed = { sheet: { profiles: [] } as never, carriers: [{ name: 'Apothecary', models: 1, weapons: [pistol] }] }
-    const given = withEnhancementWeapons(loaded, pick, { profiles: [sword] } as never, catalogue, armed)
+    const given = withEnhancementWeapons(loaded, pick, armed)
     expect(given.carriers[0]!.weapons.map(({ name, profileIds }) => [name, profileIds])).toEqual([
       ['Absolvor bolt pistol', ['vs:pistol']],
-      ["Imperium's Sword", ['sword-line']],
+      ["Imperium's Sword", ['given:brethren.sword']],
     ])
-    expect(given.sheet.profiles.map(({ id }) => id)).toEqual(['sword-line'])
+    expect(given.sheet.profiles.map(({ id }) => id)).toEqual(['given:brethren.sword'])
   })
 })

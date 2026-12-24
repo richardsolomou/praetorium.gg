@@ -1,97 +1,11 @@
 import { expect, it } from 'vitest'
 import type { CanonicalCatalogue, CanonicalDatasheet } from '../contracts/catalogue'
-import { bookOf, points, shelfOf } from './catalogue.fixtures'
+import { bookOf } from './catalogue.fixtures'
 import { ruleSummaryFinder } from './referenceSummaries'
 import type { ReferenceCorpus } from './referenceCorpus'
 import { missionMatchup, referenceRecord, referenceUnits, referenceFaction } from './referenceService'
 import type { LoadedRules } from '../shared/rules'
 import { spaceMarines, intercessorSquad, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
-
-it('returns roster-planning facts for a whole detachment in one read', () => {
-  const loaded = bookOf({
-    selectionEntries: [
-      { id: 'captain', name: 'Captain', type: 'unit', costs: points(80) },
-      { id: 'squad', name: 'Test Squad', type: 'unit', costs: points(90) },
-      { id: 'ancient', name: 'Ancient', type: 'unit', costs: points(50) },
-    ],
-  })
-  const sheet = {
-    id: 'captain',
-    slug: 'captain',
-    referenceRoute: { catalogueId: 'test-faction', slug: 'captain' },
-    catalogueId: 'cat',
-    faction: 'Test Faction',
-    keywords: ['Character', 'Infantry'],
-    composition: ['1 Captain'],
-    costs: [{ models: '1 model', cost: '80 pts', keyword: null, faction: null, detachment: null }],
-    attachments: [{ kind: 'leader', name: 'Test Squad', entryId: 'squad', route: null }],
-    leaders: [],
-    supporters: [{ kind: 'support', name: 'Ancient', entryId: 'ancient', route: null }],
-  } as unknown as CanonicalDatasheet
-  const detachment = {
-    catalogueId: 'cat',
-    faction: 'Test Faction',
-    factionSlug: 'test-faction',
-    id: 'vanguard',
-    slug: 'vanguard',
-    name: 'Vanguard',
-    points: null,
-    dispositions: ['Aggressive'],
-    rules: [{ name: 'Forward Positions', description: 'Units may deploy forward.' }],
-    enhancements: [],
-    upgrades: [],
-    stratagems: [],
-    keywordRules: [],
-    attribution: 'Community data',
-  }
-  const catalogue: CanonicalCatalogue = {
-    format: 'praetorium.canonical-catalogue.v1',
-    compilerVersion: 1,
-    revisions: { definitions: 'definitions' },
-    datasheets: [sheet, { ...sheet, catalogueId: 'preview~cat', faction: 'Test Faction · Preview', composition: ['Preview composition'] }],
-    detachments: [detachment],
-    ruleDocuments: [],
-    issues: [],
-  }
-  const document = {
-    id: 'datasheet:test-faction:captain',
-    kind: 'datasheet' as const,
-    title: 'Captain',
-    faction: 'Test Faction',
-    url: '/factions/test-faction/datasheets/captain',
-    sections: [],
-    revisions: {},
-    attribution: [],
-  }
-  const corpus: ReferenceCorpus = {
-    catalogue,
-    documents: [document],
-    byId: new Map([[document.id, document]]),
-    revision: 'snapshot',
-    summaries: ruleSummaryFinder(null),
-  }
-
-  expect(referenceUnits(corpus, loaded, 'test-faction', { battleSize: 1_000, detachment: 'vanguard' })).toMatchObject({
-    faction: { id: 'cat', slug: 'test-faction', name: 'Test Faction' },
-    battleSize: 1_000,
-    detachment: { name: 'Vanguard', rules: [{ name: 'Forward Positions' }] },
-    units: expect.arrayContaining([
-      expect.objectContaining({
-        name: 'Captain',
-        points: 80,
-        keywords: ['Character', 'Infantry'],
-        composition: ['1 Captain'],
-        costs: [{ models: '1 model', cost: '80 pts' }],
-        canLead: ['Test Squad'],
-        canSupport: [],
-        canBeLedBy: [],
-        canBeSupportedBy: ['Ancient'],
-        referenceId: 'datasheet:test-faction:captain',
-        url: '/factions/test-faction/datasheets/captain',
-      }),
-    ]),
-  })
-})
 
 const lordsCorpus = (): ReferenceCorpus => ({
   catalogue: {
@@ -123,69 +37,23 @@ const lordsCorpus = (): ReferenceCorpus => ({
   summaries: ruleSummaryFinder(null),
 })
 
-const lords = bookOf({
-  selectionEntries: [
-    { id: 'overlord', name: 'Overlord', type: 'unit', costs: points(85) },
-    { id: 'lord', name: 'Lord [Legends]', type: 'unit', costs: points(65) },
-    { id: 'immortals', name: 'Immortals', type: 'unit', costs: points(65) },
-  ],
+const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
+
+/** A one-model unit of `faction` a release defines and prices at 60 points, as `vsOnlyLoaded` takes it. */
+const pricedUnit = (id: string, name: string, faction: string, keywords: string[]) => ({
+  definitions: {
+    unit: { [id]: record(name, { faction, coreAbilities: [], factionKeywords: [keywords.at(-1)!], keywords, sizes: [1] }) },
+    model: { [`${id}.model`]: record(name, { unit: id, min: 1, max: 1, wargear: {} }) },
+  },
+  factions: [{ id: faction, detachments: [], units: [{ id, name, tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 60 }] }] }] }],
 })
 
-it('leaves Legends datasheets out of a planning list unless asked for them', () => {
-  expect(referenceUnits(lordsCorpus(), lords, 'cat')?.units.map((unit) => unit.name)).toEqual(['Immortals', 'Overlord'])
-})
+const chaplain = 'space-marines.reliquary-chaplain'
+const reliquaryChaplain = pricedUnit(chaplain, 'Reliquary Chaplain', spaceMarines.faction, ['INFANTRY', 'CHARACTER', 'ADEPTUS ASTARTES'])
 
-it('states the cap Crucible datasheets share wherever it lists one', () => {
-  const crucibles = bookOf({
-    selectionEntries: [
-      { id: 'overlord', name: 'Overlord', type: 'unit', costs: points(85) },
-      { id: 'champion', name: 'Champion [Crucible]', type: 'unit', costs: points(60) },
-    ],
-  })
-  expect(referenceUnits(lordsCorpus(), crucibles, 'cat')?.crucibleUnitLimit).toBeNull()
-  expect(referenceUnits(lordsCorpus(), crucibles, 'cat', { nonMatchedPlay: true })).toMatchObject({
-    crucibleUnitLimit: 3,
-    units: expect.arrayContaining([expect.objectContaining({ name: 'Champion [Crucible]', nonMatchedPlay: 'crucible' })]),
-  })
-  expect(referenceUnits(lordsCorpus(), crucibles, 'cat', { nonMatchedPlay: true, query: 'overlord' })).toMatchObject({
-    crucibleUnitLimit: null,
-    units: [expect.objectContaining({ name: 'Overlord' })],
-  })
-})
-
-it('names only the leaders a matched play list can take', () => {
-  expect(referenceUnits(lordsCorpus(), lords, 'cat')?.units.find((unit) => unit.name === 'Immortals')?.canBeLedBy).toEqual(['Overlord'])
-})
-
-// A unit only VS Data defines (`vs:<unit>`) has no catalogue datasheet, so a planning list reads its facts from its
-// VS Data record rather than listing it bare.
-it('lists a unit only VS Data defines with its keywords, composition and points', () => {
-  const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
-  const chaplain = 'space-marines.reliquary-chaplain'
-  const loaded = vsOnlyCatalogue(
-    vsOnlyLoaded({
-      definitions: {
-        unit: {
-          [chaplain]: record('Reliquary Chaplain', {
-            faction: spaceMarines.faction,
-            coreAbilities: [],
-            factionKeywords: ['ADEPTUS ASTARTES'],
-            keywords: ['INFANTRY', 'CHARACTER', 'ADEPTUS ASTARTES'],
-            sizes: [1],
-          }),
-        },
-        model: { [`${chaplain}.chaplain`]: record('Reliquary Chaplain', { unit: chaplain, min: 1, max: 1, wargear: {} }) },
-      },
-      factions: [
-        {
-          id: spaceMarines.faction,
-          detachments: [],
-          units: [{ id: chaplain, name: 'Reliquary Chaplain', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 60 }] }] }],
-        },
-      ],
-    }),
-  )
-  const corpus = {
+/** The reference corpus of a Space Marines book that files the Intercessor Squad's page, and `copies` filed elsewhere. */
+const spaceMarinesCorpus = (...copies: object[]) =>
+  ({
     ...lordsCorpus(),
     catalogue: {
       ...lordsCorpus().catalogue,
@@ -199,10 +67,16 @@ it('lists a unit only VS Data defines with its keywords, composition and points'
           leaders: [],
           supporters: [],
         },
+        ...copies,
       ],
     },
-  } as unknown as ReferenceCorpus
-  expect(referenceUnits(corpus, loaded, spaceMarines.catalogueId, { query: 'reliquary' })?.units).toMatchObject([
+  }) as unknown as ReferenceCorpus
+
+// A unit only VS Data defines (`vs:<unit>`) has no catalogue datasheet, so a planning list reads its facts from its
+// VS Data record rather than listing it bare.
+it('lists a unit only VS Data defines with its keywords, composition and points', () => {
+  const loaded = vsOnlyCatalogue(vsOnlyLoaded(reliquaryChaplain))
+  expect(referenceUnits(spaceMarinesCorpus(), loaded, spaceMarines.catalogueId, { query: 'reliquary' })?.units).toMatchObject([
     {
       id: `vs:${chaplain}`,
       keywords: ['CHARACTER', 'Faction: ADEPTUS ASTARTES', 'INFANTRY'],
@@ -214,15 +88,66 @@ it('lists a unit only VS Data defines with its keywords, composition and points'
   ])
 })
 
-it('narrows a planning list to the units a query names', () => {
-  expect(referenceUnits(lordsCorpus(), lords, 'cat', { query: 'lord', nonMatchedPlay: true })?.units.map((unit) => unit.name)).toEqual([
-    'Lord [Legends]',
-    'Overlord',
-  ])
+it('lists the units whose names are close to a misspelt query', () => {
+  const loaded = vsOnlyCatalogue(vsOnlyLoaded(reliquaryChaplain))
+  const listed = (query: string) => referenceUnits(spaceMarinesCorpus(), loaded, spaceMarines.catalogueId, { query })?.units
+  expect(listed('relicuary chaplin')?.map((unit) => unit.name)).toEqual(['Reliquary Chaplain'])
 })
 
-it('lists the units a mistyped query is close to when none contain it', () => {
-  expect(referenceUnits(lordsCorpus(), lords, 'cat', { query: 'Imortals' })?.units.map((unit) => unit.name)).toEqual(['Immortals'])
+// With no BSData books, who leads whom comes from VS Data alone, each host named as the list names its unit.
+it('reads who leads a unit from VS Data alone when no BSData book holds it', () => {
+  const loaded = vsOnlyCatalogue(
+    vsOnlyLoaded({
+      ...reliquaryChaplain,
+      definitions: {
+        ...reliquaryChaplain.definitions,
+        attachment: { [chaplain]: record('Reliquary Chaplain', { unit: chaplain, leads: [intercessorSquad.unit] }) },
+      },
+    }),
+  )
+  const units = referenceUnits(spaceMarinesCorpus(), loaded, spaceMarines.catalogueId)?.units
+  const named = (name: string) => units?.find((unit) => unit.name === name)
+  expect({
+    chaplainLeads: named('Reliquary Chaplain')?.canLead,
+    squadLedBy: named('Intercessor Squad')?.canBeLedBy,
+  }).toEqual({ chaplainLeads: ['Intercessor Squad'], squadLedBy: ['Reliquary Chaplain'] })
+})
+
+// With no BSData books, no catalogue says which book owns an ally's datasheet; its VS Data faction's book does.
+it("cites an ally's page under the book of its VS Data faction when no BSData book defines it", () => {
+  const callidus = { entryId: '8d21-12d5-3726-38c8', unit: 'imperial-agents.callidus-assassin' }
+  const agentsBook = 'b00-cd86-4b4c-97ba'
+  const custodesBook = '1f19-6509-d906-ca10'
+  const assassin = pricedUnit(callidus.unit, 'Callidus Assassin', 'imperial-agents', ['INFANTRY', 'CHARACTER', 'IMPERIAL AGENTS'])
+  const loaded = vsOnlyCatalogue(
+    vsOnlyLoaded({
+      ...assassin,
+      definitions: {
+        ...assassin.definitions,
+        faction: {
+          [spaceMarines.faction]: record('Adeptus Astartes', { allies: [{ units: [callidus.unit] }] }),
+          'imperial-agents': record('Imperial Agents'),
+        },
+      },
+    }),
+  )
+  const copy = (catalogueId: string, route: string) => ({
+    id: callidus.entryId,
+    slug: 'callidus-assassin',
+    catalogueId,
+    faction: route,
+    referenceRoute: { catalogueId: route, slug: 'callidus-assassin' },
+    keywords: [],
+    attachments: [],
+    leaders: [],
+    supporters: [],
+  })
+  const corpus = spaceMarinesCorpus(copy(custodesBook, 'custodes'), copy(agentsBook, 'agents'))
+  const current = new Set([spaceMarines.catalogueId, agentsBook, custodesBook])
+  expect(
+    referenceUnits(corpus, loaded, spaceMarines.catalogueId, {}, current)?.units.find((unit) => unit.name === 'Callidus Assassin')
+      ?.referenceId,
+  ).toBe('datasheet:agents:callidus-assassin')
 })
 
 it('rejects a detachment outside the requested faction', () => {
@@ -239,163 +164,6 @@ it('rejects a detachment outside the requested faction', () => {
   const corpus: ReferenceCorpus = { catalogue, documents: [], byId: new Map(), revision: 'snapshot', summaries: ruleSummaryFinder(null) }
 
   expect(referenceUnits(corpus, loaded, 'cat', { detachment: 'missing' })).toBeNull()
-})
-
-function chapterWithCodexDetachment() {
-  const loaded = shelfOf(
-    {
-      selectionEntries: [{ id: 'intercessors', name: 'Intercessors', type: 'unit' }],
-      sharedSelectionEntries: [
-        {
-          id: 'wrapper',
-          name: 'Detachment',
-          type: 'upgrade',
-          selectionEntryGroups: [
-            { id: 'choices', name: 'Detachment', selectionEntries: [{ id: 'gladius', name: 'Gladius Task Force', type: 'upgrade' }] },
-          ],
-        },
-      ],
-    },
-    {
-      selectionEntries: [{ id: 'templar', name: 'Templar', type: 'unit' }],
-      catalogueLinks: [{ targetId: 'cat', importRootEntries: true }],
-    },
-  )
-  const catalogue = {
-    format: 'praetorium.canonical-catalogue.v1',
-    compilerVersion: 1,
-    revisions: {},
-    datasheets: [
-      {
-        id: 'templar',
-        slug: 'templar',
-        catalogueId: 'cat-1',
-        faction: 'Chapter',
-        referenceRoute: { catalogueId: 'chapter', slug: 'templar' },
-        attachments: [],
-        leaders: [],
-        supporters: [],
-      },
-      ...['old~cat', 'current~cat'].map((catalogueId) => ({
-        id: 'intercessors',
-        slug: 'intercessors',
-        catalogueId,
-        faction: 'Codex',
-        referenceRoute: { catalogueId, slug: 'intercessors' },
-        attachments: [],
-        leaders: [],
-        supporters: [],
-      })),
-    ],
-    detachments: ['old~cat', 'current~cat'].map((catalogueId) => ({
-      catalogueId,
-      faction: 'Codex',
-      factionSlug: 'codex',
-      id: 'gladius',
-      slug: 'gladius-task-force',
-      name: 'Gladius Task Force',
-      points: catalogueId === 'old~cat' ? 2 : 1,
-      dispositions: ['Take and Hold'],
-      rules: [{ name: 'Combat Doctrines', description: null }],
-      enhancements: [{ name: 'Artificer Armour', points: 10, description: null }],
-      upgrades: [],
-      stratagems: [],
-      keywordRules: [],
-    })),
-    ruleDocuments: [],
-    issues: [],
-  } as unknown as CanonicalCatalogue
-  const corpus: ReferenceCorpus = { catalogue, documents: [], byId: new Map(), revision: 'snapshot', summaries: ruleSummaryFinder(null) }
-  return { corpus, loaded, current: new Set(['cat-1', 'current~cat']) }
-}
-
-it('plans a chapter with a detachment its codex holds', () => {
-  const { corpus, loaded, current } = chapterWithCodexDetachment()
-  const planned = referenceUnits(corpus, loaded, 'chapter', { detachment: 'Gladius Task Force' }, current)
-  expect(planned?.detachment).toMatchObject({ id: 'gladius', catalogueId: 'current~cat' })
-  expect(planned?.units.find((unit) => unit.name === 'Intercessors')?.referenceId).toBe('datasheet:current~cat:intercessors')
-})
-
-it("surveys a chapter's detachments, including its codex's current one, when none is chosen", () => {
-  const { corpus, loaded, current } = chapterWithCodexDetachment()
-  expect(referenceUnits(corpus, loaded, 'chapter', {}, current)?.detachments).toEqual([
-    {
-      name: 'Gladius Task Force',
-      points: 1,
-      dispositions: ['Take and Hold'],
-      rules: ['Combat Doctrines'],
-      // A null ruleSummary leaves the published answer (`withRuleSummaries`).
-      enhancements: [{ name: 'Artificer Armour', points: 10, ruleSummary: null }],
-      referenceId: 'detachment:codex:gladius-task-force',
-    },
-  ])
-})
-
-it("cites an allied unit's page under the faction that owns it, not another faction's copy", () => {
-  const loaded = shelfOf(
-    { catalogueLinks: [{ targetId: 'cat-1', importRootEntries: true }] },
-    { selectionEntries: [{ id: 'assassin', name: 'Assassin', type: 'unit' }] },
-  )
-  const sheet = (catalogueId: string, route: string) => ({
-    id: 'assassin',
-    slug: 'assassin',
-    catalogueId,
-    faction: route,
-    referenceRoute: { catalogueId: route, slug: 'assassin' },
-    attachments: [],
-    leaders: [],
-    supporters: [],
-  })
-  const catalogue = {
-    datasheets: [{ ...sheet('cat', 'army'), id: 'trooper' }, sheet('cat-1', 'agents'), sheet('mfm~cat-2', 'marines')],
-    detachments: [],
-    revisions: {},
-  } as unknown as CanonicalCatalogue
-  const corpus: ReferenceCorpus = { catalogue, documents: [], byId: new Map(), revision: 'snapshot', summaries: ruleSummaryFinder(null) }
-
-  expect(
-    referenceUnits(corpus, loaded, 'army', {}, new Set(['cat', 'cat-1', 'mfm~cat-2']))?.units.find((unit) => unit.name === 'Assassin')
-      ?.referenceId,
-  ).toBe('datasheet:agents:assassin')
-})
-
-it.each([
-  ['Faction: Knights', 'datasheet:knights:armiger'],
-  ['Faction: Titans', null],
-])('breaks a tie between copies of a library unit by its %s keyword, else leaves it uncited', (keyword, referenceId) => {
-  const library = { catalogueLinks: [{ targetId: 'cat-3', importRootEntries: true }] }
-  const loaded = shelfOf(
-    { name: 'Imperium - Army', ...library },
-    { name: 'Imperium - Knights', ...library },
-    { name: 'Imperium - Marines', ...library },
-    {
-      name: 'Library - Titans',
-      selectionEntries: [
-        { id: 'armiger', name: 'Armiger', type: 'unit', categoryLinks: [{ id: 'faction', targetId: 'faction', name: keyword }] },
-      ],
-    },
-  )
-  const sheet = (catalogueId: string, route: string) => ({
-    id: 'armiger',
-    slug: 'armiger',
-    catalogueId,
-    faction: route,
-    referenceRoute: { catalogueId: route, slug: 'armiger' },
-    attachments: [],
-    leaders: [],
-    supporters: [],
-  })
-  const catalogue = {
-    datasheets: [{ ...sheet('cat', 'army'), id: 'trooper' }, sheet('cat-1', 'knights'), sheet('cat-2', 'marines')],
-    detachments: [],
-    revisions: {},
-  } as unknown as CanonicalCatalogue
-  const corpus: ReferenceCorpus = { catalogue, documents: [], byId: new Map(), revision: 'snapshot', summaries: ruleSummaryFinder(null) }
-
-  expect(
-    referenceUnits(corpus, loaded, 'cat', {}, new Set(['cat', 'cat-1', 'cat-2']))?.units.find((unit) => unit.name === 'Armiger')
-      ?.referenceId,
-  ).toBe(referenceId)
 })
 
 const missionCatalogue = {

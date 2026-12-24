@@ -113,6 +113,38 @@ it('anchors compact abilities and relationship abilities', () => {
   expect(relationshipMarkup).toContain('id="ability-leader"')
 })
 
+it('lists the abilities a unit picks from in a section of their own, under the rule that offers them', () => {
+  const summary = (text: string) => ({ blocks: [{ paragraph: [{ text }] }], questions: [] })
+  const ability = (id: string, name: string, offers?: string[]) => ({
+    id,
+    name,
+    description: null,
+    kind: 'datasheet' as const,
+    vsDataId: id,
+    ...(offers ? { offers } : {}),
+  })
+  const markup = renderToStaticMarkup(
+    createElement(Abilities, {
+      abilities: [
+        ability('stars', 'Phaeron of the Stars'),
+        ability('triarch', 'Triarch Abilities', ['stars']),
+        ability('ld', 'The Silent King'),
+      ],
+      rules: [],
+      catalogueId: 'necrons',
+      summaries: { stars: summary('Re-roll 1s.'), triarch: summary('Pick one each battle round.'), ld: summary('Get +1 Ld.') },
+    }),
+  )
+
+  const shown = markup
+    .replaceAll(/<[^>]*>/g, ' ')
+    .replaceAll(/\s+/g, ' ')
+    .trim()
+  expect(shown).toBe(
+    'Abilities The Silent King Get +1 Ld. Triarch Abilities 1 Pick one each battle round. Phaeron of the Stars Re-roll 1s.',
+  )
+})
+
 // A transport rule shows only where it has a summary, which it asks for.
 const withQueries = (element: ReturnType<typeof createElement>) =>
   createElement(QueryClientProvider, { client: new QueryClient() }, element)

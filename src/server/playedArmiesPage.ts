@@ -5,6 +5,7 @@ import type { playedArmiesSchema } from '../contracts/schemas'
 import { fieldsUnits, matchesRosterAssessment, rosterAssessmentFilterActive } from '../core/rosterDiscovery'
 import { facetActive } from '../core/listFilter'
 import { fieldsLoadout, loadoutFilterActive } from '../core/fieldedUnits'
+import { listedEntriesOf } from '../core/listedUnits'
 import { againstFamilies, discoveryScope, inDiscoveryScope } from '../core/rosterDiscoveryScope'
 import { matchesPlayedArmy, playedArmyFilterActive } from '../core/playedArmies'
 import { listedFactions, listFactionsFor } from './listFactions'
@@ -53,6 +54,7 @@ export async function playedArmiesPage(
           fieldsUnits(
             filter.unit,
             picked.get(army)!.picks.map((pick) => pick.entryId),
+            listedEntriesOf(indexed, army.copied),
           ),
         )
       : shown
@@ -64,7 +66,12 @@ export async function playedArmiesPage(
     )
     return fit.filter((army, index) => {
       const summary = summaries[index]
-      return summary !== null && summary !== undefined && matchesRosterAssessment(filter, summary) && fieldsLoadout(filter, summary.fielded)
+      return (
+        summary !== null &&
+        summary !== undefined &&
+        matchesRosterAssessment(filter, summary) &&
+        fieldsLoadout(filter, summary.fielded, listedEntriesOf(indexed, army.copied))
+      )
     })
   })
   const summaries = await pickedSummariesFor(

@@ -11,7 +11,7 @@ import { readVsDataRelease } from './vsDataSummaries'
 import { vsDataMissions } from './vsDataMissions'
 import { unfiledStratagems, vsDataStratagems } from './vsDataStratagems'
 import { vsDefinitionsOf } from '../shared/vsDataBuild'
-import { importNamesOf } from '../shared/importNames'
+import { freezesOwnIds, importNamesOf } from '../shared/importNames'
 import { legacyImportIds } from './legacyNames'
 import { vsDataRuleDocuments } from '../shared/ruleDocuments'
 import { formerRuleIds } from '../core/legacyRuleIds'
@@ -28,13 +28,12 @@ export function loadRules(...args: Parameters<typeof loadRulesSteps>): LoadedRul
 export function* loadRulesSteps(
   directory = catalogueDirectory(),
   {
-    battlemasterDirectory = path.join(directory, 'battlemaster'),
     iconDirectory = fs.existsSync(path.join(directory, 'icons')) ? path.join(directory, 'icons') : path.join(directory, 'faction-icons'),
     snapshotDirectory = directory,
     rulesVersion,
     catalogue,
+    base: baseRules,
   }: {
-    battlemasterDirectory?: string
     iconDirectory?: string
     /** The snapshot root, holding the VS Data releases and the composition that says where its files live upstream. */
     snapshotDirectory?: string
@@ -42,8 +41,11 @@ export function* loadRulesSteps(
     rulesVersion?: string
     /** The catalogue already read: its VS Data records, which every faction and Detachment is. */
     catalogue?: Pick<LoadedCatalogue, 'vsRoster'>
+    /** The base's rules, for the rules version that is the base's own: its cards and packs are from the same release. */
+    base?: LoadedRules | null
   } = {},
 ): Steps<LoadedRules | null> {
+  if (baseRules && rulesVersion && !freezesOwnIds(legacyImportIds, rulesVersion)) return baseRules
   // Missions are the current pack's whatever the rules version. Stratagems are the rules version's own, each Detachment's
   // the ones its release lists for it; a listed card its release does not type plays as the base release types it. No
   // card is read here: a Stratagem's or Enhancement's words are its VS Data summary, and its combat is its record's facts.
@@ -114,13 +116,13 @@ export function* loadRulesSteps(
     }
   }
   yield
-  const { terrainLayouts, deployments } = missionTerrain(packs, battlemasterDirectory)
+  const { terrainLayouts, deployments } = missionTerrain(packs, vsData?.terrain ?? [])
   yield
   for (const kotc of kotcTerrain(vsData?.terrain ?? [])) {
     deployments.push(kotc.deployment)
     terrainLayouts.push(kotc.layout)
   }
-  const patrol = combatPatrolTerrain(packs, battlemasterDirectory)
+  const patrol = combatPatrolTerrain(packs, vsData?.terrain ?? [])
   deployments.push(...patrol.deployments)
   terrainLayouts.push(...patrol.terrainLayouts)
 

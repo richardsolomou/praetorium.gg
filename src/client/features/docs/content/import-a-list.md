@@ -34,6 +34,15 @@ In [Rosters → Discover](/rosters?view=discover&source=tournament), choose **To
 
 A list leaves the tab when a points or datasheet update means it no longer imports cleanly.
 
+### See what tournament lists take
+
+With **Tournament lists** as the only source, the **Faction**, **Detachment** and **Unit** filters show how many lists take each choice, in the usual order, and what share of the lists that is. With no faction chosen, a Detachment's share is of its own faction's lists, and units show only their number of lists. The longest bar is the most taken choice. Under the filters, a line each names the most taken factions, Detachments and units. On the Tournament lists page all three show before you choose a faction, with how many lists take each Detachment and unit. Choose one to see only the lists that take it. You can choose several Detachments and units: the page then shows lists that take all of them, and the numbers say how many of those also take each other one. Press a chosen name again to let it go. [Tournament lists](/rosters?view=tournament-lists) shows the same on its own page, where you can also filter by the date played.
+
+- The counts and shares follow your search and other filters. Lists that are no longer legal count unless you filter them out with **Legality**.
+- A list counts once for a unit, however many copies it takes. A list can take several Detachments, so their shares can add up to more than 100%.
+- With fewer than 20 lists you see only the counts, as one list would move a percentage too far.
+- These are published top finishes, not every list played. They show what those lists take, not how well it does.
+
 ## What you can import
 
 - **Praetorium** text exports, exchange codes and QR links. Text copied from Praetorium in its earlier compact layout, which ends with a `Praetorium.gg · v…` line, no longer imports: copy the list again. A revealed list from a hidden-list game or tournament, copied with **Copy list**, imports too. **Copy rosters** and **Export rosters** put every player's list in one text, which doesn't import as a whole: paste one player's list at a time, from its title down to its `Exported with Praetorium.gg v…` line.
@@ -48,7 +57,7 @@ A list leaves the tab when a points or datasheet update means it no longer impor
 - **40k.app** text and Markdown exports. Your notes on units become your private unit notes. Its list links can't be read, so copy the text instead.
 - Other WTC-style tournament text
 - **Mini Headquarters** lists, in its own layout and in the sectioned layout with a `### Détachements` heading that French events publish. Their French names match through the official app's translations, so a name Mini Headquarters translates its own way shows in the review to choose.
-- Lists typed by hand, in English or French, under the official app's section headings, such as **CHARACTERS** or **PERSONNAGES**. Write each unit on its own line, with its model count in brackets and its points after a dash if you like, as `- Immortals (10) – 140 pts`, and its enhancement and wargear on indented lines beneath it. Lines above the units can name the faction, the detachment and the battle size, as `Strike Force – 2000 Points`. Without a faction line, the army is worked out from its units.
+- Lists typed by hand, in English or French, under the official app's section headings, such as **CHARACTERS** or **PERSONNAGES**. Write each unit on its own line, with its model count in brackets and its points after a dash if you like, as `- Immortals (10) – 140 pts`, and its enhancement and wargear on indented lines beneath it. Lines above the units can name the faction, the detachment and the battle size, as `Strike Force – 2000 Points`. Without a faction line, the army is worked out from its units. The headings can be left out when a battle size line stands above the units and each unit has its points in brackets, as `Hive Tyrant (195 points)`. A number before a unit is its model count, as `20 Termagants`. It's the number of units instead when the datasheet is a single model, as `2 Exocrine`, or is never that small.
 - Links from other sites that send a list here, which open the same review. A link to a list page on Listhammer itself can't be read, so copy the list text instead.
 
 If the lines above the units were cut from an official-app style export, the army is worked out from its units. Anything left above them shows in the review, and you choose the detachment in setup.

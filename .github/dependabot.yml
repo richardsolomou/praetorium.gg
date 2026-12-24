@@ -14,18 +14,43 @@ updates:
         update-types:
           - version-update:semver-minor
           - version-update:semver-patch
+    ignore:
+      # Expo pins these native packages and `expo install --check` fails on any other version, so they move by hand
+      # with the Expo SDK: react-native and safe-area-context to the minor it names, webview to its exact version.
+      - dependency-name: react-native
+        update-types:
+          - version-update:semver-minor
+      - dependency-name: react-native-safe-area-context
+        update-types:
+          - version-update:semver-minor
+      - dependency-name: react-native-webview
     groups:
       # Better Auth's plugins pin its core version, so they must move with it; Dependabot puts a package in its first matching group.
+      # jose signs and verifies Better Auth's JWTs and Apple sign-in, so it moves with the auth review too.
       better-auth:
         applies-to: version-updates
         patterns:
           - better-auth
           - '@better-auth/*'
+          - jose
       # The experimental 0.x OpenTelemetry packages pin exact versions of the stable ones and peer on one @opentelemetry/api minor.
       opentelemetry:
         applies-to: version-updates
         patterns:
           - '@opentelemetry/*'
+      # TanStack Start pins an exact @tanstack/react-router, so a Start patch fails typecheck without the router minor it names.
+      tanstack:
+        applies-to: version-updates
+        patterns:
+          - '@tanstack/*'
+      # Each Expo SDK release expects one react-native version, which `expo install --check` enforces in CI.
+      expo:
+        applies-to: version-updates
+        patterns:
+          - expo
+          - expo-*
+          - react-native
+          - react-native-safe-area-context
       patch-updates:
         applies-to: version-updates
         patterns:
@@ -41,11 +66,14 @@ updates:
   - package-ecosystem: docker
     directory: /
     schedule:
-      interval: weekly
+      # Public ECR answers most of Dependabot's anonymous tag reads with 429, and a failed run waits for the next one.
+      interval: daily
     cooldown:
       default-days: 7
     ignore:
-      - dependency-name: node
+      # Dependabot names a Docker image by its repository path without the registry host, so Dockerfile.node's
+      # public.ecr.aws/docker/library/node is `docker/library/node`, not `node`.
+      - dependency-name: docker/library/node
         update-types:
           - version-update:semver-major
   - package-ecosystem: github-actions

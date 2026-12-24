@@ -15,6 +15,7 @@ export const repositorySourceSchema = z.object({
   description: z.string().optional(),
 })
 
+// Battlemaster drew the Chapter Approved and Combat Patrol terrain before VS Data did; a snapshot from then records it.
 const battlemasterSourceSchema = z.object({
   revision: z.string().regex(/^[0-9a-f]{64}$/, 'expected a SHA-256 catalogue hash'),
   baseUrl: z.literal('https://battlemaster.online'),
@@ -45,23 +46,33 @@ const releaseSourceSchema = releasePinSchema.extend({
 })
 
 export const catalogueSourcesSchema = z.object({
-  definitions: repositorySourceSchema,
   icons: repositorySourceSchema.extend({
     icons: z
       .record(z.string().regex(/^[a-z0-9-]+$/), z.string())
       .refine((icons) => Object.keys(icons).length > 0, 'icon selection is empty'),
   }),
-  battlemaster: battlemasterSourceSchema,
   // Optional because snapshots published before it record their sources without it.
   translations: repositorySourceSchema.optional(),
   summaries: releaseSourceSchema.optional(),
 })
 
-const SOURCE_NAMES = ['definitions'] as const
-export type SourceName = (typeof SOURCE_NAMES)[number]
-export const SNAPSHOT_SOURCE_NAMES = [...SOURCE_NAMES, 'battlemaster', 'icons', 'translations', 'summaries'] as const
-/** Sources earlier published snapshots carry; they are read as history and never materialized again. */
-const RETIRED_SOURCE_NAMES = ['rules', 'marineCodex', 'points', 'datacards'] as const
+/**
+ * The sources a published snapshot's composition records (`baseSources`): those configured now, and the BSData
+ * `definitions` and Battlemaster pins a snapshot from before the catalogue was built from VS Data alone carries, read
+ * as history.
+ */
+export const publishedSourcesSchema = catalogueSourcesSchema.extend({
+  definitions: repositorySourceSchema.optional(),
+  battlemaster: battlemasterSourceSchema.optional(),
+})
+
+export const SNAPSHOT_SOURCE_NAMES = ['icons', 'translations', 'summaries'] as const
+/**
+ * Sources earlier published snapshots carry; they are read as history and never materialized again. `definitions` is
+ * the BSData catalogue tree, which the rollback pin and every snapshot before it still hold; `battlemaster` the terrain
+ * layouts snapshots held before VS Data drew the battlefields.
+ */
+export const RETIRED_SOURCE_NAMES = ['definitions', 'rules', 'marineCodex', 'points', 'datacards', 'battlemaster'] as const
 export type SnapshotSourceName = (typeof SNAPSHOT_SOURCE_NAMES)[number] | (typeof RETIRED_SOURCE_NAMES)[number]
 
 export function isSnapshotSourceName(value: string): value is SnapshotSourceName {
@@ -87,7 +98,7 @@ export const readRevisions = (directory: string, historical = false) =>
   revisionsOf(JSON.parse(fs.readFileSync(path.join(directory, 'revision.json'), 'utf8')), historical)
 
 export type CatalogueSourceConfig = z.infer<typeof catalogueSourcesSchema>
-export type BattlemasterSource = CatalogueSourceConfig['battlemaster']
+export type PublishedCatalogueSources = z.infer<typeof publishedSourcesSchema>
 export type ReleaseSource = z.infer<typeof releaseSourceSchema>
 export { releasesOf } from './releasePins.ts'
 

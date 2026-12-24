@@ -19,6 +19,8 @@ export const battleResultSchema = z.object({
   scores: z.array(z.number()),
   concededBy: z.string().nullable(),
   manual: z.boolean(),
+  /** Set where the score was entered for a game not tracked here, which the leaderboard never counts. */
+  reported: z.literal(true).optional(),
   /** The catalogue list each seat brought, so its army is named from whichever catalogue reads it. */
   built: z.array(
     z
@@ -34,6 +36,43 @@ export const battleResultSchema = z.object({
 export type BattleResult = z.infer<typeof battleResultSchema>
 
 export const storedBattleResultSchema = z.object({ battleId: z.string(), finishedAt: time, result: z.string() })
+
+/** A result as the refresh writes it, with what the administrators' leaderboard check reads beside it. */
+export const battleResultWriteSchema = storedBattleResultSchema.extend({
+  handPoints: z.number().int().nonnegative().nullable().default(null),
+  playedMs: time.nullable().default(null),
+})
+
+/** What administrators keep off the leaderboard, who decided it and when; for administrators only beyond the IDs. */
+export const leaderboardExclusionSchema = z.object({
+  kind: z.enum(['battle', 'player']),
+  subjectId: z.string(),
+  excludedBy: z.string().nullable(),
+  excludedAt: time,
+})
+export type LeaderboardExclusion = z.infer<typeof leaderboardExclusionSchema>
+
+/** A battle an administrator judged fine, and the reasons (`hintKey`) it was listed for then. */
+export const leaderboardReviewSchema = z.object({
+  battleId: z.string(),
+  reasons: z.array(z.string()),
+  reviewedBy: z.string().nullable(),
+  reviewedAt: time,
+})
+
+export const leaderboardCheckFactsSchema = z.object({
+  battles: z.array(
+    z.object({ battleId: z.string(), finishedAt: time, handPoints: z.number().nullable(), playedMs: z.number().nullable() }),
+  ),
+  pairs: z.array(z.array(storedBattleResultSchema)),
+  climbers: z.array(
+    z.object({
+      playerId: z.string(),
+      joinedAt: time,
+      battles: z.array(z.object({ battleId: z.string(), at: time, rating: z.number(), others: z.array(z.string()) })),
+    }),
+  ),
+})
 
 /** One seat's standing in one table after a battle: `table` is '' overall, or an army's slug. */
 export const standingStepSchema = z.object({

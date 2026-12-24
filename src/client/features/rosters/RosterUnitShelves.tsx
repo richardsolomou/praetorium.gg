@@ -6,9 +6,11 @@ import { currentEntryId } from '../../../core/retiredCatalogueIds'
 import { hasWarlordToggle } from '../../../core/unitChoices'
 import { joinedUnits } from '../../../core/unitLoadouts'
 import { nicknamedUnit } from '../../../core/unitNotes'
-import { ARMY_REFUSAL } from '../../../shared/vsDataLegality'
+import { type FrozenPick, servedFrozenPick } from '../../../core/frozenPicks'
+import { ARMY_REFUSAL, SAVED_CHOICE_UNAVAILABLE } from '../../../shared/vsDataLegality'
 import { AttachedUnitBlock } from './builder/AttachedUnitBlock'
 import { RosterListRow } from './builder/RosterListRow'
+import { customAbilityNames, shownCustom } from './customUnitPicks'
 import { cardEmbark, type EmbarkCard, embarkRows, NO_EMBARK } from './builder/embarkModel'
 import { Section } from './builder/Section'
 import { frozenAttaches, rosterShelves, type ShelfArrangement, unitRoleRows } from './builder/shelves'
@@ -93,7 +95,9 @@ export const rosterCards = (
             },
           ]
         const error = errors?.find(forPick)
-        return error ? [unavailableCard(index, pick.key, error.entryName)] : []
+        // One kept as it was last built is priced at that, so its card shows what it held.
+        const kept = error?.message === SAVED_CHOICE_UNAVAILABLE ? servedFrozenPick(pick) : undefined
+        return error ? [unavailableCard(index, pick.key, error.entryName, kept)] : []
       })
 
 type PricedUnit = ReturnType<typeof useRosterPrice>['units'][number]
@@ -112,23 +116,48 @@ type PricedCard = {
   /** Built, but its army may not take it, as an ally its faction's rules leave out. */
   refused?: boolean
 }
-/** A saved pick the settled price could not build: named, unpriced, and only ever deleted. */
+/**
+ * A saved pick the settled price could not build: named, unpriced, and only ever deleted; or, where it was kept as last
+ * built (`kept`), shown and priced as that, to reselect.
+ */
 type UnavailableCard = Omit<PricedCard, 'unit' | 'unavailable' | 'group'> & {
   group: 'other'
-  unit: { entryId: string; name: string; points: number; wargear: []; attachment: null; enhancements: string[]; upgrades: string[] }
+  unit: {
+    entryId: string
+    name: string
+    points: number
+    modelCount?: number
+    wargear: FrozenPick['wargear']
+    attachment: null
+    enhancements: string[]
+    upgrades: string[]
+  }
   unavailable: true
+  kept: boolean
 }
 
-const unavailableCard = (index: number, key: number, name: string): UnavailableCard => ({
+const unavailableCard = (index: number, key: number, name: string, kept?: FrozenPick): UnavailableCard => ({
   index,
   key,
   name,
   group: 'other',
   warlord: false,
-  models: 0,
+  models: kept?.models ?? 0,
   joined: NO_JOINED,
-  unit: { entryId: '', name, points: 0, wargear: [], attachment: null, enhancements: [], upgrades: [] },
+  unit: kept
+    ? {
+        entryId: '',
+        name,
+        points: kept.points,
+        modelCount: kept.models,
+        wargear: kept.wargear,
+        attachment: null,
+        enhancements: kept.enhancements,
+        upgrades: kept.upgrades,
+      }
+    : { entryId: '', name, points: 0, wargear: [], attachment: null, enhancements: [], upgrades: [] },
   unavailable: true,
+  kept: Boolean(kept),
 })
 
 type RosterCard = ReturnType<typeof rosterCards>[number]
@@ -159,6 +188,8 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
   editable,
   building,
   loading,
+  priceFailed,
+  onRetryPrice,
   showReadiness,
   reminderCounts,
   pricePending,
@@ -172,9 +203,13 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
   onSaveAttachedUnit,
   onDetach,
   onReport,
+  onCustomise,
+  onRemoveCustom,
   onAttach,
   onEmbark,
   onChooseUnit,
+  onReselect,
+  canReselect,
   marks = null,
 }: {
   cards: RosterCard[]
@@ -194,6 +229,9 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
   editable: boolean
   building: boolean
   loading: boolean
+  /** The list's price failed, or answered nothing, so units with no price kept from before have no card to draw. */
+  priceFailed: boolean
+  onRetryPrice: () => void
   showReadiness: boolean
   reminderCounts: ReadonlyMap<number, number>
   pricePending: boolean
@@ -207,9 +245,17 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
   onSaveAttachedUnit?: (index: number) => void
   onDetach: (index: number) => void
   onReport: (index: number) => void
+  /** Turns customise mode on for a unit. */
+  onCustomise?: (index: number) => void
+  /** Asks to put a customised unit back as its datasheet prints it. */
+  onRemoveCustom?: (index: number) => void
   onAttach: (index: number, direction: AttachDirection, choice: AttachChoice) => void
   onEmbark: (passengerKey: number, transportKey: number | undefined) => void
   onChooseUnit: () => void
+  /** Fields a unit kept as last built afresh by VS Data, to reselect its options; absent where it can't be. */
+  onReselect?: (index: number) => void
+  /** Whether VS Data fields a datasheet afresh, as `onReselect` does. */
+  canReselect?: (entryId: string) => boolean
   /** While comparing variants: each unit's mark against the list compared with, and the units only that list has. */
   marks?: RosterMarks | null
 }) {
@@ -235,6 +281,9 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
         !frozen && onSaveAttachedUnit && joinedUnits(picks, pick?.key ?? -1, catalogueId).length ? onSaveAttachedUnit : undefined,
       onDetachFromUnit: !frozen && relationships.get(pick?.key ?? -1)?.joined.some((row) => row.detach === index) ? onDetach : undefined,
       onReport: !frozen || pick ? onReport : undefined,
+      // Only a unit the builder prices can be customised: its points change applies to that price.
+      onCustomise: !frozen && building && pick ? onCustomise : undefined,
+      onRemoveCustom: !frozen && building && shownCustom(pick) ? onRemoveCustom : undefined,
     }
   }
   // An unavailable unit is drawn as its card, never selectable, and any unit still attached to it keeps its own row.
@@ -259,7 +308,8 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
               name: nicknamedUnit(name, (frozen ? frozen.units[index] : picks[index])?.nickname),
               models,
               warlord,
-              specials: [...unit.enhancements, ...unit.upgrades],
+              custom: frozen ? Boolean(frozen.units[index]?.custom) : shownCustom(picks[index]),
+              specials: [...unit.enhancements, ...unit.upgrades, ...customAbilityNames(picks[index]?.custom)],
               check: checks[index]?.item,
               refused,
               actions: rosterUnitMenu(index, menuFor(card)),
@@ -278,14 +328,28 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
       return (
         <UnitCard
           key={card.key}
-          unit={{ ...unit, points: undefined }}
+          unit={card.kept ? unit : { ...unit, points: undefined }}
           nickname={picks[index]?.nickname}
           note={picks[index]?.note}
+          custom={shownCustom(picks[index])}
           selected={false}
           onRemove={() => onRemove(index)}
           canDuplicate={false}
           duplicateLimit="This datasheet is no longer available."
-          status={<span className="text-xs text-discarded">No longer available. Choose a current unit.</span>}
+          status={
+            card.kept ? (
+              <span className="flex flex-wrap items-center gap-2 text-xs text-discarded">
+                As last built. Reselect this unit’s options.
+                {building && onReselect && canReselect?.(picks[index]?.entryId ?? '') ? (
+                  <Button variant="outline" size="xs" onClick={() => onReselect(index)}>
+                    Reselect options
+                  </Button>
+                ) : null}
+              </span>
+            ) : (
+              <span className="text-xs text-discarded">No longer available. Choose a current unit.</span>
+            )
+          }
           editable={building}
         />
       )
@@ -297,6 +361,8 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
           warlord={warlord}
           nickname={frozen.units[index]?.nickname}
           note={frozen.units[index]?.note}
+          custom={Boolean(frozen.units[index]?.custom)}
+          customAbilities={customAbilityNames(picks[index]?.custom)}
           joined={[
             ...(arrangement === 'attached' ? unitRoleRows(joined) : joined),
             ...embarkRows(cardEmbark(frozenEmbarks?.get(index) ?? NO_EMBARK, inUnit)),
@@ -317,6 +383,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
           warlord={warlord}
           nickname={picks[index]?.nickname}
           note={picks[index]?.note}
+          custom={picks[index]?.custom}
           check={check && cardCheck(check)}
           status={
             card.refused ? <span className="text-xs text-discarded">Cannot be taken by this army. Choose another unit.</span> : undefined
@@ -406,7 +473,16 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
           ))}
         </>
       ) : null}
-      {cards.length ? null : loading ? (
+      {cards.length ? null : picks.length && priceFailed ? (
+        // The saved units are there, so the list never reads as empty or invites a first unit while they can't be priced.
+        <p role="alert" className="py-6 text-sm text-discarded">
+          Could not check this roster’s units, so they can’t be shown. They are still saved.{' '}
+          <Button variant="link" size="sm" onClick={onRetryPrice}>
+            Retry
+          </Button>
+        </p>
+      ) : loading || picks.length ? (
+        // Units a reprice kept none of are drawn once it lands, as a list loading is.
         <div aria-busy>
           <output className="sr-only">Loading roster units…</output>
           <RosterUnitSkeleton rows={picks.map((pick) => pick.key)} layout={layout} />

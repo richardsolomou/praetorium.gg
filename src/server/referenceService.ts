@@ -15,11 +15,11 @@ import { byId, countBy, remember } from '../core/collections'
 import { catalogueEditionId } from '../core/catalogueEdition'
 import { joinKey, sameText } from '../core/text'
 import { normalizedName } from '../core/name'
-import { fuzzyNameScore } from '../core/datasheetSearch'
+import { fuzzyNameScore, queryWords } from '../core/datasheetSearch'
 import { datasheetPageBySlug } from '../core/datasheetSlug'
 import { unitsIn } from '../shared/cataloguePicker'
-import { entryFactions, type LoadedCatalogue } from '../shared/catalogueIndex'
-import { factionByVsName, factionDisplayName } from '../shared/factionNames'
+import { type LoadedCatalogue } from '../shared/catalogueIndex'
+import { factionByVsName } from '../shared/factionNames'
 import { dispositionMatchups, gameReferencesFor, matchupMission } from '../shared/gameReferences'
 import { detachmentsOffering, type DispositionFaction } from '../shared/factionReferences'
 import { offeredDetachments } from '../shared/vsDataOffers'
@@ -136,9 +136,10 @@ export function referenceUnits(
 function queriedUnits<T extends { name: string; keywords: readonly string[] }>(units: readonly T[], wanted: string) {
   const containing = units.filter((unit) => [unit.name, ...unit.keywords].some((value) => value.toLocaleLowerCase().includes(wanted)))
   if (containing.length) return containing
+  const words = queryWords(wanted)
   return units
     .flatMap((unit) => {
-      const score = fuzzyNameScore(wanted, unit.name)
+      const score = fuzzyNameScore(words, unit.name)
       return score === null ? [] : [{ unit, score }]
     })
     .toSorted((left, right) => left.score - right.score)
@@ -160,11 +161,10 @@ export const factionDetachmentNames = (loaded: LoadedCatalogue, factionId: strin
 
 /**
  * The datasheet behind each unit a faction offers: its own, or else the copy filed under the
- * catalogue that owns the entry at the same rules version, as a chapter fields Intercessors and an
- * army fields an assassin from Agents of the Imperium. A shared library owns some entries and files
- * no pages, so several factions hold copies; the copy of the one faction the entry's Faction keyword
- * names wins, as an Armiger cites Imperial Knights. Another faction's copy stands in only when it is
- * the one copy at that version; otherwise the unit has no citation rather than a wrong one.
+ * book that owns the entry at the same rules version, as a chapter fields Intercessors and an
+ * army fields an assassin from Agents of the Imperium (`ownedCopies`). Another faction's copy stands
+ * in only when it is the one copy at that version; otherwise the unit has no citation rather than a
+ * wrong one.
  */
 export function factionDatasheets(
   corpus: ReferenceCorpus,
@@ -181,21 +181,42 @@ export function factionDatasheets(
   }
   for (const [id, candidates] of copies) {
     if (sheets.has(id)) continue
-    const owner = loaded.index.catalogueOf.get(id)
-    const owned = owner ? candidates.filter((sheet) => bookId(sheet.catalogueId) === bookId(owner)) : []
-    const named = entryFactions(loaded, id)
-    const keyworded = named.size === 1 ? candidates.filter((sheet) => named.has(catalogueFaction(loaded, sheet.catalogueId))) : []
-    const chosen = owned.length ? owned : keyworded.length ? keyworded : candidates
+    const owned = ownedCopies(loaded, factionId, id, candidates)
+    const chosen = owned.length ? owned : candidates
     if (chosen.length === 1) sheets.set(id, chosen[0]!)
   }
   return sheets
 }
 
+/**
+ * The page another faction holds under `slug`, at the rules version `factionId` reads, for any unit that faction doesn't
+ * field: VS Data files Hell Talon under Chaos Space Marines alone, where BSData gave every Chaos army a page of it, so a
+ * Death Guard address for it still finds it. Any faction's address for that slug finds the same page, as VS Data records
+ * no faction relation that ties Death Guard to Chaos Space Marines; the address can only mean that page. Null unless
+ * exactly one page answers.
+ */
+export function datasheetPageElsewhere(corpus: ReferenceCorpus, factionId: string, slug: string, currentCatalogueIds: ReadonlySet<string>) {
+  const sameVersion = sameRulesVersion(factionId, currentCatalogueIds)
+  const pages = versionRecords(corpus, factionId).datasheets.filter(
+    (sheet) => sheet.catalogueId !== factionId && sameVersion(sheet.catalogueId) && datasheetRoute(sheet).slug === slug,
+  )
+  // Copies filed under several factions that all read on one page count as that page.
+  return new Set(pages.map((sheet) => datasheetCitation(corpus, sheet).url)).size === 1 ? pages[0]! : null
+}
+
+/**
+ * The copies filed under the book that owns an entry: the books the frozen book map files under the VS Data faction of
+ * the unit the entry stands for.
+ */
+function ownedCopies(loaded: LoadedCatalogue, factionId: string, entryId: string, candidates: readonly CanonicalDatasheet[]) {
+  const unit = vsUnitIdOf(loaded, factionId, entryId)
+  const faction = unit ? vsDefinitionsOf(loaded)?.get('unit', unit)?.data.faction : undefined
+  const books = loaded.vsRoster?.books ?? {}
+  return faction ? candidates.filter((sheet) => books[bookId(sheet.catalogueId)] === faction) : []
+}
+
 /** A catalogue id without the rules version that may prefix it. */
 const bookId = (catalogueId: string) => catalogueId.slice(catalogueId.indexOf('~') + 1)
-
-const catalogueFaction = (loaded: LoadedCatalogue, catalogueId: string) =>
-  factionDisplayName((loaded.index.catalogues.get(catalogueId) ?? loaded.index.catalogues.get(bookId(catalogueId)))?.name ?? '')
 
 /** Whether a catalogue holds the rules version a faction reads: its edition's, or for a current faction the current ones. */
 function sameRulesVersion(factionId: string, currentCatalogueIds: ReadonlySet<string>) {

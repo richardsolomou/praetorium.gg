@@ -22,6 +22,7 @@ import {
   uploadAvatar,
   playerPanel,
   rosteredPlayers,
+  sideCard,
 } from './account'
 import { battleCommands, battleLog, lastPathSegment } from './storage'
 import { expectNoHorizontalOverflow } from './builder.harness'
@@ -134,6 +135,8 @@ test('Cleanse and Centre Ground prompt for scoring on the first turn', async ({ 
   await expect(page.getByRole('heading', { name: 'end phase' })).toBeVisible()
   await page.getByRole('button', { name: 'Pass the turn', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'command phase' })).toBeVisible()
+  // The new phase shows ahead of the service's answer too, so reload once the page would let a player leave without asking.
+  await expect.poll(() => page.evaluate(() => window.dispatchEvent(new Event('beforeunload', { cancelable: true })))).toBe(true)
   await page.reload()
   await expect(playerPanel(page, 0).locator('[data-stat="secondary"]')).toHaveText('5')
   await page
@@ -541,7 +544,7 @@ test('paired secondary missions may be kept or put back as they are drawn', asyn
   await attachRoster(alice, aliceRoster)
   await attachRoster(bob, bobRoster)
   // The battlefield follows from both dispositions, so the host has to have seen both armies.
-  await expect(alice.getByText(bobRoster, { exact: true }).first()).toBeVisible()
+  await expect(sideCard(alice, 1).getByRole('button', { name: /Open$/ })).toContainText(bobRoster)
   // Bob takes the first turn, so his is the hand dealt as the battle opens.
   await startBattle(alice, bobName, false)
 

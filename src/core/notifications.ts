@@ -16,8 +16,14 @@ const SEALED_EVENT_KINDS = [
 
 const token = z.string().min(1).max(128)
 
-/** How many lists a points notice names before it counts the rest. */
+/** How many lists a points, reselect or not-legal notice names before it counts the rest. */
 export const NAMED_ROSTERS = 2
+
+/** How many of a list's units a reselect notice names before it counts the rest. */
+export const NAMED_UNITS = 3
+
+/** The longest reason a not-legal notice keeps for a list; a longer one is cut short. */
+export const NOT_LEGAL_REASON_MAX = 300
 
 /** What a notice is about, as it is stored for its recipient. */
 export const noticeSubjectSchema = z.union([
@@ -61,6 +67,40 @@ export const noticeSubjectSchema = z.union([
           to: z.number().int().nonnegative(),
         }),
       )
+      .min(1)
+      .max(NAMED_ROSTERS),
+    count: z.number().int().positive(),
+  }),
+  /**
+   * `count` of the recipient's lists hold units kept as last built (`servedFrozenPick`) that the data can no longer build,
+   * each to reselect; it keeps only the lists and units it names, with how many units each list keeps.
+   */
+  z.object({
+    kind: z.literal('roster-units-to-reselect'),
+    rosters: z
+      .array(
+        z.object({
+          id: token,
+          name: z.string().max(ROSTER_NAME_MAX_LENGTH),
+          units: z
+            .array(z.object({ name: z.string().min(1).max(200), count: z.number().int().positive() }))
+            .min(1)
+            .max(NAMED_UNITS),
+          count: z.number().int().positive(),
+        }),
+      )
+      .min(1)
+      .max(NAMED_ROSTERS),
+    count: z.number().int().positive(),
+  }),
+  /**
+   * `count` of the recipient's lists that were legal are not legal now, at the same points and with nothing to reselect,
+   * each with the reason the app gives for it (`rosterUseError`); it keeps only the lists it names.
+   */
+  z.object({
+    kind: z.literal('roster-not-legal'),
+    rosters: z
+      .array(z.object({ id: token, name: z.string().max(ROSTER_NAME_MAX_LENGTH), reason: z.string().min(1).max(NOT_LEGAL_REASON_MAX) }))
       .min(1)
       .max(NAMED_ROSTERS),
     count: z.number().int().positive(),
@@ -115,12 +155,23 @@ export function noticeRecipients(notice: Notice): string[] {
  *
  * Only what the recipient can already read: a name any player may see, a sealed event
  * or group they entered, and a path the page behind it would show them anyway.
+ *
+ * `inBattle` says the reader already sits in the battle an invitation was for, so it leads to the battle: its link
+ * stops joining once every army is in.
  */
-export function noticeMessage(notice: StoredNotice, names: { actor?: string; sealedEvent?: string; group?: string }): NoticeMessage | null {
+export function noticeMessage(
+  notice: StoredNotice & { inBattle?: boolean },
+  names: { actor?: string; sealedEvent?: string; group?: string },
+): NoticeMessage | null {
   const actor = names.actor ?? 'A player'
   switch (notice.kind) {
     case 'battle-created':
-      if (notice.invite) return { title: 'Battle invite', body: `${actor} invited you to a battle.`, path: battleInvitePath(notice.invite) }
+      if (notice.invite)
+        return {
+          title: 'Battle invite',
+          body: `${actor} invited you to a battle.`,
+          path: notice.inBattle ? battlePath(notice.battleToken) : battleInvitePath(notice.invite),
+        }
       if (notice.refereed)
         return { title: 'New battle', body: `${actor} set up a battle for you and is refereeing it.`, path: battlePath(notice.battleToken) }
       return {
@@ -196,6 +247,65 @@ export function noticeMessage(notice: StoredNotice, names: { actor?: string; sea
       }
     case 'roster-points-changed':
       return rosterPointsMessage(notice.rosters, notice.count)
+    case 'roster-units-to-reselect':
+      return reselectMessage(notice.rosters, notice.count)
+    case 'roster-not-legal':
+      return notLegalMessage(notice.rosters, notice.count)
+  }
+}
+
+// As the reselect notice, it says what the list shows and leaves the fix to the player.
+function notLegalMessage(rosters: readonly { id: string; name: string; reason: string }[], count: number): NoticeMessage | null {
+  const [only] = rosters
+  if (!only) return null
+  if (count === 1)
+    return {
+      title: 'List no longer legal',
+      body: `${only.name} is no longer legal, at the same points. ${sentence(only.reason)}`,
+      path: `/rosters/${encodeURIComponent(only.id)}`,
+    }
+  const named = rosters.map((roster) => `${roster.name} (${roster.reason})`)
+  const rest = count - named.length
+  return {
+    title: 'Lists no longer legal',
+    body: `${count} of your lists are no longer legal, at the same points: ${named.join(', ')}${rest ? `, and ${rest} more` : ''}.`,
+    path: '/rosters',
+  }
+}
+
+/** A reason as a sentence of its own: "Lion El'Jonson: must be the warlord" reads "Lion El'Jonson: must be the warlord." */
+const sentence = (reason: string) => (/[.!?]$/.test(reason) ? reason : `${reason}.`)
+
+type KeptUnits = { name: string; units: readonly { name: string; count: number }[]; count: number }
+
+/** A list's kept units by name, copies counted, and how many it leaves unnamed: "Captain, Hellblasters ×2 and 1 more". */
+function keptUnitNames({ units, count }: KeptUnits) {
+  const named = units.map((unit) => (unit.count > 1 ? `${unit.name} ×${unit.count}` : unit.name))
+  const rest = count - units.reduce((total, unit) => total + unit.count, 0)
+  const said = rest > 0 ? [...named, `${rest} more`] : named
+  return said.length > 1 ? `${said.slice(0, -1).join(', ')} and ${said.at(-1)}` : said.join('')
+}
+
+// It says what the list shows and leaves what to do with each unit to the player.
+function reselectMessage(rosters: readonly (KeptUnits & { id: string })[], count: number): NoticeMessage | null {
+  const [only] = rosters
+  if (!only) return null
+  const marked = 'They’re marked to reselect their options.'
+  if (count === 1)
+    return {
+      title: 'Units to reselect',
+      body:
+        only.count === 1
+          ? `${only.name} keeps ${keptUnitNames(only)} as last built, at the same points. It’s marked to reselect its options.`
+          : `${only.name} keeps ${only.count} units as last built, at the same points: ${keptUnitNames(only)}. ${marked}`,
+      path: `/rosters/${encodeURIComponent(only.id)}`,
+    }
+  const named = rosters.map((roster) => `${roster.name} (${keptUnitNames(roster)})`)
+  const rest = count - named.length
+  return {
+    title: 'Units to reselect',
+    body: `${count} of your lists keep units as last built, at the same points: ${named.join(', ')}${rest ? `, and ${rest} more` : ''}. ${marked}`,
+    path: '/rosters',
   }
 }
 

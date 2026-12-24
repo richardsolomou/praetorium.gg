@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SealedEventStage } from '../../../core/sealedEvent'
-import { sealedEventNextStep } from './sealedEvent'
+import { sealedEventAllowances, sealedEventNextStep } from './sealedEvent'
 
 const STAGES: SealedEventStage[] = [
   'empty',
@@ -41,5 +41,13 @@ describe('sealedEventNextStep', () => {
 
   it('asks nothing of a player who cannot start a battle yet', () => {
     expect(sealedEventNextStep('playing', { organizer: false, canPlay: false }, { format: '1v1', group: null })).toBeNull()
+  })
+})
+
+describe('sealedEventAllowances', () => {
+  it('names custom units among what lists may bring, not among the restrictions switched off', () => {
+    expect(sealedEventAllowances({ format: '1v1', rosterLimit: 2_000, allowances: ['custom-units', 'warlord', 'crucible'] })).toBe(
+      'Crucible and Custom units allowed · Restrictions off: Warlord',
+    )
   })
 })

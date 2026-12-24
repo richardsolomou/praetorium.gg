@@ -39,6 +39,7 @@ export const factionKeys = () => ['faction']
 export const factionKey = (catalogueId: string) => [...factionKeys(), catalogueId]
 export const factionDatasheetsKey = (catalogueId: string, query: string) => ['faction-datasheets', catalogueId, query]
 export const combatUnitsKey = () => ['combat-units']
+export const collectionUnitsKey = () => ['collection-units']
 export const catalogueChangesKey = (faction?: string | null, before?: string | null) => [
   'catalogue-changes',
   faction ?? null,

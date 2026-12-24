@@ -44,7 +44,7 @@ export async function submitSealedEventRoster(owner: string, data: z.output<type
       // A capture is either the device's resolved copy, or older input the server's copy has since been resolved from.
       (captured) => sealedContent(captured) === sealedContent(rosterContentSchema.parse(saved)),
     ) ||
-      (await app().catalogueFor(saved.catalogueId))?.index.revision !== data.catalogueRevision)
+      (await app().catalogueFor(saved.catalogueId))?.revision !== data.catalogueRevision)
   )
     throw new Response('This roster or its army data changed after you chose to seal it. Review the saved action before sealing again.', {
       status: 409,

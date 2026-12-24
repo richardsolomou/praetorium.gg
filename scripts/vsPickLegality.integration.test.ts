@@ -1,18 +1,17 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { RosterPick } from '../src/core/roster'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { calculateRosterPrice } from '../src/shared/pricing'
 import type { LoadedRules } from '../src/shared/rules'
-import { loadSnapshot } from './lib/catalogueSnapshotLoad'
+import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
+import { holdsVsData } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 const terminators = '13d8-1933-472c-80ed'
 const captain = '91e3-a419-8c58-98f5'
 const squad = 'space-marines.terminator-squad'
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a pick fielded by VS Data IDs is checked by VS Data', () => {
+describe.skipIf(!holdsVsData(directory))('a pick fielded by VS Data IDs is checked by VS Data', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
   let list: { catalogueId: string; detachmentIds: string[] }
@@ -24,7 +23,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a pick fie
   })
 
   beforeAll(() => {
-    ;({ catalogue: loaded, rules } = loadSnapshot(directory))
+    ;({ catalogue: loaded, rules } = sharedSnapshot(directory))
     const catalogueId = loaded.factions.find((faction) => faction.name === 'Imperium - Adeptus Astartes - Space Marines')!.id
     list = { catalogueId, detachmentIds: [loaded.detachments.get(catalogueId)!.options[0]!.id] }
   })

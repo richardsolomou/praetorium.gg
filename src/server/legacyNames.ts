@@ -44,9 +44,9 @@ export const legacyModels: ReadonlySet<string> = new Set(entries.models)
 
 /**
  * The datasheets and Enhancement options each rules version's catalogue defines, of those VS Data's loaders name, by the
- * rules version's ID, the base one's included: a frozen name stands for an entry only in a version that defines it. Each
- * list is rewritten from its version's catalogue, as a version is updated in place, so it lives outside
- * `catalogue/legacy-ids/`, whose maps never lose a key.
+ * rules version's ID, the base one's included: a frozen name stands for an entry only in a version that defines it. The
+ * base's list is written from its VS Data release (`scripts/definedEntries.ts`) and an earlier version's stays as it was
+ * listed; the file lives outside `catalogue/legacy-ids/`, which holds only the frozen ID and name maps.
  */
 export const definedEntriesSchema = z.object({
   format: z.literal('praetorium.defined-entries.v1'),

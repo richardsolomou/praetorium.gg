@@ -2,7 +2,6 @@ import { z } from 'zod'
 import { uniqueBy } from '../core/collections'
 import { COMBAT_PHASES, type CombatPhase } from '../core/combat'
 import type { CombatFacts } from '../core/combatReading'
-import type { CombatRecovery, RecoveryReach, RecoveryReading } from '../core/combatRecovery'
 import type { CombatReading, CombatRuleChoice, CombatRuleEffect, CombatTarget } from '../core/combatRules'
 import { ACTIVATED_CONDITION, combatTextKey, LEADING_CONDITION, type RuleQuestion, UNSTATED_CONDITION } from '../core/combatRuleCompiler'
 import { REMINDER_TIMINGS_MAX, type ReminderPhase, type ReminderTiming } from '../core/reminders'
@@ -16,8 +15,10 @@ import type {
   UnitKeywordPath,
   WeaponChange,
   WrittenAbilityGrant,
+  OverwatchHit,
 } from '../core/textFacts'
 import type { CoreAbility } from '../core/vsDataConstruction'
+import type { ChoiceMoment, ChoiceSelection } from '../core/battleChoices'
 import { titleCaseAbility } from './catalogueAbilityGrants'
 
 /**
@@ -105,8 +106,20 @@ const effectSchema = z.strictObject({
       sacrifice: z.int().min(1).optional(),
       outcomes: z.array(z.strictObject({ min: z.int().min(1).max(6), max: z.int().min(1).max(6), damage: diceSchema })).min(1),
       max: z.int().min(1).optional(),
+      /**
+       * The unit a Stratagem's typed When names takes them, and `perModel` counts its models, as Grav-inhibitor Field's
+       * charging unit (vs-data#383), or every unit within `withinInches` of the model whose destruction the Stratagem
+       * answers, as Fail-safe Detonator's (vs-data#384). VS Data gives either only outside the attacks, which the simulator
+       * leaves to the rule's words.
+       */
+      to: z.enum(['triggering', 'around-destroyed']).optional(),
+      withinInches: z.int().min(1).optional(),
     })
+    .refine((wounds) => !wounds.to || wounds.timing === 'outside-attacks')
+    .refine((wounds) => (wounds.to === 'around-destroyed') === (wounds.withinInches !== undefined))
     .optional(),
+  /** The results the player picks a destroyed model's Deadly Demise from, in place of rolling, which no attack reads. */
+  deadlyDemise: z.strictObject({ results: z.array(z.int().min(1).max(6)).min(1) }).optional(),
   damageReroll: z.enum(['ones', 'any']).optional(),
   damageReduction: z.int().min(1).optional(),
   unitStat: z
@@ -163,12 +176,14 @@ const conditionSchema = z.union([
   z.strictObject({ kind: z.literal('stated'), label: z.string().min(1).optional() }),
   z.strictObject({ kind: z.enum(['enemy-status', 'own-status']), status: keyword }),
   /**
-   * The model with the rule carries every piece of `wargear`, by VS Data ID (vs-data#331), as Thundercharge needs the
-   * Knight Destrier's chainsword and spear; `names` are theirs, which compaction adds for a label (`withWargearNames`).
+   * The model with the rule carries every piece of `wargear`, by VS Data ID (vs-data#331), `count` of each where more
+   * than one, as Thundercharge needs the Knight Destrier's chainsword and spear and Devoted to Pain a Talos's two
+   * macro-scalpels; `names` are theirs, which compaction adds for a label (`withWargearNames`).
    */
   z.strictObject({
     kind: z.literal('carries'),
     wargear: z.array(z.string().min(1)).min(1),
+    count: z.int().min(2).optional(),
     names: z.array(z.string().min(1)).optional(),
   }),
 ])
@@ -289,6 +304,10 @@ const grantSchema = z
     picked: grantPickSchema.optional(),
     /** The rule's named option, as its combat choices name it, that the grant holds under. */
     option: z.string().min(1).optional(),
+    /** The models that gain it leave out the bearer, whose own unit is never shown what it gives other models. */
+    exceptBearer: z.literal(true).optional(),
+    /** Holds only while the bearer's unit has another model matching one of these, left with the grant's other conditions. */
+    beside: selectors.optional(),
     conditional: z.literal(true).optional(),
   })
   .refine(heldUnderOption, OPTION_IS_CONDITIONAL)
@@ -523,9 +542,79 @@ const allowanceSchema = z
     whileLeading: z.literal(true).optional(),
   })
   .refine((allowance) => [allowance.limit, allowance.extra, allowance.also].filter((given) => given !== undefined).length === 1)
+const optionNamesSchema = z.array(z.string().min(1)).min(1)
+const choiceLastsSchema = z.enum(['phase', 'battle-round', 'next-own-turn', 'next-own-command-phase', 'battle', 'until-completed'])
+/** A moment a new pick opens: a moment of the battle, in some battle rounds alone where `rounds` names them, or one before the first. */
+const choiceMomentSchema = z.union([
+  timingSchema.extend({ rounds: z.array(z.int().min(1)).min(1).optional() }),
+  z.strictObject({ at: z.enum(['read-mission-objectives', 'battle-formations', 'battle-start']) }),
+])
+const selectionSchema = z.strictObject({
+  choose: z.int().min(1),
+  roll: z.strictObject({ count: z.int().min(1), spends: z.boolean(), duplicates: z.enum(['rerolled', 'no-effect']) }).optional(),
+  at: z.array(choiceMomentSchema).min(1),
+  repeat: z.enum(['free', 'once-per-battle']),
+  lasts: choiceLastsSchema,
+  stacks: z.literal(true).optional(),
+  starts: optionNamesSchema.optional(),
+  // A pick made of parts, each from its own options and lasting as long as its own `lasts` says, or the selection's:
+  // `choose` and `roll` pick from each part (vs-data selection.parts).
+  parts: z
+    .array(z.strictObject({ name: z.string().min(1), options: optionNamesSchema, lasts: choiceLastsSchema.optional() }))
+    .min(2)
+    .optional(),
+})
+/**
+ * A rule's options and how they are picked, VS Data's `options`: by the army (`selection`), and by another rule's extra
+ * uses (`extraUses`), unit picks (`picks`, vs-data#471), selection in its place (`overrides`) and limits on some units
+ * (`restricts`). Every `rule` is named as compaction names a reference. Every member VS Data writes today is parsed here
+ * and carried to the facts, whether or not anything reads it yet, so none holds back the block as `picks` once did. The
+ * block is strict, though: a member this reader doesn't know still holds back the whole block, until it is added here.
+ */
 const optionsSchema = z.strictObject({
-  offered: z.array(z.string().min(1)).min(1).optional(),
+  offered: optionNamesSchema.optional(),
   allowances: z.array(allowanceSchema).min(1).optional(),
+  selection: selectionSchema.optional(),
+  extraUses: z
+    .array(
+      z.strictObject({
+        rule: z.string().min(1),
+        options: optionNamesSchema.optional(),
+        count: z.int().min(1),
+        whileArmyHas: selectors.optional(),
+      }),
+    )
+    .min(1)
+    .optional(),
+  picks: z
+    .array(
+      z
+        .strictObject({
+          rule: z.string().min(1),
+          to: z.enum(['unit', 'selected-friendly', 'target', 'units', 'army']),
+          recipientKeywords: selectors.optional(),
+          with: z.enum(['adds', 'replaces']).optional(),
+          options: optionNamesSchema.optional(),
+          all: z.literal(true).optional(),
+          notArmyPick: z.literal(true).optional(),
+          rolled: z.literal(true).optional(),
+          copies: z.strictObject({ ability: z.string().min(1), keywords: selectors.optional() }).optional(),
+          limit: z.enum(['once-per-turn', 'once-per-round', 'once-per-battle']).optional(),
+          lasts: choiceLastsSchema.optional(),
+        })
+        // Units by keyword name them, and only they do.
+        .refine((pick) => (pick.to === 'units') === (pick.recipientKeywords !== undefined)),
+    )
+    .min(1)
+    .optional(),
+  overrides: z
+    .array(z.strictObject({ rule: z.string().min(1), selection: selectionSchema }))
+    .min(1)
+    .optional(),
+  restricts: z
+    .array(z.strictObject({ rule: z.string().min(1), only: optionNamesSchema, units: selectors }))
+    .min(1)
+    .optional(),
 })
 const orUnresolved = <T extends z.ZodType>(schema: T) => z.union([unresolvedSchema, schema])
 /**
@@ -545,6 +634,20 @@ const givenWeaponSchema = z.strictObject({
       keywords: z.array(z.string().min(1)).optional(),
     }),
   ]),
+})
+
+/** What an Enhancement adds to one copy of the weapon it names, whichever its bearer has several of. */
+const weaponUpgradeSchema = z.strictObject({
+  weapon: z.string().min(1),
+  add: z.strictObject({
+    range: z.int().optional(),
+    attacks: z.int().optional(),
+    'ballistic-skill': z.int().optional(),
+    'weapon-skill': z.int().optional(),
+    strength: z.int().optional(),
+    'armour-penetration': z.int().optional(),
+    damage: z.int().optional(),
+  }),
 })
 
 /**
@@ -641,8 +744,8 @@ const coreStratagemLimit = z.enum(['phase', 'turn', 'battle-round', 'battle'])
 /**
  * What a rule changes about using the Fire Overwatch or Heroic Intervention Stratagem (vs-data#267): its CP, its other
  * uses, the Hit roll Fire Overwatch hits on, or an enemy unit it cannot target. The core Stratagems themselves are VS Data's
- * own records. No fight the simulator runs is either Stratagem's, so the rule's facts say only that it changes them
- * (`coreStratagemChanges`).
+ * own records. The rule itself still acts outside a fight (`coreStratagemChanges`): the Fire Overwatch Stratagem reads the
+ * Hit rolls it gives (`overwatchHits`), and the simulator runs nothing else of either Stratagem.
  */
 const coreStratagemsSchema = z
   .array(
@@ -686,6 +789,7 @@ export const vsDataEffectBlocksSchema = z.object({
   ).optional(),
   upgradesWeapon: orUnresolved(z.literal(true)).optional(),
   givenWeapon: orUnresolved(givenWeaponSchema).optional(),
+  weaponUpgrade: orUnresolved(weaponUpgradeSchema).optional(),
   heals: orUnresolved(healsSchema).optional(),
   restores: orUnresolved(restoresSchema).optional(),
   coreStratagems: orUnresolved(coreStratagemsSchema).optional(),
@@ -740,6 +844,7 @@ export const EFFECT_BLOCKS = [
   'invulnerableSave',
   'upgradesWeapon',
   'givenWeapon',
+  'weaponUpgrade',
   'heals',
   'restores',
   'coreStratagems',
@@ -779,9 +884,12 @@ function unappliable({ characteristic, unitStat, rolls, ...effect }: VsDataEffec
     (unitStat?.add !== undefined && (unitStat.kind === 'toughness' || unitStat.kind === 'wounds'))
   )
 }
-/** Wounds a model regains and mortal wounds outside the attacks, which `effectOf` leaves out as the simulator models neither. */
-const unmodelled = ({ regainWounds, mortalWounds }: VsDataEffect) =>
-  regainWounds !== undefined || mortalWounds?.timing === 'outside-attacks'
+/**
+ * Wounds a model regains, mortal wounds outside the attacks and a picked Deadly Demise result, which `effectOf` leaves out
+ * as the simulator models none of them.
+ */
+const unmodelled = ({ regainWounds, mortalWounds, deadlyDemise }: VsDataEffect) =>
+  regainWounds !== undefined || deadlyDemise !== undefined || mortalWounds?.timing === 'outside-attacks'
 /** The fields of an applied effect that say only where or when it applies. */
 const SELECTORS = new Set([
   'role',
@@ -811,6 +919,47 @@ const reminderTimingOf = (timing: z.infer<typeof timingSchema>) =>
     ...(timing.firstRoundOnly ? { firstRoundOnly: true } : {}),
   }) as ReminderTiming
 const phaseEnd = (phase: ReminderPhase, turn: ReminderTiming['turn']): ReminderTiming => ({ moment: 'phase-end', phase, turn })
+
+type VsDataChoiceMoment = z.infer<typeof choiceMomentSchema>
+type BeforeBattle = Extract<VsDataChoiceMoment, { at: 'read-mission-objectives' | 'battle-formations' | 'battle-start' }>
+const beforeBattle = (moment: VsDataChoiceMoment): moment is BeforeBattle =>
+  moment.at === 'read-mission-objectives' || moment.at === 'battle-formations' || moment.at === 'battle-start'
+/**
+ * A selection with each moment a pick opens in a reminder's terms, so a reader matches it to the battle's moments as alerts are.
+ * Praetorium takes every moment before the first battle round from round 1, so Read Mission Objectives reads as battle
+ * formations, a moment a bundle from before it knows too.
+ *
+ * A pick made of parts keeps each part's own pick and how long it holds, and around them the whole in the terms the pick
+ * authority reads, as does a bundle from before parts, which strips them from the facts it is sent and from a list it
+ * freezes. The whole never limits more than the parts: every part's picks at one moment, as many as `choose` or the roll
+ * gives; no roll of its own, as a roll of the whole would count a chosen part and a rolled one as two moments; any repeat
+ * where a roll spends nothing; and holding the battle while any part does, as a part held until completed would wait on
+ * one that never is. Each part's own limits wait on a reader of parts.
+ */
+const choiceSelectionOf = ({ at, parts, ...selection }: z.infer<typeof selectionSchema>): ChoiceSelection => {
+  const moments = at.map((moment): ChoiceMoment => {
+    if (beforeBattle(moment)) return { moment: moment.at === 'read-mission-objectives' ? 'battle-formations' : moment.at }
+    const { rounds, ...timing } = moment
+    return { ...reminderTimingOf(timing), ...(rounds ? { rounds } : {}) }
+  })
+  if (!parts) return { ...selection, at: moments }
+  const { roll, ...whole } = selection
+  const lasts = (part: (typeof parts)[number]) => part.lasts ?? selection.lasts
+  return {
+    ...whole,
+    at: moments,
+    choose: Math.max(selection.choose, roll?.count ?? 0) * parts.length,
+    ...(roll && !roll.spends ? { repeat: 'free' as const } : {}),
+    lasts: parts.some((part) => lasts(part) === 'battle') ? 'battle' : selection.lasts,
+    parts: parts.map((part) => ({
+      name: part.name,
+      options: part.options,
+      choose: selection.choose,
+      ...(roll ? { roll } : {}),
+      lasts: lasts(part),
+    })),
+  }
+}
 
 /** The end of what a Battle-shock entry's own unit does: a unit fights in either player's turn, but shoots and moves in its own. */
 const SHOCK_AFTER = {
@@ -945,7 +1094,7 @@ function conditionLabel(condition: VsDataCondition): string {
     case 'own-status':
       return `This unit is ${condition.status.toLowerCase()}`
     case 'carries': {
-      const names = condition.names ?? condition.wargear
+      const names = (condition.names ?? condition.wargear).map((name) => (condition.count ? `${condition.count} × ${name}` : name))
       return `Carries ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]}`
     }
     case 'option':
@@ -968,6 +1117,7 @@ function effectOf(effect: VsDataEffect): CombatRuleEffect | null {
     characteristic,
     mortalWounds: mortals,
     regainWounds: _regainWounds,
+    deadlyDemise: _deadlyDemise,
     unitStat,
     ...rest
   } = effect
@@ -1001,7 +1151,7 @@ function effectOf(effect: VsDataEffect): CombatRuleEffect | null {
     ...(characteristic ? { characteristic: (({ name, ...change }) => ({ kind: name, ...change }))(characteristic) } : {}),
     ...(mortalWounds
       ? {
-          mortalWounds: (({ max, timing, ...wounds }) => ({
+          mortalWounds: (({ max, timing, to: _to, ...wounds }) => ({
             ...wounds,
             timing: timing as 'before' | 'after',
             ...(max ? { limit: max } : {}),
@@ -1016,7 +1166,12 @@ function choiceOf(choice: z.infer<typeof choiceSchema>): CombatRuleChoice {
   const units = choice.conditions.find(
     (condition): condition is Extract<typeof condition, { kind: 'for-models' | 'for-units' }> => condition.kind === 'for-units',
   )
-  const carries = choice.conditions.flatMap((condition) => (condition.kind === 'carries' ? condition.wargear : []))
+  const carried = choice.conditions.filter((condition) => condition.kind === 'carries')
+  const carries = carried.flatMap((condition) => condition.wargear)
+  // How many of a piece a model needs where more than one, the most any condition asks for.
+  const counts = new Map<string, number>()
+  for (const { wargear, count } of carried) if (count) for (const id of wargear) counts.set(id, Math.max(count, counts.get(id) ?? 0))
+  const carriesCounts = counts.size ? Object.fromEntries(counts) : undefined
   return {
     label: label || 'Active',
     effects: choice.effects.flatMap((effect) => effectOf(effect) ?? []),
@@ -1028,6 +1183,7 @@ function choiceOf(choice: z.infer<typeof choiceSchema>): CombatRuleChoice {
       ? { units: { keywords: units.keywords, ...(units.excludedKeywords ? { excludedKeywords: units.excludedKeywords } : {}) } }
       : {}),
     ...(carries.length ? { carries: [...new Set(carries)] } : {}),
+    ...(carriesCounts ? { carriesCounts } : {}),
   }
 }
 
@@ -1419,43 +1575,30 @@ function detailConditions(blocks: Readonly<Record<string, unknown>>): Pick<TextF
   return { ...(armyFaction ? { armyFaction } : {}), ...(factionReplacement ? { factionReplacement } : {}) }
 }
 
-/**
- * The recovery a `heals` block types, as `recoveryIn` reads it from a rule's words: a heal at the end of a phase, or any
- * time during one, which between two attacking turns is the same, and wounds more each time a rule heals (`extra`). A
- * heal's or an extra's activation is its rule's record ID, which a reader names. What recovery holds no field for, as who
- * may be picked again and how many units resurrect a turn, it leaves to the player, as the words reader does; a heal at a
- * phase's start or in the opponent's turn alone leaves the block unread rather than half applied.
- */
-function recoveryOfHeals({ entries }: z.infer<typeof healsSchema>): RecoveryReading {
-  const recovery = entries.map((entry): CombatRecovery | null => {
-    const wounds = typeof entry.wounds === 'number' ? { dice: 0, sides: 6 as const, bonus: entry.wounds } : entry.wounds
-    const target: CombatTarget = {
-      allowed: (entry.recipientKeywords ?? []).map((selector) => [selector]),
-      excluded: entry.excludedKeywords ?? [],
-    }
-    const near: RecoveryReach | null =
-      entry.to !== 'friendly'
-        ? { to: 'own' }
-        : entry.withinInches
-          ? { to: entry.select ? 'selected' : 'aura', withinInches: entry.withinInches, target }
-          : null
-    if (!near) return null
-    if (entry.kind === 'additional')
-      return entry.activation
-        ? { extra: entry.activation.id, wounds, reach: near, ...(entry.limit === 'once-per-round' ? { oncePerRound: true as const } : {}) }
-        : null
-    const { when } = entry
-    if (!when || when.start || when.turn === 'opponent') return null
+/** The Hit rolls a rule gives its unit's Fire Overwatch: `hitsOn`, then the better one some conditions give in its place. */
+function overwatchHitsOf(entries: z.infer<typeof coreStratagemsSchema>): OverwatchHit[] {
+  const hit = (hitsOn: number, conditions: readonly VsDataCondition[], more: boolean): OverwatchHit => {
+    const units = conditions.filter((condition) => condition.kind === 'for-units' && !condition.excludedKeywords)
+    const stated = conditions.flatMap((condition) =>
+      condition.kind === 'leading' || units.includes(condition) ? [] : [conditionLabel(condition)],
+    )
+    const keywords = units.flatMap((condition) => ('keywords' in condition ? condition.keywords : []))
     return {
-      heals: entry.kind,
-      wounds,
-      moment: { at: 'phase-end', phase: when.phase, turn: when.turn },
-      reach: near,
-      ...(entry.activation ? { activates: entry.activation.id } : {}),
-      ...(entry.limit === 'once-per-battle' ? { oncePerBattle: true as const } : {}),
+      hitsOn,
+      ...(stated.length ? { when: stated.join(' · ') } : {}),
+      ...(conditions.some((condition) => condition.kind === 'leading') ? { led: true as const } : {}),
+      ...(keywords.length ? { keywords } : {}),
+      ...(more ? { more: true as const } : {}),
     }
-  })
-  return recovery.every((effect): effect is CombatRecovery => effect !== null) ? { recovery } : { unread: true }
+  }
+  return entries.flatMap(({ stratagem, target, hitsOn, hitsOnInstead, conditions = [], more = false }) =>
+    stratagem !== 'fire-overwatch' || target !== 'unit'
+      ? []
+      : [
+          ...(hitsOn === undefined ? [] : [hit(hitsOn, conditions, more)]),
+          ...(hitsOnInstead ? [hit(hitsOnInstead.hitsOn, [...conditions, ...hitsOnInstead.conditions], more)] : []),
+        ],
+  )
 }
 
 /**
@@ -1472,9 +1615,10 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
   const cpGain = blockOf(blocks, 'cpGain')
   const battleShock = blockOf(blocks, 'battleShock')
   const givenWeapon = blockOf(blocks, 'givenWeapon')
-  const heals = blockOf(blocks, 'heals')
+  const weaponUpgrade = blockOf(blocks, 'weaponUpgrade')
   const restores = blockOf(blocks, 'restores')
   const coreStratagems = blockOf(blocks, 'coreStratagems')
+  const overwatchHits = overwatchHitsOf(coreStratagems ?? [])
   // A rule's own reminder says when a player acts on it; the moves and Battle-shock tests it states say so where it has none.
   const implied = uniqueBy(
     [
@@ -1610,9 +1754,12 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
     ...(statChanges.length ? { statChanges } : {}),
     ...(blockOf(blocks, 'upgradesWeapon') ? { linkedWeapon: true } : {}),
     ...(givenWeapon ? { givenWeapon: { weapon: givenWeapon.weapon, profile: givenWeapon.profiles[0] } } : {}),
-    ...(heals ? { recovery: recoveryOfHeals(heals) } : {}),
+    ...(weaponUpgrade ? { weaponUpgrade } : {}),
+    // A model return VS Data types stays `modelReturns` alone, so a rule that only returns models still acts outside a
+    // fight (`actsOutsideCombat`). A heal acts between attacks, where no fight the simulator runs reaches, so states none.
     ...(restores ? { modelReturns: true } : {}),
     ...(coreStratagems ? { coreStratagemChanges: true } : {}),
+    ...(overwatchHits.length ? { overwatchHits } : {}),
     ...(reminder
       ? {
           reminder: {
@@ -1657,23 +1804,40 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
           })),
         }
       : {}),
+    ...(options?.picks ? { choicePicks: options.picks } : {}),
+    ...(options?.selection ? { choiceSelection: choiceSelectionOf(options.selection) } : {}),
+    ...(options?.extraUses ? { choiceExtraUses: options.extraUses } : {}),
+    ...(options?.overrides
+      ? { choiceOverrides: options.overrides.map(({ rule, selection }) => ({ rule, selection: choiceSelectionOf(selection) })) }
+      : {}),
+    ...(options?.restricts ? { choiceRestrictions: options.restricts } : {}),
     ...(references ? { references } : {}),
     ...(statesNoCombat ? { noCombat: true } : {}),
     ...(fightBlocks.length ? { fightBlocks } : {}),
     ...(unreadEffects ? { unreadEffects: true } : {}),
-    combat: combat ? combatOf(combat) : unreadCombat ? UNREAD_COMBAT : null,
+    // An improved weapon's own line holds the whole gain (`withWeaponUpgrade`), so the reading VS Data leaves empty beside
+    // it is not a rule the simulator failed to calculate.
+    combat:
+      weaponUpgrade && combat && !combat.readings.some((reading) => reading.choices?.length)
+        ? null
+        : combat
+          ? combatOf(combat)
+          : unreadCombat
+            ? UNREAD_COMBAT
+            : null,
   }
 }
 
 /**
  * The fact kinds whose effect is wholly outside a fight: arriving from reserves, building or joining the army, moving
  * outside a fight, gaining CP at a moment of the battle, bringing destroyed models back, and changing how the Fire
- * Overwatch and Heroic Intervention Stratagems are used, which no fight the simulator runs is. `references` and
+ * Overwatch and Heroic Intervention Stratagems are used, which the Stratagem reads rather than the rule. `references` and
  * `reminder` state no effect, so they place a rule neither in nor out of one.
  */
 const OUTSIDE_COMBAT = new Set<keyof TextFacts>([
   'modelReturns',
   'coreStratagemChanges',
+  'overwatchHits',
   'cpGain',
   'cpGainEvent',
   'cpGainClaim',

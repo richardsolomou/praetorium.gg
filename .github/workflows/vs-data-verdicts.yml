@@ -1,0 +1,223 @@
+name: VS Data verdicts
+
+# Prices and freezes every saved list in production's newest backup on main's snapshot and on a VS Data pin branch's,
+# and records the result as the `verdicts` check on the head it read at its start, so a later push gets no verdict.
+# Once main's catalogue no longer gives the branch its name, it compares nothing and records no verdict.
+# catalogue-publish.yml dispatches it once it pins the branch's snapshot. Only main's copy runs, in main-only, from main's
+# code: the branch gives its catalogue.json alone, read as data. The log is public, so the gates print only the names of
+# what changed, the steps that read players' lists print none of their errors, and nothing is uploaded.
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: The VS Data pin branch (chore/vs-data-…)
+        required: true
+        type: string
+
+concurrency:
+  group: vs-data-verdicts-${{ inputs.branch }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  verdicts:
+    # The Dokploy key is a main-only secret, so only main's copy of this workflow can read it.
+    environment: main-only
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      actions: write
+      checks: write
+      contents: read
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:19.0@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
+        env:
+          POSTGRES_PASSWORD: verdicts
+          POSTGRES_DB: praetorium
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      BRANCH: ${{ inputs.branch }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      # The only read of the branch's head: every later step judges this commit.
+      - name: Read the pin branch's head
+        id: head
+        run: |
+          set -euo pipefail
+          if [[ ! "$BRANCH" =~ ^chore/vs-data-[0-9a-f]{8}$ ]]; then
+            echo "::error::Only a VS Data pin branch gets a verdict"
+            exit 1
+          fi
+          sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$BRANCH" --jq .object.sha)"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: richardsolomou/ras-stack/actions/setup-js@v1
+      # Main's snapshot holds the catalogue changes merged since the branch was cut and the branch's doesn't, so comparing
+      # them would judge those changes with the pins. VS Data live replaces such a PR, which the last step has it do now.
+      - name: Check that main's catalogue still names the branch
+        id: main
+        env:
+          SHA: ${{ steps.head.outputs.sha }}
+        run: |
+          set -euo pipefail
+          sources="$(gh api "repos/$GITHUB_REPOSITORY/contents/catalogue?ref=$SHA" --jq '.[] | select(.path == "catalogue/sources.json") | .sha')"
+          named="$(node scripts/vsDataPin.ts branch "$sources")"
+          if [[ "$named" != "$BRANCH" ]]; then
+            echo "::notice::Main's catalogue now names these pins $named, so $BRANCH gets no verdict"
+            echo 'stale=true' >> "$GITHUB_OUTPUT"
+          fi
+      # A head whose snapshot isn't pinned yet still pins main's, so comparing it would pass a pin nothing compared.
+      - name: Read the head's snapshot pin
+        if: ${{ !steps.main.outputs.stale }}
+        env:
+          SHA: ${{ steps.head.outputs.sha }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/contents/catalogue.json?ref=$SHA" -H 'Accept: application/vnd.github.raw' > "$RUNNER_TEMP/head-catalogue.json"
+          tree="$(gh api "repos/$GITHUB_REPOSITORY/contents/?ref=$SHA" --jq '.[] | select(.path == "catalogue") | .sha')"
+          if [[ "$(jq -r .pointer.authoringRevision "$RUNNER_TEMP/head-catalogue.json")" != "$tree" ]]; then
+            echo 'snapshot not pinned' >> "$RUNNER_TEMP/verdict-lines"
+            echo "::error::$BRANCH has no snapshot of its catalogue yet"
+            exit 1
+          fi
+      - uses: ./.github/actions/newest-backup
+        id: backup
+        if: ${{ !steps.main.outputs.stale }}
+        with:
+          dokploy-url: ${{ secrets.DOKPLOY_URL }}
+          dokploy-api-key: ${{ secrets.DOKPLOY_API_KEY }}
+          postgres-id: ${{ vars.DOKPLOY_PRODUCTION_POSTGRES_ID }}
+      # Only the tables fetchProductionCopy.ts reads, then its own query over them, as it reads production.
+      - name: Restore the list tables and copy the lists
+        if: ${{ !steps.main.outputs.stale }}
+        timeout-minutes: 30
+        env:
+          CONTAINER: ${{ job.services.postgres.id }}
+          DUMP: ${{ steps.backup.outputs.dump }}
+        run: |
+          set -euo pipefail
+          kept="$(pnpm exec tsx scripts/fetchProductionCopy.ts --tables)"
+          mapfile -t tables <<< "$kept"
+          # pg_restore with no --table would restore every table, players' secrets included.
+          (( ${#tables[@]} > 0 )) || { echo "::error::No tables to restore"; exit 1; }
+          restore=()
+          for table in "${tables[@]}"; do
+            [[ "$table" =~ ^[a-z_]+$ ]] || { echo "::error::Unexpected table name"; exit 1; }
+            restore+=(--table "$table")
+          done
+          sql() { docker exec "$CONTAINER" psql -U postgres -d praetorium -Atc "$1"; }
+          # A failed COPY's or query's error quotes the row it stopped at, in the server's log too, which the job prints
+          # when it stops the service, so the server logs no errors and the client's go to /dev/null.
+          sql "ALTER SYSTEM SET log_min_messages = panic" > /dev/null
+          sql "ALTER SYSTEM SET log_min_error_statement = panic" > /dev/null
+          sql "SELECT pg_reload_conf()" > /dev/null
+          gunzip -c "$DUMP" | docker exec -i "$CONTAINER" pg_restore -U postgres -d praetorium --no-owner --no-acl --exit-on-error "${restore[@]}" 2> /dev/null ||
+            { echo "::error::The list tables could not be restored"; exit 1; }
+          rm "$DUMP"
+          for table in "${tables[@]}"; do
+            [[ "$(sql "SELECT to_regclass('public.$table') IS NOT NULL")" == t ]] || { echo "::error::The backup has no $table table"; exit 1; }
+          done
+          # Every other kept table may hold no rows, as sealed events did before the first one.
+          for table in rosters commands; do
+            [[ "$(sql "SELECT EXISTS (SELECT 1 FROM $table)")" == t ]] || { echo "::error::The restored $table table is empty"; exit 1; }
+          done
+          install -m 600 /dev/null "$RUNNER_TEMP/rows"
+          pnpm exec tsx scripts/fetchProductionCopy.ts --query |
+            docker exec -i "$CONTAINER" psql -U postgres -d praetorium -qAt -v ON_ERROR_STOP=1 > "$RUNNER_TEMP/rows" 2> /dev/null ||
+            { echo "::error::The list tables could not be read"; exit 1; }
+          # Its errors could quote a row, so they stay out of the log.
+          pnpm exec tsx scripts/fetchProductionCopy.ts "$RUNNER_TEMP/production-lists.ndjson.gz" --rows "$RUNNER_TEMP/rows" > /dev/null 2>&1 ||
+            { echo "::error::The list copy could not be written"; exit 1; }
+          rm "$RUNNER_TEMP/rows"
+          echo "Copied the lists of the newest backup"
+      # The sync reads the checkout's own catalogue.json, so the head's stands in for main's while its snapshot syncs.
+      - name: Sync main's snapshot and the head's
+        if: ${{ !steps.main.outputs.stale }}
+        timeout-minutes: 30
+        env:
+          R2_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_CATALOGUE_READ_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_CATALOGUE_READ_SECRET_ACCESS_KEY }}
+          CATALOGUE_CACHE_DIR: 'off'
+        run: |
+          set -euo pipefail
+          CATALOGUE_DIR="$RUNNER_TEMP/catalogue-base" pnpm catalogue:sync
+          cp "$RUNNER_TEMP/head-catalogue.json" catalogue.json
+          CATALOGUE_DIR="$RUNNER_TEMP/catalogue-head" pnpm catalogue:sync
+          git checkout -- catalogue.json
+      - name: Compare every saved list on both snapshots
+        id: gates
+        if: ${{ !steps.main.outputs.stale }}
+        timeout-minutes: 45
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
+        run: |
+          set -euo pipefail
+          out="$(mktemp -d)"
+          base="$RUNNER_TEMP/catalogue-base"
+          # Errors could quote a list, so they stay out of the log; `--gate` prints no counts.
+          if ! pnpm exec tsx scripts/listVerdicts.ts "$base" "$RUNNER_TEMP/production-lists.ndjson.gz" --out "$out/lv-base.json" --gate 2> /dev/null ||
+            ! pnpm exec tsx scripts/frozenUnitsParity.ts "$base" "$RUNNER_TEMP/production-lists.ndjson.gz" --out "$out/fu-base.json" --gate 2> /dev/null; then
+            echo 'base run failed' >> "$RUNNER_TEMP/verdict-lines"
+            exit 1
+          fi
+          passed=true
+          # A gate prints its lines only once it has compared, so a run that fails with no output crashed: say which.
+          head_run() {
+            local script="$1" lines status=0
+            lines="$(pnpm exec tsx "scripts/$script" "$RUNNER_TEMP/catalogue-head" "$RUNNER_TEMP/production-lists.ndjson.gz" \
+              --out "$out/$2-head.json" --against "$out/$2-base.json" --gate 2> /dev/null)" || status=$?
+            [[ -z "$lines" ]] || printf '%s\n' "$lines" | tee -a "$RUNNER_TEMP/verdict-lines"
+            if (( status != 0 )); then
+              passed=false
+              [[ -n "$lines" ]] || echo "$script failed on the head" | tee -a "$RUNNER_TEMP/verdict-lines"
+            fi
+          }
+          head_run listVerdicts.ts lv
+          head_run frozenUnitsParity.ts fu
+          rm -rf "$out" "$RUNNER_TEMP/production-lists.ndjson.gz"
+          [[ "$passed" == true ]]
+      # Every run that read a head main's catalogue still names ends with a verdict on it, whichever step failed.
+      - name: Record the verdict on the head
+        if: always() && steps.head.outputs.sha && !steps.main.outputs.stale
+        env:
+          SHA: ${{ steps.head.outputs.sha }}
+          PASSED: ${{ steps.gates.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          if [[ "$PASSED" == true ]]; then
+            conclusion=success
+            title='Every saved list keeps its verdict and frozen units'
+            summary="Main's snapshot and this head's price and freeze every saved list in production's newest backup alike."
+          else
+            conclusion=failure
+            title='Saved lists change, or could not be compared'
+            # The check is public too: no line with a digit reaches it, but for a changed unit's, whose VS Data ID can
+            # carry one, as `aeldari-2.cobra` does.
+            summary="$(grep -E '^([^0-9]*|  [a-z0-9-]+\.[a-z0-9-]+: [A-Za-z, ]+)$' "$RUNNER_TEMP/verdict-lines" 2> /dev/null || true)"
+            # GitHub refuses a summary over 65,535 characters, which would leave the head without its verdict.
+            if (( ${#summary} > 60000 )); then summary="${summary:0:60000}"$'\n''… the run names the rest'; fi
+            summary="$(printf '```\n%s\n```' "${summary:-The run failed before it compared the saved lists.}")"
+          fi
+          # GitHub drops the details URL of a check run this token creates, so scripts/vsDataPin.ts finds this run by the
+          # external id.
+          gh api --method POST "repos/$GITHUB_REPOSITORY/check-runs" \
+            -f name=verdicts -f head_sha="$SHA" -f status=completed -f conclusion="$conclusion" \
+            -f details_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" -f external_id="$GITHUB_RUN_ID" \
+            -f "output[title]=$title" -f "output[summary]=$summary" > /dev/null
+          echo "Recorded verdicts: $conclusion"
+      # vs-data-live.yml merges a pin PR on a passed verdict, comments for the owner on a failed one and replaces a PR
+      # main's catalogue no longer names, so it looks again now rather than at its next run.
+      - name: Check the VS Data pin PR
+        if: always() && steps.head.outputs.sha
+        run: gh workflow run vs-data-live.yml --repo "$GITHUB_REPOSITORY" --ref main

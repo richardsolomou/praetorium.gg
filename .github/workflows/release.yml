@@ -42,10 +42,16 @@ jobs:
     with:
       # A release of only the mobile app leaves the app's version, so it takes a mobile tag instead.
       tag-command: pnpm exec tsx scripts/releaseTag.ts
-    secrets: inherit
+      # CHANGESETS_TOKEN, which pushes the release commit, is a main-only secret.
+      environment: main-only
+    # By name, not inherited: v1 moves, and a later version could otherwise name any main-only secret.
+    secrets:
+      CHANGESETS_TOKEN: ${{ secrets.CHANGESETS_TOKEN }}
 
+  # Beside the release, not after it: the deploy prepares its tools and dependencies, then waits for the release commit.
   dokploy-production:
-    needs: [release]
+    needs: [pending]
+    if: needs.pending.outputs.deploy == 'true'
     permissions:
       actions: read
       contents: read
@@ -53,19 +59,8 @@ jobs:
     uses: ./.github/workflows/dokploy-web.yml
     with:
       environment: production
-      revision: ${{ needs.release.outputs.sha || github.sha }}
+      release-job: release / release
     secrets: inherit
-
-  # Not required: the deploy went out on the last good catalogue, and this fails the run so a refused refresh is seen.
-  catalogue-stale:
-    needs: [dokploy-production]
-    if: needs.dokploy-production.outputs.stale == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - run: |
-          echo "::error::The live catalogue refresh was refused because the frozen names are stale. The dokploy-production catalogue job's summary lists each entry to re-freeze."
-          exit 1
 
   # A mobile-only release has no new app notes to announce.
   announce-discord:
@@ -121,7 +116,3 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_REVISION: ${{ needs.release.outputs.sha || github.sha }}
         run: gh workflow run mobile.yml --repo "$GITHUB_REPOSITORY" --ref main -f revision="$RELEASE_REVISION" -f force_build=false
-      - name: Refresh the release coverage baseline
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh workflow run coverage-baseline.yml --repo "$GITHUB_REPOSITORY" --ref main

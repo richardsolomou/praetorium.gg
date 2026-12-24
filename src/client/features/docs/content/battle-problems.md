@@ -2,7 +2,15 @@
 
 ### Start battle is greyed out
 
-The bar beside it lists what's left.
+The line above it says why. The mission cards are still being dealt, which takes a moment, the battlefield layout has changed and needs choosing again, or only the player who opened the battle can fill its open places. Nothing else that is missing holds it back.
+
+### The battle asks me to enter VP and CP myself
+
+It started before both armies were in, or its mission cards haven't been dealt. Add the missing army, then choose **Deal mission cards**. If you chose **Keep scoring by hand**, choose **Deal them instead**. A battle with **Mission pack** set to **None** always works this way.
+
+### Nobody can join a battle that has started
+
+Players join before the first turn. Start a new battle, or keep tracking their side on your device.
 
 ### "Choose rosters with the same points budget for each side."
 
@@ -10,7 +18,7 @@ Your lists were built for different sizes or budgets. Pick lists built for the s
 
 ### "an army spends more than its … points"
 
-In a doubles battle each army spends up to half its side's points, shown beside **Battle size**. Use **Set points per army**, switch on **Allies split their points**, or bring a list that spends less.
+In a doubles battle each army spends up to half its side's points, shown beside **Battle size**. Bring a list that spends less.
 
 ### "allies spend more than their … points"
 
@@ -70,6 +78,6 @@ Praetorium only rebuilds an army when it finds every unit in it. Otherwise the a
 
 ## Limits
 
-- Praetorium records what you tell it. It doesn't roll dice, check movement, range or line of sight, or judge whether a score was earned. In a manual battle it doesn't check scores or CP at all.
+- Praetorium records what you tell it. It doesn't roll dice, check movement, range or line of sight, or judge whether a score was earned. While a battle is scored by hand it doesn't check scores or CP at all.
 - There's no computer opponent. **Track on this device** means you record the other side yourself.
 - A finished battle can't be reopened from the app, except by a Swiss tournament's organizer from the tournament page.

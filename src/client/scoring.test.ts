@@ -121,6 +121,15 @@ describe('when a mission is asked about', () => {
     expect(cardsDueFromTheirTurn(1, 5, cards, ['kills'])).toHaveLength(1)
   })
 
+  it('asks nothing of Punishment for a turn played before its side had condemned a unit', () => {
+    const punishment = {
+      ...card('punishment', 'primary', payout(5, { timing: 'end-of-turn', playerTurn: 'either' })),
+      selection: 'punishment' as const,
+    }
+    expect(cardsDueFromTheirTurn(1, 5, [punishment], [], false, undefined, false)).toEqual([])
+    expect(cardsDueFromTheirTurn(1, 5, [punishment], [], false, undefined, true)).toHaveLength(1)
+  })
+
   it('leaves your own-turn cards to your own turn', () => {
     const cards = [card('mine', 'secondary', payout(3, { timing: 'end-of-turn', playerTurn: 'your-turn' }))]
     expect(cardsDueFromTheirTurn(1, 5, cards, ['mine'])).toEqual([])

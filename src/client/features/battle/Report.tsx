@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Timer } from 'lucide-react'
-import { Fragment, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -9,6 +9,7 @@ import type { ReportEntry } from '../../../core/battleReport'
 import { useDateFormatting } from '../../dates'
 import { reportQuery } from '../../queries'
 import type { Side } from '../../sides'
+import { useScrollEdges } from '../../scrollEdges'
 import { BattlePromptDialog } from './BattlePromptDialog'
 import { armyRulesRequest, useArmyRules, writtenStratagem } from './sideRules'
 import { StratagemDetails } from './Stratagems'
@@ -54,11 +55,14 @@ export function Report({
   players = NO_PLAYERS,
   sides = NO_SIDES,
   entries: suppliedEntries,
+  fill = false,
 }: {
   token: string
   players?: readonly ReportPlayer[]
   sides?: readonly Side[]
   entries?: readonly ReportEntry[]
+  /** From `lg`, takes the height its column has left rather than one of its own. */
+  fill?: boolean
 }) {
   const { date, time } = useDateFormatting()
   const reportResult = useQuery(reportQuery(token, suppliedEntries === undefined))
@@ -68,11 +72,6 @@ export function Report({
   const [shownCount, setShownCount] = useState(WINDOW)
   const [reading, setReading] = useState<UsedStratagem | null>(null)
   const readingSide = reading ? sideHolding(sides, reading) : undefined
-  const scroll = useRef<HTMLDivElement>(null)
-  const scrollTop = useRef(0)
-  useLayoutEffect(() => {
-    if (suppliedEntries && scroll.current) scroll.current.scrollTop = scrollTop.current
-  }, [suppliedEntries])
   // Events that arrive while the log is open slide in at the top; the ones it opened with, or reveals later, stay still.
   const [openedAt, setOpenedAt] = useState<number | null>(null)
   const latest = entries?.at(-1)?.seq ?? null
@@ -99,18 +98,7 @@ export function Report({
         <ToggleGroupItem value="all">All</ToggleGroupItem>
         <ToggleGroupItem value="cp">CP only</ToggleGroupItem>
       </ToggleGroup>
-      <section
-        data-battle-report-scroll
-        aria-label="Battle events"
-        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard users need to scroll the event list.
-        tabIndex={0}
-        ref={scroll}
-        onScroll={(event) => (scrollTop.current = event.currentTarget.scrollTop)}
-        // A phone scrolls the log with the page: a second scroller inside it traps the thumb and hides the end of the page.
-        // There it also reaches the screen's edges, so its moments' rules can run to them past its clip, its text on the gutter.
-        className="phone-bleed mt-3 overflow-x-clip bleed-px-0 focus-visible:outline-2 focus-visible:outline-primary lg:h-72 lg:overflow-y-auto lg:pr-1"
-        style={{ contain: 'layout' }}
-      >
+      <EventScroller suppliedEntries={suppliedEntries} fill={fill}>
         {visible.length ? (
           <ol className="w-full space-y-3">
             {groupsOf(visible, date).map((group, index, groups) => (
@@ -164,9 +152,47 @@ export function Report({
         ) : (
           <p className="text-xs text-dim">No command point events yet.</p>
         )}
-      </section>
+      </EventScroller>
       {reading && readingSide ? <StratagemDialog side={readingSide} used={reading} onClose={() => setReading(null)} /> : null}
     </>
+  )
+}
+
+/** The log's own scroller, apart from the log so its edges are watched from when it is drawn, once the events have loaded. */
+function EventScroller({
+  suppliedEntries,
+  fill,
+  children,
+}: {
+  suppliedEntries: readonly ReportEntry[] | undefined
+  fill: boolean
+  children: ReactNode
+}) {
+  const { ref, style } = useScrollEdges<HTMLDivElement>('y', '2.5rem')
+  const scrollTop = useRef(0)
+  useLayoutEffect(() => {
+    if (suppliedEntries) ref.current?.scrollTo({ top: scrollTop.current })
+  }, [ref, suppliedEntries])
+  return (
+    <section
+      data-battle-report-scroll
+      aria-label="Battle events"
+      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard users need to scroll the event list.
+      tabIndex={0}
+      ref={ref}
+      onScroll={(event) => (scrollTop.current = event.currentTarget.scrollTop)}
+      // A phone scrolls the log with the page: a second scroller inside it traps the thumb and hides the end of the page.
+      // There it also reaches the screen's edges, so its moments' rules can run to them past its clip, its text on the gutter.
+      // The focus ring is drawn inside, where the fade's mask leaves it.
+      className={cn(
+        'phone-bleed mt-3 overflow-x-clip bleed-px-0 -outline-offset-2 focus-visible:outline-2 focus-visible:outline-primary lg:overflow-y-auto lg:pr-1',
+        // Its events never make the column longer: it has at least its usual height, and grows only into what is left.
+        fill ? 'lg:min-h-72 lg:flex-1 lg:basis-0' : 'lg:h-72',
+      )}
+      style={{ contain: 'layout', ...style }}
+    >
+      {children}
+    </section>
   )
 }
 

@@ -13,20 +13,17 @@ import { matchingSealedEventBattles } from '../shared/sealedEventBattleOptions'
 import type { BattleFaction } from '../shared/battleSummary'
 import { offlineIdentifier, offlineContext } from './offlineContext'
 import {
-  withAuthoritativeAwards,
+  withRulesCards,
   hydrateAuthoritativeAwards,
   resolvedMissionForSide,
-  setupReferenceError,
-  repairPrepReferenceError,
-  setupPrepError,
-  scoringCapError,
+  battleViewRules,
+  battleRulesRefusal,
 } from '../shared/battleRules'
 import { battleFoldArgs, visibleBattleLog } from '../core/offlineBattle'
 import type { BattleWorkspace } from '../contracts/battleWorkspace'
 import { randomUUID } from 'node:crypto'
 import { connectedOperationFingerprint } from './connectedOperation'
 import { randomToken } from './random'
-import type { AdminBattle } from '../admin'
 import {
   actingSeat,
   battleCapacity,
@@ -43,11 +40,14 @@ import {
   type Roster,
   type SubmitResult,
   type BattleState,
+  type PlayerId,
+  undrawnSecondaries,
   openPlaces,
+  setupOpen,
   pointsBudgetOf,
   pointsSpent,
 } from '../core/battle'
-import { type BattleView, battleView } from '../core/battleView'
+import { type BattleView, battleView, saysOffLeaderboard } from '../core/battleView'
 import { battleReport, type ReportEntry } from '../core/battleReport'
 import { battleClock, type BattleClock } from '../core/battleClock'
 import { ROSTER_NOT_USABLE } from '../core/rosterUse'
@@ -67,12 +67,13 @@ import { RosterService } from './services/rosterService'
 import { SocialService } from './services/socialService'
 import { BattleFeedService } from './services/battleFeedService'
 import { StandingsService } from './services/standingsService'
+import { AdminLeaderboardService } from './services/adminLeaderboardService'
 import { ProfileService } from './services/profileService'
 import { PreferencesService } from './services/preferencesService'
 import { actingSeatIn, foldHistory, mayWatch, mustFindBattle, isSeated, refereeIdIn, reportScore } from './services/battleHistory'
 import { StandingsRefresh } from './standingsRefresh'
 import type { ScoringDraft } from '../core/scoringDraft'
-import type { BattleCard, BattleHistory, RepositoryPort } from './productRepository'
+import type { BattleHistory, RepositoryPort } from './productRepository'
 import { servedBattleLog } from './savedPicks'
 
 /**
@@ -125,8 +126,10 @@ type SubmitAnswer = {
   battleId: string
   applied?: boolean
   finished?: BattleEndReason
-  /** Set when this command turned a draft into a battle for the first time: every place filled and every army chosen. */
+  /** Set when this command turned a draft into a battle for the first time: begun, or every place filled and every army chosen. */
   filled?: true
+  /** Set when this command turned a battle scored by hand into one that deals its missions. */
+  dealt?: true
 }
 type SubmitArgs = [
   token: string,
@@ -153,6 +156,7 @@ export class PraetoriumService {
   readonly socialService: SocialService
   readonly battleFeedService: BattleFeedService
   readonly standingsService: StandingsService
+  readonly adminLeaderboardService: AdminLeaderboardService
   readonly profileService: ProfileService
   readonly preferencesService: PreferencesService
 
@@ -195,6 +199,7 @@ export class PraetoriumService {
     )
     this.groupResultsService = new GroupResultsService(repository, clock, this.groupService, this.battleFeedService)
     this.standingsService = new StandingsService(repository, clock, battleFactions, standingsRefresh, this.sealedEventResultsService)
+    this.adminLeaderboardService = new AdminLeaderboardService(repository, standingsRefresh)
     this.profileService = new ProfileService(repository, this.battleFeedService, clock)
     this.preferencesService = new PreferencesService(repository, clock)
   }
@@ -382,7 +387,7 @@ export class PraetoriumService {
     // A sequence past the log was never seen, so nothing was checked there: the log could reach it before the append.
     if (expectedSeq > (history.log.at(-1)?.seq ?? 0)) throw new Response('that battle sequence has not happened yet', { status: 409 })
     const state = foldHistory({ ...history, log: battleLogThroughSeq(history.log, expectedSeq) })
-    if (state.status !== 'setup') throw new Response('the battle has started', { status: 409 })
+    if (!setupOpen(state)) throw new Response('the battle has started', { status: 409 })
     if (state.settings.teamBattle) throw new Response('every army in a team battle needs a list', { status: 409 })
     // A creator still alone at the table has not chosen to track both sides yet.
     if (!allowsFactionOnly({ settings: state.settings, players: history.players })) throw notYours()
@@ -667,12 +672,6 @@ export class PraetoriumService {
     return matchingSealedEventBattles(candidates, userId, input)
   }
 
-  /** Who sat at each of a player's latest battles and how far it got. The battles themselves still open through `mayWatch`. */
-  async adminPlayerBattles(userId: string): Promise<AdminBattle[]> {
-    const { battles } = await this.repository.battlesByUser(userId, { limit: 5 })
-    return battles.map(adminBattleSummary)
-  }
-
   /** False when there was no such battle to delete. */
   async deleteBattleAsAdmin(token: string) {
     const history = await this.repository.battleHistoryByToken(token)
@@ -821,13 +820,19 @@ export class PraetoriumService {
   ): Promise<{ workspace: BattleWorkspace; screen: SeatedScreen }> {
     const { history } = await this.mustAct(token, userId)
     const refereeName = await this.refereeName(history)
-    const workspace = this.workspace(history, userId, refereeName)
+    const { screen } = this.seatedScreen(history, userId, rules, refereeName)
+    const workspace = this.workspace(history, userId, refereeName, screen)
     if (!workspace) throw new Response('this battle exceeds the offline history limit', { status: 409 })
-    return { workspace, screen: this.seatedScreen(history, userId, rules, refereeName).screen }
+    return { workspace, screen }
   }
 
   /** The history a device keeps, with only `userId`'s own alerts and unit notes: a referee's has nobody's. */
-  private workspace(history: BattleHistory, userId: string, refereeName: string | null): BattleWorkspace | undefined {
+  private workspace(
+    { keptOff: _keptOff, imported: _imported, ...history }: BattleHistory,
+    userId: string,
+    refereeName: string | null,
+    { view }: SeatedScreen,
+  ): BattleWorkspace | undefined {
     if (history.log.length > 10_000) return undefined
     return {
       ...history,
@@ -835,6 +840,7 @@ export class PraetoriumService {
       serverSeq: history.log.at(-1)?.seq ?? 0,
       serverNow: this.clock(),
       ...(refereeName ? { refereeName } : {}),
+      ...(view.offLeaderboard ? { offLeaderboard: true } : {}),
     }
   }
 
@@ -844,33 +850,31 @@ export class PraetoriumService {
   }
 
   async submit(...args: SubmitArgs): Promise<SubmitAnswer> {
-    const [, userId, , , rules] = args
-    const { result, previous, history, application, listed, refereeName } = await this.append(...args)
-    const { screen } = this.seatedScreen(history, userId, rules, refereeName)
-    return {
-      result,
-      screen,
-      battleId: history.battle.id,
-      ...application,
-      ...finishing(result, previous, screen),
-      ...(listed ? { filled: listed } : {}),
-    }
+    return (await this.answer(args)).answer
   }
 
   /** The answer with the submitting device's copy of the history, so it is saved without a second download. */
   async submitWithWorkspace(...args: SubmitArgs): Promise<SubmitAnswer & { workspace?: BattleWorkspace }> {
-    const [, userId, , , rules] = args
+    const [, userId] = args
+    const { answer, history, refereeName } = await this.answer(args)
+    return { ...answer, workspace: this.workspace(history, userId, refereeName, answer.screen) }
+  }
+
+  /** The one place a command's answer is built, with the history it was drawn from for the device's copy. */
+  private async answer(args: SubmitArgs) {
+    const [, userId, , command, rules] = args
     const { result, previous, history, application, listed, refereeName } = await this.append(...args)
     const { screen } = this.seatedScreen(history, userId, rules, refereeName)
-    return {
+    const answer: SubmitAnswer = {
       result,
       screen,
-      workspace: this.workspace(history, userId, refereeName),
       battleId: history.battle.id,
       ...application,
       ...finishing(result, previous, screen),
       ...(listed ? { filled: listed } : {}),
+      ...dealing(result, command),
     }
+    return { answer, history, refereeName }
   }
 
   /** Appends as the sender's seat, which for the battle's referee is its opener's, so the fold and its rules need no other actor. */
@@ -913,55 +917,13 @@ export class PraetoriumService {
         snapshot: { seats: history.players, log: history.log },
         ...operation,
       },
-      (state) => {
-        if (groupRefusal) return groupRefusal
-        if (command.kind === 'begin-battle') return rules ? setupReferenceError(state, rules) : null
-        if (command.kind === 'set-prep' && state.status === 'playing') {
-          return rules ? repairPrepReferenceError(state, actor, command, rules) : null
-        }
-        if (command.kind === 'set-prep') return rules ? setupPrepError(state, command, rules) : null
-        if (command.kind === 'score' || command.kind === 'score-secondary' || command.kind === 'score-settlement')
-          return rules ? scoringCapError(state, actor, command, rules) : null
-        return null
-      },
+      (state) => groupRefusal ?? (rules ? battleRulesRefusal(state, actor, command, rules) : null),
       (state, submitted) => {
         if (rules) hydrateAuthoritativeAwards(state, rules)
-        if (rules && submitted.kind === 'set-prep')
-          return withAuthoritativeAwards(submitted, rules, state.status === 'playing' ? commandArmy(state, actor, submitted) : undefined)
-        if (rules && submitted.kind === 'attach-roster' && submitted.prep) {
-          return {
-            ...submitted,
-            prep: withAuthoritativeAwards(
-              submitted.prep,
-              rules,
-              state.status === 'playing' ? commandArmy(state, actor, submitted) : undefined,
-            ),
-          }
-        }
-        if (sync) return submitted
-        if (submitted.kind === 'use-new-orders') {
-          const player = commandArmy(state, actor, submitted)
-          const remaining = (player?.secondaryDeck ?? []).filter(
-            (candidate) => !player?.secondaries.some((secondary) => secondary.key === candidate.key),
-          )
-          return remaining.length ? { ...submitted, secondary: remaining[this.randomIndex(remaining.length)]! } : submitted
-        }
-        if (submitted.kind !== 'draw-secondary' && submitted.kind !== 'draw-secondaries') return submitted
-        if (submitted.kind === 'draw-secondaries' && submitted.selected) return submitted
-        // Whose deck this is comes from the domain, so the cards cannot be taken off
-        // one side's deck and recorded against another's.
-        const player = commandArmy(state, actor, submitted)
-        const remaining = (player?.secondaryDeck ?? []).filter(
-          (candidate) => !player?.secondaries.some((secondary) => secondary.key === candidate.key),
-        )
-        if (!remaining.length) return submitted
-        if (submitted.kind === 'draw-secondary') return { ...submitted, secondary: remaining[this.randomIndex(remaining.length)]! }
-        const available = [...remaining]
-        const secondaries = submitted.secondaries
-          .slice(0, available.length)
-          .map(() => available.splice(this.randomIndex(available.length), 1)[0]!)
-          .filter(Boolean)
-        return { ...submitted, secondaries }
+        if (rules && (submitted.kind === 'set-prep' || submitted.kind === 'attach-roster'))
+          return withRulesCards(state, actor, submitted, rules)
+        // A synced offline command keeps the cards its device drew.
+        return sync ? submitted : withServerDraw(state, actor, submitted, this.randomIndex)
       },
     )
     // A fielded list the append stored without a freeze, refused at fielding or past the battle's budget, freezes off the
@@ -1010,14 +972,16 @@ export class PraetoriumService {
     const fold = battleFoldArgs(history.players, servedBattleLog(history.battle.id, history.log))
     const state = reduceBattle(...fold)
     if (rules) hydrateAuthoritativeAwards(state, rules)
-    const view = battleView(history.battle, history.players, state, userId, refereeName)
+    const view = battleView(history.battle, history.players, state, userId, refereeName, battleViewRules(state, rules))
     const missionForSide = (side: number) => (rules ? resolvedMissionForSide(state, rules, side) : null)
     // A referee's mission is the side they act from, the opener's, as setup completes its steps from it.
     const viewerSide = state.players.find((player) => player.id === actingSeat(state, userId))?.side
     return {
       screen: {
         kind: 'battle',
-        view,
+        view: saysOffLeaderboard(state, history.players, { keptOff: Boolean(history.keptOff), imported: Boolean(history.imported) })
+          ? { ...view, offLeaderboard: true }
+          : view,
         clock: battleClock(...fold),
         mission: viewerSide === undefined ? null : missionForSide(viewerSide),
         missions: [...new Set(view.players.map((player) => player.side))].map((side) => ({ side, mission: missionForSide(side) })),
@@ -1087,15 +1051,21 @@ const JOIN_REFUSALS = {
   full: 'everyone has already joined this battle',
 } as const
 
-function adminBattleSummary(history: BattleCard): AdminBattle {
-  return {
-    token: history.battle.token,
-    createdAt: history.battle.createdAt,
-    lastActivity: history.digest.lastCommandAt ?? history.battle.createdAt,
-    status: history.digest.status,
-    round: history.digest.round,
-    players: history.players.map(({ id, name, side }) => ({ id, name, side })),
-  }
+/** The cards the server draws at random off the acting side's deck for a command that takes them; any other command, a chosen draw, or an empty deck comes back as submitted. */
+function withServerDraw(state: BattleState, actor: PlayerId, submitted: Command, randomIndex: (limit: number) => number): Command {
+  if (submitted.kind !== 'use-new-orders' && submitted.kind !== 'draw-secondary' && submitted.kind !== 'draw-secondaries') return submitted
+  if (submitted.kind === 'draw-secondaries' && submitted.selected) return submitted
+  // Whose deck this is comes from the domain, so the cards cannot be taken off
+  // one side's deck and recorded against another's.
+  const player = commandArmy(state, actor, submitted)
+  const remaining = player ? undrawnSecondaries(player) : []
+  if (!remaining.length) return submitted
+  if (submitted.kind !== 'draw-secondaries') return { ...submitted, secondary: remaining[randomIndex(remaining.length)]! }
+  const secondaries = submitted.secondaries
+    .slice(0, remaining.length)
+    .map(() => remaining.splice(randomIndex(remaining.length), 1)[0]!)
+    .filter(Boolean)
+  return { ...submitted, secondaries }
 }
 
 /** How an appended command finished the battle, read from the folds on either side of it rather than from its kind. */
@@ -1103,3 +1073,7 @@ function finishing(result: SubmitResult, previous: BattleHistory, screen: Seated
   if (result.outcome !== 'appended' || screen.view.status !== 'finished' || !screen.view.result) return {}
   return foldHistory(previous).status === 'finished' ? {} : { finished: screen.view.result.reason }
 }
+
+/** Whether an appended command turned a battle scored by hand into one that deals its missions, which only a `set-prep` with `deals` does. */
+const dealing = (result: SubmitResult, command: Command): { dealt?: true } =>
+  result.outcome === 'appended' && command.kind === 'set-prep' && command.deals ? { dealt: true } : {}

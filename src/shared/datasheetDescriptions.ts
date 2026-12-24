@@ -3,14 +3,13 @@ import { suggestReminderTimings, suggestReminderWhileDestroyed, type ReminderSug
 import { routeSlug } from '../core/slug'
 import { ruleReferenceMatches, splitWeaponKeywords } from '../core/ruleReference'
 import { keywordRulesNamed, rulesNamed, rulesReferencedIn } from './catalogueRules'
-import { datasheetIn, referenceAbilitiesIn, unitRecordNamed, vsDataAbilityIdOf } from './catalogue'
+import type { Datasheet } from '../contracts/catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { LoadedRules } from './rules'
 import { joinKey } from '../core/text'
 import { cardName } from './cardName'
 import { withoutUpgrade } from './mfm'
 import { keywordRecordKey } from '../core/datasheet'
-import { remember } from '../core/collections'
 import { vsDefinitionsOf } from './vsDataBuild'
 import { vsArmyRules, vsDetachmentRecord } from './detachmentRecords'
 import { abilityRecordFacts, vsRecordFactsOf, type VsRuleKey } from './vsDataLegality'
@@ -32,14 +31,10 @@ export function detachmentUpgradeNames(loaded: LoadedCatalogue, catalogueId: str
  * text's recorded facts say, else, for words the app states itself, as those words read. Undefined where none of them
  * suggests anything. The alert editor reads only this, never a rule's words.
  */
-export function reminderSuggestionOf(
-  loaded: Pick<LoadedCatalogue, 'index'>,
-  description: string | null,
-  vsFacts?: TextFacts,
-): ReminderSuggestion | undefined {
+export function reminderSuggestionOf(description: string | null, vsFacts?: TextFacts): ReminderSuggestion | undefined {
   if (vsFacts?.reminder) return vsFacts.reminder
   if (description === null) return undefined
-  return readText<ReminderSuggestion | undefined>(description, loaded.index.textFacts, ownWordsReminder, (found) => found.reminder)
+  return readText<ReminderSuggestion | undefined>(description, undefined, ownWordsReminder, (found) => found.reminder)
 }
 
 function ownWordsReminder(words: string): ReminderSuggestion | undefined {
@@ -88,10 +83,6 @@ function listsArmyRule(loaded: LoadedCatalogue, catalogueId: string, name: strin
 export const grantedArmyRuleOf = (loaded: LoadedCatalogue, catalogueId: string, ability: { id: string; name: string }) =>
   ability.id.startsWith('granted:') ? armyRuleRecordOf(loaded, catalogueId, ability.name) : undefined
 
-const coreAbilityNames = new WeakMap<LoadedCatalogue, ReadonlySet<string>>()
-const isCoreAbilityName = (loaded: LoadedCatalogue, name: string) =>
-  remember(coreAbilityNames, loaded, () => new Set([...(loaded.keywords ?? [])].map(joinKey))).has(joinKey(name))
-
 /** A datasheet shows wargear named after a detachment upgrade as that upgrade. */
 export const describedAbilityKind = <Kind extends string>(ability: { kind: Kind; name: string }, upgradeNames: ReadonlySet<string>) =>
   ability.kind === 'wargear' && upgradeNames.has(cardName(ability.name)) ? ('upgrade' as const) : ability.kind
@@ -99,13 +90,12 @@ export const describedAbilityKind = <Kind extends string>(ability: { kind: Kind;
 export function describeDatasheetAbilities(
   loaded: LoadedCatalogue,
   catalogueId: string,
-  sheet: ReturnType<typeof datasheetIn>,
+  sheet: Datasheet | null,
   loadedRules: LoadedRules | null | undefined,
-  options: { reference?: boolean } = {},
 ) {
   if (!sheet) return null
   const upgradeNames = detachmentUpgradeNames(loaded, catalogueId, loadedRules)
-  const sourceAbilities = options.reference ? referenceAbilitiesIn(loaded, catalogueId, sheet.id) : sheet.abilities
+  const sourceAbilities = sheet.abilities
   // A faction ability shows where VS Data lists it for the book, once: one VS Data gives the unit by its record
   // (`vsReleasedAbilities`), as Strategic Commander, is its own, and one the sheet also prints as a rule of that name, as
   // a Traitor Enforcer's Dark Pacts, is that rule.
@@ -130,7 +120,7 @@ export function describeDatasheetAbilities(
       [vsFacts, grantedRecordFacts(loaded, ability.grantRecord), coreRuleFacts(loaded, ability), statedFacts(loaded, ability)].find(
         (facts) => facts?.reminder,
       ) ?? vsFacts
-    const reminder = reminderSuggestionOf(loaded, description, recorded)
+    const reminder = reminderSuggestionOf(description, recorded)
     return {
       ...ability,
       name: withoutUpgrade(ability.name),
@@ -139,22 +129,7 @@ export function describeDatasheetAbilities(
       ...(reminder ? { reminder } : {}),
     }
   }
-  // A reference sheet keys each ability VS Data links by its record, so the page, search and an agent's summary read the
-  // one summary, its owner's where the profile's record is shared, whether or not the catalogue prints text for it.
-  // Reminder facts were read above, by the profile's own link, as a roster's sheet reads them.
-  // An ability the sheet prints by name alone is the army rule's record of that name, as a granted Dark Pacts; else one its
-  // VS Data unit holds by that name (`unitRecordNamed`), as a Bondsman or a Damaged no profile links.
-  const keyedByRecord = (ability: ReturnType<typeof describeAbility>, printed: (typeof visibleAbilities)[number]) => {
-    // A core ability VS Data defines as one (`keywords`), as Support, is that core rule wherever a sheet prints it.
-    if (!options.reference || ability.vsDataId || (ability.kind === 'core' && isCoreAbilityName(loaded, printed.name))) return ability
-    const armyRule = printed.description ? undefined : armyRuleRecordOf(loaded, catalogueId, printed.name)
-    const vsDataId =
-      (ability.kind === 'core' ? undefined : vsDataAbilityIdOf(loaded, catalogueId, sheet.id, ability.id)) ??
-      armyRule ??
-      unitRecordNamed(loaded, catalogueId, sheet.id, printed.name)
-    return vsDataId ? { ...ability, vsDataId } : ability
-  }
-  const abilities = visibleAbilities.map((ability) => keyedByRecord(describeAbility(ability), ability))
+  const abilities = visibleAbilities.map((ability) => describeAbility(ability))
   const weaponAbilityNames = weaponKeywords(sheet.profiles)
   return {
     ...sheet,
@@ -199,7 +174,7 @@ export function describeDatasheetAbilities(
  * Every keyword the weapons on this sheet carry, printed or added: a modifier appends
  * to the characteristic rather than announcing what it added, so the whole line is read.
  */
-const weaponKeywords = (profiles: NonNullable<ReturnType<typeof datasheetIn>>['profiles']) =>
+const weaponKeywords = (profiles: Datasheet['profiles']) =>
   profiles.flatMap((profile) => profile.values.flatMap((value) => (value.name === 'Keywords' ? splitWeaponKeywords(value.value) : [])))
 
 /**
@@ -246,11 +221,20 @@ function mergeKeywordRules<T extends { name: string }>(preferred: readonly T[], 
 }
 
 /**
- * The rules an ability row's own VS Data record references (`abilityRecordFacts`), except the one its name starts with, as
- * a `Damaged: 1-9 wounds remaining` row's Damaged, which the row itself states.
+ * Whether `rule` is the rule an ability's name leads with: the whole name, or the rule before a colon or a space and a
+ * qualifier, as `Damaged: 1-9 wounds remaining` and `Deadly Demise D3` are. Blast only starts `Blastmaster`.
+ */
+function leadsName(name: string, rule: string) {
+  const lower = name.toLowerCase()
+  const lead = rule.toLowerCase()
+  return lower === lead || (lower.startsWith(lead) && [':', ' '].includes(lower.charAt(lead.length)))
+}
+
+/**
+ * The rules an ability row's own VS Data record references (`abilityRecordFacts`), except the one its name leads with
+ * (`leadsName`), as a `Damaged: 1-9 wounds remaining` row's Damaged, which the row itself states.
  */
 function ownRecordReferences(loaded: LoadedCatalogue, ability: { id: string; name: string; vsDataId?: string }, sheet: string) {
-  const name = ability.name.toLowerCase()
-  const references = abilityRecordFacts(loaded, ability, sheet)?.references?.filter((rule) => !name.startsWith(rule.toLowerCase()))
+  const references = abilityRecordFacts(loaded, ability, sheet)?.references?.filter((rule) => !leadsName(ability.name, rule))
   return references?.length ? { references } : undefined
 }

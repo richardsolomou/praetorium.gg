@@ -22,6 +22,7 @@ type SavedPrep = Parameters<typeof savedDraft>[1]
  */
 export function useRosterAutosave({
   initial,
+  olderCopy = false,
   prep,
   name,
   setup,
@@ -34,6 +35,8 @@ export function useRosterAutosave({
   reload,
 }: {
   initial: OpenedRoster
+  /** `initial` is a copy an older app left on this device, without the customisations the server kept. */
+  olderCopy?: boolean
   prep: SavedPrep
   name: string
   setup: Omit<RosterSetup, 'name'>
@@ -62,6 +65,14 @@ export function useRosterAutosave({
   // A refetch can settle this save while the page still holds the copy from before it,
   // so a copy is only adopted if the server wrote it at or after the newest save.
   const savedAt = useRef(initial.updatedAt ?? 0)
+  // Whether the picks this page edits came from a copy without the customisations. A refetch can mark the device copy while
+  // the page keeps the picks it opened with, so the mark comes from the copy the page last took in, never the device's.
+  const fromOlderCopy = useRef(olderCopy)
+  // A copy is taken in from an effect, after the render that adopts it built its draft from the picks before it, so any
+  // other effect of that render, or the save on leaving from it, would send that draft over the copy (`saveDraft`).
+  const adoptions = useRef(0)
+  // Read at render on purpose: what counts is how many copies were taken in before this render's draft was built.
+  const adoptedBefore = adoptions.current
   const reportedDiscoverEdit = useRef(false)
   const reportDiscoverEdit = () => {
     if (!discoverySource || reportedDiscoverEdit.current) return
@@ -70,8 +81,13 @@ export function useRosterAutosave({
   }
   const save = useMutation({
     scope: { id: 'roster-autosave' },
+    // One of a run of edits: what follows a save is done once they pause (`createQueryClient`).
+    meta: { settles: true },
     mutationFn: async () => {
-      const { updatedAt } = await saveRoster({ data: draft })
+      // An edit that lands just as a save starts is the draft it sends, so record that one: going back to the draft the
+      // save was started for would otherwise read as already sent.
+      lastSaved.current = currentDraftKey
+      const { updatedAt } = await saveRoster({ data: draft, fromOlderCopy: fromOlderCopy.current, settling: true })
       return { key: currentDraftKey, updatedAt }
     },
     onSuccess: async ({ key, updatedAt }) => {
@@ -88,30 +104,40 @@ export function useRosterAutosave({
     },
   })
 
-  // Held steppers and typed names change many times a second; the settled values
-  // trigger one save per pause while the mutation still reads the newest draft.
+  // Held steppers and typed names change many times a second; the service is sent one save per pause while the mutation
+  // still reads the newest draft.
   const settledPicks = useSettled(annotated)
   const settledListName = useSettled(listName)
   const adoptSaved = useEffectEvent(reload)
   useEffect(() => {
     if (!savedId) return
     const incoming = draftKey(savedDraft(initial, prep))
-    if (incoming === lastApplied.current || (initial.updatedAt ?? 0) < savedAt.current) return
+    if (incoming === lastApplied.current) {
+      // The page already shows this copy, so a marked one holds no customisation the page lacks.
+      if (!olderCopy) fromOlderCopy.current = false
+      return
+    }
+    if ((initial.updatedAt ?? 0) < savedAt.current) return
     if (save.isPending || currentDraftKey !== lastSaved.current || settledListName !== listName || settledPicks !== annotated) return
 
     lastApplied.current = incoming
     lastSaved.current = incoming
+    fromOlderCopy.current = olderCopy
+    adoptions.current += 1
     adoptSaved()
-  }, [annotated, currentDraftKey, initial, listName, prep, save.isPending, savedId, settledListName, settledPicks])
+  }, [annotated, currentDraftKey, initial, listName, olderCopy, prep, save.isPending, savedId, settledListName, settledPicks])
   const saveDraft = () => {
     if (!editable || !setup.catalogueId) return
+    // Taking a copy in needs this draft to be the one last sent, so nothing unsent is lost; the next render sends edits.
+    if (adoptedBefore !== adoptions.current) return
     if (currentDraftKey === lastSaved.current) return
     lastSaved.current = currentDraftKey
     if (guest) {
       if (guest.onDraftChange(draft)) reportDiscoverEdit()
     } else save.mutate()
   }
-  // Leaving inside a settle pause would otherwise drop the last edit, and a seal right after would read the list without it.
+  // Without a device's store, leaving inside a settle pause would otherwise drop the last edit, and a seal right after would
+  // read the list without it. A full page load or a closed tab runs no unmount, so only a device keeps those.
   const saveDraftOnLeave = useRef(saveDraft)
   // Kept to the latest committed render's save, as leaving runs after the last commit.
   useEffect(() => {
@@ -119,13 +145,18 @@ export function useRosterAutosave({
   })
   useEffect(() => () => saveDraftOnLeave.current(), [])
   useEffect(() => {
-    // Saved when what it saves settles, the list below, not whenever saveDraft, new each render, is.
+    // A device keeps each edit at once, so leaving the page a moment after one keeps it, and its queue sends the list to
+    // the service once the edits pause (`SyncEngine.sync`). A visitor's list is only ever kept here. Without a device's
+    // store, as on a phone shell too old to keep saved work, the service is sent the list once it settles.
+    // Saved when what it saves changes, the list below, not whenever saveDraft, new each render, is, nor a visitor's
+    // handlers, which stay a visitor's.
     // eslint-disable-next-line react/exhaustive-effect-dependencies
+    if (!guest && !localEngine() && (settledListName !== listName || settledPicks !== annotated)) return
     saveDraft()
     // The mutation reads the complete rendered draft. A later render queues behind
     // this one, so the final request always contains the newest state.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editable, settledListName, settledPicks, setup, storedPrep])
+  }, [editable, listName, annotated, settledListName, settledPicks, setup, storedPrep])
 
   /** Whether the server holds the draft this page shows. */
   const applied = useCallback(() => currentDraftKey === lastApplied.current, [currentDraftKey])

@@ -10,7 +10,7 @@ import {
   practiceBattle,
   chooseFaction,
   visitorSetup,
-  signOut,
+  pressSignOut,
   PHONE,
   savedArmy,
 } from './account'
@@ -166,7 +166,8 @@ test('a battle conflict awaiting review does not stop connected play', async ({ 
   const before = (await operator.battleByToken(token))!.log.length
   await advance(page)
   await expect(page.getByRole('heading', { name: 'shooting phase' })).toBeVisible()
-  expect((await operator.battleByToken(token))!.log.length).toBe(before + 1)
+  // The phase shows ahead of the service's answer, so its log can still be one command short here.
+  await expect.poll(async () => (await operator.battleByToken(token))!.log.length).toBe(before + 1)
 })
 
 test('conflicting roster edits stay saved and export before choosing the server version', async ({ page, context }) => {
@@ -180,7 +181,7 @@ test('conflicting roster edits stay saved and export before choosing the server 
   await context.setOffline(true)
   await page.getByLabel('List name').fill('Plane edit')
   await expect.poll(async () => (await savedWork(page))?.operations.length).toBe(1)
-  await signOut(page)
+  await pressSignOut(page)
   await expect(page.getByRole('dialog', { name: 'Saved changes', exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('button', { name: /Account menu for/ }).first()).toBeVisible()

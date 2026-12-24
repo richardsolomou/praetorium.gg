@@ -72,6 +72,19 @@ function stackCache(directory = root) {
   return cache
 }
 
+/**
+ * Ends this process's database and cache clients for the stack in `directory`. A script that stops its own stack calls
+ * it first: the Valkey client reconnects to a stopped server forever and keeps the script from exiting.
+ */
+export async function closeStackClients(directory = root) {
+  const database = databases.get(directory)
+  const cache = caches.get(directory)
+  databases.delete(directory)
+  caches.delete(directory)
+  ;(await cache?.catch(() => undefined))?.close()
+  await (await database?.catch(() => undefined))?.$client.end({ timeout: 5 })
+}
+
 /** The stack's operator, which invalidates the server's shared answers as the server's own writes do. */
 export async function productOperator(directory = root) {
   return new ProductOperator(await stackDatabase(directory), realtimePublisher(await stackServices(directory)), await stackCache(directory))

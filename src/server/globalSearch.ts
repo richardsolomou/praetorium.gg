@@ -10,31 +10,29 @@ import {
 } from '../core/referenceSearch'
 
 export type { GlobalSearchIndex, GlobalSearchResult }
-import { nameOf, targetOf } from '../core/catalogue'
 import type { RuleSummary } from '../contracts/rules'
-import { datasheetIn, datasheetSearchFieldsIn } from '../shared/catalogue'
-import { withVsReferenceSearchFields } from '../shared/vsReferenceSheet'
-import { datasheetSlug, datasheetsOf, isReferenceDatasheet, type LoadedCatalogue } from '../shared/catalogueIndex'
-import { isOfferedDatasheetIn } from '../shared/catalogueUnit'
-import { describeDatasheetAbilities } from '../shared/datasheetDescriptions'
-import { alliedSource } from '../shared/vsDataOffers'
+import { type LoadedCatalogue } from '../shared/catalogueIndex'
+import { alliedSource, listedAsIn, vsReferenceUnitsIn, vsUnitName } from '../shared/vsDataOffers'
+import { vsReferenceSlugsIn } from './vsReferencePages'
+import { vsDefinitionsOf } from '../shared/vsDataBuild'
+import { vsOnlySearchFields } from '../shared/vsOnlySheet'
+import { vsUnitWargear } from '../core/vsDataRoster'
 import { factionsFor } from '../shared/factionReferences'
 import { detachmentReference } from '../shared/detachmentReference'
 import { gameReferencesFor } from '../shared/gameReferences'
-import { abilityKeysNamed, summaryPlainText } from '../shared/ruleSummaries'
+import { summaryPlainText } from '../shared/ruleSummaries'
 import { ruleSummaryFinder, type RuleSummaryFinder } from './referenceSummaries'
 import type { VsDataSummaries } from './vsDataSummaries'
 import { factionReferenceHref } from '../core/factionReferenceRoute'
 import { uniqueBy } from '../core/collections'
-import type { CoreAbility } from '../core/vsDataConstruction'
-import { vsCoreAbilitiesOf } from '../shared/vsDataCoreAbilities'
+import type { CoreAbility, Definition } from '../core/vsDataConstruction'
 import type { LoadedRules } from '../shared/rules'
 
 /**
  * Moves whenever what the index reads or how it ranks changes, so a cached search answer (`referenceSearchResponse`'s
  * ETag) is not served past a release that would answer it otherwise.
  */
-export const GLOBAL_SEARCH_INDEX_VERSION = 'rule-summaries-1'
+export const GLOBAL_SEARCH_INDEX_VERSION = 'one-row-per-unit-1'
 
 type Sources = {
   catalogue: LoadedCatalogue | null
@@ -50,9 +48,6 @@ const globalSearchIndexes = new WeakMap<
   LoadedCatalogue,
   { rules: LoadedRules | null; summaries: VsDataSummaries | null; index: GlobalSearchIndex }
 >()
-
-/** The kinds of datasheet ability whose effect is searched; a faction's or a core rule's says nothing of one unit. */
-const EFFECT_KINDS = new Set(['datasheet', 'wargear', 'upgrade'])
 
 /** What a summary says, as searched text; a rule with no summary says nothing, whatever its source prints. */
 const effectOf = (summary: RuleSummary | null) => (summary ? summaryPlainText(summary) : null)
@@ -74,53 +69,87 @@ function ownCoreAbilityName(typed: CoreAbility) {
   }
 }
 
+type Faction = ReturnType<typeof factionsFor>['factions'][number]
+
+/** A datasheet's search result: its page in `faction`'s reference, by the slug that page is found by. */
+const datasheetResult = (faction: Faction, entryId: string, name: string, slug: string): GlobalSearchResult => ({
+  id: `datasheet:${faction.id}:${entryId}`,
+  group: 'Datasheets',
+  label: name,
+  detail: faction.displayName,
+  href: factionReferenceHref(faction, `/datasheets/${slug}`),
+  faction: { slug: faction.slug, displayName: faction.displayName, icon: faction.icon, edition: faction.edition },
+})
+
 /**
- * What each ability of a datasheet does, each read by its VS Data id: the record a reference sheet names it by
- * (`vsDataId`), as its page reads it, or the one replacing it, and the summary of each core ability VS Data types for the
- * unit (`coreSummaries`, by `core-ability:<id>`) that the sheet prints as its own, by its typed name or its row's. An
- * ability no record is found for says nothing, whatever its source prints, save a core ability VS Data does not type for
- * the unit yet (`untypedCore`).
+ * A book's reference datasheets read from VS Data alone, for a catalogue that holds no BSData books: each unit whose page
+ * the book prints (`vsReferenceUnitsIn`), linked at that page's address (`vsReferenceSlugsIn`), as the compiled catalogue
+ * routes them, once for a unit it prints under several entry IDs (`listedAsIn`). Each is found by its VS Data name, keywords, abilities, weapons and wargear
+ * (`vsOnlySearchFields`), and by what each ability its records link does, by its VS Data summary.
  */
-function abilityEffects(
+function vsDatasheets(
   loaded: LoadedCatalogue,
-  rules: LoadedRules | null,
+  finder: RuleSummaryFinder,
+  coreSummaries: Readonly<Record<string, RuleSummary>>,
+  faction: Faction,
+): IndexedDatasheet[] {
+  const slugs = vsReferenceSlugsIn(loaded, faction.id)
+  const listedAs = listedAsIn(loaded, faction.id)
+  return vsReferenceUnitsIn(loaded, faction.id).flatMap(({ entryId, unit }) => {
+    if (listedAs.has(entryId)) return []
+    const found = vsOnlySearchFields(loaded, faction.id, entryId)
+    if (!found) return []
+    const effects = vsAbilityEffects(loaded, finder, coreSummaries, faction.id, unit)
+    const name = vsUnitName(unit)
+    const names = loaded.vsRoster?.abilities?.names ?? {}
+    const shared = vsSharedRules(loaded, unit).flatMap((id) => names[id] ?? [])
+    const fields = { ...found, abilities: [...new Set([...found.abilities, ...shared])] }
+    return [
+      {
+        targetId: unit.id,
+        allied: Boolean(alliedSource(loaded, faction.id, entryId)),
+        name,
+        fields: effects.length ? { ...fields, abilityDescriptions: effects } : fields,
+        result: datasheetResult(faction, entryId, name, slugs.get(entryId)!),
+      },
+    ]
+  })
+}
+
+/**
+ * The shared rules and army rules a VS Data unit's datasheet prints among its faction abilities (`vsOnlySheet`), as
+ * Strategic Commander or Combat Doctrines, which `vsOnlySearchFields` leaves out. Search reads them by name only, never
+ * by effect: what an army rule does would match every unit of its army.
+ */
+const vsSharedRules = (loaded: LoadedCatalogue, unit: Definition<'unit'>) => [
+  ...new Set([...(loaded.vsRoster?.abilities?.unitRules?.[unit.id] ?? []), ...(unit.data.armyRules ?? [])]),
+]
+
+/**
+ * What each ability of a VS Data unit does: the abilities its records link, its
+ * own and those the wargear it can take brings (`vsOnlySearchFields`), each by its VS Data id's summary and English name, and the summary of each core ability VS Data types for it that a datasheet prints as its own, as Leader.
+ */
+function vsAbilityEffects(
+  loaded: LoadedCatalogue,
   finder: RuleSummaryFinder,
   coreSummaries: Readonly<Record<string, RuleSummary>>,
   catalogueId: string,
-  entryId: string,
+  unit: Definition<'unit'>,
 ) {
-  const sheet = describeDatasheetAbilities(loaded, catalogueId, datasheetIn(loaded, catalogueId, entryId), rules, { reference: true })
-  if (!sheet) return []
-  const keyed = sheet.abilities.flatMap((ability) => {
-    if (!EFFECT_KINDS.has(ability.kind) || !ability.vsDataId) return []
-    const description = effectOf(finder.byId(catalogueId, ability.vsDataId, { followRetired: true }))
-    return description ? [{ name: ability.name, description }] : []
-  })
-  // The rows no VS Data id keys that name a core ability, as "Feel No Pain 5+", by its `core-ability:<id>` key.
-  const printedCore = new Map(
-    sheet.abilities.flatMap((ability) => {
-      if (!EFFECT_KINDS.has(ability.kind) || ability.vsDataId || !ability.description) return []
-      const key = abilityKeysNamed(ability.name).find((candidate) => candidate.startsWith('core-ability:') && coreSummaries[candidate])
-      return key ? [[key, ability.name] as const] : []
-    }),
-  )
-  const typed = vsCoreAbilitiesOf(loaded, catalogueId, entryId) ?? []
-  const core = typed.flatMap((ability) => {
-    const key = `core-ability:${ability.ability}`
-    const name = ownCoreAbilityName(ability) ?? printedCore.get(key)
-    const description = name && effectOf(coreSummaries[key] ?? null)
+  const definitions = vsDefinitionsOf(loaded)
+  const names = loaded.vsRoster?.abilities?.names ?? {}
+  const wargear = definitions ? [...vsUnitWargear(definitions, unit.id)].flatMap((id) => definitions.get('wargear', id) ?? []) : []
+  const linked = [...(unit.data.abilities ?? []), ...wargear.flatMap((piece) => piece.data.rules ?? [])].flatMap((id) => {
+    const name = names[id]
+    const description = name && effectOf(finder.byId(catalogueId, id, { followRetired: true }))
     return name && description ? [{ name, description }] : []
   })
-  // TODO(vs-data#274): delete once VS Data types every unit's core abilities. Until then a row no VS Data id keys that
-  // names a core ability the unit's typed entries leave out, as a Legends vehicle's Damaged, reads that core ability's
-  // summary by its name, so search keeps finding it; never a weapon ability, a core rule or the row's own words.
-  const typedKeys = new Set(typed.map((ability) => `core-ability:${ability.ability}`))
-  const untypedCore = [...printedCore].flatMap(([key, name]) => {
-    const description = typedKeys.has(key) ? null : effectOf(coreSummaries[key] ?? null)
-    return description ? [{ name, description }] : []
+  const core = (unit.data.coreAbilities ?? []).flatMap((typed) => {
+    const name = ownCoreAbilityName(typed)
+    const description = name && effectOf(coreSummaries[`core-ability:${typed.ability}`] ?? null)
+    return name && description ? [{ name, description }] : []
   })
-  // A unit's own record of a core ability, as a Support that names whom it joins, says more than the core rule's.
-  return uniqueBy([...keyed, ...core, ...untypedCore], ({ name }) => name.toLowerCase())
+  return uniqueBy([...linked, ...core], ({ name }) => name.toLowerCase())
 }
 
 function globalSearchIndexFor(
@@ -181,32 +210,7 @@ function globalSearchIndexFor(
         },
       })
     }
-    for (const entryId of datasheetsOf(loaded.index, faction.id)) {
-      const entry = loaded.index.definitions.get(entryId)
-      if (!entry || !isOfferedDatasheetIn(loaded, faction.id, entryId, entry, true) || !isReferenceDatasheet(loaded, faction.id, entryId))
-        continue
-      const found = datasheetSearchFieldsIn(loaded, faction.id, entryId)
-      if (!found) continue
-      const effects = abilityEffects(loaded, rules, finder, coreSummaries, faction.id, entryId)
-      // Found by the keywords and weapons its page prints, its VS Data unit's.
-      const keyworded = withVsReferenceSearchFields(loaded, faction.id, entryId, found)
-      const fields = effects.length ? { ...keyworded, abilityDescriptions: effects } : keyworded
-      const name = nameOf(entry, loaded.index.definitions)
-      datasheets.push({
-        targetId: targetOf(entry, loaded.index.definitions).id,
-        allied: Boolean(alliedSource(loaded, faction.id, entryId)),
-        name,
-        fields,
-        result: {
-          id: `datasheet:${faction.id}:${entryId}`,
-          group: 'Datasheets',
-          label: name,
-          detail: faction.displayName,
-          href: factionReferenceHref(faction, `/datasheets/${datasheetSlug(loaded, faction.id, entryId)}`),
-          faction: { slug: faction.slug, displayName: faction.displayName, icon: faction.icon, edition: faction.edition },
-        },
-      })
-    }
+    datasheets.push(...vsDatasheets(loaded, finder, coreSummaries, faction))
   }
   const index = { factions, detachments, datasheets, missions: indexedMissions(rules), rules: indexedRules(rules, finder) }
   if (!catalogueIds) globalSearchIndexes.set(loaded, { rules, summaries, index })

@@ -10,6 +10,8 @@ import { DropdownMenuCheckboxItem, MenuSection } from '../../../components/Menu'
 import { measurementColours, type MeasurementSource, TerrainBoard } from './TerrainBoard'
 import {
   deploymentObjectiveMarkers,
+  isWorkedOut,
+  publishedMeasurements,
   terrainAreaJoins,
   type TerrainGeometry,
   type TerrainPiece,
@@ -154,7 +156,7 @@ export function TerrainKey({ layout, deployment, show }: Shown & { show: Measure
   const deploymentObjectives = deploymentObjectiveMarkers(layout.geometry, deployment?.objectives ?? [])
   const objectiveTerrain = terrainObjectives || deploymentObjectives.some((objective) => objective.kind === 'terrain')
   const objectiveMarkers = deploymentObjectives.some((objective) => objective.kind !== 'terrain')
-  const measurements = layout.geometry?.areas.flatMap((area) => area.measurements) ?? []
+  const measurements = layout.geometry ? publishedMeasurements(layout.geometry) : []
   const joinedFootprints = layout.geometry ? terrainAreaJoins(layout.geometry).length > 0 : false
   const placing = show.includes('terrain') || show.includes('lines')
   return (
@@ -219,10 +221,17 @@ export function TerrainKey({ layout, deployment, show }: Shown & { show: Measure
             <span className="size-2 bg-measure-mat" /> Across from the left edge · up from the bottom edge
           </span>
         ) : null}
-        {show.includes('published') && measurements.some((measurement) => !measurement.approximate) ? (
+        {show.includes('published') &&
+        measurements.some((measurement) => !measurement.approximate && (layout.publisherUrl || measurement.printed)) ? (
           <span className="flex items-center gap-2">
             <span className="h-px w-4 bg-measure-published" />
-            {layout.publisherUrl ? 'Deployment depth' : 'Placement distance · nearest ⅛″'}
+            {layout.publisherUrl ? 'Deployment depth' : 'Distance printed on the card'}
+          </span>
+        ) : null}
+        {/* A card can leave a piece unmeasured; the distances worked out for it are not the card's. */}
+        {show.includes('published') && measurements.some((measurement) => isWorkedOut(measurement, layout.publisherUrl)) ? (
+          <span className="flex items-center gap-2">
+            <span className="w-4 border-t border-dashed border-measure-published" /> Placement distance · nearest ⅛″
           </span>
         ) : null}
         {show.includes('published') && measurements.some((measurement) => measurement.approximate) ? (
@@ -252,7 +261,12 @@ export function TerrainKey({ layout, deployment, show }: Shown & { show: Measure
           Measure to the marked wall corners and objective centres. Keep the ruin walls parallel to the board edges.
         </p>
       ) : null}
-      {show.includes('published') && !layout.publisherUrl && layout.geometry?.areas.some((area) => area.measurements.length > 2) ? (
+      {show.includes('published') &&
+      !layout.publisherUrl &&
+      // Printed card distances give square pieces three or more lines too, and number no corners.
+      layout.geometry?.areas.some(
+        (area) => area.measurements.length > 2 && !area.measurements.some((measurement) => measurement.printed),
+      ) ? (
         <p className="text-xs text-dim">
           For tilted terrain, match the two distances at the first marked corner, then the distance at the second corner.
         </p>

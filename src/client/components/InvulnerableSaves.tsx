@@ -1,14 +1,27 @@
-import { useContext } from 'react'
+import { type ReactNode, useContext } from 'react'
 import type { RuleSummary } from '../../contracts/rules'
 import type { Datasheet } from '../../core/datasheet'
 import { datasheetCharacteristicKind, datasheetProfileKind } from '../../core/datasheetStructure'
 import type { VsDataInvulnerableSave } from '../../shared/vsData'
+import { hasCustomSave, typedSavesBeside } from '../../shared/vsDataSaves'
+import { CUSTOM_MODIFIER } from '../../core/customUnits'
+import { ModifiedMark } from './DatasheetProfiles'
 import { RuleSummaryText } from './RuleSummaryText'
 import { SectionHeading } from './SectionHeading'
 import { DatasheetUnit, invulnerableSaveScope, useVsDataUnit } from './UnitFromVsData'
 
 /** A save as a datasheet, a builder panel and a printed pack all show it. */
-export type ShownSave = { key: string; model?: string; value: string; scope?: string | null; summary?: RuleSummary }
+export type ShownSave = {
+  key: string
+  model?: string
+  value: string
+  scope?: string | null
+  summary?: RuleSummary
+  /** The save the datasheet prints where only a customisation for narrative play changed it, which marks it as changed. */
+  customFrom?: string
+  /** The VS Data line a typed save is printed on. */
+  line?: string
+}
 
 const vsDataSaveShown = (save: VsDataInvulnerableSave): ShownSave => ({
   key: save.profile + (save.against ?? ''),
@@ -16,6 +29,7 @@ const vsDataSaveShown = (save: VsDataInvulnerableSave): ShownSave => ({
   value: `${save.roll}+`,
   scope: invulnerableSaveScope(save),
   summary: save.summary,
+  line: save.profile,
 })
 
 /**
@@ -23,12 +37,25 @@ const vsDataSaveShown = (save: VsDataInvulnerableSave): ShownSave => ({
  * catalogue's figure where VS Data has none, named by model where the datasheet has several.
  */
 export function shownSaves(
-  sheet: Pick<Datasheet, 'profiles' | 'bearerSaves'>,
-  typed: readonly VsDataInvulnerableSave[] | undefined,
+  sheet: Pick<Datasheet, 'profiles' | 'bearerSaves' | 'customSaves'>,
+  served: readonly VsDataInvulnerableSave[] | undefined,
 ): ShownSave[] {
   const models = sheet.profiles.filter((profile) => datasheetProfileKind(profile.type) === 'unit')
   const saveOf = (profile: (typeof models)[number]) =>
     profile.values.find((characteristic) => datasheetCharacteristicKind(characteristic.name) === 'invulnerable-save')
+  // What else changed a save, a customisation aside: a save a bonus changes reads as the catalogue's, unmarked.
+  const bonuses = (profile: (typeof models)[number]) => saveOf(profile)?.modifiers?.filter((source) => source !== CUSTOM_MODIFIER) ?? []
+  const printed = (profile: (typeof models)[number]) => {
+    const save = saveOf(profile)
+    const value = save?.value
+    const customFrom = save?.modifiers?.length && !bonuses(profile).length ? save.baseValue : undefined
+    return value && value !== '-'
+      ? [{ key: profile.id, model: models.length > 1 ? profile.name : undefined, value, ...(customFrom ? { customFrom } : {}) }]
+      : []
+  }
+  // A line whose save a custom unit sets shows it as its sheet prints it, and VS Data's typed saves for the others.
+  const typed = typedSavesBeside(sheet, served)
+  const custom = models.filter((profile) => hasCustomSave(sheet, profile))
   // A save only the models bearing some wargear gain is shown by those models, as no profile is theirs alone.
   const borne = (sheet.bearerSaves ?? []).map(({ model, value, source }) => ({
     key: `bearer:${model}:${source}`,
@@ -36,24 +63,24 @@ export function shownSaves(
     value,
   }))
   // A save the roster grants, as an enhancement does, is the catalogue's to show, as VS Data types only the datasheet's.
-  if (typed?.length && !models.some((profile) => saveOf(profile)?.modifiers?.length)) return [...typed.map(vsDataSaveShown), ...borne]
-  return [
-    ...models.flatMap((profile) => {
-      const value = saveOf(profile)?.value
-      return value && value !== '-' ? [{ key: profile.id, model: models.length > 1 ? profile.name : undefined, value }] : []
-    }),
-    ...borne,
-  ]
+  if (typed?.length && !models.some((profile) => bonuses(profile).length))
+    return [...typed.map(vsDataSaveShown), ...custom.flatMap(printed), ...borne]
+  return [...models.flatMap(printed), ...borne]
 }
 
 /**
  * The saves of the datasheet inside `DatasheetUnit`, the catalogue's figure showing until VS Data's load in its place, read
  * by the sheet's own VS Data unit where its entry names none.
  */
-export function useInvulnerableSaves(sheet: Pick<Datasheet, 'id' | 'vsUnitId' | 'profiles' | 'bearerSaves'>) {
+export function useInvulnerableSaves(sheet: Pick<Datasheet, 'id' | 'vsUnitId' | 'profiles' | 'bearerSaves' | 'customSaves'>) {
+  return shownSaves(sheet, useTypedSaves(sheet))
+}
+
+/** VS Data's typed saves for the datasheet inside `DatasheetUnit`, by the sheet's own VS Data unit where its entry names none. */
+export function useTypedSaves(sheet: Pick<Datasheet, 'id' | 'vsUnitId'>) {
   const [catalogueId = '', subject = ''] = useContext(DatasheetUnit)?.split('#') ?? []
   const entryId = subject && !subject.startsWith('@') ? subject : sheet.id
-  return shownSaves(sheet, useVsDataUnit(catalogueId, entryId, Boolean(catalogueId), sheet.vsUnitId)?.invulnerableSaves)
+  return useVsDataUnit(catalogueId, entryId, Boolean(catalogueId), sheet.vsUnitId)?.invulnerableSaves
 }
 
 const LOOKS = {
@@ -68,7 +95,19 @@ const LOOKS = {
 }
 
 /** Each save with the model it is for, the attacks it is against and its condition, read the same wherever it shows. */
-export function InvulnerableSaves({ saves, look = 'datasheet' }: { saves: readonly ShownSave[]; look?: keyof typeof LOOKS | 'print' }) {
+export function InvulnerableSaves({
+  saves,
+  look = 'datasheet',
+  figure,
+}: {
+  saves: readonly ShownSave[]
+  look?: keyof typeof LOOKS | 'print'
+  /**
+   * A save's value as a control, as customising a unit makes it, or null where it stays as it reads. With it, each save
+   * keeps its own row rather than sharing a table's cell, so each is the one save its control changes.
+   */
+  figure?: (save: ShownSave) => ReactNode
+}) {
   // A printed pack sets each save on one line at the pack's own size, as it does an ability.
   if (look === 'print')
     return (
@@ -85,7 +124,7 @@ export function InvulnerableSaves({ saves, look = 'datasheet' }: { saves: readon
       </div>
     )
   const classes = LOOKS[look]
-  const table = saveTable(saves)
+  const table = figure ? null : saveTable(saves)
   const list = table ? (
     <SaveTable table={table} />
   ) : (
@@ -98,7 +137,14 @@ export function InvulnerableSaves({ saves, look = 'datasheet' }: { saves: readon
               {save.model || look !== 'datasheet' ? <p className="rubric text-xs text-bone">{save.model ?? 'Invulnerable save'}</p> : null}
               {save.scope ? <p className="text-sm text-dim">{save.scope}</p> : null}
             </div>
-            <span className={classes.value}>{save.value}</span>
+            <span className={classes.value}>
+              {figure?.(save) ??
+                (save.customFrom ? (
+                  <ModifiedMark name="Invulnerable save" value={save.value} from={save.customFrom} sources={[CUSTOM_MODIFIER]} />
+                ) : (
+                  save.value
+                ))}
+            </span>
           </div>
           {save.summary ? <RuleSummaryText summary={save.summary} className="mt-1" /> : null}
         </div>
@@ -128,7 +174,7 @@ export function DatasheetSaves({
   sheet,
   look,
 }: {
-  sheet: Pick<Datasheet, 'id' | 'vsUnitId' | 'profiles' | 'bearerSaves'>
+  sheet: Pick<Datasheet, 'id' | 'vsUnitId' | 'profiles' | 'bearerSaves' | 'customSaves'>
   look?: keyof typeof LOOKS | 'print'
 }) {
   const saves = useInvulnerableSaves(sheet)

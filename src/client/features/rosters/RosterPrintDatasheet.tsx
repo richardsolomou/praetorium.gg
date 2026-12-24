@@ -16,7 +16,7 @@ import { datasheetUnit, type SourcedRule } from '../../components/UnitFromVsData
 import { useAbilitySummary } from '../../ruleSummaries'
 import { InvulnerableSaves, useInvulnerableSaves } from '../../components/InvulnerableSaves'
 import { conditionalName, unitKeywordsText } from '../../components/Keyword'
-import { ruleProfileSections, weaponProfileGroups, weaponShapedProfile } from '../../datasheet'
+import { abilityPicks, ruleProfileSections, weaponProfileGroups, weaponShapedProfile } from '../../datasheet'
 
 type Profile = Datasheet['profiles'][number]
 type Ability = Datasheet['abilities'][number]
@@ -111,20 +111,38 @@ export function RosterPrintDatasheet({
   sheet,
   catalogueId,
   summaryOf,
+  written,
 }: {
   sheet: Datasheet
   catalogueId: string
   summaryOf: PrintedSummaryOf
+  /** The abilities the player wrote for the unit, printed after its own, named as customised. */
+  written?: readonly { name: string; description: string }[]
 }) {
   const owner = datasheetUnit(catalogueId, sheet.id)
   const { unit, ranged, melee } = datasheetProfilesByKind(sheet)
   // VS Data's typed saves, by the sheet's own VS Data unit where its entry names none, as a unit only VS Data defines.
-  const saves = useInvulnerableSaves({ id: sheet.id, vsUnitId: sheet.vsUnitId, profiles: unit, bearerSaves: sheet.bearerSaves })
+  const saves = useInvulnerableSaves({
+    id: sheet.id,
+    vsUnitId: sheet.vsUnitId,
+    profiles: unit,
+    bearerSaves: sheet.bearerSaves,
+    customSaves: sheet.customSaves,
+  })
   // The printed save stands for the catalogue's ability writing it out.
   const listed = sheet.abilities.filter((ability) => !saves.length || !isWrittenInvulnerableSave(ability.name))
   const own = listed.filter((ability) => ability.kind !== 'core' && ability.kind !== 'faction')
   const shared = listed.filter((ability) => ability.kind === 'core' || ability.kind === 'faction')
   const extras = ruleProfileSections(sheet.profiles)
+  // A pick prints with its options after it, each named for it, so none reads as always active.
+  const { picks, always } = abilityPicks(own)
+  const printed = [
+    ...always.map((ability) => ({ ability, name: ability.name })),
+    ...picks.flatMap(({ ability, options }) => [
+      { ability, name: ability.name },
+      ...options.map((option) => ({ ability: option, name: `${ability.name}: ${option.name}` })),
+    ]),
+  ]
 
   return (
     <>
@@ -147,17 +165,25 @@ export function RosterPrintDatasheet({
           <WeaponRows label="Melee" weapons={melee} />
         </table>
       ) : null}
-      {own.length || shared.length || extras.length ? (
+      {own.length || written?.length || shared.length || extras.length ? (
         <dl className="pack-abilities">
-          {own.map((ability) => (
+          {printed.map(({ ability, name }) => (
             <div key={ability.id}>
               <dt>
-                {ability.name}
+                {name}
                 {ability.source ? ` (${ability.source})` : ''}
               </dt>
               <dd>
                 <OwnAbilityRule ability={ability} catalogueId={catalogueId} owner={owner} summaryOf={summaryOf} />
               </dd>
+            </div>
+          ))}
+          {written?.map((ability, at) => (
+            // The player names abilities freely, so two can share a name.
+            // oxlint-disable-next-line react/no-array-index-key
+            <div key={`written:${at}`} className="ph-no-capture" data-print-custom-ability>
+              <dt>{ability.name} (Custom)</dt>
+              <dd className="whitespace-pre-line">{ability.description}</dd>
             </div>
           ))}
           {extras.flatMap((section) =>

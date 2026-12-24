@@ -1,78 +1,42 @@
-import { createReadStream, createWriteStream } from 'node:fs'
 import { mkdir, rm } from 'node:fs/promises'
 import path from 'node:path'
-import { createInterface } from 'node:readline'
-import { pipeline } from 'node:stream/promises'
-import { createGzip } from 'node:zlib'
+import { parseArgs } from 'node:util'
+import { keptTables, listCopyQuery, seatedTables, writeListCopy } from './lib/productionListCopy'
 import { overProductionSsh } from './productionCopy'
 
 /**
- * The product tables that hold players' lists and units, by the names the copy's readers know them: saved rosters, battle
- * commands (lists fielded into a battle), sealed entries and saved unit loadouts, plus each sealed event's ID and reveal
- * time alone, so a reader can tell an entry still sealed from one whose event was revealed.
- */
-const KEPT = {
-  rosters: 'rosters',
-  commands: 'commands',
-  sealed_event_entries: 'sealedEventEntries',
-  unit_loadouts: 'unitLoadouts',
-  sealed_events: 'sealedEvents',
-}
-/** The columns kept of a table the copy reads only in part; every other table is kept whole. */
-const COLUMNS: Partial<Record<keyof typeof KEPT, string>> = { sealed_events: 'id, revealed_at' }
-const PAGE = 1_000
-
-const camel = (name: string) => name.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase())
-
-/**
  * Keeps a private copy of every list players hold, gzipped, for local reports such as `scripts/vsDataParity.ts`, read in one
- * read-only snapshot of production's database. Each line is `{ product, rows }` with the rows' fields in camel case, and
- * the last is `{ end, capturedAt }`, when the snapshot was taken.
+ * read-only snapshot of production's database (`writeListCopy` gives its format).
+ *
+ *   pnpm exec tsx scripts/fetchProductionCopy.ts [file]                   reads production over SSH
+ *   pnpm exec tsx scripts/fetchProductionCopy.ts --tables                 prints the tables it reads, one per line
+ *   pnpm exec tsx scripts/fetchProductionCopy.ts --query                  prints the query, for a local psql
+ *   pnpm exec tsx scripts/fetchProductionCopy.ts [file] --rows <file>     writes the copy from that psql's output
+ *
+ * The last three read a restored backup instead, as CI does: `psql -qAt -v ON_ERROR_STOP=1` runs the query.
+ * They leave out who sits where in each battle, which only `scripts/savedBattlefields.ts` reads.
  */
-const file = path.resolve(process.argv[2] ?? 'data-dev/production-lists.ndjson.gz')
-const rows = `${file}.rows`
-await mkdir(path.dirname(file), { recursive: true })
-try {
-  await overProductionSsh(
-    'query',
-    [
-      'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;',
-      `SELECT json_build_object('capturedAt', now());`,
-      ...(Object.keys(KEPT) as (keyof typeof KEPT)[]).flatMap((table) => [
-        `SELECT json_build_object('table', '${table}');`,
-        `SELECT row_to_json(t) FROM (SELECT ${COLUMNS[table] ?? '*'} FROM ${table}) t;`,
-      ]),
-      'COMMIT;',
-    ].join('\n'),
-    rows,
-  )
-  async function* records() {
-    let table: keyof typeof KEPT | undefined
-    let capturedAt: string | undefined
-    let page: Record<string, unknown>[] = []
-    const flush = () => {
-      const line = table && page.length ? `${JSON.stringify({ product: KEPT[table], rows: page })}\n` : ''
-      page = []
-      return line
+const { values, positionals } = parseArgs({
+  options: { tables: { type: 'boolean', default: false }, query: { type: 'boolean', default: false }, rows: { type: 'string' } },
+  allowPositionals: true,
+})
+if (values.tables) {
+  console.log(keptTables().join('\n'))
+} else if (values.query) {
+  console.log(listCopyQuery())
+} else {
+  const file = path.resolve(positionals[0] ?? 'data-dev/production-lists.ndjson.gz')
+  await mkdir(path.dirname(file), { recursive: true })
+  if (values.rows) {
+    await writeListCopy(path.resolve(values.rows), file)
+  } else {
+    const rows = `${file}.rows`
+    try {
+      await overProductionSsh('query', listCopyQuery(seatedTables()), rows)
+      await writeListCopy(rows, file, seatedTables())
+    } finally {
+      await rm(rows, { force: true })
     }
-    for await (const line of createInterface({ input: createReadStream(rows), crlfDelay: Infinity })) {
-      if (!line) continue
-      const value = JSON.parse(line) as Record<string, unknown>
-      if (Object.keys(value).length === 1 && 'capturedAt' in value) capturedAt = new Date(value.capturedAt as string).toISOString()
-      else if (Object.keys(value).length === 1 && 'table' in value) {
-        yield flush()
-        table = value.table as keyof typeof KEPT
-      } else {
-        page.push(Object.fromEntries(Object.entries(value).map(([key, field]) => [camel(key), field])))
-        if (page.length === PAGE) yield flush()
-      }
-    }
-    yield flush()
-    if (!capturedAt) throw new Error('The production copy ended early')
-    yield `${JSON.stringify({ end: capturedAt, capturedAt })}\n`
   }
-  await pipeline(records, createGzip(), createWriteStream(file, { mode: 0o600 }))
   console.log(file)
-} finally {
-  await rm(rows, { force: true })
 }

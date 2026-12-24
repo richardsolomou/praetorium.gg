@@ -13,6 +13,8 @@ export function holdsSecondary(player: PlayerState, key: string): boolean {
 
 /** What the active side still owes before the turn moves on, or null. */
 export function sideOwes(state: BattleState, player: PlayerState): 'settlement' | 'cards' | null {
+  // Cards chosen while a battle is scored by hand are neither drawn nor scored until its missions are in.
+  if (state.settings.missionsLater) return null
   if (state.phase === 'command' && state.pendingSettlement?.playerId === player.id) return 'settlement'
   if (
     state.phase === 'command' &&
@@ -89,6 +91,7 @@ function scoringCards(player: PlayerState) {
 }
 
 export function scoringDue(state: BattleState, player: PlayerState) {
+  if (state.settings.missionsLater) return []
   const firstSide = state.players.find(({ id }) => id === state.firstPlayerId)?.side
   const finalRoundFallback = firstSide !== undefined && player.side !== firstSide ? player.secondariesDrawnThisTurn : []
   return cardsDue(
@@ -106,6 +109,7 @@ export function scoringDue(state: BattleState, player: PlayerState) {
 }
 
 export function scoringDueFromTheirTurn(state: BattleState, player: PlayerState, round: number) {
+  const firstSide = state.players.find(({ id }) => id === state.firstPlayerId)?.side
   return cardsDueFromTheirTurn(
     round,
     BATTLE_ROUNDS,
@@ -113,6 +117,7 @@ export function scoringDueFromTheirTurn(state: BattleState, player: PlayerState,
     activeTacticalSecondaries(player).map(({ key }) => key),
     atBattleEnd(state) && player.finalPrimary === 0,
     player.secondaryMode,
+    round > 1 || player.side === firstSide,
   )
 }
 

@@ -8,12 +8,9 @@ import {
   vsDataWithoutDetachments,
   vsPickErrors,
   vsRosterDefinitions,
-  vsRuleCombatOf,
   type CheckedUnit,
   vsDataCheck,
 } from './vsDataLegality'
-import { factsKey } from '../core/textFacts'
-import { textToken } from '../core/sourceText'
 import { textFactsOfVsData } from './vsDataEffects'
 import { checkVsRoster, keywordsOf, vsUnitAllowance, type VsRoster } from '../core/vsDataRoster'
 
@@ -681,39 +678,45 @@ describe('the keywords a Detachment rule grants', () => {
   })
 })
 
-// A Detachment card or an Enhancement option the rules know by its VS Data ID reads its combat by that record, as a
-// datasheet's rule does (`heldRecordCombat`): words it prints alike with another record never bring that record's calculation.
-describe('vsRuleCombatOf', () => {
-  const words = textToken({ file: '0123abcd', transform: 'prose', hash: '0123456789abcdef' })
-  const calculated = textFactsOfVsData({
-    combat: {
-      readings: [
-        { choices: [{ conditions: [], effects: [{ role: 'attacker', attacks: ['melee'], rolls: { hitReroll: 'ones' } }] }], default: 1 },
-      ],
-      trees: [[{ reading: 0 }]],
-      contexts: { 'own.many.known': 0, 'aura.many.known': 0 },
+// A VS pick read in its saved rules version is checked by its datasheet, its Warlord toggle keyed by the model holding it:
+// here a SUPREME COMMANDER whose unit's first Character is its herald.
+describe('a Warlord a unit checked by its datasheet holds', () => {
+  const court = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { host: record('Host', {}) },
+        // VS Data checks a book only where its faction has a Detachment (`vsDataBook`).
+        detachment: { 'host.court': record('Court', { faction: 'host' }) },
+        unit: { 'host.throne': record('Throne', { faction: 'host', keywords: ['CHARACTER', 'INFANTRY'], sizes: [2] }) },
+        model: {
+          'host.throne.herald': record('Herald', { unit: 'host.throne', min: 1, max: 1, keywords: ['CHARACTER'], wargear: {} }),
+          'host.throne.king': record('King', { unit: 'host.throne', min: 1, max: 1, wargear: {}, warlord: 'required' }),
+        },
+      },
     },
-  }).combat!
-  const loaded = (own: Record<string, unknown>) => ({
-    vsRoster: { facts: { 'ability:own': textFactsOfVsData(own) } } as never,
-    index: { textFacts: new Map([[factsKey(words), { combat: calculated }]]) },
-  })
-  const calculates = (combat: ReturnType<typeof vsRuleCombatOf>) =>
-    Boolean(combat?.leaves.some((leaf) => leaf.compiled?.choices.some((choice) => choice.effects.length)))
+    { books: { 'bs-host': 'host' }, detachments: {}, units: { 'bs-throne': 'host.throne' }, enhancements: {} },
+    null,
+    () => 'Throne',
+  )
+  const bound = (warlord: string) =>
+    vsDataErrors(court, { catalogueId: 'bs-host', detachmentIds: [], limit: 1000 }, [
+      unit({ entryId: 'bs-throne', size: { models: 2, min: 2, max: 2 }, toggles: [{ key: warlord, name: 'Warlord', selected: true }] }),
+    ])?.filter((error) => error.message.endsWith('must be the warlord'))
 
-  it('gives a Detachment card whose own record states no combat block no calculation its shared words join', () => {
-    expect(calculates(vsRuleCombatOf(loaded({ references: ['Save Rolls'] }), 'ability:own', words))).toBe(false)
+  it('is the model its toggle names, so a SUPREME COMMANDER holding it is not told to', () => {
+    expect(bound('host.throne.king')).toEqual([])
   })
 
-  it('gives an Enhancement option known by its VS Data ID no calculation another record its words join, though its words alone would', () => {
-    const own = loaded({ invulnerableSave: { conditional: true, roll: 3 } })
-    expect({
-      known: calculates(vsRuleCombatOf(own, 'ability:own', words)),
-      unknown: calculates(vsRuleCombatOf(own, undefined, words)),
-    }).toEqual({
-      known: false,
-      unknown: true,
-    })
+  // VS Data words this for the list as "a model that must be the warlord needs one of model:… as warlord".
+  it('is named for the list by the model that must hold it when the list names none', () => {
+    const listed = vsDataErrors(court, { catalogueId: 'bs-host', detachmentIds: [], limit: 1000 }, [
+      unit({ entryId: 'bs-throne', size: { models: 2, min: 2, max: 2 } }),
+    ])
+    expect(listed?.filter((error) => error.entryId === 'army').map((error) => error.message)).toContain('needs King as its Warlord')
   })
 })
 

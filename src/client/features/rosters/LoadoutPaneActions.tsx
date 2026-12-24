@@ -1,5 +1,5 @@
 import { Calculator, Camera, Crown, Ellipsis, FoldVertical, NotebookPen, Plus } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { Datasheet } from '../../../contracts/catalogue'
@@ -9,6 +9,7 @@ import type { FrozenRoster } from './ListBuilder'
 import type { useRosterEdits } from './useRosterEdits'
 import type { useRosterPrice } from './useRosterPrice'
 import { UnitSizeStepper } from './builder/UnitSizeStepper'
+import { EditPencil } from './builder/EditPencil'
 import { BaseSizes, type PickBases } from './builder/BaseSizes'
 import { ModelPhotosLink, modelPhotosUrl } from '../../components/ModelPhotosLink'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -23,12 +24,17 @@ import {
   type UnitAnnotationsProps,
 } from './builder/UnitAnnotations'
 import { usePaneToolsFolded } from './builder/Pane'
+import { CustomTag, focusAfterCustomising, UnitPoints } from './builder/CustomUnit'
+import type { CustomUnit } from '../../../core/customUnits'
 
 type LoadoutUnit = ReturnType<typeof useRosterPrice>['units'][number]
 
 /**
  * The loadout pane's header actions: adding a previewed datasheet, or the selected
  * unit's Warlord, points, and model count, then combat and the full datasheet.
+ *
+ * Read draws no stepper, so a list the player can edit offers a pencil beside the count that switches to Edit, where
+ * the stepper takes the focus; and Add to list stays, since adding switches to Edit too.
  */
 export function LoadoutPaneActions({
   preview,
@@ -42,6 +48,10 @@ export function LoadoutPaneActions({
   selected,
   requiredWarlord,
   edit,
+  onEdit,
+  custom = false,
+  customisation,
+  onDone,
 }: {
   preview: { entryId: string } | null
   building: boolean
@@ -56,16 +66,69 @@ export function LoadoutPaneActions({
   selected: number | null
   requiredWarlord?: { name: string }
   edit: ReturnType<typeof useRosterEdits>['edit']
+  /** Switches the list from Read to Edit; given only while the player reads a list they can edit. */
+  onEdit?: () => void
+  /** The selected unit is customised for narrative play. */
+  custom?: boolean
+  /** The selected unit's customisation, whose points its cost shows, and while customising changes (`onChange`). */
+  customisation?: { custom?: CustomUnit; onChange?: (custom: CustomUnit) => void; settled?: boolean }
+  /**
+   * Turns customise mode off, keeping every change: given while it is on, here in the header so it stays in reach from
+   * the statline at the top of a tall pane.
+   */
+  onDone?: () => void
 }) {
+  // The pencil leaves with Read, so the stepper Edit draws in its place takes the focus.
+  const stepper = useRef<HTMLSpanElement>(null)
+  const focusStepper = useRef(false)
+  useEffect(() => {
+    if (!building || !focusStepper.current) return
+    focusStepper.current = false
+    stepper.current?.querySelector<HTMLElement>(`[aria-label$=" models"]`)?.focus()
+  }, [building])
   const warlord = unit?.toggles.find((toggle) => toggle.name === 'Warlord')
   const models = frozenUnit?.models ?? unit?.size.models ?? 0
   const bases =
     pickBases && unit && pickBases.entryId === unit.entryId && pickBases.pick === selected && pickBases.models === models
       ? pickBases.needs
       : null
+  // A fielded unit keeps only its total, so what it printed at is the total less the customisation's points. That can't
+  // be told for a total held at 0, as by a cut below the printed cost or for a unit nothing priced, so that one reads plainly,
+  // its Custom tag aside.
+  const frozenPrinted = frozenUnit ? frozenUnit.points - (customisation?.custom?.points ?? 0) : 0
+  const points = preview ? null : frozenUnit ? (
+    <UnitPoints points={frozenUnit.points} printed={frozenUnit.points > 0 && frozenPrinted >= 0 ? frozenPrinted : undefined} />
+  ) : unit ? (
+    <UnitPoints
+      points={unit.points}
+      printed={unit.printedPoints}
+      custom={customisation?.custom}
+      onChange={customisation?.onChange}
+      settled={customisation?.settled}
+    />
+  ) : null
+  // Done, or the Custom tag outside the mode, follows the model count a step further off than the row's gap, so it reads
+  // apart from the count, and turning the mode on or off swaps one for the other in place.
+  const mark = preview ? null : onDone ? (
+    <Button
+      variant="outline"
+      size="sm"
+      // As tall as the model stepper's buttons beside it, so the row's controls share their top and bottom. Custom Gold, as the
+      // pane's top edge is while customising.
+      className="ml-1 h-6 border-custom bg-custom px-2 font-semibold text-void hover:bg-custom/85 hover:text-void dark:border-custom dark:bg-custom dark:hover:bg-custom/85"
+      onClick={(event) => {
+        focusAfterCustomising(event.currentTarget)
+        onDone()
+      }}
+    >
+      Done
+    </Button>
+  ) : custom ? (
+    <CustomTag className="ml-1" />
+  ) : null
   return (
     <>
-      {preview && building ? (
+      {preview && (building || onEdit) ? (
         <Button size="sm" className="px-2" disabled={!canAdd} aria-describedby={limitMessageId} onClick={() => onAdd(preview.entryId)}>
           <Plus className="size-3" />
           Add to list
@@ -97,42 +160,50 @@ export function LoadoutPaneActions({
           ) : null}
           {/* A frozen list costs what it was fielded at, whatever its datasheet is priced at now. */}
           {unit.size.resizable && building ? (
-            <UnitSizeStepper
-              name={unit.name}
-              size={unit.size}
-              onResize={(step) => selected !== null && edit.resize(selected, step)}
-              bases={bases}
-            />
+            <span ref={stepper} className="inline-flex">
+              <UnitSizeStepper
+                name={unit.name}
+                size={unit.size}
+                onResize={(step) => selected !== null && edit.resize(selected, step)}
+                bases={bases}
+              />
+            </span>
           ) : (
-            <BaseSizes needs={bases} models={models}>
-              <span className="text-sm text-dim">{countLabel(models, 'model')}</span>
-            </BaseSizes>
+            <span className="inline-flex items-center gap-1">
+              <BaseSizes needs={bases} models={models}>
+                <span className="text-sm text-dim">{countLabel(models, 'model')}</span>
+              </BaseSizes>
+              {unit.size.resizable && onEdit ? (
+                <EditPencil
+                  label={`Change how many models ${unit.name} fields`}
+                  tooltip="Change the model count in Edit"
+                  onClick={() => {
+                    focusStepper.current = true
+                    onEdit()
+                  }}
+                />
+              ) : null}
+            </span>
           )}
+          {mark}
         </span>
       ) : frozenUnit ? (
         // The list as fought, before the price behind it has said anything.
         <span className="flex shrink-0 flex-wrap items-center justify-start gap-x-3 gap-y-1.5">
           <span className="text-sm text-dim">{countLabel(frozenUnit.models, 'model')}</span>
+          {mark}
         </span>
-      ) : null}
-      {/* Last and pushed to the row's end, so a cost that changes with the model count moves nothing beside it. */}
-      {!preview && (unit || frozenUnit) ? <UnitCost points={frozenUnit?.points ?? unit!.points} /> : null}
+      ) : (
+        // Before the unit is priced, Done stays in reach on its own.
+        mark
+      )}
+      {points}
     </>
   )
 }
 
 /** The Warlord mark, a small rounded toggle in the colour the roster's own Warlord line wears. */
 const WARLORD = 'inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-sm font-semibold transition-colors'
-
-/** What the unit costs, as the figure its row shows, at the end of the row, with its unit read aloud. */
-function UnitCost({ points }: { points: number }) {
-  return (
-    <span className="figure ml-auto pl-3 text-2xl leading-none text-bone">
-      {points}
-      <span className="sr-only"> pts</span>
-    </span>
-  )
-}
 
 /** What the loadout pane offers about the unit rather than its loadout, beside its name: simulate it, see its models, or open its datasheet. */
 export function LoadoutPaneTools({

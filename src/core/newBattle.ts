@@ -1,4 +1,6 @@
+import type { BattleState } from './battle'
 import type { BattleView } from './battleView'
+import { capitalised } from './text'
 
 export type NewBattlePlayers = { opponentId?: string; opponentIds?: string[]; allyId?: string }
 export type CreateBattleInput = NewBattlePlayers & {
@@ -52,15 +54,33 @@ export function mayQuickStartPractice(view: BattleView) {
   )
 }
 
+type PlayedSeats = readonly { side: number; army: string | null | undefined }[]
+
+/** Where a seat its creator plays sits beside them, which names it until it has an army. */
+export function playedSeatPlace(seats: PlayedSeats, at: number, creatorSide: number) {
+  const seat = seats[at]!
+  if (seat.side === creatorSide) return 'ally'
+  return seats.findIndex((other) => other.side === seat.side) === at ? 'opponent' : 'second opponent'
+}
+
 /**
  * What a battle calls a seat its creator plays for themselves: the army it brings, or where it sits beside them
  * until it has one. The automated account behind it is nobody anyone plays against, so its own name never shows.
  */
-export function playedSeatName(seats: readonly { side: number; army: string | null | undefined }[], at: number, creatorSide: number) {
-  const seat = seats[at]!
-  if (seat.army) return seat.army
-  if (seat.side === creatorSide) return 'Ally'
-  return seats.findIndex((other) => other.side === seat.side) === at ? 'Opponent' : 'Second opponent'
+export function playedSeatName(seats: PlayedSeats, at: number, creatorSide: number) {
+  return seats[at]!.army || capitalised(playedSeatPlace(seats, at, creatorSide))
+}
+
+/** What a battle calls each seat its creator plays, the first of `players`, as the battle stands in `state`. */
+export function playedSeatNames(players: readonly { id: string; automated?: boolean }[], state: Pick<BattleState, 'players'>) {
+  const automated = new Set(players.filter((player) => player.automated).map((player) => player.id))
+  const creatorSide = state.players.find((player) => player.id === players[0]?.id)?.side ?? 0
+  const seats = state.players.map((player) => ({ side: player.side, army: player.roster?.name }))
+  return new Map(
+    state.players.flatMap((player, at) =>
+      isPracticeSeat({ id: player.id, automated: automated.has(player.id) }) ? [[player.id, playedSeatName(seats, at, creatorSide)]] : [],
+    ),
+  )
 }
 
 export function newBattleSeats(input?: string | NewBattlePlayers) {

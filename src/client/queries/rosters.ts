@@ -11,6 +11,7 @@ import type { SavedListCursor } from '../../core/savedLists'
 import {
   collection,
   collectionCounts,
+  collectionUnits,
   collectionProgress,
   collectionWishes,
   collectionCountsAs,
@@ -28,6 +29,7 @@ import {
   discoverTrendingRosters,
   topFourUnitCounts,
   topFourUnitLists,
+  tournamentListComparison,
   winningList,
   winningLists,
   rosterViewCounts,
@@ -62,6 +64,7 @@ import type { DiscoverCountsFilter, RosterViewCountsFilter } from '../../core/di
 import {
   collectionCountsKey,
   collectionKey,
+  collectionUnitsKey,
   collectionProgressKey,
   collectionWishesKey,
   collectionCountsAsKey,
@@ -104,19 +107,24 @@ export const rosterViewCountsQuery = (filter: RosterViewCountsFilter) =>
     queryKey: ['roster-view-counts', filter],
     queryFn: () => rosterViewCounts({ data: filter }),
     staleTime: 30_000,
-    refetchInterval: VIEW_COUNTS_HOLD_MS,
+    refetchInterval: COUNTS_HOLD_MS,
   })
 
 /** As long as the server holds the public-roster and played-army reads the counts come from. */
-const VIEW_COUNTS_HOLD_MS = 60_000
+const COUNTS_HOLD_MS = 60_000
 
-/** How many lists Discover holds under each filter choice beside the other filters; the last answer stays while the next loads. */
+/**
+ * How many lists Discover holds under each filter choice beside the other filters; the last answer stays while the next
+ * loads. An open page reads again as `rosterViewCountsQuery` does, so a choice counted before a list was published does
+ * not stay refused above that list.
+ */
 export const discoverCountsQuery = (filter: DiscoverCountsFilter) =>
   queryOptions({
     queryKey: ['discover-counts', filter],
     queryFn: () => discoverCounts({ data: filter }),
     placeholderData: keepPreviousData,
     staleTime: 30_000,
+    refetchInterval: COUNTS_HOLD_MS,
   })
 
 /** Recent tournament placings whose lists import cleanly; null lists while the server is still reading them. */
@@ -188,6 +196,16 @@ export const topFourUnitListsQuery = (catalogueId: string, entryId: string) =>
     staleTime: SSR_STALE_TIME,
   })
 
+/** How the faction's published tournament lists at a battle size compare with a roster; null while the server is still reading them. */
+export const tournamentListComparisonQuery = (catalogueId: string, battleSize: number) =>
+  queryOptions({
+    queryKey: ['tournament-list-comparison', catalogueId, battleSize],
+    queryFn: () => tournamentListComparison({ data: { catalogueId, battleSize } }),
+    staleTime: SSR_STALE_TIME,
+    // The first reader of a faction after a release waits while its lists are measured in the background.
+    refetchInterval: ({ state: { data } }) => (data === null ? 15_000 : data?.waiting ? 2000 : false),
+  })
+
 /** One winning list as it imports today, with its units to read and its text to import. */
 export const winningListQuery = (id: string) =>
   queryOptions({
@@ -218,6 +236,9 @@ export const discoveredRostersQuery = (
   })
 
 export const collectionQuery = () => queryOptions({ queryKey: collectionKey(), queryFn: () => collection(), staleTime: SSR_STALE_TIME })
+/** The datasheets a collection and a wishlist can hold, by book, which change only with the snapshot. */
+export const collectionUnitsQuery = () =>
+  queryOptions({ queryKey: collectionUnitsKey(), queryFn: () => collectionUnits(), staleTime: Infinity })
 export const fieldedDatasheetsQuery = () =>
   queryOptions({ queryKey: fieldedDatasheetsKey(), queryFn: () => fieldedDatasheets(), staleTime: SSR_STALE_TIME })
 export const wishlistSuggestionsQuery = () =>

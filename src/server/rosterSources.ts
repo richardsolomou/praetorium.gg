@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { saveRosterSchema } from '../contracts/schemas'
-import { idSchema, rosterPickSchema, vsPickSchema } from '../core/commands'
+import { agentCustomUnitSchema, idSchema, rosterPickSchema, vsPickSchema } from '../core/commands'
 import { ROSTER_PICKS_MAX } from '../core/roster'
 import { remember } from '../core/collections'
 import { patchedPicks } from '../core/rosterPatch'
@@ -30,7 +30,7 @@ export const ROSTER_READ_SCOPES = {
 } as const
 
 /**
- * A pick as an agent sends it. A field the pick doesn't hold is refused by name rather than stripped, which would let a
+ * A pick as an agent sends it. A field the pick doesn't hold, its `custom` included, is refused by name rather than stripped, which would let a
  * save report success while the reader shows a Warlord, Enhancement or wargear the agent never sees go missing. Catalogue
  * fields beside `vs` stay allowed: the builder and the save keep a translated pick's own choices beside its `vs`, so
  * get_my_roster serves that shape, and pricing reads `vs` alone wherever it builds the unit.
@@ -41,6 +41,7 @@ const agentPickFields = rosterPickSchema
       .strict()
       .optional()
       .describe(rosterPickSchema.shape.vs.description ?? ''),
+    custom: agentCustomUnitSchema.optional().describe(rosterPickSchema.shape.custom.description ?? ''),
     // get_my_roster serves a translation beside a pick saved before VS Data defined its unit; no save keeps it.
     translatedVs: vsPickSchema
       .optional()

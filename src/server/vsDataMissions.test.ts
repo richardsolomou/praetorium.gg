@@ -28,7 +28,7 @@ it('lists a pack’s primaries by Detachment where it has no dispositions, with 
     missionPack({
       id: 'combat-patrol',
       name: 'Combat Patrol',
-      caps: { primary: { perRound: 15, perBattle: 45 }, secondary: {}, fixedSecondaryPerCard: {} },
+      caps: { primary: { perRound: 15, perBattle: 45 }, secondary: { perBattle: 40 }, fixedSecondaryPerCard: {} },
       primaries: [
         { id: 'combat-patrol.strike', name: 'Strike', aliases: [], detachment: 'necrons.awakened-dynasty', pairings: [], awards: [] },
       ],
@@ -42,6 +42,7 @@ it('lists a pack’s primaries by Detachment where it has no dispositions, with 
         name: 'Combat Patrol',
         roundCap: 15,
         gameCap: 45,
+        secondaryGameCap: 40,
         deploymentIds: [],
         primaries: [
           { key: 'combat-patrol.strike', name: 'Strike', detachment: 'necrons.awakened-dynasty', awards: [], actions: [], whenDrawn: null },

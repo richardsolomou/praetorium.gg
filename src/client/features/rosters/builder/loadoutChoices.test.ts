@@ -451,6 +451,22 @@ describe('weapon slots', () => {
     ])
   })
 
+  it('says what the unit must hold for a swap to stay offered, in its menu and once taken', () => {
+    // As a Terminator Pack Leader's: his Storm bolter gives way to an Assault cannon only once he takes a Chainfist.
+    const cannonSlot = (cannon = '') => {
+      const choices = [
+        group('fist', ['Power weapon'], ['Chainfist'], 'Chainfist'),
+        { ...group('cannon', ['Storm bolter'], ['Assault cannon'], cannon), prerequisites: ['Only for a unit that takes Chainfist.'] },
+      ]
+      const slot = weaponSlots(choiceCard(loneModel(['Power weapon', 'Storm bolter'], choices), choices), 1).slots.at(-1)!
+      return [slot.held?.name, slot.offers.map(({ name, note }) => [name, note]), slot.prerequisites]
+    }
+    expect([cannonSlot(), cannonSlot('Assault cannon')]).toEqual([
+      ['Storm bolter', [['Assault cannon', 'Only for a unit that takes Chainfist.']], undefined],
+      ['Assault cannon', [['Storm bolter', undefined]], ['Only for a unit that takes Chainfist.']],
+    ])
+  })
+
   it('draws a taken set as one slot in place of the weapons it replaced, offering them back and their own swaps', () => {
     const { choices, model } = lieutenant({ pair: PAIR })
     const card = choiceCard(model, choices)

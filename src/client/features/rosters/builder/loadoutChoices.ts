@@ -302,6 +302,12 @@ export const oneLess =
   (counts) =>
     (counts[option.id] ?? 0) > 0 ? { ...counts, [option.id]: (counts[option.id] ?? 0) - 1 } : null
 
+/** The counts of a group putting down everything it holds. */
+export const noneOf =
+  (choice: LoadoutChoice): SpreadUpdate =>
+  () =>
+    Object.fromEntries(choice.options.map((option) => [option.id, 0]))
+
 /** The squad putting its whole-squad answer down, back to the weapon it replaced, leaving any substitutes standing. */
 export const wholeSquadDown =
   (choice: LoadoutChoice): SpreadUpdate =>
@@ -501,6 +507,8 @@ export type WeaponSlot = {
   key: string
   held: { name: string; pieces?: readonly string[]; points?: number; count: number } | null
   replaces?: string[]
+  /** What the unit must hold to keep what this slot holds, as "Only for a unit that takes Chainfist." */
+  prerequisites?: string[]
   line?: string
   label?: string
   offers: SlotOffer[]
@@ -526,15 +534,22 @@ export function weaponSlots(
       card.flatMap((entry) => (entry.kind === 'box' ? entry.box.groups : entry.kind === 'standing' ? entry.standing.answers : [])),
     ),
   ].filter(picks)
-  /** `option` offered under the name of `shown`, as the Overlord's Voidscythe that keeps the Orb it comes with. */
-  const offer = (group: ChoiceGroup, option: LoadoutOption, note?: string, shown: LoadoutOption = option): SlotOffer => ({
-    key: `${group.choice.key}/${shown.id}`,
-    name: shown.name,
-    ...(shown.pieces ? { pieces: shown.pieces } : {}),
-    ...(shown.points ? { points: shown.points } : {}),
-    ...(note ? { note } : {}),
-    steps: stepsFor(group, option.id, card),
-  })
+  /**
+   * `option` offered under the name of `shown`, as the Overlord's Voidscythe that keeps the Orb it comes with, noting
+   * what else it takes away and what the unit must hold for it to stay offered.
+   */
+  const offer = (group: ChoiceGroup, option: LoadoutOption, note?: string, shown: LoadoutOption = option): SlotOffer => {
+    const needs = group.choice.prerequisites?.join(' ')
+    const said = note && needs ? `${note}. ${needs}` : (note ?? needs)
+    return {
+      key: `${group.choice.key}/${shown.id}`,
+      name: shown.name,
+      ...(shown.pieces ? { pieces: shown.pieces } : {}),
+      ...(shown.points ? { points: shown.points } : {}),
+      ...(said ? { note: said } : {}),
+      steps: stepsFor(group, option.id, card),
+    }
+  }
   const untaken = (group: ChoiceGroup, note?: string) =>
     group.rows.filter(({ option }) => option.count === 0).map(({ option }) => offer(group, option, note))
   const isSet = ({ choice }: ChoiceGroup) => !choice.addsOnly && (choice.replaces?.length ?? 0) > 1
@@ -624,6 +639,7 @@ export function weaponSlots(
           key: slots.length === from ? box.key : `${box.key}/${group.choice.key}/${option.id}`,
           held: shown(option),
           replaces: [given],
+          ...(group.choice.prerequisites ? { prerequisites: group.choice.prerequisites } : {}),
           ...label,
           offers: unique([back, ...own, ...sets]),
         })

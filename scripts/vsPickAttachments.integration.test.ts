@@ -1,11 +1,10 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { calculateRosterPrice } from '../src/shared/pricing'
 import type { LoadedRules } from '../src/shared/rules'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
-import { loadSnapshot } from './lib/catalogueSnapshotLoad'
+import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
+import { holdsVsData } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 const necrons = 'b654-a18a-ea1-3bf2'
@@ -17,12 +16,12 @@ const nullMaidenVigil = 'd3ee-47e1-4540-dfe5'
 const inquisitorCoteaz = '8ae-eb96-e978-195a'
 const prosecutorSquad = '71c0-19d8-f88b-c89'
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('attachments of VS picks', () => {
+describe.skipIf(!holdsVsData(directory))('attachments of VS picks', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
 
   beforeAll(() => {
-    ;({ catalogue: loaded, rules } = loadSnapshot(directory))
+    ;({ catalogue: loaded, rules } = sharedSnapshot(directory))
   })
 
   const errorsOf = (list: { catalogueId: string; detachmentIds: string[] }, host: string, joiner: string, enhancement?: string) => {
@@ -31,10 +30,9 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('attachment
       { entryId: host, vs: vsFirstPickOf(loaded, list, host) },
       { entryId: joiner, vs: enhancement ? { ...joinerPick, enhancement } : joinerPick, attachedTo: 0 },
     ]
-    const name = loaded.index.definitions.get(joiner)?.name
-    return calculateRosterPrice({ ...list, disposition: null, limit: 2000, units }, loaded, rules)!.errors.flatMap((error) =>
-      error.entryName === name ? [error.message] : [],
-    )
+    const priced = calculateRosterPrice({ ...list, disposition: null, limit: 2000, units }, loaded, rules)!
+    const name = priced.units[1]?.name
+    return priced.errors.flatMap((error) => (error.entryName === name ? [error.message] : []))
   }
 
   it('lets the Enhancement a VS pick takes unlock a host, as Murdermind does for a Chronomancer', () => {

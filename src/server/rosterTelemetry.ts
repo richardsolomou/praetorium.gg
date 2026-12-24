@@ -1,4 +1,5 @@
 import { listUnitCount } from '../core/attachedUnits'
+import { isCustomPick } from '../core/customUnits'
 import { rosterTelemetryProperties } from '../shared/rosterTelemetry'
 import type { z } from 'zod'
 import type { saveRosterSchema } from '../contracts/schemas'
@@ -14,6 +15,7 @@ export async function captureRosterCreated(
   captureWrite(userId, 'roster_created', delivery, {
     ...rosterTelemetryProperties(data, await instance.catalogueFor(data.catalogueId), await instance.rulesFor(data.catalogueId)),
     unit_count: listUnitCount(data.picks),
+    has_custom_units: data.picks.some(isCustomPick),
     source: data.source,
     visibility: data.visibility,
     ...extra,

@@ -16,6 +16,8 @@ import { ARMY_SUMMARIES_MAX, armySummaryLookupSchema, type StoredArmySummary, st
 import { lockedRosterRefusal, storedRosterContent } from '../../../core/rosterLock'
 import { ROSTER_VISIBILITIES } from '../../../core/savedRoster'
 import { migrateStoredRoster } from '../../../core/savedRosterMigrations'
+import { picksHoldingRecords } from '../../../core/frozenPicks'
+import { picksKeepingCustom } from '../../../core/customUnits'
 import { orderVariantGroup } from '../../../core/rosterVariants'
 import { picksSchema } from '../../../contracts/schemas'
 import type * as schema from '../../../db/schema'
@@ -91,8 +93,9 @@ export const discoverRosters = readProcedure({ payload: t.string() }, async (tx,
   const { audience, viewerId, inPointsRangeUnder } = query
   if (audience === 'friends' && !viewerId) throw new SenderError('Invalid roster discovery')
   const outside = inPointsRangeUnder ? await outsidePointsRange(tx, inPointsRangeUnder) : null
+  // A list with a custom unit stays on its owner's profile and link but is never discovered, counted or trending.
   const rows = (await tx.db.rosterHeaders.visibility.filter('public'))
-    .filter((row) => !outside?.has(row.id))
+    .filter((row) => !row.hasCustomUnits && !outside?.has(row.id))
     .map((row) => ({ ...row, createdAt: safeNumber(row.createdAt), updatedAt: safeNumber(row.updatedAt) }))
   const page = discoveryPage(rows, query, audience === 'friends' ? await acceptedFriendIds(tx, viewerId!) : undefined)
   const full = await rostersInOrder(
@@ -410,14 +413,29 @@ export async function variantGroupOf(tx: Context, userId: string, baseRosterId: 
   return (await tx.db.rosters.userId.filter(userId)).some((row) => row.baseRosterId === baseRosterId) ? baseRosterId : null
 }
 
-export async function saveRosterIn(tx: Context, input: ReturnType<typeof parseRoster>) {
-  const current = await tx.db.rosters.id.find(input.id)
-  if (current?.userId !== undefined && current.userId !== input.userId) return 'forbidden'
+/**
+ * A save of a stored roster with each pick's record as the roster stores it in this transaction (`picksHoldingRecords`),
+ * so a record the capture wrote after the server read the roster is kept, and a locked list saved unchanged still is.
+ * A save from a client that can't read customisations keeps each unit's stored one (`picksKeepingCustom`), checked
+ * before the lock, so it neither drops one nor reads as an edit of a locked list.
+ */
+function withStoredRecords(current: StoredRoster | null, input: ReturnType<typeof parseRoster>) {
+  if (!current) return input
+  const picks = picksHoldingRecords(input.picks, current.picks)
+  return { ...input, picks: input.customUnits ? picks : picksKeepingCustom(picks, current.picks, input.catalogueId) }
+}
+
+export async function saveRosterIn(tx: Context, sent: ReturnType<typeof parseRoster>) {
+  const current = await tx.db.rosters.id.find(sent.id)
+  if (current?.userId !== undefined && current.userId !== sent.userId) return 'forbidden'
+  const input = withStoredRecords(current, sent)
   if (lockedEdit(current, input)) return 'locked'
   // A moved choice can add to a spread past what the reader takes. Checked here rather than in the parser, so a sync's
   // delete or replay of the same list still goes through.
   if (input.picksMoved && (input.picks.length > 1_000_000 || !picksSchema.safeParse(JSON.parse(input.picks)).success))
     throw new SenderError('Invalid roster')
+  // Records a capture stored after the parser checked the sent picks can still take them past its limit.
+  if (input.picks !== sent.picks && input.picks.length > 1_000_000) throw new SenderError('Invalid roster')
   const now = BigInt(input.now)
   const fields = {
     name: input.name,
@@ -500,7 +518,7 @@ export const syncRoster = procedure({ payload: t.string() }, async (tx, { payloa
     if (receipt.fingerprint !== parsed.fingerprint) throw new SenderError('Operation ID reused for a different edit')
     return { outcome: 'applied', version: safeNumber(receipt.version), deleted: receipt.deleted, lifecycle: null }
   }
-  const refusal = parsed.deleted ? null : lockedEdit(current, input)
+  const refusal = parsed.deleted ? null : lockedEdit(current, withStoredRecords(current, input))
   if (refusal) return { outcome: 'refused', cause: 'locked', message: refusal }
   if ((current ? safeNumber(current.updatedAt) : null) !== parsed.expectedVersion || (!current && receipt))
     return current

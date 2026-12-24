@@ -5,7 +5,7 @@ import type { FormatRuleId, OptionalRuleId } from '../../../core/battle'
 import type { RosterPick, VsPick } from '../../../core/roster'
 import { combatAtHealth, lineSurvivors } from '../../../core/combatSurvivors'
 import type { CombatCarrier } from '../../../core/combatLoadout'
-import { combatDamageStateSelections, combatRuleSelections } from '../../../core/combatRules'
+import { BATTLE_PICK, combatDamageStateSelections, combatRuleSelections, withBattlePicks } from '../../../core/combatRules'
 import { hasUnloadedMember } from './attachmentProblems'
 import { RetiredRulesVersion } from '../../offline/offlineRefusal'
 import { combatLoadoutsQuery, combatantDatasheetQuery, factionQuery, priceQuery } from '../../queries'
@@ -48,6 +48,8 @@ export type CombatRoster = {
       /** Which of the unit's models still stand, where the battle records them by kind, and the wargear its lines were drawn from. */
       lines?: { name: string; models: number; alive: number }[]
       wargear?: { name: string; count: number }[]
+      /** The options of its army-wide rules the battle recorded for the unit, by rule, which those rules start on. */
+      picks?: Readonly<Record<string, readonly string[]>>
     }[]
     /** A retired rules version's army names the faction its battle froze, which the catalogue no longer answers for. */
     faction?: ReturnType<typeof frozenFaction>
@@ -68,6 +70,16 @@ const currentRules = (rules: Record<string, number>) =>
       value,
     ]),
   )
+
+/**
+ * The picks as the simulator fields them: a custom unit's abilities are simulator rules (`customAbilityRules`), which the
+ * priced picks leave out (`pricedCustom`), so a pick with any takes its whole customisation from `annotated`.
+ */
+export const fieldedPicks = (positioned: readonly RosterPick[], annotated: readonly RosterPick[]): RosterPick[] =>
+  positioned.map((pick, at) => {
+    const whole = annotated[at]?.custom
+    return whole?.abilities?.length ? { ...pick, custom: whole } : pick
+  })
 
 /** `initial` restores a standalone side from a shared link; a roster side starts from its roster. */
 export function useCombatant(roster?: CombatRoster, initial?: SessionSide | null) {
@@ -111,7 +123,13 @@ export function useCombatant(roster?: CombatRoster, initial?: SessionSide | null
   const detachmentOptions = frozenFaction?.detachments ?? factionDetail.data?.detachments
   // A lone unit has no list to set a battle size, so it is priced and limited as Strike Force.
   const limit = roster?.limit ?? 2000
-  const settled = useSettled(picks.positioned)
+  // Settled together, so a pick's whole customisation stays beside its priced shape.
+  const settledPicks = useSettled(
+    useMemo(() => ({ positioned: picks.positioned, annotated: picks.annotated }), [picks.positioned, picks.annotated]),
+  )
+  const settled = settledPicks.positioned
+  // Its price still reads the priced picks alone.
+  const fielded = useMemo(() => fieldedPicks(settled, settledPicks.annotated), [settled, settledPicks.annotated])
   const pick = picks.positioned[pickIndex]
   const faction = pick?.catalogueId ?? catalogueId
   const entryId = pick?.entryId
@@ -149,7 +167,7 @@ export function useCombatant(roster?: CombatRoster, initial?: SessionSide | null
       catalogueId,
       entryId ?? '',
       detachmentIds,
-      settled,
+      fielded,
       pickIndex,
       roster?.battle?.units.flatMap((member, index) => (member.available ? [] : [index])),
       // A battle's army is a fielded list, which the server reads through the history reader as it reads the freeze.
@@ -161,13 +179,22 @@ export function useCombatant(roster?: CombatRoster, initial?: SessionSide | null
   })
   // A battle fields frozen loadouts, so there is nothing to choose between.
   const loadoutContext =
-    !roster?.battle && entryId && entryId === settled[pickIndex]?.entryId ? { catalogueId, detachmentIds, picks: settled, pickIndex } : null
+    !roster?.battle && entryId && entryId === settled[pickIndex]?.entryId ? { catalogueId, detachmentIds, picks: fielded, pickIndex } : null
   const loadouts = useQuery({
     ...combatLoadoutsQuery(loadoutContext ?? { catalogueId: '', detachmentIds: [], picks: [], pickIndex: 0 }),
     enabled: Boolean(loadoutContext),
     placeholderData: (previous, query) => (query?.queryKey[4] === pickIndex && query.queryKey[1] === catalogueId ? previous : undefined),
   })
   const battleUnit = roster?.battle?.units[pickIndex]
+  // An attached unit is one unit, so its members' copies of a rule all start on its host's recorded options.
+  const recorded = useStableValue(battleUnit?.picks)
+  const ruled = useMemo(
+    () => ({
+      rules: withBattlePicks(sheets.data?.rules ?? [], recorded),
+      companions: (sheets.data?.companions ?? []).map((member) => withBattlePicks(member.rules, recorded)),
+    }),
+    [sheets.data, recorded],
+  )
   const currentHealth = health[healthKey(pickIndex)] ?? battleUnit
   const models = currentHealth?.models ?? (pick && draftModels(pick, currentUnit ? unit : undefined)) ?? unit?.size.models ?? 0
   const damage = currentHealth?.damage ?? 0
@@ -196,12 +223,9 @@ export function useCombatant(roster?: CombatRoster, initial?: SessionSide | null
     choices: ruleChoices,
     active,
     appliedDefenceSources,
-  } = combatRuleSelections(
-    [...(sheets.data?.rules ?? []), ...(sheets.data?.companions ?? []).flatMap((member) => member.rules)],
-    ruleSelections,
-  )
-  const activeRules = active(sheets.data?.rules ?? [])
-  const companions = (sheets.data?.companions ?? []).map((member) => {
+  } = combatRuleSelections([...ruled.rules, ...ruled.companions.flat()], ruleSelections)
+  const activeRules = active(ruled.rules)
+  const companions = (sheets.data?.companions ?? []).map((member, at) => {
     const battleMember = roster?.battle?.units[member.pickIndex]
     const memberModels = health[healthKey(member.pickIndex)]?.models ?? battleMember?.models ?? member.models
     const memberKey = JSON.stringify([identityAt(member.pickIndex), memberModels, member.carriers])
@@ -213,7 +237,7 @@ export function useCombatant(roster?: CombatRoster, initial?: SessionSide | null
       damage: health[healthKey(member.pickIndex)]?.damage ?? battleMember?.damage ?? 0,
       carriers: member.carriers,
       allocationRequired: false,
-      rules: active(member.rules),
+      rules: active(ruled.companions[at]!),
       appliedDefenceSources: appliedDefenceSources(member.rules),
     }
     return battleMember
@@ -349,12 +373,20 @@ export function useCombatant(roster?: CombatRoster, initial?: SessionSide | null
     })),
     setAllocation: (key: string, carriers: CombatCarrier[]) => setAllocations((current) => ({ ...current, [key]: carriers })),
     selectRule: (id: string, choice: number) =>
-      setSelectedRules((current) => ({ ...current, [identity]: { ...current[identity], [id]: choice } })),
+      setSelectedRules((current) => {
+        const { [id]: _replaced, ...others } = current[identity] ?? {}
+        // A rule put back on the battle's pick follows the battle again, so no link or recent matchup saves it.
+        return { ...current, [identity]: choice === BATTLE_PICK ? others : { ...others, [id]: choice } }
+      }),
     ready,
     snapshot,
     /** Undefined while another loadout's options are still being built. */
     loadoutSpace: loadoutContext && !loadouts.isPlaceholderData ? loadouts.data : undefined,
-    edit: pickEditor(picks.setPicks, { catalogueId, units: price.data?.units ?? [] }, picks.allocateKey),
+    edit: pickEditor(
+      picks.setPicks,
+      { catalogueId, units: price.data?.units ?? [], repricing: price.isPlaceholderData },
+      picks.allocateKey,
+    ),
     selectRosterUnit,
     removeMember: (index: number) => {
       if (roster || !ready) return

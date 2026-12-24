@@ -59,7 +59,7 @@ export function DialogContent({
     >
       {children}
       {actions || showCloseButton ? (
-        <div className={cn('absolute right-2 flex gap-2', fit ? 'top-2' : 'top-[calc(0.5rem+env(safe-area-inset-top))]')}>
+        <div className={cn('absolute right-2 flex gap-2', fit ? 'top-2' : 'top-[calc(0.5rem+var(--dialog-inset-top))]')}>
           {actions}
           {showCloseButton ? (
             <DialogClose render={<Button variant="ghost" size="icon-sm" aria-label="Close" />}>

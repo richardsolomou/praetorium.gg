@@ -247,42 +247,6 @@ export function useUpdatedBattlefield(view: BattleView) {
   return terrain?.deploymentId && !sameMissionId(terrain.deploymentId, view.deploymentId) ? terrain : null
 }
 
-/**
- * Whether the Battlefield step still holds Start battle back: nothing chosen where a battlefield is required, or a chosen
- * layout a revision moved to another deployment. A battle without lists may skip the step, but not on a stale pair,
- * which beginning refuses.
- */
-export const battlefieldOwed = (view: BattleView, updated: boolean, optional: boolean) => (view.deploymentId ? updated : !optional)
-
-/** The chosen battlefield's name, which enlarges it with its measurements while the step is collapsed. */
-export function ChosenBattlefield({ view }: { view: BattleView }) {
-  const [open, setOpen] = useState(false)
-  const { data: deployments } = useQuery(deploymentsQuery())
-  const { data: references } = useQuery(terrainReferencesQuery(battleMatchupIds(view)))
-  const deployment = deployments?.find((pattern) => sameMissionId(pattern.id, view.deploymentId))
-  const terrain = references?.layouts.find((layout) => sameMissionId(layout.id, view.settings.terrainLayoutId))
-  if (!deployment) return <span className="text-dim">No layout yet</span>
-  if (!terrain?.geometry) return <span className="font-semibold">{deployment.name}</span>
-  return (
-    <>
-      <button
-        type="button"
-        aria-label={`Enlarge ${deployment.name} battlefield`}
-        className="inline-flex cursor-pointer items-center gap-1.5 font-semibold underline decoration-dotted underline-offset-4 hover:text-bone"
-        onClick={() => setOpen(true)}
-      >
-        {deployment.name}
-        <Maximize2 className="size-3.5 shrink-0 text-dim" aria-hidden />
-      </button>
-      <BattlefieldDialog
-        option={open ? { terrain, deployment } : undefined}
-        templates={references?.templates ?? []}
-        onClose={() => setOpen(false)}
-      />
-    </>
-  )
-}
-
 /** The three layout cards at their final geometry, while the pack is still being read. */
 function LayoutsLoading() {
   return (

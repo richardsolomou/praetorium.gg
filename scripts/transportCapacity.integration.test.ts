@@ -1,10 +1,8 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { rosterSummary, unitOptionsFor } from '../src/server/rosterTools'
-import { pickerUnitsFor } from '../src/shared/pickerUnits'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 import { snapshotCombatSource } from './lib/snapshotCombatSource'
+import { bookNamed, firstPick, holdsVsData, unitNamed } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
@@ -28,17 +26,17 @@ vi.mock('../src/server/servedVsData', async (importOriginal) => ({
 
 type Options = { structuredContent: { units: { name: string; transport?: string }[] } }
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('what the agent tools say of transport capacity', () => {
+describe.skipIf(!holdsVsData(directory))('what the agent tools say of transport capacity', () => {
   let embarked: (passenger: string) => Promise<string[]>
 
   beforeAll(() => {
     const { catalogue, rules } = sharedSnapshot(directory)
     served.source = snapshotCombatSource(directory, catalogue, rules)
-    const sororitas = [...catalogue.index.catalogues.values()].find((book) => book.name === 'Imperium - Adepta Sororitas')!.id
-    const units = pickerUnitsFor(catalogue, rules, sororitas, '')
-    const entryOf = (name: string) => units.find((unit) => unit.name === name)!.id
+    const sororitas = bookNamed(catalogue, 'Imperium - Adepta Sororitas')
+    const list = { catalogueId: sororitas, detachmentIds: [] }
+    const pick = (name: string) => firstPick(catalogue, list, unitNamed(catalogue, sororitas, name))
     embarked = async (passenger) => {
-      const picks = [{ entryId: entryOf('Immolator') }, { entryId: entryOf(passenger), embarkedIn: 0 }]
+      const picks = [pick('Immolator'), { ...pick(passenger), embarkedIn: 0 }]
       const summary = await rosterSummary({
         name: 'Saved',
         catalogueId: sororitas,

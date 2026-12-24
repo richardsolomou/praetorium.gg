@@ -15,7 +15,10 @@ export function playedMoment(state: BattleState): BattleMoment | null {
     : null
 }
 
-export function momentOrder(state: BattleState, moment: BattleMoment): number {
+export function momentOrder(
+  state: Pick<BattleState, 'firstPlayerId'> & { players: readonly { id: PlayerId; side: number }[] },
+  moment: BattleMoment,
+): number {
   const turn = sameSide(state, moment.turn, state.firstPlayerId ?? '') ? 0 : 1
   return ((moment.round - 1) * 2 + turn) * PHASES.length + PHASES.indexOf(moment.phase)
 }
@@ -32,9 +35,11 @@ export function missedMoments(state: BattleState): BattleMoment[] {
   const second = state.players.find((player) => !sameSide(state, player.id, state.firstPlayerId ?? ''))?.id
   const turns = [state.firstPlayerId, ...(second ? [second] : [])]
   const latest = momentOrder(state, now)
+  // What was scored by hand before the battle dealt missions belongs to no card, so nothing is recorded late there.
+  const earliest = state.dealtFrom ? momentOrder(state, state.dealtFrom) : 0
   return [...new Set([Math.max(1, state.round - 1), state.round])]
     .flatMap((round) => turns.flatMap((turn) => PHASES.map((phase) => ({ round, phase, turn }))))
-    .filter((moment) => momentOrder(state, moment) < latest)
+    .filter((moment) => momentOrder(state, moment) >= earliest && momentOrder(state, moment) < latest)
 }
 
 export function missedMomentRefusal(state: BattleState, moment: BattleMoment): Refusal | null {

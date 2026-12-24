@@ -3,7 +3,7 @@ import path from 'node:path'
 import { hash } from 'node:crypto'
 import { catalogueEditionId, editionCatalogueId, editionLabel, rulesVersionLabel } from '../core/catalogueEdition'
 import { loadCatalogue, loadCatalogueSteps } from './catalogueIndex'
-import { type LoadedCatalogue } from '../shared/catalogueIndex'
+import { bookIdsOf, type LoadedCatalogue } from '../shared/catalogueIndex'
 import { editionDirectory, readCatalogueComposition } from './catalogueComposition'
 import { readPricesRevisions } from './pricesRevisions'
 import { loadRules, loadRulesSteps } from './rules'
@@ -24,14 +24,14 @@ import { routeSlug } from '../core/slug'
 import { remember } from '../core/collections'
 import { compiledGlobalSearchIndex } from './globalSearch'
 import { combatUnitsFor } from '../shared/combatUnits'
-import type { CatalogueRuntime, RuntimeShells, RuntimeStartup } from './catalogueRuntime'
+import { collectionShelvesOf, collectionUnitsFor } from './collectionUnits'
+import type { CatalogueRuntime, RuntimeStartup } from './catalogueRuntime'
 import { type ConstructionSummaries, constructionSummaries, pickerConstruction, seedConstructionSummaries } from '../shared/pickerUnits'
 import { unitSummaries } from '../shared/cataloguePicker'
 import { completeSteps, type Steps, type Stepwise, stepThrough, stepwise } from '../shared/steps'
-import { seedVsShellDecisions, vsShellDecisions } from '../shared/vsDataShell'
 import { vsDataSummariesSteps } from './vsDataSummaries'
 import { attachmentIndexFor } from '../shared/vsBookAttachments'
-import { relationshipIndex } from '../shared/catalogueRelationships'
+import { startup as timed } from './startupTimings'
 
 /**
  * How many rules versions that are not the default stay loaded at once, and how long one stays after its last read.
@@ -76,8 +76,6 @@ export function catalogueEditionLoaders(
   const startup = () => (prepared ??= runtime!.read('startup'))
   let summaries: Map<string, ConstructionSummaries> | undefined
   const preparedSummaries = () => (summaries ??= runtime!.read('construction'))
-  let shells: RuntimeShells | undefined
-  const preparedShells = () => (shells ??= runtime!.read('shells'))
   // Read per key and never held whole, so reading one version's package keeps no other version's reference alive.
   const packagedCanonical = (key: string) => loadEditionCanonicalCatalogue(directory, key)
   let factions: ReturnType<typeof factionsFor> | null | undefined
@@ -88,18 +86,16 @@ export function catalogueEditionLoaders(
   function* editionSteps(configuration: NonNullable<ReturnType<typeof configured>>): Steps<EditionContext> {
     const editionId = configuration.edition.id
     const target = editionDirectory(directory, configuration)
-    const catalogue = yield* loadCatalogueSteps(target, configuration.edition, { snapshotDirectory: directory })
+    // The base's own rules version is the base's release under its own IDs, so what the base read serves both.
+    const original = configuration.base ? (base() ?? undefined) : undefined
+    const catalogue = yield* loadCatalogueSteps(target, configuration.edition, { snapshotDirectory: directory, base: original })
     if (!catalogue) throw new Error(`edition ${editionId} has no catalogue data`)
-    // The base edition's own catalogue carries the shell too, so its partly matched datasheets are read ahead here, from
-    // the runtime's decisions where it carries them.
-    if (runtime) seedVsShellDecisions(catalogue, preparedShells().editions[editionId] ?? {})
-    yield* vsShellDecisions(catalogue)
     const rules = yield* loadRulesSteps(target, {
-      battlemasterDirectory: path.join(directory, 'battlemaster'),
       iconDirectory: path.join(directory, 'icons'),
       snapshotDirectory: directory,
       rulesVersion: editionId,
       catalogue,
+      base: original && baseRules(),
     })
     if (runtime)
       for (const id of configuration.edition.catalogueIds) {
@@ -163,7 +159,7 @@ export function catalogueEditionLoaders(
     return cache.get(editionId) ?? (configuration.edition.default ? context(editionId)! : completeSteps(editionSteps(configuration)))
   }
   const holding = (selected: EditionContext | null, catalogueId: string) =>
-    selected?.catalogue.index.catalogues.has(catalogueId) ? selected : null
+    selected && bookIdsOf(selected.catalogue).has(catalogueId) ? selected : null
   const lookup = (catalogueId: string) => {
     const id = catalogueEditionId(catalogueId)
     return id ? holding(context(id), catalogueId) : null
@@ -245,8 +241,13 @@ export function catalogueEditionLoaders(
     }
     return factions
   }
+  const baseBook = (id: string) => {
+    if (runtime) return startup().baseCatalogueIds.includes(id)
+    const loaded = base()
+    return Boolean(loaded && bookIdsOf(loaded).has(id))
+  }
   const resolve = (id: string) => {
-    if (catalogueEditionId(id) || (runtime ? startup().baseCatalogueIds.includes(id) : base()?.index.catalogues.has(id))) return id
+    if (catalogueEditionId(id) || baseBook(id)) return id
     return allFactions()?.factions.find((faction) => routeSlug(faction.displayName) === id && faction.isDefault)?.id ?? id
   }
   const factionFor = (catalogueId: string, held?: EditionContext | null) => {
@@ -337,6 +338,16 @@ export function catalogueEditionLoaders(
         ?.factions.filter((faction) => faction.isDefault)
         .map((faction) => faction.id),
     )
+  const combatUnits = () => {
+    if (runtime) return startup().combatUnits
+    const loaded = base()
+    if (!loaded) return []
+    const ids = defaults()
+    return [
+      ...combatUnitsFor(loaded, baseRules(), ids),
+      ...defaultEditions().flatMap(({ catalogue, rules }) => combatUnitsFor(catalogue, rules, ids)),
+    ]
+  }
   /**
    * Loads the base catalogue and default editions that most requests read and, from a compiled runtime, each of their
    * factions' reference list and then its picker, a step at a time. Any other rules version loads only when a request
@@ -347,30 +358,36 @@ export function catalogueEditionLoaders(
    * Reference lists come next because every faction and datasheet page reads one.
    */
   function* construction(): Steps<void> {
-    const books = yield* servingBooks()
+    const books = yield* timed.steps('default rules versions', servingBooks())
     if (!runtime) return
+    yield* timed.steps('faction lists', factionLists(books))
+    yield* timed.steps('pickers', pickers(books))
+    yield* timed.steps('attachments', attachments(books))
+  }
+  type ServedBook = [LoadedCatalogue, LoadedRules | null, string]
+  function* factionLists(books: ServedBook[]): Steps<void> {
     for (const [catalogue, , id] of books) {
       const ready = preparedSummaries().get(id)
       if (ready) seedConstructionSummaries(catalogue, id, ready)
     }
     for (const [catalogue, , id] of books) yield* stepThrough(unitSummaries(catalogue, id, { factionCards: true, nonMatchedPlay: true }))
+  }
+  function* pickers(books: ServedBook[]): Steps<void> {
     for (const [catalogue, , id] of books) yield* pickerConstruction(catalogue, id)
-    // A list's first price, and its book's datasheet pages, read the book's attachment and relationship indexes, which
-    // take up to a second to build; built here, no request holds the others while it builds one.
+  }
+  function* attachments(books: ServedBook[]): Steps<void> {
+    // A list's first price, and its book's datasheet pages, read the book's attachment index, which takes up to a
+    // second to build; built here, no request holds the others while it builds one.
     for (const [catalogue, , id] of books) {
       attachmentIndexFor(catalogue, id)
       yield
-      relationshipIndex(catalogue, id)
-      yield
     }
   }
-  function* servingBooks(): Steps<[LoadedCatalogue, LoadedRules | null, string][]> {
+  function* servingBooks(): Steps<ServedBook[]> {
     const original = base()
     const originalRules = baseRules()
     yield
-    const books: [LoadedCatalogue, LoadedRules | null, string][] = original
-      ? original.factions.map((faction) => [original, originalRules, faction.id])
-      : []
+    const books: ServedBook[] = original ? original.factions.map((faction) => [original, originalRules, faction.id]) : []
     for (const { edition } of composition?.editions ?? []) {
       if (!edition.default) continue
       const { catalogue, rules } = yield* stepThrough(contextLoad(edition.id)!)
@@ -535,7 +552,8 @@ export function catalogueEditionLoaders(
      * One revision of what every rules version in this snapshot prices from, which moves with a correction to any of them
      * and with how each is set up: its status, whether it is default or the base, which VS Data release it reads, and
      * which books it holds, since those decide how a version's picks are read and checked. A list can price a pick in
-     * the earlier rules version it was saved in, so a price stored for it answers under this too. A version's name or
+     * the earlier rules version it was saved in, so a price stored for it answers under this too, and so does the release
+     * pinned for a version no longer listed (`summaries.earlier`), which such a pick still builds on. A version's name or
      * description moves nothing.
      */
     everyPricesRevision: () => {
@@ -555,7 +573,10 @@ export function catalogueEditionLoaders(
             ] as const,
         )
         .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-      every ??= hash('sha256', JSON.stringify([byId, setUp]), 'base64url')
+      const retired = (composition?.baseSources?.summaries?.earlier ?? [])
+        .map(({ release, revision }) => [release, revision] as const)
+        .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      every ??= hash('sha256', JSON.stringify([byId, setUp, retired]), 'base64url')
       return every
     },
     battleFactions: () => {
@@ -653,15 +674,28 @@ export function catalogueEditionLoaders(
         detachments: indexes.flatMap((index) => index.detachments),
       }
     },
-    combatUnits: () => {
-      if (runtime) return startup().combatUnits
+    combatUnits,
+    /**
+     * What a collection and a wishlist hold (`collectionUnitsFor`): the simulator's shelves without its units only VS
+     * Data defines while every default rules version holds a tree, and each version's own read once one holds none. A
+     * compiled runtime carries them, so a read never loads a catalogue.
+     */
+    collectionUnits: () => {
+      if (runtime) {
+        const { collectionUnits, combatUnits: compiled } = startup()
+        if (collectionUnits) return collectionUnits
+        // A runtime compiled before it carried them holds every datasheet in its shelves while its snapshot has a tree,
+        // and none once it has not, so then the collection reads the catalogue itself.
+        const shelves = collectionShelvesOf(compiled)
+        if (shelves.some(({ units }) => units.length)) return shelves
+      }
       const loaded = base()
       if (!loaded) return []
+      const editions = defaultEditions()
       const ids = defaults()
-      return [
-        ...combatUnitsFor(loaded, baseRules(), ids),
-        ...defaultEditions().flatMap(({ catalogue, rules }) => combatUnitsFor(catalogue, rules, ids)),
-      ]
+      return [{ catalogue: loaded, rules: baseRules() }, ...editions].flatMap(({ catalogue, rules }) =>
+        collectionUnitsFor(catalogue, rules, ids),
+      )
     },
   }
 }

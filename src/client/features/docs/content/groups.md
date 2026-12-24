@@ -22,7 +22,7 @@ The owner can pick admins from the members in **Edit group**, in the group page'
 
 ![The New game dialog with Hide lists until everyone has sealed, Duel, Solo vs pair and Doubles, an opponent, and Start battle.](screenshot:groups-new-game 'Hide lists until everyone has sealed turns a game into a hidden-list game')
 
-You can also pick the group under **Record for a group** in a battle's **Tracking** step. It only shows when everyone in the battle is a member, and you can change it until the battle starts. Games with a guest or tracked on one device can't count, and neither can manually tracked games.
+You can also pick the group under **Group** before the battle starts. It only shows when everyone in the battle is a member, and you can change it until the battle starts. Games with a guest or tracked on one device can't count, and neither can manually tracked games.
 
 ### Referee a game
 
@@ -87,9 +87,11 @@ A league is a round robin: everyone who joins plays every other player once, one
 
 ![A league round with a finished game and its score, your fixture with Start battle, and a bye.](screenshot:groups-league 'Start battle, on your fixture')
 
-Only organizers see the draft fixtures. **Draw again**, in the draft league's menu (**⋮**), shuffles them, and the same draw stays until someone joins, leaves or it's drawn again. With an odd number of players, each player has one bye, which scores nothing. Tracked fixture games also count on the group's leaderboard.
+Only organizers see the draft fixtures. **Draw again**, in the draft league's menu (**⋮**), shuffles them, and the same draw stays until someone joins, leaves or it's drawn again. With an odd number of players, each player has one bye, which scores nothing. Tracked fixture games also count on the group's leaderboard, and can't be moved to another group.
 
 Once the league is published, an organizer can set each round's deadline from the **Fixtures** menu (**⋮**). A game not finished by then shows as **Overdue**. Nothing is scored for it, and it stays open to play late. A league game counts when its battle is tracked here and finished, or when an organizer presses **Enter score** on it and types both scores for a game that wasn't tracked here. An entered score counts for the league table but not the leaderboard. About a day before a deadline, both players of each game in that round that isn't finished get a notification. A moved deadline sends a new one. To see the deadlines in your own calendar app, see [Add dates to your calendar](/docs/calendar).
+
+To change the order rounds are played in, an organizer chooses **Reorder rounds** from the **Fixtures** menu (**⋮**), moves rounds up or down with the arrows, then presses **Save order**. Each round keeps its games and byes, and the rounds number again from the top. A round with a game started or scored stays where it is, and no round can move past it. Deadlines stay with the round number, so the dates keep their order.
 
 An organizer can also choose **Set chess clock** in that menu to give each side the same time in every fixture. Fixtures that haven't started play to it, and their players can't change it.
 

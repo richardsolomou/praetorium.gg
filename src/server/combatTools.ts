@@ -33,15 +33,16 @@ import {
   combatRuleSelections,
   type CombatRule,
 } from '../core/combatRules'
-import { admitsHost, attachmentOf } from '../core/attach'
 import { unquotedLabel } from '../core/combatReading'
 import { combatUnitKeywords, type CombatMember } from '../core/combatUnit'
 import type { RosterPick } from '../core/roster'
 import { MODEL_LINES_MAX, rosterPickSchema, vsPickSchema } from '../core/commands'
 import { DETACHMENTS_MAX, detachmentPointBudget, detachmentPointsError, largestDetachmentPointBudget } from '../core/battleFormat'
 import { vsUnitProblems } from '../core/vsDataUnit'
+import { vsPickReadIn } from '../core/vsPickUpgrade'
 import { battleSizesOf, vsDefinitionsOf, vsUnitIdOf } from '../shared/vsDataBuild'
 import { vsOfferedPickOf } from '../shared/vsDataPicks'
+import { listedAsIn } from '../shared/vsDataOffers'
 import { vsMfmDetachment } from '../shared/vsDataPoints'
 import type { UnavailableSelection } from '../core/rosterSelections'
 import { combatAtHealth, lineSurvivors } from '../core/combatSurvivors'
@@ -49,7 +50,8 @@ import { combatTarget, keywordEffectsNotModelled } from '../core/combatProfiles'
 import { combatRuleChoicesSchema, encodeSimulatorState } from '../contracts/simulatorState'
 import { joinKey } from '../core/text'
 import { legacyImportIds } from './legacyNames'
-import { fuzzyNameScore } from '../core/datasheetSearch'
+import { variantUnitName } from '../shared/variantNames'
+import { fuzzyNameScore, queryWords } from '../core/datasheetSearch'
 import { TOOL_ERROR_TYPE_META, type ToolErrorType } from '../contracts/agentTools'
 import { READ_ONLY_TOOL, structured, toolError, type AgentTools } from './agentTools'
 import { app, type App } from './app'
@@ -77,7 +79,6 @@ import { publishedRevisions, type ReferenceCorpus } from './referenceCorpus'
 import { datasheetCitation, factionDatasheets, factionUnits, referenceFaction } from './referenceService'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import type { LoadedRules } from '../shared/rules'
-import { placedUnits, rosterDatasheetSelections } from '../shared/rosterDatasheetContext'
 import { calculateRosterPrice } from '../shared/pricing'
 
 /**
@@ -205,7 +206,7 @@ const simulateCombatInputSchema = z.object({
   modifiers: combatAdjustmentsSchema
     .optional()
     .describe(
-      'Situational modifiers the simulator page offers, such as { "all": { "cover": true, "hitModifier": -1 } }, { "melee": { "charged": true } }, { "ranged": { "distance": 18 } }, or { "target": { "invulnerable": 4 } }. distance is the inches to the target: weapons that cannot reach it make no attacks and are marked outOfRange, and each weapon is within half range by its own Range. commandReroll spends the attacker\'s Command Re-roll each phase on the first failed hit or wound roll, or the first single-die Attacks roll below its average; { "target": { "commandReroll": true } } spends the defender\'s on the first failed save each phase, and the two stack; compare with a run without them to judge the CP. A Command Re-roll is used once per phase across the whole army, so give it to one attacking unit. weapons changes the attacker\'s weapon characteristics, such as { "weapons": { "ranged": { "damage": 1 } } }; −1 Damage to attacks against the defender is { "target": { "damageReduction": true } }, never a negative weapons damage. Modifiers that leave every attack\'s characteristics unchanged are listed under ignoredModifiers.',
+      'Situational modifiers the simulator page offers, such as { "all": { "cover": true, "hitModifier": -1 } }, { "melee": { "charged": true } }, { "ranged": { "distance": 18 } }, { "ranged": { "plungingFire": true } }, or { "target": { "invulnerable": 4 } }. plungingFire improves BS by 1 and never applies with or against AIRCRAFT; check that the attacker is placed for it. distance is the inches to the target: weapons that cannot reach it make no attacks and are marked outOfRange, and each weapon is within half range by its own Range. commandReroll spends the attacker\'s Command Re-roll each phase on the first failed hit or wound roll, or the first single-die Attacks roll below its average; { "target": { "commandReroll": true } } spends the defender\'s on the first failed save each phase, and the two stack; compare with a run without them to judge the CP. A Command Re-roll is used once per phase across the whole army, so give it to one attacking unit. weapons changes the attacker\'s weapon characteristics, such as { "weapons": { "ranged": { "damage": 1 } } }; −1 Damage to attacks against the defender is { "target": { "damageReduction": true } }, never a negative weapons damage. Modifiers that leave every attack\'s characteristics unchanged are listed under ignoredModifiers.',
     ),
   weaponModes: z
     .record(z.string().max(400), z.string().max(200))
@@ -216,6 +217,15 @@ const simulateCombatInputSchema = z.object({
     ),
 })
 type SimulateCombatInput = z.infer<typeof simulateCombatInputSchema>
+// Apart from the shared shape, which the tools that answer in their own compact form also take.
+const simulateCombatToolSchema = simulateCombatInputSchema.extend({
+  brief: z
+    .boolean()
+    .optional()
+    .describe(
+      'Return only the odds and what they leave out, for a repeat run or a quick answer. Leave it out the first time you need rule ids, weapon modes, wargear, cumulative odds, citations or the simulator link.',
+    ),
+})
 type SideInput = z.infer<typeof sideSchema>
 
 /** Why the named sides cannot be built; each reason names the faction, unit, size, or attachment at fault. */
@@ -299,7 +309,8 @@ export async function namedUnit(
   const sheets = factionDatasheets(corpus, loaded, faction.id, current)
   const wanted = unitName.toLocaleLowerCase()
   const key = joinKey(unitName)
-  const matches = units.filter((candidate) => {
+  const listedAs = listedAsIn(loaded, faction.id)
+  const named = units.filter((candidate) => {
     const sheet = sheets.get(candidate.id)
     return (
       [candidate.id, candidate.slug, sheet?.slug, datasheetCitation(corpus, sheet).referenceId].some(
@@ -307,6 +318,8 @@ export async function namedUnit(
       ) || joinKey(candidate.name) === key
     )
   })
+  // A unit offered by several entry IDs is one unit: its name means the one its lists show, and each ID still names its own.
+  const matches = named.length > 1 ? named.filter((candidate) => !listedAs.has(candidate.id)) : named
   // A chapter's own character and its codex copy can share a name; the chapter's own entry wins.
   const unit = matches.length > 1 ? only(matches.filter((candidate) => sheets.get(candidate.id)?.catalogueId === faction.id)) : matches[0]
   if (!unit && matches.length)
@@ -318,8 +331,9 @@ export async function namedUnit(
     )
   if (!unit) {
     const stem = key.length > 4 ? key.replace(/s$/, '') : key
+    const typed = queryWords(unitName)
     const similar = units
-      .filter((candidate) => (stem && joinKey(candidate.name).includes(stem)) || fuzzyNameScore(unitName, candidate.name) !== null)
+      .filter((candidate) => (stem && joinKey(candidate.name).includes(stem)) || fuzzyNameScore(typed, candidate.name) !== null)
       .map((candidate) => candidate.name)
     throw new CombatRefusal(
       [
@@ -331,21 +345,23 @@ export async function namedUnit(
   return { faction, unit, sheet: sheets.get(unit.id), loaded, rules }
 }
 
-/** Each attached unit joins the main unit, or else the first attached unit before it that can take it, as a Loyal Protector joins a Command Squad. */
-function joinedPicks(loaded: LoadedCatalogue, catalogueId: string, detachmentIds: string[], picks: readonly RosterPick[]): RosterPick[] {
-  const built = rosterDatasheetSelections(loaded, { catalogueId, detachmentIds, picks: [...picks] })
-  const admits = (member: number, host: number) => {
-    const definition = loaded.index.definitions.get(picks[member]!.entryId)
-    const unit = placedUnits(built.unitSelections).find((candidate) => candidate.pickIndex === member)
-    const attachment = definition && attachmentOf(definition, loaded.index, unit && built.selections[unit.selectionIndex])
-    const hostName = loaded.index.definitions.get(picks[host]!.entryId)?.name ?? picks[host]!.entryId
-    return Boolean(attachment && admitsHost(attachment, hostName))
-  }
-  return picks.map((pick, at) =>
-    at && pick.attachedTo !== undefined
-      ? { ...pick, attachedTo: [...picks.keys()].slice(0, at).find((host) => admits(at, host)) ?? 0 }
-      : pick,
-  )
+/**
+ * A pick's name as `variantUnitName` reads it, from VS Data and the frozen names (the catalogue's own names only for rules
+ * carrying none), in the book it was taken from: an ally's own.
+ */
+const pickName = (
+  loaded: LoadedCatalogue,
+  rules: LoadedRules | null,
+  catalogueId: string,
+  pick: Pick<RosterPick, 'catalogueId' | 'entryId'>,
+) => variantUnitName(loaded, rules, pick.catalogueId ?? catalogueId, pick.entryId)
+
+/**
+ * Each attached unit joins the main unit. No attached unit before it is read as able to take it, as a Loyal Protector a
+ * Command Squad: that read the catalogue tree's attachments, which no VS pick has.
+ */
+function joinedPicks(picks: readonly RosterPick[]): RosterPick[] {
+  return picks.map((pick, at) => (at && pick.attachedTo !== undefined ? { ...pick, attachedTo: 0 } : pick))
 }
 
 const sidePrice = (loaded: LoadedCatalogue, rules: LoadedRules | null, catalogueId: string, detachmentIds: string[], units: RosterPick[]) =>
@@ -365,9 +381,11 @@ function refuseIllegalLoadouts(
   // A VS pick's loadout is VS Data's to check, unit by unit.
   const definitions = vsDefinitionsOf(loaded)
   const vsReasons = picks.flatMap((pick) => {
-    const unit = pick.vs && definitions ? vsUnitIdOf(loaded, pick.catalogueId ?? catalogueId, pick.entryId) : undefined
-    if (!pick.vs || !definitions || !unit) return []
-    const problems = vsUnitProblems(definitions, { unit, models: pick.vs.models, options: pick.vs.options })
+    const saved = pick.vs && definitions ? vsUnitIdOf(loaded, pick.catalogueId ?? catalogueId, pick.entryId) : undefined
+    if (!pick.vs || !definitions || !saved) return []
+    // As `buildPick` reads it, so a saved unit of a datasheet split since is checked as the one it is built as.
+    const { unit, vs } = vsPickReadIn(definitions, saved, pick.vs) ?? { unit: saved, vs: pick.vs }
+    const problems = vsUnitProblems(definitions, { unit, models: vs.models, options: vs.options })
     const unitName = definitions.get('unit', unit)!.name
     return problems.length ? [`${unitName} cannot take this loadout: ${problems.map((problem) => problem.message).join('; ')}.`] : []
   })
@@ -387,7 +405,7 @@ function refuseIllegalLoadouts(
           ? unavailable.map((problem) => `it has no option ${problem.optionId} under ${problem.key}`)
           : [`${error.entryName} ${error.message}`]
       })
-    const unit = loaded.index.definitions.get(pick.entryId)?.name ?? pick.entryId
+    const unit = pickName(loaded, rules, catalogueId, pick)
     return problems.length ? [`${unit} cannot take these wargear choices: ${problems.join('; ')}.`] : []
   })
   if (reasons.length) throw new CombatRefusal(reasons)
@@ -648,7 +666,10 @@ async function namedFielding(corpus: ReferenceCorpus, side: SideInput, catalogue
   const [loaded, rules] = await Promise.all([catalogues.catalogueFor(catalogueId), catalogues.rulesFor(catalogueId)])
   if (!loaded) throw new CombatRefusal([REFERENCE_UNAVAILABLE], 'unavailable')
   const detachmentIds = sideDetachmentIds(loaded, catalogueId, side)
-  const joined = joinedPicks(loaded, catalogueId, detachmentIds, picks)
+  // A unit named at its default loadout is fielded by the pick by VS Data IDs get_unit_options offers for it
+  // (`offeredVsPick`), as the builder adds it.
+  const named = picks.map((pick) => (fieldedByDefault(pick) ? (offeredVsPick(loaded, catalogueId, detachmentIds, pick) ?? pick) : pick))
+  const joined = joinedPicks(named)
   refuseIllegalLoadouts(loaded, rules, catalogueId, detachmentIds, joined)
   const enhancements = [side.enhancement, ...others.map((member) => member.enhancement)]
   return {
@@ -667,19 +688,10 @@ async function namedFielding(corpus: ReferenceCorpus, side: SideInput, catalogue
 }
 
 /**
- * Refuses a saved unit and its attached units where the list no longer fields them as saved: a size its rules move, as
- * check_roster reports it, or wargear `refuseIllegalLoadouts` refuses, checked among those units alone so a long list
- * prices each of them once.
+ * Refuses a saved unit and its attached units where the list no longer fields them as saved: wargear
+ * `refuseIllegalLoadouts` refuses, checked among those units alone so a long list prices each of them once.
  */
-function refuseSavedLoadouts({ loaded, rules, catalogueId, detachmentIds, picks, members, sheets }: SideFielding) {
-  // Every built unit, a unit only VS Data defines among them, which has no catalogue tree to place.
-  const built = rosterDatasheetSelections(loaded, { catalogueId, detachmentIds, picks }).unitSelections
-  const sizes = members.flatMap((index) => {
-    const moved = built.find((unit) => unit.pickIndex === index)?.refusedModels
-    const unitName = sheets.get(index)?.name ?? loaded.index.definitions.get(picks[index]!.entryId)?.name ?? picks[index]!.entryId
-    return moved === undefined ? [] : [`Entry ${index + 1}, ${unitName}, cannot field ${moved} models; check_roster says why.`]
-  })
-  if (sizes.length) throw new CombatRefusal(sizes)
+function refuseSavedLoadouts({ loaded, rules, catalogueId, detachmentIds, picks, members }: SideFielding) {
   // Renumbered among the fielded units, each still attached to its own host.
   const fielded = members.map((index) => {
     const { attachedTo, embarkedIn: _embarkedIn, ...pick } = picks[index]!
@@ -713,7 +725,7 @@ async function rosterFielding(
   const price = sidePrice(loaded, rules, catalogueId, detachmentIds, roster.picks)
   const nameOf = (index: number) => {
     const pick = roster.picks[index]!
-    return price?.units.find((unit) => unit.key === index)?.name ?? loaded.index.definitions.get(pick.entryId)?.name ?? pick.entryId
+    return price?.units.find((unit) => unit.key === index)?.name ?? pickName(loaded, rules, catalogueId, pick)
   }
   const entry = side.entry!
   const pickIndex = entry - 1
@@ -1048,6 +1060,19 @@ async function combatant(
 
 type Combatant = Awaited<ReturnType<typeof combatant>>
 
+/** Each unit a side fields, without the wargear and citations a full simulate_combat answer gives. */
+const compactUnits = (side: Pick<Combatant, 'units'>) =>
+  side.units.map(({ name: unitName, entry, models, startingModels, woundsLost, loadout, enhancement, upgrade }) => ({
+    name: unitName,
+    ...(entry === undefined ? {} : { entry }),
+    models,
+    ...(startingModels === undefined ? {} : { startingModels }),
+    ...(woundsLost === undefined ? {} : { woundsLost }),
+    ...(loadout === undefined ? {} : { loadout }),
+    ...(enhancement === undefined ? {} : { enhancement }),
+    ...(upgrade === undefined ? {} : { upgrade }),
+  }))
+
 /** A unit named without choices, spreads or vs fields its datasheet's default loadout, which a saved list rarely matches. */
 const defaultLoadout = (member: Pick<MemberInput, 'choices' | 'spreads' | 'vs'> | undefined) =>
   !member?.choices && !member?.spreads && !member?.vs
@@ -1100,6 +1125,7 @@ function ruleSummary(
         name: rule.name,
         source: rule.source,
         scope: rule.scope,
+        ...(rule.unrecorded ? { unrecorded: true } : {}),
         ...(rule.id === COMMAND_REROLL
           ? { calculateWith: side.role === 'attacker' ? 'modifiers.all.commandReroll' : 'modifiers.target.commandReroll' }
           : {}),
@@ -1226,13 +1252,13 @@ function excludedWeapons(attacker: CombatantSnapshot, names: readonly string[] =
   }
 }
 
-export async function simulateCombat(input: SimulateCombatInput, reader: PrivateRosterReader = NO_PRIVATE_READER) {
+export async function simulateCombat(input: z.infer<typeof simulateCombatToolSchema>, reader: PrivateRosterReader = NO_PRIVATE_READER) {
   const read = await sideRosters(input, reader)
   if (read.error) return read.error
   const simulated = await combatSimulation(input, read.rosters)
   if (simulated.error) return simulated.error
   const { result } = simulated
-  return structured(result, {
+  return structured(input.brief ? briefSimulation(result) : result, {
     refused_phases: [result.shooting, result.melee, result.shootingThenMelee].filter((part) => part.status === 'refused').length,
     not_calculated: result.attacker.notCalculated.length + result.defender.notCalculated.length,
   })
@@ -1625,7 +1651,7 @@ export async function optimizeCombatLoadout(input: OptimizeLoadoutInput, reader:
     const pricedUnit = (pickIndex: number) => priced?.units.find((unit) => unit.key === pickIndex)
     return {
       units: loadout.picks.map(({ pickIndex, pick }) => ({
-        name: loaded.index.definitions.get(pick.entryId)?.name ?? pick.entryId,
+        name: pickName(loaded, rules, resolved.catalogueId, pick),
         role: pickIndex === resolved.pickIndex ? 'unit' : 'attached',
         ...(resolved.roster ? { entry: pickIndex + 1 } : {}),
         ...(pick.choices && Object.keys(pick.choices).length ? { choices: pick.choices } : {}),
@@ -1701,6 +1727,39 @@ function phaseOutcome(result: SimulatedMatchup, phase: 'shootingThenMelee' | 'sh
           destroyedChance: rest.destroyedChance,
         }
       : { status }
+}
+
+/** A simulate_combat answer's odds, with every warning about what they leave out but none of the choices a side can change. */
+function briefSimulation(result: SimulatedMatchup) {
+  const side = ({ rules, notCalculated, ...fielded }: SimulatedMatchup['attacker'] | SimulatedMatchup['defender']) => {
+    const chosen = rules.filter((rule) => rule.selected > 0).map((rule) => rule.name)
+    return {
+      units: compactUnits(fielded),
+      ...('excludedWeapons' in fielded && fielded.excludedWeapons ? { excludedWeapons: fielded.excludedWeapons } : {}),
+      ...(chosen.length ? { chosenRules: chosen } : {}),
+      ...(notCalculated.length
+        ? {
+            notCalculated: notCalculated.map(({ name: rule, unrecorded, calculateWith }) => ({
+              name: rule,
+              ...(unrecorded ? { unrecorded } : {}),
+              ...(calculateWith ? { calculateWith } : {}),
+            })),
+          }
+        : {}),
+    }
+  }
+  const attacks = (phase: 'shooting' | 'melee') => {
+    const part = result[phase]
+    return { ...phaseOutcome(result, phase), ...('notModelled' in part && part.notModelled ? { notModelled: part.notModelled } : {}) }
+  }
+  return {
+    attacker: side(result.attacker),
+    defender: side(result.defender),
+    ...(result.ignoredModifiers ? { ignoredModifiers: result.ignoredModifiers } : {}),
+    shooting: attacks('shooting'),
+    melee: attacks('melee'),
+    shootingThenMelee: phaseOutcome(result, 'shootingThenMelee'),
+  }
 }
 /**
  * Better first: the likelier kill, then more models, then more wounds; an outcome the simulator could not fully
@@ -1820,6 +1879,7 @@ export {
   builtSimulation,
   byOutcomeRank,
   combatant,
+  compactUnits,
   excludedWeapons,
   outcomeRank,
   phaseOutcome,
@@ -1840,8 +1900,8 @@ export function registerCombatTools(tools: AgentTools, reader: PrivateRosterRead
     {
       title: 'Estimate combat between two units',
       description:
-        "Runs Praetorium's exact combat simulator for one attacking unit, with any attached leaders, against one defending unit: shooting, melee, and shooting followed by melee. Returns expected models destroyed, expected wounds lost, the chance to destroy the unit, cumulative odds, weapons used, the wargear each unit fielded, the rule and weapon-mode choices each side can change, datasheet citations, and a simulator link. To field a unit of a saved roster, give the side roster (the roster's id or link) and entry (check_roster's 1-based number of a main unit) instead of faction and unit: it fields the unit as saved, with its attached units, wargear, enhancement and the roster's Detachments, and units give each one's entry. A side named by faction and unit takes its datasheet's default loadout unless given choices and spreads or vs, and is then marked loadout default in units, which a saved list rarely matches. Give detachments to field several Detachments a list buys together. Units start at full strength unless modelsLost or woundsLost say otherwise; when a unit's models carry different wargear, modelsLost names how many of each loadout fell. Passive datasheet rules apply by default; stratagems and conditional rules, including below-strength ones, stay off until chosen in rules. A modifier never chooses a rule: charged and heavy change only weapon abilities such as [LANCE] and [HEAVY], so a rule whose option needs the unit to have charged or remained stationary must also be chosen. Rules the simulator cannot calculate are never approximated: a phase it cannot estimate has status refused with its reasons, and a weapon whose rule stops it can be left out with the attacker's excludedWeapons, which the answer then lists under the attacker and each phase, so report that result as the unit without those weapons; and recognised rules it leaves out are listed under notCalculated, so explain those gaps rather than retrying; a rule there with calculateWith is calculated by that modifier instead. units name each unit's enhancement and Detachment upgrade; a rule that cannot affect this defender, such as one that excludes its keywords, is in neither rules nor notCalculated. A modifier that leaves every attack's characteristics unchanged in this matchup is listed under ignoredModifiers with why, so never read it as applied; when the player wants one calculated, offer to report it with send_feedback, passing its id. A weapon keyword whose effect lies outside the attacks, as [HARPOONED]'s charge bonus, is named in that phase's notModelled. Errors are reserved for unknown factions, units, rosters, entries or weapons, illegal unit sizes, wargear, attachments, Detachments, enhancements, or losses, and unavailable reference data. A weapon choice left out of weaponModes takes the option that does most against this defender. A side fields a detachment's rules and offers its stratagems only when its detachment is named, an enhancement applies only when named for its unit or among its choices, and another unit's aura applies only when that unit is listed in nearby and its rule chosen. The simulator link keeps loadouts but opens every unit at full strength.",
-      inputSchema: simulateCombatInputSchema,
+        "Runs Praetorium's exact combat simulator for one attacking unit, with any attached leaders, against one defending unit: shooting, melee, and shooting followed by melee. Returns expected models destroyed, expected wounds lost, the chance to destroy the unit, cumulative odds, weapons used, the wargear each unit fielded, the rule and weapon-mode choices each side can change, datasheet citations, and a simulator link. To field a unit of a saved roster, give the side roster (the roster's id or link) and entry (check_roster's 1-based number of a main unit) instead of faction and unit: it fields the unit as saved, with its attached units, wargear, enhancement and the roster's Detachments, and units give each one's entry. A side named by faction and unit takes its datasheet's default loadout unless given choices and spreads or vs, and is then marked loadout default in units, which a saved list rarely matches. Give detachments to field several Detachments a list buys together. Units start at full strength unless modelsLost or woundsLost say otherwise; when a unit's models carry different wargear, modelsLost names how many of each loadout fell. Passive datasheet rules apply by default; stratagems and conditional rules, including below-strength ones, stay off until chosen in rules. A modifier never chooses a rule: charged and heavy change only weapon abilities such as [LANCE] and [HEAVY], so a rule whose option needs the unit to have charged or remained stationary must also be chosen. Rules the simulator cannot calculate are never approximated: a phase it cannot estimate has status refused with its reasons, and a weapon whose rule stops it can be left out with the attacker's excludedWeapons, which the answer then lists under the attacker and each phase, so report that result as the unit without those weapons; and recognised rules it leaves out are listed under notCalculated, so explain those gaps rather than retrying; a rule there with calculateWith is calculated by that modifier instead, and one with unrecorded is a gap in Praetorium's rules data, which has no record of what it does yet, rather than a rule the simulator cannot model. units name each unit's enhancement and Detachment upgrade; a rule that cannot affect this defender, such as one that excludes its keywords, is in neither rules nor notCalculated. A modifier that leaves every attack's characteristics unchanged in this matchup is listed under ignoredModifiers with why, so never read it as applied; when the player wants one calculated, offer to report it with send_feedback, passing its id. A weapon keyword whose effect lies outside the attacks, as [HARPOONED]'s charge bonus, is named in that phase's notModelled. Errors are reserved for unknown factions, units, rosters, entries or weapons, illegal unit sizes, wargear, attachments, Detachments, enhancements, or losses, and unavailable reference data. A weapon choice left out of weaponModes takes the option that does most against this defender. A side fields a detachment's rules and offers its stratagems only when its detachment is named, an enhancement applies only when named for its unit or among its choices, and another unit's aura applies only when that unit is listed in nearby and its rule chosen. The simulator link keeps loadouts but opens every unit at full strength. brief returns each phase's status, expected models and wounds and destroyedChance, with the units, chosenRules naming the rules switched on for each side, and every warning above.",
+      inputSchema: simulateCombatToolSchema,
       annotations: READ_ONLY_TOOL,
     },
     (input) => simulateCombat(input, reader),

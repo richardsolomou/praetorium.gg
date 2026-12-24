@@ -1,21 +1,19 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { Datasheet } from '../src/core/datasheet'
 import type { RosterPick } from '../src/core/roster'
 import { combatUnitTarget } from '../src/core/combatUnit'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { rosterCombatant } from '../src/shared/rosterCombatRules'
-import { buildRosterPick } from '../src/shared/rosterDatasheetContext'
 import { defaultSnapshot } from '../src/shared/combatSnapshots'
 import type { LoadedRules } from '../src/shared/rules'
 import { vsDefinitionsOf, vsUnitIdOf } from '../src/shared/vsDataBuild'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
+import { bookNamed, firstPick, holdsVsData, pickSheet, unitNamed } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines a VS pick’s bearers of a piece stand on', () => {
+describe.skipIf(!holdsVsData(directory))('the lines a VS pick’s bearers of a piece stand on', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules
 
@@ -37,7 +35,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
   /**
    * The simulator's Unit lines for a datasheet picked with `options`, and the
    * groups the simulator defends with against shooting, its rules applied. A model named in `omitted` has no count
-   * saved, as a mandatory one may not; `catalogue` is what the pick saves for the catalogue to build it by.
+   * saved, as a mandatory one may not.
    */
   const linesOf = (
     faction: string,
@@ -45,14 +43,13 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
     options: Record<string, Record<string, number>>,
     models: Record<string, number> = {},
     omitted: readonly string[] = [],
-    catalogue: Pick<RosterPick, 'spreads'> = {},
   ) => {
-    const catalogueId = [...loaded.index.datasheets.keys()].find((id) => (loaded.index.catalogues.get(id)?.name ?? '').endsWith(faction))!
+    const catalogueId = loaded.factions.find((book) => book.name.endsWith(faction))!.id
     const list = { catalogueId, detachmentIds: [loaded.detachments.get(catalogueId)!.options[0]!.id] }
-    const entryId = [...loaded.index.datasheets.get(catalogueId)!].find((id) => loaded.index.definitions.get(id)?.name === unit)!
+    const entryId = unitNamed(loaded, catalogueId, unit)
     const first = vsFirstPickOf(loaded, list, entryId)!
     const counts = Object.fromEntries(Object.entries({ ...first.models, ...models }).filter(([model]) => !omitted.includes(model)))
-    const picks: RosterPick[] = [{ entryId, ...catalogue, vs: { ...first, models: counts, options: { ...first.options, ...options } } }]
+    const picks: RosterPick[] = [{ entryId, vs: { ...first, models: counts, options: { ...first.options, ...options } } }]
     const combatant = rosterCombatant(loaded, rules, { ...list, picks, pickIndex: 0 }, undefined, { attachmentChoices: false })!
     const { target, error } = combatUnitTarget(defaultSnapshot(combatant), 'ranged')
     return {
@@ -84,9 +81,9 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
     ['Imperium - Astra Militarum', 'Commissar Yarrick'],
     ['Chaos - Chaos Space Marines', 'Sorcerer on Bike [Legends]'],
   ])('lists a VS pick’s weapons and their modes in the order VS Data prints them (%s %s)', (book, unit) => {
-    const catalogueId = [...loaded.index.datasheets.keys()].find((id) => loaded.index.catalogues.get(id)?.name === book)!
+    const catalogueId = bookNamed(loaded, book)
     const list = { catalogueId, detachmentIds: [] }
-    const entryId = [...loaded.index.datasheets.get(catalogueId)!].find((id) => loaded.index.definitions.get(id)?.name === unit)!
+    const entryId = unitNamed(loaded, catalogueId, unit)
     const definitions = vsDefinitionsOf(loaded)!
     const printed = definitions.get('unit', vsUnitIdOf(loaded, catalogueId, entryId)!)!.data.weapons ?? []
     const pick = { entryId, vs: vsFirstPickOf(loaded, list, entryId)! }
@@ -106,84 +103,14 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
     expect({ sheet, carried }).toEqual({ sheet: sorted(sheet), carried: carried.map(sorted) })
   })
 
-  // Where VS Data names a model, weapon or mode otherwise, or lacks a mode, a model's own print of a weapon, or an ability's
-  // combat reading (#184 in richardsolomou/richardsolomou-hedge), a VS pick fights as its catalogue pick still. VS Data
-  // v0.1.17 types the Fire Raptor Gunship's Strafing Run and Longstrike's Armour Hunter, so those two now fight on VS Data's
-  // readings, which must still match.
-  it.each([
-    ['Aeldari', 'Corsair Voidscarred'],
-    ['Necrons', 'The Silent King'],
-    ['au Empire', 'Sun Shark Bomber'],
-    ['Deathwatch', 'Aggressor Squad'],
-    ['Orks', 'Beast Snagga Boyz'],
-    ['Orks', 'Stormboyz'],
-    ['Deathwatch', 'Indomitor Kill Team'],
-    ['Space Marines', 'Fire Raptor Gunship'],
-    ['au Empire', 'Longstrike'],
-  ])('fights a VS pick as its catalogue pick where VS Data prints its datasheet otherwise (%s %s)', (book, unit) => {
-    const catalogueId = [...loaded.index.datasheets.keys()].find((id) => loaded.index.catalogues.get(id)?.name.endsWith(book))!
-    const list = { catalogueId, detachmentIds: [] }
-    const entryId = [...loaded.index.datasheets.get(catalogueId)!].find(
-      (id) => (loaded.index.definitions.get(id)?.name ?? '').replace(/\s*\[[^\]]*\]$/, '') === unit,
-    )!
-    const byKey = (left: unknown, right: unknown) => JSON.stringify(left).localeCompare(JSON.stringify(right))
-    const unordered = (carriers: [number, string[][]][]) =>
-      carriers.map(([models, weapons]) => [models, weapons.map((modes) => modes.toSorted()).toSorted(byKey)]).toSorted(byKey)
-    const fights = (pick: RosterPick) => {
-      const combatant = rosterCombatant(loaded, rules, { ...list, picks: [pick], pickIndex: 0 }, undefined, { attachmentChoices: false })!
-      const printing = (id: string) => {
-        const profile = combatant.selected.profiles.find((entry) => entry.id === id)
-        // A Torrent weapon's skill, which it doesn't roll, either source prints as "-" or "N/A".
-        return profile ? [profile.type, ...profile.values.map(({ value }) => value.toLowerCase().replace(/^-$/, 'n/a'))].join('/') : id
-      }
-      return {
-        carriers: combatant.carriers.map((carrier): [number, string[][]] => [
-          carrier.models,
-          carrier.weapons.map((weapon) => (weapon.profileIds ?? []).map(printing)),
-        ]),
-        // What each rule does, as either source names it; the sources may differ in a name's case. A rule the compiler
-        // can't read may still take effect through its legacy reading.
-        rules: combatant.rules.flatMap((rule) =>
-          rule.reading
-            ? [
-                {
-                  name: rule.name.toLowerCase(),
-                  effect: rule.reading.compiled !== null || rule.reading.legacy.some((choice) => choice.effects.length > 0),
-                  reading: JSON.stringify(rule.reading),
-                },
-              ]
-            : [],
-        ),
-      }
-    }
-    const [vs, catalogue] = [fights({ entryId, vs: vsFirstPickOf(loaded, list, entryId)! }), fights({ entryId })]
-    // A VS pick's models and weapons come in VS Data's order, which may differ from the catalogue's.
-    expect(unordered(vs.carriers)).toEqual(unordered(catalogue.carriers))
-    // VS Data reads some abilities the catalogue's words don't, and gives an effect to some the catalogue reads with none,
-    // as Longstrike's Damaged ability since VS Data v0.1.23. Each VS reading answers one catalogue reading: the same
-    // reading, else a catalogue reading with no effect that a VS reading of its name gives one.
-    const unanswered = [...vs.rules]
-    const answered = (by: (rule: (typeof vs.rules)[number]) => boolean) => {
-      const at = unanswered.findIndex(by)
-      if (at !== -1) unanswered.splice(at, 1)
-      return at !== -1
-    }
-    const differing = catalogue.rules.filter((rule) => !answered((other) => other.reading === rule.reading))
-    expect(
-      differing.filter((rule) => rule.effect || !answered((other) => other.name === rule.name && other.effect)).map((rule) => rule.name),
-    ).toEqual([])
-  })
-
   // VS Data v0.1.23 gives a Legends vehicle or monster's Damaged ability its effect, which BSData's words leave unread.
   it.each([
     ['Astra Militarum', 'Macharius'],
     ['Tyranids', 'Scythed Hierodule'],
   ])('hits with −1 while Damaged as a VS pick of %s %s [Legends]', (book, unit) => {
-    const catalogueId = [...loaded.index.datasheets.keys()].find((id) => loaded.index.catalogues.get(id)?.name.endsWith(book))!
+    const catalogueId = loaded.factions.find((faction) => faction.name.endsWith(book))!.id
     const list = { catalogueId, detachmentIds: [] }
-    const entryId = [...loaded.index.datasheets.get(catalogueId)!].find(
-      (id) => loaded.index.definitions.get(id)?.name === `${unit} [Legends]`,
-    )!
+    const entryId = unitNamed(loaded, catalogueId, `${unit} [Legends]`)
     const pick = { entryId, vs: vsFirstPickOf(loaded, list, entryId)! }
     const combatant = rosterCombatant(loaded, rules, { ...list, picks: [pick], pickIndex: 0 }, undefined, { attachmentChoices: false })!
     expect(combatant.rules.find((rule) => rule.name.startsWith('Damaged'))?.reading?.compiled?.choices).toMatchObject([
@@ -191,13 +118,13 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
     ])
   })
 
-  // A VS choice fights as the catalogue's same choice: a weapon it swaps in takes the place of the one it replaces, a model
-  // VS Data names otherwise follows the catalogue's model of its weapons, and a line VS Data prints for an ability the
+  // A VS choice fights as the datasheet's same choice: a weapon it swaps in takes the place of the one it replaces, a model
+  // takes the weapons VS Data's model of it carries, and a line VS Data prints for an ability the
   // choice gives up no longer fires.
   it.each([
     [
       'Adeptus Astartes - Space Marines',
-      'Scout Bike Squad',
+      'Scout Bike Squad [Legends]',
       'space-marines.scout-bike-squad.scout-biker-sergeant-bolt-pistol',
       'power-fist',
       [['combat knife'], ['combat knife', 'power fist']],
@@ -217,18 +144,16 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
     ],
     [
       'Astra Militarum',
-      'Sentinel Commander',
+      'Sentinel Commander [Crucible]',
       'astra-militarum.sentinel-commander.ability-martial-zealot',
       'dauntless-veteran',
       [['power fist']],
       ['power fist (martial zealot)'],
     ],
-  ])('fights a VS choice of %s %s as the catalogue fights it', (book, unit, option, choice, melee, unfired) => {
-    const catalogueId = [...loaded.index.datasheets.keys()].find((id) => loaded.index.catalogues.get(id)?.name.endsWith(book))!
+  ])('fights a VS choice of %s %s as its datasheet fights it', (book, unit, option, choice, melee, unfired) => {
+    const catalogueId = loaded.factions.find((faction) => faction.name.endsWith(book))!.id
     const list = { catalogueId, detachmentIds: [] }
-    const entryId = [...loaded.index.datasheets.get(catalogueId)!].find(
-      (id) => (loaded.index.definitions.get(id)?.name ?? '').replace(/\s*\[[^\]]*\]$/, '') === unit,
-    )!
+    const entryId = unitNamed(loaded, catalogueId, unit)
     const first = vsFirstPickOf(loaded, list, entryId)!
     const vs = { ...first, options: { ...first.options, [option]: { [option.replace(/[^.]+$/, choice)]: 1 } } }
     const combatant = rosterCombatant(loaded, rules, { ...list, picks: [{ entryId, vs }], pickIndex: 0 }, undefined, {
@@ -286,23 +211,6 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
       target: ['2: Sv 3+, W 3, InSv 4+', '1: Sv 3+, W 4'],
     }))
 
-  it('gives the Brute Shield’s 4++ to its bearer alone where a retired VS Data reference leaves the catalogue to build the squad', () => {
-    const catalogueId = [...loaded.index.datasheets.keys()].find((id) =>
-      (loaded.index.catalogues.get(id)?.name ?? '').endsWith('Astra Militarum'),
-    )!
-    const entryId = [...loaded.index.datasheets.get(catalogueId)!].find(
-      (id) => loaded.index.definitions.get(id)?.name === 'Bullgryn Squad',
-    )!
-    // The Bullgryn's own shields, two by default, of which one is swapped.
-    const shields = buildRosterPick(loaded, catalogueId, [], { entryId })!.choices.find((choice) =>
-      choice.options.some((option) => option.name === 'Slabshield' && option.count === 2),
-    )!
-    const spread = Object.fromEntries(shields.options.map((option) => [option.id, 1]))
-    const retired = { [`${bullgryn}.bullgryn-bone-ead-slabshield`]: { 'astra-militarum.retired-gun': 1 } }
-    const { target } = linesOf('Astra Militarum', 'Bullgryn Squad', retired, {}, [], { spreads: { [shields.key]: spread } })
-    expect((target as string[]).map((group) => group.replace(/, W \d+/, ''))).toEqual(['2: Sv 3+', '1: Sv 3+, InSv 4+'])
-  })
-
   it('moves and saves Shieldvanes’ bearer apart, the save in play left to the rule so it is made once', () =>
     expect(
       linesOf('Necrons', 'Tomb Blades', { 'necrons.tomb-blades.tomb-blade-wargear-2': { 'necrons.tomb-blades.shieldvanes': 1 } }),
@@ -326,6 +234,35 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
     expect(
       linesOf('Adeptus Astartes - Space Marines', 'Terminator Assault Squad', stormShields('terminator-sergeant', 'terminator')),
     ).toMatchObject({ target: ['3: Sv 2+, W 3, InSv 4+', '2: Sv 2+, W 4, InSv 4+'] }))
+
+  // VS Data prints one line for the Shas'vre and the Shas'ui the pick fields none of, so the drone is the line's every model's.
+  it.each([
+    [1, 9],
+    [2, 10],
+  ])('prints %i Shield Drones’ Wounds on a lone Broadside Shas’vre’s sheet', (drones, wounds) => {
+    const broadside = 'tau-empire.broadside-battlesuits'
+    const options = { [`${broadside}.broadside-shasvre-wargear`]: { [`${broadside}.shield-drone`]: drones } }
+    const catalogueId = bookNamed(loaded, "Xenos - T'au Empire")
+    const pick = firstPick(loaded, { catalogueId, detachmentIds: [] }, unitNamed(loaded, catalogueId, 'Broadside Battlesuits'))
+    const picks = [{ ...pick, vs: { ...pick.vs!, options } }]
+    expect(shown(pickSheet(loaded, rules, { catalogueId, detachmentIds: [], picks, pickIndex: 0 })?.profiles)).toEqual([
+      `Broadside Battlesuits: M 5", Sv 2+, W ${wounds}`,
+    ])
+    expect(linesOf('au Empire', 'Broadside Battlesuits', options).target).toEqual([`1: Sv 2+, W ${wounds}`])
+  })
+
+  // The Shas'ui's weapon swap splits them before they take the drones, which go one to each as the sheet counts them.
+  it('defends each Shas’ui with the Shield Drone the sheet gives it once one swaps its rail rifle', () => {
+    const broadside = 'tau-empire.broadside-battlesuits'
+    const options = {
+      [`${broadside}.broadside-shasui-heavy-rail-rifle`]: { [`${broadside}.high-yield-missile-pods`]: 1 },
+      [`${broadside}.broadside-shasui-wargear`]: { [`${broadside}.shield-drone`]: 2 },
+    }
+    expect(linesOf('au Empire', 'Broadside Battlesuits', options, { [`${broadside}.broadside-shasui`]: 2 })).toMatchObject({
+      combat: ['Broadside Battlesuits: M 5", Sv 2+, W 8', 'Broadside Battlesuits (Shield Drone): M 5", Sv 2+, W 9'],
+      target: ['1: Sv 2+, W 8', '2: Sv 2+, W 9'],
+    })
+  })
 
   it.each([
     ['Fireknife', ''],

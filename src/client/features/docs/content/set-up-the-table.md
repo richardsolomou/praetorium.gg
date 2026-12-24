@@ -1,69 +1,80 @@
-Work down the steps until the bar at the bottom reads **Ready**, then choose **Start battle**. The bar counts what's left, for example **2 left · Defender · First turn**. Press the count to jump to the next step that needs an answer.
+Nothing here has to be done before you play. Work down the list, or choose **Start battle** and come back to it. The count above the button says how much is left.
 
-![The setup bar reading 2 left, Defender and First turn, beside a greyed-out Start battle button.](screenshot:track-a-battle-setup-bar 'Start battle, locked until nothing is left')
+![Start battle over a bar of what is set up, reading 2 left to set up and You can start without them.](screenshot:track-a-battle-start 'Start battle, with the count of what is left')
 
-1. **Opponent** (**Players** with more than two). Bring the other players in, as [Start a battle](/docs/start-a-battle#bring-your-opponent-in) explains. Each army is chosen under its player's name at the top of the page with **Choose army**. You see your saved rosters built for the battle size, plus any **Lent by friends**, and can search, filter and sort them as in your roster library. Press **Battle ready** under an army to get +10 VP at the start of the battle. Allies only get it once every army on their side is battle ready. A side of allies presses the crowned Warlord under the army whose Warlord leads it.
-2. **Tracking.** Set the battle size, the mission pack, guided or manual tracking and the [chess clock](/docs/play-the-game#chess-clock), plus the group when you share one. [Points rules](/docs/set-up-the-table#battle-size-and-points) are below.
-3. **Mission.** Each side's primary comes from its Force Disposition against its opponent's. A side whose lists offer more than one picks one here, starting from the card its list names if it names one. In a tournament the card you sealed is fixed. On [Combat Patrol](/docs/set-up-the-table#combat-patrol), each side picks its own primary here instead. A twist that gives the players another primary changes it here: one that swaps them gives each side its opponent's, and one that gives both sides the same card lists its candidates with the die faces that pick each, so agree on one or roll and press it.
-4. **Battlefield.** Pick a layout. It sets the deployment zones and terrain for both sides. At King of the Colosseum you choose the Colosseum 2.0, the original Colosseum 1.0, or one of the three Combat Patrol battlefields. Open it to [place the terrain](/docs/set-up-the-table#place-the-terrain). If a layout you chose is revised before the battle begins and now deploys differently, the step says so, and **Use the updated layout** chooses it again with its new deployment. A battle that has begun keeps its deployment.
-5. **Defender.** Roll off at the table, then record who defends. The defender deploys first.
-6. **Secondaries.** Each side picks **Tactical** (cards drawn during the battle) or **Fixed** (missions selected now and kept all game). Allies share one hand.
-7. **Reserves.** Move units into strategic reserves or deep strike, or embark them in transports. Anything you leave alone starts on the battlefield. Units your roster [starts embarked](/docs/set-up-a-unit#start-units-embarked) are already inside. If a transport can't fit one, a note says so and that unit starts on the battlefield. A rule that lets you pick units as the battle begins, such as Thunderhawk Insertion's Deep Strike or Verminous Haze's Infiltrators, shows on each unit it can pick. Pick up to as many units as the rule allows; a unit picked for Deep Strike can then start in deep strike, and a unit picked for Scouts or Infiltrators shows in the pre-battle step. A pick is for this battle only, and datasheets leave these abilities out. Check any distance the rule asks for yourself, and any further limit the note under its pick mentions.
-8. **Deploy.** Tap each unit as it goes down. **To place** and **Placed** narrow the list. The ticks stay on the device you tapped them on. Tick the step when both armies are down.
-9. **First turn.** Roll off and record who goes first. Until the defender is chosen (or, in a manual battle, the armies), the step says what it waits on.
-10. **Pre-battle rules.** Resolve them at the table, then choose **Start battle** to open the first Command phase.
+**Your army and theirs.** Choose a list with **Choose army**. You see your saved rosters built for the battle size, plus any **Lent by friends**, and can search, filter and sort them as in your roster library. An army that is in shows one line, such as **Battle ready · all deploy**. Press it to [change anything about the army](/docs/set-up-the-table#what-you-set-on-an-army).
 
-Manual battles skip the mission, battlefield, defender, secondaries, reserves, deployment and pre-battle steps.
+**Opponent.** Bring the other players in, as [Start a battle](/docs/start-a-battle#bring-your-opponent-in) explains.
 
-A [Combat Patrol](/docs/set-up-the-table#combat-patrol) battle skips the secondaries step.
+**Missions.** These show once both armies are in. Each side's primary comes from its Force Disposition against its opponent's. A side whose lists offer more than one picks one here, starting from the card its list names if it names one. In a tournament the card you sealed is fixed. Each side also picks **Tactical** secondaries (cards drawn during the battle) or **Fixed** ones (selected now and kept all game), and allies share one hand. On [Combat Patrol](/docs/set-up-the-table#combat-patrol), each side picks its own primary instead. A twist that gives the players another primary changes it here: one that swaps them gives each side its opponent's, and one that gives both sides the same card lists its candidates with the die faces that pick each, so agree on one or roll and press it.
 
-A battle whose armies are all [faction only](/docs/start-a-battle#bring-your-opponent-in) skips the reserves, deployment and pre-battle steps, and leaves the battlefield and defender optional.
+**Battlefield.** Pick a layout once both armies are in. It sets the deployment zones and terrain for both sides. At King of the Colosseum you choose the Colosseum 2.0, the original Colosseum 1.0, or one of the three Combat Patrol battlefields. Open it to [place the terrain](/docs/set-up-the-table#place-the-terrain). If a layout you chose is revised before the battle begins and now deploys differently, the list says so, and **Use the updated layout** chooses it again with its new deployment. A battle that has begun keeps its deployment.
+
+**Attacker and defender.** Roll off at the table, then record who defends. The defender deploys first.
+
+**Format, mission pack, battle size and chess clock** are already ticked with their usual answers. Change them only if you want to. The [chess clock](/docs/play-the-game#chess-clock) and [points rules](/docs/set-up-the-table#battle-size-and-points) have their own sections. **Group** joins them when everyone at the table shares one.
+
+What an organizer has fixed, such as sealed lists, the battlefield or the clock, shows as done and can't be changed.
+
+Once the battle has begun, its size, format and clock are fixed. Until the mission cards are dealt you can still add or change an army, the missions, the battlefield and the attacker. After that, only a battlefield or attacker nobody chose can still be added, once.
 
 The battle keeps each army as it was when you attached it. Editing or deleting the saved roster afterwards doesn't change this battle.
 
-## Using the setup page
+## What you set on an army
 
-Each side's answers sit on its own side of a line, and shared choices sit on the line. The side that opened the battle is on the left on every device.
+Press an army that is in to open it. Anyone at the table can do this for either side.
 
-A step folds once it has an answer. Press its name to open or fold it.
+- **Units**, **Roster**, **Threats** and **Simulate** read the army.
+- **Battle ready** is worth 10 VP. Allies only get it once every army on their side is battle ready. An army starts with it switched on.
+- **Warlord for the side** shows for allies who each brought one. Press the crown on the one that leads.
+- **Reserves** moves units into strategic reserves or deep strike, or embarks them in transports. Anything you leave alone starts on the battlefield. A unit with Deep Strike starts on the battlefield or in deep strike. Units your roster [starts embarked](/docs/set-up-a-unit#start-units-embarked) are already inside. If a transport can't fit one, a note says so and that unit starts on the battlefield. A rule that lets you pick units as the battle begins, such as Thunderhawk Insertion's Deep Strike or Verminous Haze's Infiltrators, shows on each unit it can pick. Pick up to as many units as the rule allows; a unit picked for Deep Strike can then start in deep strike, and a unit picked for Scouts or Infiltrators shows under the pre-battle moves. A pick is for this battle only, and datasheets leave these abilities out. Check any distance the rule asks for yourself, and any further limit the note under its pick mentions.
+- **Deploy** ticks units off as they go down. **To place** and **Placed** narrow the list, which shows the units embarked in each transport. The ticks stay on the device you tapped them on.
+- **Pre-battle moves** lists the units with Scouts, to move after the first turn is rolled.
+- **Change army** and **Take off the table** replace the list or remove it.
 
-Mission, Secondaries, Reserves, Deploy and Pre-battle rules start at a valid default, so their step number is a checkbox. Tick it when the table is done with the step. That folds it on every device and moves you on. Untick it to reopen the step.
-
-On a phone, an open step shows one side at a time. Tap the other side's tab, or **Show** at the bottom, to see their choices.
-
-The **Deploy** checklist shows the units embarked in each transport. Tick the transport when you place it.
+To move a unit back into reserves after the first-turn roll, pick who goes first, close the question before you start, and open the army again.
 
 ## Combat Patrol
 
-Choose **Combat Patrol** as the mission pack in **Tracking**. It is offered in a battle of one army against one, but not at King of the Colosseum.
+Choose **Combat Patrol** under **Mission pack**. It is offered in a battle of one army against one, but not at King of the Colosseum.
 
-No Force Disposition sets the primary, though a side whose lists offer more than one still picks the one it plays. Each side picks its own primary in **Mission**, from the primary missions of its faction's Combat Patrols. A side with no list, or whose faction has no Combat Patrol, picks from every faction's. **Read card** opens the one you picked, and you can pick again until the battle starts. A list can't take a Combat Patrol Detachment yet, so pick the one that matches your patrol.
+No Force Disposition sets the primary, though a side whose lists offer more than one still picks the one it plays. Each side picks its own primary in **Missions**, from the primary missions of its faction's Combat Patrols. A side with no list, or whose faction has no Combat Patrol, picks from every faction's. **Read card** opens the one you picked, and you can pick again until the battle starts. A list can't take a Combat Patrol Detachment yet, so pick the one that matches your patrol.
 
-The battlefield is one of the Combat Patrol layouts. Combat Patrol has no secondary missions, so the secondaries step is skipped. During the battle, each side scores its own primary, up to the limits the pack prints.
+The battlefield is one of the Combat Patrol layouts. Combat Patrol has no secondary missions. During the battle, each side scores its own primary, up to the limits the pack prints.
 
 ## Battle size and points
 
-The size follows your rosters from the first list chosen. Each side plays to its lists added together, and the bigger side sets the size: two 1,000-point allies make a 2,000-point side. An ally who hasn't chosen yet counts at their partner's list size. Imported text-only armies need you to choose the size yourself.
+The size follows your rosters from the first list chosen. Each side plays to its lists added together, and the bigger side sets the size: two 1,000-point allies make a 2,000-point side. An ally who hasn't chosen yet counts at their partner's list size. Imported text-only armies need you to choose the size yourself, under **Battle size**. Naming a size takes any list built for another one off the table.
 
-A side whose lists add up to less than the other's plays short. Setup says so, but it doesn't stop you starting, so a 1,000-point list can play a 2,000-point one. No list may be built bigger than the battle size.
+A side whose lists add up to less than the other's plays short. The battle size says so, but it doesn't stop you starting, so a 1,000-point list can play a 2,000-point one. No list may be built bigger than the battle size.
 
 In a 2v1, the pair shares its side's points however they agree, such as 900 and 1,100 of 2,000 against the solo player's 2,000.
 
-In doubles, each army spends up to half its side's points, shown beside it, and allies bring lists saved to the same points total. **Set points per army** under the battle size gives each side its own number, and **Use an even split** goes back. With **Allies split their points** on, allies share their side's points however they agree.
+In doubles, each army spends up to half its side's points, shown beside it, and allies bring lists saved to the same points total. A tournament can set other points per army, or let allies split their side's points however they agree.
 
 ## Place the terrain
 
-Open a layout on the **Battlefield** step. Pieces are numbered in the order to put them down.
+Open a layout under **Battlefield**. Pieces are numbered in the order to put them down.
 
 Each piece is set at one corner. Measure that corner square to a deployment zone line or the board edge, or run a tape straight from two corners of pieces already down. No distance runs along or through terrain. When nothing nearer is clear, it's read off the mat's edge ruler.
 
-Distances are given to the nearest half inch. Corners are only measured from when the tape lands within a tenth of an inch of that.
+**Other terrain**, **Deployment lines** and **Mat ruler** give distances to the nearest half inch. Corners are only measured from when the tape lands within a tenth of an inch of that.
 
-**Measure to** starts on **Published distances**, from the layout's published diagram. You can also tick these, and each draws its distances in the colour of its tick box:
+**Measure to** starts on **Published distances**. On a layout from the Event Companion these are the distances its card prints, deployment depths included, and on a Combat Patrol layout the ones its map prints. Both add the matching distances on the other half of the board. A dashed line is worked out from where the piece stands, because a few Event Companion pieces have no printed distance. On other layouts they measure the corners the published diagram measures: square from the nearest board edges to a corner on the inch grid, and a second corner for a piece set at an angle. Like the diagram, it only prints whole or quarter inches, so a piece with fewer distances is placed by the drawing. You can also tick these, and each draws its distances in the colour of its tick box:
 
 - **Other terrain** measures from the pieces already down, or the board edge when no piece is nearer. It works on a blank mat.
 - **Deployment lines** suits a mat with the deployment zones printed on it.
 - **Mat ruler** suits a mat with inch marks printed on it.
+
+## Read your list by phase
+
+Choose **Phase sheet** from the roster's ⋮ menu to read the whole list before a game. Choose a phase to read it alone, or **All** to go through the whole list, and **Your turn** or **Opponent’s turn** to leave out what only the other player's turn uses. Each phase lists the army, Detachment and unit abilities used then, with the units that have them, followed by your Detachment's Stratagems and the core ones with their CP cost. A row says what the ability does, or how its rule starts; choose it to read the whole rule. **check rule** means the rule sets a condition the row leaves out.
+
+Abilities Praetorium has no recorded phase for are named under **No phase recorded** at the end. Open it and read each one for when it applies. Printed saves, damaged profiles, transport capacity and who leads whom are left to the datasheets.
+
+**Print** lays the whole sheet out in three columns, whichever phase you were reading. Each rule's text is printed once, under the first phase that needs it, and later phases point back to it.
+
+The sheet uses the current rules, so a list frozen in a battle or tournament doesn't have one.
 
 ## Plan a deployment
 

@@ -1,7 +1,8 @@
 name: Catalogue snapshot
 
 # Builds catalogue/ into a verified snapshot with the read-only catalogue key; catalogue-publish.yml publishes it as an
-# inactive candidate and pins it on the branch. Production deploys activate the pinned snapshot.
+# inactive candidate and pins it on the branch. Production deploys activate the pinned snapshot. The snapshot is built
+# from VS Data and the other pinned inputs alone: no BSData catalogue tree is fetched, compiled or packed.
 on:
   pull_request:
     paths: [catalogue/**]
@@ -52,49 +53,28 @@ jobs:
             echo "The pinned snapshot already contains catalogue/ $tree"
             echo "current=true" >> "$GITHUB_OUTPUT"
           fi
-          echo "battlemaster=$(jq -r .battlemaster.revision catalogue/sources.json)" >> "$GITHUB_OUTPUT"
       - uses: richardsolomou/ras-stack/actions/setup-js@v1
         if: steps.pinned.outputs.current != 'true'
-      - uses: actions/cache@v6
-        if: steps.pinned.outputs.current != 'true'
-        with:
-          path: build/battlemaster-cache
-          key: battlemaster-${{ steps.pinned.outputs.battlemaster }}
       - name: Materialize the sources
         if: steps.pinned.outputs.current != 'true'
-        run: CATALOGUE_BATTLEMASTER_CACHE=build/battlemaster-cache pnpm catalogue:materialize
+        run: pnpm catalogue:materialize
       - name: Validate the assembled catalogue
         if: steps.pinned.outputs.current != 'true'
         env:
           CATALOGUE_BASELINES: report
         run: |
-          pnpm catalogue:descriptions
           pnpm catalogue:points
           pnpm catalogue:terrain
-          pnpm exec vitest run --config vitest.integration.config.ts scripts/custodesAttachments.integration.test.ts scripts/crucibleTacticusLeaders.integration.test.ts scripts/unitKeywords.integration.test.ts
       - name: Carry history forward and prepare release artifacts
         if: steps.pinned.outputs.current != 'true'
         run: |
           set -euo pipefail
-          mkdir -p build/release build/offline/assets
+          mkdir -p build/release
           pnpm catalogue:history
           pnpm catalogue:snapshot pack
-          node --expose-gc --import tsx scripts/benchmarkCatalogueMemory.ts source "$CATALOGUE_DIR" --verify > build/source-projections.jsonl &
-          source_projections=$!
-          pnpm catalogue:snapshot verify
-          # The seed build records the compiler key the runtime is keyed by.
-          LOCAL_BUILD_DIR=build/release pnpm exec vite build --config vite.seed.config.ts
-          CATALOGUE_RUNTIME_STORE=off CATALOGUE_CACHE_DIR=off LOCAL_BUILD_DIR=build/release pnpm exec tsx scripts/compileCatalogueRuntime.ts
-          pnpm exec tsx -e "import('./scripts/lib/offlineReferenceBundle.ts').then(({ writeReferenceBundle }) => writeReferenceBundle('build/offline', process.env.CATALOGUE_DIR))" &
-          offline_bundle=$!
-          node --expose-gc --import tsx scripts/benchmarkCatalogueMemory.ts runtime "$CATALOGUE_DIR" build/release/server/catalogue-runtime --verify > build/runtime-projections.jsonl &
-          runtime_projections=$!
+          scripts/buildCatalogueRelease.sh build
           cp build/objects/manifest.json build/release/manifest.json
           cp catalogue/revocations.json build/release/revocations.json
-          wait "$source_projections"
-          wait "$offline_bundle"
-          wait "$runtime_projections"
-          pnpm exec tsx scripts/verifyCatalogueProjections.ts build/source-projections.jsonl build/runtime-projections.jsonl
       # catalogue-publish.yml publishes exactly these files, so the build never holds a key that writes the bucket.
       - uses: actions/upload-artifact@v7
         if: steps.pinned.outputs.current != 'true'

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { listFamilyId } from './catalogueEdition'
-import { countFacets } from './facetCounts'
+import { countedOutOf, countFacets, type FacetCounting } from './facetCounts'
 import {
   facetActive,
   facetMatches,
@@ -14,6 +14,7 @@ import {
 import { playedArmyFilterSchema, ROSTER_POINTS_BANDS, rosterDiscoveryFilterSchema } from './rosterDiscovery'
 import { rulesVersionStatus, takesDetachments } from './rosterDiscoveryScope'
 import { unitValues, type FieldedUnit } from './fieldedUnits'
+import { listedEntriesOf, type ListedEntries } from './listedUnits'
 
 type DiscoverSource = 'community' | 'played' | 'tournament'
 
@@ -51,7 +52,10 @@ export const DISCOVER_COUNT_FACETS = [
   'players',
 ] as const
 type CountFacet = (typeof DISCOVER_COUNT_FACETS)[number]
-export type DiscoverCounts = Partial<Record<CountFacet, Record<string, number>>>
+export type DiscoverCounts = Partial<Record<CountFacet, Record<string, number>>> & {
+  /** How many lists each filter's counts are out of; a server from before shares sends none. */
+  outOf?: Partial<Record<CountFacet, number>>
+}
 
 /** One list any of Discover's feeds could show, with what each filter reads from it. */
 export type DiscoverRow = {
@@ -84,7 +88,11 @@ export type DiscoverRow = {
  */
 const PRICED_FACETS: ReadonlySet<CountFacet> = new Set(['unit', 'points', 'legality'])
 
-type IndexedFaction = Parameters<typeof rulesVersionStatus>[0] & { id: string; detachments?: readonly { id: string }[] }
+type IndexedFaction = Parameters<typeof rulesVersionStatus>[0] & {
+  id: string
+  detachments?: readonly { id: string }[]
+  listedAs?: ListedEntries
+}
 
 function valuesOf(
   row: DiscoverRow,
@@ -101,7 +109,7 @@ function valuesOf(
       return row.detachmentIds
     // A loadout is no value a list carries, so only the ones asked for are counted.
     case 'unit':
-      return unitValues(row.units, unit)
+      return unitValues(row.units, unit, listedEntriesOf(factions, row))
     case 'rules': {
       const faction = factions.get(row.catalogueId)
       return faction ? [rulesVersionStatus(faction) ?? ''] : []
@@ -157,13 +165,19 @@ export function discoverCounts(
   factions: ReadonlyMap<string, IndexedFaction>,
   now: number,
 ): DiscoverCounts {
+  const read = searched(rows, filter, now)
   // Every fact a Discover row holds is known, so every filter gets a count.
-  return countFacets(searched(rows, filter, now), {
+  const counting: FacetCounting<DiscoverRow, CountFacet> = {
     keys: DISCOVER_COUNT_FACETS,
     chosen: filter,
     valuesOf: (row, facet) => valuesOf(row, facet, factions, filter.unit),
     fits: (row, facet, chosen, values) => fits(row, facet, chosen, values, factions),
-  })
+  }
+  const outOf = countedOutOf(read, counting)
+  // Asked for all of its Detachments, each faction's lists answer only to its own, so across factions the total holds the
+  // lists of one while the counts hold every faction's: no one total to share by.
+  if (filter.detachment?.all && filter.detachment.in.length && filter.faction?.in.length !== 1) delete outOf.detachment
+  return { ...countFacets(read, counting), outOf }
 }
 
 const VIEW_FACETS = ['faction', 'detachment', 'unit', 'rules', 'size', 'disposition', 'legality', 'points'] as const

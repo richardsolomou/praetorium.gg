@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { EllipsisVertical, RefreshCw } from 'lucide-react'
+import { EllipsisVertical } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DialogBody, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '../../components/Dialog'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -13,9 +13,11 @@ import { hiddenNow, stratagemVisibleNow } from './stratagemVisibility'
 import { SummaryById } from '../../components/RuleText'
 import { currentStratagemId } from '../../../core/legacyStratagemIds'
 import type { StratagemText } from './MissionCards'
-import { CARD_NAME, CARD_NAME_LINK, tint } from './battleTints'
+import { CARD_NAME, CARD_NAME_LINK } from './battleTints'
 import { asSentence } from '../../text'
 import { DropdownMenuItem } from '../../components/Menu'
+import { PANEL_INSET } from './panelBand'
+import { cn } from '@/lib/utils'
 
 type ViewStratagem = BattleView['players'][number]['stratagems'][number]
 
@@ -35,7 +37,9 @@ type Props = {
 /** Only what can be played right now, unless the player asks for the rest; the rest show why they cannot be played. */
 export function Stratagems({ side, phase, coreKeys, pending, send, writtenFor, onRecordMissed, showUnplayable = true }: Props) {
   const [showAll, setShowAll] = useState(false)
-  const hidden = hiddenNow(side.stratagems, phase, side.isActive)
+  // An older pool's New Orders card is played as the tactical mission rule beside the secondary missions, never here.
+  const stratagems = side.stratagems.filter((stratagem) => !isNewOrders(stratagem))
+  const hidden = hiddenNow(stratagems, phase, side.isActive)
 
   return (
     // The rule that separates these from the missions belongs to the layout that
@@ -46,22 +50,21 @@ export function Stratagems({ side, phase, coreKeys, pending, send, writtenFor, o
        * detachments out of one pool, and the rules on those cards still belong to the
        * army that brought them.
        */}
-      {pooledDetachments(side.stratagems, coreKeys) > 1 ? (
+      {pooledDetachments(stratagems, coreKeys) > 1 ? (
         <p className="border-l-2 border-edge pl-2.5 text-2xs text-dim">
           Each detachment’s rules affect the army that brought it and the enemy — not your ally’s units.
         </p>
       ) : null}
-      {groups(side.stratagems, coreKeys).map((group) => {
+      {groups(stratagems, coreKeys).map((group) => {
         const shown = group.items.filter((stratagem) => stratagemVisibleNow(stratagem, phase, side.isActive, showAll))
         if (!shown.length) return null
         return (
           <div key={group.label} className="space-y-1.5">
-            <h3 className="flex items-baseline gap-1.5 text-sm font-medium text-dim">
+            <h3 className={cn('flex items-baseline gap-1.5 text-xs text-dim', PANEL_INSET)}>
               {group.label}
               <span className="readout text-xs text-faint">{shown.length}</span>
             </h3>
-            {/* Set in under its label, so the label reads as a heading over the rows rather than one more row. */}
-            <div className="ml-3 divide-y divide-edge border-y border-edge">
+            <div className="divide-y divide-edge border-b border-edge">
               {shown.map((stratagem) => (
                 <StratagemCard
                   key={stratagem.key}
@@ -69,20 +72,9 @@ export function Stratagems({ side, phase, coreKeys, pending, send, writtenFor, o
                   written={writtenFor(stratagem.key)}
                   pending={pending}
                   available={side.cp}
-                  side={side}
-                  onRecordMissed={onRecordMissed && !isNewOrders(stratagem) ? () => onRecordMissed(stratagem.key) : undefined}
+                  onRecordMissed={onRecordMissed ? () => onRecordMissed(stratagem.key) : undefined}
                   onUse={(cp) =>
                     send({ kind: 'use-stratagem', key: stratagem.key, playerId: side.captain.id, ...(cp === undefined ? {} : { cp }) })
-                  }
-                  onUseNewOrders={(secondaryKey, secondary, cp) =>
-                    send({
-                      kind: 'use-new-orders',
-                      stratagemKey: stratagem.key,
-                      secondaryKey,
-                      secondary,
-                      playerId: side.captain.id,
-                      ...(cp === stratagem.cp ? {} : { cp }),
-                    })
                   }
                 />
               ))}
@@ -94,7 +86,7 @@ export function Stratagems({ side, phase, coreKeys, pending, send, writtenFor, o
         <Button
           variant="ghost"
           size="xs"
-          className="ml-3 h-auto min-h-6 max-w-full py-1 text-left whitespace-normal text-parchment"
+          className="h-auto min-h-6 max-w-full py-1 text-left whitespace-normal text-parchment"
           onClick={() => setShowAll(true)}
         >
           Show {hidden} not playable now
@@ -104,7 +96,7 @@ export function Stratagems({ side, phase, coreKeys, pending, send, writtenFor, o
         <Button
           variant="ghost"
           size="xs"
-          className="ml-3 h-auto min-h-6 max-w-full py-1 text-left whitespace-normal text-parchment"
+          className="h-auto min-h-6 max-w-full py-1 text-left whitespace-normal text-parchment"
           onClick={() => setShowAll(false)}
         >
           Only playable now
@@ -120,40 +112,20 @@ function StratagemCard({
   written,
   pending,
   available,
-  side,
   onRecordMissed,
   onUse,
-  onUseNewOrders,
 }: {
   stratagem: ViewStratagem
   written: StratagemText | undefined
   pending: boolean
   available: number
-  side: Side
   onRecordMissed: (() => void) | undefined
   onUse: (cp?: number) => void
-  onUseNewOrders: (secondaryKey: string, secondary: Side['remainingSecondaries'][number], cp: number) => void
 }) {
-  const [newOrdersCost, setNewOrdersCost] = useState<number | null>(null)
-  const newOrders = isNewOrders(stratagem)
-  const replaceable = newOrders ? side.secondaries.filter((secondary) => secondary.status === 'active') : []
-  const replacement = side.remainingSecondaries[0]
-  const newOrdersRefusal = newOrders
-    ? side.secondaryMode !== 'tactical'
-      ? 'New Orders requires tactical secondary missions.'
-      : !replaceable.length
-        ? 'Choose an active secondary mission first.'
-        : !replacement
-          ? 'No secondary missions remain to draw.'
-          : null
-    : null
-  const refusal = stratagem.refusal ?? newOrdersRefusal
-  const use = (cp = stratagem.cp) => {
-    if (newOrders) setNewOrdersCost(cp)
-    else onUse(cp === stratagem.cp ? undefined : cp)
-  }
+  const refusal = stratagem.refusal
+  const use = (cp = stratagem.cp) => onUse(cp === stratagem.cp ? undefined : cp)
   return (
-    <div className="flex min-h-10 items-center gap-1 px-1 py-1">
+    <div className={cn('flex min-h-10 items-center gap-1 py-1', PANEL_INSET)}>
       <BattlePromptDialog minimizedLabel={stratagem.name} resumeLabel="Return to stratagem">
         <DialogTrigger
           render={
@@ -188,7 +160,7 @@ function StratagemCard({
           {costChoices(stratagem.cp).map((cost) => (
             <DropdownMenuItem
               key={cost}
-              disabled={pending || cost > available || Boolean(stratagem.refusalAtAnyCost ?? newOrdersRefusal)}
+              disabled={pending || cost > available || Boolean(stratagem.refusalAtAnyCost)}
               onClick={() => use(cost)}
             >
               Use for {cost} CP
@@ -215,50 +187,6 @@ function StratagemCard({
       >
         {stratagem.cp} CP
       </Button>
-      <BattlePromptDialog
-        open={newOrdersCost !== null}
-        onOpenChange={(open) => !open && setNewOrdersCost(null)}
-        minimizedLabel="New Orders"
-        resumeLabel="Return to New Orders"
-      >
-        <BattleDialogContent className={tint(side.index).border}>
-          <DialogHeader>
-            <div className="flex items-center justify-between gap-3">
-              <DialogTitle className={tint(side.index).text}>New Orders</DialogTitle>
-              <CpCost cp={newOrdersCost ?? stratagem.cp} />
-            </div>
-            <DialogDescription>Pick an active secondary mission to discard. Its replacement will be drawn at random.</DialogDescription>
-          </DialogHeader>
-          <DialogBody className="gap-2">
-            <p className="eyebrow">Choose a mission to replace</p>
-            <div className="phone-bleed divide-y divide-edge border-y border-edge">
-              {replaceable.map((secondary) => (
-                <Button
-                  key={secondary.key}
-                  variant="ghost"
-                  aria-label={`Discard ${secondary.name} and draw a replacement`}
-                  className="group h-auto min-h-14 w-full justify-between rounded-none px-2 py-2.5 text-left hover:bg-raised max-sm:bleed-px-2"
-                  disabled={pending || !replacement || newOrdersCost === null}
-                  onClick={() => {
-                    if (!replacement || newOrdersCost === null) return
-                    onUseNewOrders(secondary.key, replacement, newOrdersCost)
-                    setNewOrdersCost(null)
-                  }}
-                >
-                  <span className="min-w-0 whitespace-normal">
-                    <span className="block text-2xs leading-none text-discarded">Discard</span>
-                    <span className="mt-1 block text-sm leading-tight font-semibold text-bone">{secondary.name}</span>
-                  </span>
-                  <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-parchment">
-                    <RefreshCw aria-hidden className="size-3.5 transition-transform group-hover:rotate-45" />
-                    Replace
-                  </span>
-                </Button>
-              ))}
-            </div>
-          </DialogBody>
-        </BattleDialogContent>
-      </BattlePromptDialog>
     </div>
   )
 }

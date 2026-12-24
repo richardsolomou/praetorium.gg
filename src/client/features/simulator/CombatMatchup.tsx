@@ -20,6 +20,8 @@ import { ManualModifiers } from './ManualModifiers'
 import { commandRerolled, matchupModifiers, phases, withoutCommandReroll } from './matchupModifiers'
 import { PhaseWeapons } from './PhaseWeapons'
 import { useCombatOutcome, type CombatEntryPoint } from './useCombatOutcome'
+import { useFocusFire, type JoiningAttacker, type NamedSide } from './useFocusFire'
+import { damagePerHundredPoints, pointsRemoved, type FieldedPoints } from '../../../core/combatPoints'
 import { useStrongestPreferences } from './useStrongestPreferences'
 import { DisclosureChevron } from '../../components/DisclosureChevron'
 
@@ -28,17 +30,26 @@ import { DisclosureChevron } from '../../components/DisclosureChevron'
 const roomyAtLoad = typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches
 const roomy = () => roomyAtLoad
 
+const LONE_MATCHUP: FieldedMatchup = { key: '', reversed: false, attacker: '', defender: '' }
+
+/** Which units face each other, and which way round. */
+export type FieldedMatchup = { key: string; reversed: boolean; attacker: string; defender: string }
+
 /** The same matchup surface accepts catalogue picks or already evaluated roster/battle units. */
 export function CombatMatchup({
   entryPoint = 'standalone',
+  fielded = LONE_MATCHUP,
   attacker: liveAttacker,
   defender: liveDefender,
   pending: livePending = false,
   failed: liveFailed = false,
   attackerControl,
+  otherAttackers,
   defenderControl,
   attackerBuffs,
   defenderBuffs,
+  joining,
+  points,
   inDialog = false,
   loadoutSpace: liveLoadoutSpace,
   initialSettings,
@@ -50,16 +61,30 @@ export function CombatMatchup({
   invalidAttachments,
 }: {
   entryPoint?: CombatEntryPoint
+  /** The matchup these units make, which moves on once both have loaded. */
+  fielded?: FieldedMatchup
   attacker: CombatantSnapshot | null
   defender: CombatantSnapshot | null
   pending?: boolean
   failed?: boolean
   attackerControl: ReactNode
+  /** The units attacking after this one, under its own controls. */
+  otherAttackers?: ReactNode
   defenderControl: ReactNode
   attackerBuffs: ReactNode
   defenderBuffs: ReactNode
+  /** The units attacking the same defender after this one; `pending` while any still loads or `failed` to. */
+  joining?: {
+    attacker: Omit<NamedSide, 'snapshot'>
+    defender: Omit<NamedSide, 'snapshot'>
+    others: readonly JoiningAttacker[]
+    pending: boolean
+    failed: boolean
+  }
+  /** What the lists pay for every attacker together, and for each unit of the defender; null for a side without points. */
+  points?: { attackers: number | null; defender: readonly FieldedPoints[] | null }
   inDialog?: boolean
-  /** Situational settings restored from a shared link, and where to report changes. */
+  /** Situational settings restored from a shared link or for the way round now shown, and where to report changes. */
   initialSettings?: MatchupSettings
   onSettingsChange?: (settings: MatchupSettings) => void
   onCompleted?: () => void
@@ -87,6 +112,21 @@ export function CombatMatchup({
   const [retry, setRetry] = useState(0)
   const [invalidatedChoice, setInvalidatedChoice] = useState(false)
   const [allocation, setAllocation] = useState<readonly string[]>(initialSettings?.allocation ?? [])
+  // New units take the old ones' place in the same view: a new copy of it would close whatever the player opened, and drop
+  // what they set, while the units loaded. Only what belonged to a unit that left goes with it.
+  const [shownMatchup, setShownMatchup] = useState(fielded)
+  if (shownMatchup.key !== fielded.key) {
+    setShownMatchup(fielded)
+    setInvalidatedChoice(false)
+    if (shownMatchup.reversed !== fielded.reversed) {
+      setAdjustments(initialSettings?.adjustments ?? {})
+      setExcludedWeapons(initialSettings?.excluded ?? noExclusions())
+      setAllocation(initialSettings?.allocation ?? [])
+    } else {
+      if (shownMatchup.attacker !== fielded.attacker) setExcludedWeapons(noExclusions())
+      if (shownMatchup.defender !== fielded.defender) setAllocation([])
+    }
+  }
   useEffect(() => {
     onSettingsChange?.({ adjustments, preferences, excluded: excludedWeapons, allocation: [...allocation] })
   }, [adjustments, preferences, excludedWeapons, allocation, onSettingsChange])
@@ -106,13 +146,15 @@ export function CombatMatchup({
     [attacker, defender, chosen, excludedWeapons, allocation],
   )
   const { target, labels, defenceRules, plans, sequenceError } = matchup
+  // While the units catch up with a swap, the choices are already the new attacker's and the weapons still the old one's.
+  const settled = !pending && !failed && !deferring
   const invalidChoices = useStableValue(
-    !pending && !failed && !attacker?.allocationRequired
+    settled && !attacker?.allocationRequired
       ? phases.flatMap(([phase]) => (plans[phase]?.errors.length ? [] : invalidWeaponChoices(preferences, plans[phase]?.choices ?? [])))
       : [],
   )
   // The notice that a choice stopped applying stays until the player picks again, after the choice itself is dropped.
-  if (!invalidatedChoice && ((invalidatedPreferences && !pending && !failed) || invalidChoices.length)) setInvalidatedChoice(true)
+  if (!invalidatedChoice && ((invalidatedPreferences && settled) || invalidChoices.length)) setInvalidatedChoice(true)
   useEffect(() => {
     if (invalidChoices.length)
       setPreferences((current) => Object.fromEntries(Object.entries(current).filter(([key]) => !invalidChoices.includes(key))))
@@ -146,16 +188,35 @@ export function CombatMatchup({
     return matchup.request(withoutCommandReroll(adjustments))
   }, [rerolled, matchup, adjustments])
   const modifiers = useMemo(() => matchupModifiers(matchup, adjustments, scenarios), [matchup, adjustments, scenarios])
+  // The page shows what each weapon does; the searches that share these scenarios don't need it.
+  const detailed = useMemo<CombatRequest>(() => ({ ...scenarios, breakdown: true }), [scenarios])
   const { outcome, currentOutcome, updating } = useCombatOutcome({
-    scenarios,
+    scenarios: detailed,
     scenariosWithout,
     pending,
     failed,
     choosing,
     retry,
     entryPoint,
+    matchupKey: fielded.key,
     onCompleted,
   })
+  // An added unit still loading counts, so the first unit's own figure never stands in for the whole attack's.
+  const several = Boolean(joining && (joining.others.length || joining.pending))
+  const focusFire = useFocusFire(
+    joining?.others.length && attacker && defender && !attacker.allocationRequired
+      ? {
+          defender: { ...joining.defender, snapshot: defender },
+          first: { ...joining.attacker, snapshot: attacker },
+          others: joining.others,
+          chosen,
+          excluded: excludedWeapons,
+          allocation,
+          adjustments,
+        }
+      : null,
+    { waiting: pending || failed || choosing || Boolean(joining?.pending), retry, entryPoint, matchupKey: fielded.key, onCompleted },
+  )
   const retryCalculation = useCallback(() => setRetry((value) => value + 1), [])
   // After the estimate's effect, so the matchup's own calculation starts first.
   const loadoutScoring = useMemo(
@@ -181,6 +242,7 @@ export function CombatMatchup({
     expected: scenarios,
     // A failed load is not pending: the odds clear rather than wait greyed out for prices that never arrive.
     pending: pending && !failed,
+    matchupKey: fielded.key,
   })
   const optimizationKey = useMemo(
     () =>
@@ -242,13 +304,39 @@ export function CombatMatchup({
     setInvalidatedChoice(false)
     setExcludedWeapons(noExclusions())
   }, [setPreferences])
-  const resultsUpdating = updating || deferring
+  const matchupUpdating = updating || deferring
+  const resultsUpdating = matchupUpdating || Boolean(focusFire?.updating || joining?.pending)
+  const own = scenarios.ranged && scenarios.melee ? outcome?.answer.combined?.result : undefined
+  const sequence = several ? focusFire?.calculated : undefined
+  const combined = several ? sequence?.result : own
   const without = useMemo(
     () =>
       outcome?.without && rerolled
-        ? { ranged: outcome.without.ranged?.result, melee: outcome.without.melee?.result, combined: outcome.without.combined?.result }
+        ? {
+            ranged: outcome.without.ranged?.result,
+            melee: outcome.without.melee?.result,
+            combined: several ? sequence?.without : outcome.without.combined?.result,
+          }
         : undefined,
-    [outcome, rerolled],
+    [outcome, rerolled, several, sequence],
+  )
+  // Names and points read beside a result still shown while the next one is calculated stay those it was calculated for.
+  const view = useStableValue({
+    weapons: { ranged: matchup.weaponNames('ranged'), melee: matchup.weaponNames('melee') },
+    attacker: joining?.attacker.name,
+    points,
+    groups: target?.target?.groups.map(({ models }) => ({ models })) ?? [],
+    members: target?.members ?? [],
+  })
+  const [shown, setShown] = useState(view)
+  if (!resultsUpdating && shown !== view) setShown(view)
+  const efficiency = useMemo(
+    () =>
+      combined && {
+        damage: shown.points?.attackers ? damagePerHundredPoints(combined, shown.points.attackers) : undefined,
+        removed: shown.points?.defender ? pointsRemoved(combined, shown.groups, shown.members, shown.points.defender) : undefined,
+      },
+    [combined, shown],
   )
   const optimizationContext = useMemo(
     () => ({
@@ -261,6 +349,23 @@ export function CombatMatchup({
       },
     }),
     [optimizationKey, setPreferences],
+  )
+  const combinedError = several ? focusFire?.error : currentOutcome?.answer.combined?.error
+  const retryable = !(several && focusFire?.refused)
+  // Held between calculations, as the results it sits in are drawn again only when something they show changes.
+  const combinedProblem = useMemo(
+    () =>
+      combinedError ? (
+        <Problem className={several ? 'text-xs' : 'mt-3'}>
+          {several ? combinedError : `Combined estimate: ${combinedError}`}
+          {retryable ? (
+            <Button className="ml-2" size="sm" variant="outline" onClick={retryCalculation}>
+              Retry
+            </Button>
+          ) : null}
+        </Problem>
+      ) : null,
+    [combinedError, several, retryable, retryCalculation],
   )
   return (
     <>
@@ -275,6 +380,7 @@ export function CombatMatchup({
               <LoadoutOptimizationContext.Provider value={optimizationContext}>{attackerControl}</LoadoutOptimizationContext.Provider>
             </LoadoutOddsContext.Provider>
             <CombatDefences unit={attacker} />
+            {otherAttackers}
           </section>
           <section
             data-onboarding="simulator-defender"
@@ -312,9 +418,9 @@ export function CombatMatchup({
                 plan={plans[phase]}
                 hitRolls={hitRolls[phase]}
                 statAdjustment={statAdjustments[phase]}
-                distance={scenarios[phase]?.options.distance}
+                options={scenarios[phase]?.options}
                 attacker={attacker}
-                busy={Boolean(scenarios[phase]) && resultsUpdating && !failed}
+                busy={Boolean(scenarios[phase]) && matchupUpdating && !failed}
                 error={currentOutcome?.answer[phase]?.error}
                 excluded={excludedWeapons[phase]}
                 onRetry={retryCalculation}
@@ -358,25 +464,23 @@ export function CombatMatchup({
             />
           </section>
         </div>
-        {currentOutcome?.answer.combined?.error ? (
-          <Problem className="mt-3">
-            Combined estimate: {currentOutcome.answer.combined.error}
-            <Button className="ml-2" size="sm" variant="outline" onClick={retryCalculation}>
-              Retry
-            </Button>
-          </Problem>
-        ) : null}
+        {several ? null : combinedProblem}
       </div>
       <CombatResults
         ranged={scenarios.ranged ? outcome?.answer.ranged?.result : undefined}
         melee={scenarios.melee ? outcome?.answer.melee?.result : undefined}
-        combined={scenarios.ranged && scenarios.melee ? outcome?.answer.combined?.result : undefined}
+        combined={combined}
         without={without}
+        weapons={shown.weapons}
+        efficiency={efficiency}
+        attackers={sequence?.shares}
+        alone={several ? { name: shown.attacker ?? 'Attacker', combined: own } : undefined}
+        refused={several ? combinedProblem : undefined}
         updating={resultsUpdating}
-        failed={failed}
+        failed={failed || Boolean(joining?.failed)}
         inDialog={inDialog}
         selected={Boolean(attacker && defender)}
-        supported={Boolean(scenarios.ranged && scenarios.melee)}
+        supported={several ? !focusFire?.error : Boolean(scenarios.ranged && scenarios.melee)}
       />
     </>
   )

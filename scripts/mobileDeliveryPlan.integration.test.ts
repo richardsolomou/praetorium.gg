@@ -1,14 +1,17 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest'
 import { parse } from 'yaml'
 import { planMobileDelivery, verifyAndroidBundle, verifyIosArchive } from './mobileDeliveryPlan'
 
 const repository = path.resolve(import.meta.dirname, '..')
 let root: string
 let base: string
+/** The repository every test starts from, committed once and copied for each. */
+let fixture: string
+let fixtureBase: string
 
 function commit(content: string) {
   writeFileSync(path.join(root, 'change'), content)
@@ -18,11 +21,18 @@ function commit(content: string) {
   return git('rev-parse', 'HEAD')
 }
 
+beforeAll(() => {
+  root = fixture = mkdtempSync(path.join(os.tmpdir(), 'praetorium-mobile-plan-'))
+  execFileSync('git', ['init', '--quiet'], { cwd: root })
+  fixtureBase = commit('base')
+  execFileSync('git', ['update-ref', 'refs/remotes/origin/main', fixtureBase], { cwd: root })
+})
+afterAll(() => rmSync(fixture, { recursive: true, force: true }))
+
 beforeEach(() => {
   root = mkdtempSync(path.join(os.tmpdir(), 'praetorium-mobile-plan-'))
-  execFileSync('git', ['init', '--quiet'], { cwd: root })
-  base = commit('base')
-  execFileSync('git', ['update-ref', 'refs/remotes/origin/main', base], { cwd: root })
+  cpSync(fixture, root, { recursive: true })
+  base = fixtureBase
 })
 
 afterEach(() => rmSync(root, { recursive: true, force: true }))
@@ -145,6 +155,43 @@ test('rejects history that does not contain the delivered revision', () => {
   expect(() => planMobileDelivery(root, revision, payload, { binary: { sha: delivered, payload }, update: null }, false)).toThrow(
     'does not contain',
   )
+})
+
+const mobileJobs = (
+  parse(readFileSync(path.join(repository, '.github/workflows/mobile.yml'), 'utf8')) as {
+    jobs: Record<string, { steps: { name?: string; uses?: string; run?: string }[] }>
+  }
+).jobs
+
+/** Runs a job's revision check against a GitHub that answers every comparison with `status`. */
+function requireMainRevision(job: string, revision: string, status: string) {
+  const bin = path.join(root, 'compare-bin')
+  mkdirSync(bin)
+  writeFileSync(
+    path.join(bin, 'gh'),
+    '#!/bin/sh\ncase "$2" in */compare/"$REVISION"...main) printf "%s" "$STATUS" ;; *) exit 24 ;; esac\n',
+    {
+      mode: 0o755,
+    },
+  )
+  return spawnSync('bash', ['-e', '-c', mobileJobs[job]!.steps[0]!.run ?? 'exit 25'], {
+    encoding: 'utf8',
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, GITHUB_REPOSITORY: 'test/app', REVISION: revision, STATUS: status },
+  }).status
+}
+
+test.each([
+  ['a commit main contains', 'a'.repeat(40), 'ahead', 0],
+  ["main's newest commit", 'a'.repeat(40), 'identical', 0],
+  ['an unmerged commit', 'a'.repeat(40), 'diverged', 1],
+  ['a commit ahead of main', 'a'.repeat(40), 'behind', 1],
+  ['a branch, which can move after the check', 'fix/feature', 'ahead', 1],
+])('before checkout, both jobs holding store keys judge %s', (_, revision, status, expected) => {
+  const run = (job: string) => {
+    rmSync(path.join(root, 'compare-bin'), { recursive: true, force: true })
+    return requireMainRevision(job, revision, status)
+  }
+  expect({ 'provision-ios': run('provision-ios'), deliver: run('deliver') }).toEqual({ 'provision-ios': expected, deliver: expected })
 })
 
 test('records an accepted OTA update before the store metadata sync that can still fail', () => {

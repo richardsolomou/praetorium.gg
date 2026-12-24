@@ -64,8 +64,16 @@ export function combatTarget(
   const defends = (at: number) => (['toughness', 'save', 'wounds'] as const).some((kind) => integer(value(profiles[at]!, kind)) !== null)
   const bystander = carriers.map((carrier, at) => !carrier.unitWide && carried[at]!.length > 0 && !carried[at]!.some(defends))
   const targets = models - carriers.reduce((total, carrier, at) => total + (bystander[at] ? carrier.models : 0), 0)
+  // A carrier's keywords, and those the sheet gives its model alone, as VS Data's Cadian Commander is the Officer of its
+  // squad, which a carrier VS Data builds does not hold itself.
+  const ownKeywords = (carrier: CombatCarrier) => [
+    ...(carrier.keywords ?? []),
+    ...(sheet.modelKeywords ?? []).flatMap((group) =>
+      group.models.some((model) => normalized(model) === normalized(carrier.name)) ? group.keywords : [],
+    ),
+  ]
   const held = (carrier: CombatCarrier) =>
-    splitKeywords.filter((keyword) => carrier.keywords?.some((own) => normalized(own) === normalized(keyword)))
+    splitKeywords.filter((keyword) => ownKeywords(carrier).some((own) => normalized(own) === normalized(keyword)))
   // A profile's models holding different split keywords defend apart.
   const defences = profiles.flatMap((profile, index) => {
     if (!defends(index)) return []
@@ -333,7 +341,10 @@ export function resolveShootingType(
   members: readonly { sheet: Datasheet; carriers: readonly CombatCarrier[] }[],
   targetKeywords: readonly string[],
   preferences: Readonly<Record<string, string>>,
-) {
+  /** Whether the unit's attacks are Snap Shooting, a type of its own that every weapon fires in. */
+  snapShooting = false,
+): { types: ShootingType[]; chosen: ShootingType } {
+  if (snapShooting) return { types: ['normal'], chosen: 'normal' }
   const carried = members.flatMap(({ sheet, carriers }) =>
     datasheetProfilesByKind(sheet).ranged.filter((profile) =>
       carriers.some(({ weapons }) => weapons.some((piece) => combatEquipmentMatches(piece, profile))),

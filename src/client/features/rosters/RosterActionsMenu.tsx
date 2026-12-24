@@ -2,6 +2,7 @@ import {
   Archive,
   ArchiveRestore,
   Calculator,
+  ChartNoAxesColumn,
   Copy,
   Download,
   EllipsisVertical,
@@ -9,11 +10,13 @@ import {
   GitBranchPlus,
   Group,
   List,
+  ListOrdered,
   HandHelping,
   Lock,
   LockOpen,
   MapPinned,
   Pencil,
+  Eye,
   Share2,
   Swords,
   Trash2,
@@ -70,6 +73,8 @@ export function RosterActionsMenu({
   onDelete,
   onTestTargets,
   onPlanDeployment,
+  onPhaseSheet,
+  onStats,
   onReadOnlyMode,
 }: {
   editable: boolean
@@ -103,6 +108,8 @@ export function RosterActionsMenu({
   onDelete: () => void
   onTestTargets: () => void
   onPlanDeployment: () => void
+  onPhaseSheet: () => void
+  onStats: () => void
   onReadOnlyMode: (next: boolean) => void
 }) {
   const battle = useNewBattle()
@@ -193,6 +200,17 @@ export function RosterActionsMenu({
       <MapPinned /> Plan deployment
     </DropdownMenuItem>
   ) : null
+  // Both read the current data, so a list a battle or tournament froze offers neither.
+  const readItems = !frozen ? (
+    <>
+      <DropdownMenuItem disabled={!hasUnits || pricing} onClick={chosen('roster_phase_sheet_opened', onPhaseSheet)}>
+        <ListOrdered /> Phase sheet
+      </DropdownMenuItem>
+      <DropdownMenuItem disabled={!hasUnits || pricing} onClick={chosen('roster_stats_opened', onStats)}>
+        <ChartNoAxesColumn /> List stats
+      </DropdownMenuItem>
+    </>
+  ) : null
 
   // One trigger for both menus, so the guide finds the same control on a list the reader can edit and one they can't.
   const actionsTrigger = (
@@ -218,6 +236,7 @@ export function RosterActionsMenu({
         ) : null}
         {testTargets}
         {planItem}
+        {readItems}
       </MenuSection>
     ) : null
 
@@ -239,16 +258,19 @@ export function RosterActionsMenu({
                 className="shadow-[inset_0_0_0_1px_var(--color-edge)]"
               >
                 <ToggleGroupItem value="build" className={SEGMENT}>
-                  Build
+                  <Pencil aria-hidden />
+                  {/* A phone shows the icons alone, so a long roster name keeps its room; the words still name each mode. */}
+                  <span className="max-sm:sr-only">Edit</span>
                 </ToggleGroupItem>
                 <ToggleGroupItem value="view" className={SEGMENT}>
-                  View
+                  <Eye aria-hidden />
+                  <span className="max-sm:sr-only">Read</span>
                 </ToggleGroupItem>
               </ToggleGroup>
             </div>
           }
         />
-        <TooltipContent side="bottom">View hides editing controls and simplifies cards and loadouts.</TooltipContent>
+        <TooltipContent side="bottom">Edit changes the list. Read hides editing controls and simplifies cards and loadouts.</TooltipContent>
       </Tooltip>
       <DropdownMenu>
         {actionsTrigger}
@@ -376,6 +398,6 @@ const chosen = (event: string, action: () => void) => () => {
   action()
 }
 
-/** A Build or View segment: the current one raised and underlined in green. */
+/** An Edit or Read segment: the current one raised and underlined in green. */
 const SEGMENT =
-  'rounded-none px-3 font-semibold text-dim hover:bg-transparent hover:text-bone aria-pressed:bg-raised aria-pressed:text-bone aria-pressed:shadow-[inset_0_-2px_0_var(--color-parchment)]'
+  'rounded-none px-3 font-semibold max-sm:px-2.5 text-dim hover:bg-transparent hover:text-bone aria-pressed:bg-raised aria-pressed:text-bone aria-pressed:shadow-[inset_0_-2px_0_var(--color-parchment)]'

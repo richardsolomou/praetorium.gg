@@ -3,34 +3,27 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import composition from '../../catalogue/composition.json' with { type: 'json' }
-import type { CanonicalCatalogue, CanonicalDatasheet } from '../contracts/catalogue'
+import type { CanonicalCatalogue } from '../contracts/catalogue'
 import { withRuleSummaries } from '../core/sourceText'
 import { completeSteps } from '../shared/steps'
-import { bookOf, card, withCards } from './catalogue.fixtures'
-import { compileCanonicalCatalogue } from './canonicalCatalogue'
 import { referenceCorpusFor } from './referenceCorpus'
-import { datasheetWithSummaries, detachmentWithSummaries, reminderSummary, ruleSummaryFinder } from './referenceSummaries'
+import { detachmentWithSummaries, reminderSummary, ruleSummaryFinder } from './referenceSummaries'
 import { vsDataReleaseFiles, writeFiles } from './vsData.fixtures'
 import { checkVsDataRelease, compactVsDataRelease } from './vsDataRelease'
-import { vsDataSummariesSteps, withholdCopiedSummaries } from './vsDataSummaries'
+import { vsDataSummariesSteps } from './vsDataSummaries'
 
-const when = 'Your Shooting phase.'
-const effect = 'Until the end of the phase, each time a model in your unit makes an attack, add 1 to the Hit roll.'
 const directories: string[] = []
 
 afterEach(() => {
   for (const directory of directories.splice(0)) fs.rmSync(directory, { recursive: true, force: true })
 })
 
-/** A snapshot of the base rules whose BSData words print the Stratagem's, summarized by one VS Data release of `records` and `identity`. */
+/** A snapshot of the base rules, summarized by one VS Data release of `records` and `identity`. */
 function snapshot(records: Parameters<typeof vsDataReleaseFiles>[0], identity: Parameters<typeof vsDataReleaseFiles>[2] = []) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'reference-summaries-'))
   directories.push(directory)
   const base = composition.editions.filter((entry) => 'base' in entry && entry.base)
-  writeFiles(directory, [
-    ['composition.json', JSON.stringify({ ...composition, editions: base })],
-    ['definitions/necrons.json', JSON.stringify({ profiles: [{ characteristics: [when, effect] }] })],
-  ])
+  writeFiles(directory, [['composition.json', JSON.stringify({ ...composition, editions: base })]])
   const unpacked = path.join(directory, 'release')
   writeFiles(unpacked, vsDataReleaseFiles(records, base[0]!.edition.name, identity))
   const edition = checkVsDataRelease(
@@ -39,7 +32,6 @@ function snapshot(records: Parameters<typeof vsDataReleaseFiles>[0], identity: P
   )
   fs.mkdirSync(path.join(directory, 'summaries'))
   compactVsDataRelease(unpacked, path.join(directory, 'summaries', `${edition}.json`))
-  withholdCopiedSummaries(directory)
   return { directory, summaries: completeSteps(vsDataSummariesSteps(directory, [])) }
 }
 
@@ -127,54 +119,6 @@ it('serves a provisional summary as provisional, citing nothing', () => {
   expect({ citations: section.ruleSummary?.citations, provisional: section.ruleSummary?.provisional }).toEqual({
     citations: undefined,
     provisional: true,
-  })
-})
-
-it('never serves a summary that repeats the official text', () => {
-  const answer = agentAnswer(`Use it in your Shooting phase. ${effect}`)
-  expect(JSON.stringify(answer)).not.toContain(effect)
-})
-
-// A VS pick's ability the catalogue prints no text for carries the VS Data record it is (`vsDataId`), whose summary its
-// page shows by that id alone: a same-named one of another book is that book's record, a retired record's id reads the
-// one replacing it, and an id with no summary shows none. Only this lookup follows a retired id: a detachment card or
-// Stratagem keeps its own name, so the shared lookup by id still finds nothing for it.
-it('serves a datasheet ability VS Data keys the summary of its record, with no printed text', () => {
-  const ability = (id: string, summary: string) => ({ kind: 'ability', id, name: 'Reassembly', aliases: [], summary })
-  const { summaries } = snapshot(
-    [
-      ability('necrons.warriors.reassembly', 'Necron models stand back up.'),
-      ability('orks.boyz.reassembly', 'Ork models stand back up.'),
-      ability('necrons.warriors.protocols', 'The replacing rule.'),
-    ],
-    [{ kind: 'ability', id: 'necrons.warriors.old-protocols', name: 'Old', retired: { replacedBy: ['necrons.warriors.protocols'] } }],
-  )
-  const loaded = bookOf({ name: 'Example Army', selectionEntries: [{ id: 'unit', name: 'Test Unit', type: 'unit' }] })
-  loaded.factionContents.set('example-army', withCards('Example Army', new Map([['Test Unit', card()]])))
-  const [sheet] = compileCanonicalCatalogue(loaded, { definitions: 'one' }).datasheets
-  const keyed = (name: string, vsDataId: string): CanonicalDatasheet['abilities'][number] => ({
-    id: `vs:${vsDataId}`,
-    name,
-    description: null,
-    kind: 'wargear',
-    vsDataId,
-  })
-  const served = (catalogueId: string, abilities: CanonicalDatasheet['abilities']) =>
-    datasheetWithSummaries(ruleSummaryFinder(summaries), { ...sheet!, catalogueId, abilities }).abilities.map(
-      (entry) => (entry as { ruleSummary?: { text: string } | null }).ruleSummary?.text ?? null,
-    )
-  expect({
-    necrons: served('necrons', [
-      keyed('Reassembly', 'necrons.warriors.reassembly'),
-      keyed('Protocols', 'necrons.warriors.old-protocols'),
-      keyed('Unsummarized', 'necrons.warriors.missing'),
-    ]),
-    orks: served('orks', [keyed('Reassembly', 'orks.boyz.reassembly')]),
-    retiredById: ruleSummaryFinder(summaries).byId('necrons', 'necrons.warriors.old-protocols'),
-  }).toEqual({
-    necrons: ['Necron models stand back up.', 'The replacing rule.', null],
-    orks: ['Ork models stand back up.'],
-    retiredById: null,
   })
 })
 

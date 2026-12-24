@@ -105,6 +105,57 @@ describe.skipIf(!process.env.DATABASE_URL)('league scores, accounts and practice
     expect(await fixtureFor(played.key!)).toMatchObject({ battleToken, battle: { status: 'finished', scores: [30, 30] } })
   })
 
+  it('keeps a started fixture in its league’s group, whichever way a player tries to move it out', async () => {
+    const { service, ids, token, played, read } = await league()
+    // The three also share a second group, so membership alone would let the battle move.
+    const other = await service.groupService.createGroup(ids.Olivia, {
+      name: 'Other games',
+      description: '',
+      visibility: 'public',
+      admission: 'automatic',
+    })
+    for (const id of [played.aId, played.bId!]) await service.groupService.joinGroup(other.token, id)
+    const { token: battleToken } = await service.createBattle(played.aId, {
+      opponentIds: [played.bId!],
+      missionPackId: null,
+      groupToken: token,
+      fixture: played.key!,
+    })
+    // A battle of theirs outside the league may still choose either group.
+    const { token: elsewhere } = await service.createBattle(played.aId, {
+      opponentIds: [played.bId!],
+      missionPackId: null,
+      groupToken: other.token,
+    })
+    const view = async () => (await service.seatedBattle(battleToken, played.aId)).screen.view
+    const { seq, groupId, undoable } = await view()
+    const otherId = (await service.groupResultsService.battleGroups(elsewhere, played.aId)).options.find(
+      (group) => group.token === other.token,
+    )!.id
+    // Creating the battle put it in the group, so undoing that is a way out too.
+    const moves: Command[] = [
+      { kind: 'set-battle-group', groupId: null },
+      { kind: 'set-battle-group', groupId: otherId },
+      { kind: 'undo', target: undoable! },
+    ]
+    for (const command of moves) {
+      // Sent live, as the page and an assistant do, and from a device's offline queue.
+      const queued = { operationId: randomUUID(), fingerprint: 'f'.repeat(64), recordedAt: Date.now() }
+      for (const sync of [undefined, queued])
+        expect((await service.submit(battleToken, played.aId, seq, command, null, sync)).result).toMatchObject({
+          outcome: 'refused',
+          code: 'league-group-locked',
+        })
+    }
+    expect(await service.groupResultsService.battleGroups(battleToken, played.aId)).toMatchObject({
+      locked: true,
+      options: [{ id: groupId }],
+    })
+    // Nothing was written, and the battle plays on.
+    expect(await view()).toMatchObject({ seq, groupId })
+    expect((await read()).fixtures.find((fixture) => fixture.key === played.key)).toMatchObject({ battleToken })
+  })
+
   it('takes a fixture’s score once, and refuses a second report', async () => {
     const { service, ids, token, played, fixtureFor } = await league()
     await service.reportFixtureResult(token, played.key!, [60, 20], null, ids.Olivia)
@@ -126,6 +177,35 @@ describe.skipIf(!process.env.DATABASE_URL)('league scores, accounts and practice
       expect(await refusal(service.reportFixtureResult(token, key, [50, 40], null, ids.Olivia))).toEqual(noFixture)
     // Nothing above started a battle for the fixture.
     expect(await fixtureFor(played.key!)).toMatchObject({ status: 'open', battleToken: null })
+  })
+
+  it('moves unstarted rounds with their fixtures’ keys, and refuses a stale page, a started round and non-organizers', async () => {
+    const { service, ids, token, fixtureFor, read } = await league()
+    const groups = service.groupService
+    const before = (await read()).fixtures
+    const game = (round: number) => before.find((fixture) => fixture.round === round && fixture.bId !== null)!
+    const seen = [1, 2, 3].map((round) => before.find((fixture) => fixture.round === round)!.key!)
+    await groups.reorderLeagueRounds(token, ids.Olivia, [1, 3, 2], seen)
+    expect(await fixtureFor(game(3).key!)).toMatchObject({ round: 2, aId: game(3).aId, bId: game(3).bId })
+    expect(await fixtureFor(game(2).key!)).toMatchObject({ round: 3, aId: game(2).aId, bId: game(2).bId })
+    // The same save from the page read before the move would swap the rounds back, so it is refused.
+    expect(await refusal(groups.reorderLeagueRounds(token, ids.Olivia, [1, 3, 2], seen))).toEqual({
+      status: 409,
+      text: 'the rounds changed while you were reordering them; check them again',
+    })
+    // A score entered from that page still reaches the pair it showed, now playing in round 2, which then can't move.
+    await service.reportFixtureResult(token, game(3).key!, [40, 20], null, ids.Olivia)
+    expect(await fixtureFor(game(3).key!)).toMatchObject({ round: 2, status: 'finished', aId: game(3).aId })
+    const current = (await read()).fixtures
+    const latest = [1, 2, 3].map((round) => current.find((fixture) => fixture.round === round)!.key!)
+    expect(await refusal(groups.reorderLeagueRounds(token, ids.Olivia, [1, 3, 2], latest))).toEqual({
+      status: 409,
+      text: 'a round with a game started or scored can’t move, and no round can move past it',
+    })
+    expect(await refusal(groups.reorderLeagueRounds(token, game(1).aId, [2, 1, 3], latest))).toEqual({
+      status: 403,
+      text: 'only the group’s organizers can reorder rounds',
+    })
   })
 
   it('reads an account by its id, and nothing for an id with no account', async () => {

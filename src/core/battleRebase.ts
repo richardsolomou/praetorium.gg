@@ -1,6 +1,7 @@
 import type { BattleState, Command, PlayerId } from './battle'
 import { sameRandomDraw } from './battleSecondaries'
 import { commandArmy } from './battleSides'
+import { missionsOpen } from './battleSeats'
 
 /** Whether `rebasesOver` could accept this command at all, so the service folds a stale history only for one that might. */
 export function mayRebase(command: Command): boolean {
@@ -14,7 +15,8 @@ export function mayRebase(command: Command): boolean {
  */
 export function rebasesOver(before: BattleState, after: BattleState, by: PlayerId, command: Command): boolean {
   if (command.kind === 'draw-secondaries') return sameRandomDraw(before, after, by, command)
-  if (command.kind === 'attach-roster') return sameRosterSeat(before, after, by, command)
+  if (command.kind === 'attach-roster')
+    return missionsOpen(before) ? sameEmptySeat(before, after, by, command) : sameRosterSeat(before, after, by, command)
   return false
 }
 
@@ -49,4 +51,29 @@ function sameRosterSeat(before: BattleState, after: BattleState, by: PlayerId, c
   }
   const chosen = facts(before)
   return chosen !== undefined && chosen === facts(after)
+}
+
+/**
+ * An army brought into a battle already played, to a seat that has none, still lands as chosen while the other side scores
+ * or moves the phase on: nothing recorded since can name its units. It reads who has which list, the settings and each side's
+ * Force Disposition and Warlord, so a change to any of those stays stale.
+ */
+function sameEmptySeat(before: BattleState, after: BattleState, by: PlayerId, command: Command): boolean {
+  const facts = (state: BattleState) => {
+    const seat = commandArmy(state, by, command)
+    return (
+      seat &&
+      !seat.roster &&
+      missionsOpen(state) &&
+      JSON.stringify([
+        seat.id,
+        state.settings,
+        state.players.map((player) => [player.id, player.roster ? player.rosterSeq : null]),
+        state.sideDispositions,
+        state.sideWarlords,
+      ])
+    )
+  }
+  const chosen = facts(before)
+  return Boolean(chosen) && chosen === facts(after)
 }

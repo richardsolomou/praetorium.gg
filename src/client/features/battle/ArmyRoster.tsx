@@ -5,7 +5,7 @@ import { useRef, useState } from 'react'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { DialogBody, DialogDescription, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { BattleDialogContent, BattlePromptDialog } from './BattlePromptDialog'
-import { casualtyOutcome, type Command, transportLabel, type UnitState } from '../../../core/battle'
+import { casualtyOutcome, type Command, onTheTable, transportLabel, type UnitState } from '../../../core/battle'
 import { battleUnitCounts } from '../../../core/attachedUnits'
 import type { SendCommand } from './useCommand'
 import { armyShelves } from './armyUnits'
@@ -22,6 +22,7 @@ import { ArmyLoadout, standingWargearCounts } from './ArmyLoadout'
 import { ArmyThreats } from './ArmyThreats'
 import { OUTLINE_TAG } from '../../components/rosterSetup'
 import { storedBattleToken } from '../../../contracts/battles'
+import type { unitPickClock } from '../../../core/unitChoicePicks'
 
 type Props = {
   army: Army
@@ -37,6 +38,10 @@ type Props = {
   send: SendCommand
   /** The battle whose frozen copy of this army the Roster link opens. */
   token: string
+  /** The round a running battle is in, which an army-wide pick on a datasheet records this round's use for; 0 records none. */
+  choiceRound?: number
+  /** The battle's moment and seats, and whose turn it ended in, which a unit's own pick on its datasheet is read against. */
+  battle?: Parameters<typeof unitPickClock>[0]
 }
 
 type CasualtyCommand = Parameters<typeof casualtyOutcome>[1]
@@ -78,7 +83,19 @@ function usePendingCasualties(units: UnitState[], send: SendCommand) {
 }
 
 /** Show the frozen roster from the battle log in place, with current losses; either seated side can record either army’s losses. */
-export function ArmyRoster({ army, side, finished, actionable, pending, blocked = false, send, onSimulate, token }: Props) {
+export function ArmyRoster({
+  army,
+  side,
+  finished,
+  actionable,
+  pending,
+  blocked = false,
+  send,
+  onSimulate,
+  token,
+  choiceRound = 0,
+  battle,
+}: Props) {
   const [open, setOpen] = useState(false)
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
   const [seek, setSeek] = useState<{ key: string; line: number; press: number } | null>(null)
@@ -97,7 +114,7 @@ export function ArmyRoster({ army, side, finished, actionable, pending, blocked 
   const readable = (unit: UnitState) => Boolean(roster.built?.picks?.length && unit.entryId)
   const sheets = units.some(readable)
   const selected = units.find((unit) => unit.key === selectedKey && readable(unit)) ?? null
-  const canSimulate = (unit: UnitState) => readable(unit) && (finished || (!unit.destroyed && unit.formation === 'battlefield'))
+  const canSimulate = (unit: UnitState) => readable(unit) && (finished || (!unit.destroyed && onTheTable(unit)))
   const simulate = (unitKey?: string) => {
     setOpen(false)
     onSimulate({ playerId: army.playerId, unitKey })
@@ -258,7 +275,26 @@ export function ArmyRoster({ army, side, finished, actionable, pending, blocked 
               {/* Keyed so another unit's datasheet starts from the top. */}
               <DialogBody key={selected?.key} data-army-detail className={selected ? 'p-0' : 'max-[859px]:hidden'}>
                 {selected ? (
-                  <ArmyLoadout army={{ ...army, units }} unit={selected} seek={seek?.key === selected.key ? seek : undefined} />
+                  <ArmyLoadout
+                    army={{ ...army, units }}
+                    unit={selected}
+                    seek={seek?.key === selected.key ? seek : undefined}
+                    choiceRound={choiceRound}
+                    {...(battle ? { battle } : {})}
+                    token={token}
+                    recordChoice={
+                      army.played && actionable && !finished && !blocked && !pending && choiceRound > 0
+                        ? (rule, change, unitKey) =>
+                            send({
+                              kind: 'use-army-choice',
+                              rule,
+                              ...change,
+                              ...(unitKey === undefined ? {} : { unitKey }),
+                              playerId: army.playerId,
+                            })
+                        : undefined
+                    }
+                  />
                 ) : (
                   <p className="py-8 text-center text-sm text-dim">Select a unit to see its datasheet.</p>
                 )}
@@ -297,7 +333,7 @@ function BattleUnit({
   // A bodyguard unit kept in its block for the characters who joined it is only a name; bringing it back is the Destroyed shelf's.
   const fallen = inUnit && unit.destroyed
   // A whole unit on the table with nothing to press has nothing to report, so it says nothing.
-  const worthSaying = actionable || unit.destroyed || unit.alive < unit.models || unit.damage > 0 || unit.formation !== 'battlefield'
+  const worthSaying = actionable || unit.destroyed || unit.alive < unit.models || unit.damage > 0 || !onTheTable(unit)
 
   return (
     <UnitCard
@@ -312,6 +348,7 @@ function BattleUnit({
       warlord={warlord}
       nickname={unit.nickname}
       note={unit.note}
+      custom={Boolean(unit.custom)}
       selected={selected}
       onSelect={onSelect}
       joined={inUnit ? unitRoleRows(unit.joined ?? []) : (unit.joined ?? [])}
@@ -377,13 +414,13 @@ function UnitStatus({
   return (
     <>
       {/* Where a unit is, when it is anywhere but on the table. */}
-      {unit.formation === 'battlefield' ? null : (
+      {onTheTable(unit) ? null : (
         <span className={`${OUTLINE_TAG} shrink-0 border-edge text-dim`}>
           {formationLabel(unit.formation)}
           {unit.embarkedIn ? ` in ${transportLabel(units, unit.embarkedIn) ?? 'transport'}` : ''}
         </span>
       )}
-      {actionable && unit.formation !== 'battlefield' ? (
+      {actionable && !onTheTable(unit) ? (
         <Button
           variant="outline"
           size="xs"

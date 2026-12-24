@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { armySummariesFor, armySummariesJob, pickedSummariesFor, storedPlayedSummaries } from './armySummaries'
-import { playedFingerprint, priceRevision, pricingFingerprint } from './pricingFingerprint'
+import { armySummariesFor, armySummariesJob, currentSummariesRecheck, pickedSummariesFor, storedPlayedSummaries } from './armySummaries'
+import { currentFingerprint, playedFingerprint, priceRevision, pricingFingerprint } from './pricingFingerprint'
 import { rosterAssessment } from './rosterStatus'
+import { discoveryPage, type RosterDiscoveryQuery } from '../core/rosterDiscovery'
 
 const reads = vi.hoisted(() => ({
   factionIndexFor: vi.fn(),
@@ -18,7 +19,12 @@ const reads = vi.hoisted(() => ({
 const prices = vi.hoisted(() => ({ heldRosterAssessments: vi.fn(), cachedRosterAssessmentsFor: vi.fn() }))
 
 vi.mock('./app', () => ({ app: () => reads }))
+const timers = vi.hoisted(() => ({ wait: vi.fn(async (_ms: number) => undefined) }))
 vi.mock('./rosterPrices', () => prices)
+vi.mock('node:timers/promises', async (original) => ({
+  ...(await original<typeof import('node:timers/promises')>()),
+  setTimeout: timers.wait,
+}))
 
 const OLD = 'old~book'
 const CURRENT = 'mfm-1-7~1f19-6509-d906-ca10'
@@ -128,8 +134,229 @@ it('prices in a warm-up no list whose rules version loads on demand and has noth
   expect({ summaries, priced: pricedLists() }).toEqual({ summaries: [null, null, priced], priced: 1 })
 })
 
-it('prices a list on the current rules version whatever is stored', async () => {
-  expect(await armySummariesFor([pricing(CURRENT)])).toEqual([priced])
+describe('a list on the current rules version', () => {
+  // This process remembers what it knows is stored, so each test takes a list of its own, told apart by its limit.
+  const input = (limit: number) => priceable(CURRENT, limit)
+  const row = (limit: number, revision = priceRevision(PRICES, EVERY)!) => storedRow(CURRENT, currentFingerprint(input(limit), revision)!)
+  const read = (limit: number) => armySummariesFor([pricing(CURRENT, input(limit))])
+  const lookups = () => reads.repository.armySummaries.mock.calls.length
+
+  it('reads its stored summary without pricing it, and only once', async () => {
+    reads.repository.armySummaries.mockResolvedValue([row(1_001)])
+    const summaries = [await read(1_001), await read(1_001)]
+    expect({ summaries, priced: pricedLists(), lookups: lookups() }).toEqual({ summaries: [[stored], [stored]], priced: 0, lookups: 1 })
+  })
+
+  it('reads its stored summary under its book’s plain ID too, though the index names only the version’s own', async () => {
+    const plain = CURRENT.split('~')[1]!
+    reads.repository.armySummaries.mockResolvedValue([
+      storedRow(plain, currentFingerprint(priceable(plain), priceRevision(PRICES, EVERY))!),
+    ])
+    expect(await armySummariesFor([pricing(plain)])).toEqual([stored])
+  })
+
+  it('is priced and stored again once any rules version’s prices move', async () => {
+    reads.repository.armySummaries.mockResolvedValue([row(1_002)])
+    await read(1_002)
+    reads.everyPricesRevision.mockReturnValue('moved')
+    expect(await read(1_002)).toEqual([priced])
+    expect(reads.repository.storeArmySummaries).toHaveBeenCalledExactlyOnceWith([
+      { ...row(1_002, priceRevision(PRICES, 'moved')!), ...priced },
+    ])
+  })
+
+  it('is priced and stored again once it is edited', async () => {
+    reads.repository.armySummaries.mockResolvedValue([row(1_008)])
+    await read(1_008)
+    expect(await read(1_009)).toEqual([priced])
+    expect(reads.repository.storeArmySummaries).toHaveBeenCalledExactlyOnceWith([{ ...row(1_009), ...priced }])
+  })
+
+  it('is priced again once its version is an earlier one, whose row an earlier version’s prices alone key', async () => {
+    reads.repository.armySummaries.mockResolvedValue([row(1_003)])
+    reads.factionIndexFor.mockResolvedValue({
+      factions: [{ id: CURRENT, isDefault: false, edition: { id: 'mfm-1-7', status: 'released' } }],
+    })
+    expect(await read(1_003)).toEqual([priced])
+  })
+
+  it('is stored again by the next read when its write failed, and read no more once it is stored', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    reads.repository.armySummaries.mockResolvedValue([])
+    reads.repository.storeArmySummaries.mockRejectedValueOnce(new Error('no database'))
+    for (let time = 0; time < 3; time++) await read(1_004)
+    expect({ stores: stores(), lookups: lookups() }).toEqual({ stores: 2, lookups: 2 })
+  })
+
+  it('waits for the write before it, so a read that prices every list takes one connection', async () => {
+    reads.repository.armySummaries.mockResolvedValue([])
+    const finish: (() => void)[] = []
+    reads.repository.storeArmySummaries.mockImplementation(() => new Promise<void>((resolve) => finish.push(resolve)))
+    await read(1_006)
+    await read(1_007)
+    const started = stores()
+    finish[0]!()
+    await vi.waitFor(() => expect(stores()).toBe(2))
+    finish[1]!()
+    expect(started).toBe(1)
+  })
+
+  it('is never stored without a prices revision', async () => {
+    reads.pricesRevision.mockReturnValue(null)
+    expect({ summaries: await read(1_005), stores: stores() }).toEqual({ summaries: [priced], stores: 0 })
+  })
+})
+
+describe('the recheck of the current version’s stored summaries', () => {
+  // Each stored row says 990 points under the key its list has now, and this release prices every list at 1,000.
+  const input = (limit: number) => ({ ...priceable(CURRENT, limit), id: `list-${limit}` })
+  const row = (limit: number) => ({
+    ...storedRow(CURRENT, currentFingerprint(input(limit), priceRevision(PRICES, EVERY))!),
+    key: `list-${limit}`,
+  })
+  const listing = (limit: number) => ({ id: `list-${limit}`, userId: 'owner', battleId: null, catalogueId: CURRENT })
+  const read = (limit: number) => armySummariesFor([{ listing: listing(limit), priceable: input(limit), whole: true }])
+  const publicLists = (...limits: number[]) =>
+    reads.service.rosterService.discoverRosters.mockResolvedValue({
+      rosters: limits.map((limit) => ({ priceable: input(limit), owner: { id: 'owner' } })),
+      nextCursor: null,
+    })
+  const written = () => reads.repository.storeArmySummaries.mock.calls.flatMap(([rows]) => rows as unknown[])
+  let warned: ReturnType<typeof vi.spyOn>
+
+  beforeEach(() => {
+    vi.spyOn(console, 'info').mockImplementation(() => {})
+    warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  })
+
+  it('corrects a row a pricing change left under an unchanged key, for readers of this process too, and reports how many', async () => {
+    publicLists(2_001, 2_002, 2_003)
+    const right = { ...row(2_002), ...priced }
+    reads.repository.armySummaries.mockResolvedValue([row(2_001), right, { ...row(2_003), fingerprint: 'before an edit' }])
+    const before = await read(2_001)
+    await currentSummariesRecheck()(() => true, true)
+    expect({ before, after: await read(2_001), written: written() }).toEqual({
+      before: [stored],
+      after: [priced],
+      // The list edited since its row was stored is left to its next reader.
+      written: [{ ...row(2_001), ...priced }],
+    })
+    expect(prices.cachedRosterAssessmentsFor.mock.calls.filter(([lists]) => lists.length)).toEqual([
+      [[input(2_001), input(2_002)], { cache: false }],
+    ])
+    expect(warned).toHaveBeenCalledExactlyOnceWith({ event: 'army_summaries_corrected', summaries: 1 })
+  })
+
+  it('leaves the summary stored for a list it cannot price at all', async () => {
+    publicLists(2_009)
+    reads.repository.armySummaries.mockResolvedValue([row(2_009)])
+    prices.cachedRosterAssessmentsFor.mockImplementation(async (lists: Parameters<typeof rosterAssessment>[0][]) =>
+      lists.map((list) => rosterAssessment(list, null)),
+    )
+    await currentSummariesRecheck()(() => true, true)
+    expect(written()).toEqual([])
+  })
+
+  it('corrects what the server it replaced stored until it stopped, half a minute after this one was ready', async () => {
+    publicLists(2_006)
+    reads.repository.armySummaries.mockResolvedValue([{ ...row(2_006), ...priced }])
+    timers.wait.mockImplementationOnce(async (ms) => {
+      if (ms > 30_000) reads.repository.armySummaries.mockResolvedValue([row(2_006)])
+    })
+    await currentSummariesRecheck()(() => true, true)
+    expect(written()).toEqual([{ ...row(2_006), ...priced }])
+  })
+
+  it('corrects the others in a book though one list fails to price, and tries that one again before it fails', async () => {
+    publicLists(2_007, 2_008)
+    reads.repository.armySummaries.mockResolvedValue([row(2_007), row(2_008)])
+    const price = prices.cachedRosterAssessmentsFor.getMockImplementation()!
+    let tries = 0
+    prices.cachedRosterAssessmentsFor.mockImplementation(async (lists: { limit: number }[], ...rest: unknown[]) => {
+      if (!lists.some(({ limit }) => limit === 2_007)) return price(lists, ...rest)
+      if (lists.length === 1) tries += 1
+      throw new Error('list unreadable')
+    })
+    await expect(currentSummariesRecheck()(() => true, true)).rejects.toThrow('list unreadable')
+    expect({ tries, corrected: written()[0] }).toEqual({ tries: 3, corrected: { ...row(2_008), ...priced } })
+  })
+
+  it('runs again some minutes after a read or a write failed', async () => {
+    publicLists(2_011)
+    reads.repository.armySummaries.mockResolvedValue([row(2_011)])
+    reads.repository.armySummaries.mockRejectedValueOnce(new Error('no database'))
+    reads.repository.storeArmySummaries.mockRejectedValueOnce(new Error('no database'))
+    await currentSummariesRecheck()(() => true, true)
+    const corrected = written().at(-1)
+    const waits = timers.wait.mock.calls.filter(([ms]) => ms >= 60_000).length
+    // One wait before the first walk, and one before each of the two that followed a failure.
+    expect({ corrected, waits }).toEqual({ corrected: { ...row(2_011), ...priced }, waits: 3 })
+  })
+
+  it('still reads a list that is edited while the walk is on an earlier page', async () => {
+    const limits = Array.from({ length: 51 }, (_, index) => 3_000 + index)
+    const lists = limits.map((limit) => ({
+      ...input(limit),
+      userId: 'owner',
+      name: 'list',
+      visibility: 'public',
+      createdAt: 10_000 - limit,
+      updatedAt: 10_000 - limit,
+    }))
+    reads.service.rosterService.discoverRosters.mockImplementation(async (query: RosterDiscoveryQuery) => {
+      const { rows, nextCursor } = discoveryPage(lists, query)
+      lists.at(-1)!.updatedAt = 20_000
+      return { rosters: rows.map((list) => ({ priceable: input(list.limit), owner: { id: 'owner' } })), nextCursor }
+    })
+    reads.repository.armySummaries.mockImplementation(async (lookups: { key: string }[]) =>
+      limits.map(row).filter(({ key }) => lookups.some((lookup) => lookup.key === key)),
+    )
+    await currentSummariesRecheck()(() => true, true)
+    expect(written()).toHaveLength(limits.length)
+  })
+
+  it('corrects what this process holds when another server already corrected the row', async () => {
+    publicLists(2_010)
+    reads.repository.armySummaries.mockResolvedValue([row(2_010)])
+    const before = await read(2_010)
+    reads.repository.armySummaries.mockResolvedValue([{ ...row(2_010), ...priced }])
+    await currentSummariesRecheck()(() => true, true)
+    expect({ before, after: await read(2_010), written: written() }).toEqual({ before: [stored], after: [priced], written: [] })
+  })
+
+  it('keeps a correction from a read that began before it', async () => {
+    publicLists(2_004)
+    let answer = (_rows: unknown[]) => {}
+    reads.repository.armySummaries.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+    const early = read(2_004)
+    await vi.waitFor(() => expect(reads.repository.armySummaries).toHaveBeenCalledOnce())
+    reads.repository.armySummaries.mockResolvedValue([row(2_004)])
+    await currentSummariesRecheck()(() => true, true)
+    answer([row(2_004)])
+    await early
+    expect(await read(2_004)).toEqual([priced])
+  })
+
+  it('writes nothing for a catalogue replaced as it priced, and runs whole for the one that replaced it, once', async () => {
+    publicLists(2_005)
+    reads.repository.armySummaries.mockResolvedValue([row(2_005)])
+    const recheck = currentSummariesRecheck()
+    await recheck(() => pricedLists() === 0, true)
+    const replaced = written().length
+    await recheck(() => true, true)
+    await recheck(() => true, true)
+    expect({ replaced, written: written().length, priced: pricedLists() }).toEqual({ replaced: 0, written: 1, priced: 2 })
+  })
+
+  it('leaves every summary alone on a catalogue whose build failed, and corrects them once a later build succeeds', async () => {
+    publicLists(2_012)
+    reads.repository.armySummaries.mockResolvedValue([row(2_012)])
+    const recheck = currentSummariesRecheck()
+    await recheck(() => true, false)
+    const afterFailure = written()
+    await recheck(() => true, true)
+    expect({ afterFailure, later: written() }).toEqual({ afterFailure: [], later: [{ ...row(2_012), ...priced }] })
+  })
 })
 
 it('prices a list on a preview and never stores it, whatever is stored for its input', async () => {

@@ -204,6 +204,43 @@ describe('rules a player chooses between during the battle', () => {
     ])
   })
 
+  describe('an option read more than one way for the unit', () => {
+    const reading = (label: string, ...keywords: string[]): CombatRuleChoice => ({
+      label,
+      option: 'CONQUEROR IMPERATIVE',
+      effects: keywords.map((keyword) => ({ role: 'attacker', phases: ['ranged'], keyword })),
+    })
+    const shows = (...conqueror: CombatRuleChoice[]) => {
+      const protector = { label: 'PROTECTOR IMPERATIVE', option: 'PROTECTOR IMPERATIVE', effects: [] }
+      const doctrina = rule('', {
+        name: 'Doctrina Imperatives',
+        keywords: ['Battleline'],
+        reading: { ...blessings.reading!, compiled: { choices: [protector, ...conqueror], defaultChoice: 0 } },
+      })
+      const { options } = battleChoices([doctrina])[0]!
+      return options.map(({ label, effects }) => [label, effects.map(({ keyword }) => keyword)])
+    }
+
+    it('gives the part its rule adds for a keyword the unit has, as a Doctrina Imperative does for BATTLELINE', () => {
+      const expected = [
+        ['Protector Imperative', []],
+        ['Conqueror Imperative', ['Assault', 'Lance']],
+      ]
+      const plain = reading('CONQUEROR IMPERATIVE', 'Assault')
+      expect(shows(reading('CONQUEROR IMPERATIVE', 'Assault', 'Lance'), plain)).toEqual(expected)
+      const forUnits = { ...reading('CONQUEROR IMPERATIVE · For BATTLELINE', 'Assault', 'Lance'), units: { keywords: ['BATTLELINE'] } }
+      expect(shows(plain, forUnits)).toEqual(expected)
+    })
+
+    it('leaves out the part that needs a condition the player checks, as being near a BATTLELINE unit', () =>
+      expect(
+        shows(
+          reading('CONQUEROR IMPERATIVE · Condition the rule states', 'Assault', 'Lance'),
+          reading('CONQUEROR IMPERATIVE', 'Assault'),
+        )[1],
+      ).toEqual(['Conqueror Imperative', ['Assault']]))
+  })
+
   it('drops the closing words every option shares only while the rule’s name says them', () => {
     const chips = (name: string, ...labels: string[]) => [
       ...battleChipLabels(
@@ -257,6 +294,29 @@ describe('rules a player chooses between during the battle', () => {
       battleChoices([stances, rule('The Hold Stance and Advance Stance are both active for this unit.', { name: 'Steadfast' })])[0]!
         .together,
     ).toEqual({ labels: ['Hold Stance', 'Advance Stance'], source: 'Steadfast' }))
+
+  it('keeps one option another rule always makes active on top of the pick, as Adept of the Codex keeps Tactical Doctrine', () => {
+    const steady = rule('', {
+      id: 'ability:steady',
+      name: 'Steady',
+      reading: {
+        compiled: {
+          choices: [{ label: 'Active', effects: [{ role: 'attacker', phases: ['ranged', 'melee'], activates: ['Hold Stance'] }] }],
+          defaultChoice: 1,
+        },
+        legacy: [],
+        legacyDefault: 1,
+        roles: ['attacker'],
+      },
+    })
+    const choice = battleChoices([stances, steady])[0]!
+    expect(choice.together).toEqual({ labels: ['Hold Stance'], source: 'Steady' })
+    expect(battleChoiceActive(choice, ['Advance Stance'])!.map((effect) => effect.keyword ?? 'toughness')).toEqual([
+      'Heavy',
+      'Assault',
+      'toughness',
+    ])
+  })
 
   it('offers the options another rule makes active together only when its condition is met', () =>
     expect(

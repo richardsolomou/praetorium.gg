@@ -45,7 +45,7 @@ const TYPES = [
   { label: 'Practice', value: 'practice' },
   { label: 'With a guest', value: 'guest' },
   { label: 'Team (2v1, 2v2)', value: 'team' },
-  { label: 'Manual tracking', value: 'manual' },
+  { label: 'Scored by hand', value: 'manual' },
   { label: 'Group or tournament', value: 'organised' },
 ]
 const SIZE = ungrouped(GAME_SIZES.map((size) => ({ label: battleSizeOptionLabel(size), value: String(size.limit) })))
@@ -198,7 +198,7 @@ export function BattleFilters({
       }}
       onClear={() => onChange({})}
       sort={<BattleOrderMenu order={order} onOrder={onOrder} />}
-      summary={updating ? 'Updating…' : null}
+      updating={updating}
     />
   )
 }

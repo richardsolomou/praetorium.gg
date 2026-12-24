@@ -90,8 +90,9 @@ export const syncRoster = createServerFn({ method: 'POST' })
       const reads = automaticName && !data.deleted ? await instance.catalogueSnapshot().forRequest(data.roster.catalogueId) : null
       const totals = reads ? calculateRosterTotals({ ...data.roster, units: data.roster.picks }, reads.catalogue, reads.rules) : null
       const held = data.deleted ? null : await keepServedTranslations(instance.repository, data.roster.id, player.id)
+      const picks = await instance.service.rosterService.withIssuedRecords(player.id, data.roster.picks, data.roster)
       const row = {
-        ...rosterRow({ ...data.roster, picks: withKeptTranslations(data.roster.picks, held) }),
+        ...rosterRow({ ...data.roster, picks: withKeptTranslations(picks, held) }),
         userId: player.id,
         automaticName,
         name: data.roster.name || totals?.label || '',
@@ -185,7 +186,7 @@ export const syncBattleCommand = createServerFn({ method: 'POST' })
         if (!replay) {
           const catalogue = snapshot.catalogue()
           if (!catalogue || !rules) throw new Response('Army and game rules are unavailable. Try syncing again later.', { status: 503 })
-          if (catalogue.index.revision !== data.catalogueRevision)
+          if (catalogue.revision !== data.catalogueRevision)
             return unsynced(
               player.id,
               'battle-command',
@@ -216,7 +217,7 @@ export const syncBattleCommand = createServerFn({ method: 'POST' })
           // A device that predates custom budgets captured none; the saved roster's own budget applies.
           const draft = { ...captured, pointsBudget: captured.pointsBudget === undefined ? owned.pointsBudget : captured.pointsBudget }
           const { catalogue, rules: rosterRules } = await snapshot.forRequest(draft.catalogueId)
-          if (!catalogue || !rosterRules || catalogue.index.revision !== command.roster.built.revision)
+          if (!catalogue || !rosterRules || catalogue.revision !== command.roster.built.revision)
             return unsynced(
               player.id,
               'battle-command',
@@ -267,6 +268,7 @@ export const syncBattleCommand = createServerFn({ method: 'POST' })
           battleId,
           finished,
           filled,
+          dealt,
           screen,
         } = await instance.service.submitWithWorkspace(data.token, player.id, data.expectedSeq, command, rules, {
           operationId: data.operationId,
@@ -278,7 +280,7 @@ export const syncBattleCommand = createServerFn({ method: 'POST' })
             player.id,
             battleId,
             command,
-            { result, finished, filled, screen },
+            { result, finished, filled, dealt, screen },
             performance.now() - startedAt,
             'sync',
           )

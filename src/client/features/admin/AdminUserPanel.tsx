@@ -1,8 +1,8 @@
 import { posthog } from 'posthog-js'
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, Copy, Eye, ImageOff, LogOut, Mail, Monitor, Plug, ShieldCheck, Smartphone, Trash2, X } from 'lucide-react'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Check, Copy, Eye, ImageOff, LogOut, Mail, Monitor, Plug, ShieldCheck, Smartphone, Trash2, Trophy, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from '@/components/ui/drawer'
 import { Input } from '@/components/ui/input'
@@ -27,6 +27,7 @@ import { authClient } from '../../authClient'
 import { useDateFormatting } from '../../dates'
 import {
   refreshAdminQueries,
+  adminLeaderboardExclusionsQuery,
   adminPlayerBattlesQuery,
   adminUserConnectionsQuery,
   adminUserSessionsQuery,
@@ -36,7 +37,9 @@ import { Choice } from '../../components/Choice'
 import { Fact } from '../../components/Fact'
 import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { SettingRow } from '../../components/SettingRow'
+import { LoadMore } from '../../components/LoadMore'
 import { AdminBattleRow } from './AdminBattleRow'
+import { AdminPlayerRanking } from './AdminPlayerRanking'
 import { AuthMethodIcon } from '../account/AuthMethodIcon'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Problem } from '../../components/Problem'
@@ -273,7 +276,7 @@ export function AdminUserPanel({ user, current, onClose }: { user: AdminUser; cu
 
           <Sessions user={user} current={current} notice={noticeFor('sessions')} onConfirm={setConfirming} />
           <Connections user={user} notice={noticeFor('connections')} onConfirm={setConfirming} />
-          <RecentBattles user={user} />
+          <Battles user={user} />
 
           {current ? null : (
             <section className="rounded-lg border border-destructive/40 p-4">
@@ -559,17 +562,33 @@ function Connections({ user, notice, onConfirm }: { user: AdminUser; notice: Rea
   )
 }
 
-function RecentBattles({ user }: { user: AdminUser }) {
-  const battles = useQuery(adminPlayerBattlesQuery(user.id))
-  const list = battles.data ?? []
+function Battles({ user }: { user: AdminUser }) {
+  const battles = useInfiniteQuery(adminPlayerBattlesQuery(user.id))
+  const exclusions = useQuery(adminLeaderboardExclusionsQuery())
+  const list = battles.data?.pages.flatMap((page) => page.battles) ?? []
   return (
-    <Section title="Recent battles" total={user.battleCount}>
+    <Section title="Battles" total={user.battleCount}>
+      {exclusions.data ? (
+        <AdminPlayerRanking
+          player={user}
+          keptOff={exclusions.data.players.find((player) => player.id === user.id)?.keptOff ?? null}
+          icon={<Trophy className="size-4 text-parchment" aria-hidden />}
+          title="Leaderboard"
+        />
+      ) : null}
       {battles.isPending ? <Skeleton className="h-14 w-full" /> : null}
       {list.map((battle) => (
         <AdminBattleRow key={battle.token} battle={battle} />
       ))}
+      {battles.hasNextPage ? (
+        // Pressed for, as loading by itself would keep pushing the section below out of reach.
+        <LoadMore auto={false} loading={battles.isFetchingNextPage} onLoad={() => void battles.fetchNextPage()} className="w-full">
+          Show more battles
+        </LoadMore>
+      ) : null}
       {battles.isSuccess && !list.length ? <p className="py-2 text-sm text-dim">{user.name} has not played a battle.</p> : null}
       {battles.error ? <Problem error={battles.error} /> : null}
+      {exclusions.error ? <Problem error={exclusions.error} /> : null}
     </Section>
   )
 }

@@ -335,6 +335,12 @@ export const reportFixtureResultSchema = z.object({
   vp: pair(z.number().int().min(0).max(999)),
   missionPackId: id.nullable(),
 })
+export const groupLeagueRoundsSchema = z.object({
+  token,
+  order: z.array(z.number().int().min(1).max(GROUP_LEAGUE_PLAYERS_MAX)).min(1).max(GROUP_LEAGUE_PLAYERS_MAX),
+  /** One fixture's key for each round, in the order the page read them, so a save from a stale page is refused. */
+  seen: z.array(z.string().max(256)).min(1).max(GROUP_LEAGUE_PLAYERS_MAX),
+})
 export const groupLeagueDeadlineSchema = z.object({
   token,
   round: z.number().int().min(1).max(GROUP_LEAGUE_PLAYERS_MAX),
@@ -472,6 +478,13 @@ export const adminRenameSchema = z.object({ userId: id, name: z.string().trim().
 export const adminUnlinkSchema = z.object({ userId: id, provider: z.enum(['credential', ...SOCIAL_PROVIDERS]) })
 export const adminConnectionSchema = z.object({ userId: id, connectionId: z.string().min(1).max(200) })
 export const adminBattleSchema = z.object({ battle: token })
+export const adminPlayerBattlesSchema = userSchema.extend({ before: battlesCursor.nullable().default(null) })
+export const adminLeaderboardChecksSchema = z.object({ page: z.number().int().min(0).max(10_000).default(0) })
+/** Whether the leaderboard counts a battle, or any battle of a player. */
+export const adminBattleRankingSchema = z.object({ battle: token, counts: z.boolean() })
+/** Judges a listed battle fine for the reasons it was listed for (`hintKey`), or with none has it checked again. */
+export const adminBattleReviewSchema = z.object({ battle: token, reasons: z.array(z.string().max(200)).max(20) })
+export const adminPlayerRankingSchema = userSchema.extend({ counts: z.boolean() })
 export const adminUsersSchema = z.object({
   query: z.string().trim().max(100).default(''),
   sort: z.enum(ADMIN_USER_SORTS).default('joined'),
@@ -572,6 +585,17 @@ export const combatLoadoutSchema = z
     fieldedAt,
   })
   .overwrite(fieldedOrCurrentIds)
+/**
+ * A side no list holds, whose picks without a VS pick `vsOfferedPicksOf` offers one for, read under current IDs as the
+ * side's other reads are, so a link naming a retired entry is offered its current unit's VS pick.
+ */
+export const offeredPicksSchema = z
+  .object({
+    catalogueId,
+    detachmentIds: z.array(detachmentIdSchema).max(DETACHMENTS_MAX).default([]),
+    picks: picksSchema.min(1),
+  })
+  .overwrite(currentRosterIds)
 export const savedRosterDatasheetSchema = z.object({ id, pickIndex: z.number().int().min(0).max(99) })
 export const datasheetSlugSchema = z.object({ catalogueId, slug })
 
@@ -632,6 +656,11 @@ export const saveRosterSchema = rosterContentSchema
       .literal(true)
       .optional()
       .describe('Sent by code that starts a choice on its printed default; a save without it keeps each unit on its cheapest.'),
+    // Kept out of the content a review compares too.
+    customUnits: z
+      .literal(true)
+      .optional()
+      .describe("Sent by code that reads a unit's customisation; a save without it keeps each unit's stored one."),
   })
   .overwrite(sentRosterIds)
 
@@ -678,7 +707,8 @@ export type ImportRosterInput = z.infer<typeof importRosterSchema>
 export const detachmentRulesSchema = z
   .object({
     catalogueId: id,
-    detachmentNames: z.array(z.string().min(1).max(120)).min(1).max(DETACHMENTS_MAX),
+    /** None for an army that takes no Detachment, as a Titan Legions one, which still has the core Stratagems. */
+    detachmentNames: z.array(z.string().min(1).max(120)).max(DETACHMENTS_MAX),
     detachmentIds: z.array(detachmentIdSchema).max(DETACHMENTS_MAX).optional(),
   })
   .overwrite(({ detachmentIds, ...data }) => {

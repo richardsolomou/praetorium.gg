@@ -4,8 +4,12 @@ import { bookOf } from './catalogue.fixtures'
 import { detachmentReference } from '../shared/detachmentReference'
 import { vsRosterData } from '../shared/vsDataLegality'
 
+/** A datasheet of the book's own, which gives it a faction page for its Detachments' pages to sit under. */
+const datasheet = { id: 'squad', name: 'Squad', type: 'unit' as const }
+
 it("lists no rows a card or the catalogue prints for a Detachment VS Data has no record of, at VS Data's points", () => {
   const loaded = bookOf({
+    selectionEntries: [datasheet],
     sharedSelectionEntries: [
       {
         id: 'wrapper',
@@ -65,6 +69,7 @@ it("lists no rows a card or the catalogue prints for a Detachment VS Data has no
 it('shows an enhancement VS Data prices under another name once, by its VS Data id', () => {
   const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const book = bookOf({
+    selectionEntries: [datasheet],
     sharedSelectionEntries: [
       {
         id: 'wrapper',
@@ -137,6 +142,7 @@ it('shows an enhancement VS Data prices under another name once, by its VS Data 
 it("suggests an empty alert for a rule held under another Army Faction, so the editor doesn't read the card's words", () => {
   const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const book = bookOf({
+    selectionEntries: [datasheet],
     sharedSelectionEntries: [
       {
         id: 'wrapper',
@@ -219,6 +225,7 @@ it("suggests an empty alert for a rule held under another Army Faction, so the e
 it("lists a Detachment's rows by its VS Data record: rules the catalogue doesn't print, and an Upgrade no option offers at its record's points and without its card's words", () => {
   const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const book = bookOf({
+    selectionEntries: [datasheet],
     sharedSelectionEntries: [
       {
         id: 'wrapper',
@@ -314,6 +321,7 @@ it("lists a Detachment's rows by its VS Data record: rules the catalogue doesn't
 it('says who may take each Enhancement as its keyword selectors admit, where `nonCharacters` still names CHARACTER in each', () => {
   const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const book = bookOf({
+    selectionEntries: [datasheet],
     sharedSelectionEntries: [
       {
         id: 'wrapper',
@@ -396,81 +404,4 @@ it('says who may take each Enhancement as its keyword selectors admit, where `no
     ['Banner', 'any unit, CHARACTER or not, that is not an EPIC HERO'],
     ['Raider', 'a CHARACTER, EPIC HEROES included'],
   ])
-})
-
-it('links the rules a Detachment rule’s and a Stratagem’s VS Data records reference', () => {
-  const book = bookOf({
-    sharedRules: [
-      { id: 'lethal-hits', name: 'Lethal Hits', description: 'Critical Hits wound automatically.' },
-      { id: 'sustained-hits', name: 'Sustained Hits', description: 'Critical Hits score extra hits.' },
-    ],
-    sharedSelectionEntries: [
-      {
-        id: 'wrapper',
-        name: 'Detachment',
-        type: 'upgrade',
-        selectionEntryGroups: [
-          { id: 'choices', name: 'Detachment', selectionEntries: [{ id: 'shield', name: 'Shield Host', type: 'upgrade' }] },
-        ],
-      },
-    ],
-  })
-  const vsRoster = vsRosterData(
-    {
-      release: 'test',
-      rulesVersion: { edition: '11th', update: 'test' },
-      unavailable: [],
-      points: [],
-      definitions: {
-        faction: { host: { name: 'Host', data: { formatVersion: 2 } } },
-        detachment: {
-          'host.shield': {
-            name: 'Shield Host',
-            data: { formatVersion: 2, faction: 'host', rules: ['host.shield.ward'], stratagems: ['host.shield.strike'] },
-          },
-        },
-      },
-    },
-    { books: { cat: 'host' }, detachments: { shield: 'host.shield' }, units: {}, enhancements: {} },
-    null,
-    () => undefined,
-  )
-  // The Stratagem holds no words: the rules it names are its record's.
-  const strike = { id: 'host.shield.strike', name: 'Strike', cp: 1, type: 'Battle Tactic', phases: [], turn: null }
-  const card = {
-    id: 'shield-host',
-    name: 'Shield Host',
-    points: null,
-    dispositions: [],
-    rules: [],
-    enhancements: [],
-    upgrades: [],
-    stratagems: [strike],
-  }
-  const rules = {
-    attribution: 'Community data',
-    factionKeys: new Map(),
-    byDetachment: new Map(),
-    detachmentReferences: new Map(),
-    detachmentDetails: new Map([['test-catalogue', new Map([['shield-host', card]])]]),
-    dispositions: new Map(),
-  } as Partial<LoadedRules> as LoadedRules
-  const reference = detachmentReference(
-    {
-      ...book,
-      vsRoster: {
-        ...vsRoster,
-        abilities: { records: { byId: {}, bySheet: {} }, names: { 'host.shield.ward': 'Ward' } },
-        facts: {
-          'ability:host.shield.ward': { references: ['Sustained Hits'] },
-          'ability:host.shield.strike': { references: ['Lethal Hits'] },
-        },
-      },
-    },
-    rules,
-    'cat',
-    'shield-host',
-  )
-
-  expect(reference?.keywordRules.map((rule) => rule.name).toSorted()).toEqual(['Lethal Hits', 'Sustained Hits'])
 })

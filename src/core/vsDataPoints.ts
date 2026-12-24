@@ -1,9 +1,12 @@
 import type { PointsCost, PointsSnapshot, PointsUnit } from './vsDataConstruction'
 
-/** `copy` is which copy of the unit this is in the army, counting from 1. */
+/**
+ * `copy` is which copy of the unit this is in the army, counting from 1; `option` the roster option that adds the item,
+ * for a copy the unit doesn't carry on its own.
+ */
 export type PointsRef =
   | { kind: 'unit'; faction: string; unit: string; models: number; copy?: number; composition?: string }
-  | { kind: 'wargear'; faction: string; unit: string; item: string }
+  | { kind: 'wargear'; faction: string; unit: string; item: string; option?: string }
   | { kind: 'detachment'; faction: string; detachment: string }
   | { kind: 'enhancement'; faction: string; detachment: string; enhancement: string }
 
@@ -37,23 +40,16 @@ export function lookupPoints(snapshot: PointsSnapshot, ref: PointsRef): PointsLo
   const unit = faction.units.find((candidate) => candidate.id === ref.unit)
   if (!unit) return miss('unknown-unit')
   if (ref.kind === 'wargear') {
-    const item = unit.wargear?.find((candidate) => candidate.item === ref.item)
-    return item ? value(item.points) : miss('unknown-wargear')
+    const rows = unit.wargear?.filter((candidate) => candidate.item === ref.item) ?? []
+    const row =
+      (ref.option !== undefined && rows.find((candidate) => candidate.option === ref.option)) ||
+      rows.find((candidate) => candidate.option === undefined)
+    if (row) return value(row.points)
+    // An item priced only through other options costs nothing here, as a copy the unit carries on its own.
+    return rows.length ? value(0) : miss('unknown-wargear')
   }
   return unitCost(unit, ref.models, ref.copy ?? 1, ref.composition)
 }
-
-// VS Data prices an item for every one a unit carries, but the app prices these per option row: free as the
-// datasheet's own, charged only where another option adds one. By points snapshot, as only some app builds price the
-// rows apart: build 995 (MFM 1.6) leaves the Valiant's two multi-meltas free, build 1008 (MFM 1.7) charges them.
-// vs-data-tools#308 removes this table.
-const FREE_WARGEAR: Readonly<Record<string, Readonly<Record<string, Readonly<Record<string, number>>>>>> = {
-  'mfm-1-6': { 'black-templars.gladiator-valiant': { 'black-templars.gladiator-valiant.multi-melta': 2 } },
-}
-
-/** How many of the item `unit` carries free under these snapshots, which its VS Data wargear price leaves out. */
-export const freeDefaultWargear = (snapshots: readonly PointsSnapshot[], unit: string, item: string) =>
-  snapshots.reduce((free, snapshot) => free || (FREE_WARGEAR[snapshot.id]?.[unit]?.[item] ?? 0), 0)
 
 /** The first snapshot that prices the reference: the update's own, then its Legends companion. */
 export function pointsAt(snapshots: readonly PointsSnapshot[], ref: PointsRef): PointsLookup {
@@ -74,18 +70,6 @@ export function unitCostRows(snapshots: readonly PointsSnapshot[], faction: stri
     if (found) return tierOf(found, copy)?.costs ?? null
   }
   return null
-}
-
-/**
- * The items VS Data prices on the unit, from the first snapshot that holds it, as `pointsAt` reads them. One whose price
- * is not settled is left out, so it never makes a name match ambiguous.
- */
-export function unitWargearItems(snapshots: readonly PointsSnapshot[], faction: string, unit: string): string[] {
-  for (const snapshot of snapshots) {
-    const found = snapshot.factions.find((candidate) => candidate.id === faction)?.units.find((candidate) => candidate.id === unit)
-    if (found) return (found.wargear ?? []).flatMap((item) => (typeof item.points === 'number' ? [item.item] : []))
-  }
-  return []
 }
 
 const tierOf = (unit: PointsUnit, copy: number) => unit.tiers.find(({ copies }) => copy >= copies.from && copy <= (copies.to ?? Infinity))

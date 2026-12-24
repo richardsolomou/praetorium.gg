@@ -345,8 +345,8 @@ function AccountOnboardingGuide({ userId }: { userId?: string }) {
               } ${
                 atTop
                   ? setupPrompt
-                    ? 'top-[calc(7.5rem+env(safe-area-inset-top))]'
-                    : 'top-[calc(4rem+env(safe-area-inset-top))]'
+                    ? 'top-[calc(7.5rem+var(--dialog-inset-top))]'
+                    : 'top-[calc(4rem+var(--dialog-inset-top))]'
                   : setupPrompt
                     ? 'bottom-[calc(9rem+env(safe-area-inset-bottom))]'
                     : 'bottom-[calc(5rem+env(safe-area-inset-bottom))]'
@@ -361,10 +361,12 @@ function AccountOnboardingGuide({ userId }: { userId?: string }) {
   )
 }
 
-/** The nearest box that scrolls the element, else the window. */
+/** The nearest box that scrolls the element, else the window, or null on a layer fixed to the screen, such as a dialog. */
 function scrollingParent(element: HTMLElement) {
-  for (let node = element.parentElement; node; node = node.parentElement) {
-    if (/auto|scroll/.test(getComputedStyle(node).overflowY) && node.scrollHeight > node.clientHeight) return node
+  for (let node: HTMLElement | null = element; node; node = node.parentElement) {
+    const { overflowY, position } = getComputedStyle(node)
+    if (node !== element && /auto|scroll/.test(overflowY) && node.scrollHeight > node.clientHeight) return node
+    if (position === 'fixed') return null
   }
   return document.scrollingElement
 }

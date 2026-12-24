@@ -2,26 +2,20 @@ import { describe, expect, it } from 'vitest'
 import type { RosterPick } from '../core/roster'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { calculateRosterPrice } from '../shared/pricing'
-import { rosterCombatant } from '../shared/rosterCombatRules'
 import { rosterLoadoutDatasheets } from '../shared/rosterReads'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { textFactsOfVsData } from '../shared/vsDataEffects'
-import { vsRosterData } from '../shared/vsDataLegality'
-import { shelfOf } from './catalogue.fixtures'
+import { shelfOf, testVsRoster, vsRecord as record } from './catalogue.fixtures'
 
 // A Detachment rule that gives the units it names a keyword the catalogue's datasheets don't hold, as Abhuman Auxiliaries
 // gives Ratlings ABHUMAN, read by the rule's VS Data ID. Book 1's Forge gives it too, which a list of this book can only
 // store, never buy.
-const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 const abhuman = (recipients: string[]) =>
   textFactsOfVsData({ grants: { keywords: [{ keyword: 'ABHUMAN', recipientKeywords: recipients, to: 'unit' }] } })
 const vsRoster = {
-  ...vsRosterData(
+  ...testVsRoster(
     {
-      release: 'test',
       rulesVersion: { edition: '11th', update: 'MFM 1.6' },
-      unavailable: [],
-      points: [],
       definitions: {
         faction: { host: record('Host', {}), other: record('Other', {}) },
         unit: {
@@ -45,9 +39,7 @@ const vsRoster = {
       books: { cat: 'host', 'cat-1': 'other' },
       detachments: { auxiliaries: 'host.auxiliaries', plain: 'host.plain', forge: 'other.forge' },
       units: { ratlings: 'host.ratlings', bullgryns: 'host.bullgryns', ogryns: 'host.ogryns' },
-      enhancements: {},
     },
-    null,
     (id) => ({ ratlings: 'Ratlings', bullgryns: 'Bullgryns', ogryns: 'Ogryns' })[id],
   ),
   facts: {
@@ -83,15 +75,6 @@ const cardKeywords = (pick: RosterPick, detachmentIds: string[]) =>
 const holds = (keywords: string[]) => keywords.filter((keyword) => keyword.toLowerCase() === 'abhuman').length
 
 describe('a keyword a Detachment rule gives the units it names', () => {
-  it("shows on a VS pick's and a catalogue pick's builder sheet only in a list buying the Detachment", () => {
-    expect([
-      holds(sheetKeywords(vsPick('ratlings'), ['auxiliaries'])),
-      holds(sheetKeywords(vsPick('ratlings'), ['plain'])),
-      holds(sheetKeywords({ entryId: 'ratlings' }, ['auxiliaries'])),
-      holds(sheetKeywords({ entryId: 'ratlings' }, ['plain'])),
-    ]).toEqual([1, 0, 1, 0])
-  })
-
   it("never comes from a Detachment a list stores but its book doesn't offer", () => {
     expect([
       holds(cardKeywords(vsPick('ratlings'), ['auxiliaries'])),
@@ -101,25 +84,11 @@ describe('a keyword a Detachment rule gives the units it names', () => {
     ]).toEqual([1, 0, 0, 0])
   })
 
-  it('shows once beside the same keyword the catalogue spells in another case', () => {
-    expect([
-      holds(sheetKeywords(vsPick('bullgryns'), ['auxiliaries'])),
-      holds(sheetKeywords({ entryId: 'bullgryns' }, ['auxiliaries'])),
-    ]).toEqual([1, 1])
-  })
-
   it("reaches a VS pick's sheet by the keywords VS Data fields it with, where its catalogue datasheet lacks them", () => {
     expect([
       holds(sheetKeywords(vsPick('ogryns'), ['auxiliaries'])),
       holds(cardKeywords(vsPick('ogryns'), ['auxiliaries'])),
       holds(sheetKeywords({ entryId: 'ogryns' }, ['auxiliaries'])),
     ]).toEqual([1, 1, 0])
-  })
-
-  it('reaches each unit the simulator fields from the list, a VS pick by the keywords VS Data fields it with', () => {
-    const list = [{ entryId: 'ratlings' }, vsPick('ogryns'), { entryId: 'ogryns' }]
-    const fielded = (pickIndex: number) =>
-      rosterCombatant(loaded, null, { catalogueId: 'cat', detachmentIds: ['auxiliaries'], picks: list, pickIndex })?.selected.keywords
-    expect([0, 1, 2].map(fielded)).toEqual([['Infantry', 'Ratlings', 'Abhuman'], ['Infantry', 'Ogryn', 'Abhuman'], ['Infantry']])
   })
 })

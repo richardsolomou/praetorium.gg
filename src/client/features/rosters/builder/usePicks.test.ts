@@ -1,12 +1,28 @@
 import { describe, expect, it } from 'vitest'
 import { type KeyedPick, unitsByPick } from '../rosterPicks'
-import { draftModels, pickEditor, requestedUnit, settledWarlord, unitLimitMessage, vsTakesSteps } from './usePicks'
+import { removedUnit } from './removedUnit'
+import {
+  batchFits,
+  draftModels,
+  heldCopies,
+  pickEditor,
+  requestedUnit,
+  settledWarlord,
+  unitLimitMessage,
+  vsPriceChange,
+  vsTakesSpread,
+  vsTakesSteps,
+  type WargearPress,
+} from './usePicks'
 import { definitions } from '../../../../core/vsUnit.fixtures'
 import { vsFirstFielding, vsUnitRecords } from '../../../../core/vsDataUnit'
 import { withHeldVs } from '../../../../core/savedPicks'
+import { priceVsRoster } from '../../../../core/vsDataRoster'
+import type { VsPick } from '../../../../core/roster'
 import { VS_ENHANCEMENT, VS_MODELS } from '../../../../core/unitChoices'
-import { grenadierRecords, grenadierSquad } from '../../../../core/vsCompositions.fixtures'
+import { grenadierRecords, grenadierSquad, headtakerRecords, headtakers } from '../../../../core/vsCompositions.fixtures'
 import { vsDataDefinitions } from '../../../../core/vsDataConstruction'
+import { vsPickReadIn } from '../../../../core/vsPickUpgrade'
 
 /** The group a model's heavy weapon is chosen from, and a choice nested under it. */
 const group = 'members/heavy-terminator/heavy-weapon'
@@ -49,6 +65,70 @@ function harness(models = 3) {
   })
   return { edit, pick: () => picks()[0] }
 }
+
+describe('a unit two entry IDs name', () => {
+  const listedAs = new Map([['headtakers-2', 'headtakers']])
+  const limits = new Map([
+    ['headtakers', 3],
+    ['headtakers-2', 3],
+  ])
+  const pick = (key: number, entryId: string): KeyedPick => ({ key, entryId, catalogueId: 'space-wolves' })
+  const mixed = [pick(0, 'headtakers'), pick(1, 'headtakers-2'), pick(2, 'headtakers')]
+  const context = { catalogueId: 'space-wolves', units: [], limits, listedAs }
+
+  it('holds as many copies under each ID as the list holds of the unit', () => {
+    expect(heldCopies([...mixed, pick(3, 'hounds')], listedAs)).toEqual({ headtakers: 3, 'headtakers-2': 3, hounds: 1 })
+  })
+
+  it.each(['headtakers', 'headtakers-2'])('refuses a copy past its limit added as %s', (entryId) => {
+    const { edit, picks } = editor(mixed, context)
+    edit.add(entryId)
+    expect(picks()).toEqual(mixed)
+  })
+
+  it('refuses to duplicate either copy past its limit, and duplicates one within it', () => {
+    const full = editor(mixed, context)
+    full.edit.duplicate(1)
+    const two = editor(mixed.slice(0, 2), context, () => 9)
+    two.edit.duplicate(1)
+    expect([full.picks(), two.picks().map((held) => held.entryId)]).toEqual([mixed, ['headtakers', 'headtakers-2', 'headtakers-2']])
+  })
+
+  it('counts a saved loadout’s copies against the limit under either ID', () => {
+    const batch = [{ entryId: 'headtakers-2' }, { entryId: 'headtakers' }]
+    const held = (count: number) => heldCopies(mixed.slice(0, count), listedAs)
+    expect([batchFits(batch, held(1), limits, [], listedAs), batchFits(batch, held(2), limits, [], listedAs)]).toEqual([true, false])
+  })
+})
+
+it('keeps a resized unit on the datasheet its saved one was split into', () => {
+  const lances = 'adeptus-custodes.venatari-with-verutum-lances'
+  const destroyers = 'adeptus-custodes.venatari-with-kinetic-destroyers'
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const split = vsDataDefinitions({
+    release: 'test',
+    rulesVersion: { edition: '11th', update: 'test' },
+    unavailable: [],
+    points: [],
+    definitions: {
+      unit: { [destroyers]: record('Venatari', { faction: 'adeptus-custodes', sizes: [3] }) },
+      model: { [`${destroyers}.venatari`]: record('Venatari', { unit: destroyers, min: 3, max: 3, wargear: {} }) },
+    },
+  })
+  const vs = {
+    models: { [`${lances}.venatari`]: 6 },
+    options: { [`${lances}.venatari-custodian-venatari-lance`]: { [`${lances}.kinetic-destroyer-and-tarsis-buckler`]: 6 } },
+  }
+  const { edit, picks } = editor([{ key: 0, entryId: 'venatari', vs }], {
+    catalogueId: 'custodes',
+    units: [{ size: { models: 6, min: 3, max: 3 }, toggles: [], choices: [], vs: vsUnitRecords(split, destroyers)! }],
+  })
+  edit.resize(0, (models) => models - 1)
+  expect(vsPickReadIn(split, lances, picks()[0]!.vs!)).toEqual({
+    unit: destroyers,
+    vs: { models: { [`${destroyers}.venatari`]: 3 }, options: {} },
+  })
+})
 
 describe('consecutive counter presses', () => {
   it('resizes from the current equipment and removes remembered inactive compositions', () => {
@@ -464,6 +544,65 @@ describe('unit nicknames and notes', () => {
   })
 })
 
+describe('a VS pick its unit is built from the catalogue for', () => {
+  // As a device holding VS Data older than the pick's builds it: newer VS Data would read the `vs` over the edit.
+  const vs = { models: { 'castellum-stronghold': 1 }, options: { 'castellum-stronghold-weapons': { 'twin-icarus-missiles': 1 } } }
+  function editedStale(run: (edit: Edit) => void, repricing: Parameters<typeof pickEditor>[1]['repricing'] = false) {
+    const { edit, picks } = editor([{ key: 0, entryId: 'stronghold', catalogueId: 'imperium', vs }], {
+      catalogueId: 'imperium',
+      repricing,
+      units: [
+        {
+          size: { models: 1, min: 1, max: 1 },
+          toggles: [],
+          choices: [
+            {
+              key: 'weapons',
+              options: [
+                { id: 'missiles', count: 1 },
+                { id: 'battle-cannon', count: 0 },
+              ],
+            },
+          ],
+        },
+      ],
+    })
+    run(edit)
+    return picks()[0]
+  }
+
+  it('saves a loadout edit as its catalogue choices alone', () => {
+    expect(editedStale((edit) => edit.choose(0, 'weapons', 'battle-cannon'))).toEqual({
+      key: 0,
+      entryId: 'stronghold',
+      catalogueId: 'imperium',
+      choices: { weapons: 'battle-cannon' },
+    })
+  })
+
+  it('keeps its `vs` through an edit that leaves its loadout alone', () => {
+    expect(editedStale((edit) => edit.annotate(0, 'nickname', 'Bastion'))?.vs).toEqual(vs)
+  })
+
+  // The unit may be the last price's placeholder for a pick a reselect has since given a `vs` VS Data reads.
+  it('keeps its `vs` through a loadout edit while the list reprices from picks it does not know', () => {
+    expect(editedStale((edit) => edit.choose(0, 'weapons', 'battle-cannon'), true)?.vs).toEqual(vs)
+  })
+
+  it('keeps its `vs` through a loadout edit while the list reprices, its unit priced before a reselect wrote that `vs`', () => {
+    expect(
+      editedStale((edit) => edit.choose(0, 'weapons', 'battle-cannon'), [{ entryId: 'stronghold', catalogueId: 'imperium' }])?.vs,
+    ).toEqual(vs)
+  })
+
+  // Another pick's reprice says nothing about this one: its unit was built from this very `vs`, which VS Data here can't read.
+  it('saves a loadout edit as its catalogue choices while the list reprices, its unit priced from it as it stands', () => {
+    expect(
+      editedStale((edit) => edit.choose(0, 'weapons', 'battle-cannon'), [{ entryId: 'stronghold', catalogueId: 'imperium', vs }]),
+    ).toEqual({ key: 0, entryId: 'stronghold', catalogueId: 'imperium', choices: { weapons: 'battle-cannon' } })
+  })
+})
+
 describe('starting embarks', () => {
   function embarked(run: (edit: Edit) => void, start: Partial<KeyedPick>[] = [{}, {}, {}]) {
     const { edit, picks } = editor(
@@ -489,6 +628,51 @@ describe('starting embarks', () => {
 
   it('leaves passengers on the battlefield when their transport is removed', () => {
     expect(embarked((edit) => edit.drop(2), [{ embarkedIn: 12 }])[0]).not.toHaveProperty('embarkedIn')
+  })
+
+  it('puts a removed transport back in its place with its passengers, but not one since attached elsewhere', () => {
+    const { edit, picks } = editor(
+      [
+        { key: 10, entryId: 'squad', catalogueId: 'imperium', embarkedIn: 12 },
+        { key: 11, entryId: 'captain', catalogueId: 'imperium', embarkedIn: 12 },
+        { key: 12, entryId: 'rhino', catalogueId: 'imperium' },
+        { key: 13, entryId: 'guard', catalogueId: 'imperium' },
+      ],
+      { catalogueId: 'imperium', units: [] },
+    )
+    const removed = removedUnit(picks(), 2)!
+    edit.drop(2)
+    edit.join(1, 13)
+    edit.restore(removed, false)
+    expect(picks().map(({ key, embarkedIn, attachedTo }) => ({ key, embarkedIn, attachedTo }))).toEqual([
+      { key: 10, embarkedIn: 12, attachedTo: undefined },
+      { key: 11, embarkedIn: undefined, attachedTo: 13 },
+      { key: 12, embarkedIn: undefined, attachedTo: undefined },
+      { key: 13, embarkedIn: undefined, attachedTo: undefined },
+    ])
+  })
+
+  it('puts a removed Warlord back wearing the crown the list passed on when it left', () => {
+    const { edit, picks } = editor(
+      [
+        { key: 20, entryId: 'squad', catalogueId: 'imperium', attachedTo: 21, toggles: { warlord: 1 } },
+        { key: 21, entryId: 'guard', catalogueId: 'imperium' },
+        { key: 22, entryId: 'captain', catalogueId: 'imperium' },
+      ],
+      {
+        catalogueId: 'imperium',
+        units: [undefined, { size: { models: 1, min: 1, max: 1 }, toggles: [{ key: 'warlord', name: 'Warlord' }], choices: [] }],
+      },
+    )
+    const removed = removedUnit(picks(), 0)!
+    edit.drop(0)
+    edit.toggle(1, 'warlord', 'Warlord', true)
+    edit.restore(removed, true)
+    expect(picks().map(({ key, attachedTo, toggles }) => ({ key, attachedTo, warlord: toggles?.warlord }))).toEqual([
+      { key: 20, attachedTo: 21, warlord: 1 },
+      { key: 21, attachedTo: undefined, warlord: undefined },
+      { key: 22, attachedTo: undefined, warlord: 0 },
+    ])
   })
 
   it('clears several starting embarks at once', () => {
@@ -734,13 +918,17 @@ describe('a VS Data pick', () => {
 
 describe('a VS Data pick its compositions size', () => {
   const { unit: id, sergeant, grenadiers, team, specials, plasmaGun } = grenadierSquad
-  const grenadierDefinitions = vsDataDefinitions({
-    release: 'test',
-    rulesVersion: { edition: '11th', update: 'test' },
-    unavailable: [],
-    points: [],
-    definitions: grenadierRecords,
-  })
+  const defined = (records: typeof grenadierRecords) =>
+    vsDataDefinitions({
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: records,
+    })
+  const squad = grenadierRecords.unit![id]!
+  // Fielded at nine alone, so no composition gives the Heavy Weapons Team up.
+  const nineAlone = { ...grenadierRecords, unit: { [id]: { ...squad, data: { ...squad.data, sizes: [9] } } } }
   const nine = { models: { [sergeant]: 1, [grenadiers]: 7, [team]: 1 }, options: {} }
   const unit = {
     size: { models: 9, min: 9, max: 10, options: [9, 10] },
@@ -754,17 +942,49 @@ describe('a VS Data pick its compositions size', () => {
         ],
       },
     ],
-    vs: vsUnitRecords(grenadierDefinitions, id)!,
+    vs: vsUnitRecords(defined(grenadierRecords), id)!,
   }
+  const stuck = { ...unit, vs: vsUnitRecords(defined(nineAlone), id)! }
   const served = { key: 0, entryId: 'grenadiers', catalogueId: 'astra-militarum', translatedVs: nine }
 
-  it('refuses a models press none of its compositions fields, and keeps reading the translation it was served', () => {
-    const { edit, picks } = editor([served], { catalogueId: 'astra-militarum', units: [unit] })
-    edit.spread(0, VS_MODELS, () => ({ [grenadiers]: 8, [team]: 0 }))
-    expect(picks()[0]).toEqual(served)
+  it('refuses a models press that leads to no composition, and keeps reading the translation it was served', () => {
+    const { edit, picks } = editor([served], { catalogueId: 'astra-militarum', units: [stuck] })
+    const press = () => ({ [grenadiers]: 8, [team]: 0 })
+    edit.spread(0, VS_MODELS, press)
+    expect([picks()[0], vsTakesSpread(served, stuck, [[VS_MODELS, press]])]).toEqual([served, false])
   })
 
-  it('refuses a models press none of its compositions fields even where it trims wargear past its cap', () => {
+  it('moves a models press to a composition of another size where its own size has none that way', () => {
+    const { edit, picks } = editor([served], { catalogueId: 'astra-militarum', units: [unit] })
+    edit.spread(0, VS_MODELS, () => ({ [grenadiers]: 8, [team]: 0 }))
+    expect(picks()[0]?.vs?.models).toEqual({ [sergeant]: 1, [grenadiers]: 9, [team]: 0 })
+  })
+
+  it('moves a models press to the next composition of the same size, keeping the wargear that still fits', () => {
+    const { headtaker, wolf, weapons, shield } = headtakers
+    const pressed = (models: Record<string, number>, shields: number, counts: Record<string, number>) => {
+      const vs = { models, options: { [weapons]: { [shield]: shields } } }
+      const priced = {
+        size: { models: 6, min: 3, max: 12, options: [3, 6, 12] },
+        toggles: [],
+        choices: [{ key: VS_MODELS, options: Object.entries(models).map(([model, count]) => ({ id: model, count })) }],
+        vs: vsUnitRecords(defined(headtakerRecords), headtakers.unit)!,
+      }
+      const pick = { key: 0, entryId: 'headtakers', catalogueId: 'space-wolves', vs }
+      const { edit, picks } = editor([pick], { catalogueId: 'space-wolves', units: [priced] })
+      edit.spread(0, VS_MODELS, () => counts)
+      return picks()[0]!.vs
+    }
+    expect([
+      pressed({ [headtaker]: 3, [wolf]: 3 }, 2, { [wolf]: 2, [headtaker]: 4 }),
+      pressed({ [headtaker]: 6, [wolf]: 0 }, 5, { [wolf]: 1, [headtaker]: 5 }),
+    ]).toEqual([
+      { models: { [headtaker]: 6, [wolf]: 0 }, options: { [weapons]: { [shield]: 2 } } },
+      { models: { [headtaker]: 3, [wolf]: 3 }, options: { [weapons]: { [shield]: 3 } } },
+    ])
+  })
+
+  it('refuses a models press that leads to no composition even where it trims wargear past its cap', () => {
     // Three plasma guns where two are allowed, as a list saved through the API may hold: the press would trade that problem
     // for the composition's, leaving as many problems as before.
     const overCap = {
@@ -775,7 +995,7 @@ describe('a VS Data pick its compositions size', () => {
         carrierGuessed: { item: plasmaGun, kind: grenadiers },
       },
     }
-    const { edit, picks } = editor([overCap], { catalogueId: 'astra-militarum', units: [unit] })
+    const { edit, picks } = editor([overCap], { catalogueId: 'astra-militarum', units: [stuck] })
     edit.spread(0, VS_MODELS, () => ({ [grenadiers]: 8, [team]: 0 }))
     expect(picks()[0]).toEqual(overCap)
   })
@@ -839,6 +1059,94 @@ describe('a VS Data swap pressed step by step', () => {
         ],
       ),
     ).toBe(true)
+  })
+})
+
+describe('what a press changes a VS Data unit’s points by', () => {
+  // Two suits that start with a priced pod, as Crisis Fireknives do, each swapping it for a free rifle or a dearer lance.
+  const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
+  const id = 'host.suits'
+  const [suit, swap] = [`${id}.suit`, `${id}.swap`]
+  const [pod, rifle, lance] = ['host.pod', 'host.rifle', 'host.lance'] as const
+  const priced = vsDataDefinitions({
+    release: 'test',
+    rulesVersion: { edition: '11th', update: 'test' },
+    unavailable: [],
+    points: [
+      {
+        id: 'test',
+        factions: [
+          {
+            id: 'host',
+            detachments: [],
+            units: [
+              {
+                id,
+                name: 'Suits',
+                tiers: [{ copies: { from: 1 }, costs: [{ models: 2, points: 100 }] }],
+                wargear: [
+                  { item: pod, points: 5 },
+                  { item: lance, points: 15 },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+    definitions: {
+      faction: { host: record('Host') },
+      unit: { [id]: record('Suits', { faction: 'host', keywords: [], sizes: [2] }) },
+      model: { [suit]: record('Suit', { unit: id, min: 2, max: 2, wargear: { [pod]: 1 } }) },
+      'roster-option': {
+        [swap]: record('Swap', {
+          unit: id,
+          carrier: suit,
+          per: 'carrier',
+          choose: { min: 0, max: 1 },
+          replaces: { [pod]: 1 },
+          choices: [rifle, lance],
+        }),
+      },
+      wargear: { [pod]: record('Pod'), [rifle]: record('Rifle'), [lance]: record('Lance') },
+    },
+  })
+  const unit = {
+    size: { models: 2, min: 2, max: 2 },
+    toggles: [],
+    choices: [{ key: swap, options: [rifle, lance].map((weapon) => ({ id: weapon, count: 0 })) }],
+    vs: vsUnitRecords(priced, id)!,
+  }
+  const total = ({ models, options }: VsPick) =>
+    priceVsRoster(priced, { faction: 'host', detachments: [], units: [{ unit: id, models, options }] }).points
+
+  it.each<[string, Record<string, number>, Record<string, number>, number]>([
+    ['a free weapon in place of a priced one', {}, { [rifle]: 1 }, -5],
+    ['a dearer weapon in place of a priced one', {}, { [lance]: 1 }, 10],
+    ['the priced weapon given back', { [rifle]: 2 }, { [rifle]: 1 }, 5],
+    ['a swap for another swap', { [lance]: 1 }, { [lance]: 0, [rifle]: 1 }, -15],
+    ['a group moving together', { [rifle]: 2 }, { [rifle]: 0, [lance]: 2 }, 30],
+  ])('says what the total does for %s', (_, held, counts, change) => {
+    const pick = { key: 0, entryId: 'suits', catalogueId: 'host', vs: { models: { [suit]: 2 }, options: { [swap]: held } } }
+    const press: WargearPress = [swap, () => counts]
+    const { edit, picks } = editor([pick], { catalogueId: 'host', units: [unit] })
+    edit.spread(0, swap, () => counts)
+    expect(total(picks()[0]!.vs!) - total(pick.vs)).toBe(change)
+    expect(vsPriceChange(pick, unit, [press])).toBe(change)
+  })
+
+  it('says what an option of a full group changes once the group is put down', () => {
+    const full = { key: 0, entryId: 'suits', catalogueId: 'host', vs: { models: { [suit]: 2 }, options: { [swap]: { [rifle]: 2 } } } }
+    const one: WargearPress = [swap, () => ({ [lance]: 1 })]
+    expect(vsPriceChange(full, unit, [one], [[swap, () => ({ [rifle]: 0 })]])).toBe(
+      total({ ...full.vs, options: { [swap]: { [lance]: 1 } } }) - total({ ...full.vs, options: {} }),
+    )
+  })
+
+  it('says nothing from records a device saved before they carried prices', () => {
+    const { points: _points, ...old } = unit.vs
+    const pick = { key: 0, entryId: 'suits', catalogueId: 'host', vs: { models: { [suit]: 2 }, options: {} } }
+    expect(vsPriceChange(pick, { ...unit, vs: old }, [[swap, rifle]])).toBeUndefined()
   })
 })
 
@@ -925,5 +1233,81 @@ describe('a saved pick the price could not build', () => {
 
   it('settles the Warlord on the pick its unit stands for', () => {
     expect(settledWarlord(picks, unitsByPick([lord], picks.length), true)?.index).toBe(1)
+  })
+})
+
+describe('reselecting a unit kept as last built', () => {
+  const first = { models: { captain: 1 }, options: {} }
+  const kept: KeyedPick = {
+    key: 3,
+    entryId: 'captain',
+    catalogueId: 'imperium',
+    choices: { weapon: 'relic-blade' },
+    toggles: { warlord: 1 },
+    nickname: 'Brother Tor',
+    note: 'Lead the line',
+    attachedTo: 0,
+    frozen: {
+      key: '0123456789abcdef',
+      rulesVersion: 'mfm-1-7',
+      capturedAt: 1,
+      name: 'Captain',
+      points: 80,
+      models: 1,
+      wargear: [],
+      enhancements: [],
+      upgrades: [],
+      errors: [],
+      combat: null,
+    },
+  }
+
+  it('fields it afresh by VS Data, keeping its place, name, note and the unit it joins', () => {
+    const { edit, picks } = editor([{ key: 0, entryId: 'squad' }, kept], {
+      catalogueId: 'imperium',
+      units: [],
+      firstPicks: new Map([['captain', first]]),
+    })
+    expect(edit.canReselect('captain')).toBe(true)
+    edit.reselect(1)
+    expect(picks()[1]).toEqual({
+      key: 3,
+      entryId: 'captain',
+      catalogueId: 'imperium',
+      attachedTo: 0,
+      nickname: 'Brother Tor',
+      note: 'Lead the line',
+      vs: first,
+    })
+  })
+
+  it('keeps the customisation the player made for narrative play', () => {
+    const custom = { points: -10, abilities: [{ name: 'Second Wind', description: '' }] }
+    const { edit, picks } = editor([{ ...kept, custom }], {
+      catalogueId: 'imperium',
+      units: [],
+      firstPicks: new Map([['captain', first]]),
+    })
+    edit.reselect(0)
+    expect(picks()[0]?.custom).toBe(custom)
+  })
+
+  it('leaves a unit VS Data does not field as it is', () => {
+    const { edit, picks } = editor([kept], { catalogueId: 'imperium', units: [], firstPicks: new Map() })
+    expect(edit.canReselect('captain')).toBe(false)
+    edit.reselect(0)
+    expect(picks()[0]).toBe(kept)
+  })
+})
+
+describe('customising a unit', () => {
+  it('customises a unit and puts it back as printed once nothing is left changed', () => {
+    const { edit, picks } = editor([{ key: 0, entryId: 'squad', catalogueId: 'imperium' }], { catalogueId: 'imperium', units: [] })
+    edit.customise(0, {})
+    expect(picks()[0]).toEqual({ key: 0, entryId: 'squad', catalogueId: 'imperium' })
+    edit.customise(0, { points: 15 })
+    expect(picks()[0]?.custom).toEqual({ points: 15 })
+    edit.customise(0, undefined)
+    expect(picks()[0]).toEqual({ key: 0, entryId: 'squad', catalogueId: 'imperium' })
   })
 })

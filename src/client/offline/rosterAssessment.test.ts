@@ -1,28 +1,38 @@
 import { expect, it, vi } from 'vitest'
-import { bookOf, points } from '../../server/catalogue.fixtures'
+import {
+  gladiusTaskForce,
+  intercessorSquad,
+  spaceMarines,
+  squadPricedAt,
+  vsOnlyCatalogue,
+  vsOnlyLoaded,
+} from '../../server/vsOnly.fixtures'
 import { saveRosterSchema } from '../../contracts/schemas'
+import { vsFirstPickOf } from '../../shared/vsDataPicks'
 import { localRosterAssessment } from './rosterAssessment'
 import type { LocalRoster } from './localRuntime'
 
 const mocks = vi.hoisted(() => ({ construction: vi.fn() }))
 vi.mock('./construction', () => ({ localConstruction: mocks.construction }))
+const list = { catalogueId: spaceMarines.catalogueId, detachmentIds: [gladiusTaskForce.detachmentId] }
+/** The downloaded rules `revision`, which price a squad of five Intercessors at `cost`. */
 function prepare(cost: number, revision: string) {
-  const catalogue = bookOf({ selectionEntries: [{ id: 'unit', name: 'Unit', type: 'model', costs: points(cost) }] })
+  const catalogue = vsOnlyCatalogue(vsOnlyLoaded(squadPricedAt(cost)), revision)
   mocks.construction.mockReturnValue({
     revision,
     catalogue,
     rules: { factionKeys: new Map(), detachmentReferences: new Map(), detachmentDetails: new Map() },
   })
 }
+const squad = { entryId: intercessorSquad.entryId, vs: vsFirstPickOf(vsOnlyLoaded(), list, intercessorSquad.entryId)! }
 function roster(): LocalRoster {
   return {
     ...saveRosterSchema.parse({
       name: 'Army',
-      catalogueId: 'cat',
-      detachmentIds: [],
+      ...list,
       disposition: null,
       limit: 1000,
-      picks: [{ entryId: 'unit' }],
+      picks: [squad],
       prep: null,
     }),
     id: crypto.randomUUID(),

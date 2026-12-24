@@ -10,6 +10,8 @@ import {
   reduceBattle,
   commandArmy,
   commandRefusal,
+  missionsOpen,
+  setupOpen,
   sideDisposition,
   sideCaptain,
   scoringTarget,
@@ -17,6 +19,8 @@ import {
   FIXED_SECONDARIES,
   isKotcLimit,
   rosterlessDuel,
+  PRIMARY_GUIDE,
+  SECONDARY_GUIDE,
 } from '../core/battle'
 import { battlefieldMatchupIds } from '../contracts/terrainReference'
 import type { MissionAward } from '../core/scoring'
@@ -94,16 +98,26 @@ export function hydrateAuthoritativeAwards(state: BattleState, rules: BattleRead
  * On a pack whose primaries go by Detachment, the one the side picked, as its mission cards record it.
  */
 export function resolvedMissionForSide(state: BattleState, rules: BattleMissionRules, side: number): Mission | null {
-  const patrol = detachmentPackOf(state.settings, rules)
+  return missionUnder(state.settings, state, rules, side)
+}
+
+/**
+ * The settings a battle's missions are set up under. One scored by hand until they are in plays none yet, so every reader of
+ * the battle sees none, while the cards that complete it answer to the ones its matchup will deal.
+ */
+const setupSettings = (state: BattleState) => (missionsOpen(state) ? { ...state.settings, manual: false } : state.settings)
+
+function missionUnder(settings: BattleState['settings'], state: BattleState, rules: BattleMissionRules, side: number): Mission | null {
+  const patrol = detachmentPackOf(settings, rules)
   if (patrol) return detachmentMission(patrol, sideCaptain(state, side)?.primaryCard?.key)
   const opponent = opposingSide(state, side)
   const matchup = (own: number, opposing: number | undefined) =>
-    matchupMission(rules, state.settings, {
+    matchupMission(rules, settings, {
       own: sideDisposition(state, own),
       opposing: opposing === undefined ? null : sideDisposition(state, opposing),
     })
   const mission = matchup(side, opponent)
-  const replacement = primaryReplacement(state, rules)
+  const replacement = primaryReplacement({ settings }, rules)
   if (!mission || !replacement) return mission
   const primary =
     replacement.with === 'opponents' ? (opponent === undefined ? null : matchup(opponent, side)) : sharedPrimary(state, rules, replacement)
@@ -144,6 +158,24 @@ export function detachmentMission(pack: DetachmentPack, key: string | null | und
   }
 }
 
+/**
+ * The ceilings shown beside a side's totals where its own mission states none: the caps of the pack the battle is played
+ * under, which every mission of the pack carries. A battle under no pack, as a manually tracked one, or a cap the pack
+ * leaves unstated, falls back to the conventional guide.
+ */
+export function scoreGuides(
+  settings: { manual?: boolean; missionPackId: string | null },
+  rules: Partial<Pick<BattleMissionRules, 'missions' | 'detachmentPacks'>> | null | undefined,
+): { primary: number; secondary: number } {
+  const packId = settings.manual ? null : settings.missionPackId
+  const patrol = packId ? rules?.detachmentPacks?.find((pack) => pack.id === packId) : undefined
+  const mission = packId && !patrol ? [...(rules?.missions?.values() ?? [])].find((entry) => entry.packId === packId) : undefined
+  const caps = patrol
+    ? { primary: patrol.gameCap, secondary: patrol.secondaryGameCap }
+    : { primary: mission?.gameCap, secondary: mission?.secondaryGameCap }
+  return { primary: caps.primary ?? PRIMARY_GUIDE, secondary: caps.secondary ?? SECONDARY_GUIDE }
+}
+
 /** What the battle's twist puts in place of the primaries, if it is one that does. */
 export function primaryReplacement(state: Pick<BattleState, 'settings'>, rules: Pick<BattleMissionRules, 'missionTwists'>) {
   if (state.settings.manual || !state.settings.twistId || !state.settings.twistPrimaries) return null
@@ -168,22 +200,51 @@ export function matchupMission(
   return settings.manual ? null : missionFor(rules, matchup.own, matchup.opposing, settings.missionPackId)
 }
 
-export function setupReferenceError(state: ReturnType<typeof reduceBattle>, rules: LoadedRules): Refusal | null {
-  if (state.settings.manual) return null
+/**
+ * Why the rules won't begin this battle: its cards, then its battlefield. One begun to be scored by hand (`missions: 'later'`)
+ * plays neither yet, and one that deals its missions at once may leave its battlefield unrecorded.
+ */
+export function setupReferenceError(
+  state: ReturnType<typeof reduceBattle>,
+  rules: LoadedRules,
+  missions?: 'dealt' | 'later',
+): Refusal | null {
+  if (state.settings.manual || missions === 'later') return null
+  const cards = missionCardsRefusal(state, rules)
+  if (cards) return cards
+  // A practice battle whose every army is a faction alone has no units to deploy, so it may skip the battlefield; one it
+  // chose is checked as any other.
+  if (!state.deploymentId && !state.settings.terrainLayoutId && (missions === 'dealt' || rosterlessDuel(state))) return null
+  return battlefieldRefusal(state, rules)
+}
+
+/** Why the cards recorded can't be the missions the battle deals. */
+function missionCardsRefusal(state: BattleState, rules: BattleReadRules): Refusal | null {
+  const { sides, dispositions, missions, patrol } = table(state, rules)
+  return patrol
+    ? patrolCardsError(state, patrol, missions, isKotcLimit(state.settings.limit))
+    : missionCardsError(state, rules, sides, missions, dispositions)
+}
+
+/** What a battle's cards and battlefield are checked against: its sides, their Force Dispositions and the missions those make. */
+function table(state: BattleState, rules: BattleReadRules) {
   // A matchup is between the two sides, so it is read off each side's captain. Taking
   // the first two seats instead held while side 0 was always one player, and put a 2v1
   // whose pair opened the battle into a matchup between its own allies.
   const sides = [...new Set(state.players.map((player) => player.side))].toSorted((left, right) => left - right)
-  const [one, two] = sides.map((side) => sideDisposition(state, side))
-  const missions = [0, 1].map((at) => (sides[at] === undefined ? null : resolvedMissionForSide(state, rules, sides[at])))
+  const dispositions = sides.map((side) => sideDisposition(state, side))
+  const missions = [0, 1].map((at) => (sides[at] === undefined ? null : missionUnder(setupSettings(state), state, rules, sides[at])))
+  return { sides, dispositions, missions, patrol: detachmentPackOf(setupSettings(state), rules) }
+}
+
+/** Why a battlefield doesn't fit the battle: unknown, or not one its missions and matchup print, where those are known. */
+function battlefieldRefusal(state: ReturnType<typeof reduceBattle>, rules: LoadedRules): Refusal | null {
+  const {
+    dispositions: [one, two],
+    missions,
+  } = table(state, rules)
   const kotc = isKotcLimit(state.settings.limit)
-  const patrol = detachmentPackOf(state.settings, rules)
-  const cards = patrol ? patrolCardsError(state, patrol, missions, kotc) : missionCardsError(state, rules, sides, missions, [one, two])
-  if (cards) return cards
   const deploymentId = state.deploymentId
-  // A practice battle whose every army is a faction alone has no units to deploy, so it may skip the battlefield; one it
-  // chose is checked as any other.
-  if (!deploymentId && !state.settings.terrainLayoutId && rosterlessDuel(state)) return null
   if (!deploymentId) return refuse('missing-deployment', 'choose a deployment')
   if (!rules.deployments.some((deployment) => sameMissionId(deployment.id, deploymentId)))
     return refuse('unknown-deployment', 'that deployment is not available')
@@ -203,41 +264,105 @@ export function setupReferenceError(state: ReturnType<typeof reduceBattle>, rule
   return null
 }
 
-/** Why a battle's mission cards can't start it: each side's primary for its matchup, its twist's, and its secondaries. */
-function missionCardsError(
-  state: ReturnType<typeof reduceBattle>,
-  rules: LoadedRules,
-  sides: number[],
+/** Why a known matchup has no missions: the pack doesn't print it, or its twist's shared primary is still to be agreed. */
+function matchupError(
+  state: BattleState,
+  rules: BattleMissionRules,
   missions: (Mission | null)[],
   [one, two]: (string | null | undefined)[],
 ): Refusal | null {
-  if (one && two && state.settings.missionPackId && missions.some((mission) => !mission)) {
+  if (!one || !two) return null
+  if (state.settings.missionPackId && missions.some((mission) => !mission))
     return refuse('matchup-not-in-pack', 'the selected mission pack does not contain this matchup')
-  }
-  const replacement = primaryReplacement(state, rules)
-  if (one && two && replacement?.with === 'shared' && !sharedPrimary(state, rules, replacement))
-    return refuse('twist-primary-unchosen', 'agree on or roll for the primary the twist gives both players')
-  const primaries = rules.primaries ?? []
+  const replacement = primaryReplacement({ settings: setupSettings(state) }, rules)
+  return replacement?.with === 'shared' && !sharedPrimary(state, rules, replacement)
+    ? refuse('twist-primary-unchosen', 'agree on or roll for the primary the twist gives both players')
+    : null
+}
+
+/** Why a battle's mission cards can't start it: each side's primary for its matchup, its twist's, and its secondaries. */
+function missionCardsError(
+  state: BattleState,
+  rules: BattleReadRules,
+  sides: number[],
+  missions: (Mission | null)[],
+  dispositions: (string | null | undefined)[],
+): Refusal | null {
+  const unmatched = matchupError(state, rules, missions, dispositions)
+  if (unmatched) return unmatched
+  const prepared = missions.every((mission, index) => {
+    if (!mission) return true
+    const captain = sideCaptain(state, sides[index]!)
+    return cardsPrepared(captain, captain.primaryCard, mission, rules)
+  })
+  if (!prepared) return refuse('mission-cards-unprepared', 'every side must prepare its mission cards')
+  return null
+}
+
+type PreparedSecondaries = {
+  secondaryMode: PlayerState['secondaryMode']
+  secondaries: readonly Pick<Secondary, 'key'>[]
+  secondaryDeck?: { key: string }[] | null
+}
+
+/** Whether a side's cards are its mission's primary with the whole deck, and both fixed cards where it plays those. */
+function cardsPrepared(
+  cards: PreparedSecondaries,
+  primary: Pick<Secondary, 'key'> | null,
+  mission: Mission,
+  rules: Pick<BattleReadRules, 'primaries' | 'secondaries'>,
+): boolean {
   const expectedSecondaries = new Set((rules.secondaries ?? []).map((card) => card.key))
+  if (!(rules.primaries ?? []).some((card) => card.key === mission.id) || expectedSecondaries.size === 0) return true
+  if (!sameMissionId(primary?.key, mission.id) || !completeDeck(cards.secondaryDeck, expectedSecondaries)) return false
+  if (cards.secondaryMode !== 'fixed') return true
   const fixedSecondaries = new Set(
     (rules.secondaries ?? []).filter((card) => card.awards.some((award) => award.mode === 'fixed')).map((card) => card.key),
   )
-  const prepared = missions.every((mission, index) => {
-    if (!mission) return true
-    if (!primaries.some((card) => card.key === mission.id) || expectedSecondaries.size === 0) return true
-    const player = sideCaptain(state, sides[index]!)
-    if (!sameMissionId(player.primaryCard?.key, mission.id)) return false
-    if (player.secondaryMode === 'fixed') {
-      return (
-        player.secondaries.length === FIXED_SECONDARIES &&
-        new Set(player.secondaries.map((card) => card.key)).size === FIXED_SECONDARIES &&
-        player.secondaries.every((card) => fixedSecondaries.has(currentMissionId(card.key))) &&
-        completeDeck(player.secondaryDeck, expectedSecondaries)
-      )
-    }
-    return completeDeck(player.secondaryDeck, expectedSecondaries)
-  })
-  if (!prepared) return refuse('mission-cards-unprepared', 'every side must prepare its mission cards')
+  return (
+    cards.secondaries.length === FIXED_SECONDARIES &&
+    new Set(cards.secondaries.map((card) => card.key)).size === FIXED_SECONDARIES &&
+    cards.secondaries.every((card) => fixedSecondaries.has(currentMissionId(card.key)))
+  )
+}
+
+/**
+ * Why the rules won't deal the missions of a battle scored by hand, whatever cards its sides choose: its pack doesn't print the
+ * matchup or play its format, or the twist's shared primary is still to be agreed.
+ */
+function openMissionsRefusal(state: BattleState, rules: BattleReadRules): Refusal | null {
+  const { dispositions, missions, patrol } = table(state, rules)
+  if (patrol) return patrolCardsError(state, patrol, [], isKotcLimit(state.settings.limit))
+  const unmatched = matchupError(state, rules, missions, dispositions)
+  if (unmatched) return unmatched
+  return missions.every(Boolean) ? null : refuse('matchup-not-in-pack', 'a side’s primary follows from both armies’ Force Dispositions')
+}
+
+/** Why the cards a `set-prep` with `deals` carries are not the missions the matchup deals both sides now. */
+function dealtCardsRefusal(
+  state: BattleState,
+  by: PlayerId,
+  command: Extract<Command, { kind: 'set-prep' }>,
+  deals: NonNullable<Extract<Command, { kind: 'set-prep' }>['deals']>,
+  rules: LoadedRules,
+): Refusal | null {
+  // The core says why a battle that is not scored by hand, or misses an army, deals nothing.
+  if (!missionsOpen(state) || state.players.some((player) => !player.roster)) return null
+  const unmatched = openMissionsRefusal(state, rules)
+  if (unmatched) return unmatched
+  const sides = [
+    { cards: command, side: commandArmy(state, by, command)?.side },
+    { cards: { ...deals, kind: 'set-prep' as const }, side: state.players.find((player) => player.id === deals.playerId)?.side },
+  ]
+  for (const { cards, side } of sides) {
+    if (side === undefined) return null
+    const refusal = setupPrepError(state, cards, rules)
+    if (refusal) return refusal
+    if (detachmentPackOf(setupSettings(state), rules)) continue
+    const mission = missionUnder(setupSettings(state), state, rules, side)
+    if (mission && !cardsPrepared(cards, cards.primary, mission, rules))
+      return refuse('mission-cards-mismatch', 'those mission cards do not match this battle')
+  }
   return null
 }
 
@@ -262,12 +387,12 @@ function patrolCardsError(
  * writes such a side's pick with no deck, from the pack's primaries; one that still sends a deck, or another pack's primary,
  * runs an older build, and its write would erase the pick.
  */
-export function setupPrepError(
+function setupPrepError(
   state: ReturnType<typeof reduceBattle>,
   command: Extract<Command, { kind: 'set-prep' }>,
   rules: Partial<Pick<BattleMissionRules, 'detachmentPacks'>>,
 ): Refusal | null {
-  const pack = detachmentPackOf(state.settings, rules)
+  const pack = detachmentPackOf(setupSettings(state), rules)
   if (!pack) return null
   if (command.secondaryDeck?.length || command.secondaries.length) return refuse('pack-format', `${pack.name} deals no secondaries`)
   if (command.primary && !pack.primaries.some((card) => sameMissionId(card.key, command.primary?.key)))
@@ -279,7 +404,7 @@ function completeDeck(cards: { key: string }[] | null | undefined, expected: Set
   return cards?.length === expected.size && cards.every((card) => expected.has(currentMissionId(card.key)))
 }
 
-export function repairPrepReferenceError(
+function repairPrepReferenceError(
   state: ReturnType<typeof reduceBattle>,
   by: PlayerId,
   command: Extract<Command, { kind: 'set-prep' }>,
@@ -377,4 +502,56 @@ export function scoringCapError(
       return refuse('score-cap-battle', `that would score past the battle’s ${gameCap} VP cap for ${label}`)
   }
   return null
+}
+
+/** What the loaded rules refuse of a command against the state it would land on, or null: the service and a device both ask it. */
+export function battleRulesRefusal(state: BattleState, by: PlayerId, command: Command, rules: LoadedRules): Refusal | null {
+  switch (command.kind) {
+    case 'begin-battle':
+      return setupReferenceError(state, rules, command.missions)
+    case 'set-prep':
+      if (command.deals) return dealtCardsRefusal(state, by, command, command.deals, rules)
+      return state.status === 'playing' && !missionsOpen(state)
+        ? repairPrepReferenceError(state, by, command, rules)
+        : setupPrepError(state, command, rules)
+    case 'set-deployment':
+    case 'set-battlefield': {
+      // Setup checks its battlefield as it begins; one recorded in play has no later moment to be checked at.
+      if (state.status !== 'playing' || command.patternId === null) return null
+      const terrainLayoutId = command.kind === 'set-battlefield' ? command.terrainLayoutId : null
+      return battlefieldRefusal({ ...state, deploymentId: command.patternId, settings: { ...state.settings, terrainLayoutId } }, rules)
+    }
+    case 'score':
+    case 'score-secondary':
+    case 'score-settlement':
+      return scoringCapError(state, by, command, rules)
+    default:
+      return null
+  }
+}
+
+/** What only the rules can tell `battleView`: the pack's ceilings, and for a setup still open its missions and why they can't be dealt. */
+export function battleViewRules(state: BattleState, rules: BattleReadRules | null | undefined) {
+  return {
+    guides: scoreGuides(state.settings, rules),
+    dealRefusal: !rules
+      ? null
+      : missionsOpen(state)
+        ? openMissionsRefusal(state, rules)
+        : state.status === 'setup'
+          ? missionCardsRefusal(state, rules)
+          : null,
+    missions: rules && setupOpen(state) ? [0, 1].map((side) => missionUnder(setupSettings(state), state, rules, side)) : [],
+  }
+}
+
+/** The command with its cards as the rules print them. Cards already settled in play keep the choices they were dealt with. */
+export function withRulesCards(state: BattleState, by: PlayerId, command: Command, rules: LoadedRules): Command {
+  const frozen = () => (state.status === 'playing' && !missionsOpen(state) ? commandArmy(state, by, command) : undefined)
+  if (command.kind === 'set-prep') {
+    const cards = withAuthoritativeAwards(command, rules, frozen())
+    return command.deals ? { ...cards, deals: withAuthoritativeAwards(command.deals, rules) } : cards
+  }
+  if (command.kind === 'attach-roster' && command.prep) return { ...command, prep: withAuthoritativeAwards(command.prep, rules, frozen()) }
+  return command
 }

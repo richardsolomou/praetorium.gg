@@ -17,6 +17,7 @@ import {
   practiceBattle,
   openLibraryShare,
   openImport,
+  spelledAttribute,
 } from './account'
 import { carries, joined } from './exportText'
 import { screenshot } from './screenshots'
@@ -250,7 +251,7 @@ test('a visitor imports the reported Salamanders detachments and keeps them afte
     ["Vulkan He'stan", 1],
     ['Apothecary', 2],
   ] as const) {
-    const cards = page.locator(`[data-unit="${leader}"]`)
+    const cards = page.locator(spelledAttribute('data-unit', leader))
     await expect(cards).toHaveCount(count)
     for (const card of await cards.all()) await expect(card).toContainText('Infernus Squad')
   }

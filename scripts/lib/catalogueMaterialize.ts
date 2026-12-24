@@ -11,16 +11,12 @@ import {
   type CatalogueSourceConfig,
   type SnapshotSourceName,
 } from '../../src/server/catalogueSources'
-import { fetchBattlemasterInto, fetchInto, fetchReleaseInto, type PinnedBattlemasterCopy } from '../../src/server/sync'
-import { catalogueBaseUrl, fetchSnapshotFiles } from '../../src/server/catalogueSnapshot'
-import { catalogueR2Client } from '../../src/server/r2Client'
-import { loadCatalogueCredentials } from './catalogueCredentials'
+import { fetchInto, fetchReleaseInto } from '../../src/server/sync'
 import { applyPatches } from './cataloguePatches'
 import { type CatalogueComposition, readCatalogueComposition } from '../../src/server/catalogueComposition'
-import { checkVsDataRelease, compactVsDataRelease, writeVsDataConstruction } from '../../src/server/vsDataRelease'
+import { checkVsDataRelease, compactVsDataRelease, retiredVsDataLine, writeVsDataConstruction } from '../../src/server/vsDataRelease'
 import { replaceDirectory } from '../../src/server/replaceDirectory'
-import { withholdCopiedSummaries } from '../../src/server/vsDataSummaries'
-import { composeCatalogue, validateCatalogueImports } from './catalogueComposition'
+import { composeCatalogue } from './catalogueComposition'
 
 const root = path.resolve(import.meta.dirname, '..', '..')
 
@@ -31,8 +27,6 @@ type MaterializeOptions = {
   report?: (message: string) => void
   composition?: CatalogueComposition | null
   retainedDirectory?: string
-  /** Where a pin Battlemaster no longer serves is read from; the published catalogue release by default. */
-  pinnedBattlemaster?: PinnedBattlemasterCopy
 }
 
 function selectIcons(directory: string, source: CatalogueSourceConfig['icons']) {
@@ -52,24 +46,6 @@ function selectIcons(directory: string, source: CatalogueSourceConfig['icons']) 
   fs.renameSync(selected, path.join(directory, 'icons'))
 }
 
-/**
- * Battlemaster's files from the published release `catalogue.json` locks, for a pin Battlemaster no longer serves.
- * `fetchBattlemasterInto` refuses them unless they are the pinned revision, so a pin newer than the release fails.
- */
-const pinnedBattlemasterCopy: PinnedBattlemasterCopy = async (liveRevision) => {
-  console.warn(
-    `Battlemaster now serves catalogue ${liveRevision}, not the pin; reading the pinned layouts from the published catalogue release`,
-  )
-  loadCatalogueCredentials(root)
-  const base = catalogueBaseUrl()
-  // The store's own missing-key error suggests --without-stored-editions, which can't help here.
-  if (base.startsWith('r2://') && !catalogueR2Client())
-    throw new Error(
-      `Battlemaster no longer serves the pinned catalogue: reading its published copy needs the catalogue store's read key (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY), or move battlemaster.revision to ${liveRevision}`,
-    )
-  return fetchSnapshotFiles(base, 'battlemaster')
-}
-
 /** Each pinned VS Data release, verified, as one file named for the rules version it describes. */
 /**
  * Each pinned VS Data release, verified and matched to the rules version it describes among those the checkout
@@ -87,9 +63,20 @@ async function materializeSummaries(
   const built = new Set((composition ?? configured)?.editions.map((entry) => entry.edition.id))
   const editions = (configured?.editions ?? []).map((entry) => entry.edition)
   fs.mkdirSync(target)
-  for (const release of releasesOf(source)) {
+  for (const [index, release] of releasesOf(source).entries()) {
     const unpacked = `${target}.release`
     await fetchReleaseInto(release, unpacked)
+    // An earlier release of a rules version no longer offered keeps only its construction file, under its line's name,
+    // so a saved pick holding its VS IDs still builds (`constructionIn`); with no summaries file and no composition
+    // entry, nothing lists or offers the version.
+    const retired = index > 0 ? retiredVsDataLine(unpacked, editions, release.release) : null
+    if (retired) {
+      const file = path.join(target, `${retired}.construction.json`)
+      if (fs.existsSync(file)) throw new Error(`${release.release} describes a rules version another pinned release already does`)
+      writeVsDataConstruction(unpacked, file)
+      fs.rmSync(unpacked, { recursive: true, force: true })
+      continue
+    }
     const edition = checkVsDataRelease(unpacked, editions)
     if (!built.has(edition)) {
       fs.rmSync(unpacked, { recursive: true, force: true })
@@ -103,9 +90,7 @@ async function materializeSummaries(
   }
   // Every rules version reads VS Data, so a build offers none without the release its roster loads from (`constructionIn`:
   // a base version's `summaries` where it names one, any other's own). It builds one `defined-entries.json` lists nothing
-  // for yet, as `scripts/freezeImportNames.ts` lists a version's entries from a snapshot that already composes it. Until
-  // then CI's frozen-names test fails the change, so it never reaches main, and its preview reads no datasheet of that
-  // version as a VS Data unit.
+  // for yet, and its preview reads no datasheet of that version as a VS Data unit until that file lists its entries.
   for (const entry of (composition ?? configured)?.editions ?? []) {
     const release = entry.base ? (entry.summaries ?? entry.edition.id) : entry.edition.id
     if (!fs.existsSync(path.join(target, `${release}.construction.json`)))
@@ -136,11 +121,9 @@ export async function materializeCatalogue(directory: string, sources = catalogu
       const source = sources[name]
       if (!source) throw new Error(`${name} is not configured`)
       const target = path.join(staged, name)
-      if (name === 'battlemaster')
-        await fetchBattlemasterInto(sources.battlemaster, target, undefined, options.pinnedBattlemaster ?? pinnedBattlemasterCopy)
-      else if (name === 'summaries') await materializeSummaries(sources.summaries!, target, options.composition, options.report)
+      if (name === 'summaries') await materializeSummaries(sources.summaries!, target, options.composition, options.report)
       else {
-        const repository = source as Exclude<typeof source, CatalogueSourceConfig['battlemaster'] | CatalogueSourceConfig['summaries']>
+        const repository = source as Exclude<typeof source, CatalogueSourceConfig['summaries']>
         await fetchInto(repository.repository, repository.revision, target, repository.path)
         if (name === 'icons') selectIcons(staged, sources.icons)
       }
@@ -168,24 +151,10 @@ export async function materializeCatalogue(directory: string, sources = catalogu
     }
     fs.writeFileSync(path.join(staged, 'revision.json'), `${JSON.stringify(revisions, null, 2)}\n`)
     if (options.composition) {
-      const composition = options.source
-        ? {
-            ...options.composition,
-            overlays: options.composition.overlays.filter((overlay) => overlay.source === options.source),
-            editions: [],
-          }
-        : options.composition
-      const omitted = options.source
-        ? new Set<SnapshotSourceName>([...disabled, ...SNAPSHOT_SOURCE_NAMES.filter((name) => name !== options.source)])
-        : disabled
-      await composeCatalogue(staged, sources, composition, patches, omitted, options.report, options.retainedDirectory)
-      for (const name of selected.filter((source) => source === 'icons' || source === 'battlemaster'))
-        applyPatches(staged, path.join(patches, name), name)
-      if (!omitted.has('definitions')) validateCatalogueImports(path.join(staged, 'definitions'))
-      // Read once here, beside every source file, rather than by each server that serves the summaries.
-      if (!omitted.has('summaries'))
-        for (const withheld of withholdCopiedSummaries(staged))
-          options.report?.(`summary withheld for repeating a source's words: ${withheld}`)
+      // Overlays only ever named a retired source, which composeCatalogue refuses, so one source composes none.
+      const composition = options.source ? { ...options.composition, overlays: [], editions: [] } : options.composition
+      await composeCatalogue(staged, sources, composition, patches, options.report, options.retainedDirectory)
+      for (const name of selected.filter((source) => source === 'icons')) applyPatches(staged, path.join(patches, name), name)
     }
     fs.rmSync(path.join(staged, '.git'), { recursive: true })
     checkOutput()

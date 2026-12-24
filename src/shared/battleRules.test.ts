@@ -1,17 +1,18 @@
 import { expect, it } from 'vitest'
 import { type Command, reduceBattle, sideDisposition, validate } from '../core/battle'
 import { terrainMatchupIds } from '../contracts/terrainReference'
-import { ALICE, BOB, PLAYERS, builtRoster, factionOnly, log } from '../core/battle.fixtures'
+import { ALICE, BOB, NAMES, PLAYERS, builtRoster, factionOnly, log } from '../core/battle.fixtures'
 import type { MissionAward } from '../core/scoring'
 import {
   hydrateAuthoritativeAwards,
   resolvedMissionForSide,
   scoringCapError,
-  setupPrepError,
+  battleRulesRefusal,
   setupReferenceError,
   withAuthoritativeAwards,
 } from './battleRules'
 import type { LoadedRules } from './rules'
+import { appendWithRules, workspaceScreen } from './workspaceBattle'
 import type { PrimaryReplacement } from '../contracts/missions'
 
 const award: MissionAward = {
@@ -420,7 +421,7 @@ it('gives each side of a Combat Patrol battle the primary it picked, and holds t
     setupReferenceError(onPatrol(600, [ALICE, pick('strike')], [BOB, pick('hold')]), loaded)?.code,
     // A build from before the pack deals no secondaries sends its deck, or another pack's primary, which would erase the pick.
     [pick('strike'), { ...pick('strike'), secondaryDeck: [{ key: 'card', name: 'Card', awards: [] }] }, pick('scout')].map(
-      (command) => setupPrepError(picked, command as Extract<Command, { kind: 'set-prep' }>, loaded)?.code ?? null,
+      (command) => battleRulesRefusal(picked, ALICE, command, loaded)?.code ?? null,
     ),
   ]).toEqual([
     'mission-cards-unprepared',
@@ -432,4 +433,138 @@ it('gives each side of a Combat Patrol battle the primary it picked, and holds t
     'pack-format',
     [null, 'pack-format', 'pack-format'],
   ])
+})
+
+it('shows the caps of the pack a battle is played under beside its totals, and the conventional guides under none', () => {
+  // A side whose dispositions meet in no mission of the pack reads these, so they come from the pack and not the side.
+  const loaded = {
+    ...rules,
+    missions: new Map([
+      ['pack|purge|purge', { ...rules.missions.get('reconnaissance|reconnaissance')!, gameCap: 40, secondaryGameCap: 35, packId: 'pack' }],
+    ]),
+    // A pack VS Data leaves a cap of `unresolved` compiles it to null, as a download from before the field omits it.
+    detachmentPacks: [
+      { id: 'patrol', name: 'Patrol', roundCap: 15, gameCap: 30, secondaryGameCap: 25, primaries: [] },
+      { id: 'unstated', name: 'Unstated', roundCap: null, gameCap: 30, primaries: [] },
+    ],
+    primaries: [],
+    secondaries: [],
+  } as unknown as LoadedRules
+  const guides = (missionPackId: string | null, manual = false) => {
+    const history = log(
+      [
+        ALICE,
+        { kind: 'configure-battle', limit: 2000, missionPackId, terrainLayoutId: null, twistId: null, clockLimitMinutes: null, manual },
+      ],
+      [ALICE, builtRoster('First', [])],
+      [BOB, builtRoster('Second', [])],
+      [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
+    )
+    const players = NAMES.map((player, side) => ({ ...player, side, automated: false }))
+    return workspaceScreen({ battle: { id: 'battle', token: 'token', createdAt: 0 }, players, log: history }, ALICE, loaded).view.guides
+  }
+  expect([guides('pack'), guides('patrol'), guides('unstated'), guides(null), guides('pack', true)]).toEqual([
+    { primary: 40, secondary: 35 },
+    { primary: 30, secondary: 25 },
+    { primary: 30, secondary: 40 },
+    { primary: 50, secondary: 40 },
+    { primary: 50, secondary: 40 },
+  ])
+})
+
+it('begins a battle with its missions only on the primary each side’s matchup deals it', () => {
+  const card = (key: string) => ({ key, name: key, awards: [] })
+  const loaded = {
+    ...rules,
+    primaries: [card('mission'), card('other')],
+    secondaries: [card('a')],
+    deployments: [],
+    terrainLayouts: [],
+    missionTwists: new Map(),
+  } as unknown as LoadedRules
+  const refusal = (theirs: string) => {
+    const cards = (playerId: string, primary: string): Command => ({
+      kind: 'set-prep',
+      playerId,
+      stratagems: [],
+      secondaries: [],
+      secondaryDeck: [card('a')],
+      primary: card(primary),
+      secondaryMode: 'tactical',
+    })
+    const armies: [string, Command][] = [
+      [ALICE, builtRoster('First', [])],
+      [BOB, builtRoster('Second', [])],
+    ]
+    const table = reduceBattle(PLAYERS, log(...armies, [ALICE, cards(ALICE, 'mission')], [BOB, cards(BOB, theirs)]))
+    return setupReferenceError(table, loaded, 'dealt')?.code ?? null
+  }
+  expect([refusal('mission'), refusal('other')]).toEqual([null, 'mission-cards-unprepared'])
+})
+
+it('deals a battle scored by hand only the primary its matchup sets, on a device as in the service', () => {
+  const card = (key: string) => ({ key, name: key, awards: [] })
+  const loaded = {
+    ...rules,
+    missions: new Map([
+      ['pack|reconnaissance|reconnaissance', { ...rules.missions.get('reconnaissance|reconnaissance')!, packId: 'pack' }],
+    ]),
+    primaries: [card('mission'), card('other')],
+    secondaries: [card('a'), card('b')],
+    deployments: [{ id: 'dawn' }],
+    terrainLayouts: [],
+    missionTwists: new Map(),
+  } as unknown as LoadedRules
+  const players = NAMES.map((player, side) => ({ ...player, side, automated: false }))
+  const cards = (playerId: string, primary: string, deck = ['a', 'b']) => ({
+    playerId,
+    stratagems: [],
+    secondaries: [],
+    secondaryDeck: deck.map(card),
+    primary: card(primary),
+    secondaryMode: 'tactical' as const,
+  })
+  const deal = (own: string, other: string, deck?: string[]): Command => ({
+    kind: 'set-prep',
+    ...cards(ALICE, own),
+    deals: cards(BOB, other, deck),
+  })
+  let history = log(
+    [
+      ALICE,
+      {
+        kind: 'configure-battle',
+        limit: null,
+        missionPackId: 'pack',
+        terrainLayoutId: null,
+        twistId: null,
+        sizeFromSides: true,
+        clockLimitMinutes: null,
+      },
+    ],
+    [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE, missions: 'later' }],
+  )
+  const send = (command: Command) => {
+    const answer = appendWithRules({ players, log: history }, ALICE, command, loaded, 1, () => 0)
+    if (answer.refused) return answer.refused.code
+    history = answer.log
+    return workspaceScreen({ battle: { id: 'battle', token: 'token', createdAt: 0 }, players, log: history }, ALICE, loaded).view
+  }
+  const list = (name: string, playerId: string): Command => ({
+    ...(builtRoster(name, ['Intercessors']) as Extract<Command, { kind: 'attach-roster' }>),
+    playerId,
+  })
+  send(list('First', ALICE))
+  expect(() => send(deal('mission', 'mission'))).toThrow('both armies need a list')
+  expect(send(list('Second', BOB))).toMatchObject({
+    settings: { manual: true },
+    setup: { mayDeal: true, sides: [{ mission: { id: 'mission' } }, { mission: { id: 'mission' } }] },
+  })
+  expect([send(deal('other', 'mission')), send(deal('mission', 'other')), send(deal('mission', 'mission', ['a']))]).toEqual(
+    Array(3).fill('mission-cards-mismatch'),
+  )
+  expect(send({ kind: 'set-battlefield', patternId: 'dusk', terrainLayoutId: 'layout' })).toBe('unknown-deployment')
+  const dealt = send(deal('mission', 'mission'))
+  expect(dealt).toMatchObject({ setup: { scoring: 'dealt', dealtFrom: { round: 1, phase: 'command', turn: ALICE } } })
+  expect(dealt).not.toHaveProperty('settings.manual')
 })

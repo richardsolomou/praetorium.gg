@@ -34,7 +34,7 @@ export function prebattleCounts(side: Side, rule: Rule) {
  */
 export function PrebattleUnits({ sides }: { sides: Side[] }) {
   return (
-    <div className="grid items-start gap-6 md:grid-cols-2">
+    <div className={`grid items-start gap-6 ${sides.length > 1 ? 'md:grid-cols-2' : ''}`}>
       {sides.map((side) => (
         <SetupSidePanel key={side.index} side={side} className="space-y-3">
           {side.armies.map((army) => {
@@ -91,7 +91,7 @@ export function DeployUnits({ sides, storageKey }: { sides: Side[]; storageKey: 
         <FilterChip label="To place" hint="Show only units not yet set up" pressed={shown === 'waiting'} onToggle={() => show('waiting')} />
         <FilterChip label="Placed" hint="Show only units already set up" pressed={shown === 'placed'} onToggle={() => show('placed')} />
       </div>
-      <div className="grid items-start gap-6 md:grid-cols-2">
+      <div className={`grid items-start gap-6 ${sides.length > 1 ? 'md:grid-cols-2' : ''}`}>
         {sides.map((side) => (
           <SetupSidePanel key={side.index} side={side} className="space-y-3">
             {side.armies.map((army) => {

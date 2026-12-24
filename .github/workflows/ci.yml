@@ -3,7 +3,9 @@ name: CI
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-  # A pull request runs only what its change can affect, so main runs everything after each merge.
+  # A pull request runs only what its change can affect, so main runs everything after each merge, except the lanes the
+  # pull request's own run already passed in full on the same files. So a lane may do less on a pull request only in a
+  # way scripts/testedLanes.ts knows, or main skips what the pull request left out.
   push:
     branches: [main]
   workflow_dispatch:
@@ -11,12 +13,12 @@ on:
       e2e-runners:
         description: Most browser runners, for a timing comparison
         type: choice
-        options: ['14', '8']
-        default: '14'
+        options: ['16', '14', '8']
+        default: '16'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  # Main finishes the run it started and keeps only the newest merge waiting, so the latest main always gets the full suite.
+  # Main finishes the run it started and keeps only the newest merge waiting, so the latest main is always tested in full.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -31,11 +33,13 @@ jobs:
   changes:
     uses: ./.github/workflows/ci-scope.yml
     permissions:
+      actions: read
       contents: read
       pull-requests: read
 
   static-lane:
     needs: changes
+    if: ${{ !contains(needs.changes.outputs.tested, 'static') }}
     uses: ./.github/workflows/ci-static.yml
     with:
       runtime: ${{ needs.changes.outputs.runtime == 'true' }}
@@ -43,68 +47,111 @@ jobs:
 
   unit-lane:
     needs: changes
+    if: ${{ !contains(needs.changes.outputs.tested, 'unit') }}
     uses: ./.github/workflows/ci-unit.yml
     with:
       runtime: ${{ needs.changes.outputs.runtime == 'true' }}
     secrets: inherit
 
-  integration-lane:
+  # Public ECR and Docker Hub refuse anonymous pulls once GitHub's shared runner addresses use up their quota, so the
+  # integration and browser tests pull their service images from GHCR copies of the same digests, which this job makes.
+  # It runs only beside those lanes, so a registry outage can't fail a change that pulls no image.
+  service-images:
     needs: changes
+    if: needs.changes.outputs.runtime == 'true' && needs.changes.outputs.draft != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      images: ${{ steps.mirror.outputs.images }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - id: mirror
+        env:
+          IMAGE_MIRROR: ghcr.io/${{ github.repository }}-mirror
+        run: |
+          node scripts/mirrorImages.ts services
+          # A Dependabot bump of the Node base image is copied here, before the deploy that builds on it.
+          node scripts/mirrorImages.ts dockerfile Dockerfile.node "$RUNNER_TEMP/Dockerfile.node"
+
+  integration-lane:
+    needs: [changes, service-images]
+    # Runs when service-images skipped too, so the lane's skipped checks still report; `ready` catches a failed copy.
+    if: ${{ !failure() && !cancelled() && !contains(needs.changes.outputs.tested, 'integration') }}
     uses: ./.github/workflows/ci-integration.yml
+    permissions:
+      contents: read
+      packages: read
     with:
       runtime: ${{ needs.changes.outputs.runtime == 'true' && needs.changes.outputs.draft != 'true' }}
+      service-images: ${{ needs.service-images.outputs.images }}
     secrets: inherit
 
   build-lane:
     # Starts beside the browser-test build: both restore the shared catalogue, and on a compiler change both compile it rather than one waiting for the other.
     needs: changes
+    if: ${{ !contains(needs.changes.outputs.tested, 'build') }}
     uses: ./.github/workflows/ci-build.yml
     with:
       runtime: ${{ needs.changes.outputs.runtime == 'true' }}
     secrets: inherit
 
+  # Main runs the build even when it skips the browser tests: pull requests restore the dependency and build caches it saves.
   browser-build:
     needs: changes
     if: needs.changes.outputs.runtime == 'true' && needs.changes.outputs.draft != 'true'
     uses: ./.github/workflows/ci-browser-build.yml
+    permissions:
+      contents: read
+      packages: read
     with:
       e2e-runners: ${{ inputs.e2e-runners }}
+      plan: ${{ !contains(needs.changes.outputs.tested, 'e2e') }}
     secrets: inherit
 
   e2e-lane:
-    needs: browser-build
-    if: needs.browser-build.outputs.needed == 'true'
+    needs: [changes, browser-build, service-images]
+    if: needs.browser-build.outputs.needed == 'true' && !contains(needs.changes.outputs.tested, 'e2e')
     uses: ./.github/workflows/ci-e2e.yml
+    permissions:
+      contents: read
+      packages: read
     with:
       node-version: ${{ needs.browser-build.outputs.node-version }}
       runner-count: ${{ needs.browser-build.outputs.runner-count }}
       runners: ${{ needs.browser-build.outputs.runners }}
+      service-images: ${{ needs.service-images.outputs.images }}
     secrets: inherit
 
   points-lane:
     needs: changes
+    if: ${{ !contains(needs.changes.outputs.tested, 'points') }}
     uses: ./.github/workflows/ci-points.yml
     with:
       runtime: ${{ needs.changes.outputs.runtime == 'true' && needs.changes.outputs.draft != 'true' }}
-    secrets: inherit
-
-  coverage-lane:
-    needs: changes
-    if: needs.changes.outputs.runtime == 'true' && needs.changes.outputs.draft != 'true'
-    uses: ./.github/workflows/ci-coverage.yml
     secrets: inherit
 
   ready:
     # A skipped job passes a required check, so this one needs every lane and fails on a draft: whatever a draft's run
     # skipped, the PR can't merge until the run that marking it ready starts has passed.
     if: always()
-    needs: [changes, static-lane, unit-lane, integration-lane, build-lane, browser-build, e2e-lane, points-lane, coverage-lane]
+    needs: [changes, service-images, static-lane, unit-lane, integration-lane, build-lane, browser-build, e2e-lane, points-lane]
     runs-on: ubuntu-latest
     steps:
       - name: Require a PR that is ready for review
         if: needs.changes.outputs.draft == 'true'
         run: |
-          echo '::error::A draft runs only the quick checks. Mark the PR ready for review to run the browser tests, integration, points and coverage.'
+          echo '::error::A draft runs only the quick checks. Mark the PR ready for review to run the browser tests, integration and points.'
           exit 1
       - name: Require every lane
         env:
@@ -130,7 +177,7 @@ jobs:
         if: needs.ready.result == 'failure'
         run: |
           issue="$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title --jq "map(select(.title == \"$TITLE\"))[0].number // empty")"
-          body="The full suite failed on ${GITHUB_SHA::9}: $RUN_URL"
+          body="CI failed on ${GITHUB_SHA::9}: $RUN_URL"
           if [ -n "$issue" ]; then gh issue comment "$issue" --body "$body"; else gh issue create --title "$TITLE" --body "$body"; fi
       - name: Close the issue
         if: needs.ready.result == 'success'

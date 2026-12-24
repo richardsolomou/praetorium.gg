@@ -8,6 +8,7 @@ import { referenceRead } from './offline/runtime'
 import {
   catalogueChangesKey,
   combatUnitsKey,
+  collectionUnitsKey,
   friendBattlesKey,
   sealedEventBattlesKey,
   meKey,
@@ -72,6 +73,7 @@ export const combatantDatasheets = construction('combatantDatasheets')
 export const combatantDatasheetRead = construction('combatantDatasheetRead')
 export const combatantDatasheetsRead = construction('combatantDatasheetsRead')
 export const combatLoadouts = construction('combatLoadouts')
+export const offeredPicks = construction('offeredPicks')
 export const unitBattleDetails = construction('unitBattleDetails')
 export const reminderAbilities = construction('reminderAbilities')
 export const detachmentRules = construction('detachmentRules')
@@ -193,6 +195,12 @@ export const notificationSettings = () => cachedRead(notificationSettingsKey(), 
 export const me = (args?: Parameters<typeof server.me>[0]) => cachedRead(meKey(), () => server.me(args))
 
 export const combatUnits = () => referenceRead(combatUnitsKey(), () => server.combatUnits())
+/**
+ * The datasheets a collection can hold. A download saved before they had their own list holds the simulator's shelves,
+ * which held every one of them while the service read a BSData tree, so it reads those.
+ */
+export const collectionUnits = () =>
+  referenceRead(collectionUnitsKey(), () => server.collectionUnits(), undefined, undefined, combatUnitsKey())
 
 /** `perspective` is whose seat a result is read from when it is not the device owner's, as on a profile. */
 const filteredBattles = <T extends Parameters<typeof matchesBattle>[0] & { lastActivity: number }>(
@@ -230,6 +238,8 @@ export const playerBattles = (args: Parameters<typeof server.playerBattles>[0]) 
 export const winningLists = () => server.winningLists()
 export const winningList = (args: Parameters<typeof server.winningList>[0]) => server.winningList(args)
 export const topFourUnitCounts = (args: Parameters<typeof server.topFourUnitCounts>[0]) => server.topFourUnitCounts(args)
+export const tournamentListComparison = (args: Parameters<typeof server.tournamentListComparison>[0]) =>
+  server.tournamentListComparison(args)
 export const topFourUnitLists = (args: Parameters<typeof server.topFourUnitLists>[0]) => server.topFourUnitLists(args)
 export const standings = () => cachedRead(standingsKey(), () => server.standings())
 export const playerRosters = (args: Parameters<typeof server.playerRosters>[0]) =>

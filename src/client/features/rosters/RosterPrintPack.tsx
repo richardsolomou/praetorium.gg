@@ -9,6 +9,8 @@ import { frozenUnits } from '../../../core/rosterSnapshot'
 import { routeSlug } from '../../../core/slug'
 import { stratagemTiming } from '../../../core/reminders'
 import { nicknamedUnit } from '../../../core/unitNotes'
+import { customTextParts } from '../../../core/listText'
+import { savedCustom } from './customUnitPicks'
 import type { FormatRuleId, OptionalRuleId } from '../../../core/battle'
 import { enforces, fieldedUnits, pickedOptionalRules, pointsBudgetOf, startingEmbarks, waivedFormatRules } from '../../../core/battle'
 import { factionQuery, detachmentRulesQuery, loadoutDatasheetsQuery, priceQuery, unitBattleDetailsQuery } from '../../queries'
@@ -253,6 +255,7 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
 
   const stratagems = [...data.cards.core, ...data.cards.stratagems]
   const budget = pointsBudgetOf(input)
+  const disposition = factionDisposition(data.faction, input.price.disposition)
   const warnings = [
     ...(input.draft ? ['Unsaved draft on this device.'] : []),
     ...(input.price.errors.length ? ['Resolve roster validation messages before playing this list.'] : []),
@@ -283,10 +286,7 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
             {input.price.detachments
               .map((detachment) => `${detachment.name}${detachment.points === null ? '' : ` (${detachment.points} DP)`}`)
               .join(' + ')}
-            {input.price.disposition
-              ? ` · ${factionDisposition(data.faction, input.price.disposition)?.name ?? input.price.disposition}`
-              : ''}{' '}
-            · {input.price.points} / {budget} pts · {countLabel(data.groups.length, 'unit')} ·{' '}
+            {disposition ? ` · ${disposition.name}` : ''} · {input.price.points} / {budget} pts · {countLabel(data.groups.length, 'unit')} ·{' '}
             {countLabel(
               input.price.units.reduce((count, unit) => count + unit.size.models, 0),
               'model',
@@ -343,7 +343,17 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
                     <span>Note</span> {input.picks[unit.key]?.note}
                   </p>
                 ) : null}
-                <UnitPrintDatasheet catalogueId={unit.catalogueId} sheet={unit.sheets.selected!} summaryOf={drawn.summaryOf} />
+                {customTextParts(input.picks[unit.key]).length ? (
+                  <p className="pack-note ph-no-capture" data-print-custom>
+                    <span>Custom</span> {customTextParts(input.picks[unit.key]).join(', ')}
+                  </p>
+                ) : null}
+                <UnitPrintDatasheet
+                  catalogueId={unit.catalogueId}
+                  sheet={unit.sheets.selected!}
+                  summaryOf={drawn.summaryOf}
+                  written={savedCustom(input.picks[unit.key]?.custom)?.abilities}
+                />
                 {unit.specials.map(({ name, label, option }) => (
                   <section key={`${label}:${name}`} className="pack-rule" data-print-special={name}>
                     <h3>
@@ -460,7 +470,7 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
           </section>
         </div>
         {/* A printed pack leaves the app and its sources page, so it names where its words and prices came from. */}
-        <p>Rules summaries from VS Data; prices from VS Data and BSData. Data sources: praetorium.gg/sources</p>
+        <p>Rules summaries and prices from VS Data. Data sources: praetorium.gg/sources</p>
       </div>
     </div>
   )
@@ -610,7 +620,7 @@ function appendixRules(
  * Whether VS Data has answered for each rule printed by id: in the rules version of its book, and in the current one
  * where its own release does not publish it, as `SummaryById` reads it.
  */
-function useVsRecordsSettled(records: readonly { catalogueId: string; id: string }[]) {
+export function useVsRecordsSettled(records: readonly { catalogueId: string; id: string }[]) {
   const editions = [...new Set(records.map((record) => catalogueEditionId(record.catalogueId)))]
   const answers = useQueries({ queries: editions.map((edition) => ruleUnitsQuery(edition)) })
   const asked = answers.some((answer) => answer.isPending)

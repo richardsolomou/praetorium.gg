@@ -1,4 +1,3 @@
-import fs from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 import { rosterTelemetryProperties } from '../src/shared/rosterTelemetry'
@@ -6,9 +5,10 @@ import { detachmentReference } from '../src/shared/detachmentReference'
 import { isReferenceDetachment } from '../src/shared/factionReferences'
 import { hasDetachmentSemantics } from '../src/shared/rules'
 import { routeSlug } from '../src/core/slug'
+import { holdsSummaries } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
-describe.skipIf(!fs.existsSync(directory))('Genestealer Cults detachment source identities', () => {
+describe.skipIf(!holdsSummaries(directory))('Genestealer Cults detachment source identities', () => {
   let source: ReturnType<typeof sharedSnapshot>
   beforeAll(() => {
     source = sharedSnapshot(directory)

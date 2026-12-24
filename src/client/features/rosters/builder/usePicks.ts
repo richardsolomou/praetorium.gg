@@ -1,8 +1,9 @@
 import { withArticle } from '../../../text'
 import { type Dispatch, type SetStateAction, useCallback, useMemo, useRef, useState } from 'react'
 import { withoutUnit } from '../../../../core/attachedUnits'
-import { remember } from '../../../../core/collections'
+import { countBy, remember } from '../../../../core/collections'
 import type { RosterPick, VsPick } from '../../../../core/roster'
+import type { CustomUnit } from '../../../../core/customUnits'
 import { withHeldVs, withoutTranslation } from '../../../../core/savedPicks'
 import { type UnavailableSelection, withoutUnavailableSelections } from '../../../../core/rosterSelections'
 import {
@@ -15,10 +16,20 @@ import {
   vsWithSpread,
 } from '../../../../core/unitChoices'
 import type { VsDataDefinitions } from '../../../../core/vsDataConstruction'
-import { type VsProblem, type VsRosterUnit, vsUnderMinimum } from '../../../../core/vsDataRoster'
-import { vsRegrouped, vsResized, vsUnitDefinitions, vsUnitProblems, vsUnitSize, type VsUnitRecords } from '../../../../core/vsDataUnit'
+import { type VsProblem, type VsRosterUnit, vsUnderMinimum, vsWargearPoints } from '../../../../core/vsDataRoster'
+import {
+  vsRecomposed,
+  vsRegrouped,
+  vsResized,
+  vsUnitDefinitions,
+  vsUnitProblems,
+  vsUnitSize,
+  type VsUnitRecords,
+} from '../../../../core/vsDataUnit'
 import { type KeyedPick, positionedAnnotatedPicks, positionedPicks } from '../rosterPicks'
 import { pressedCounts, type SpreadUpdate } from './loadoutModel'
+import { pricedAs } from './pricePlaceholder'
+import { type RemovedUnit, withRemovedUnit } from './removedUnit'
 
 /**
  * A group told to hold nothing holds nothing, however it came to be filled.
@@ -107,7 +118,13 @@ function vsEdited<T extends RosterPick>(
  * melee weapon, for a patron whose weapons it has yet to take: the player arms it next, as they arm a new pick. Refused,
  * the patron could never change back.
  */
-function vsChosen<T extends RosterPick>(pick: T, unit: Pick<SizedUnit, 'choices' | 'vs'> | undefined, key: string, optionId: string): T {
+function vsChosen<T extends RosterPick>(
+  pick: T,
+  unit: Pick<SizedUnit, 'choices' | 'vs'> | undefined,
+  key: string,
+  optionId: string,
+  allowed: (problem: VsProblem) => boolean = vsUnderMinimum,
+): T {
   const ids = unit?.choices.find((choice) => choice.key === key)?.options.map((option) => option.id) ?? []
   return vsEdited(
     pick,
@@ -117,7 +134,7 @@ function vsChosen<T extends RosterPick>(pick: T, unit: Pick<SizedUnit, 'choices'
       const counts = Object.fromEntries(ids.map((id) => [id, id === optionId ? 1 : 0]))
       return vsWithSpread(definitions, picked, key, current, counts, army)
     },
-    vsUnderMinimum,
+    allowed,
   )
 }
 
@@ -127,21 +144,29 @@ function vsSpread<T extends RosterPick>(
   unit: Pick<SizedUnit, 'choices' | 'vs'> | undefined,
   key: string,
   update: SpreadUpdate,
+  allowed?: (problem: VsProblem) => boolean,
 ): T {
   const ids = unit?.choices.find((choice) => choice.key === key)?.options.map((option) => option.id) ?? []
-  return vsEdited(pick, unit?.vs, (definitions, picked, vs, army) => {
-    const held = key === VS_MODELS ? vs.models : (vs.options[key] ?? {})
-    const current = Object.fromEntries(ids.map((id) => [id, held[id] ?? 0]))
-    const counts = update(current)
-    if (!counts) return null
-    if (key !== VS_MODELS) return vsWithSpread(definitions, picked, key, current, counts, army)
-    const regrouped = { ...picked, models: { ...vs.models, ...counts } }
-    // A model given up takes its options with it, so the unit is refitted at the size it keeps. Counts none of its
-    // compositions field are refused, never moved into one the player did not ask for, even where the refit cures
-    // another problem beside it, as wargear past its cap.
-    const next = vsRegrouped(definitions, regrouped, vsUnitSize(definitions, picked), army)
-    return vsUnitProblems(definitions, next, army).some((problem) => problem.code === 'unit-composition') ? null : next
-  })
+  return vsEdited(
+    pick,
+    unit?.vs,
+    (definitions, picked, vs, army) => {
+      const held = key === VS_MODELS ? vs.models : (vs.options[key] ?? {})
+      const current = Object.fromEntries(ids.map((id) => [id, held[id] ?? 0]))
+      const counts = update(current)
+      if (!counts) return null
+      if (key !== VS_MODELS) return vsWithSpread(definitions, picked, key, current, counts, army)
+      const regrouped = { ...picked, models: { ...vs.models, ...counts } }
+      // A model given up takes its options with it, so the unit is refitted at the size it keeps. Counts none of its
+      // compositions field go to the nearest one the press leads towards; where there is none the press is refused, even
+      // where the refit cures another problem beside it, as wargear past its cap.
+      const next = vsRegrouped(definitions, regrouped, vsUnitSize(definitions, picked), army)
+      return vsUnitProblems(definitions, next, army).some((problem) => problem.code === 'unit-composition')
+        ? vsRecomposed(definitions, picked, counts, army)
+        : next
+    },
+    allowed,
+  )
 }
 
 /** Whether a VS Data pick takes changes to its groups' counts, each pressed in turn as `spread` presses it. */
@@ -180,6 +205,43 @@ export function vsTakesSteps(
     current = next
   }
   return true
+}
+
+/** One press on a unit's wargear: a group's answer, as `choose` presses it, or a change to its counts, as `spread` does. */
+export type WargearPress = readonly [key: string, press: string | SpreadUpdate]
+
+/**
+ * What presses made in turn change a VS Data pick's price by, against what it holds now or, with `after`, once those
+ * presses are made. A press its checker refuses is priced all the same, for an option shown but not offered. Undefined
+ * where a press changes no counts, or the unit's records can't price it.
+ */
+export function vsPriceChange(
+  pick: RosterPick,
+  unit: Pick<SizedUnit, 'choices' | 'vs'> | undefined,
+  presses: readonly WargearPress[],
+  after: readonly WargearPress[] = [],
+): number | undefined {
+  const records = unit?.vs
+  const held: RosterPick = withHeldVs(pick)
+  if (!records?.points || !held.vs) return undefined
+  if (!records.points.length) return 0
+  const definitions = remember(vsDefinitions, records, () => vsUnitDefinitions(records))
+  const pressed = (from: RosterPick | undefined, made: readonly WargearPress[]) => {
+    let current = from
+    for (const [key, press] of made) {
+      if (!current) return undefined
+      const any = () => true
+      const next: RosterPick =
+        typeof press === 'string' ? vsChosen(current, unit, key, press, any) : vsSpread(current, unit, key, press, any)
+      current = next === current ? undefined : next
+    }
+    return current
+  }
+  const from = pressed(held, after)
+  const to = pressed(from, presses)
+  if (!from?.vs || !to?.vs) return undefined
+  const points = ({ models, options }: VsPick) => vsWargearPoints(definitions, { unit: records.unit.id, models, options })
+  return points(to.vs) - points(from.vs)
 }
 
 const takenOf = (options: VsPick['options']) =>
@@ -227,6 +289,20 @@ export function draftModelKinds(pick: RosterPick, unit: Pick<SizedUnit, 'vs'> | 
 function editedPick<T extends RosterPick>(pick: T, unit: Pick<SizedUnit, 'vs'> | undefined, edit: (pick: T) => T): T {
   if (!pick.translatedVs || pick.vs) return edit(pick)
   const held = (unit?.vs ? withHeldVs(pick) : withoutTranslation(pick)) as T
+  const next = edit(held)
+  return next === held ? pick : next
+}
+
+/**
+ * A pick after the player edits its loadout. One whose `vs` its unit's VS Data here can't read (`vsPickIn`), as a device
+ * holding a download older than the VS Data the pick was saved in, is built and edited as its catalogue choices, so the
+ * edit saves without that `vs`: kept beside the edited choices, it is what VS Data that does read it builds, and the edit
+ * would be lost there. Without it the pick reads as its catalogue choices everywhere, as one saved before VS Data does.
+ */
+function editedLoadout<T extends RosterPick>(pick: T, unit: Pick<SizedUnit, 'vs'> | undefined, edit: (pick: T) => T): T {
+  if (!unit || unit.vs || !(pick.vs || pick.translatedVs)) return editedPick(pick, unit, edit)
+  const { vs: _unread, ...rest } = withoutTranslation(pick)
+  const held = rest as T
   const next = edit(held)
   return next === held ? pick : next
 }
@@ -291,9 +367,31 @@ export function canAddCopy(entryId: string, held: number, limits: ReadonlyMap<st
 
 type Held = Readonly<Record<string, number>>
 
-/** Copies of `batch[at]`'s datasheet once `before` and the picks ahead of it in `batch` are added to those `held`. */
-export const heldWith = (held: Held, batch: readonly { entryId: string }[], at: number, before: readonly { entryId: string }[] = []) =>
-  (held[batch[at]!.entryId] ?? 0) + [...before, ...batch.slice(0, at)].filter((pick) => pick.entryId === batch[at]!.entryId).length
+/** The entry ID the picker lists a unit by, for each other ID of the same unit, as the price names it with the unit limits. */
+export type ListedAs = ReadonlyMap<string, string>
+const ONE_ID_EACH: ListedAs = new Map()
+
+/** How many copies `picks` hold of a datasheet's unit, by whichever of its entry IDs. */
+const copiesOf = (entryId: string, picks: readonly { entryId: string }[], listedAs: ListedAs = ONE_ID_EACH) => {
+  const listed = (id: string) => listedAs.get(id) ?? id
+  return picks.filter((pick) => listed(pick.entryId) === listed(entryId)).length
+}
+
+/** How many of each datasheet's unit the list holds, under every entry ID of the unit. */
+export function heldCopies(picks: readonly { entryId: string }[], listedAs: ListedAs): Held {
+  const counts = countBy(picks, (pick) => listedAs.get(pick.entryId) ?? pick.entryId)
+  const others = [...listedAs].flatMap(([entryId, listed]) => (counts.has(listed) ? [[entryId, counts.get(listed)!] as const] : []))
+  return Object.fromEntries([...counts, ...others])
+}
+
+/** Copies of `batch[at]`'s unit once `before` and the picks ahead of it in `batch` are added to those `held`. */
+export const heldWith = (
+  held: Held,
+  batch: readonly { entryId: string }[],
+  at: number,
+  before: readonly { entryId: string }[] = [],
+  listedAs?: ListedAs,
+) => (held[batch[at]!.entryId] ?? 0) + copiesOf(batch[at]!.entryId, [...before, ...batch.slice(0, at)], listedAs)
 
 /** Whether every pick in `batch` fits the unit limits, each counted after the ones ahead of it. */
 export const batchFits = (
@@ -301,7 +399,8 @@ export const batchFits = (
   held: Held,
   limits: ReadonlyMap<string, number | null>,
   before: readonly { entryId: string }[] = [],
-) => batch.every((pick, at) => canAddCopy(pick.entryId, heldWith(held, batch, at, before), limits))
+  listedAs?: ListedAs,
+) => batch.every((pick, at) => canAddCopy(pick.entryId, heldWith(held, batch, at, before, listedAs), limits))
 
 /** What each capped datasheet's limit grows with, such as "Khorne Battleline". */
 export type LimitUnlocks = ReadonlyMap<string, string>
@@ -371,14 +470,8 @@ export function usePicks(initial: readonly RosterPick[]) {
   }, [])
   const positioned = useMemo(() => positionedPicks(picks), [picks])
   const annotated = useMemo(() => positionedAnnotatedPicks(picks), [picks])
-  /** How many of each datasheet the list already holds, so the picker can say so. */
-  const held = useMemo(() => {
-    const counts: Record<string, number> = {}
-    for (const pick of picks) counts[pick.entryId] = (counts[pick.entryId] ?? 0) + 1
-    return counts
-  }, [picks])
 
-  return { picks, setPicks, resetPicks, positioned, annotated, held, allocateKey, takenIn }
+  return { picks, setPicks, resetPicks, positioned, annotated, allocateKey, takenIn }
 }
 
 /**
@@ -422,13 +515,28 @@ export function pickEditor(
     catalogueId: string
     units: readonly (SizedUnit | undefined)[]
     limits?: ReadonlyMap<string, number | null>
+    listedAs?: ListedAs
     /** What a datasheet the builder fields by VS Data starts as when added. */
     firstPicks?: ReadonlyMap<string, VsPick>
+    /**
+     * `units` are an earlier price's, kept while the picks reprice, given as the pick each was priced from by place
+     * (`pricedPicksOf`) where that is known: one built from the catalogue may stand for a pick that has since taken a `vs`
+     * VS Data reads, as a reselect writes, so a loadout edit keeps the `vs` of a pick its unit wasn't priced from as it
+     * stands, and of every pick where `true` says no more.
+     */
+    repricing?: boolean | readonly (RosterPick | undefined)[]
   },
   allocateKey: () => number,
 ) {
-  const editAt = (index: number, edit: (pick: KeyedPick) => KeyedPick) =>
-    setPicks((current) => current.map((pick, at) => (at === index ? editedPick(pick, context.units[at], edit) : pick)))
+  const { repricing } = context
+  /** A loadout edit drops an unread `vs` only where the pick's unit was priced from the pick as it stands. */
+  const loadoutEdit =
+    (at: number) =>
+    <T extends RosterPick>(pick: T, unit: Pick<SizedUnit, 'vs'> | undefined, edit: (pick: T) => T): T =>
+      (!repricing || (repricing !== true && pricedAs(repricing[at], pick)) ? editedLoadout : editedPick)(pick, unit, edit)
+  const editAt = (index: number, edit: (pick: KeyedPick) => KeyedPick, edited = editedPick) =>
+    setPicks((current) => current.map((pick, at) => (at === index ? edited(pick, context.units[at], edit) : pick)))
+  const editLoadoutAt = (index: number, edit: (pick: KeyedPick) => KeyedPick) => editAt(index, edit, loadoutEdit(index))
 
   /** Keys only move forward, so history cannot mistake a replacement for a deleted unit. */
   const insert = (choose: (picks: readonly KeyedPick[]) => { pick: RosterPick; after?: number } | null) => {
@@ -447,8 +555,7 @@ export function pickEditor(
     add: (entryId: string, link?: AttachLink) => {
       const key = allocateKey()
       setPicks((current) => {
-        if (!context.limits || !canAddCopy(entryId, current.filter((pick) => pick.entryId === entryId).length, context.limits))
-          return current
+        if (!context.limits || !canAddCopy(entryId, copiesOf(entryId, current, context.listedAs), context.limits)) return current
         const partner = link && ('joins' in link ? link.joins : link.joinedBy)
         if (partner !== undefined && !current.some((pick) => pick.key === partner)) return current
         const first = context.firstPicks?.get(entryId)
@@ -478,19 +585,15 @@ export function pickEditor(
           key: keys[at] as number,
           attachedTo: at === 0 || pick.attachedTo === undefined ? undefined : keys[pick.attachedTo],
         }))
-        return batchFits(added, {}, limits, current) ? [...current, ...added] : current
+        return batchFits(added, {}, limits, current, context.listedAs) ? [...current, ...added] : current
       })
     },
 
-    /** A copy takes the loadout; the nickname, note and seat in a transport belong to the unit it was copied from. */
+    /** A copy takes the loadout and customisation; the nickname, note and seat in a transport belong to the unit it was copied from. */
     duplicate: (index: number) =>
       insert((current) => {
         const pick = current[index]
-        if (
-          !pick ||
-          !context.limits ||
-          !canAddCopy(pick.entryId, current.filter((unit) => unit.entryId === pick.entryId).length, context.limits)
-        )
+        if (!pick || !context.limits || !canAddCopy(pick.entryId, copiesOf(pick.entryId, current, context.listedAs), context.limits))
           return null
         const { nickname: _nickname, note: _note, embarkedIn: _embarkedIn, ...copy } = withHeldVs(pick)
         return { pick: copy, after: index }
@@ -504,8 +607,24 @@ export function pickEditor(
         return withoutUnit(current, going).map((standing) => (standing.embarkedIn === going ? withoutEmbark(standing) : standing))
       }),
 
+    /**
+     * Puts a removed unit back. One that was the Warlord takes the crown back from the unit the list gave it to when it left.
+     */
+    restore: (removed: RemovedUnit, warlord: boolean) =>
+      setPicks((current) => {
+        if (current.length >= 100) return current
+        const standing = warlord
+          ? current.map((held, at) => {
+              const unit = context.units[at]
+              const key = held.vs?.warlord ?? unit?.toggles.find((toggle) => toggle.name === 'Warlord')?.key
+              return key === undefined ? held : withWarlord(held, unit, key, false)
+            })
+          : current
+        return withRemovedUnit(standing, removed)
+      }),
+
     resize: (index: number, step: (models: number) => number) =>
-      editAt(index, (pick) => {
+      editLoadoutAt(index, (pick) => {
         const unit = context.units[index]
         if (editsVs(pick, unit))
           return vsEdited(pick, unit?.vs, (definitions, picked, _vs, army) => {
@@ -550,7 +669,7 @@ export function pickEditor(
       }),
 
     choose: (index: number, key: string, optionId: string) =>
-      editAt(index, (pick) => {
+      editLoadoutAt(index, (pick) => {
         if (editsVs(pick, context.units[index])) {
           const vs = pick.vs
           if (key === VS_ENHANCEMENT || key === VS_UPGRADE) {
@@ -578,7 +697,7 @@ export function pickEditor(
 
     /** How many of each option a group holds, leaving the unit's other groups alone. */
     spread: (index: number, key: string, update: SpreadUpdate) =>
-      editAt(index, (pick) => {
+      editLoadoutAt(index, (pick) => {
         const unit = context.units[index]
         if (editsVs(pick, unit)) return vsSpread(pick, unit, key, update)
         const current = pressedCounts(unit?.choices.find((choice) => choice.key === key) ?? { options: [] }, pick.spreads?.[key])
@@ -600,7 +719,7 @@ export function pickEditor(
       setPicks((current) =>
         current.map((held, at) => {
           const unit = context.units[at]
-          return editedPick(held, unit, (pick) => {
+          return (at === index ? loadoutEdit(at) : editedPick)(held, unit, (pick) => {
             if (editsVs(pick, unit)) {
               if (at === index) return withWarlord(pick, unit, key, enabled)
               return name === 'Warlord' && enabled && pick.vs.warlord ? withWarlord(pick, unit, pick.vs.warlord, false) : pick
@@ -636,6 +755,16 @@ export function pickEditor(
         return value.trim() ? { ...rest, [field]: value } : rest
       }),
 
+    /**
+     * The player's own changes to a unit for narrative play. `undefined`, or a customisation with nothing left changed,
+     * puts it back as its datasheet prints it, so customise mode turned on and left untouched leaves no trace.
+     */
+    customise: (index: number, custom: CustomUnit | undefined) =>
+      editAt(index, (pick) => {
+        const { custom: _previous, ...rest } = pick
+        return custom && Object.keys(custom).length ? { ...rest, custom } : rest
+      }),
+
     /** The player confirming the model a translation put an item on. */
     keepCarrier: (index: number) =>
       editAt(index, (pick) => {
@@ -647,5 +776,33 @@ export function pickEditor(
     /** Selections pricing reported unavailable, which the editor offers no option to clear. */
     resetUnavailable: (unavailable: readonly UnavailableSelection[]) =>
       setPicks((current) => current.map((pick, at) => withoutUnavailableSelections(pick, at, unavailable))),
+
+    /** Whether a unit kept as it was last built (`servedFrozenPick`) can be fielded afresh by VS Data. */
+    canReselect: (entryId: string) => Boolean(context.firstPicks?.has(entryId)),
+
+    /**
+     * A unit kept as it was last built, fielded afresh as the picker adds it by VS Data, for the player to choose its options
+     * again. It keeps its place, name, note, customisation, the unit it joins and its transport; its saved choices and frozen
+     * record go.
+     */
+    reselect: (index: number) =>
+      setPicks((current) =>
+        current.map((pick, at) => {
+          const first = context.firstPicks?.get(pick.entryId)
+          if (at !== index || !first) return pick
+          const { key, entryId, catalogueId, attachedTo, embarkedIn, nickname, note, custom } = pick
+          return {
+            key,
+            entryId,
+            ...(catalogueId === undefined ? {} : { catalogueId }),
+            ...(attachedTo === undefined ? {} : { attachedTo }),
+            ...(embarkedIn === undefined ? {} : { embarkedIn }),
+            ...(nickname === undefined ? {} : { nickname }),
+            ...(note === undefined ? {} : { note }),
+            ...(custom === undefined ? {} : { custom }),
+            vs: first,
+          }
+        }),
+      ),
   }
 }

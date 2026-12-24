@@ -12,13 +12,13 @@ import { gameReferencesFor } from '../../shared/gameReferences'
 import { type GlobalSearchResult, searchEverything } from '../globalSearch'
 import { mutationRpc, rpc } from '../rpc'
 import { OWN_SEARCH_BATTLES, ownSearchLists, type OwnSearchData } from '../../core/referenceSearch'
-import { rosterDatasheetContext } from '../../shared/rosterDatasheetContext'
 import { datasheetCombatant, weaponAbilityRulesIn } from '../../shared/rosterCombatRules'
 import { frozenBattleCombatants } from '../battleCombatants'
 import { servedVsDataSummaries, servedVsDataUnits } from '../servedVsData'
 import { abilitySummariesById, ruleSummaryFinder } from '../referenceSummaries'
 import { withVsDataSaves } from '../../shared/vsDataSaves'
 import { combatLoadoutSpace } from '../../shared/combatLoadouts'
+import { vsOfferedPicksOf } from '../../shared/vsDataPicks'
 import { currentUserId, forSignedIn } from '../playerSession'
 import { preparePicker } from '../rosterPicker'
 import { pickersOpened } from '../recentPickers'
@@ -31,6 +31,7 @@ import { referenceDatasheetBySlug, referenceFactionDatasheets, referenceRuleInde
 import { referenceDatasheetHome } from '../referenceApi'
 import {
   combatLoadoutSchema,
+  offeredPicksSchema,
   datasheetOfferedBySchema,
   datasheetSchema,
   freezeStatus,
@@ -132,6 +133,9 @@ export const datasheetOfferedBy = createServerFn({ method: 'GET' })
 
 export const combatUnits = createServerFn({ method: 'GET' }).handler(() => snapshotRpc(async () => app().combatUnitsFor()))
 
+/** The datasheets a collection and a wishlist can hold, by book, which the simulator's shelves stop holding without a tree. */
+export const collectionUnits = createServerFn({ method: 'GET' }).handler(() => snapshotRpc(async () => app().collectionUnitsFor()))
+
 export const factionDatasheets = createServerFn({ method: 'GET' })
   .validator(unitsSchema)
   .handler(({ data }) =>
@@ -147,7 +151,7 @@ export const factionDatasheets = createServerFn({ method: 'GET' })
 async function readDatasheet(data: z.output<typeof datasheetSchema>) {
   const loaded = await app().catalogueFor(data.catalogueId)
   if (!loaded) return null
-  return rosterDatasheet(loaded, data, () => rosterDatasheetContext(loaded, data), data.everyWeapon, await app().rulesFor(data.catalogueId))
+  return rosterDatasheet(loaded, data, data.everyWeapon, await app().rulesFor(data.catalogueId))
 }
 
 export const datasheet = createServerFn({ method: 'GET' })
@@ -216,6 +220,16 @@ export const combatLoadouts = createServerFn({ method: 'POST' })
     }),
   )
 
+/** The VS pick each pick of a side no list holds is fielded as, where the catalogue holds no tree to build it without one. */
+export const offeredPicks = createServerFn({ method: 'GET' })
+  .validator(offeredPicksSchema)
+  .handler(({ data }) =>
+    rpc(async () => {
+      const loaded = await app().catalogueFor(data.catalogueId)
+      return loaded ? vsOfferedPicksOf(loaded, data) : data.picks.map(() => null)
+    }),
+  )
+
 /** A persisted read-only roster needs only its opaque id on the wire. */
 export const savedRosterLoadoutDatasheets = createServerFn({ method: 'GET' })
   .validator(savedRosterDatasheetSchema)
@@ -270,12 +284,19 @@ export const datasheetBySlug = createServerFn({ method: 'GET' })
         // Each ability's summary comes with the sheet, so the page renders it on the server rather than after loading every
         // unit of its rules version; an answer saved without it, as an offline download, reads them as before.
         const finder = ruleSummaryFinder(await servedVsDataSummaries())
-        return { ...sheet, abilitySummaries: abilitySummariesById(finder, { catalogueId: data.catalogueId, ...sheet }) }
+        // A unit printed under several entry IDs keeps a page at each, and search engines file them all under its listed one.
+        const listed = (await instance.factionFor(data.catalogueId))?.listedAs?.[sheet.id]
+        const listedSlug =
+          listed && canonical?.datasheets.find((one) => one.catalogueId === sheet.catalogueId && one.id === listed)?.referenceRoute?.slug
+        return { ...sheet, abilitySummaries: abilitySummariesById(finder, sheet), ...(listedSlug ? { listedSlug } : {}) }
       })
     }),
   )
 
-/** Where a faction's address for a unit leads when another faction's catalogue holds its page; null when it has no page. */
+/**
+ * Where a faction's address for a unit leads when another faction's catalogue holds its page, or when the faction doesn't
+ * field it and one other page holds that slug (`referenceDatasheetHome`); null when it has no page.
+ */
 export const datasheetHome = createServerFn({ method: 'GET' })
   .validator(datasheetSlugSchema)
   .handler(({ data }) => snapshotRpc(() => referenceDatasheetHome(data.catalogueId, data.slug)))

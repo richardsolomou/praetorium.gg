@@ -41,7 +41,7 @@ import { pushSenderFromEnvironment } from './push'
 import { webPushSenderFromEnvironment } from './webPush'
 import { pushNotifier, silentNotifier, storingNotifier } from './pushNotifier'
 import { noticeRosterPointsChanges } from './rosterPointsNotices'
-import { armySummariesJob } from './armySummaries'
+import { armySummariesJob, currentSummariesRecheck } from './armySummaries'
 import { productionCatalogueRuntime } from './catalogueRuntime'
 import { completeStepsCooperatively, referenceCatalogue } from './canonicalCatalogue'
 import { loadCatalogueHistory } from './catalogueHistory'
@@ -68,8 +68,9 @@ import { combatFreezeQueue, sweepPendingFreezes } from './combatFreezeQueue'
 import { reportRuntimeMetrics } from './runtimeMetrics'
 import type { BattleFaction } from '../shared/battleSummary'
 import { type Steps, stepThrough, stepwise } from '../shared/steps'
-import { seedVsShellDecisions, vsShellDecisions } from '../shared/vsDataShell'
 import { planBattlefieldDigest } from './planBattlefields'
+import { anotherServerAnswers } from './otherServer'
+import { startup as timed } from './startupTimings'
 
 export type App = {
   refreshCatalogue: () => void
@@ -105,11 +106,14 @@ export type App = {
   catalogueRemovals: () => RemovedNames
   /** The simulator's all-factions picker, prepared once for the active snapshot. */
   combatUnits: () => ReturnType<typeof combatUnitsFor>
+  /** The datasheets a collection and a wishlist can hold, by book (`collectionUnitsFor`), read once for the snapshot. */
+  collectionUnits: () => ReturnType<typeof combatUnitsFor>
   /** The pinned VS Data releases this catalogue serves, read once. */
   vsDataSummaries: () => Promise<VsDataSummaries | null>
   /** Which catalogue directory's loaders the catalogue fields read, replaced with them by a refresh. */
   catalogueGeneration: object
   combatUnitsFor: () => Promise<ReturnType<typeof combatUnitsFor>>
+  collectionUnitsFor: () => Promise<ReturnType<typeof combatUnitsFor>>
   factionIndexFor: () => Promise<ReturnType<typeof factionIndexFor> | null>
   factionsFor: () => Promise<ReturnType<typeof factionsFor> | null>
   factionFor: (catalogueId: string) => Promise<ReturnType<typeof factionsFor>['factions'][number] | null>
@@ -222,6 +226,8 @@ const sync = {
 }
 
 const SLICE_MS = 20
+/** How long a start whose first build failed waits before it asks again whether another server still answers. */
+const ASK_AGAIN_MS = 15_000
 // An unref'd immediate lets the loop sleep until some other event wakes it; an unref'd timer wakes it within a millisecond.
 const nextTurn = () => yieldToEventLoop(0, undefined, { ref: false })
 
@@ -233,30 +239,47 @@ const nextTurn = () => yieldToEventLoop(0, undefined, { ref: false })
  * With `untilBuilt`, the returned promise also waits for the serving build, the reference corpus, and the reads
  * `afterServing` warms, so a replica takes traffic only once nothing most players open is cold; `readiness` decides
  * when. A rules version that is not the default loads only when a request reads it.
+ *
+ * A first build that fails leaves pages broken, so a start does not finish while another server still answers
+ * (`otherServer`), which it would replace: that one keeps serving. Once none does, serving the rest beats serving nothing.
  */
 export async function warm(
   instance: Pick<App, 'searchIndexFor' | 'canonicalCatalogue' | 'combatUnits' | 'catalogue' | 'construction' | 'servingEditions'>,
   untilBuilt = false,
-  /** Reads that are slow cold and want the serving build, started once it is built; they never reject. */
-  afterServing: () => Promise<unknown> = async () => undefined,
+  /**
+   * Reads that are slow cold and want the serving build, started once it is built; they never reject. `current` says
+   * whether this warm-up's catalogue still serves, and `built` whether its serving build finished without an error.
+   */
+  afterServing: (current: () => boolean, built: boolean) => Promise<unknown> = async () => undefined,
+  otherServer = { answers: () => anotherServerAnswers(), askAgain: () => yieldToEventLoop(ASK_AGAIN_MS, undefined, { ref: false }) },
 ) {
   await nextTurn()
-  let loaded: LoadedCatalogue | null
   try {
-    await instance.searchIndexFor()
-    instance.canonicalCatalogue()
-    instance.combatUnits()
+    await timed.time('prepared reference', async () => {
+      await instance.searchIndexFor()
+      instance.canonicalCatalogue()
+      instance.combatUnits()
+    })
     // Every reference read keys its cache on this catalogue's revision, so the first one would otherwise load it.
-    loaded = instance.catalogue()
+    instance.catalogue()
   } catch (error) {
     sync.state = { status: 'failed', detail: error instanceof Error ? error.message : 'army data could not be loaded' }
     return
   }
   const { construction } = instance
   const current = () => instance.construction === construction
-  const failed = (error: unknown) => reportServerFailure({ event: 'catalogue_construction_failed', error })
-  // A partly matched VS Data datasheet arms its catalogue tree only once decided for this catalogue (`vsShellDecisions`).
-  const shells = loaded ? inBackground(vsShellDecisions(loaded), current).catch(failed) : Promise.resolve()
+  let built = true
+  const failed = async (error: unknown) => {
+    built = false
+    reportServerFailure({ event: 'catalogue_construction_failed', error })
+    if (!untilBuilt) return
+    let held = false
+    while (current() && (await otherServer.answers())) {
+      if (!held) reportServerFailure({ event: 'start_held_for_other_server' }, 'warn')
+      held = true
+      await otherServer.askAgain()
+    }
+  }
   // A browser-test stack opens a few factions, and building all of them starves the browsers sharing its runner. It
   // still loads the default rules versions, which take about 20 s cold, before it answers readiness, so the first spec
   // to read one is not left waiting past its assertion's timeout.
@@ -266,9 +289,9 @@ export async function warm(
     return
   }
   const serving = inBackground(construction(), current).catch(failed)
-  const prepared = untilBuilt ? serving.then(prepareReference) : serving
-  const warmed = serving.then(afterServing)
-  if (untilBuilt) await Promise.all([prepared, warmed, shells])
+  const prepared = untilBuilt ? serving.then(() => timed.time('reference corpus', prepareReference)) : serving
+  const warmed = serving.then(() => afterServing(current, built))
+  if (untilBuilt) await Promise.all([prepared, warmed])
 }
 
 // The Played tab's first page reads each battle's log and prices each army under its rules version, which takes
@@ -284,11 +307,21 @@ const warmDiscoverCounts = () =>
     .then(([{ discoverCountsFor }, { discoverCountsSchema }]) => discoverCountsFor(discoverCountsSchema.parse({}), null, { warm: true }))
     .catch((error: unknown) => reportServerFailure({ event: 'discover_counts_warm_failed', error }, 'warn'))
 
-// Every start and catalogue swap begins with no roster's picker built, and a first build takes seconds.
+// Every start and catalogue swap begins with no roster's picker built. One takes well under a tenth of a second, but the
+// store keeps up to 200, so they are built once the server answers, between its requests, and never hold it back.
 const prepareRecentPickers = (current: () => boolean) =>
   import('./rosterPicker')
     .then((picker) => picker.prepareRecentPickers(current))
     .catch((error: unknown) => reportServerFailure({ event: 'recent_pickers_warm_failed', error }, 'warn'))
+
+/**
+ * What a warm-up waits for, its `reads` alone: `work` starts once the server is ready, and nothing waits for it. A start
+ * is ready only after its reads; a server already serving is ready at once.
+ */
+export function onceReady(reads: Promise<unknown>, ready: () => Promise<void>, work: () => Promise<unknown>) {
+  void ready().then(work)
+  return reads
+}
 
 const prepareReference = () =>
   import('./referenceApi')
@@ -329,7 +362,9 @@ export function readiness(start: (untilBuilt: boolean) => Promise<void>) {
       if (answered) return
       current = next
       void next.then(() => {
-        if (current === next) answered = true
+        if (current !== next) return
+        answered = true
+        timed.finish()
       })
     },
     /** Settles once the latest warm-up has, even if a swap replaced the one in progress while waiting. */
@@ -358,12 +393,7 @@ const hotReloadToken = {}
 
 function catalogueLoaders(directory: string) {
   const runtime = productionCatalogueRuntime(directory)
-  const catalogue = memoize(() => {
-    const loaded = loadCatalogue(directory)
-    // The warm-up reads every partly matched datasheet ahead (`vsShellDecisions`); a compiled runtime has decided them.
-    if (loaded && runtime) seedVsShellDecisions(loaded, runtime.read('shells').base)
-    return loaded
-  })
+  const catalogue = memoize(() => timed.held('base catalogue', () => loadCatalogue(directory)))
   const baseRules = stepwise(() => loadRulesSteps(directory, { catalogue: catalogue() ?? undefined }))
   const rules = baseRules.get
   // This snapshot's VS Data summaries: what they read of an older version goes when that version unloads, and reading
@@ -408,6 +438,7 @@ function catalogueLoaders(directory: string) {
     removals: memoize(() => removedNamesOf(loadCatalogueHistory(directory) ?? [])),
     translations: memoize(() => loadCatalogueTranslations(directory)),
     combatUnits: memoize(() => editions.combatUnits()),
+    collectionUnits: memoize(() => editions.collectionUnits()),
     searchIndex: memoize(() => editions.searchIndex()),
   }
 }
@@ -428,6 +459,7 @@ function catalogueReads(getInstance: () => App, loaded: ReturnType<typeof catalo
     },
     catalogueHistoryFor: async () => getInstance().catalogueHistory(),
     combatUnitsFor: async () => getInstance().combatUnits(),
+    collectionUnitsFor: async () => getInstance().collectionUnits(),
     factionIndexFor: async () => {
       const data = editions.factions()
       return data
@@ -473,6 +505,7 @@ const catalogueFields = (getInstance: () => App, loaded: ReturnType<typeof catal
   catalogueRemovals: loaded.removals,
   catalogueTranslations: loaded.translations,
   combatUnits: loaded.combatUnits,
+  collectionUnits: loaded.collectionUnits,
   vsDataSummaries: loaded.vsDataSummaries,
   construction: loaded.construction,
   servingEditions: loaded.servingEditions,
@@ -502,9 +535,11 @@ export function app(): App {
     )
     // Writes keep summaries current, so only a new digest version or imported battles leave any to fold. Lists skip a
     // battle without one, so the server reports healthy only once this is done; a failure is reported, not fatal.
-    const summariesFolded = operator.refreshBattleSummaries().catch((error: unknown) => {
-      reportServerFailure({ event: 'battle_summary_refresh_failed', error })
-    })
+    const summariesFolded = timed
+      .time('battle summaries', () => operator.refreshBattleSummaries())
+      .catch((error: unknown) => {
+        reportServerFailure({ event: 'battle_summary_refresh_failed', error })
+      })
     const accounts = new AccountRepository(database)
     const repository = new ProductRepository(accounts, operator)
     // Armies fielded without a freeze freeze one battle at a time, off the player's click.
@@ -529,14 +564,19 @@ export function app(): App {
     const notifier = storingNotifier(repository, push || webPush ? pushNotifier(repository, { app: push, web: webPush }) : silentNotifier)
     const collectionPhotos = collectionPhotoStore(repository, () => privateObjects())
     const screening = process.env.TYPESAFE_API_KEY?.trim() ? photoScreening(process.env.TYPESAFE_API_KEY.trim()) : null
+    const recheck = currentSummariesRecheck()
+    const recheckSummaries = (current: () => boolean, built: boolean) =>
+      recheck(current, built).catch((error: unknown) => reportServerFailure({ event: 'army_summaries_recheck_failed', error }, 'warn'))
     const startup = readiness((untilBuilt) =>
       trackWork('catalogue_warm', () =>
-        warm(instance, untilBuilt, () => {
-          const { construction } = instance
-          return Promise.all([
-            Promise.all([warmPlayedArmies(), instance.winningLists.prepare()]).then(warmDiscoverCounts),
-            prepareRecentPickers(() => instance.construction === construction),
-          ])
+        warm(instance, untilBuilt, (current, built) => {
+          const reads = Promise.all([
+            timed.time('played armies', warmPlayedArmies),
+            timed.time('winning lists', () => instance.winningLists.prepare()),
+          ]).then(() => timed.time('discover counts', warmDiscoverCounts))
+          return onceReady(reads, startup.ready, () =>
+            trackWork('recent_pickers', () => prepareRecentPickers(current)).then(() => recheckSummaries(current, built)),
+          )
         }),
       ),
     )

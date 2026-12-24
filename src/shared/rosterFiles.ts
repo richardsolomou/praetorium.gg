@@ -1,15 +1,12 @@
-import { countBy, groupBy, remember } from '../core/collections'
+import { groupBy, remember } from '../core/collections'
 import { version } from '../../package.json'
-import { admitsHost, referenceAttachmentOf, type Attachment, type HostRole } from '../core/attach'
+import { type Attachment, type HostRole } from '../core/attach'
 import { vsDecidesUnitHost } from './vsAttachmentView'
 import { attachmentRows } from '../core/attachmentRows'
 import { fromBattleBaseText, isPraetoriumFamilyText } from '../core/battlebase'
-import { type Definition, type Modifier, nameOf, resolve } from '../core/catalogue'
-import { childrenOf, eachDefinition, isRosterToggle, maximumCount, modelProfileOf } from '../core/definitions'
 import { detachmentNameVariants } from '../core/detachmentName'
-import { ENHANCEMENT_COST, type Selection } from '../core/evaluate'
 import { fromNewRecruitText } from '../core/newRecruit'
-import { matchedPlayName, nonMatchedPlayKind, type NonMatchedPlayKind, normalizedNameVariants, withoutFactionPrefix } from '../core/name'
+import { matchedPlayName, nonMatchedPlayKind, type NonMatchedPlayKind, normalizedNameVariants } from '../core/name'
 import type { OptionalRuleId } from '../core/battleFormat'
 import {
   fromListForgeText,
@@ -29,18 +26,12 @@ import { fromMiniHeadquartersText } from '../core/miniHeadquarters'
 import { fromSectionedListText } from '../core/sectionedList'
 import { fromPlainListText } from '../core/plainList'
 import type { RosterSource } from '../core/savedRoster'
-import { defaultSelection } from '../core/expand'
-import { buildUnit } from '../core/roster'
 import { builtPickSelections } from '../core/rosterSelections'
-import { modelCountOf } from '../core/unitSize'
-import { at as selectionAt } from '../core/selection'
-import { hasWarlordToggle, unitChoices, unitToggles, type UnitToggle } from '../core/unitChoices'
-import { wargearOf } from '../core/wargear'
-import { wargearKey } from '../core/wargearNames'
+import { hasWarlordToggle, type UnitToggle } from '../core/unitChoices'
 import { textNickname, textNote, type TextRoster, type TextRosterUnit } from '../core/textRoster'
 import { nicknamedUnit } from '../core/unitNotes'
 import { battleScribeRosterFile } from './battleScribeRoster'
-import { type ListTextRoster, readableWargear, sectionOf, toListText } from '../core/listText'
+import { customTextParts, type ListTextRoster, readableWargear, sectionOf, toListText } from '../core/listText'
 import type { UnitGroup } from '../core/unitGroups'
 import {
   allowsPointsBudget,
@@ -60,8 +51,6 @@ import { frozenBookNames, frozenNames, NO_IMPORT_NAMES, type ImportNames } from 
 import { inBook, isVsOnlyEntry, pointsAppBuild } from './vsDataPoints'
 import { nonMatchedPlayKindIn } from './catalogueUnit'
 import {
-  appSpellingsOf,
-  datasheetName,
   type FrozenDatasheetNames,
   vsDatasheetName,
   vsDetachmentName,
@@ -81,27 +70,43 @@ import {
   type UnplacedChoice,
   unplacedChoiceReason,
   squadSizeReason,
-  DROPPED_REASON,
-  WARLORD_REASON,
   factionOfDatasheets,
   chapterOfDatasheets,
   enhancementDetachment,
   type ImportReach,
-  vsEnhancementOption,
 } from './importMismatch'
 import { DISPOSITIONS, type LoadedCatalogue } from './catalogueIndex'
-import { ARTICLE, SPELLINGS } from './wargearSpellings'
-import { type ImportFallback, type ImportVsMaps, vsFixedWargearNames, withImportedVsPicks } from './importedVsPicks'
-import { type BsDataNames, printedWargearNote, upgradeName, vsCharacterOf, vsPrintReading, vsTextPick } from './importedVsText'
+import { type ImportFallback, type ImportVsMaps, withImportedVsPicks } from './importedVsPicks'
+import {
+  bracketed,
+  type BsDataNames,
+  COUNTED,
+  countOf,
+  printedWargearNote,
+  upgradeName,
+  vsArmyWargearNamed,
+  vsCharacterOf,
+  vsNamesOf,
+  vsPrintReading,
+  vsTextPick,
+  vsTextPickLeavingOut,
+  withLoadoutModels,
+} from './importedVsText'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
-import { vsDataEnhancementOptions } from './vsDataLegality'
-import { keywordsIn } from './catalogue'
+import { SAVED_CHOICE_UNAVAILABLE } from './vsDataLegality'
 import { withoutUpgrade } from './mfm'
-import { rosterDetachments } from './rosterDetachments'
 import { importRosterSchema, type ExportRosterInput, type ImportRosterInput } from '../contracts/schemas'
-import { calculateRosterExportPrice, calculateRosterPrice, rosterAttachmentErrors, unavailablePriceSelections } from './pricing'
-import { alliedSource, holdsNoBsdataBooks, vsDataRefused, vsOnlyUnitsIn, vsUnitName } from './vsDataOffers'
-import { isVsUnoffered } from './vsDataPicks'
+import {
+  calculateRosterExportPrice,
+  calculateRosterPrice,
+  rosterAttachmentErrors,
+  SAVED_DATASHEET_UNAVAILABLE,
+  unavailablePriceSelections,
+} from './pricing'
+import { alliedSource, frozenBookDatasheets, vsOnlyUnitsIn, vsUnitName } from './vsDataOffers'
+import { vsArmyOf } from './vsDataPicks'
+import { vsUnitProblems } from '../core/vsDataUnit'
+import { vsUnderMinimum } from '../core/vsDataRoster'
 import type { LoadedRules } from './rules'
 import type { RosterExchange } from '../core/rosterExchange'
 import type { RosterPick, VsPick } from '../core/roster'
@@ -111,26 +116,41 @@ const reaches = new WeakMap<LoadedCatalogue, ImportReach<DetachmentOption>>()
 
 /**
  * What import reasons and faction inference read of a loaded rules version: the datasheets each book reaches, every entry
- * beneath them, and names for where the rules carry no frozen names: an entry's from its definition, a book's from the
- * loaded books (`bookNameIn`).
+ * beneath them, and names for where the rules carry no frozen names: a unit's from VS Data, a book's from the loaded books
+ * (`bookNameIn`).
  */
 export const importReachOf = (loaded: LoadedCatalogue): ImportReach<DetachmentOption> =>
-  remember(reaches, loaded, () => ({
-    ...(loaded.edition ? { edition: loaded.edition } : {}),
-    factions: loaded.factions,
-    detachments: loaded.detachments,
-    ...(loaded.vsRoster ? { vsRoster: loaded.vsRoster } : {}),
-    datasheets: loaded.index.datasheets,
-    entriesOf: (catalogueId) => {
-      const ids: string[] = []
-      eachDefinition(loaded.index.datasheets.get(catalogueId) ?? [], loaded.index, (definition) => ids.push(definition.id))
-      return ids
-    },
-    catalogueName: (id) => {
-      const definition = loaded.index.definitions.get(id)
-      return definition ? nameOf(definition, loaded.index.definitions) : bookNameIn(loaded, id)
-    },
-  }))
+  remember(reaches, loaded, () => {
+    const vs = vsReach(loaded)
+    return {
+      ...(loaded.edition ? { edition: loaded.edition } : {}),
+      factions: loaded.factions,
+      detachments: loaded.detachments,
+      ...(loaded.vsRoster ? { vsRoster: loaded.vsRoster } : {}),
+      datasheets: vs.datasheets,
+      entriesOf: (catalogueId) => [...(vs.datasheets.get(catalogueId) ?? [])],
+      catalogueName: (id) => vs.names.get(id) ?? bookNameIn(loaded, id),
+    }
+  })
+
+/**
+ * Each book reaches the units VS Data offers in it, allies included, as a chapter's
+ * Deathwatch Terminator Squad is among the catalogue's datasheets: a list stating Space Marines whose Roboute Guilliman
+ * only Ultramarines offers still reads as Ultramarines.
+ */
+function vsReach(loaded: LoadedCatalogue) {
+  const datasheets = new Map<string, string[]>()
+  const names = new Map<string, string>()
+  for (const { id: catalogueId } of loaded.factions) {
+    const offered = vsOnlyUnitsIn(loaded, catalogueId)
+    datasheets.set(
+      catalogueId,
+      offered.map(({ entryId }) => entryId),
+    )
+    for (const { entryId, unit } of offered) if (!names.has(entryId)) names.set(entryId, unit.name)
+  }
+  return { datasheets, names }
+}
 
 /** Which tool or layout wrote an imported text, as `roster_imported` and `roster_import_failed` report it. */
 export type RosterTextFormat =
@@ -353,6 +373,9 @@ export function importRosterFile(
   }
 }
 
+const MAX_ENTRIES = 100
+const TOO_MANY_ENTRIES = `An imported roster can contain at most ${MAX_ENTRIES} entries.`
+
 /** A list already read into army text matched unit by unit, for a caller that prices it itself. */
 export function matchParsedRoster(
   parsed: TextRoster,
@@ -375,7 +398,7 @@ export function matchParsedRoster(
     officialApp?: boolean
   } = {},
 ) {
-  if (parsed.units.length > 100) throw new Error('An imported roster can contain at most 100 entries.')
+  if (parsed.units.length > MAX_ENTRIES) throw new Error(TOO_MANY_ENTRIES)
   // A device's download from an earlier release can carry fewer of the names.
   return importTextRoster(parsed, loaded, factionNames, {
     translations,
@@ -453,7 +476,6 @@ export function importParsedRoster(
         built,
         { catalogueId: result.catalogueId, detachmentIds: result.detachmentIds },
         loaded,
-        (entryId, models, choices, context) => buildUnit(entryId, loaded.index, models, choices, context),
         vsMaps,
         priced,
         price,
@@ -498,7 +520,6 @@ export function importParsedRoster(
     reportedPoints: parsed.reportedPoints ?? null,
     currentPoints: final?.points ?? null,
     olderPoints,
-    sourceUnitCount: parsed.units.length,
   }
 }
 
@@ -547,7 +568,7 @@ function withPrintNotes(
     if (!unit || !print) continue
     const { points } = print.unit
     const found = [
-      print.read ? printedWargearNote(loaded, list, print.unit, pick, print.read.bsData) : undefined,
+      print.read ? printedWargearNote(loaded, list, print.unit, pick, print.read.bsData, true) : undefined,
       pointsCurrent && points !== undefined && points !== unit.points && !unchecked(pick.entryId)
         ? { name: `${points} points`, reason: `it came in at ${unit.points} points` }
         : undefined,
@@ -606,8 +627,8 @@ function asBuilt<T extends RosterPick>(
 /**
  * An exchange code's roster, checked against the rules version it names.
  *
- * Entries and detachments that version no longer resolves are left out with a reason,
- * and attachments to a left-out entry are dropped, so the review accounts for each one.
+ * Detachments that version no longer offers are left out with a reason. Every entry is kept, one it cannot build too,
+ * which the review names to replace; only an attachment to a position outside the list is dropped, with a reason.
  */
 export function importRosterExchange(exchange: RosterExchange, loaded: LoadedCatalogue, rules: LoadedRules | null, factionName: string) {
   const unknown: UnmatchedName[] = []
@@ -618,30 +639,40 @@ export function importRosterExchange(exchange: RosterExchange, loaded: LoadedCat
     return false
   })
   const roster = { ...exchange, detachmentIds, units: exchange.picks }
-  const resolved = new Set(calculateRosterPrice(roster, loaded, rules)?.units.map((unit) => unit.key) ?? [])
-  const name = (pick: RosterPick, at: number) =>
-    loaded.index.definitions.has(pick.entryId)
-      ? `${datasheetName(loaded, exchange.catalogueId, pick.entryId) ?? pick.entryId} (entry ${at + 1})`
-      : `Entry ${at + 1}`
-  const kept = exchange.picks.flatMap((pick, at) => {
-    if (resolved.has(at)) return [{ pick, at }]
-    unknown.push({ name: name(pick, at), reason: 'this datasheet is not in the selected rules version' })
-    return []
-  })
-  const position = new Map(kept.map(({ at }, next) => [at, next]))
+  const name = (at: number) => `Entry ${at + 1}`
+  // Every entry is kept, as one the rules version cannot build too: the list reports it as unavailable, by its saved name
+  // and at its VS Data price, rather than the import quietly dropping it and what it pays for.
   const unplaced: UnplacedChoices[] = []
-  const units = kept.map(({ pick, at }) => {
+  const units = exchange.picks.map((pick, at) => {
     const { attachedTo, ...rest } = pick
-    if (attachedTo === undefined) return rest
-    const host = position.get(attachedTo)
-    if (host !== undefined) return { ...rest, attachedTo: host }
+    if (attachedTo === undefined || exchange.picks[attachedTo]) return pick
     unplaced.push({
-      unit: name(pick, at),
-      choices: [{ name: `Attached to entry ${attachedTo + 1}`, reason: 'that entry is not imported' }],
+      unit: name(at),
+      choices: [{ name: `Attached to entry ${attachedTo + 1}`, reason: 'that entry is not in the list' }],
     })
     return rest
   })
   const priced = calculateRosterPrice({ ...roster, units }, loaded, rules)
+  // A kept entry the rules version cannot build is said in the review, by the name the list reports it under, so the
+  // import never reads as matching in full while it holds a unit to replace: an unavailable datasheet, or one the code
+  // carries a kept record of (`servedFrozenPick`), which reads as a unit to reselect. Each error also names picks that
+  // still build, as a datasheet no longer offered to lists or a choice to reselect; those import as they always did, so
+  // only unbuilt picks are said.
+  const built = new Set(priced?.units.map((unit) => unit.key) ?? [])
+  // Each is kept but not matched, so the review counts it apart from the entries that matched.
+  let toReplace = 0
+  for (const error of priced?.errors ?? []) {
+    if (error.message !== SAVED_DATASHEET_UNAVAILABLE && error.message !== SAVED_CHOICE_UNAVAILABLE) continue
+    const picks: readonly number[] = ('picks' in error && Array.isArray(error.picks) && error.picks) || []
+    for (const at of picks) {
+      if (built.has(at)) continue
+      toReplace += 1
+      unplaced.push({
+        unit: `${error.entryName} (entry ${at + 1})`,
+        choices: [{ name: 'its datasheet', reason: 'this rules version cannot build it, so it is kept as an unavailable unit to replace' }],
+      })
+    }
+  }
   return {
     name: exchange.name,
     catalogueId: exchange.catalogueId,
@@ -654,6 +685,8 @@ export function importRosterExchange(exchange: RosterExchange, loaded: LoadedCat
     waivedRules: exchange.waivedRules,
     optionalRules: exchange.optionalRules,
     units,
+    /** How many of `units` were kept only to be replaced, as the rules version cannot build them. */
+    toReplace,
     unknown,
     unplaced,
     source: 'praetorium' as const,
@@ -677,8 +710,6 @@ type Spellings = {
   removed: RemovedNames
   names: ImportNames
   dataBuild?: number
-  /** Reads wargear in the official app's spellings before the catalogue's, for a list the app's names spell. */
-  appFirst?: boolean
   /** The frozen maps, which only the server holds, that read a list spelled in BSData's names straight into VS Data. */
   vsMaps?: ImportVsMaps
   /** The official app's own export, which names the models of any unit of more than one. */
@@ -792,6 +823,7 @@ function importTextRoster(
       unplaced: [],
       prints: [],
       keptSizes: new Set<number>(),
+      sourceUnitCount: parsed.units.length,
     }
   }
 
@@ -838,7 +870,6 @@ function importTextRoster(
   for (const line of unread)
     if (line !== namedDetachment) unknown.push({ name: line, reason: 'this line is not understood by the text importer' })
   const detachmentIds = detachments.map((detachment) => detachment.id)
-  const detachmentSelections = rosterDetachments(loaded, faction.id, detachmentIds).selections
   const sourceToImported = new Map<number, number>()
   const keptSizes = new Set<number>()
   const unplaced = new Map<number, Map<string, string>>()
@@ -848,43 +879,25 @@ function importTextRoster(
       ? `${unit.name} (entry ${at + 1})`
       : unit.name
   // A datasheet answers to every name BSData gave it, which New Recruit prints, as frozen; the official app's names are read
-  // through VS Data below.
-  // Once the catalogue is gone, every unit is one no BSData datasheet stands for, read by its VS Data name; a catalogue with
-  // BSData books reads only its own datasheets, as it always has.
-  const vsOnlyNames = new Map(
-    holdsNoBsdataBooks(loaded) ? vsOnlyUnitsIn(loaded, faction.id).map(({ entryId, unit }) => [entryId, vsUnitName(unit)]) : [],
-  )
-  // Beside BSData books, a unit only VS Data defines that the picker offers the list comes in by its `vs:` entry, read
-  // only after every catalogue datasheet had its turn and only on the current rules version the server reads with the
-  // frozen maps; a device, which holds none, and an earlier rules version read such a unit as unknown, as before. As in
-  // the picker, one VS Data refuses the list's book or Detachments stays out; a Legends or Crucible unit comes in as a
-  // catalogue Legends datasheet does, for the list's check to judge.
-  const offeredVs =
-    !holdsNoBsdataBooks(loaded) && spellings.vsMaps && (!loaded.edition || loaded.edition.default)
-      ? (() => {
-          const refused = vsDataRefused(loaded, faction.id, detachmentIds)
-          return vsOnlyUnitsIn(loaded, faction.id).filter(
-            ({ entryId, unit }) => isVsOnlyEntry(entryId) && !refused.has(entryId) && !isVsUnoffered(loaded, unit.id),
-          )
-        })()
-      : []
-  const offeredVsNames = new Map(offeredVs.map(({ entryId, unit }) => [entryId, vsUnitName(unit)]))
+  // through VS Data below. Every unit is one no BSData datasheet stands for, read by its VS Data name.
+  const vsOnlyNames = new Map(vsOnlyUnitsIn(loaded, faction.id).map(({ entryId, unit }) => [entryId, vsUnitName(unit)]))
+  // A datasheet the book offered that VS Data no longer builds at all, as one it retires, is still the book's: it answers
+  // only to its frozen names, after every unit the picker offers, and comes in unbuilt by its saved entry ID, so the list
+  // reports it as a datasheet no longer available rather than dropping it. So does one the book held but no longer
+  // offered, as the retired Tactical Squad (`frozenBookDatasheets`). One VS Data still defines but the picker leaves out,
+  // as one it leaves unpriced, stays out: a VS read would build it at no points.
+  const unbuildable = new Set(frozenBookDatasheets(faction.id).filter((id) => !vsOnlyNames.has(id) && !vsUnitIdOf(loaded, faction.id, id)))
   /** An allegiance as VS Data names it, as a note says it. */
   const godOf = (allegiance: string | undefined) =>
     (allegiance && vsDefinitionsOf(loaded)?.get('allegiance', allegiance)?.name) ?? allegiance ?? 'its god'
-  /** A datasheet's name as a note says it: the catalogue's where it has the datasheet, else as BSData last named it, else VS Data's. */
-  const datasheetNameOf = (id: string) => {
-    const definition = loaded.index.definitions.get(id)
-    return definition
-      ? nameOf(definition, loaded.index.definitions)
-      : (frozenNames(appNames.datasheetNames, loaded, id, () => []).at(-1) ?? vsOnlyNames.get(id) ?? offeredVsNames.get(id) ?? id)
-  }
-  const datasheets = [...(loaded.index.datasheets.get(faction.id) ?? []), ...vsOnlyNames.keys()].flatMap((id) =>
-    frozenNames(appNames.datasheetNames, loaded, id, () => {
-      const definition = loaded.index.definitions.get(id)
-      return definition ? [nameOf(definition, loaded.index.definitions)] : vsOnlyNames.has(id) ? [vsOnlyNames.get(id)!] : []
-    }).map((name) => ({ id, name: normalized(name) })),
-  )
+  /** A datasheet's name as a note says it: as BSData last named it, else VS Data's. */
+  const datasheetNameOf = (id: string) => frozenNames(appNames.datasheetNames, loaded, id, () => []).at(-1) ?? vsOnlyNames.get(id) ?? id
+  const datasheets = [...vsOnlyNames.keys(), ...unbuildable].flatMap((id) => {
+    const own = () => (vsOnlyNames.has(id) ? [vsOnlyNames.get(id)!] : [])
+    const frozen = frozenNames(appNames.datasheetNames, loaded, id, own)
+    // A unit only VS Data defines, by its `vs:` entry, has no name BSData froze, so it answers to VS Data's.
+    return (frozen.length || !isVsOnlyEntry(id) ? frozen : own()).map((name) => ({ id, name: normalized(name) }))
+  })
   // A datasheet another app names in the plural, as BattleBase's "Myphitic Blight-haulers", is still the one datasheet it can be;
   // one it names without the catalogue's "[Legends]" mark, as 40k.app's "Whirlwind", is the Legends datasheet.
   // A list can also name it after its faction, as 40k.app's "Chaos Warhound Titan" is a Chaos army's "Warhound Titan".
@@ -904,32 +917,10 @@ function importTextRoster(
   const pools = new Map<string | null | undefined, typeof datasheets>()
   const poolOf = (ally: string | null | undefined) =>
     remember(pools, ally, () => (ally === undefined ? datasheets : datasheets.filter((datasheet) => inBookOf(ally)(datasheet.id))))
-  /**
-   * The one offered `vs:` entry a list's name names, with or without its "[Legends]" mark, as a list names a Legends
-   * datasheet; else, where the name itself names none, the one its English names name between them. None where the name,
-   * or else its English, names several.
-   */
-  const offeredVsNamed = (name: string, ally?: string | null) => {
-    const named = (candidate: string) =>
-      offeredVs.flatMap(({ entryId, unit }) =>
-        inBookOf(ally)(entryId) && [unit.name, vsUnitName(unit)].some((own) => spelled(normalized(own)) === spelled(candidate))
-          ? [entryId]
-          : [],
-      )
-    const direct = named(name)
-    const found = direct.length ? direct : [...new Set(englishNames(name, translations).flatMap((english) => named(normalized(english))))]
-    return found.length === 1 ? found[0] : undefined
-  }
-  // A retired datasheet can keep the current one's name, hidden until it moves to Legends, as the 200-point Marneus Calgar does.
-  const shownFirst = (matches: typeof datasheets) =>
-    matches.find((datasheet) => {
-      const definition = loaded.index.definitions.get(datasheet.id)
-      return !definition || !resolve(definition, loaded.index).hidden
-    }) ?? matches[0]
   const datasheetNamed = (name: string, ally?: string | null): string | undefined => {
     const pool = poolOf(ally)
     const exact =
-      shownFirst(pool.filter((datasheet) => spelled(datasheet.name) === spelled(name))) ??
+      pool.find((datasheet) => spelled(datasheet.name) === spelled(name)) ??
       pool.find((datasheet) => spelled(datasheet.name) === `${spelled(name)} [legends]`)
     const plural = pool.filter((datasheet) => nameVariants(datasheet.name).includes(name))
     // Older official-app data names a squad by its models, as "Witchseekers" for "Witchseeker Squad".
@@ -972,6 +963,30 @@ function importTextRoster(
   // Some apps print a "Soul Grinder" with no allegiance at all, so the unit still comes in, as the first god's, for the player to check.
   const allegiancesOf = (name: string, ally?: string | null) =>
     CHAOS_GODS.flatMap((god) => datasheetNamed(`${god} ${normalized(name)}`, ally) ?? [])
+  // A number typed before a unit's name counts units, as "2 Exocrine", where its datasheet fields one model or never so
+  // few, else its models, as "20 Termagants", so a squad over its size is reported. Beside a stated size it counts units.
+  const counted = parsed.units.map((unit) => {
+    const { count, ...rest } = unit
+    if (!count) return { unit, copies: 1 }
+    const entryId = namedInAnyLanguage(normalized(unit.name)) ?? allegiancesOf(unit.name)[0]
+    const sizes = entryId ? vsSizesOf(loaded, faction.id, entryId) : []
+    // A squad of one fixed size reads any other as its own, so a line of more models keeps its number, to be reported.
+    if (!unit.models && sizes.length === 1 && sizes[0]! > 1 && count > sizes[0]!)
+      return { unit: { ...rest, name: `${count} ${unit.name}` }, copies: 1 }
+    const isSize = unit.models ? unit.models === count : !sizes.length || (sizes.at(-1)! > 1 && count >= sizes[0]!)
+    return isSize ? { unit: { ...rest, models: count }, copies: 1 } : { unit: rest, copies: count }
+  })
+  if (counted.reduce((sum, { copies }) => sum + copies, 0) > MAX_ENTRIES) throw new Error(TOO_MANY_ENTRIES)
+  parsed = { ...parsed, units: counted.flatMap(({ unit, copies }) => copiesOf(unit, copies)) }
+  // A unit's lines as its datasheet names them: in English, and one a piece.
+  const upgradeNames = new Set(
+    (vsDefinitionsOf(loaded)?.all('enhancement') ?? []).map((enhancement) => normalized(upgradeName(enhancement.name))),
+  )
+  const asVsNames = (unit: TextRosterUnit, entryId: string) => {
+    const named = vsNamesOf(loaded, faction.id, entryId)
+    const english = named ? inEnglish(unit, named, upgradeNames, translations) : unit
+    return joinedSplit(withLoadoutModels(loaded, faction.id, entryId, english), named)
+  }
   const native = parsed.native === true
   // Praetorium's text marks a Legends or Crucible unit, which the catalogue can name without the mark; the datasheet's own
   // record has to carry that mark for the bare name to read as it.
@@ -996,25 +1011,23 @@ function importTextRoster(
         : undefined)
     const variants = named ? [] : variantNamed(listed, ally)
     const gods = named || variants.length ? [] : allegiancesOf(listed.name, ally)
-    const offeredEntry = named || variants.length || gods.length ? undefined : offeredVsNamed(normalized(listed.name), ally)
-    // A unit reads straight into VS Data where it reads one way: a list spelled in the app's names anywhere, any other
-    // through the frozen per-choice map first, as today's reading reads BSData's names before the app's. Only the server
-    // holds the map, so a device reads those lists through the catalogue as before.
+    // A unit reads straight into VS Data: a list spelled in the app's names by them, any other through the frozen
+    // per-choice map first where the server holds it, as BSData's names are read before the app's; a device, which holds
+    // no map, reads one spelled in BSData's names by VS Data's names and the reviewed spellings.
     const app = parsed.spelling === 'app'
     const bsData = !app && spellings.vsMaps ? { maps: spellings.vsMaps, entryNames: spellings.names.entryNames } : undefined
-    const vsOnly = holdsNoBsdataBooks(loaded)
-    const list = { catalogueId: faction.id, detachmentIds }
-    // With no BSData books, a unit whose god the list doesn't name is read as each god's datasheet; the one god under which
-    // its printed wargear reads in full is the god it is. Where none or several do, it comes in as the first god's.
+    const list = { catalogueId: faction.id, detachmentIds, officialApp: spellings.officialApp }
+    // A unit whose god the list doesn't name is read as each god's datasheet; the one god under which its printed wargear
+    // reads in full is the god it is. Where none or several do, it comes in as the first god's.
     const readGods =
-      vsOnly && gods.length > 1 && (app || bsData)
+      gods.length > 1
         ? gods.flatMap((godEntry) => {
-            const godSplit = joinedSplit(listed, godEntry, loaded.index)
-            const vs = vsTextPick(loaded, list, godEntry, godSplit, bsData)
+            const godSplit = asVsNames(listed, godEntry)
+            const vs = vsTextPick(loaded, list, godEntry, godSplit, bsData, true)
             const full =
               vs &&
-              vsPrintReading(loaded, list, godEntry, godSplit, bsData)?.printsWargear &&
-              !printedWargearNote(loaded, list, godSplit, { entryId: godEntry, vs }, bsData)
+              vsPrintReading(loaded, list, godEntry, godSplit, bsData, undefined, { alone: true })?.printsWargear &&
+              !printedWargearNote(loaded, list, godSplit, { entryId: godEntry, vs }, bsData, true)
             return full ? [{ entryId: godEntry, vs }] : []
           })
         : []
@@ -1024,7 +1037,7 @@ function importTextRoster(
       ? { entryId: named, unit: listed }
       : variants.length === 1
         ? variants[0]!
-        : { entryId: readGod?.entryId ?? guessed ?? offeredEntry ?? null, unit: listed }
+        : { entryId: readGod?.entryId ?? guessed ?? null, unit: listed }
     if (!entryId) {
       unknown.push({
         name: label(unit, sourceIndex),
@@ -1033,10 +1046,9 @@ function importTextRoster(
       return []
     }
     sourceToImported.set(sourceIndex, sourceToImported.size)
-    const split = joinedSplit(unit, entryId, loaded.index)
-    // With no BSData books the catalogue reads nothing, so a unit whose god the list doesn't name is read by VS Data too,
-    // as the god its frozen datasheet stands for.
-    const vs = readGod?.vs ?? ((!guessed || vsOnly) && (app || bsData) ? vsTextPick(loaded, list, entryId, split, bsData) : undefined)
+    const split = asVsNames(unit, entryId)
+    // A unit whose god the list doesn't name is read by VS Data too, as the god its frozen datasheet stands for.
+    const vs = readGod?.vs ?? vsTextPick(loaded, list, entryId, split, bsData, true)
     prints.push({
       label: label(listed, sourceIndex),
       unit: split,
@@ -1048,43 +1060,58 @@ function importTextRoster(
         ? [{ name: 'Allegiance', reason: `the list names no god, so it came in as ${datasheetNameOf(guessed)}` }]
         : []
     const kept = { ...(unit.nickname ? { nickname: unit.nickname } : {}), ...(unit.note ? { note: unit.note } : {}) }
+    // A size or loadout the datasheet no longer takes comes in as the list prints it, noted, for the list check to refuse;
+    // a size it no longer fields has no price of its own to check.
+    const asPrinted = (pick: VsPick) => {
+      const size = vsSizeRefused(loaded, faction.id, entryId, pick)
+      if (size.length) keptSizes.add(sourceToImported.get(sourceIndex)!)
+      return {
+        refused: [...size, ...vsLoadoutRefused(loaded, faction.id, entryId, pick)],
+        models: size.length ? { models: Object.values(pick.models).reduce((total, n) => total + n, 0) } : {},
+      }
+    }
     if (vs) {
-      if (allegiance.length) note(unplaced, sourceIndex, allegiance)
-      return [{ entryId, catalogueId: faction.id, vs, ...kept }]
+      const { refused, models } = asPrinted(vs)
+      if (allegiance.length || refused.length) note(unplaced, sourceIndex, [...allegiance, ...refused])
+      return [{ entryId, catalogueId: faction.id, vs, ...models, ...kept }]
     }
-    // With no BSData books, a unit VS Data can't read has nothing else to read it: it comes in unbuilt, for the player to add
-    // again, and says so; so does an offered `vs:` entry, which no catalogue tree reads.
-    if (vsOnly || isVsOnlyEntry(entryId)) {
-      note(unplaced, sourceIndex, [...allegiance, { name: unit.name, reason: 'its loadout could not be read, so add it again' }])
-      return [{ entryId, catalogueId: faction.id, ...kept }]
+    // A unit with lines VS Data does not name still reads by the rest, and says what it left out.
+    const partly = unbuildable.has(entryId) ? undefined : vsTextPickLeavingOut(loaded, list, entryId, split, bsData)
+    if (partly) {
+      const where = { reach: importReachOf(loaded), catalogueId: faction.id, detachmentIds, names: appNames, removed }
+      // VS Data's reach names its datasheets, not their wargear, so a weapon another of the army's datasheets takes is one
+      // this datasheet doesn't offer, as the tree says, not a name nothing answers to.
+      const left = partly.leftOut.map((name) => {
+        const reason = unplacedChoiceReason(name, where)
+        const offeredElsewhere = reason.startsWith('nothing in') && vsArmyWargearNamed(loaded, faction.id, name)
+        return { name, reason: offeredElsewhere ? 'this datasheet does not offer it' : reason }
+      })
+      // A lone line nothing in the catalogue answers to is the player's note.
+      const noteAt = left.findIndex(
+        (choice) => normalized(choice.name) === normalized(unit.noteOrWargear ?? '') && choice.reason.startsWith('nothing in'),
+      )
+      const noted = noteAt < 0 ? kept : { ...kept, note: textNote([unit.noteOrWargear!, ...(kept.note ? [kept.note] : [])]) }
+      if (noteAt >= 0) left.splice(noteAt, 1)
+      const { refused, models } = asPrinted(partly.vs)
+      if (allegiance.length || left.length || refused.length) note(unplaced, sourceIndex, [...allegiance, ...left, ...refused])
+      return [{ entryId, catalogueId: faction.id, vs: partly.vs, ...models, ...noted }]
     }
-    const read = textRosterPick(split, entryId, faction.id, detachmentIds, detachmentSelections, loaded, {
-      ...spellings,
-      appFirst: parsed.spelling === 'app',
-    })
-    if (read.unplaced.length || allegiance.length) note(unplaced, sourceIndex, [...allegiance, ...read.unplaced])
-    if (read.keptSize) keptSizes.add(sourceToImported.get(sourceIndex)!)
-    return [read.pick]
+    // A unit VS Data can't read has nothing else to read it: it comes in unbuilt, for the player to add again, and says so.
+    const reason = unbuildable.has(entryId)
+      ? 'this datasheet is no longer available; choose a current unit'
+      : 'its loadout could not be read, so add it again'
+    note(unplaced, sourceIndex, [...allegiance, { name: unit.name, reason }])
+    return [{ entryId, catalogueId: faction.id, ...kept }]
   })
 
-  takeEnhancementsOnce(units, loaded, detachmentIds, detachmentSelections)
   assumeWarlord(units, undefined, (pick) => (pick.vs && !pick.toggles ? vsCharacterOf(loaded, faction.id, pick.entryId) : undefined))
   attachTextUnits(parsed.units, units, sourceToImported)
-  // VS Data decides a joiner's hosts where it records them, as the builder does; the catalogue's reading stands elsewhere.
+  // VS Data decides a joiner's hosts where it records them, as the builder does, by its own units read from the list's
+  // IDs; a unit it records no hosts for joins none.
   const joins = (member: { entryId: string }, host: { entryId: string }) => {
-    // In the current rules version, VS Data decides by its own units, read from the list's IDs at this boundary, before
-    // any catalogue tree is asked for, as a `vs:` entry has none.
     const joiner = loaded.vs?.saved.unit(faction.id, member.entryId)
     const bodyguardUnit = loaded.vs?.saved.unit(faction.id, host.entryId)
-    const vsDecided = loaded.vs && joiner && bodyguardUnit ? vsDecidesUnitHost(loaded.vs.definitions, joiner, bodyguardUnit) : undefined
-    if (vsDecided !== undefined) return vsDecided
-    const leader = loaded.index.definitions.get(member.entryId)
-    const bodyguard = loaded.index.definitions.get(host.entryId)
-    if (!leader || !bodyguard) return false
-    const hostName = nameOf(bodyguard, loaded.index.definitions)
-    const hostKeywords = keywordsIn(loaded, faction.id, host.entryId)
-    const attachment = referenceAttachmentOf(leader, loaded.index)
-    return Boolean(attachment && admitsHost(attachment, hostName, hostKeywords))
+    return Boolean(loaded.vs && joiner && bodyguardUnit && vsDecidesUnitHost(loaded.vs.definitions, joiner, bodyguardUnit))
   }
   // The links pricing refuses among those `linked` makes, in the whole list as imported so far, each unit with the loadout
   // it came in with, as a Leader's own wargear gives or takes away hosts (`withWargear`, `withoutWargear`). Each refusal is
@@ -1246,6 +1273,7 @@ function importTextRoster(
     olderData,
     prints,
     keptSizes,
+    sourceUnitCount: parsed.units.length,
   }
 }
 
@@ -1295,6 +1323,52 @@ function importedBattleSize(parsed: TextRoster, unknown: UnmatchedName[]): { lim
   return { limit: null, pointsBudget: null }
 }
 
+/**
+ * The units one line lists together, as "2 Exocrine (280 points)", sharing its points and any wargear count that divides
+ * between them; another count is each unit's. Its Warlord and Enhancement, which a list takes once, go to the first.
+ */
+function copiesOf(unit: TextRosterUnit, copies: number): TextRosterUnit[] {
+  if (copies === 1) return [unit]
+  const share = (total: number) => (total % copies ? undefined : total / copies)
+  const { points, ...unpriced } = unit
+  const each = points === undefined ? undefined : share(points)
+  return Array.from({ length: copies }, (_, at) => ({
+    ...unpriced,
+    ...(each === undefined ? {} : { points: each }),
+    warlord: unit.warlord && at === 0,
+    selections: unit.selections
+      .filter((selection) => at === 0 || !/^(?:Enhancements?:|Warlord$)/i.test(selection.name))
+      .map((selection) => ({ ...selection, count: share(selection.count) ?? selection.count })),
+  }))
+}
+
+/** The model counts VS Data fields a datasheet at, smallest first; none where it defines none. */
+function vsSizesOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
+  const unit = vsUnitIdOf(loaded, catalogueId, entryId)
+  return [...new Set(unit ? (vsDefinitionsOf(loaded)?.get('unit', unit)?.data.sizes ?? []) : [])].toSorted((a, b) => a - b)
+}
+
+/** A size a VS pick fields that its VS Data datasheet does not, as four Custodian Wardens from older app data, for the list check to refuse. */
+function vsSizeRefused(loaded: LoadedCatalogue, catalogueId: string, entryId: string, vs: VsPick): UnplacedChoice[] {
+  const sizes = vsSizesOf(loaded, catalogueId, entryId)
+  const models = Object.values(vs.models).reduce((total, n) => total + n, 0)
+  if (!sizes.length || sizes.includes(models)) return []
+  const [min = 0, max = 0] = [sizes[0], sizes.at(-1)]
+  const stepped = sizes.length === 2 || sizes.length !== max - min + 1
+  return [{ name: `${models} models`, reason: squadSizeReason({ min, max, models, path: [], ...(stepped ? { options: sizes } : {}) }) }]
+}
+
+/** A loadout VS Data's checker refuses a VS pick, as more power fists than a squad may now take, for the list check to refuse. */
+function vsLoadoutRefused(loaded: LoadedCatalogue, catalogueId: string, entryId: string, vs: VsPick): UnplacedChoice[] {
+  const definitions = vsDefinitionsOf(loaded)
+  const unit = vsUnitIdOf(loaded, catalogueId, entryId)
+  if (!definitions || !unit) return []
+  const problems = vsUnitProblems(definitions, { unit, models: vs.models, options: vs.options }, vsArmyOf(loaded, catalogueId) ?? '')
+  return problems.some((problem) => problem.code.startsWith('option-') && !vsUnderMinimum(problem))
+    ? [{ name: 'Loadout', reason: 'the current rules refuse it as read; it came in as the list prints it, to check in the builder' }]
+    : []
+}
+
 function note(found: Map<number, Map<string, string>>, unit: number, choices: readonly UnplacedChoice[]) {
   const named = found.get(unit) ?? new Map<string, string>()
   for (const choice of choices) named.set(choice.name, choice.reason)
@@ -1331,67 +1405,6 @@ export function assumeWarlord<T extends Crowned>(picks: readonly T[], errors?: (
     if (found < fewest) [best, fewest] = [pick, found]
   }
   crown(best, 1)
-}
-
-/**
- * An army takes each enhancement once, so a second character naming one another detachment also offers under that name,
- * as Exhibition of Slaughter and Spectacle of Spite both offer a Periapt of Torments, takes that detachment's.
- */
-function takeEnhancementsOnce(
-  picks: readonly RosterPick[],
-  loaded: LoadedCatalogue,
-  detachmentIds: readonly string[],
-  roster: readonly Selection[],
-) {
-  const { index } = loaded
-  // An option VS Data files as an Enhancement, not an Upgrade, of one of the list's Detachments is one; in a Detachment
-  // VS Data does not record, an option the catalogue prices as one.
-  const definitions = vsDefinitionsOf(loaded)
-  const upgrade = (option: string) =>
-    detachmentIds.some((id) => {
-      const vsId = loaded.vsRoster && loaded.vsRoster.enhancements[`${loaded.vsRoster.detachments[id]}/${option}`]
-      return vsId !== undefined && definitions?.get('enhancement', vsId)?.data.type === 'upgrade'
-    })
-  const filed = new Set([...vsDataEnhancementOptions(loaded.vsRoster, detachmentIds)].filter((option) => !upgrade(option)))
-  const unrecorded = detachmentIds.some((id) => !loaded.vsRoster?.detachments[id])
-  const enhancementType = [...index.costTypes.values()].find((cost) => cost.name === ENHANCEMENT_COST)?.id
-  const isEnhancement = (id: string) => {
-    if (filed.has(id)) return true
-    const definition = index.definitions.get(id)
-    return Boolean(
-      unrecorded && definition && resolve(definition, index).costs?.some((cost) => cost.typeId === enhancementType && cost.value > 0),
-    )
-  }
-  const taken = new Set<string>()
-  for (const pick of picks) {
-    for (const [key, optionId] of Object.entries(pick.choices ?? {})) {
-      if (!isEnhancement(optionId)) continue
-      if (!taken.has(optionId)) {
-        taken.add(optionId)
-        continue
-      }
-      const path = key.split('/')
-      const library = index.definitions.get(path.at(-2) ?? '')
-      const name = nameOf(index.definitions.get(optionId)!, index.definitions)
-      const named = (library ? childrenOf(library, index) : []).flatMap((group) =>
-        childrenOf(group.definition, index)
-          .filter((option) => !taken.has(option.id) && nameOf(option.definition, index.definitions) === name)
-          .map((option) => ({ key: [...path.slice(0, -1), group.id].join('/'), id: option.id })),
-      )
-      if (!named.length) continue
-      // Only a detachment the list takes offers its enhancement; another's would be a choice the unit cannot hold.
-      const context = { primaryCatalogueId: pick.catalogueId, roster }
-      const built = buildUnit(pick.entryId, index, pick.models, pick.choices, { ...context, spreads: pick.spreads, floor: pick.floor })
-      const offered = built ? unitChoices(pick.entryId, built.selection, index, context) : []
-      const other = named.find((candidate) =>
-        offered.some((choice) => choice.key === candidate.key && choice.options.some((option) => option.id === candidate.id)),
-      )
-      if (!other) continue
-      delete pick.choices![key]
-      pick.choices![other.key] = other.id
-      taken.add(other.id)
-    }
-  }
 }
 
 function attachTextUnits(units: readonly TextRosterUnit[], picks: { attachedTo?: number }[], imported: ReadonlyMap<number, number>) {
@@ -1492,27 +1505,6 @@ const nameVariants = (name: string) => normalizedNameVariants(normalized(name))
 
 /** The optional rule a list plays to borrow another Detachment's Force Disposition. */
 const BORROWED_DISPOSITION: OptionalRuleId = 'kotc-borrowed-disposition'
-const modelLoadout = /\s+w\/\s*(.+)$/i
-// BSData names these models after their units; neither the catalogue nor the cards hold the names the official app prints.
-const APP_MODEL_NAMES = new Map([
-  ['sentinel guard sodality', ['custodian guard']],
-  ['aquilon terminators with solarite power gauntlets', ['aquilon custodians', 'aquilon terminator']],
-  ['aquilon terminators with solarite power talons', ['aquilon custodians', 'aquilon terminator']],
-  ['gyrfalcon jetbike sodality', ['agamatus custodians']],
-])
-const modelAliases = (name: string) => {
-  const kind = name
-    .replace(modelLoadout, '')
-    .replace(/\s+\([^()]+\)$/, '')
-    .replace(/\s+(?:Squad|Sodality)$/i, '')
-  // Ork plurals end in z, as BSData's "Flash Gitz" model is the official app's "Flash Git".
-  return [
-    normalized(name),
-    ...nameVariants(kind),
-    ...(/[^z]z$/i.test(kind) ? [normalized(kind.slice(0, -1))] : []),
-    ...(APP_MODEL_NAMES.get(normalized(name)) ?? []),
-  ]
-}
 // BSData prefixes weapons the official app does not, as its "Astartes Chainsword" and "Steed's savage claws" are the app's "Chainsword" and "Savage claws".
 // "Exo-armour" and "Exoarmour", "sabre & clawed limbs" and "sabre and clawed limbs", "Company Veteran w/ Bolt Rifle" and "with bolt rifle", are one piece.
 // The official app's "Transdimensional isolator" and "Boss Nob" are the catalogue's "Dimensional isolator" and "Nob", and
@@ -1529,8 +1521,74 @@ const spellingKey = (name: string) =>
 // The official app names a datasheet's plain melee profile "Close combat weapon" where the catalogue names it for what it is, as a Prosecutor's "Gun Stock".
 const GENERIC_MELEE = spellingKey('close combat weapon')
 const CHAOS_GODS = ['khorne', 'nurgle', 'slaanesh', 'tzeentch']
-/** The kind of model a counted group fields, as "1 - 2 Gun Servitors" fields a "Gun Servitor", which the official app names it by. */
-const groupKind = (name: string) => normalized(name).match(/^\d+(?:\s*-\s*\d+)?\s+(.+?)s?$/)?.[1]
+
+/**
+ * A unit's lines in English where its list prints them in another language, as a Spanish list's "Bólter tormenta": each
+ * line the datasheet doesn't know by the one translation it does, or the Enhancement or upgrade one names.
+ */
+function inEnglish(
+  unit: TextRosterUnit,
+  named: (name: string) => boolean,
+  upgrades: ReadonlySet<string>,
+  translations: CatalogueTranslations,
+): TextRosterUnit {
+  const english = (name: string) => {
+    if (named(name)) return name
+    const [, label = '', printed = name] = name.match(/^((?:Enhancements?|Upgrade):\s*)(.+)$/i) ?? []
+    // The app marks an upgrade in the list's own language, as "(Talento)" or "(Aufwertung)".
+    const bare = bracketed(printed) === undefined ? printed : printed.slice(0, printed.indexOf('(')).trimEnd()
+    const isUpgrade = (candidate: string) => upgrades.has(normalized(upgradeName(candidate)))
+    if (isUpgrade(printed)) return name
+    const found = [printed, bare]
+      .flatMap((spelling) => englishNames(spelling, translations))
+      .find((candidate) => (!label && named(candidate)) || isUpgrade(candidate))
+    return found === undefined ? name : `${label}${found}`
+  }
+  return {
+    ...unit,
+    selections: unit.selections.map((selection) => ({
+      ...selection,
+      name: english(selection.name),
+      ...(selection.model ? { model: english(selection.model) } : {}),
+    })),
+  }
+}
+
+/** The pieces a line's name joins, each with the count it starts with, as "2 Hades autocannons" or "Chainfist and combi-bolter". */
+const joinedPieces = (name: string) =>
+  // Spaces are read as one each first, so a line of them can't make the split backtrack.
+  name
+    .replace(/\s+/g, ' ')
+    .split(/, | (?:and|&) /i)
+    .map((piece) => {
+      const [, count, rest = piece] = piece.match(COUNTED) ?? []
+      return { name: rest, count: count === undefined ? undefined : countOf(count) }
+    })
+
+/**
+ * Whether the line at `at` only heads the lines after it, which print each piece its name joins or counts again, as
+ * ListForge prints a Forgefiend's "2 Hades autocannons" over its "2x Hades autocannon".
+ */
+function headsPieces(selections: TextRosterUnit['selections'], at: number) {
+  const line = selections[at]!
+  const pieces = joinedPieces(line.name)
+  if (pieces.length < 2 && pieces[0]!.count === undefined) return false
+  const key = (name: string) => normalized(name).replace(/s$/, '')
+  const after = selections
+    .slice(at + 1, at + 1 + pieces.length)
+    .filter((other) => other.model === line.model)
+    .map(({ name, count }) => ({ name: key(name), count }))
+  // Each line below stands for one piece, named in full before it can stand for one named by its last words.
+  const printedBelow = (piece: (typeof pieces)[number], whole: boolean) => {
+    const found = after.findIndex(
+      ({ name, count }) =>
+        count === line.count * (piece.count ?? 1) && (whole ? name === key(piece.name) : name.endsWith(` ${key(piece.name)}`)),
+    )
+    if (found >= 0) after.splice(found, 1)
+    return found >= 0
+  }
+  return pieces.filter((piece) => !printedBelow(piece, true)).every((piece) => printedBelow(piece, false))
+}
 
 /**
  * A unit whose lines join several pieces with commas and "and", as an "Agent Firearm and Mystic Stave", read as each piece,
@@ -1539,16 +1597,23 @@ const groupKind = (name: string) => normalized(name).match(/^\d+(?:\s*-\s*\d+)?\
  * commas cuts in two, so neighbouring lines that join into a name the datasheet knows are read as that one. ListForge's
  * short text likewise reads a bracketed qualifier as what a counted model carries, as "4x Drakolithe (Once per battle, per token)".
  */
-function joinedSplit(unit: TextRosterUnit, entryId: string, index: LoadedCatalogue['index']): TextRosterUnit {
-  const respelled = respelledNames(entryId, index)
-  const known = (name: string) => {
-    const key = spellingKey(normalized(name))
-    return respelled.has(key) || key === GENERIC_MELEE
-  }
-  const selections = unit.selections.flatMap((selection) => {
+function joinedSplit(unit: TextRosterUnit, vsNamed: ((name: string) => boolean) | undefined): TextRosterUnit {
+  // The names a datasheet knows are VS Data's.
+  const known = (name: string) => spellingKey(normalized(name)) === GENERIC_MELEE || !!vsNamed?.(name)
+  // A name in another script leaves no letters to match on, so it would join any known piece and vanish into it.
+  const spelled = (name: string) => /[a-z0-9]/.test(name.normalize('NFKD').toLowerCase())
+  // A line holding lines of its own is a model printed by its loadout, as a Chaos Terminator's "Chainfist and combi-bolter".
+  const holders = new Set(vsNamed ? unit.selections.flatMap((selection) => (selection.model ? [selection.model] : [])) : [])
+  const printed = vsNamed ? unit.selections.filter((_, at) => !headsPieces(unit.selections, at)) : unit.selections
+  const selections = printed.flatMap((selection) => {
     // A piece can carry its own count, as "Dual Caestus Fists and 2x Twin Neutronium Cascade Projectors".
+    // A loadout can be named for what it starts as, with what it is in brackets, as a Boss Nob's "Kustom Choppa and
+    // Kombi-skorcha (Kustom Shoota, Power Klaw)".
+    const inside = vsNamed && / and /i.test(selection.name) && !holders.has(selection.name) && !known(selection.name)
+    const instead = inside ? (bracketed(selection.name)?.split(/,\s*/) ?? []) : []
+    if (instead.length > 1 && instead.every((piece) => known(piece))) return instead.map((name) => ({ ...selection, name }))
     const pieces = selection.name.split(/,\s+|\s+and\s+/i).map((piece) => piece.match(/^(?:(\d+)x\s+)?(.+)$/)!)
-    return pieces.length > 1 && !known(selection.name) && pieces.every((piece) => known(piece[2]!))
+    return pieces.length > 1 && !holders.has(selection.name) && !known(selection.name) && pieces.every((piece) => known(piece[2]!))
       ? pieces.map((piece) => ({ ...selection, name: piece[2]!, count: selection.count * Number(piece[1] ?? 1) }))
       : [selection]
   })
@@ -1559,1196 +1624,18 @@ function joinedSplit(unit: TextRosterUnit, entryId: string, index: LoadedCatalog
     const listed = before && selection.model === before.model && `${before.name}, ${selection.name}`
     // ListForge's short text cuts a model's bracketed wargear at its ampersands, which can be one option's name.
     const paired = before?.model && selection.model === before.model && `${before.name} & ${selection.name}`
+    // The official app prints a piece VS Data keeps whole, as a Techmarine's "Omnissian Power Axe and Servo-arm", a line a weapon.
+    const anded = vsNamed && before && selection.model === before.model && `${before.name} and ${selection.name}`
     // Only a line the datasheet does not know is a cut piece: a Terminator's "Power fist" stays apart from the "Combi-bolter" before it
     // although it offers a "Combi-bolter, Power fist", and a Sicarian Ruststalker's "Transonic razor and chordclaw" is what it carries.
     const name =
-      before?.count === selection.count && !known(selection.name)
-        ? [qualified, listed, paired].find((candidate) => candidate && known(candidate))
+      before?.count === selection.count && spelled(selection.name) && !known(selection.name)
+        ? [qualified, listed, paired, anded].find((candidate) => candidate && known(candidate))
         : undefined
     if (before && name) before.name = name
     else joined.push({ ...selection })
   }
   return { ...unit, selections: joined }
-}
-
-function wargearCounts(selection: Selection, index: LoadedCatalogue['index']) {
-  const counts = new Map<string, number>()
-  for (const piece of wargearOf(selection, index))
-    for (const name of nameVariants(piece.name)) counts.set(name, (counts.get(name) ?? 0) + piece.count)
-  return counts
-}
-
-/** A name without the bracketed qualifier a list can add, as "(Aura)". */
-const withoutQualifier = (name: string) => name.replace(/\s*\([^()]*\)$/, '')
-
-function textRosterPick(
-  unit: TextRosterUnit,
-  entryId: string,
-  catalogueId: string,
-  detachmentIds: readonly string[],
-  roster: readonly Selection[],
-  loaded: LoadedCatalogue,
-  { translations, removed, names: appNames, appFirst, officialApp }: Spellings,
-) {
-  const stated = new Map<string, number>()
-  const labels = new Map<string, string>()
-  const statedUnder = new Map<string, Map<string, number>>()
-  // Lines no model holds, which are the only ones that can name a body: a Terminator Champion's "Paired accursed weapons" is not a Terminator.
-  const statedLines = new Map<string, number>()
-  const respelled = respelledNames(entryId, loaded.index)
-  // The official app prints some wargear as VS Data spells it, as a Corsair Voidscarred's "Channeller Stones" for the
-  // catalogue's "Channeler stones": the one of this unit's names the reviewed spellings give that spelling. A spelling
-  // that is only the name in another number, as Termagants' "Termagant spinefists", is left to `appSpelled` below.
-  const vsSpelled = (label: string) => {
-    const key = wargearKey(label).replace(ARTICLE, '')
-    const names = [...new Set(respelled.values())].filter(
-      (name) =>
-        name !== null &&
-        !nameVariants(name).includes(normalized(label)) &&
-        [SPELLINGS[wargearKey(name).replace(ARTICLE, '')] ?? []].flat().includes(key),
-    )
-    return names.length === 1 ? names[0] : undefined
-  }
-  const models = modelNames(entryId, loaded.index)
-  // Some exporters prefix wargear with the unit it belongs to, as BattleBase's "Scout sniper rifle" is a Scout Squad's "Sniper Rifle",
-  // and the official app prefixes a model with a keyword of its unit, as a Cultist Mob's "Chaos Cultist" or a "World Eaters Terminator Champion".
-  const unitWords = new Set(
-    [unit.name, ...keywordsIn(loaded, catalogueId, entryId).map(withoutFactionPrefix)].flatMap((name) =>
-      normalized(name).split(' ').flatMap(nameVariants),
-    ),
-  )
-  const unprefixed = (label: string) => {
-    const words = normalized(label).split(' ')
-    for (let at = 1; at < words.length && unitWords.has(words[at - 1]!); at++) {
-      const rest = words.slice(at).join(' ')
-      const found = respelled.get(spellingKey(rest)) ?? (models.has(rest) ? rest : undefined)
-      if (found) return found
-    }
-    // It can also prefix one with its squadmates' whole name, as a Purgation Squad's "Purgator Justicar".
-    for (let at = 1; at < words.length; at++) {
-      const [kind, rest] = [words.slice(0, at).join(' '), words.slice(at).join(' ')]
-      if (models.has(kind) && models.has(rest)) return rest
-    }
-    return undefined
-  }
-  // A model answers to whose wargear it carries, as a Brotherhood Terminator Squad's "Ancient" or a "Paladin Ancient".
-  const bearers = bearerNames(entryId, loaded.index)
-  const bearer = (label: string) => bearers.get(spellingKey(normalized(label).split(' ').at(-1)!))
-  // The official app can name a model for its whole loadout, as a "Kill Team Heavy Intercessor with Melta Rifle, Bolt Pistol and Ceramite Fists":
-  // the one model of that kind carrying each piece listed beneath it, or else each piece the name lists, since the app can title
-  // models by a squadmate's loadout.
-  const loadouts = modelLoadouts(entryId, loaded.index)
-  const loadoutModel = (label: string) => {
-    const [, kind, loadout] = normalized(label).match(/^(.+?)\s+(?:with|w\/)\s*(.+?)\.?$/) ?? []
-    if (!kind || !loadout) return undefined
-    const beneath = unit.selections.filter((selection) => selection.model === label).map((selection) => normalized(selection.name))
-    const candidates = loadouts.filter((model) => model.kinds.includes(kind))
-    for (const pieces of [beneath, loadout.split(/,\s*|\s+(?:and|&)\s+/)]) {
-      const holding = candidates.filter((model) => pieces.length > 0 && pieces.every((piece) => model.pieces.has(spellingKey(piece))))
-      if (holding.length === 1) return holding[0]!.name
-    }
-    return undefined
-  }
-  const context = { primaryCatalogueId: catalogueId, roster }
-  // The official app can spell an Enhancement or upgrade otherwise, as Path of the Outcast's "Assassins' Eye" is BSData's
-  // "Assassin's Eye"; VS Data names it by the catalogue option it stands for.
-  const appEnhancement = (label: string) => {
-    const option = loaded.index.definitions.get(vsEnhancementOption(label, importReachOf(loaded), detachmentIds) ?? '')
-    const name = option && normalized(nameOf(option, loaded.index.definitions))
-    return name && (respelled.get(spellingKey(name)) ?? name)
-  }
-  const modelFor = new Map<string, string>()
-  const defaultMelee = new Map<string, string | null>()
-  const resolved = (label: string) => {
-    // A list can add a qualifier the catalogue does not, as "Icon of Despair (Aura)" or "Pulsa Rokkit (Once per battle, per unit)".
-    const key =
-      [spellingKey(normalized(label)), spellingKey(normalized(withoutQualifier(label)))].find((candidate) => respelled.has(candidate)) ??
-      spellingKey(normalized(label))
-    return (
-      (respelled.has(key) ? respelled.get(key) : (unprefixed(label) ?? bearer(label))) ??
-      (key === GENERIC_MELEE ? remember(defaultMelee, key, () => soleDefaultMelee(entryId, loaded.index, context)) : null) ??
-      loadoutModel(label) ??
-      appEnhancement(label)
-    )
-  }
-  // A list exported in another language names its wargear and enhancements in it, as the Spanish "Talismán del tormento".
-  const translated = (label: string) =>
-    [...new Set([label, withoutQualifier(label)])]
-      .flatMap((name) => englishNames(name, translations))
-      .map((english) => resolved(english))
-      .find(Boolean)
-  // The official app prints its own names, which can be another spelling of the catalogue's in any language.
-  const printedGroups = inBook(appNames.pieces, catalogueId, entryId) ?? []
-  const printedAs = (label: string) => printedGroups.filter((names) => names.some((name) => normalized(name) === normalized(label)))
-  const printed = (label: string) =>
-    printedAs(label)
-      .flatMap((names) => names.filter((name) => normalized(name) !== normalized(label)))
-      .map((name) => resolved(name))
-      .find(Boolean)
-  // A name only the card knows reads as its English one, so a French "Chef de Meute de Cavalerie sur Loups Tonnerre" is
-  // the "Thunderwolf Cavalry Pack Leader" its datasheet titles.
-  // What the text export writes for each of the unit's wargear, which an app-spelled list reads first and any list reads
-  // last, so either spelling imports: an app export's "Bolt pistol*" is the catalogue's "Bolt pistol".
-  const appSpellings = appSpellingsOf(
-    loaded,
-    catalogueId,
-    entryId,
-    new Set([...respelled.values()].filter((name): name is string => name !== null)),
-  )
-  const appSpelled = (label: string) => {
-    const name = appSpellings.get(normalized(label))
-    return name ? (resolved(name) ?? name) : undefined
-  }
-  const nameFor = (label: string) =>
-    (appFirst ? appSpelled(label) : undefined) ??
-    resolved(label) ??
-    translated(label) ??
-    printed(label) ??
-    appSpelled(label) ??
-    normalized(printedAs(label)[0]?.[0] ?? vsSpelled(label) ?? label)
-  const unitEnhancements = new Map<string, number>()
-  const countedLines = new Set(
-    unit.selections.flatMap((selection) => (!selection.model && selection.count > 0 ? [normalized(selection.name)] : [])),
-  )
-  for (const selection of unit.selections) {
-    const enhancement = /^(?:Enhancements?|Upgrade):/i.test(selection.name)
-    const label = selection.name.replace(/^(?:Enhancements?|Upgrade):\s*(.+)$/i, (_, name: string) => upgradeName(name)).trim()
-    const name = nameFor(label)
-    // A piece named as the model line it sits under, as a Chaos Terminator's "Paired accursed weapons", is that model's
-    // own wargear, which its line already counts: counted again, it would read as one more model of that kind. A list
-    // that scopes pieces to models without printing the model lines, as Battlebase's, has no such line, so its piece counts.
-    const ownLine =
-      Boolean(selection.model) && normalized(label) === normalized(selection.model!) && countedLines.has(normalized(selection.model!))
-    if (!ownLine) stated.set(name, (stated.get(name) ?? 0) + selection.count)
-    if (!selection.model) statedLines.set(name, (statedLines.get(name) ?? 0) + selection.count)
-    if (!labels.has(name)) labels.set(name, label)
-    // A model's lines are kept under the name its line resolved to where that is one model's, so they scope it:
-    // a stat line several models share, as Cthonian Beserks' "Beserk", says no more than the list did.
-    if (!selection.model) {
-      if (enhancement) unitEnhancements.set(name, (unitEnhancements.get(name) ?? 0) + selection.count)
-      if (loadouts.filter((model) => model.name === name || model.profile === name).length === 1) modelFor.set(normalized(label), name)
-      continue
-    }
-    const model = modelFor.get(normalized(selection.model)) ?? normalized(selection.model)
-    const under = statedUnder.get(model) ?? new Map<string, number>()
-    under.set(name, (under.get(name) ?? 0) + selection.count)
-    statedUnder.set(model, under)
-  }
-  // The official app titles a model after its datasheet, as a "Thunderwolf Cavalry Pack Leader" the catalogue does not name;
-  // a name the datasheet holds, as a "Piranha fusion blaster", is not one.
-  const ownNames = [unit.name, nameOf(loaded.index.definitions.get(entryId)!, loaded.index.definitions)].flatMap(nameVariants)
-  const namedForUnit = (name: string) => !respelled.has(spellingKey(name)) && ownNames.some((own) => name.startsWith(`${own} `))
-  const statedModels = [...stated].reduce((total, [name, count]) => total + (models.has(name) || namedForUnit(name) ? count : 0), 0)
-  // Only a stated size counts: an export that prints no model count leaves one to be inferred from its weapons, and
-  // "1x" counts one entry of any size. The official app's model lines, the counted lines others sit under, state one
-  // where each names a model of the unit; one that does not, as a Devastator Squad's "Devastator", leaves the size unread.
-  const heads = new Set(unit.selections.flatMap((selection) => (selection.model ? [normalized(selection.model)] : [])))
-  const headModels = unit.selections.reduce(
-    (total, selection) => total + (!selection.model && heads.has(normalized(selection.name)) ? selection.count : 0),
-    0,
-  )
-  const statedSize =
-    unit.models !== undefined && unit.models !== null && unit.models !== 1
-      ? unit.models
-      : appFirst && headModels && headModels === statedModels
-        ? headModels
-        : undefined
-  // Model lines size the unit; without them, its most numerous wargear stands in, except in the official app's own
-  // export, which names the models of any unit of more than one, so a unit it prints without them fields one.
-  const flat = !unit.selections.some((selection) => selection.model)
-  const requestedModels =
-    statedSize ??
-    unit.models ??
-    (unit.defaultSize
-      ? undefined
-      : statedModels || (officialApp && flat ? 1 : Math.max(1, ...unit.selections.map((selection) => selection.count))))
-  const built = buildUnit(entryId, loaded.index, requestedModels, {}, context)
-  // The app's stated size stays, where the datasheet no longer fields it, for the list check to refuse.
-  const keptSize = Boolean(appFirst && built && statedSize !== undefined && built.size.models !== statedSize)
-  const warlordNames = warlordAliases(entryId, loaded.index)
-  const warlord = unit.warlord || [...warlordNames].some((name) => stated.has(name))
-  const pickFrom = (selection: Selection, earlier: RosterPick['spreads'] = {}) => {
-    const choices = unitChoices(entryId, selection, loaded.index, context)
-    const toggles = Object.fromEntries(
-      unitToggles(entryId, selection, loaded.index, context).map((toggle) => [toggle.key, warlord ? 1 : 0]),
-    )
-    const aliases = choices.map((choice) => optionAliases(choice.options, loaded, context))
-    const held = wargearCounts(selection, loaded.index)
-    // A choice on a model the list names, with its wargear listed beneath it, reads only those lines.
-    const scopes = choices.map((choice) => {
-      const path = choice.key.split('/')
-      for (let depth = path.length - 1; depth >= 0; depth--) {
-        const definition = loaded.index.definitions.get(path[depth]!)
-        if (!definition || resolve(definition, loaded.index).type !== 'model') continue
-        const names = [nameOf(definition, loaded.index.definitions), modelProfileOf(definition, loaded.index)]
-        const under = names.flatMap((name) => statedUnder.get(normalized(name ?? '')) ?? [])[0]
-        if (!under) break
-        // An enhancement the official app prints for the whole unit is still its character's, as a Rogue Trader's
-        // Fleetmaster in an Entourage whose models the list names; it joins only the lines of a model offered it.
-        for (const [name, count] of unitEnhancements)
-          if (choice.options.some((option) => normalized(option.name) === name)) under.set(name, count)
-        const model = selectionAt(selection, path.slice(0, depth + 1))
-        const own = model ? wargearCounts(model, loaded.index) : new Map<string, number>()
-        return { stated: under, held: own, scoped: true }
-      }
-      return { stated, held, scoped: false }
-    })
-    // Lines a scoped model claims are not also the rest of the unit's to choose from, as a Scout Sergeant's shotgun is not a Scout's.
-    // A choice offering that model still reads them, as the master vox under "4x Tempestus Scion" says which Scion carries it,
-    // unless the list names its models apart, where each named model's lines already place its own wargear.
-    // What the claiming model holds leaves with its lines, so a Champion's plasma pistol is not one a squadmate already has.
-    const claims = scopes.flatMap((scope, at) => (scope.scoped ? [{ key: choices[at]!.key, stated: scope.stated, held: scope.held }] : []))
-    const without = (from: ReadonlyMap<string, number>, taken: ReadonlyMap<string, number>) => {
-      const left = new Map(from)
-      for (const [name, count] of taken) {
-        const rest = (left.get(name) ?? 0) - count
-        if (rest > 0) left.set(name, rest)
-        else left.delete(name)
-      }
-      return left
-    }
-    // A model claims only the lines it or its own choices could hold: a Chosen's Chaos icon, or an Intercessor squad's
-    // grenade launcher, is still the squad's to place when the list prints it under the Champion or Sergeant.
-    const holdable = (claimed: ReadonlyMap<string, number>, own: ReadonlyMap<string, number>) => {
-      const names = new Set([
-        ...own.keys(),
-        ...choices.flatMap((_, at) =>
-          scopes[at]!.stated === claimed ? [...aliases[at]!.values()].flatMap((offered) => [...offered.keys()]) : [],
-        ),
-      ])
-      return new Map([...claimed].filter(([name]) => names.has(name)))
-    }
-    scopes.forEach((scope, at) => {
-      if (scope.scoped) return
-      const { key, options } = choices[at]!
-      const namedApart = options.filter((option) => stated.has(normalized(option.name))).length > 1
-      const offered = (claim: { key: string }) => !namedApart && options.some((option) => claim.key.startsWith(`${key}/${option.id}/`))
-      const claimed = new Map(claims.filter((claim) => !offered(claim)).map((claim) => [claim.stated, claim.held]))
-      scope.stated = [...claimed].map(([lines, own]) => holdable(lines, own)).reduce(without, stated)
-      scope.held = [...claimed.values()].reduce(without, held)
-    })
-    const offeredBy = countBy(
-      aliases.flatMap((choice) => [...new Set([...choice.values()].flatMap((names) => [...names.keys()]))]),
-      (name) => name,
-    )
-    // Any line with wargear printed beneath it is a model's, as a "Canoptek Wraith" the official app names after its
-    // datasheet, carrying the particle caster that marks its loadout.
-    const modelLines = new Set([...models, ...statedUnder.keys()])
-    // How many of a piece the unit's other choices could take, so a Crisis Shas'ui pair takes the two gun drones their
-    // Shas'vre, who may carry one, leaves them. A choice enclosing this one, as a unit's size, offers nothing besides it.
-    const roomBesides = (at: number) => (name: string) =>
-      choices.reduce(
-        (total, other, inner) =>
-          inner === at || choices[at]!.key.startsWith(`${other.key}/`)
-            ? total
-            : total +
-              Math.max(
-                0,
-                ...other.options
-                  .filter((option) => aliases[inner]!.get(option.id)?.has(name))
-                  .map((option) => Math.min(option.max, other.room)),
-              ),
-        0,
-      )
-    const countsAt = (
-      choice: (typeof choices)[number],
-      at: number,
-      from: ReadonlyMap<string, ReadonlyMap<string, number>>,
-      lines: ReadonlyMap<string, number>,
-    ) =>
-      countsForChoice(
-        choice,
-        from,
-        lines,
-        scopes[at]!.held,
-        modelLines,
-        offeredBy,
-        (id) => optionWargear(id, loaded, context),
-        roomBesides(at),
-      )
-    // The choices whose own lines field the models carrying them.
-    const fielding = new Set<string>()
-    // A model only a choice nested on it can arm, as the heavy weapon Terminator a reaper autocannon marks, is fielded by
-    // what that choice states, as are the models of a group nested in this one, as Chaos Bikers with plasma guns; the
-    // rest of the group divides what is left.
-    const nestedBodies = (at: number) => {
-      const { key, options } = choices[at]!
-      const lines = scopes[at]!.stated
-      const bodies = new Map<string, number>()
-      const taken = new Map<string, number>()
-      let besides = 0
-      choices.forEach((nested, inner) => {
-        if (!nested.key.startsWith(`${key}/`)) return
-        const carrier = options.find((option) => nested.key.startsWith(`${key}/${option.id}/`))
-        const grouped = !carrier && nested.options.every((option) => isModel(option.id, loaded.index))
-        if (carrier ? !isModel(carrier.id, loaded.index) : !grouped || nested.key.slice(key.length + 1).includes('/')) return
-        const elsewhere = new Set(
-          aliases.flatMap((offered, other) =>
-            other === inner ? [] : [...offered].flatMap(([id, names]) => (other === at && id === carrier?.id ? [] : [...names.keys()])),
-          ),
-        )
-        let fielded = 0
-        for (const names of aliases[inner]!.values()) {
-          const marks = [...names].filter(([name]) => !elsewhere.has(name) && lines.has(name))
-          if (!marks.length) continue
-          const count = Math.min(...marks.map(([name, each]) => Math.floor(lines.get(name)! / each)))
-          fielded += count
-          for (const [name, each] of marks) taken.set(name, (taken.get(name) ?? 0) + count * each)
-        }
-        // The group's room already leaves out the nested models the unit fields.
-        if (!carrier) {
-          besides += Math.max(0, Math.min(nested.room, fielded) - nested.options.reduce((total, option) => total + option.count, 0))
-          return
-        }
-        // No more of the model than it or the nested choice allows, so a second heavy weapon is reported rather than fielded.
-        const most = Math.min(choices[at]!.room, Math.max(carrier.max, nested.room))
-        if (!fielded) return
-        bodies.set(carrier.id, Math.min(most, Math.max(bodies.get(carrier.id) ?? 0, fielded)))
-        fielding.add(nested.key)
-      })
-      return { bodies, taken, besides }
-    }
-    const statedChoiceCounts = new Map(
-      choices.map((choice, at) => {
-        const { bodies, taken, besides } = nestedBodies(at)
-        if (!bodies.size && !besides) return [choice.key, countsAt(choice, at, aliases[at]!, scopes[at]!.stated)]
-        const room = choice.room - besides - [...bodies.values()].reduce((total, count) => total + count, 0)
-        const rest = { ...choice, room, options: choice.options.filter((option) => !bodies.has(option.id)) }
-        const others = new Map([...aliases[at]!].filter(([id]) => !bodies.has(id)))
-        return [choice.key, new Map([...bodies, ...(room > 0 ? countsAt(rest, at, others, without(scopes[at]!.stated, taken)) : [])])]
-      }),
-    )
-    // Models are counted even where only one may join, since choosing one would not place its body.
-    const counted = (choice: (typeof choices)[number]) =>
-      choice.room > 1 || choice.options.some((option) => isModel(option.id, loaded.index))
-    const placed = new Set([...placeableNames(selection, aliases, models, unit.name, loaded), ...warlordNames])
-    const fieldedKinds = new Set<string>()
-    const spreadEntries: [string, Record<string, number>][] = []
-    // A piece the counted choices already place is not also another choice's to take,
-    // except the default of a choice on the placed model itself, as a heavy weapon
-    // Terminator's accursed weapon is the one its melee choice decides.
-    const spreadPlaced = (within: string, lines?: ReadonlyMap<string, number>) => {
-      const pieces = new Map<string, number>()
-      for (const [key, counts] of spreadEntries) {
-        const at = choices.findIndex((choice) => choice.key === key)
-        if (lines && scopes[at]!.stated !== lines) continue
-        const names = aliases[at]
-        for (const [id, count] of Object.entries(counts)) {
-          if (within.startsWith(`${key}/${id}/`)) continue
-          for (const [name, each] of names?.get(id) ?? []) pieces.set(name, (pieces.get(name) ?? 0) + count * each)
-        }
-      }
-      return pieces
-    }
-    const spreadFor = (choice: (typeof choices)[number]): [string, Record<string, number>][] => {
-      const at = choices.indexOf(choice)
-      // A choice on a model another choice fields holds only as many as are fielded, as one Harlequin Player
-      // with a special weapon holds one.
-      const carrier = spreadEntries
-        .flatMap(([key, counts]) =>
-          choices
-            .find((other) => other.key === key)!
-            .options.filter((option) => choice.key.startsWith(`${key}/${option.id}/`))
-            .map((option) => counts[option.id] ?? option.count),
-        )
-        .at(-1)
-      const group = loaded.index.definitions.get(choice.key.split('/').at(-1)!)
-      const each = group ? maximumCount(group, loaded.index) : null
-      const room = carrier === undefined ? choice.room : Math.min(choice.room, carrier * (each ?? choice.room))
-      // Wargear the list does not say who carries is read after the counted choices before it, so a Crisis
-      // Shas'vre's drones are the ones its Shas'ui do not take.
-      // A model the list names reads only what the choices before it placed from its own lines, as a Carnifex's second arm
-      // takes the crushing claws its first arm leaves.
-      const follows = spreadEntries.length > 0 && !choice.options.some((option) => isModel(option.id, loaded.index))
-      const placedBefore = follows
-        ? spreadPlaced(choice.key, scopes[at]!.scoped ? scopes[at]!.stated : undefined)
-        : new Map<string, number>()
-      const counts = follows
-        ? countsForChoice(
-            { ...choice, room },
-            aliases[at]!,
-            without(scopes[at]!.stated, placedBefore),
-            without(scopes[at]!.held, placedBefore),
-            modelLines,
-            offeredBy,
-            (id) => optionWargear(id, loaded, context),
-            roomBesides(at),
-          )
-        : (statedChoiceCounts.get(choice.key) ?? new Map<string, number>())
-      const explicit = counts.size > 0
-      // A model the list does not count keeps the body a choice gave it: the cyclone
-      // missile launcher brings its Terminator, and counting none would take it away.
-      // A list naming every body in the group by kind, nested specialists included,
-      // says what each model is: the rest are left out on purpose, and the weapons it
-      // lists are no longer evidence of more bodies.
-      if (choice.options.some((option) => isModel(option.id, loaded.index))) {
-        const named = (option: { name: string }) => statedLines.get(normalized(option.name)) ?? 0
-        const bodies = choices
-          .filter((other) => other === choice || other.key.startsWith(`${choice.key}/`))
-          .flatMap((other) => other.options)
-          .filter((option) => isModel(option.id, loaded.index))
-          .reduce((total, option) => total + named(option), 0)
-        const groupNamed = groupKind(choice.name)
-        const kindBodies = !bodies && groupNamed ? (stated.get(groupNamed) ?? 0) : 0
-        let asked =
-          bodies >= choice.room
-            ? new Map(choice.options.map((option) => [option.id, named(option)]))
-            : kindBodies
-              ? kindCounts(
-                  // What a first read fielded is its choice, not a default the second must keep.
-                  choice.options.map((option) => (earlier[choice.key]?.[option.id] === undefined ? option : { ...option, count: 0 })),
-                  counts,
-                  kindBodies,
-                )
-              : explicit
-                ? counts
-                : null
-        if (kindBodies) fieldedKinds.add(groupNamed!)
-        // The official app names a model by its kind alone, as an "Eradicator" for the Eradicator with Multi-melta its wargear marks.
-        // A kind with no option here is the model the unit is sized by, as the Kroot Farstalker the Pech'ra carrier is one of.
-        for (const variant of bodies >= choice.room ? choice.options : []) {
-          const kind = normalized(variant.name.replace(/\s+(?:w\/|with)\s*.+$/i, ''))
-          // "With Jump Packs" names the standard model, while "w/ Plasma Pistol" names its loadout.
-          const base =
-            choice.options.find((option) => option !== variant && normalized(option.name) === kind) ??
-            choice.options.find(
-              (option) =>
-                option !== variant &&
-                modelLoadout.test(variant.name) &&
-                !modelLoadout.test(option.name) &&
-                normalized(option.name.replace(/\s+with\s+.+$/i, '')) === kind,
-            )
-          if (asked!.get(variant.id) || !counts.get(variant.id)) continue
-          if (!base) {
-            if (statedLines.has(kind)) asked!.set(variant.id, Math.min(counts.get(variant.id)!, statedLines.get(kind)!))
-            continue
-          }
-          const moved = Math.min(counts.get(variant.id)!, asked!.get(base.id)!)
-          asked!.set(base.id, asked!.get(base.id)! - moved)
-          asked!.set(variant.id, moved)
-        }
-        if (!asked?.size) return []
-        // A group nested in another fields only the bodies its squadmates' loadouts leave, so a Plague Marine
-        // squad's second plasma gun, with no body left to take it, is its Champion's. Only a loadout marked by
-        // wargear no nested model holds counts, as a heavy plague weapon does and a Chaos Biker's chainsword,
-        // which his meltagun squadmates also carry, does not; nor does a model the list counts by its own line.
-        const enclosing = choices.findIndex(
-          (other) => choice.key.startsWith(`${other.key}/`) && !choice.key.slice(other.key.length + 1).includes('/'),
-        )
-        const around = spreadEntries.find(([key]) => key === choices[enclosing]?.key)?.[1]
-        const squad = around && selectionAt(selection, choices[enclosing]!.key.split('/'))
-        if (squad) {
-          const total = (values: Iterable<number>) => [...values].reduce((sum, value) => sum + value, 0)
-          const nested = new Set(
-            choices.flatMap((other, inner) =>
-              other.key === choice.key || other.key.startsWith(`${choice.key}/`)
-                ? [...aliases[inner]!.values()].flatMap((names) => [...names.keys()])
-                : [],
-            ),
-          )
-          const marked = choices[enclosing]!.options.filter(
-            (option) =>
-              !statedLines.has(normalized(option.name)) &&
-              [...(aliases[enclosing]!.get(option.id)?.keys() ?? [])].some((name) => stated.has(name) && !nested.has(name)),
-          )
-          let over = total(asked.values()) - (modelCountOf(squad, loaded.index) - total(marked.map((option) => around[option.id] ?? 0)))
-          asked = new Map(asked)
-          for (const [id, count] of [...asked].toSorted((left, right) => right[1] - left[1])) {
-            const cut = Math.max(0, Math.min(count, over))
-            asked.set(id, count - cut)
-            over -= cut
-          }
-        }
-        // Bodies that fill the group leave none for the model the unit is sized by.
-        const full = [...asked.values()].reduce((total, count) => total + count, 0) >= choice.room
-        const fielded = full ? choice.options.map((option) => [option.id, asked.get(option.id) ?? 0] as const) : [...asked]
-        return [[choice.key, Object.fromEntries(fielded.map(([id, count]) => [id, Math.min(choice.room, count)]))]]
-      }
-      const spread = new Map(
-        choice.options.map((option) => [option.id, Math.min(room, counts.get(option.id) ?? (explicit ? 0 : option.count))]),
-      )
-      // Every carrier of a required choice holds one, so those the list leaves unsaid keep the default, as heavy weapon
-      // Terminators whose fists a list does not name. Carriers this choice's own lines field are not unsaid: a cyclone
-      // the squad cannot take is reported, not swapped for another weapon.
-      const unsaid =
-        choice.least === undefined || fielding.has(choice.key) ? 0 : room - [...spread.values()].reduce((total, count) => total + count, 0)
-      const fallback =
-        choice.options.find((option) => option.default) ?? choice.options.toSorted((left, right) => right.count - left.count)[0]
-      if (unsaid > 0 && fallback) spread.set(fallback.id, spread.get(fallback.id)! + unsaid)
-      return [[choice.key, Object.fromEntries(spread)]]
-    }
-    for (const choice of choices.filter(counted)) spreadEntries.push(...spreadFor(choice))
-    // A weapon spread or choice under a model the list leaves out would only bring that model back, including one a first
-    // read left out, which a second read no longer offers a count for.
-    const absent = [...Object.entries(earlier), ...spreadEntries].flatMap(([key, counts]) =>
-      Object.entries(counts).flatMap(([id, count]) => (count === 0 && isModel(id, loaded.index) ? [`${key}/${id}/`] : [])),
-    )
-    // A line stated under its model is that model's alone, as a heavy weapon Terminator's power fist is not a squadmate's.
-    // A piece another one-pick choice took is not also this one's, so a Battle Sisters Squad's one meltagun is the
-    // special weapon Sister's, who must take one, and the Sister who may take a heavy weapon takes the multi-melta.
-    // A choice nested in another decides what that one holds, so the two spend nothing against each other.
-    const taken: { at: number; pieces: Map<string, number> }[] = []
-    const spentBesides = (at: number) => {
-      const spent = new Map<string, number>()
-      const { key } = choices[at]!
-      for (const { at: other, pieces } of taken) {
-        const otherKey = choices[other]!.key
-        if (scopes[other]!.stated !== scopes[at]!.stated || key.startsWith(`${otherKey}/`) || otherKey.startsWith(`${key}/`)) continue
-        for (const [name, count] of pieces) spent.set(name, (spent.get(name) ?? 0) + count)
-      }
-      return spent
-    }
-    const leftFor = (at: number, id: string) => {
-      const pieces = scopes[at]!.scoped ? new Map<string, number>() : spreadPlaced(choices[at]!.key)
-      const spent = spentBesides(at)
-      return [...(aliases[at]!.get(id) ?? [])].some(
-        ([name]) => (scopes[at]!.stated.get(name) ?? 0) > (pieces.get(name) ?? 0) + (spent.get(name) ?? 0),
-      )
-    }
-    const singlePicks = new Map<string, string>()
-    const statedPicks = new Set<string>()
-    for (const at of [...choices.keys()].toSorted((left, right) => Number(choices[left]!.optional) - Number(choices[right]!.optional))) {
-      const choice = choices[at]!
-      if (counted(choice)) continue
-      // An optional choice takes nothing the list gives it no count for.
-      const counts = [...(statedChoiceCounts.get(choice.key) ?? [])].filter(
-        ([id, count]) => (!choice.optional || count > 0) && (count === 0 || leftFor(at, id)),
-      )
-      // A choice enclosing this one offers its options only through it, so a Lieutenant's ceramite fists are his melee
-      // choice's, and the master-crafted power weapon he lists takes his bolter's place.
-      const apart = countBy(
-        aliases.flatMap((offered, inner) =>
-          inner !== at && (choices[inner]!.key.startsWith(`${choice.key}/`) || choice.key.startsWith(`${choices[inner]!.key}/`))
-            ? []
-            : [...new Set([...offered.values()].flatMap((names) => [...names.keys()]))],
-        ),
-        (name) => name,
-      )
-      const found = singleChoice(choice.options, aliases[at]!, new Map(counts), scopes[at]!.stated, offeredBy, apart)
-      if (found) {
-        // A model the list leaves out carries nothing, so its choices take no piece from a squadmate's.
-        const pieces = new Map([...(aliases[at]!.get(found) ?? [])].filter(([name]) => scopes[at]!.stated.has(name)))
-        if (!absent.some((prefix) => choice.key.startsWith(prefix))) taken.push({ at, pieces })
-        singlePicks.set(choice.key, found)
-        statedPicks.add(choice.key)
-        continue
-      }
-      // An optional default whose pieces another choice took is let go, so the group beside it can hold what the list states.
-      const spent = spentBesides(at)
-      const given = choice.chosen && [...(aliases[at]!.get(choice.chosen)?.keys() ?? [])].some((name) => spent.has(name))
-      if (choice.optional && given && !leftFor(at, choice.chosen)) singlePicks.set(choice.key, '')
-      else if (choice.chosen) singlePicks.set(choice.key, choice.chosen)
-    }
-    // Of choices in a group that holds one, the one the list states takes it, so a Battle Sister's heavy bolter puts
-    // down the special weapon her other choice would default to.
-    for (const choice of choices) {
-      if (!choice.optional || statedPicks.has(choice.key) || !singlePicks.get(choice.key)) continue
-      const parent = choice.key.slice(0, choice.key.lastIndexOf('/'))
-      const group = loaded.index.definitions.get(parent.split('/').at(-1)!)
-      const sibling = (other: (typeof choices)[number]) =>
-        statedPicks.has(other.key) && other.key.startsWith(`${parent}/`) && !other.key.slice(parent.length + 1).includes('/')
-      if (group && resolve(group, loaded.index).type === undefined && maximumCount(group, loaded.index) === 1 && choices.some(sibling))
-        singlePicks.set(choice.key, '')
-    }
-    const pick = {
-      entryId,
-      catalogueId,
-      models: keptSize ? statedSize! : (built?.size.models ?? 1),
-      choices: Object.fromEntries(
-        choices.flatMap((choice) =>
-          singlePicks.has(choice.key) && !absent.some((prefix) => choice.key.startsWith(prefix))
-            ? [[choice.key, singlePicks.get(choice.key)!]]
-            : [],
-        ),
-      ),
-      spreads: Object.fromEntries(spreadEntries.filter(([key]) => !absent.some((prefix) => key.startsWith(prefix)))),
-      toggles,
-      attachedTo: undefined as number | undefined,
-      ...(unit.nickname ? { nickname: unit.nickname } : {}),
-      ...(unit.note ? { note: unit.note } : {}),
-    }
-    return { pick, placed, fieldedKinds }
-  }
-  const first = pickFrom(built?.selection ?? { id: entryId, count: 1 })
-  // Read again from the unit as first picked: a choice can open another, as a Trygon's
-  // Character upgrade opens its enhancements, and a default the list swaps away no longer
-  // accounts for what it states, as a Lord Commissar's power weapon taken for a power fist.
-  // Building is most of an import's time, so a read or build that would repeat the last one is skipped.
-  const opened = buildUnit(entryId, loaded.index, first.pick.models, first.pick.choices, { ...context, spreads: first.pick.spreads })
-  const reopened = opened && JSON.stringify(opened.selection) !== JSON.stringify(built?.selection)
-  const { pick, placed, fieldedKinds } = opened && reopened ? pickFrom(opened.selection, first.pick.spreads) : first
-  const toggles = pick.toggles
-
-  // Only the unit the pick builds says what was kept: an option the datasheet offers can
-  // still be left off it, as a heavy weapon is when its model is not in the squad.
-  const imported =
-    pick === first.pick || JSON.stringify(pick) === JSON.stringify(first.pick)
-      ? opened
-      : buildUnit(entryId, loaded.index, pick.models, pick.choices, { ...context, spreads: pick.spreads })
-  const carried = imported ? carriedNames(imported.selection, loaded.index) : new Set<string>()
-  // What VS Data's unit carries that no option takes away is carried where the catalogue names it nowhere, as a
-  // Solitaire's flip belt; a piece the catalogue does name was placed or lost with its option.
-  const vsUnit = vsUnitIdOf(loaded, catalogueId, entryId)
-  const definitions = vsDefinitionsOf(loaded)
-  const startsWith = vsUnit && definitions ? vsFixedWargearNames(definitions, vsUnit) : []
-  for (const option of startsWith) if (!respelled.has(spellingKey(normalized(option)))) carried.add(withoutArticle(option))
-  const unplaced = [...stated.keys()]
-    .filter(
-      (name) =>
-        !isCarried(name, carried) &&
-        !warlordNames.has(name) &&
-        !namedForUnit(name) &&
-        !fieldedKinds.has(name) &&
-        name !== normalized(unit.name),
-    )
-    .map((name) => {
-      const label = labels.get(name) ?? name
-      const reason = placed.has(name)
-        ? DROPPED_REASON
-        : unplacedChoiceReason(label, { reach: importReachOf(loaded), catalogueId, detachmentIds, names: appNames, removed })
-      return { name: label, reason }
-    })
-  // A lone line nothing in the catalogue answers to is the player's note, not wargear the unit lost.
-  const noteAt = unplaced.findIndex(
-    (choice) => normalized(choice.name) === normalized(unit.noteOrWargear ?? '') && choice.reason.startsWith('nothing in'),
-  )
-  if (noteAt >= 0) {
-    unplaced.splice(noteAt, 1)
-    pick.note = textNote([unit.noteOrWargear!, ...(pick.note ? [pick.note] : [])])
-  }
-  for (const line of unit.unread ?? []) unplaced.push({ name: line, reason: 'this line is not understood by the text importer' })
-  // A crown this datasheet cannot wear, and a squad size it does not field, are both
-  // choices the list states and this build could not take.
-  if (warlord && !Object.keys(toggles).length) unplaced.push({ name: 'Warlord', reason: WARLORD_REASON })
-  if (statedSize !== undefined && built && built.size.models !== statedSize) {
-    unplaced.push({ name: `${statedSize} models`, reason: squadSizeReason(built.size) })
-  }
-  return { pick, unplaced, keptSize }
-}
-
-/**
- * A group's options brought to the bodies the list states for it: those its wargear marks
- * keep their count, and the defaults it does not mark give way to them or make up the rest.
- * An option the group fields none of by default is not a default, so a group that fills
- * itself with a model outside its options, as Tempestus Aquilons do, keeps the rest there.
- */
-function kindCounts(options: readonly { id: string; count: number }[], marked: ReadonlyMap<string, number>, bodies: number) {
-  const counts = new Map(options.map((option) => [option.id, marked.get(option.id) ?? option.count]))
-  const defaults = options
-    .filter((option) => !marked.has(option.id) && option.count > 0)
-    .toSorted((left, right) => right.count - left.count)
-  let rest = bodies - [...counts.values()].reduce((total, count) => total + count, 0)
-  for (const option of defaults) {
-    const change = Math.max(rest, -counts.get(option.id)!)
-    counts.set(option.id, counts.get(option.id)! + change)
-    rest -= change
-  }
-  return counts
-}
-
-const isModel = (id: string, index: LoadedCatalogue['index']) => {
-  const definition = index.definitions.get(id)
-  return definition !== undefined && resolve(definition, index).type === 'model'
-}
-
-/** Every name a built unit holds something under, leaving out what it holds none of. */
-function carriedNames(selection: Selection, index: LoadedCatalogue['index']) {
-  const found = new Set<string>()
-  const walk = (node: Selection) => {
-    const definition = index.definitions.get(node.id)
-    if (!definition || (node.count ?? 1) <= 0) return
-    const target = resolve(definition, index)
-    const profile = target.type === 'model' ? modelProfileOf(definition, index) : undefined
-    // A datacard can name the weapons an entry's profiles hold, as Lady Malys's "Melee Weapons" holds a blade and a fan.
-    // A model's own weapons and abilities can be wargear another builder lists, as Azrael's Lion Helm.
-    const weapons =
-      target.type === 'model'
-        ? (target.profiles ?? []).flatMap((held) => (held.typeName !== 'Unit' && held.name) || [])
-        : (target.profiles ?? []).flatMap((held) => held.name?.replace(/^➤\s*/, '').replace(/\s+-\s+.+$/, '') ?? [])
-    // A group holds nothing itself, though it is often named after its default, as a Lord Commissar's "Power Weapon" holds a power fist.
-    // It does field the kind of model it counts, as "9 Traitor Guardsmen" fields Traitor Guardsmen.
-    const kind = target.type === undefined ? groupKind(nameOf(definition, index.definitions)) : undefined
-    if (kind && node.selections?.some((child) => (child.count ?? 1) > 0)) found.add(kind)
-    const names =
-      target.type === undefined
-        ? []
-        : [nameOf(definition, index.definitions), target.name, profile, ...weapons, ...grantedKeywords(definition, target, index)]
-    for (const name of names) {
-      if (!name) continue
-      found.add(withoutArticle(name))
-      found.add(withoutArticle(upgradeName(name.replace(modelLoadout, ''))))
-      // A model named for what it carries, as a "Wulfen w/Death Totem", carries it.
-      const loadout = target.type === 'model' ? name.match(modelLoadout)?.[1] : undefined
-      if (loadout) found.add(withoutArticle(loadout))
-      if (target.type === 'model') for (const alias of modelAliases(name)) found.add(withoutArticle(alias))
-      else for (const alias of nameVariants(name)) found.add(withoutArticle(alias))
-      // A piece the catalogue names for two weapons carries each, as a Techmarine's "Omnissian Power Axe and Servo-arm"
-      // or a Captain in Gravis Armour's "Boltstorm Gauntlet, Powerfist, and Relic weapon".
-      const parts = name.split(/\s*,\s*(?:and\s+)?|\s+and\s+/i)
-      if (target.type !== 'model' && parts.length > 1) for (const part of parts) found.add(withoutArticle(part))
-    }
-    node.selections?.forEach(walk)
-  }
-  walk(selection)
-  return found
-}
-
-/** The one melee weapon every model of a datasheet starts with, or null where they start with several or none. */
-function soleDefaultMelee(
-  entryId: string,
-  index: LoadedCatalogue['index'],
-  context: { primaryCatalogueId: string; roster: readonly Selection[] },
-) {
-  const names = new Set<string>()
-  const walk = (node: Selection) => {
-    const definition = index.definitions.get(node.id)
-    const target = definition && resolve(definition, index)
-    const linked = (target?.infoLinks ?? []).flatMap((link) => (link.type === 'profile' ? [index.shared.get(link.targetId)] : []))
-    if (
-      definition &&
-      target?.type === 'upgrade' &&
-      [...(target.profiles ?? []), ...linked].some((held) => held && 'typeName' in held && held.typeName === 'Melee Weapons')
-    )
-      names.add(normalized(nameOf(definition, index.definitions)))
-    node.selections?.forEach(walk)
-  }
-  const built = buildUnit(entryId, index, undefined, {}, context)
-  if (built) walk(built.selection)
-  return names.size === 1 ? [...names][0]! : null
-}
-
-/** The keywords an upgrade gives its unit, which the official app prints in place of the upgrade, as Steel Hammer's "Keywords: Character". */
-function grantedKeywords(definition: Definition, target: Definition, index: LoadedCatalogue['index']) {
-  // A Trygon's Character upgrade grants it in a group that also makes it the primary keyword.
-  const modifiers = [definition, target].flatMap((source) => [
-    ...(source.modifiers ?? []),
-    ...(source.modifierGroups ?? []).flatMap((group) => group.modifiers ?? []),
-  ])
-  return modifiers.flatMap((modifier) => {
-    if (modifier.field !== 'category' || modifier.type !== 'add' || typeof modifier.value !== 'string') return []
-    const keyword = index.categories.get(modifier.value)?.name
-    return keyword ? [normalized(keyword)] : []
-  })
-}
-
-const withoutArticle = (name: string) => normalized(name).replace(/^the /, '')
-
-/** Whether a built unit holds a stated name, however spelled, including Warmind's "Splinter Pistol and 1 Razorflail" for a loadout that holds both. */
-function isCarried(name: string, carried: ReadonlySet<string>) {
-  const keys = new Set([...carried].map(spellingKey))
-  const has = (piece: string) => keys.has(spellingKey(withoutArticle(piece)))
-  const parts = name.split(/\s+and\s+(?:\d+\s+)?/)
-  return has(name) || (parts.length > 1 && parts.every(has))
-}
-
-/**
- * Every kind of model a datasheet can field, by entry and stat-line name, so stated model lines size the squad.
- * Exporters can name a "Recon Trooper w/ Long-las" by the model alone.
- */
-function modelNames(entryId: string, index: LoadedCatalogue['index']) {
-  const names = new Set<string>()
-  eachDefinition([entryId], index, (definition, target) => {
-    const kind = groupKind(nameOf(definition, index.definitions))
-    if (kind && childrenOf(definition, index).some((child) => resolve(child.definition, index).type === 'model')) names.add(kind)
-    if (target.type !== 'model') return
-    for (const name of [nameOf(definition, index.definitions), modelProfileOf(definition, index)]) {
-      if (!name) continue
-      for (const alias of modelAliases(name)) names.add(alias)
-    }
-  })
-  return names
-}
-
-/** Each model a datasheet fields, by its name, stat line and kinds, and the wargear it can carry keyed by spellingKey. */
-function modelLoadouts(entryId: string, index: LoadedCatalogue['index']) {
-  const found: { name: string; profile: string; kinds: string[]; pieces: Set<string> }[] = []
-  eachDefinition([entryId], index, (definition, target) => {
-    if (target.type !== 'model') return
-    const pieces = new Set<string>()
-    eachDefinition([definition.id], index, (held, heldTarget) => {
-      if (heldTarget.type === 'upgrade') for (const name of nameVariants(nameOf(held, index.definitions))) pieces.add(spellingKey(name))
-    })
-    const name = normalized(nameOf(definition, index.definitions))
-    found.push({ name, profile: normalized(modelProfileOf(definition, index) ?? ''), kinds: modelAliases(name), pieces })
-  })
-  return found
-}
-
-function recordSpelling(names: Map<string, string | null>, key: string, name: string) {
-  names.set(key, names.has(key) && names.get(key) !== name ? null : name)
-}
-
-/** A datasheet's names keyed by spellingKey, as BSData's "Relic Great Axe" is the app's "Relic Greataxe"; null where two collide. */
-function respelledNames(entryId: string, index: LoadedCatalogue['index']) {
-  const names = new Map<string, string | null>()
-  const prefixed: [string, string][] = []
-  const root = index.definitions.get(entryId)
-  const unitWords = new Set(root ? normalized(nameOf(root, index.definitions)).split(' ').flatMap(nameVariants) : [])
-  eachDefinition([entryId], index, (definition, target) => {
-    // A model also goes by its stat line's name, as a Talonstrike Kill Team's "Kill Team Intercessor w/ Jump Pack".
-    const profile = target.type === 'model' ? modelProfileOf(definition, index) : null
-    for (const name of new Set([nameOf(definition, index.definitions), target.name ?? '', profile ?? ''].filter(Boolean).map(normalized))) {
-      const key = spellingKey(name)
-      recordSpelling(names, key, name)
-      // The catalogue can name a piece after its unit where a list does not, as a Gladiator Lancer's "Lancer laser destroyer".
-      const words = name.split(' ')
-      const at = words.findIndex((word, position) => !unitWords.has(word) || position === words.length - 1)
-      if (at > 0) prefixed.push([spellingKey(words.slice(at).join(' ')), name])
-      // The official app can name a model without its unit's last words, as a Paragon Warsuit is a "Paragon".
-      if (target.type === 'model')
-        for (let end = words.length - 1; end > 0 && unitWords.has(words[end]!); end--)
-          prefixed.push([spellingKey(words.slice(0, end).join(' ')), name])
-      // And by its kind without the unit's first words, as a Terminator Assault Squad's "Assault Terminator w/ Twin Lightning Claws" is a "Terminator".
-      const kind = name.replace(modelLoadout, '').split(' ')
-      const from = kind.findIndex((word, position) => !unitWords.has(word) || position === kind.length - 1)
-      if (target.type === 'model' && from > 0 && kind.length < words.length)
-        prefixed.push([spellingKey(kind.slice(from).join(' ')), kind.join(' ')])
-    }
-    if (target.type !== 'model') return
-    // BSData can rename a model's stat line and keep an older spelling on its entry, as Hellions' "Heliarch" prints as "Helliarch".
-    const statLines = [
-      ...(target.profiles ?? []).filter((held) => held.typeName === 'Unit'),
-      ...(target.infoLinks ?? []).filter((link) => {
-        const linked = link.type === 'profile' ? index.shared.get(link.targetId) : undefined
-        return linked && 'typeName' in linked && linked.typeName === 'Unit'
-      }),
-    ]
-    for (const renamed of statLines.flatMap((line) => line.modifiers ?? []).flatMap(nameSetBy))
-      prefixed.push([spellingKey(normalized(renamed)), normalized(nameOf(definition, index.definitions))])
-  })
-  // Only where the catalogue's own names leave the key free; two such names for one key mean neither.
-  const unprefixed = new Map<string, string | null>()
-  for (const [key, name] of prefixed) recordSpelling(unprefixed, key, name)
-  for (const [key, name] of unprefixed) if (!names.has(key)) names.set(key, name)
-  return names
-}
-
-/** Models the catalogue names for wargear only they carry, keyed by whose it is, as Gaunt's Ghosts' "Colm Corbec" is a "Tanith Ghost w/ Corbec's hot-shot lascarbine". */
-function bearerNames(entryId: string, index: LoadedCatalogue['index']) {
-  const names = new Map<string, string | null>()
-  eachDefinition([entryId], index, (definition, target) => {
-    if (target.type !== 'model') return
-    const name = normalized(nameOf(definition, index.definitions))
-    const owner = name.match(/\s(?:w\/|with)\s*(.+?)'s\s/)?.[1]
-    if (!owner) return
-    const key = spellingKey(owner)
-    recordSpelling(names, key, name)
-  })
-  return names
-}
-
-/** The name a modifier always gives what it modifies. */
-const nameSetBy = (modifier: Modifier) =>
-  modifier.field === 'name' &&
-  modifier.type === 'set' &&
-  !modifier.conditions?.length &&
-  !modifier.conditionGroups?.length &&
-  typeof modifier.value === 'string'
-    ? [modifier.value]
-    : []
-
-/** What a datasheet's Warlord entries are renamed to, such as "Militarum Tempestus Warlord", which exporters list as wargear. */
-function warlordAliases(entryId: string, index: LoadedCatalogue['index']) {
-  const names = new Set<string>()
-  const seen = new Set<string>()
-  const walk = (definition: Definition, inWarlord: boolean) => {
-    if (seen.has(definition.id)) return
-    seen.add(definition.id)
-    const target = resolve(definition, index)
-    const warlord = inWarlord || isRosterToggle(target.name ?? definition.name)
-    if (warlord) {
-      for (const name of (definition.modifiers ?? []).flatMap(nameSetBy)) names.add(normalized(name))
-    }
-    for (const child of childrenOf(definition, index)) walk(child.definition, warlord)
-  }
-  const root = index.definitions.get(entryId)
-  if (root) walk(root, false)
-  return names
-}
-
-/** Each option under every name a list could call it by, its own and the wargear taking it brings, with how many one option holds. */
-function optionAliases(
-  options: readonly { id: string; name: string }[],
-  loaded: LoadedCatalogue,
-  context: { primaryCatalogueId: string; roster: readonly Selection[] },
-) {
-  return new Map(
-    options.map((option) => {
-      const selection = defaultSelection(option.id, loaded.index, context)
-      // A model named for what it carries answers to it, as a "Battle Sister w/ Simulacrum Imperialis" is a "Simulacrum Imperialis".
-      const loadout = isModel(option.id, loaded.index) ? option.name.match(modelLoadout)?.[1] : undefined
-      const names = new Map([option.name, upgradeName(option.name), ...(loadout ? [loadout] : [])].map((name) => [normalized(name), 1]))
-      for (const [name, count] of selection ? wargearCounts(selection, loaded.index) : []) names.set(name, count)
-      // A loadout also answers to the swaps it holds, as a Watchmaster's plasma pistol is taken through "Laspistol and chainsword".
-      if (!isModel(option.id, loaded.index)) {
-        eachDefinition([option.id], loaded.index, (definition, target) => {
-          if (target.type === undefined) return
-          for (const name of nameVariants(nameOf(definition, loaded.index.definitions))) if (!names.has(name)) names.set(name, 1)
-          for (const keyword of grantedKeywords(definition, target, loaded.index)) if (!names.has(keyword)) names.set(keyword, 1)
-          // And to the weapons its profiles print, as "Particle caster and voidblade" holds a particle caster and a voidblade.
-          for (const profile of target.profiles ?? []) {
-            if (!/weapon/i.test(profile.typeName ?? '') || !profile.name) continue
-            const name = normalized(profile.name.replace(/^➤\s*/, '').replace(/\s+-\s+.+$/, ''))
-            if (!names.has(name)) names.set(name, 1)
-          }
-        })
-      }
-      return [option.id, names]
-    }),
-  )
-}
-
-/**
- * Every name this unit can answer to: the models and equipment it holds, and every
- * option it is still offered.
- *
- * A stated name outside this set is one the import cannot place anywhere, which is
- * worth saying rather than quietly leaving the datasheet's default in its place.
- */
-function placeableNames(
-  selection: Selection,
-  aliases: readonly ReadonlyMap<string, ReadonlyMap<string, number>>[],
-  models: ReadonlySet<string>,
-  unitName: string,
-  loaded: LoadedCatalogue,
-) {
-  const names = new Set([normalized(unitName), ...models])
-  for (const choice of aliases) for (const option of choice.values()) for (const name of option.keys()) names.add(name)
-  for (const piece of wargearOf(selection, loaded.index)) names.add(normalized(piece.name))
-  const walk = (node: Selection) => {
-    const definition = loaded.index.definitions.get(node.id)
-    if (definition) names.add(normalized(nameOf(definition, loaded.index.definitions)))
-    for (const child of node.selections ?? []) walk(child)
-  }
-  walk(selection)
-  return names
-}
-
-/**
- * The option a one-pick choice takes. A name no other choice offers decides it, so a
- * hull lascannon is not read as one of the heavy bolters the sponsons account for;
- * failing that, a name only the choices enclosing or nested in this one also offer.
- */
-function singleChoice(
-  options: readonly { id: string }[],
-  aliases: ReadonlyMap<string, ReadonlyMap<string, number>>,
-  counts: ReadonlyMap<string, number>,
-  stated: ReadonlyMap<string, number>,
-  offeredBy: ReadonlyMap<string, number>,
-  offeredApart: ReadonlyMap<string, number>,
-) {
-  // A zero says the rest of the unit accounts for every one stated, as the squad's
-  // splinter pistols do when only the leader's blast pistol is hers.
-  const candidates = options.filter((option) => (counts.get(option.id) ?? 0) > 0)
-  const exclusive = (offers: ReadonlyMap<string, number>) =>
-    candidates.find((option) => [...(aliases.get(option.id)?.keys() ?? [])].some((name) => offers.get(name) === 1 && stated.has(name)))
-  return (exclusive(offeredBy) ?? exclusive(offeredApart) ?? candidates[0])?.id
-}
-
-function countsForChoice(
-  {
-    options,
-    room,
-  }: { options: readonly { id: string; name: string; count: number; min: number; max: number; default?: boolean }[]; room: number },
-  aliases: ReadonlyMap<string, ReadonlyMap<string, number>>,
-  stated: ReadonlyMap<string, number>,
-  held: ReadonlyMap<string, number>,
-  models: ReadonlySet<string>,
-  offeredBy: ReadonlyMap<string, number>,
-  wargearOfOption: (id: string) => ReadonlyMap<string, number>,
-  besides: (name: string) => number,
-) {
-  const owners = countBy(
-    [...aliases.values()].flatMap((names) => [...names.keys()]),
-    (name) => name,
-  )
-
-  // The fewest any distinctive name allows: a lasgun the sergeant also carries is
-  // stated for more models than took the option that brings one. What the rest of the
-  // unit already carries is not this choice's to claim, so troopers' lasguns are not
-  // vox-casters; a name nobody else carries says it best.
-  const inChoice = (name: string) => options.reduce((total, option) => total + option.count * (aliases.get(option.id)?.get(name) ?? 0), 0)
-  const distinctiveCounts = new Map<string, number>()
-  // A model replacing a squadmate keeps what that squadmate carried, so a bolt pistol the
-  // rest of the unit also holds cannot rule out the Berzerker who swapped his chainblade.
-  // Such a model takes only what no other choice could hold instead: a plasma pistol may
-  // be the Champion's, an eviscerator only a Berzerker's.
-  const undecided = new Set<string>()
-  for (const option of options) {
-    const owned = [...(aliases.get(option.id) ?? [])]
-      .filter(([name]) => owners.get(name) === 1 && stated.has(name))
-      .map(([name, each]) => ({ name, elsewhere: Math.max(0, (held.get(name) ?? 0) - inChoice(name)), stated: stated.get(name)!, each }))
-    // What the option is and holds says how many took it better than a swap it merely allows, as a cyclone
-    // Terminator's launchers count him where the thunder hammer he could take instead does not.
-    const pieces = wargearOfOption(option.id)
-    const labels = new Set([option.name, upgradeName(option.name), option.name.match(modelLoadout)?.[1] ?? ''].map(normalized))
-    const holds = owned.filter((name) => pieces.has(name.name) || labels.has(name.name))
-    const marks = holds.length ? holds : owned
-    const alone = marks.filter((name) => name.elsewhere === 0)
-    const distinctive = (alone.length ? alone : marks).map(({ elsewhere, stated: count, each }) =>
-      Math.ceil(Math.max(0, count - elsewhere) / Math.max(1, each)),
-    )
-    if (!distinctive.length) continue
-    distinctiveCounts.set(option.id, Math.min(...distinctive))
-    if (!alone.length && !distinctiveCounts.get(option.id) && models.has(normalized(option.name))) undecided.add(option.id)
-  }
-  // Wargear a choice of several has no room for is left to another, as a Crisis Shas'vre takes the drones its Shas'ui
-  // cannot, and a Rhino's second combi-bolter is its own rather than one its wargear adds. What no other choice offers
-  // goes first, as a Talos's liquifier guns before the macro-scalpels its other arm can take, then the fewest, so a
-  // squad's one axe stays beside the spears that overflow it.
-  if (room > 1) {
-    const wargear = options.filter((option) => distinctiveCounts.has(option.id) && !models.has(normalized(option.name)))
-    const shared = (option: { id: string }) =>
-      Math.min(...[...(aliases.get(option.id)?.keys() ?? [])].filter((name) => stated.has(name)).map((name) => offeredBy.get(name) ?? 1))
-    let free =
-      room - [...distinctiveCounts].reduce((total, [id, count]) => total + (wargear.some((option) => option.id === id) ? 0 : count), 0)
-    const placing = wargear.toSorted(
-      (left, right) => shared(left) - shared(right) || distinctiveCounts.get(left.id)! - distinctiveCounts.get(right.id)!,
-    )
-    // What no other choice has room for is placed here first, when the others can hold the rest; a list stating more
-    // than the unit holds keeps the order above.
-    const elsewhere = (option: (typeof options)[number]) =>
-      Math.min(
-        distinctiveCounts.get(option.id)!,
-        Math.max(0, ...[...(aliases.get(option.id) ?? [])].filter(([name]) => stated.has(name)).map(([name]) => besides(name))),
-      )
-    const forced = (option: (typeof options)[number]) => distinctiveCounts.get(option.id)! - elsewhere(option)
-    const placed = new Map<string, number>()
-    const fitting = placing.reduce((total, option) => total + distinctiveCounts.get(option.id)! - elsewhere(option), 0) <= free
-    // Where the rest could go either way, the datasheet's default stays here, as a cyclone Terminator's power fist.
-    const settling = fitting ? placing.toSorted((left, right) => Number(!left.default) - Number(!right.default)) : placing
-    for (const [share, order] of [
-      [fitting ? forced : () => 0, placing],
-      [(option: (typeof options)[number]) => distinctiveCounts.get(option.id)!, settling],
-    ] as const)
-      for (const option of order) {
-        const before = placed.get(option.id) ?? 0
-        const fits = Math.max(0, Math.min(share(option), option.max, before + free) - before)
-        placed.set(option.id, before + fits)
-        free -= fits
-      }
-    for (const [id, count] of placed) distinctiveCounts.set(id, count)
-  }
-  if (!distinctiveCounts.size) {
-    const named = new Map(
-      options.flatMap((option) => {
-        const count = stated.get(normalized(option.name))
-        return count === undefined ? [] : [[option.id, count]]
-      }),
-    )
-    return named.size ? named : (combinedCounts(options, room, models, wargearOfOption, stated, held) ?? named)
-  }
-
-  // A name several options share can be left over once the distinctive ones are counted,
-  // as a Raider list's meltaguns are when both loadouts holding one also hold a power fist.
-  // The option holding most of what is left takes it, if the list states all it holds
-  // and the choice has room left for it.
-  const isStated = (name: string) => nameVariants(name).some((variant) => stated.has(variant))
-  const leftOver = (name: string) =>
-    (stated.get(name) ?? 0) -
-    Math.max(0, (held.get(name) ?? 0) - inChoice(name)) -
-    [...distinctiveCounts].reduce((total, [id, count]) => total + count * (aliases.get(id)?.get(name) ?? 0), 0)
-  for (;;) {
-    const [best] = options
-      .filter((option) => !distinctiveCounts.has(option.id) || undecided.has(option.id))
-      .filter((option) => [...(aliases.get(option.id)?.keys() ?? [])].every((name) => owners.get(name) === 1 || isStated(name)))
-      .map((option) => ({
-        option,
-        names: [...(aliases.get(option.id) ?? [])].filter(
-          ([name]) => owners.get(name)! > 1 && leftOver(name) > 0 && (!undecided.has(option.id) || offeredBy.get(name) === 1),
-        ),
-      }))
-      .filter(({ names }) => names.length)
-      .sort((left, right) => right.names.length - left.names.length)
-    const free = room - [...distinctiveCounts.values()].reduce((total, count) => total + count, 0)
-    if (!best || free <= 0) return distinctiveCounts
-    undecided.delete(best.option.id)
-    distinctiveCounts.set(best.option.id, Math.min(free, ...best.names.map(([name, each]) => Math.floor(leftOver(name) / each))))
-  }
-}
-
-/** The wargear an option brings, each piece under its one catalogue name. */
-function optionWargear(id: string, loaded: LoadedCatalogue, context: { primaryCatalogueId: string; roster: readonly Selection[] }) {
-  const counts = new Map<string, number>()
-  const selection = defaultSelection(id, loaded.index, context)
-  for (const piece of selection ? wargearOf(selection, loaded.index) : [])
-    counts.set(normalized(piece.name), (counts.get(normalized(piece.name)) ?? 0) + piece.count)
-  return counts
-}
-
-/**
- * How many of each option add up to the wargear a list states, where every piece comes in
- * more than one option, as a Kataphron Breacher's arms do in "Heavy arc rifle & hydraulic
- * claw" and "Torsion cannon & hydraulic claw". Null unless it accounts for some of what
- * the list states; a choice that is full stays full.
- */
-function combinedCounts(
-  options: readonly { id: string; count: number; min: number; max: number }[],
-  room: number,
-  models: ReadonlySet<string>,
-  wargearOfOption: (id: string) => ReadonlyMap<string, number>,
-  stated: ReadonlyMap<string, number>,
-  held: ReadonlyMap<string, number>,
-) {
-  const wargear = options.map((option) => wargearOfOption(option.id))
-  const names = [...new Set(wargear.flatMap((pieces) => [...pieces.keys()]))]
-  const spelled = (counts: ReadonlyMap<string, number>, name: string) =>
-    nameVariants(name)
-      .map((variant) => counts.get(variant))
-      .find((count) => count !== undefined) ?? 0
-  // A piece the unit neither carries nor these options start with, as a heavy weapon
-  // Terminator's cyclone, comes through another choice these counts cannot weigh.
-  const known = new Set([...names, ...held.keys(), ...models].flatMap(nameVariants))
-  if ([...stated.keys()].some((name) => !known.has(name))) return null
-  const inChoice = (name: string) => options.reduce((total, option, at) => total + option.count * (wargear[at]!.get(name) ?? 0), 0)
-  // What the rest of the unit carries is not this choice's to account for, and a piece the list prints none of, as the
-  // autopistols the official app leaves off Jakhals, says nothing about which loadout was taken.
-  const weighed = names.filter((name) => spelled(stated, name) > 0)
-  const target = weighed.map((name) => Math.max(0, spelled(stated, name) - Math.max(0, spelled(held, name) - inChoice(name))))
-  const unexplained = target.reduce((total, count) => total + count, 0)
-  if (!unexplained) return null
-  const full = options.reduce((total, option) => total + option.count, 0) >= room
-  // A loadout the list prints nothing of its own for, marked by a piece it prints none of that nothing else in the unit
-  // carries, is taken no more often than it already was: a Boyz list's 19th Boy, past the 18 the datasheet fields, leaves
-  // a choppa and slugga that a Boy w/ Burna also holds, yet he is no Burna Boy. A Meganob's printed killsaw still marks
-  // the loadout whose kustom shoota the official app leaves off, a piece some loadouts hold more of marks them too, and
-  // a piece every loadout holds alike tells none apart.
-  const tellsApart = (name: string) => new Set(wargear.map((pieces) => spelled(pieces, name))).size > 1
-  const outside = (name: string) =>
-    spelled(held, name) - options.reduce((total, option, at) => total + option.count * spelled(wargear[at]!, name), 0)
-  const unprinted = (name: string) => spelled(stated, name) === 0 && outside(name) <= 0 && tellsApart(name)
-  const printedOwn = (name: string) => spelled(stated, name) > 0 && tellsApart(name)
-  const most = options.map((option, at) => {
-    const pieces = [...wargear[at]!.keys()]
-    return pieces.some(unprinted) && !pieces.some(printedOwn) ? Math.max(option.min, option.count) : option.max
-  })
-  const cost = (counts: readonly number[]) =>
-    weighed.reduce(
-      (total, name, at) =>
-        total + Math.abs(counts.reduce((sum, count, option) => sum + count * (wargear[option]!.get(name) ?? 0), 0) - target[at]!),
-      0,
-    )
-  const current = options.map((option) => option.count)
-  let best = { cost: cost(current), counts: current }
-  let budget = 100_000
-  const counts = options.map(() => 0)
-  const visit = (at: number, left: number) => {
-    if (--budget < 0) return
-    if (at === options.length) {
-      if (full && left > 0) return
-      const total = cost(counts)
-      if (total < best.cost) best = { cost: total, counts: [...counts] }
-      return
-    }
-    const option = options[at]!
-    for (let count = option.min; count <= Math.min(most[at]!, left); count++) {
-      counts[at] = count
-      visit(at + 1, left - count)
-    }
-    counts[at] = 0
-  }
-  visit(0, room)
-  return best.cost < unexplained ? new Map(options.map((option, at) => [option.id, best.counts[at]!])) : null
 }
 
 type ExportPrice = {
@@ -2810,11 +1697,12 @@ export function exportRosterFile(
     text: file ? file.xml : toListText(listTextRoster(data, loaded, priced, dispositionNames, rules?.importNames?.datasheetNames), version),
     name: data.name,
     omittedUnitCount: data.units.length - priced.units.length,
-    // The Tabletop Simulator file is built from catalogue entries, which a unit only VS Data defines has none of. Its
-    // descriptions are tokens, each with the record the browser swaps it for (`RosterFileDescription`), in file order.
+    // The Tabletop Simulator file writes a unit from VS Data, else from the catalogue tree while one is served; a unit
+    // neither builds is named as left out of it. Its descriptions are tokens, each with the record the browser swaps it
+    // for (`RosterFileDescription`), in file order.
     ...(file
       ? {
-          leftOutOfFile: priced.units.filter((unit) => isVsOnlyEntry(unit.entryId)).map((unit) => unit.name),
+          leftOutOfFile: priced.units.filter((unit) => file.leftOut.includes(unit.key)).map((unit) => unit.name),
           descriptions: file.descriptions,
         }
       : {}),
@@ -2858,6 +1746,7 @@ function listTextRoster(
       ...(priced.nonMatchedPlay ? { nonMatchedPlay: priced.nonMatchedPlay } : {}),
       enhancements: unit.enhancements,
       upgrades: unit.upgrades,
+      ...(customTextParts(pick).length ? { custom: customTextParts(pick) } : {}),
       ...(allegiance ? { allegiance } : {}),
       ...(modelLines ? { modelLines: modelLines.map((line) => ({ ...line, wargear: shown(line.wargear) })) } : {}),
       wargear: shown(wargear),

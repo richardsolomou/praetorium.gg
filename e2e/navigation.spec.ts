@@ -1,7 +1,7 @@
 import { add } from './builder.harness'
 import fs from 'node:fs'
 import { join } from 'node:path'
-import { devices, expect, type Page, test } from './test'
+import { devices, expect, type Locator, type Page, test } from './test'
 import { NATIVE_SHELL_SCRIPT } from './native.harness'
 import {
   confirmRosterSetup,
@@ -579,7 +579,12 @@ test('the faction page shows its army rule in full when expanded', async ({ page
   await page.goto('/factions/necrons/datasheets/overlord')
   // The datasheet's faction ability is a Faction: chip, as in the roster editor, whose tooltip gives the summary its
   // faction's VS Data record gives it.
-  await page.getByRole('button', { name: 'Reanimation Protocols', exact: true }).hover()
+  const chip = page.getByRole('button', { name: 'Reanimation Protocols', exact: true })
+  // Data that arrives as the pointer lands redraws the chip, and a pointer that then stays still never enters the new one.
+  await retryUntilVisible(page.getByRole('tooltip'), async () => {
+    await page.mouse.move(0, 0)
+    await chip.hover()
+  })
   await expect(page.getByRole('tooltip').locator('[data-rule-summary]')).toHaveText(/\S/)
 })
 
@@ -772,16 +777,32 @@ test('terrain layouts show source-backed areas and measurement guidance', async 
       .first(),
   ).toBeVisible()
   const distances = board.locator('line[marker-end]')
-  await expect(distances).toHaveCount(42)
-  await expect(board.locator('circle').filter({ has: page.locator('title', { hasText: /^Measurement endpoint$/ }) })).toHaveCount(26)
-  await expect(board.locator('text').filter({ hasText: /^19⅞″$/ })).toHaveCount(2)
-  await expect(dialog.getByText('For tilted terrain, match the two distances', { exact: false })).toBeVisible()
-  await expect(dialog.getByText('Placement distance · nearest ⅛″', { exact: true })).toBeVisible()
+  await expect(distances).toHaveCount(40)
+  // Each card distance ends where it meets its piece, so no two share an endpoint.
+  await expect(board.locator('circle').filter({ has: page.locator('title', { hasText: /^Measurement endpoint$/ }) })).toHaveCount(40)
+  // Page 14 of the Event Companion prints whole inches only, its tilted pieces included.
+  await expect(board.locator('text').filter({ hasText: /[⅛¼⅜½⅝¾⅞]″$/ })).toHaveCount(0)
+  await expect(dialog.getByText('For tilted terrain, match the two distances', { exact: false })).toHaveCount(0)
+  await expect(dialog.getByText('Distance printed on the card', { exact: true })).toBeVisible()
   await expect(board.locator('text').filter({ hasText: /″$/ }).first()).toBeVisible()
   await expect(dialog.getByText('Approximate placement coordinates')).toHaveCount(0)
   await page.setViewportSize(PHONE)
   await expectNoPageOverflow(page)
   await screenshot(page, 'terrain-layout-tilt-phone.png')
+})
+
+test('a tournament layout draws the distances its card prints', async ({ page }) => {
+  await page.goto('/missions/chapter-approved-2026-2027/matchups/purge-the-foe/purge-the-foe')
+  const dialog = page.getByRole('dialog')
+  await retryUntilVisible(dialog, () => page.getByRole('button', { name: 'Enlarge terrain layout B: Tipping Point' }).click())
+  const board = dialog.locator('svg[aria-label]').first()
+  // Page 25 of the Event Companion prints 24 distances; the 20 to terrain come again on the other half of the board.
+  await expect(board.locator('line[marker-end]')).toHaveCount(44)
+  await expect(board.locator('text').filter({ hasText: /^11″$/ })).toHaveCount(2)
+  await expect(board.locator('text').filter({ hasText: /^12″$/ })).toHaveCount(2)
+  await expect(board.locator('text').filter({ hasText: /[⅛¼⅜½⅝¾⅞]″$/ })).toHaveCount(0)
+  await expect(dialog.getByText('Distance printed on the card', { exact: true })).toBeVisible()
+  await expect(dialog.getByText('For tilted terrain', { exact: false })).toHaveCount(0)
 })
 
 test('Tipping Point shows five layout objectives with a shared central area', async ({ page }) => {
@@ -792,7 +813,8 @@ test('Tipping Point shows five layout objectives with a shared central area', as
   await expect(dialog.locator('svg title').filter({ hasText: /^Objective marker outside terrain \(40 mm\)$/ })).toHaveCount(0)
   const objectives = dialog.locator('svg title').filter({ hasText: /^Objective terrain$/ })
   await expect(objectives).toHaveCount(5)
-  await expect(dialog.locator('svg g[transform^="translate(30 22)"] title').filter({ hasText: /^Objective terrain$/ })).toHaveCount(1)
+  // The two central footprints share one marker, drawn at the board's centre.
+  expect((await objectiveTerrainAt(dialog)).filter(({ x, y }) => Math.hypot(x - 30, y - 22) < 0.5)).toHaveLength(1)
   await expect(dialog.locator('svg text').filter({ hasText: /^OBJECTIVE$/ })).toHaveCount(5)
   await page.setViewportSize(PHONE)
   await expectNoPageOverflow(page)
@@ -804,15 +826,26 @@ test('Purge and Reconnaissance show two independent central objectives', async (
   const dialog = page.getByRole('dialog')
   await retryUntilVisible(dialog, () => page.getByRole('button', { name: 'Enlarge terrain layout A: Hammer and Anvil' }).click())
   await expect(dialog.locator('svg title').filter({ hasText: /^Objective terrain$/ })).toHaveCount(6)
-  for (const position of ['35.0015 23.7515', '24.9985 20.2485']) {
-    await expect(dialog.locator(`svg g[transform^="translate(${position})"] title`).filter({ hasText: /^Objective terrain$/ })).toHaveCount(
-      1,
-    )
-  }
+  const central = (await objectiveTerrainAt(dialog)).filter(({ x, y }) => Math.hypot(x - 30, y - 22) < 8)
+  expect(central).toHaveLength(2)
+  // Apart by more than a marker's width, so neither is a shared one drawn twice.
+  expect(Math.hypot(central[0].x - central[1].x, central[0].y - central[1].y)).toBeGreaterThan(2.16)
   await page.setViewportSize(PHONE)
   await expectNoPageOverflow(page)
   await screenshot(page, 'purge-recon-objectives-phone.png')
 })
+
+/** Where the board draws each objective terrain marker, in board inches. */
+async function objectiveTerrainAt(dialog: Locator) {
+  const transforms = await dialog
+    .locator('svg title')
+    .filter({ hasText: /^Objective terrain$/ })
+    .evaluateAll((titles) => titles.map((title) => title.parentElement?.getAttribute('transform') ?? ''))
+  return transforms.flatMap((transform) => {
+    const match = /translate\(([-\d.e]+) ([-\d.e]+)\)/.exec(transform)
+    return match ? [{ x: Number(match[1]), y: Number(match[2]) }] : []
+  })
+}
 
 test('a mission opens while its terrain layouts load', async ({ page }) => {
   await page.goto('/missions/chapter-approved-2026-2027')
@@ -848,7 +881,8 @@ test('terrain layout preserves structural corners and source distances', async (
   const board = dialog.locator('svg[aria-label]').first()
   await expect(board.locator('polyline[stroke-linejoin="miter"]').first()).toBeAttached()
   await expect(board.locator('text').filter({ hasText: /^AB$/ }).first()).toBeVisible()
-  await expect(board.locator('line[marker-end]')).toHaveCount(44)
+  // Both corners of each full-width zone give its depth, as Hammer and Anvil's do.
+  await expect(board.locator('line[marker-end]')).toHaveCount(42)
   await expect(board.locator('text').filter({ hasText: /^6″$/ }).first()).toBeVisible()
 })
 
@@ -1160,8 +1194,10 @@ test('a player can enter through the roster library and browse the product', asy
   await screenshot(page, 'datasheet.png', { fullPage: true })
   await page.goto('/factions/necrons/datasheets/ghost-ark')
   await expect(page.getByRole('heading', { name: 'Repair Barge' })).toBeVisible()
-  // The transport rule has no summary, and its wording is never shown, so it leaves no empty section.
-  await expect(page.getByRole('heading', { name: 'Transport', exact: true })).toHaveCount(0)
+  // VS Data types the Ghost Ark's capacity, so its Transport card states it in the app's words, never the rule's own.
+  await expect(page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Transport', exact: true }) })).toContainText(
+    'Holds up to 10 NECRON WARRIORS models, plus a single NECRONS INFANTRY CHARACTER model.',
+  )
   await screenshot(page, 'transport-datasheet.png', { fullPage: true })
   await page.setViewportSize(PHONE)
   await screenshot(page, 'transport-datasheet-phone.png', { fullPage: true })

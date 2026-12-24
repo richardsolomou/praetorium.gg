@@ -34,7 +34,6 @@
     "reference-discovery.spec.ts",
     "reference-roster.spec.ts",
     "roster-exchange.spec.ts",
-    "roster-migrations.spec.ts",
     "rules-text.spec.ts",
     "search.spec.ts",
     "simulator.spec.ts",
@@ -56,6 +55,7 @@
     "agents": ["interop.spec.ts", "webmcp-native.spec.ts", "webmcp.spec.ts"],
     "apps": ["native-auth.spec.ts", "webmcp-native.spec.ts"],
     "battle": [
+      "army-choice-uses.spec.ts",
       "army-loadout.spec.ts",
       "army-roster.spec.ts",
       "army-switches.spec.ts",
@@ -132,6 +132,7 @@
       "vs-data-summaries.spec.ts"
     ],
     "rosters": [
+      "army-choice-uses.spec.ts",
       "army-loadout.spec.ts",
       "army-roster.spec.ts",
       "army-switches.spec.ts",
@@ -157,7 +158,6 @@
       "roster-exchange.spec.ts",
       "roster-lending.spec.ts",
       "roster-lock.spec.ts",
-      "roster-migrations.spec.ts",
       "roster-print.spec.ts",
       "roster-setup-review.spec.ts",
       "roster-simulator.spec.ts",

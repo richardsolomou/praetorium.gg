@@ -4,16 +4,17 @@ import {
   exportRosterSchema,
   datasheetSchema,
   combatLoadoutSchema,
+  offeredPicksSchema,
   detachmentRulesSchema,
   reminderAbilitiesSchema,
 } from '../../contracts/schemas'
 import { datasheetReminderAbilities } from '../../shared/reminderAbilities'
 import { calculateRosterPrice } from '../../shared/pricing'
 import { pickerUnitsFor, booksOffering } from '../../shared/pickerUnits'
-import { rosterDatasheetContext } from '../../shared/rosterDatasheetContext'
 import { rosterDatasheet, rosterLoadoutDatasheets } from '../../shared/rosterReads'
 import { datasheetCombatant } from '../../shared/rosterCombatRules'
 import { combatLoadoutSpace } from '../../shared/combatLoadouts'
+import { vsOfferedPicksOf } from '../../shared/vsDataPicks'
 import { importRosterFile, importRosterExchange, pricedRosterExport } from '../../shared/rosterFiles'
 import { ROSTER_EXCHANGE_RULES_UNAVAILABLE, type decodeRosterExchange } from '../../core/rosterExchange'
 import { battleDetachmentData, selectedBattleDetachmentData } from '../../shared/battleDetachmentData'
@@ -41,7 +42,7 @@ export const constructionReads = {
   datasheet: ({ catalogue, rules }: Construction, data: Data<typeof server.datasheet>) => {
     // One parse for the projection and the sheet, so both read the same migrated IDs.
     const parsed = datasheetSchema.parse(data)
-    return rosterDatasheet(catalogue, parsed, () => rosterDatasheetContext(catalogue, parsed), parsed.everyWeapon, rules)
+    return rosterDatasheet(catalogue, parsed, parsed.everyWeapon, rules)
   },
   loadoutDatasheets: ({ catalogue, rules }: Construction, data: Data<typeof server.loadoutDatasheets>) =>
     rosterLoadoutDatasheets(catalogue, datasheetSchema.parse(data), rules),
@@ -51,6 +52,8 @@ export const constructionReads = {
     rosterCombatants(catalogue, rules, rosterCombatantsSchema.parse(data)),
   combatLoadouts: ({ catalogue }: Construction, data: Data<typeof server.combatLoadouts>) =>
     combatLoadoutSpace(catalogue, combatLoadoutSchema.parse(data)),
+  offeredPicks: ({ catalogue }: Construction, data: Data<typeof server.offeredPicks>) =>
+    vsOfferedPicksOf(catalogue, offeredPicksSchema.parse(data)),
   reminderAbilities: ({ catalogue, rules }: Construction, data: Data<typeof server.reminderAbilities>) =>
     datasheetReminderAbilities(catalogue, rules, reminderAbilitiesSchema.parse(data)),
   unitBattleDetails: ({ catalogue }: Construction, data: Data<typeof server.unitBattleDetails>) =>
@@ -128,6 +131,7 @@ type ServerAnswers = {
   combatantDatasheet: Awaited<ReturnType<typeof server.combatantDatasheet>>
   combatantDatasheets: Awaited<ReturnType<typeof server.combatantDatasheets>>
   combatLoadouts: Awaited<ReturnType<typeof server.combatLoadouts>>
+  offeredPicks: Awaited<ReturnType<typeof server.offeredPicks>>
   reminderAbilities: Awaited<ReturnType<typeof server.reminderAbilities>>
   unitBattleDetails: Awaited<ReturnType<typeof server.unitBattleDetails>>
   detachmentRules: Awaited<ReturnType<typeof server.detachmentRules>>

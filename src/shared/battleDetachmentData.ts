@@ -30,11 +30,12 @@ export type BattleDetachmentData = {
 }
 
 export function battleDetachmentData(
-  loaded: Pick<LoadedCatalogue, 'index' | 'detachments' | 'vsRoster' | 'keywords'>,
+  loaded: Pick<LoadedCatalogue, 'factions' | 'detachments' | 'vsRoster' | 'keywords'>,
   rules: LoadedRules,
   catalogueId: string,
 ): BattleDetachmentData | null {
-  const book = loaded.index.catalogues.get(catalogueId)
+  // The book is the faction VS Data names for it.
+  const book = loaded.factions.find((faction) => faction.id === catalogueId)
   if (!book) return null
   const rulesId = rulesFaction(rules, routeSlug(book.name))
   const options = loaded.detachments.get(catalogueId)?.options ?? []

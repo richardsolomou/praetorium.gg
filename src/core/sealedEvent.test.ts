@@ -719,6 +719,24 @@ describe('what an event allows', () => {
     expect(sealedEventAllowanceRefusal(roster({ waivedRules: ['points-limit'], units: [unit] }), null)).toBeNull()
   })
 
+  it('refuses a custom unit at an event that leaves custom units out, one from before allowances were recorded too', () => {
+    const custom = { ...unit, name: 'Intercessor Squad', nickname: 'Champion', nonMatchedPlay: null, custom: true as const }
+    const refusal =
+      'This event doesn’t allow custom units, such as Champion · Intercessor Squad. Remove their customisation, then seal again.'
+    expect(
+      [null, ['legends', 'crucible', 'points-limit']].map((allowed) => sealedEventAllowanceRefusal(roster({ units: [custom] }), allowed)),
+    ).toEqual([refusal, refusal])
+  })
+
+  it('seals a custom unit only where the organizer allows custom units, never at an older event saved unchanged', () => {
+    const custom = { ...unit, name: 'Intercessor Squad', nonMatchedPlay: null, custom: true as const }
+    expect(
+      [['custom-units'], effectiveSealedEventAllowances('1v1', 2_000, null)].map((allowed) =>
+        sealedEventAllowanceRefusal(roster({ units: [custom] }), allowed),
+      ),
+    ).toEqual([null, 'This event doesn’t allow custom units, such as Intercessor Squad. Remove their customisation, then seal again.'])
+  })
+
   it('refuses a switched-off restriction the event does not allow', () => {
     expect(sealedEventAllowanceRefusal(roster({ waivedRules: ['points-limit'] }), [])).toBe(
       'This event keeps Points limit on. Switch it back on in the picker’s Format restrictions, then seal again.',

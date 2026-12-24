@@ -22,6 +22,9 @@ import {
   openLibraryShare,
   PHONE,
   startVisitorRoster,
+  spelled,
+  openArmy,
+  sideCard,
 } from './account'
 import { productOperator, productSql, userIdFor, lastPathSegment } from './storage'
 import { screenshot } from './screenshots'
@@ -173,7 +176,7 @@ test('automatic roster names are saved with edits and a player can override or r
   await renameRoster(page, '')
   await page.reload()
   await expect(name).toHaveValue('')
-  await expect(name).toHaveAttribute('placeholder', "AD 2K - C'tan")
+  await expect(name).toHaveAttribute('placeholder', spelled("AD 2K - C'tan", { exact: true }))
   await screenshot(page, 'automatic-roster-reloaded.png')
 })
 
@@ -494,7 +497,7 @@ test('a battle’s roster chooser tells a variant apart from its base', async ({
   })
 
   await createBattle(page, { practice: true })
-  await page.locator('[data-face-off-side="0"]').getByRole('button', { name: 'Choose army', exact: true }).click()
+  await sideCard(page, 0).getByRole('button', { name: 'Choose army', exact: true }).click()
   const chooser = page.getByRole('dialog', { name: 'Choose your roster' })
   const group = chooser.locator('[data-roster-group]')
   await expect(group.locator('[data-roster]')).toHaveCount(2)
@@ -513,7 +516,7 @@ test('a battle’s roster chooser tells a variant apart from its base', async ({
   await expect(chooser).toBeHidden()
 
   await attachRoster(page, 'Dynasty 2k · 2')
-  await page.getByRole('button', { name: 'Change roster' }).click()
+  await (await openArmy(page)).getByRole('button', { name: /^Change army for / }).click()
   await expect(chooser.locator('[data-roster="Dynasty 2k · 2"]')).toHaveAttribute('aria-pressed', 'true')
   await expect(chooser.locator('[data-roster="Dynasty 2k"]')).toHaveAttribute('aria-pressed', 'false')
 })
@@ -528,12 +531,12 @@ test('a connected legacy shell roster follows other tabs without replacing an un
   })
   await viewer.goto(page.url())
   await expect(viewer.getByLabel('List name')).toHaveValue('Live roster')
-  await viewer.getByRole('button', { name: 'View', exact: true }).click()
+  await viewer.getByRole('button', { name: 'Read', exact: true }).click()
 
   await renameRoster(page, 'Updated live roster')
   await expect(viewer.getByLabel('List name')).toHaveValue('Updated live roster')
 
-  await viewer.getByRole('button', { name: 'Build', exact: true }).click()
+  await viewer.getByRole('button', { name: 'Edit', exact: true }).click()
   await waitForRosterSave(page, async () => {
     await add(page, 'Immortals')
   })

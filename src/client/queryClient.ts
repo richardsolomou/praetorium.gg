@@ -10,6 +10,7 @@ import { writeAppSnapshot } from './offline/appStorage'
 import { configureLocalRuntime } from './offline/localRuntime'
 import { projectLocalState } from './functions'
 import { forgetFrozenScreens } from './features/shell/frozenScreen'
+import { SETTLE_MS } from './useSettled'
 import {
   favouriteDatasheetsKey,
   favouriteDetachmentsKey,
@@ -28,6 +29,16 @@ const UNUSED_DATA_KEPT_MS = typeof window === 'undefined' ? Infinity : 30 * 60_0
 
 /** One client per browser session and one per server request, so cached data never crosses between users. */
 export function createQueryClient() {
+  // A run of edits each kept on the device as it is made (`meta.settles`) refreshes these once the edits pause, as one save
+  // per pause did, so a held stepper reads onboarding once, and the next edit's write never waits on the snapshot's.
+  let afterEdits: ReturnType<typeof setTimeout> | undefined
+  const refreshAfterEdits = () => {
+    clearTimeout(afterEdits)
+    afterEdits = setTimeout(() => {
+      void client.invalidateQueries({ queryKey: onboardingKey() })
+      void writeAppSnapshot(captureAppSnapshot(client)).catch(() => {})
+    }, SETTLE_MS)
+  }
   const client = new QueryClient({
     // A second is long enough that queries hydrated from the server render are not fetched again straight away.
     defaultOptions: {
@@ -39,12 +50,14 @@ export function createQueryClient() {
     // A save made offline posts nothing, so frozen copies of screens are dropped here as well as by `holdingSave`.
     mutationCache: new MutationCache({
       onMutate: forgetFrozenScreens,
-      onSuccess: () => void client.invalidateQueries({ queryKey: onboardingKey() }),
-      onSettled: async (_data, error) => {
+      onSuccess: (_data, _variables, _result, mutation) => {
+        if (!mutation.meta?.settles) void client.invalidateQueries({ queryKey: onboardingKey() })
+      },
+      onSettled: async (_data, error, _variables, _result, mutation) => {
         forgetFrozenScreens()
-        if (!error && typeof window !== 'undefined') {
-          await writeAppSnapshot(captureAppSnapshot(client)).catch(() => {})
-        }
+        if (error || typeof window === 'undefined') return
+        if (mutation.meta?.settles) refreshAfterEdits()
+        else await writeAppSnapshot(captureAppSnapshot(client)).catch(() => {})
       },
     }),
   })

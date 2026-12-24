@@ -2,10 +2,8 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { zipSync } from 'fflate'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { catalogueLock } from '../src/server/catalogueSnapshot'
-import { catalogueSources } from '../src/server/catalogueSources'
 
 let root: string
 
@@ -20,16 +18,11 @@ beforeEach(() => {
   fs.cpSync(path.join(import.meta.dirname, 'lib'), path.join(root, 'scripts', 'lib'), { recursive: true })
   fs.symlinkSync(path.join(import.meta.dirname, '..', 'src'), path.join(root, 'src'))
   fs.symlinkSync(path.join(import.meta.dirname, '..', 'node_modules'), path.join(root, 'node_modules'))
-  fs.writeFileSync(
-    path.join(root, 'public-source.zip'),
-    zipSync({ 'repository/Faction.json': new TextEncoder().encode('{"catalogue":{"id":"cat","name":"Public faction"}}') }),
-  )
+  // The sources a contributor would fetch are all disabled below, so any request is one the catalogue no longer makes.
   fs.writeFileSync(
     path.join(root, 'public-source.mjs'),
-    `import fs from 'node:fs';
-globalThis.fetch = async (url) => {
-  if (String(url) !== 'https://codeload.github.com/${catalogueSources.definitions.repository}/zip/${catalogueSources.definitions.revision}') throw new Error('unexpected network request');
-  return new Response(fs.readFileSync(new URL('./public-source.zip', import.meta.url)));
+    `globalThis.fetch = async (url) => {
+  throw new Error('unexpected network request ' + String(url));
 };`,
   )
   fs.writeFileSync(
@@ -85,7 +78,7 @@ function prepare(environment: NodeJS.ProcessEnv = {}) {
         CATALOGUE_BASE_URL: '',
         CATALOGUE_CACHE_DIR: path.join(root, 'empty-cache'),
         CATALOGUE_DIR: path.join(root, 'catalogue-data'),
-        CATALOGUE_DISABLED_SOURCES: 'points,datacards,battlemaster,icons,translations,summaries',
+        CATALOGUE_DISABLED_SOURCES: 'icons,translations,summaries',
         NODE_OPTIONS: `--import=${path.join(root, 'public-source.mjs')}`,
         ...environment,
       },
@@ -101,8 +94,8 @@ it('prepares a contributor catalogue without private credentials or a cached sna
     versions: JSON.parse(fs.readFileSync(path.join(directory, 'composition.json'), 'utf8')).editions.map(
       (entry: { edition: { id: string } }) => entry.edition.id,
     ),
-    faction: JSON.parse(fs.readFileSync(path.join(directory, 'definitions', 'Faction.json'), 'utf8')).catalogue.name,
-  }).toEqual({ versions: ['public'], faction: 'Public faction' })
+    bsdata: fs.existsSync(path.join(directory, 'definitions')),
+  }).toEqual({ versions: ['public'], bsdata: false })
 })
 
 it('reports invalid private configuration instead of silently omitting editions', () => {

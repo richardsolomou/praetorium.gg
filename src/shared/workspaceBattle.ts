@@ -1,22 +1,14 @@
 import type { BattleWorkspace } from '../contracts/battleWorkspace'
-import { actingSeat, commandArmy, type Command } from '../core/battle'
+import { actingSeat, type Command } from '../core/battle'
 import { battleClock } from '../core/battleClock'
 import { battleReport } from '../core/battleReport'
 import { battleTimeline } from '../core/battleReplay'
-import { battleView } from '../core/battleView'
+import { battleView, saysOffLeaderboard } from '../core/battleView'
 import { appendLocalCommand, localBattleState, resolveLocalDraw } from '../core/offlineBattle'
-import {
-  hydrateAuthoritativeAwards,
-  repairPrepReferenceError,
-  setupPrepError,
-  resolvedMissionForSide,
-  scoringCapError,
-  setupReferenceError,
-  withAuthoritativeAwards,
-} from './battleRules'
+import { hydrateAuthoritativeAwards, resolvedMissionForSide, battleRulesRefusal, battleViewRules, withRulesCards } from './battleRules'
 import type { LoadedRules } from './rules'
 
-type Workspace = Pick<BattleWorkspace, 'battle' | 'players' | 'log' | 'refereeName'>
+type Workspace = Pick<BattleWorkspace, 'battle' | 'players' | 'log' | 'refereeName' | 'offLeaderboard'>
 
 export const workspaceReport = ({ players, log }: Pick<BattleWorkspace, 'players' | 'log'>, rules: LoadedRules | undefined) =>
   battleReport(
@@ -31,7 +23,14 @@ export const workspaceReport = ({ players, log }: Pick<BattleWorkspace, 'players
 export function workspaceScreen(workspace: Workspace, viewerId: string, rules: LoadedRules | undefined) {
   const state = localBattleState(workspace.players, workspace.log)
   if (rules) hydrateAuthoritativeAwards(state, rules)
-  const view = battleView(workspace.battle, workspace.players, state, viewerId, workspace.refereeName ?? null)
+  const view = battleView(
+    workspace.battle,
+    workspace.players,
+    state,
+    viewerId,
+    workspace.refereeName ?? null,
+    battleViewRules(state, rules),
+  )
   const missions = [...new Set(workspace.players.map((player) => player.side))].map((side) => ({
     side,
     mission: rules ? resolvedMissionForSide(state, rules, side) : null,
@@ -42,7 +41,13 @@ export function workspaceScreen(workspace: Workspace, viewerId: string, rules: L
   const labels = new Map(report.map((entry) => [entry.seq, entry.text]))
   return {
     kind: 'battle' as const,
-    view,
+    view: saysOffLeaderboard(state, workspace.players, {
+      keptOff: Boolean(workspace.offLeaderboard),
+      // Only the service knows an imported score from one entered here, and says so in `offLeaderboard`.
+      imported: state.result?.reason === 'reported' && !workspace.offLeaderboard,
+    })
+      ? { ...view, offLeaderboard: true as const }
+      : view,
     clock: battleClock(
       workspace.players.map((player) => player.id),
       workspace.log,
@@ -77,26 +82,15 @@ export function appendWithRules(
 ) {
   const state = localBattleState(workspace.players, workspace.log)
   const viewerId = actingSeat(state, sender) ?? sender
-  let command = submitted
   hydrateAuthoritativeAwards(state, rules)
-  if (command.kind === 'set-prep')
-    command = withAuthoritativeAwards(command, rules, state.status === 'playing' ? commandArmy(state, viewerId, command) : undefined)
-  if (command.kind === 'attach-roster' && command.prep)
-    command = {
-      ...command,
-      prep: withAuthoritativeAwards(command.prep, rules, state.status === 'playing' ? commandArmy(state, viewerId, command) : undefined),
-    }
-  command = resolveLocalDraw(workspace.players, workspace.log, viewerId, command, randomIndex)
-  const refused =
-    command.kind === 'begin-battle'
-      ? setupReferenceError(state, rules)
-      : command.kind === 'set-prep' && state.status === 'playing'
-        ? repairPrepReferenceError(state, viewerId, command, rules)
-        : command.kind === 'set-prep'
-          ? setupPrepError(state, command, rules)
-          : command.kind === 'score' || command.kind === 'score-secondary' || command.kind === 'score-settlement'
-            ? scoringCapError(state, viewerId, command, rules)
-            : null
+  const command = resolveLocalDraw(
+    workspace.players,
+    workspace.log,
+    viewerId,
+    withRulesCards(state, viewerId, submitted, rules),
+    randomIndex,
+  )
+  const refused = battleRulesRefusal(state, viewerId, command, rules)
   if (refused) return { refused }
   return { command, log: appendLocalCommand(workspace.players, workspace.log, viewerId, command, recordedAt) }
 }

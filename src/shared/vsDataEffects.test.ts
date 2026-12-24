@@ -264,6 +264,19 @@ it('keeps the rule option a grant holds under', () => {
   expect(textFactsOfVsData({ grants: underOption }).abilityGrants?.grants[0]).toMatchObject({ option: 'Smoke Shells' })
 })
 
+it('keeps a bodyguard’s grant that leaves out the bearer, or needs another model beside it', () => {
+  const grant = { ability: 'Feel No Pain 4+', to: 'models', models: 'CHARACTER', named: true, whileAttached: true, conditional: true }
+  const grants = {
+    abilities: [
+      { ...grant, exceptBearer: true },
+      { ...grant, beside: ['CHARACTER'] },
+    ],
+  }
+  expect(vsDataEffectBlocksSchema.shape.grants.safeParse(grants).success).toBe(true)
+  const read = { name: 'Feel No Pain 4+', recipient: 'models', models: 'CHARACTER', attached: true, conditional: true }
+  expect(textFactsOfVsData({ grants }).abilityGrants?.grants).toEqual([read, read])
+})
+
 it('offers no pick as the battle begins for units a rule picks during it', () => {
   expect(textFactsOfVsData({ grants: optionGrants }).pickedGrants).toBeUndefined()
 })
@@ -353,6 +366,25 @@ it('reads a rule with mortal wounds VS Data places outside the attacks as not ca
   expect(facts.combat!.leaves[0]!.compiled).toBeNull()
 })
 
+it('reads a Stratagem on a destroyed model, its Deadly Demise picked or rolled around it, as not calculated', () => {
+  const effect = (fields: object) => ({ role: 'attacker', attacks: ['ranged', 'melee'], ...fields })
+  const around = { timing: 'outside-attacks', rolls: 1, to: 'around-destroyed', withinInches: 6 }
+  const outcomes = [{ min: 4, max: 6, damage: { dice: 1, sides: 3, bonus: 0 } }]
+  const detonator = (mortalWounds: object) =>
+    combat({
+      choices: [
+        { conditions: [{ kind: 'stated', label: 'Has Deadly Demise' }], effects: [effect({ deadlyDemise: { results: [1, 6] } })] },
+        { conditions: [{ kind: 'stated', label: 'No Deadly Demise' }], effects: [effect({ mortalWounds })] },
+      ],
+      default: 0,
+    })
+  const read = detonator({ ...around, outcomes })
+  expect(vsDataEffectBlocksSchema.safeParse(read).success).toBe(true)
+  expect(textFactsOfVsData(read).combat!.leaves[0]!.compiled).toBeNull()
+  const { withinInches: _range, ...unmeasured } = around
+  expect(vsDataEffectBlocksSchema.safeParse(detonator({ ...unmeasured, outcomes })).success).toBe(false)
+})
+
 it('reads a rule whose models regain wounds as not calculated', () => {
   const facts = textFactsOfVsData(
     combat({ choices: [{ conditions: [], effects: [{ role: 'defender', attacks: ['ranged', 'melee'], regainWounds: 1 }] }], default: 1 }),
@@ -404,6 +436,21 @@ it('refuses a role beside a replacing or bearer-limited list, which attachment l
 it('reads an Order allowance that holds only while leading', () => {
   const facts = textFactsOfVsData({ options: { allowances: [{ options: 'Orders', limit: 2, whileLeading: true }] } })
   expect(facts.battleChoiceAllowances).toEqual([{ options: 'Orders', limit: 2, leading: true }])
+})
+
+it('reads the rules whose options a rule gives a unit its own pick of', () =>
+  expect(textFactsOfVsData({ options: { picks: [{ rule: 'Combat Doctrines', to: 'unit' }] } }).choicePicks).toEqual([
+    { rule: 'Combat Doctrines', to: 'unit' },
+  ]))
+
+it('holds back a pick for units by keyword that names none, and one for other recipients that names some', () => {
+  const pick = (extra: object) =>
+    vsDataEffectBlocksSchema.shape.options.safeParse({ picks: [{ rule: 'Combat Doctrines', ...extra }] }).success
+  expect([
+    pick({ to: 'units', recipientKeywords: ['INFANTRY'] }),
+    pick({ to: 'units' }),
+    pick({ to: 'unit', recipientKeywords: ['INFANTRY'] }),
+  ]).toEqual([true, false, false])
 })
 
 it('rolls mortal wounds once per point of Toughness where VS Data says so', () => {
@@ -571,6 +618,27 @@ it('offers a choice for a model carrying some wargear only where one model carri
     [],
     [label],
     [label],
+  ])
+})
+
+it('offers a choice that needs some copies of a piece only where one model carries that many, as Devoted to Pain two macro-scalpels', () => {
+  const scalpel = 'drukhari.talos.macro-scalpel'
+  const carries = { kind: 'carries', wargear: [scalpel], count: 2, names: ['Macro-scalpel'] }
+  const facts = textFactsOfVsData(combat({ choices: [{ conditions: [carries], effects: [reroll] }], default: 0 })).combat!
+  const labels = (carried: string[][]) =>
+    combatReadingFor(facts, {
+      id: 'rule',
+      name: 'Devoted to Pain',
+      source: 'Talos',
+      description: '',
+      scope: 'unit',
+      keywords: ['Monster'],
+      carried,
+    })?.compiled?.choices.map((choice) => choice.label)
+  expect([labels([[scalpel]]), labels([[scalpel], [scalpel]]), labels([[scalpel, scalpel]])]).toEqual([
+    [],
+    [],
+    ['Carries 2 × Macro-scalpel'],
   ])
 })
 
@@ -860,92 +928,19 @@ it('leaves no rule out with an effect it cannot read, nor one that only removes 
   ]).toEqual([false, false, false])
 })
 
-// A Catacomb Command Barge's Orb, as VS Data types it (vs-data#387): one unit picked near the Barge resurrects at a phase's end.
-const bargeOrb = {
-  kind: 'unit',
-  wounds: { dice: 1, sides: 6, bonus: 0 },
-  when: { phase: 'any', turn: 'any', end: true },
-  to: 'friendly',
-  select: 'one',
-  withinInches: 6,
-  recipientKeywords: ['NECRONS INFANTRY', 'NECRONS MOUNTED'],
-  activation: { kind: 'ability', id: 'necrons.reanimation-protocols' },
-  limit: 'once-per-battle',
-  shared: { name: 'resurrect', limit: 'once-per-turn' },
-  optional: true,
-}
-
-it('reads a heal VS Data types, and leaves one at a phase’s start unread rather than half applied', () => {
-  expect(textFactsOfVsData({ heals: { entries: [bargeOrb] } }).recovery).toEqual({
-    recovery: [
-      {
-        heals: 'unit',
-        wounds: { dice: 1, sides: 6, bonus: 0 },
-        moment: { at: 'phase-end', phase: 'any', turn: 'any' },
-        reach: { to: 'selected', withinInches: 6, target: { allowed: [['NECRONS INFANTRY'], ['NECRONS MOUNTED']], excluded: [] } },
-        activates: 'necrons.reanimation-protocols',
-        oncePerBattle: true,
-      },
-    ],
-  })
-  const atStart = { ...bargeOrb, when: { phase: 'command', turn: 'own', start: true } }
-  expect(textFactsOfVsData({ heals: { entries: [bargeOrb, atStart] } }).recovery).toEqual({ unread: true })
-})
-
-describe('a heal VS Data types beside a unit’s own', () => {
-  const read = (...entries: object[]) => textFactsOfVsData({ heals: { entries } }).recovery
-  const ownModel = { kind: 'model', wounds: 2, when: { phase: 'command', turn: 'own', end: true }, to: 'unit' }
-
-  it('reads a heal of one model of its own unit', () => {
-    expect(read(ownModel)).toEqual({
-      recovery: [
-        {
-          heals: 'model',
-          wounds: { dice: 0, sides: 6, bonus: 2 },
-          moment: { at: 'phase-end', phase: 'command', turn: 'own' },
-          reach: { to: 'own' },
-        },
-      ],
-    })
-  })
-
-  it('reads the wounds more a rule adds near it, once a round', () => {
-    const extra = {
-      kind: 'additional',
-      wounds: 1,
-      to: 'friendly',
-      withinInches: 3,
-      recipientKeywords: ['NECRONS'],
-      activation: { kind: 'ability', id: 'necrons.reanimation-protocols' },
-      limit: 'once-per-round',
-    }
-    expect(read(extra)).toEqual({
-      recovery: [
-        {
-          extra: 'necrons.reanimation-protocols',
-          wounds: { dice: 0, sides: 6, bonus: 1 },
-          reach: { to: 'aura', withinInches: 3, target: { allowed: [['NECRONS']], excluded: [] } },
-          oncePerRound: true,
-        },
-      ],
-    })
-  })
-
-  // A heal of friendly units with no range to find them in has no reach to read.
-  it('leaves a heal of friendly units with no range unread', () => {
-    expect(read({ ...ownModel, to: 'friendly' })).toEqual({ unread: true })
-  })
-
-  // A heal in the opponent's turn alone has no moment the app reads.
-  it('leaves a heal in the opponent’s turn alone unread', () => {
-    expect(read({ ...ownModel, when: { phase: 'shooting', turn: 'opponent', end: true } })).toEqual({ unread: true })
-  })
-})
-
 it('reads the weapon a rule gives of one mode, and none it has in place of its own or with several modes', () => {
   const blade = { range: 'melee', attacks: 4, skill: 2, strength: 5, armourPenetration: -2, damage: 2, keywords: ['lance'] }
   const given = (block: object) => textFactsOfVsData({ givenWeapon: { weapon: 'Blade', ...block } }).givenWeapon
   expect(given({ profiles: [blade] })).toEqual({ weapon: 'Blade', profile: blade })
   expect(given({ profiles: [blade, { ...blade, attacks: 2 }] })).toBeUndefined()
   expect(given({ profiles: [blade], replaces: 'Sword' })).toBeUndefined()
+})
+
+it('leaves no uncalculated reading beside a weapon upgrade, whose own line holds the gain', () => {
+  const weaponUpgrade = { weapon: 'Plasma Rifle', add: { strength: 2 } }
+  const unread = { readings: [{ roles: ['attacker'] }], trees: [[{ reading: 0 }]], contexts: { 'own.many.known': 0 } }
+  expect(textFactsOfVsData({ weaponUpgrade, combat: unread })).toMatchObject({ weaponUpgrade, combat: null })
+  expect(textFactsOfVsData({ combat: unread }).combat).not.toBeNull()
+  // One VS Data holds back may do more than the gain, so it stays uncalculated.
+  expect(textFactsOfVsData({ weaponUpgrade, combat: { unresolved: 'Not read' } }).combat).not.toBeNull()
 })

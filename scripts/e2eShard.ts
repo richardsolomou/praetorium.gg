@@ -64,10 +64,14 @@ export function medianDurations(reports: readonly Report[]): Durations {
   )
 }
 
-/** Seconds of tests each runner takes on; its setup and stack startup cost about 90 more, so fuller runners waste less. */
-export const runnerSeconds = 300
-/** Playwright's workers per runner, from playwright.config.ts. */
-const workers = 2
+/**
+ * Seconds of tests each worker of a runner takes on, set so the full suite fills the 16 runners ci-browser-build.yml allows,
+ * although each runner spends about a minute more on its setup and stack. It follows from e2e/durations.json, whose times grow
+ * with `runnerWorkers`, so set it again after recording them.
+ */
+export const runnerSeconds = 120
+/** Tests a runner has going at once. A third shortens a runner's tests by about 8%, since two leave its processors idle a quarter of the time. */
+export const runnerWorkers = 3
 
 export function planShards(titles: readonly string[], durations: Durations, mostRunners: number) {
   if (!Number.isInteger(mostRunners) || mostRunners < 1) throw new Error(`runners must be a positive integer, got ${mostRunners}`)
@@ -77,7 +81,7 @@ export function planShards(titles: readonly string[], durations: Durations, most
     .map((title, index) => ({ title, index, seconds: durations[title] ?? median }))
     .toSorted((left, right) => right.seconds - left.seconds || left.index - right.index)
   const total = longestFirst.reduce((sum, { seconds }) => sum + seconds, 0)
-  const runners = Math.max(1, Math.min(mostRunners, titles.length, Math.ceil(total / (runnerSeconds * workers))))
+  const runners = Math.max(1, Math.min(mostRunners, titles.length, Math.ceil(total / (runnerSeconds * runnerWorkers))))
   const loads = Array.from({ length: runners }, () => 0)
   const runnerOf: number[] = []
   for (const { index, seconds } of longestFirst) {

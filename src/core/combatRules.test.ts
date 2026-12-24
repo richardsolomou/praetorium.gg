@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { Datasheet } from '../contracts/catalogue'
-import type { CombatPhase } from './combat'
+import type { CombatPhase, DiceExpression } from './combat'
 import { combatWeapons } from './combatProfiles'
 import {
   activeCombatRules,
+  adjustedCharacteristic,
+  combatDamageStateSelections,
   combatRuleSelections,
   combatRuleRecord,
   combatRuleChoices,
@@ -23,6 +25,7 @@ import {
   type CombatRule,
   type CombatRuleJudge,
   judgedCombatRule,
+  woundsRemainingRange,
 } from './combatRules'
 import { datasheetFixture } from './datasheet.fixtures'
 
@@ -121,7 +124,7 @@ describe('judging a rule in its place in a roster', () => {
   it('keeps a support stratagem off a unit while nothing in the roster can be its source', () =>
     expect(judgedCombatRule(pulse, immortals)).toBeNull())
   it('applies a support stratagem to its eligible recipient once the roster holds its source', () =>
-    expect(judgedCombatRule(pulse, { ...immortals, supportKeywords: [['Necrons', 'Cryptek']] })?.scope).toBe('stratagem'))
+    expect(judgedCombatRule(pulse, { ...immortals, supportKeywords: [{ keywords: ['Necrons', 'Cryptek'] }] })?.scope).toBe('stratagem'))
   it('reads another unit’s aura as reaching this unit nearby', () =>
     expect(
       judgedCombatRule(
@@ -1255,4 +1258,122 @@ it('chooses two same-named Stratagems of different VS records apart', () => {
   const second = { ...first, id: 'stratagem:b', vsDataId: 'aeldari.fateful-performance.exit-the-stage' }
   const selected = combatRuleSelections([first, second], { 'stratagem:b': 1 })
   expect([selected.rules.length, selected.active([first, second]).length]).toEqual([2, 1])
+})
+
+// The simulator's weapon cards and the catalogue both print a changed characteristic through this, so its limits and
+// rolls decide what a player reads and what the calculation is given.
+describe('adjusting a weapon characteristic', () => {
+  const adjusted = (
+    name: string,
+    value: string,
+    add: number,
+    more: { set?: number | DiceExpression; multiply?: number; divide?: number; dice?: readonly DiceExpression[] } = {},
+  ) => adjustedCharacteristic({ name, value }, add, ['Buff'], more.set, more.multiply, more.divide, more.dice).value
+  const d3: DiceExpression = { dice: 1, sides: 3, bonus: 0 }
+
+  it.each([
+    ['adds to Strength', 'S', '4', 1, {}, '5'],
+    ['keeps Strength at 1 or more', 'S', '2', -3, {}, '1'],
+    ['keeps Ballistic Skill at 2+ or worse', 'BS', '3+', -2, {}, '2+'],
+    ['keeps Weapon Skill at 2+ or worse', 'WS', '2+', -1, {}, '2+'],
+    ['keeps Weapon Skill at 6+ or better', 'WS', '5+', 3, {}, '6+'],
+    ['improves Armour Penetration', 'AP', '-1', -1, {}, '-2'],
+    ['improves Armour Penetration printed as a dash', 'AP', '-', -1, {}, '-1'],
+    ['keeps Armour Penetration at 0 or better', 'AP', '-1', 2, {}, '0'],
+    ['extends Range, keeping its inches', 'Range', '24"', 6, {}, '30"'],
+    ['adds to a fixed Attacks of two digits', 'A', '10', 1, {}, '11'],
+    ['adds to a rolled Attacks', 'A', 'D6', 1, {}, 'D6+1'],
+    ['takes a rolled Attacks bonus down to none', 'D', 'D3+1', -1, {}, 'D3'],
+    ['sets Strength before adding to it', 'S', '4', 1, { set: 8 }, '9'],
+    ['sets Damage to a roll', 'D', '1', 0, { set: { dice: 1, sides: 6, bonus: 0 } }, 'D6'],
+    ['ignores a multiplier on a characteristic that is not rolled', 'S', '4', 1, { multiply: 2 }, '5'],
+    ['multiplies a fixed Attacks', 'A', '3', 0, { multiply: 2 }, '6'],
+    ['divides a fixed Damage, rounding up', 'D', '3', 0, { divide: 2 }, '2'],
+    ['adds dice to a fixed Damage', 'D', '2', 0, { dice: [d3] }, 'D3+2'],
+    ['adds dice of the same size together', 'A', 'D6', 0, { dice: [{ dice: 1, sides: 6, bonus: 0 }] }, '2D6'],
+    // The weapon parser reads none of these, so the calculation refuses the weapon rather than approximate it.
+    ['writes out dice of two sizes', 'D', 'D6', 0, { dice: [d3] }, 'D6+D3'],
+    ['writes out a multiplied roll', 'A', 'D6', 1, { multiply: 2 }, '2×(D6)+1'],
+    ['writes out a divided roll', 'D', 'D6', 0, { divide: 2 }, '(D6)÷2'],
+    ['takes from a roll it wrote out, which stays refused', 'A', '2×(D6)', -1, {}, '2×(D6)-1'],
+  ] as const)('%s', (_, name, value, add, more, expected) => expect(adjusted(name, value, add, more)).toBe(expected))
+
+  it.each([
+    ['a rolled bonus it would take below none', 'A', 'D6+1', -2, {}],
+    ['a value that is no number', 'S', 'User', 1, {}],
+    ['a rolled Strength', 'S', '2D6', 1, {}],
+    ['a dash outside Armour Penetration', 'S', '-', 1, {}],
+    ['a value that is no roll it can multiply', 'A', 'User', 0, { multiply: 2 }],
+  ] as const)('leaves %s as printed', (_, name, value, add, more) => expect(adjusted(name, value, add, more)).toBe(value))
+
+  it('keeps the printed value and every rule that changed it across changes', () => {
+    const once = adjustedCharacteristic({ name: 'S', value: '4' }, 1, ['Buff'])
+    const twice = adjustedCharacteristic(once, 1, ['Buff', 'Oath'])
+    expect(twice).toEqual({ name: 'S', value: '6', baseValue: '4', modifiers: ['Buff', 'Oath'] })
+  })
+})
+
+describe('a weapon ability the attacks lose', () => {
+  const lose = (keywords: string, ...losses: [string, string][]) => {
+    const sheet = weapons()
+    sheet.profiles[0]!.values.find((value) => value.name === 'Keywords')!.value = keywords
+    const opposing = losses.map(([name, lostKeyword]) => ({
+      name,
+      effects: [{ role: 'defender' as const, phases: ['ranged' as const], lostKeyword }],
+    }))
+    return combatRuleProfiles(sheet, [], 'attacker', [], opposing).profiles[0]!.values.find((value) => value.name === 'Keywords')
+  }
+
+  it('leaves the rest of the keywords, crediting only the rule that took one away', () =>
+    expect(lose('Lethal Hits, Heavy, Assault', ['Curse', 'Lethal Hits'], ['Hex', 'Lance'])).toEqual({
+      name: 'Keywords',
+      value: 'Heavy, Assault',
+      baseValue: 'Lethal Hits, Heavy, Assault',
+      modifiers: ['Curse'],
+    }))
+  it('prints a dash once the attacks lose their only ability', () => expect(lose('Lethal Hits', ['Curse', 'Lethal Hits'])?.value).toBe('-'))
+  it('leaves a weapon without the ability as printed', () =>
+    expect(lose('Heavy', ['Curse', 'Lethal Hits'])).toEqual({ name: 'Keywords', value: 'Heavy' }))
+})
+
+describe('wounds remaining', () => {
+  it.each([
+    ['1-3 wounds remaining', { min: 1, max: 3 }],
+    ['This model has 4–6 wounds remaining', { min: 4, max: 6 }],
+    ['10-12 wounds remaining', { min: 10, max: 12 }],
+    ['Damaged: 1-3 wounds remaining', null],
+    ['1-3 wounds remaining while it is in cover', null],
+  ])('reads "%s" as a range', (label, range) => expect(woundsRemainingRange(label)).toEqual(range))
+
+  const damaged = rule('', {
+    id: 'damaged',
+    reading: {
+      compiled: {
+        choices: ['4-6 wounds remaining', '1-3 wounds remaining'].map((label) => ({
+          label,
+          effects: [{ role: 'attacker' as const, phases: ['ranged' as const], options: { hitModifier: -1 } }],
+        })),
+        defaultChoice: 0,
+      },
+      legacy: [],
+      legacyDefault: 0,
+      roles: ['attacker'],
+    },
+  })
+  const other = rule('', { id: 'other', reading: { compiled: { choices: [], defaultChoice: 0 }, legacy: [], legacyDefault: 0, roles: [] } })
+  const start = (models: number, damage: number, wounds?: number) =>
+    combatDamageStateSelections([damaged, other], { models, damage, wounds })
+
+  it('starts a lone model on the choice its wounds left fall in', () =>
+    expect([start(1, 3, 7), start(1, 5, 7)]).toEqual([{ damaged: 1 }, { damaged: 2 }]))
+  it('starts it on no choice while its wounds left fall in none', () => expect(start(1, 0, 7)).toEqual({ damaged: 0 }))
+  it('keeps the default for a squad or a model whose wounds are unknown', () => expect([start(2, 3, 7), start(1, 3)]).toEqual([{}, {}]))
+})
+
+it('names the attached rules whose defences a unit already counts, from the rules asked about', () => {
+  const ward = rule('', { id: 'ward', source: 'Leader', scope: 'attached', appliedDefences: ['save'] })
+  const own = rule('', { id: 'own', source: 'Squad', appliedDefences: ['save'] })
+  const plain = rule('', { id: 'plain', source: 'Ancient', scope: 'attached' })
+  const elsewhere = rule('', { id: 'elsewhere', source: 'Captain', scope: 'attached', appliedDefences: ['toughness'] })
+  expect(combatRuleSelections([ward, own, plain, elsewhere], {}).appliedDefenceSources([ward, own, plain])).toEqual(['Leader'])
 })

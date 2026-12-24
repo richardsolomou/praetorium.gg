@@ -1,6 +1,6 @@
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { createContext, useCallback, useContext, useMemo } from 'react'
-import type { RuleSummary } from '../../contracts/rules'
+import type { RuleSummary, RuleSummaryBlock } from '../../contracts/rules'
 import { catalogueEditionId } from '../../core/catalogueEdition'
 import { remember } from '../../core/collections'
 import { canonicalDetachmentName } from '../../core/detachmentName'
@@ -9,7 +9,7 @@ import type { VsDataInvulnerableSave, VsDataUnit, VsDataUnits } from '../../shar
 import { ruleUnitsQuery } from '../queries/references'
 import { useAbilitySummaries } from '../ruleSummaries'
 import { abilitySummaryIn, datasheetAbilitySummary, unitsInBook } from '../../shared/vsDataAbilities'
-import { type Line, transportLines, unitOption } from '../../shared/vsDataUnitLines'
+import { type Line, sharedLimitLines, transportLines, unitOption } from '../../shared/vsDataUnitLines'
 import { isVsOnlyEntry, VS_ONLY_ENTRY } from '../../shared/vsDataPoints'
 
 /**
@@ -195,8 +195,11 @@ function useVsDataSummaryReads(catalogueId: string, ids: readonly (string | unde
 export const invulnerableSaveScope = (save: Pick<VsDataInvulnerableSave, 'against'>) =>
   save.against ? `Against ${save.against} attacks` : null
 
-/** Each option a unit's models take, in Praetorium's words. */
-export const unitOptions = (unit: VsDataUnit) => unit.options.map(unitOption)
+/** Each option a unit's models take, in Praetorium's words, then each limit several of them share, said once. */
+export const unitOptions = (unit: VsDataUnit): RuleSummaryBlock[][] => [
+  ...unit.options.map((option) => unitOption(option, unit.sharedLimits)),
+  ...sharedLimitLines(unit.sharedLimits).map((limit) => [{ paragraph: [{ text: limit }] }]),
+]
 
 /**
  * What a transport can carry, as lines, its keywords in bold, naming the wargear or model that changes it as the release

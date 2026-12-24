@@ -17,7 +17,8 @@ async function importReview(imported: Imported) {
     format: imported.format,
     faction: imported.catalogueName?.split(' - ').at(-1) ?? null,
     rulesVersion: faction ? rulesVersionLabel(faction) : null,
-    matchedEntries: imported.units.length,
+    // An exchange code's entries kept only to be replaced are kept, not matched.
+    matchedEntries: imported.units.length - ('toReplace' in imported ? imported.toReplace : 0),
     sourceEntries: imported.sourceUnitCount,
     reportedPoints: imported.reportedPoints,
     currentPoints: imported.currentPoints,

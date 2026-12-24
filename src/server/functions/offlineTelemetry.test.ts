@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   capture: vi.fn(),
   syncRoster: vi.fn(),
   roster: vi.fn(),
+  rosterService: { withIssuedRecords: async (_userId: string, picks: unknown[]) => picks },
   player: { id: 'actor', impersonatedBy: null as string | null },
 }))
 
@@ -71,7 +72,11 @@ it.each([
   data.roster.picks = picks
   await invoke({ data })
   expect(mocks.capture.mock.calls).toEqual([
-    ['actor', 'roster_created', { limit: 2000, unit_count: count, source: 'editable', visibility: 'private', delivery: 'sync' }],
+    [
+      'actor',
+      'roster_created',
+      { limit: 2000, unit_count: count, has_custom_units: false, source: 'editable', visibility: 'private', delivery: 'sync' },
+    ],
   ])
 })
 
@@ -89,7 +94,11 @@ it.each([
   Object.assign(data.roster, copied)
   await invoke({ data })
   expect(mocks.capture.mock.calls).toEqual([
-    ['actor', 'roster_created', { limit: 2000, unit_count: 0, source: 'editable', visibility: 'private', variant, delivery: 'sync' }],
+    [
+      'actor',
+      'roster_created',
+      { limit: 2000, unit_count: 0, has_custom_units: false, source: 'editable', visibility: 'private', variant, delivery: 'sync' },
+    ],
   ])
 })
 
@@ -101,7 +110,11 @@ it('does not repeat creation telemetry after a lost acknowledgement', async () =
   await invoke({ data })
   await invoke({ data })
   expect(mocks.capture.mock.calls).toEqual([
-    ['actor', 'roster_created', { limit: 2000, unit_count: 0, source: 'editable', visibility: 'private', delivery: 'sync' }],
+    [
+      'actor',
+      'roster_created',
+      { limit: 2000, unit_count: 0, has_custom_units: false, source: 'editable', visibility: 'private', delivery: 'sync' },
+    ],
   ])
 })
 

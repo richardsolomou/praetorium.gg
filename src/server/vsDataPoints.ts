@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { z } from 'zod'
 import rawBooks from '../../catalogue/legacy-ids/books.json' with { type: 'json' }
 import rawDetachments from '../../catalogue/legacy-ids/detachments.json' with { type: 'json' }
 import rawEnhancements from '../../catalogue/legacy-ids/enhancements.json' with { type: 'json' }
@@ -9,18 +10,19 @@ import rawUnits from '../../catalogue/legacy-ids/units.json' with { type: 'json'
 import type { CatalogueEdition } from '../core/catalogueEdition'
 import { remember } from '../core/collections'
 import { legacyIdsSchema, legacyOptionsSchema, legacySharedOptionsSchema } from '../core/legacyIds'
-import { type VsDataConstruction, vsDataConstructionSchema, vsDataDefinitions } from '../core/vsDataConstruction'
+import { type VsDataConstruction, vsDataConstructionSchema, vsDataDefinitions, vsDataRecordsSchema } from '../core/vsDataConstruction'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { idsIn, type VsDataIds, type VsPointsIndex, vsPointsIndex } from '../shared/vsDataPoints'
 import { frozenNameOf } from '../shared/frozenNames'
-import { vsRosterData } from '../shared/vsDataLegality'
+import { vsRosterDataSteps } from '../shared/vsDataLegality'
 import { type VsProfilesIndex, vsProfilesIndex } from '../shared/vsDataProfiles'
 import { vsTransportsIndex } from '../shared/vsDataAttachments'
 import { type VsRosterWithShell, vsShellOf, vsSwornDatasheets } from '../shared/vsDataShell'
 import { type VsCurrent, vsCurrentOf } from '../shared/vsCurrent'
 import { type CatalogueComposition, readCatalogueComposition } from './catalogueComposition'
 import { definedEntries, legacyImportIds } from './legacyNames'
-import { shareRecords } from './sharedJson'
+import { shareRecordsSteps } from './sharedJson'
+import { completeSteps, type Steps } from '../shared/steps'
 
 /** The frozen map from each BSData datasheet, or `<book>/<datasheet>`, to its VS Data unit (`catalogue/legacy-ids/units.json`). */
 export const legacyUnitIds = legacyIdsSchema.parse(rawUnits).ids
@@ -38,7 +40,12 @@ const ids: VsDataIds = {
  * A rules version's VS Data prices, from the construction file its own release keeps beside its summaries in the
  * snapshot `directory` is, or is under for a rules version; null where the snapshot has none.
  */
-export function vsPointsIn(directory: string, nameOf: EntryName, editionId?: string): VsPointsIndex | null {
+export function vsPointsIn(
+  directory: string,
+  nameOf: EntryName,
+  editionId?: string,
+  constructionIn = constructionReader(),
+): VsPointsIndex | null {
   const found = constructionIn(directory, editionId)
   if (found) return vsPointsIndex(vsDataDefinitions(found.construction), ids, found.entry.base ? null : found.entry.edition.id, nameOf)
   // A rules version VS Data folded into another's release keeps its own unit prices,
@@ -59,15 +66,16 @@ export function vsProfilesIn(
   directory: string,
   nameOf: EntryName,
   glossary: readonly string[],
-  editionId?: string,
-  reads: (entry: CatalogueComposition['editions'][number]) => boolean = (entry) => Boolean(entry.base),
+  editionId: string | undefined,
+  constructionIn: ReturnType<typeof constructionReader>,
+  reads: (entry: ConstructionEntry) => boolean = (entry) => Boolean(entry.base),
 ): VsProfilesIndex | null {
   const found = constructionIn(directory, editionId)
   if (!found || !reads(found.entry)) return null
   const definitions = vsDataDefinitions(found.construction)
   const edition = found.entry.base ? null : found.entry.edition.id
   return {
-    ...vsProfilesIndex(definitions, ids.units, edition, glossary, nameOf),
+    ...vsProfilesIndex(definitions, ids.units, edition, glossary, nameOf, Object.fromEntries(idsIn(ids.books, edition))),
     transports: vsTransportsIndex(definitions, ids.units, edition),
   }
 }
@@ -110,29 +118,69 @@ export function loadedEditionIn(directory: string, edition?: CatalogueEdition): 
   return base ? { servedEdition: { id: base.id, name: base.name } } : {}
 }
 
+/** The rules version a construction file is read for: a composition entry, or a retired release line (`constructionIn`). */
+type ConstructionEntry = Pick<CatalogueComposition['editions'][number], 'base' | 'summaries'> & { edition: { id: string } }
+
+/** A release line's ID, as `summaries/<id>.construction.json` names its file. */
+const RELEASE_LINE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+
+const constructionPartsSchema = vsDataConstructionSchema.extend({ definitions: z.record(z.string(), z.unknown()) })
+
+/** Reads and checks a construction file, sharing its records with the other releases read so far. */
+function* constructionSteps(file: string): Steps<VsDataConstruction> {
+  const content = fs.readFileSync(file)
+  yield
+  const text = content.toString('utf8')
+  yield
+  const json: unknown = JSON.parse(text)
+  yield
+  // The definitions are nearly all of the file, so they are checked a kind at a time, and the rest as the whole file is.
+  const parts = constructionPartsSchema.parse(json)
+  const definitions: VsDataConstruction['definitions'] = {}
+  for (const [kind, records] of Object.entries(parts.definitions)) {
+    yield
+    definitions[kind] = vsDataRecordsSchema.parse(records)
+    yield
+    yield* shareRecordsSteps(definitions[kind])
+  }
+  return { ...parts, definitions }
+}
+
 /**
  * A rules version's own construction file, or with `folded` the one of the release VS Data folded it into, read from the
- * snapshot `directory` is, or is under for a rules version.
+ * snapshot `directory` is, or is under for a rules version. A retired rules version no composition entry names still
+ * reads its own file where the snapshot pins its release (`summaries.earlier`), so a saved pick holding its VS IDs is
+ * built as it was; nothing lists the version, so it is never offered.
  */
-function constructionIn(
+function constructionFileIn(
   directory: string,
   editionId: string | undefined,
   folded = false,
-): { entry: CatalogueComposition['editions'][number]; construction: VsDataConstruction } | null {
+): { entry: ConstructionEntry; file: string } | null {
   const root = editionId && path.basename(path.dirname(directory)) === 'editions' ? path.resolve(directory, '..', '..') : directory
-  const entry = readCatalogueComposition(root)?.editions.find((candidate) =>
+  const named = readCatalogueComposition(root)?.editions.find((candidate) =>
     editionId ? candidate.edition.id === editionId : candidate.base,
   )
+  // The ID comes from a saved pick, so it is checked before it names a file.
+  const entry: ConstructionEntry | undefined =
+    named ?? (editionId && !folded && RELEASE_LINE.test(editionId) ? { edition: { id: editionId } } : undefined)
   if (!entry) return null
   const file = path.join(
     root,
     'summaries',
     `${entry.base || folded ? (entry.summaries ?? entry.edition.id) : entry.edition.id}.construction.json`,
   )
-  if (!fs.existsSync(file)) return null
-  const construction = vsDataConstructionSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8')))
-  for (const records of Object.values(construction.definitions)) shareRecords(records)
-  return { entry, construction }
+  return fs.existsSync(file) ? { entry, file } : null
+}
+
+/** Reads construction files, each parsed once however many reads of it one load makes. */
+export function constructionReader() {
+  const constructions = new Map<string, VsDataConstruction>()
+  return (directory: string, editionId: string | undefined, folded = false) => {
+    const found = constructionFileIn(directory, editionId, folded)
+    if (!found) return null
+    return { entry: found.entry, construction: remember(constructions, found.file, () => completeSteps(constructionSteps(found.file))) }
+  }
 }
 
 // The shell reads the construction file only through its shared takers, so a snapshot with the same ones shares it.
@@ -155,13 +203,34 @@ const legacyAllegiances = legacyIdsSchema.parse(rawUnits).allegiances ?? {}
  * priced from, with the datasheets sworn to one god there, and the current version's shell (`vsShellOf`), the only one
  * the options map covers.
  */
-export function vsRosterDefinitionsIn(directory: string, nameOf: EntryName, editionId?: string): VsRosterWithShell | null {
+export function vsRosterDefinitionsIn(
+  directory: string,
+  nameOf: EntryName,
+  editionId?: string,
+  constructionIn = constructionReader(),
+): VsRosterWithShell | null {
   const found = constructionIn(directory, editionId)
+  return found && completeSteps(rosterDefinitionsSteps(found, nameOf))
+}
+
+/** `vsRosterDefinitionsIn` for one rules version, a step at a time from reading its construction file on. */
+export function* vsRosterDefinitionsSteps(directory: string, nameOf: EntryName, editionId: string): Steps<VsRosterWithShell | null> {
+  const found = constructionFileIn(directory, editionId)
   if (!found) return null
-  const edition = found.entry.base ? null : found.entry.edition.id
-  const data = vsRosterData(found.construction, ids, edition, nameOf)
+  const construction = yield* constructionSteps(found.file)
+  yield
+  return yield* rosterDefinitionsSteps({ entry: found.entry, construction }, nameOf)
+}
+
+function* rosterDefinitionsSteps(
+  { entry, construction }: { entry: ConstructionEntry; construction: VsDataConstruction },
+  nameOf: EntryName,
+): Steps<VsRosterWithShell> {
+  const edition = entry.base ? null : entry.edition.id
+  const data = yield* vsRosterDataSteps(construction, ids, edition, nameOf)
+  yield
   const allegiances = vsSwornDatasheets(Object.fromEntries(idsIn(ids.units, edition)), legacyAllegiances)
-  const takers = found.entry.base ? takersIn(found.construction) : undefined
+  const takers = entry.base ? takersIn(construction) : undefined
   const shell =
     takers &&
     remember(shells, JSON.stringify(takers), () =>
@@ -169,7 +238,7 @@ export function vsRosterDefinitionsIn(directory: string, nameOf: EntryName, edit
     )
   return {
     ...data,
-    rulesVersion: found.entry.edition.id,
+    rulesVersion: entry.edition.id,
     ...shell,
     ...(Object.keys(allegiances).length ? { allegiances } : {}),
   }

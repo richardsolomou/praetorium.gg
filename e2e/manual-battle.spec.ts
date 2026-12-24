@@ -1,11 +1,11 @@
-import { expect, test } from './test'
+import { expect, test, type Page } from './test'
 import {
   advance,
   attachRoster,
   createBattle,
   seededRoster,
-  recordFirstTurn,
-  setupStep,
+  beginBattle,
+  setupRow,
   signUp,
   uniqueName,
   expectNoPageOverflow,
@@ -15,7 +15,15 @@ import {
 } from './account'
 import { battleLog } from './storage'
 
-test('a table keeps score by hand in a manually tracked battle', async ({ page }) => {
+/** Picks a total straight from the stepper's number, as a player adding five points does. */
+async function setTally(page: Page, side: 0 | 1, label: string, points: number) {
+  await playerPanel(page, side)
+    .getByRole('combobox', { name: `Set ${label}` })
+    .click()
+  await page.getByRole('option', { name: String(points), exact: true }).click()
+}
+
+test('a table keeps score by hand in a battle without a mission pack', async ({ page }) => {
   test.setTimeout(240_000)
   const phone = { width: 390, height: 900 }
   await page.setViewportSize(desktopContext.viewport)
@@ -24,42 +32,36 @@ test('a table keeps score by hand in a manually tracked battle', async ({ page }
   const roster = await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Manual list' })
   await createBattle(page, { practice: true, manual: true })
 
-  await expect(page.getByRole('region', { name: 'Battlefield', exact: true })).toHaveCount(0)
-  await expect(page.getByRole('region', { name: 'Secondaries', exact: true })).toHaveCount(0)
+  await expect(setupRow(page, 'battlefield')).toHaveCount(0)
   await attachRoster(page, roster)
   await attachRoster(page, roster, { side: 1 })
-  await expect(page.getByText('Not battle ready')).toHaveCount(0)
-  await recordFirstTurn(page)
+  await expect(setupRow(page, 'missions')).toHaveCount(0)
   await expectNoPageOverflow(page)
   await page.setViewportSize(phone)
-  await setupStep(page, 'First turn')
-  await expect(page.getByRole('group', { name: 'First turn' }).getByRole('button', { pressed: true })).toHaveCount(1)
   await expectNoPageOverflow(page)
   await page.setViewportSize(desktopContext.viewport)
-  await page.getByRole('button', { name: 'Start battle' }).click()
+  await beginBattle(page)
 
   await expect(page.getByRole('heading', { name: 'command phase' })).toBeVisible()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(playerPanel(page, 0).locator('[data-stat="cp"]')).toHaveText('0')
 
-  await playerPanel(page, 0)
-    .getByRole('button', { name: `Add 5 primary VP for ${host}` })
-    .click()
+  await setTally(page, 0, `primary VP for ${host}`, 5)
   await expect(playerPanel(page, 0).locator('[data-stat="vp"]')).toHaveText('5')
   await playerPanel(page, 0)
-    .getByRole('button', { name: `Add 1 CP for ${host}` })
+    .getByRole('button', { name: `More CP for ${host}` })
     .click()
   await expect(playerPanel(page, 0).locator('[data-stat="cp"]')).toHaveText('1')
   await playerPanel(page, 0)
-    .getByRole('button', { name: `Add 1 CP for ${host}` })
+    .getByRole('button', { name: `More CP for ${host}` })
     .click()
   await expect(playerPanel(page, 0).locator('[data-stat="cp"]')).toHaveText('2')
   await playerPanel(page, 0)
-    .getByRole('button', { name: `Remove 1 CP for ${host}` })
+    .getByRole('button', { name: `Fewer CP for ${host}` })
     .click()
   await expect(playerPanel(page, 0).locator('[data-stat="cp"]')).toHaveText('1')
   await playerPanel(page, 1)
-    .getByRole('button', { name: `Add 1 secondary VP for ${roster}` })
+    .getByRole('button', { name: `More secondary VP for ${roster}` })
     .click()
   await expect(playerPanel(page, 1).locator('[data-stat="vp"]')).toHaveText('1')
 
@@ -75,11 +77,11 @@ test('a table keeps score by hand in a manually tracked battle', async ({ page }
   await page.getByRole('tab', { name: 'Your side' }).click()
   await expect(playerPanel(page, 0).locator('[data-stat="vp"]')).toHaveText('5')
   await playerPanel(page, 0)
-    .getByRole('button', { name: `Add 1 CP for ${host}` })
+    .getByRole('button', { name: `More CP for ${host}` })
     .click()
   await expect(playerPanel(page, 0).locator('[data-stat="cp"]')).toHaveText('2')
   await playerPanel(page, 0)
-    .getByRole('button', { name: `Remove 1 CP for ${host}` })
+    .getByRole('button', { name: `Fewer CP for ${host}` })
     .click()
   await expect(playerPanel(page, 0).locator('[data-stat="cp"]')).toHaveText('1')
   await page.getByRole('tab', { name: 'Opponent' }).click()
@@ -93,9 +95,7 @@ test('a table keeps score by hand in a manually tracked battle', async ({ page }
   for (let step = 0; step < 12; step += 1) await advance(page)
   await expect(scoreboard(page).locator('[data-stat="round"]')).toHaveText('2')
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await playerPanel(page, 1)
-    .getByRole('button', { name: `Add 5 primary VP for ${roster}` })
-    .click()
+  await setTally(page, 1, `primary VP for ${roster}`, 5)
   await expect(playerPanel(page, 1).locator('[data-stat="vp"]')).toHaveText('6')
 
   await page.reload()
@@ -120,8 +120,7 @@ test('a table keeps score by hand in a manually tracked battle', async ({ page }
 
   await expect(scoreboard(page)).toContainText(`${roster} wins`)
   await expect(page.getByRole('navigation', { name: 'Battle replay timeline' })).toBeVisible()
-  const facts = page.locator('dl').filter({ hasText: 'Tracking' }).first()
-  await expect(facts).toContainText('Manual')
+  await expect(page.locator('dl').filter({ hasText: 'Mission pack' }).first()).toContainText('None')
   for (const viewport of [desktopContext.viewport, phone]) {
     await page.setViewportSize(viewport)
     await page.reload()
@@ -133,7 +132,7 @@ test('a table keeps score by hand in a manually tracked battle', async ({ page }
   const card = page.locator('[data-battle-shelf="Finished"] article').first()
   for (const viewport of [phone, desktopContext.viewport]) {
     await page.setViewportSize(viewport)
-    await expect(card).toContainText('Manual tracking')
+    await expect(card).toContainText('Scored by hand')
     await expect(card).toContainText(host)
   }
 })
@@ -145,8 +144,7 @@ test('the note pencil reveals and refocuses a draft from Turn times', async ({ p
   await createBattle(page, { practice: true, manual: true })
   await attachRoster(page, roster, { side: 0 })
   await attachRoster(page, roster, { side: 1 })
-  await recordFirstTurn(page)
-  await page.getByRole('button', { name: 'Start battle' }).click()
+  await beginBattle(page)
 
   const times = page.getByRole('tab', { name: 'Turn times', exact: true })
   const pencil = page.getByRole('button', { name: 'Write a note' })

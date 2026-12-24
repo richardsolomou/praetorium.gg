@@ -1,12 +1,22 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { syncAction, syncBattleCommand } from './offline'
 import { builtRoster } from '../../core/battle.fixtures'
-import { ability, bookOf, points } from '../catalogue.fixtures'
-import { saveRosterSchema } from '../../contracts/schemas'
 import { emptyLocalState, type LocalState } from '../../contracts/localState'
 import { SyncEngine } from '../../client/offline/syncEngine'
 import { ANNA, begun } from '../referee.fixtures'
 import type { BattleWorkspace } from '../../contracts/battleWorkspace'
+import { sealedEventRosterFixture } from '../sealedEventRoster.fixtures'
+import { saveRosterSchema } from '../../contracts/schemas'
+import { vsFirstPickOf } from '../../shared/vsDataPicks'
+import {
+  gladiusTaskForce,
+  intercessorSquad,
+  spaceMarines,
+  squadCommandAlert,
+  squadCommandRecords,
+  vsOnlyLoaded,
+  vsOnlyProfiled,
+} from '../vsOnly.fixtures'
 
 const mocks = vi.hoisted(() => ({
   user: { id: 'actor', impersonatedBy: null as string | null },
@@ -131,7 +141,7 @@ vi.mock('../app', () => ({
     catalogueSnapshot: () => {
       const swapped = mocks.swapped
       return swapped
-        ? { catalogue: () => ({ index: { revision: 'swapped' } }), rules: () => swapped.rules, forRequest: async () => swapped }
+        ? { catalogue: () => ({ revision: 'swapped' }), rules: () => swapped.rules, forRequest: async () => swapped }
         : {
             catalogue: mocks.catalogue,
             rules: mocks.rules,
@@ -164,7 +174,7 @@ beforeEach(() => {
   mocks.hasBattleOperation.mockResolvedValue(false)
   mocks.submitWithWorkspace.mockResolvedValue({ result: { outcome: 'appended', seq: 2 } })
   mocks.battleWorkspace.mockResolvedValue({ workspace: { serverSeq: 2 } })
-  mocks.catalogue.mockReturnValue({ index: { revision: 'rev' } })
+  mocks.catalogue.mockReturnValue({ revision: 'rev' })
   mocks.rules.mockReturnValue({})
 })
 
@@ -193,6 +203,18 @@ it('captures a newly applied synced battle command and lifecycle without its con
     ],
     ['actor', 'battle_started', { battle_id: 'battle-id', delivery: 'sync' }],
   ])
+})
+
+it('captures a synced command that dealt a battle’s missions', async () => {
+  mocks.submitWithWorkspace.mockResolvedValue({
+    result: { outcome: 'appended', seq: 2 },
+    applied: true,
+    battleId: 'battle-id',
+    dealt: true,
+  })
+  const cards = { stratagems: [], secondaries: [], primary: null, secondaryMode: 'tactical' as const }
+  await invoke({ data: { ...input(), command: { kind: 'set-prep', ...cards, deals: { ...cards, playerId: 'other' } } } })
+  expect(mocks.capture).toHaveBeenLastCalledWith('actor', 'battle_missions_dealt', { battle_id: 'battle-id', delivery: 'sync' })
 })
 
 it.each([false, undefined])('does not recapture a synced battle command without a new atomic application (%j)', async (applied) => {
@@ -362,7 +384,7 @@ it('records the version of the downloaded workspace when another command arrived
 })
 
 it('retains offline scoring for review when the downloaded rules changed before sync', async () => {
-  mocks.catalogue.mockReturnValue({ index: { revision: 'updated-rules' } })
+  mocks.catalogue.mockReturnValue({ revision: 'updated-rules' })
   const result = await invoke({ data: { ...input(), command: { kind: 'score', category: 'primary', delta: 5 } } })
   expect({ result, writes: mocks.submitWithWorkspace.mock.calls.length }).toEqual({
     result: {
@@ -391,7 +413,7 @@ it('keeps a new offline command pending when the authoritative catalogue is unav
 
 it('acknowledges an accepted command after a rules update without replaying its validation', async () => {
   mocks.hasBattleOperation.mockResolvedValue(true)
-  mocks.catalogue.mockReturnValue({ index: { revision: 'updated-rules' } })
+  mocks.catalogue.mockReturnValue({ revision: 'updated-rules' })
   mocks.rules.mockReturnValue(null)
   expect(await invoke({ data: { ...input(), command: { kind: 'score', category: 'primary', delta: 5 } } })).toEqual({
     outcome: 'applied',
@@ -401,74 +423,48 @@ it('acknowledges an accepted command after a rules update without replaying its 
 })
 
 it('rejects an over-points captured roster even when its submitted snapshot claims cheaper units', async () => {
-  const catalogue = bookOf({ selectionEntries: [{ id: 'unit', name: 'Unit', type: 'model', costs: points(1_001) }] })
+  // The fixture's Captain prices at 90 points; the list allows 80.
+  const { saved, catalogue, rules } = sealedEventRosterFixture('released')
   mocks.catalogue.mockReturnValue(catalogue)
   mocks.catalogueFor.mockResolvedValue(catalogue)
-  mocks.ownRoster.mockResolvedValue({ id: 'roster' })
-  mocks.rules.mockReturnValue({
-    factionKeys: new Map(),
-    detachmentReferences: new Map(),
-    detachmentDetails: new Map(),
-  })
+  mocks.ownRoster.mockResolvedValue({ id: saved.id })
+  mocks.rules.mockReturnValue(rules)
   const data = input()
-  data.catalogueRevision = catalogue.index.revision
-  data.command.roster.built!.revision = catalogue.index.revision
-  const capturedRoster = {
-    ...saveRosterSchema.parse({
-      id: 'roster',
-      name: 'Army',
-      catalogueId: 'cat',
-      detachmentIds: [],
-      disposition: null,
-      limit: 1_000,
-      picks: [{ entryId: 'unit' }],
-      prep: null,
-    }),
-    id: 'roster',
-  }
+  data.catalogueRevision = catalogue.revision
+  data.command.roster.built!.revision = catalogue.revision
+  const capturedRoster = { ...saved, limit: 80 }
   expect({ result: await invoke({ data: { ...data, capturedRoster } }), writes: mocks.submitWithWorkspace.mock.calls.length }).toEqual({
-    result: { outcome: 'refused', message: 'roster has 1001 points, over its 1000-point limit' },
+    result: { outcome: 'refused', message: 'roster has 90 points, over its 80-point limit' },
     writes: 0,
   })
 })
 
 it('fields the syncing player’s alert on the captured roster’s unit holding its ability', async () => {
-  const catalogue = bookOf({
-    selectionEntries: [{ id: 'unit', name: 'Unit', type: 'model', costs: points(100), profiles: [ability('charge', 'Charge')] }],
-  })
+  const loaded = vsOnlyLoaded(squadCommandRecords)
+  const catalogue = vsOnlyProfiled(loaded)
   mocks.catalogue.mockReturnValue(catalogue)
   mocks.catalogueFor.mockResolvedValue(catalogue)
   mocks.ownRoster.mockResolvedValue({ id: 'roster' })
-  mocks.rules.mockReturnValue({
-    factionKeys: new Map(),
-    detachmentReferences: new Map(),
-    detachmentDetails: new Map(),
-  })
-  const alert = {
-    key: 'datasheet:charge',
-    ability: 'Charge',
-    description: '',
-    timings: [{ moment: 'turn-start', phase: null, turn: 'your-turn' }],
-  }
-  mocks.abilityRemindersByUser.mockImplementation(async (userId: string) => (userId === 'actor' ? [alert] : []))
+  mocks.rules.mockReturnValue({ factionKeys: new Map(), detachmentReferences: new Map(), detachmentDetails: new Map() })
+  mocks.abilityRemindersByUser.mockImplementation(async (userId: string) => (userId === 'actor' ? [squadCommandAlert] : []))
   const data = input()
-  data.catalogueRevision = catalogue.index.revision
-  data.command.roster.built!.revision = catalogue.index.revision
+  data.catalogueRevision = catalogue.revision
+  data.command.roster.built!.revision = catalogue.revision
+  const list = { catalogueId: spaceMarines.catalogueId, detachmentIds: [gladiusTaskForce.detachmentId] }
   const capturedRoster = {
     ...saveRosterSchema.parse({
-      id: 'roster',
       name: 'Army',
-      catalogueId: 'cat',
-      detachmentIds: [],
+      ...list,
       disposition: null,
       limit: 1_000,
-      picks: [{ entryId: 'unit' }],
+      picks: [{ entryId: intercessorSquad.entryId, vs: vsFirstPickOf(loaded, list, intercessorSquad.entryId) }],
+      waivedRules: ['warlord'],
       prep: null,
     }),
     id: 'roster',
   }
   await invoke({ data: { ...data, capturedRoster } })
   expect(mocks.submitWithWorkspace.mock.lastCall?.[3].roster.reminders.map((reminder: { unit?: object }) => reminder.unit)).toEqual([
-    { index: 0, name: 'Unit' },
+    { index: 0, name: 'Intercessor Squad' },
   ])
 })

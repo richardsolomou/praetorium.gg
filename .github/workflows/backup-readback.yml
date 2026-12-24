@@ -11,6 +11,8 @@ permissions:
 
 jobs:
   postgres:
+    # The Dokploy key is a main-only secret, so only main's copy of this workflow can read it.
+    environment: main-only
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:
@@ -25,58 +27,54 @@ jobs:
           --health-timeout 5s
           --health-retries 20
     env:
-      DOKPLOY_URL: ${{ secrets.DOKPLOY_URL }}
-      DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
-      POSTGRES_ID: ${{ vars.DOKPLOY_PRODUCTION_POSTGRES_ID }}
       BUCKET: praetorium-private
     steps:
       - uses: actions/checkout@v7
-      # Readback uses the Dokploy backup destination's own key, so no repository secret reaches the backups.
-      - name: Read the backup destination and the database service
-        run: |
-          set -euo pipefail
-          api() { curl --fail --silent --show-error --max-time 30 --header "x-api-key: $DOKPLOY_API_KEY" "${DOKPLOY_URL%/}/api/$1"; }
-          destination="$(api destination.all | jq -er --arg bucket "$BUCKET" '[.[] | select(.bucket == $bucket)] | select(length == 1) | .[0]')"
-          access_key="$(jq -er '.accessKey | select(length > 0)' <<< "$destination")"
-          secret_key="$(jq -er '.secretAccessKey | select(length > 0)' <<< "$destination")"
-          echo "::add-mask::$access_key"
-          echo "::add-mask::$secret_key"
-          {
-            echo "ENDPOINT=$(jq -er '.endpoint | select(test("^https://[0-9a-f]{32}[.]r2[.]cloudflarestorage[.]com/?$"))' <<< "$destination")"
-            echo "AWS_ACCESS_KEY_ID=$access_key"
-            echo "AWS_SECRET_ACCESS_KEY=$secret_key"
-            echo "AWS_DEFAULT_REGION=$(jq -er '.region | select(length > 0)' <<< "$destination")"
-            echo "SERVICE=$(api "postgres.one?postgresId=$POSTGRES_ID" | jq -er '.appName | select(test("^[a-z0-9-]+$"))')"
-          } >> "$GITHUB_ENV"
+      - uses: ./.github/actions/newest-backup
+        id: backup
+        with:
+          dokploy-url: ${{ secrets.DOKPLOY_URL }}
+          dokploy-api-key: ${{ secrets.DOKPLOY_API_KEY }}
+          postgres-id: ${{ vars.DOKPLOY_PRODUCTION_POSTGRES_ID }}
+          bucket: ${{ env.BUCKET }}
+          # Retention below prunes with the destination's key.
+          keep-credentials: 'true'
       - name: Restore the newest dump and read private rows
         env:
           CONTAINER: ${{ job.services.postgres.id }}
+          DUMP: ${{ steps.backup.outputs.dump }}
+          KEY: ${{ steps.backup.outputs.key }}
         run: |
           set -euo pipefail
-          aws s3api list-objects-v2 --bucket "$BUCKET" --prefix "$SERVICE/backups/" --endpoint-url "$ENDPOINT" \
-            --query 'Contents[].Key' --output json | jq -r '.[]?' > "$RUNNER_TEMP/keys"
-          newest="$(grep -E '/praetorium-[0-9T-]+Z[.]sql[.]gz$' "$RUNNER_TEMP/keys" | sort | tail -n 1)"
-          : "${newest:?no database dump in $SERVICE/backups/}"
-          stamp="$(sed -E 's#.*/praetorium-([0-9-]{10})T([0-9]{2})-([0-9]{2})-([0-9]{2})-[0-9]{3}Z[.]sql[.]gz#\1T\2:\3:\4Z#' <<< "$newest")"
-          age=$(( $(date -u +%s) - $(date -u -d "$stamp" +%s) ))
-          if (( age > 13 * 3600 )); then
-            echo "::error::The newest dump, $newest, is $((age / 3600)) hours old"
-            exit 1
-          fi
-          aws s3 cp "s3://$BUCKET/$newest" "$RUNNER_TEMP/dump.sql.gz" --endpoint-url "$ENDPOINT" --only-show-errors
-          gunzip -c "$RUNNER_TEMP/dump.sql.gz" | docker exec -i "$CONTAINER" pg_restore -U postgres -d praetorium --no-owner --no-acl --exit-on-error
-          read_count() { docker exec "$CONTAINER" psql -U postgres -d praetorium -Atc "SELECT count(*) FROM $1"; }
+          sql() { docker exec "$CONTAINER" psql -U postgres -d praetorium -Atc "$1"; }
+          # A failed COPY's error quotes the row it stopped at, in the server's log too, which the job prints when it
+          # stops the service; the run log is public, so neither side logs it.
+          sql "ALTER SYSTEM SET log_min_messages = panic" > /dev/null
+          sql "ALTER SYSTEM SET log_min_error_statement = panic" > /dev/null
+          sql "SELECT pg_reload_conf()" > /dev/null
+          gunzip -c "$DUMP" | docker exec -i "$CONTAINER" pg_restore -U postgres -d praetorium --no-owner --no-acl --exit-on-error 2> /dev/null ||
+            { echo "::error::The newest dump could not be restored"; exit 1; }
+          # The run log is public, so it says only whether each table has rows, never how many.
           for table in '"user"' account rosters battles commands; do
-            count="$(read_count "$table")"
-            (( count > 0 )) || { echo "::error::The restored $table table is empty"; exit 1; }
-            echo "Restored $table: $count rows"
+            rows="$(sql "SELECT EXISTS (SELECT 1 FROM $table)")"
+            [[ "$rows" == t ]] || { echo "::error::The restored $table table is empty"; exit 1; }
+            echo "Restored $table: not empty"
           done
-          echo "Read back $newest"
+          echo "Read back $KEY"
       - uses: richardsolomou/ras-stack/actions/setup-js@v1
       - name: Apply backup retention
+        env:
+          KEYS: ${{ steps.backup.outputs.keys }}
+          CREDENTIALS: ${{ steps.backup.outputs.credentials }}
         run: |
           set -euo pipefail
-          pnpm exec tsx scripts/databaseBackupRetention.ts < "$RUNNER_TEMP/keys" > "$RUNNER_TEMP/prunable"
+          pnpm exec tsx scripts/databaseBackupRetention.ts < "$KEYS" > "$RUNNER_TEMP/prunable"
+          # The destination's key, which can delete backups, reaches this step alone.
+          set -a
+          # shellcheck disable=SC1090
+          source "$CREDENTIALS"
+          set +a
+          rm "$CREDENTIALS"
           while read -r key; do
             aws s3 rm "s3://$BUCKET/$key" --endpoint-url "$ENDPOINT" --only-show-errors
             echo "Pruned $key"

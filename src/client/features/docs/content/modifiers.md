@@ -4,7 +4,7 @@ Switch on what's in effect in **Rules & buffs**, add anything else in **Manual m
 
 This lists the rules on each side the simulator can calculate for this matchup, including those from attached units, enhancements and the detachment. Each side groups them under **Abilities**, **Detachment** and **Stratagems**, with the source and any condition under each rule's name.
 
-Always-on effects that only change a profile sit under **Stats applied**. Anything that depends on the table, like a target, a range, a stratagem or a once-per-battle ability, starts off. Switch it on when it's actually in effect.
+Always-on effects that only change a profile sit under **Stats applied**. Anything that depends on the table, like a target, a range, a stratagem or a once-per-battle ability, starts off. Switch it on when it's actually in effect. The exception is an option a battle recorded, which [starts on](/docs/simulate-from-a-roster#from-a-battle) when you open the simulator from that battle.
 
 A rule marked **Check range** is an aura, so confirm the distance yourself.
 
@@ -13,6 +13,15 @@ A once-per-battle ability that lasts one phase and affects both, like Lion El'Jo
 A rule whose options you pick several of, like **Blessings of Khorne**, has a switch for each option, so you can turn on any of them together, including more than the rule usually allows when another rule grants extra.
 
 **Crushing Impact** appears under **Stratagems** for a **MONSTER** or **VEHICLE** that's attacking. Switched on, it rolls one D6 per point of the unit's highest Toughness before the fight, and each 5+ is a mortal wound on the target, up to 6. The mortal wounds your own unit takes on each 1 aren't shown.
+
+## Fire Overwatch
+
+**Fire Overwatch** appears under **Stratagems** for an attacker with a ranged weapon that isn't **TITANIC**. Switched on, the unit's shooting hits only on an unmodified 6. Its BS, modifiers and re-rolls to hit change nothing, and no hit is a Critical Hit, so Lethal Hits and Sustained Hits don't work. Wound rolls, saves and melee are as usual. With a **Range** over 24" set, nothing reaches.
+
+- A unit whose ability makes it hit on a better roll, like the **Hexmark Destroyer**, uses that roll. Where the better roll depends on something, like being near an objective, pick it from the list.
+- A few abilities that improve the roll aren't calculated yet. The switch names the ability and counts 6s.
+- [TORRENT] weapons still hit automatically. That's our reading: the rules don't say how the two work together.
+- Some rules stop a unit being targeted by Fire Overwatch or snap shooting. The simulator doesn't check for them, so check the defender's rules yourself.
 
 ## Manual modifiers
 
@@ -25,7 +34,8 @@ Values you count up or down, like a hit modifier or a Feel No Pain roll, are ste
 - **Command Re-roll**: the attacker's stratagem, once in that phase, on a hit, wound or Attacks roll.
 - **Stats**: A, BS or WS, S, AP and D, from −6 to +6. The weapon cards show the changed values.
 - **Abilities**: Sustained Hits, Lethal Hits, Devastating Wounds and damage re-rolls.
-- **Situation**: **Cover (−1 BS)**, **Half range**, **Charged**, plus indirect fire and **Decline Lethal Hits** when a weapon has them. Conversion weapons score Critical Hits on 4+ unless they're within half range.
+- **Situation**: **Cover (−1 BS)**, **Plunging Fire (+1 BS)**, **Half range**, **Charged**, plus indirect fire and **Decline Lethal Hits** when a weapon has them. Conversion weapons score Critical Hits on 4+ unless they're within half range.
+- **Plunging Fire** is for shooting only. Switch it on when the attacker is on terrain at least 3" high, or is **TOWERING** with the target within 12", and it can see a target with a model at ground level. It does nothing for indirect fire, or when either unit is an **AIRCRAFT**.
 - **Range**: on the Shooting tab, how many inches away the target is. Its steps are where one of the unit's weapons reaches its half range or its full range. Weapons that can't reach are left out and marked **Out of range**, and each weapon gets Rapid Fire, Melta and Conversion by its own half range. Setting a range replaces **Half range**, which treats every weapon as within half range.
 - **Defender**: T and Sv, an invulnerable save, Feel No Pain, save re-rolls, the defender's **Command Re-roll** on a save (in both phases), **−1 Damage** and **Half damage**.
 
@@ -42,6 +52,8 @@ A unit that can shoot in more than one way gets a **Shooting type** choice under
 - **Normal, target engaged**: against a Monster or Vehicle that's engaged with your other units. [BLAST] weapons can't fire and every attack is at -1 to hit.
 - **Assault**: the unit advanced this turn, so only its [ASSAULT] weapons fire.
 - **Close-quarters**: the unit is engaged and shoots a unit it's engaged with. Monsters and Vehicles fire everything except [BLAST] weapons, at -1 to hit unless the weapon is [CLOSE-QUARTERS] or [PISTOL]. Everything else fires only those weapons.
+
+**Fire Overwatch** is a type of its own, so this choice goes away while it's switched on.
 
 When a shooting type costs a weapon -1 to hit, its card shows the roll it needs in place of BS, and hovering the number shows the printed value.
 

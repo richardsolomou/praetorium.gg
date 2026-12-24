@@ -1,14 +1,28 @@
 import type { RuntimeData } from './runtimeData'
 import type { TextFacts, VsRecordFacts } from '../core/textFacts'
-import type { CatalogueFile } from '../core/catalogue'
 import { catalogueEditionSchema, type CatalogueEdition } from '../core/catalogueEdition'
 import { catalogueReferencePolicySchema } from '../core/catalogueReferencePolicy'
 import { restoreReferenceText, shareReferenceText } from './sharedReferenceText'
 
+/** A BSData source file as a download carries it; only a release from before the tree went reads one. */
+type CatalogueFile = Record<string, unknown>
+
+/**
+ * The files every download carries: a game system defining only the points cost type. A release from before the tree went
+ * builds its index from them, so a device on one reads the same empty tree the service did.
+ */
+export const TREELESS_FILES: readonly CatalogueFile[] = [
+  { gameSystem: { id: 'vs-only', name: 'VS only', costTypes: [{ id: 'pts', name: 'pts' }] } },
+]
+
 export type OfflineConstructionSource = {
   edition?: CatalogueEdition
   datacardExcludedCatalogueIds?: string[]
-  version: 1
+  /**
+   * 2 marks a rules version downloaded with no tree (`TREELESS_FILES`). A release before it reads such a part with no
+   * Detachments for a book a rules version names as its own, so it refuses the part and asks the service.
+   */
+  version: 1 | 2
   revision: string
   files: CatalogueFile[]
   /**
@@ -139,7 +153,7 @@ export const MAX_REFERENCE_PART_BYTES = 5_000_000
 export const MAX_CONSTRUCTION_PART_BYTES = 48_000_000
 const MAX_PARTS = 2_000
 
-const OWN_PARTS = new Set(['faction', 'combat-units', 'reference-changes', 'import-translations'])
+const OWN_PARTS = new Set(['faction', 'combat-units', 'collection-units', 'reference-changes', 'import-translations'])
 
 /** The part holding a reference query, or null for the core most pages read. */
 export function referencePart(key: readonly unknown[]): string | null {
@@ -289,7 +303,7 @@ export function isConstructionData(construction: OfflineConstructionData): boole
 
 function isConstructionSource(data: OfflineConstructionSource) {
   return (
-    data?.version === 1 &&
+    (data?.version === 1 || data?.version === 2) &&
     typeof data.revision === 'string' &&
     data.revision.length > 0 &&
     Array.isArray(data.files) &&

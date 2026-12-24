@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from 'react'
+import { createContext, Fragment, useContext, type ReactNode } from 'react'
 import {
   datasheetCharacteristicKindOf,
   datasheetProfileKindOf,
@@ -8,12 +8,14 @@ import {
   statlineValues,
 } from '../../core/datasheetStructure'
 import { groupBy } from '../../core/collections'
+import { CUSTOM_MODIFIER } from '../../core/customUnits'
 import type { Datasheet, DatasheetCharacteristicKind, StructuredDatasheetProfile } from '../../contracts/catalogue'
 import { HoverTooltip } from './HoverTooltip'
 import { KeywordList, type KeywordRule } from './Keyword'
 import { SectionHeading } from './SectionHeading'
 import {
   addedKeywords,
+  removedKeywords,
   profileTableColumns,
   profileTableValue,
   weaponProfileGroupName,
@@ -207,6 +209,16 @@ const marked = (state?: ReturnType<WeaponMark>) => ({
 /** Something to say under a weapon profile, such as its odds in a combat simulation; most screens say nothing. */
 export const WeaponProfileNote = createContext<((weapon: Profile) => ReactNode) | null>(null)
 
+/**
+ * What stands in for a weapon's figure and for its abilities, such as customise mode's controls for them, the abilities'
+ * shown even where it prints none; null keeps either as it reads.
+ */
+type WeaponControls = {
+  figure: (weapon: Profile, value: Profile['values'][number]) => ReactNode
+  abilities: (weapon: Profile) => ReactNode
+}
+export const WeaponControl = createContext<WeaponControls | null>(null)
+
 /** The places a weapon is in, by its name, said after it; only a read loadout says them. */
 export const WeaponSlotLabel = createContext<((name: string) => string | undefined) | null>(null)
 
@@ -234,7 +246,10 @@ function WeaponProfile({
 }) {
   const keywords = weapon.values.find((value) => datasheetCharacteristicKindOf(value) === 'keywords')
   const keywordText = keywords?.value.trim()
+  const listed = Boolean(keywordText && keywordText !== '-' && keywordText !== '—')
+  const removed = keywords ? removedKeywords(keywords) : []
   const note = useContext(WeaponProfileNote)?.(weapon)
+  const control = useContext(WeaponControl)
   return (
     <div
       {...marked(state)}
@@ -256,18 +271,40 @@ function WeaponProfile({
           .filter((value) => datasheetCharacteristicKindOf(value) !== 'keywords')
           .map((value) => (
             <div key={value.name} className="flex-1 text-center">
-              <p className="eyebrow">{value.name}</p>
-              <p className="readout text-base text-bone">
-                <ProfileValue value={value} />
-              </p>
+              {control?.figure(weapon, value) ?? (
+                <>
+                  <p className="eyebrow">{value.name}</p>
+                  <p className="readout text-base text-bone">
+                    <ProfileValue value={value} />
+                  </p>
+                </>
+              )}
             </div>
           ))}
       </div>
-      {keywordText && keywordText !== '-' && keywordText !== '—' ? (
-        <p className="mt-1 text-xs text-bone">
-          <KeywordList value={keywordText} rules={rules} added={addedKeywords(keywords!)} note={addedBy(keywords!)} />
-        </p>
-      ) : null}
+      {control?.abilities(weapon) ??
+        (listed || removed.length ? (
+          <p className="mt-1 text-xs text-bone">
+            {listed ? (
+              <KeywordList
+                value={keywordText!}
+                rules={rules}
+                added={addedKeywords(keywords!)}
+                note={addedBy(keywords!)}
+                custom={onlyCustom(keywords!.modifiers)}
+              />
+            ) : null}
+            {removed.map((keyword, index) => (
+              <Fragment key={keyword}>
+                {listed || index ? ', ' : null}
+                <s className="text-faint decoration-custom">
+                  <span className="sr-only">Removed by Custom: </span>
+                  {keyword}
+                </s>
+              </Fragment>
+            ))}
+          </p>
+        ) : null)}
     </div>
   )
 }
@@ -277,24 +314,36 @@ type DisplayValue = Profile['values'][number]
 /** What put a keyword on a weapon, in the words the tooltip footer says it in. */
 const addedBy = (keywords: DisplayValue) => (keywords.modifiers?.length ? `Added by ${keywords.modifiers.join(', ')}` : undefined)
 
+/** Whether only a customisation for narrative play changed a figure, which then reads in the customised colour. */
+const onlyCustom = (sources: readonly string[] | undefined) =>
+  Boolean(sources?.length) && sources!.every((source) => source === CUSTOM_MODIFIER)
+
 function ProfileValue({ value }: { value: DisplayValue }) {
   if (value.baseValue === undefined || !value.modifiers?.length) return value.value
-  const sources = value.modifiers.join(', ')
   const name = datasheetCharacteristicKindOf(value) === 'invulnerable-save' ? 'Invulnerable save' : value.name
-  const baseValue = value.baseValue || '—'
+  return <ModifiedMark name={name} value={value.value} from={value.baseValue || '—'} sources={value.modifiers} />
+}
+
+/**
+ * A figure something changed, saying from what and by what. One only a customisation for narrative play changed reads in
+ * the customised colour; one a bonus changes, on its own or on top of a customisation, reads as a bonus.
+ */
+export function ModifiedMark({ name, value, from, sources }: { name: string; value: string; from: string; sources: readonly string[] }) {
+  const tone = onlyCustom(sources) ? 'text-custom' : 'text-info'
+  const by = sources.join(', ')
   return (
     <HoverTooltip
-      className="font-semibold text-info"
-      label={`${name} ${value.value}, modified from ${baseValue} by ${sources}`}
+      className={`font-semibold ${tone}`}
+      label={`${name} ${value}, modified from ${from} by ${by}`}
       title={`Modified ${name}`}
       body={
         <>
-          {baseValue} → <span className="text-info">{value.value}</span>
+          {from} → <span className={tone}>{value}</span>
         </>
       }
-      note={`Modified by ${sources}`}
+      note={`Modified by ${by}`}
     >
-      {value.value}
+      {value}
     </HoverTooltip>
   )
 }

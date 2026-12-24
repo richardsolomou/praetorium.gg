@@ -1,11 +1,10 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { calculateRosterPrice } from '../src/shared/pricing'
 import type { LoadedRules } from '../src/shared/rules'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
-import { loadSnapshot } from './lib/catalogueSnapshotLoad'
+import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
+import { holdsVsData } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 const spaceMarines = 'e0af-67df-9d63-8fb7'
@@ -14,12 +13,12 @@ const chaplain = 'dfb5-f763-308d-e0d9'
 const librarian = 'b62e-cd23-d338-8142'
 const ancient = 'cd69-af58-774-d387'
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a list of VS picks alone', () => {
+describe.skipIf(!holdsVsData(directory))('a list of VS picks alone', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
 
   beforeAll(() => {
-    ;({ catalogue: loaded, rules } = loadSnapshot(directory))
+    ;({ catalogue: loaded, rules } = sharedSnapshot(directory))
   })
 
   it('counts the Enhancements of picks the catalogue no longer evaluates', () => {

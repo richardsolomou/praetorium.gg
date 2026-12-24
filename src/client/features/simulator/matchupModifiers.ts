@@ -12,6 +12,13 @@ import {
   type CombatOptions,
   type CombatPhase,
 } from '../../../core/combat'
+import {
+  onlyTorrentAttacks,
+  SNAP_SHOOTING_REASON,
+  snapShootingIgnores,
+  splitSustained,
+  sustainedMixedReason,
+} from '../../../core/combatAdjustmentEffects'
 import type { combatMatchup, CombatRequest } from '../../../core/combatMatchup'
 import type { CombatAdjustments, TargetAdjustment, WeaponAdjustment } from '../../../core/combatAdjustments'
 import { formatList, signedLabel } from '../../text'
@@ -101,7 +108,7 @@ export function matchupModifiers(matchup: CombatMatchupView, adjustments: Combat
         ? adjustments.target?.[field as keyof TargetAdjustment]
         : source === 'feelNoPain'
           ? adjustments.feelNoPain
-          : adjustments[scope]?.[field as keyof Omit<CombatOptions, 'phase'>]
+          : adjustments[scope]?.[field as keyof Omit<CombatOptions, 'phase' | 'snapShooting'>]
   const modifierChoiceHasEffect = (
     scope: PhaseScope,
     source: AdjustmentSource,
@@ -133,10 +140,15 @@ export function matchupModifiers(matchup: CombatMatchupView, adjustments: Combat
         return criticalThresholdMatters(current, next, field === 'criticalHit' ? 'hit' : 'wound')
       if (field === 'hitReroll' || field === 'woundReroll')
         return rerollAdjustmentMatters(current, next, field === 'hitReroll' ? 'hit' : 'wound')
-      if (['hitModifier', 'woundModifier', 'skill', 'strength', 'cover', 'heavy', 'charged', 'toughness'].includes(field))
-        return rollAdjustmentMatters(current, next, ['hitModifier', 'skill', 'cover', 'heavy'].includes(field) ? 'hit' : 'wound')
+      if (['hitModifier', 'woundModifier', 'skill', 'strength', 'cover', 'plungingFire', 'heavy', 'charged', 'toughness'].includes(field))
+        return rollAdjustmentMatters(
+          current,
+          next,
+          ['hitModifier', 'skill', 'cover', 'plungingFire', 'heavy'].includes(field) ? 'hit' : 'wound',
+        )
       if (field === 'ap' || field === 'save' || field === 'invulnerable') return saveAdjustmentMatters(current, next)
       if (field === 'halfRange' || field === 'distance') return rangeReach(current) !== rangeReach(next)
+      if (field === 'sustained' && onlyTorrentAttacks(current) && onlyTorrentAttacks(next)) return false
       return JSON.stringify(current) !== JSON.stringify(next)
     })
   }
@@ -148,9 +160,20 @@ export function matchupModifiers(matchup: CombatMatchupView, adjustments: Combat
     value === undefined || value === null || modifierChoiceHasEffect(scope, source, field, value)
       ? undefined
       : noEffectReason(scope, source, field, value)
-  const noEffectReason = (scope: PhaseScope, source: AdjustmentSource, field: string, candidate?: unknown) => {
-    const affected = scope === 'all' ? phases.map(([phase]) => phase) : [scope]
+  const noEffectReason = (
+    scope: PhaseScope,
+    source: AdjustmentSource,
+    field: string,
+    candidate?: unknown,
+    affected: readonly CombatPhase[] = scope === 'all' ? COMBAT_PHASES : [scope],
+  ): string => {
+    // Snap Shooting has a reason of its own, so any other is given for the phases with attacks it leaves.
+    const attacking = affected.filter((phase) => scenarios[phase]?.weapons.length)
+    const others = attacking.filter((phase) => !snapShootingIgnores(scenarios[phase], field, candidate))
+    if (others.length < attacking.length)
+      return others.length ? `${SNAP_SHOOTING_REASON} ${noEffectReason(scope, source, field, candidate, others)}` : SNAP_SHOOTING_REASON
     const active = affected.flatMap((phase) => (scenarios[phase] ? [scenarios[phase]] : []))
+    if (field === 'plungingFire' && matchup.aircraft) return 'Plunging Fire has no effect when either unit is an AIRCRAFT unit.'
     if (
       scope === 'all' &&
       source !== 'target' &&
@@ -158,8 +181,11 @@ export function matchupModifiers(matchup: CombatMatchupView, adjustments: Combat
       !['hitModifier', 'woundModifier', 'skill', 'strength', 'attacks', 'ap', 'damage'].includes(field)
     ) {
       const phaseChoices = source === 'weapon' ? adjustments.weapons : adjustments
-      if (affected.every((phase) => Object.hasOwn(phaseChoices?.[phase] ?? {}, field)))
-        return 'Shooting and Melee both override this All choice.'
+      // A choice the player cleared stays as an undefined entry, which replaces nothing.
+      if (affected.every((phase) => phaseChoices?.[phase]?.[field as never] !== undefined))
+        return affected.length > 1
+          ? 'Shooting and Melee both override this All choice.'
+          : `The ${affected[0]} choice replaces this All choice.`
     }
     if (field === 'criticalWound' && active.every((input) => input.weapons.every((weapon) => !weapon.devastating && !weapon.criticalAp)))
       return 'Those rolls already wound, and no included weapon has Devastating Wounds or another critical-wound effect.'
@@ -203,7 +229,21 @@ export function matchupModifiers(matchup: CombatMatchupView, adjustments: Combat
       return 'The defender already has an equal or better Feel No Pain roll.'
     if (field === 'halfRange') return 'No included weapon has Rapid Fire, Melta or Conversion.'
     if (field === 'distance') return 'Every included weapon reaches this far, and none has Rapid Fire, Melta or Conversion within it.'
-    if (field === 'sustained') return 'The included weapons already have equal or better Sustained Hits.'
+    if (field === 'sustained') {
+      // A phase without weapons says nothing of why; one whose attacks all have Torrent never scores a Critical Hit, and one
+      // with its own choice never takes an All one.
+      const split = splitSustained(
+        affected.filter((phase) => scenarios[phase]?.weapons.length),
+        (phase) => scope === 'all' && adjustments.weapons?.[phase]?.sustained !== undefined,
+        scenarios,
+      )
+      const mixed = sustainedMixedReason(split)
+      if (mixed) return mixed
+      if (split.torrent.length)
+        return 'Every included weapon has Torrent, which hits without a roll, so none scores a Critical Hit for Sustained Hits.'
+      if (split.replaced.length) return `The ${split.replaced.join(' and ')} choice replaces this All choice.`
+      return 'The included weapons already have equal or better Sustained Hits.'
+    }
     if (field === 'lethal' || field === 'devastating' || field === 'damageReroll') return 'The included weapons already have this ability.'
     return 'The current weapon rules, target, and other modifiers give the same result with or without this choice.'
   }
@@ -221,8 +261,8 @@ export function matchupModifiers(matchup: CombatMatchupView, adjustments: Combat
       sourced.push(`${sourceOptions.hitReroll === 'ones' ? 'Re-roll hit 1s' : 'Re-roll hits'} from rules`)
     if (sourceOptions.woundReroll !== 'none' && resolved.woundReroll === sourceOptions.woundReroll)
       sourced.push(`${sourceOptions.woundReroll === 'ones' ? 'Re-roll wound 1s' : 'Re-roll wounds'} from rules`)
-    if (sourceOptions.singleRerolls?.length)
-      sourced.push(`Re-roll ${formatList(sourceOptions.singleRerolls.map((kind) => `one ${kind} roll`))} from rules`)
+    const oneRolls = sourceOptions.singleRerolls?.filter((kind) => kind !== 'hit' || !resolved.snapShooting) ?? []
+    if (oneRolls.length) sourced.push(`Re-roll ${formatList(oneRolls.map((kind) => `one ${kind} roll`))} from rules`)
     for (const scope of ['all', phase] as const) {
       const name = scope === 'all' ? 'All' : PHASE_TITLES[phase]
       const attack = adjustments[scope] ?? {}
@@ -232,7 +272,7 @@ export function matchupModifiers(matchup: CombatMatchupView, adjustments: Combat
         ['woundModifier', 'to wound'],
       ] as const) {
         const value = attack[field]
-        if (value) applied.push(`${signedLabel(value)} ${label} (${name})`)
+        if (value && !(field === 'hitModifier' && resolved.snapShooting)) applied.push(`${signedLabel(value)} ${label} (${name})`)
       }
       for (const [field, label] of [
         ['hitReroll', 'hit'],
@@ -258,6 +298,7 @@ export function matchupModifiers(matchup: CombatMatchupView, adjustments: Combat
         )
       for (const [field, label] of [
         ['cover', 'Cover'],
+        ['plungingFire', 'Plunging Fire'],
         ['halfRange', 'Half range'],
         ['heavy', 'Heavy'],
         ['charged', 'Charged'],
@@ -317,7 +358,7 @@ export function matchupModifiers(matchup: CombatMatchupView, adjustments: Combat
     if (targetAdjustments?.halveDamage) add('all', 'target', 'halveDamage', 'Defender halves damage', true)
     if (adjustments.feelNoPain)
       add('all', 'feelNoPain', 'feelNoPain', `Defender Feel No Pain ${adjustments.feelNoPain}+`, adjustments.feelNoPain)
-    if (adjustments.all?.hitModifier && adjustments[phase]?.hitModifier && resolved.hitModifier === 0)
+    if (adjustments.all?.hitModifier && adjustments[phase]?.hitModifier && resolved.hitModifier === 0 && !resolved.snapShooting)
       applied.push('Hit modifiers cancel to 0')
     if (adjustments.all?.woundModifier && adjustments[phase]?.woundModifier && resolved.woundModifier === 0)
       applied.push('Wound modifiers cancel to 0')

@@ -137,7 +137,7 @@ describe.skipIf(!process.env.DATABASE_URL)('reading and removing a battle throug
   it('lists a player’s battles for an admin, and deletes one only once', async () => {
     const { service, ids, begun } = await accounts()
     const { token } = await begun()
-    expect(await service.adminPlayerBattles(ids.Alice)).toEqual([
+    expect((await service.adminLeaderboardService.playerBattles(ids.Alice, null)).battles).toEqual([
       {
         token,
         createdAt: expect.any(Number),
@@ -148,10 +148,13 @@ describe.skipIf(!process.env.DATABASE_URL)('reading and removing a battle throug
           { id: ids.Alice, name: 'Alice', side: 0 },
           { id: ids.Bob, name: 'Bob', side: 1 },
         ],
+        byHand: null,
+        keptOff: null,
+        judgedFine: null,
       },
     ])
     expect(await service.deleteBattleAsAdmin(token)).toBe(true)
-    expect(await service.adminPlayerBattles(ids.Bob)).toEqual([])
+    expect((await service.adminLeaderboardService.playerBattles(ids.Bob, null)).battles).toEqual([])
     expect(await refusal(service.seatedBattle(token, ids.Alice))).toEqual({ status: 404, text: 'no such battle' })
     expect(await service.deleteBattleAsAdmin(token)).toBe(false)
     expect(await service.deleteBattleAsAdmin(randomUUID())).toBe(false)

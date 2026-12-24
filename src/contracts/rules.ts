@@ -98,6 +98,10 @@ export const MISSION_SUMMARIES = 'missions'
 export const RULE_SUMMARIES = 'rules'
 export type RuleSummaries = {
   records: Record<string, RuleSummary>
+  /**
+   * Always empty: no rules text is read from BSData's tree any more. It stays because builds released before November
+   * 2026 read it from every file they ask for, in an open tab or an offline install, and would throw without it.
+   */
   texts: Record<string, string[]>
   entries: Record<string, string>
 }

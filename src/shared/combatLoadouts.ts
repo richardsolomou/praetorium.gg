@@ -1,13 +1,11 @@
 import { canonicalJson } from '../core/text'
-import { combatCarriers } from '../core/combatLoadout'
 import { toBase64 } from '../core/base64'
-import { isWeaponProfile, type LoadoutBatch, type LoadoutCandidate, type LoadoutOption, type LoadoutSpace } from '../core/combatLoadouts'
-import { evaluate, type Selection } from '../core/evaluate'
-import { type BuiltUnit, catalogueTreeOf, type RosterPick, type VsPick } from '../core/roster'
+import { type LoadoutBatch, type LoadoutCandidate, type LoadoutOption, type LoadoutSpace } from '../core/combatLoadouts'
+import { type Selection } from '../core/roster'
+import { type BuiltUnit, type RosterPick, type VsPick } from '../core/roster'
 import { isUnitCompositionChoice, type UnitChoice, VS_ALLEGIANCE, VS_MODELS, vsWithSpread } from '../core/unitChoices'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import { vsUnitProblems } from '../core/vsDataUnit'
-import { datasheetViewsIn } from './catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { buildRosterPick, placedUnits, rosterDatasheetContext } from './rosterDatasheetContext'
 import { foughtList, rosterDetachments } from './rosterDetachments'
@@ -17,6 +15,8 @@ import type { LoadedRules } from './rules'
 import { nextTask } from './nextTask'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { vsCarriersFiring, vsDataFiring } from './vsCarrierProfiles'
+import { VS_ONLY_ENTRY } from './vsDataPoints'
+import { withCustomLines } from './customLines'
 
 type LoadoutRequest = {
   catalogueId: string
@@ -89,10 +89,9 @@ const wargearPoints = (choices: UnitChoice[], vs: boolean) =>
     .reduce((total, option) => total + option.points * option.count, 0)
 
 /**
- * Each weapon choice the selected pick offers, every option built from the current loadout the way the
- * roster builds it. An option the catalogue's evaluator refuses, including caps shared across options,
- * is left out, so every estimate is of a legal loadout with its real carriers. A VS pick's options are VS Data's,
- * checked and fielded by VS Data, as its catalogue tree stays at the default loadout.
+ * Each weapon choice the selected pick offers, every option built from the current loadout the way the roster builds it.
+ * Its options are VS Data's, checked and fielded by VS Data: one that breaks a rule the current loadout doesn't is left
+ * out, so every estimate is of a legal loadout with its real carriers.
  */
 export function combatLoadoutSpace(loaded: LoadedCatalogue, request: LoadoutRequest): LoadoutSpace | null {
   // A loadout is built and fought under the Detachments the list buys (`foughtList`), as the simulator projects it.
@@ -103,49 +102,36 @@ export function combatLoadoutSpace(loaded: LoadedCatalogue, request: LoadoutRequ
   const build = (candidate: RosterPick) => buildRosterPick(loaded, data.catalogueId, detachments, candidate, data.detachmentIds)
   const base = pick ? build(pick) : null
   if (!pick || !base || !context) return null
-  const definitions = base.vs && pick.vs ? vsDefinitionsOf(loaded) : null
+  const definitions = pick.vs ? vsDefinitionsOf(loaded) : null
   const vsUnit = definitions ? vsUnitIdOf(loaded, data.catalogueId, pick.entryId) : undefined
-  const vs = definitions && vsUnit && pick.vs ? { definitions, unit: vsUnit, pick: { ...pick, vs: pick.vs } } : null
-  const errors = (built: BuiltUnit) =>
-    vs
-      ? built.vs
-        ? vsUnitProblems(vs.definitions, built.vs.unit).map((problem) => problem.message)
-        : ['unbuilt']
-      : evaluate([catalogueTreeOf(built)], loaded.index, { primaryCatalogueId: data.catalogueId, roster: detachments }).errors.map(
-          (error) => `${error.entryId}:${error.message}`,
-        )
+  // A pick's wargear is VS Data's to offer and check; one VS Data names no unit for has no loadout to vary.
+  if (!definitions || !vsUnit || !pick.vs) return null
+  const vs = { definitions, unit: vsUnit, pick: { ...pick, vs: pick.vs } }
+  const errors = (built: BuiltUnit) => vsUnitProblems(vs.definitions, built.vs.unit).map((problem) => problem.message)
   const known = new Set(errors(base))
-  const printed = (datasheetViewsIn(loaded, data.catalogueId, pick.entryId, context).available?.profiles ?? []).filter(isWeaponProfile)
-  const catalogueCarriers = (built: BuiltUnit) =>
-    built.selection ? combatCarriers(built.selection, loaded.index, { primaryCatalogueId: data.catalogueId, roster: detachments }) : []
+  // A pick reads its weapon lines by its unit's own entry (`vs:<unit>`) and fires them alone, as its combatant does
+  // (`rosterCombatant`).
+  const linesEntry = `${VS_ONLY_ENTRY}${base.vs.unit.unit}`
+  // A custom unit's weapons fire on its changed stats in every loadout (`withCustomLines`).
+  const lines = withCustomLines(loaded.vsProfiles, pick.custom)
   const firingOf = (built: BuiltUnit) => {
-    const catalogue = vsCarriersFiring(built.vs!.carriers, printed, catalogueCarriers(base))
-    return vsDataFiring(loaded.vsProfiles, data.catalogueId, pick.entryId, catalogue, printed) ?? { weapons: [], carriers: catalogue }
+    const fielded = vsCarriersFiring(built.vs.carriers, [], [])
+    return vsDataFiring(lines, data.catalogueId, linesEntry, fielded, [], true) ?? { weapons: [], carriers: fielded }
   }
-  // The weapons VS Data prints fire wherever it prints them, beside the catalogue's for a loadout it has none for.
-  const vsWeapons = base.vs ? firingOf(base).weapons : []
-  const weapons = [...vsWeapons, ...printed]
-  const carriersOf = (built: BuiltUnit) => (built.vs ? firingOf(built).carriers : catalogueCarriers(built))
+  const weapons = firingOf(base).weapons
+  const carriersOf = (built: BuiltUnit) => firingOf(built).carriers
   const carriers = carriersOf(base)
-  const models = pick.models ?? base.size.models
   const option = (group: string, entry: string, step: LoadoutOption['step'], candidate: RosterPick | null): LoadoutOption[] => {
     if (!candidate) return [{ group, entry, step, carriers }]
     const variant = build(candidate)
     return variant && errors(variant).every((error) => known.has(error)) ? [{ group, entry, step, carriers: carriersOf(variant) }] : []
   }
-  const choices = weaponChoices(base.choices, Boolean(vs))
+  const choices = weaponChoices(base.choices, true)
   const byKey = new Map(choices.map((choice) => [choice.key, choice]))
   const spread = (key: string, counts: Record<string, number>) =>
-    vs
-      ? withVsEdit(vs.definitions, vs.unit, vs.pick, { choice: byKey.get(key)!, counts })
-      : { ...pick, models, spreads: { ...pick.spreads, [key]: counts } }
-  const chosen = (key: string, entry: string) => {
-    if (vs) return spread(key, Object.fromEntries(byKey.get(key)!.options.map(({ id }) => [id, id === entry ? 1 : 0])))
-    const picked = { ...pick.choices }
-    if (entry) picked[key] = entry
-    else delete picked[key]
-    return { ...pick, choices: picked }
-  }
+    withVsEdit(vs.definitions, vs.unit, vs.pick, { choice: byKey.get(key)!, counts })
+  const chosen = (key: string, entry: string) =>
+    spread(key, Object.fromEntries(byKey.get(key)!.options.map(({ id }) => [id, id === entry ? 1 : 0])))
   const hostOf = (choice: UnitChoice) => {
     const parent = choices
       .filter((other) => choice.key.startsWith(`${other.key}/`))
@@ -202,7 +188,7 @@ export function combatLoadoutSpace(loaded: LoadedCatalogue, request: LoadoutRequ
                   : spread(choice.key, Object.fromEntries(choice.options.map((other) => [other.id, other === entry ? choice.room : 0]))),
               ),
             ),
-            ...(vs && choice.optional
+            ...(choice.optional
               ? option(
                   choice.key,
                   '',
@@ -215,7 +201,7 @@ export function combatLoadoutSpace(loaded: LoadedCatalogue, request: LoadoutRequ
       }
       // A uniform VS option with substitutes swaps its main choice for the whole squad, around the substitutes it holds,
       // which step a model at a time.
-      const mains = vs ? choice.options.filter((entry) => entry.wholeSquad) : []
+      const mains = choice.options.filter((entry) => entry.wholeSquad)
       if (mains.length) {
         const counts = Object.fromEntries(choice.options.map((entry) => [entry.id, entry.count]))
         const held = mains.find((entry) => entry.count > 0)
@@ -279,31 +265,13 @@ export async function* combatLoadoutCandidates(
   const base = picks.map(build)
   if (base.some((unit) => !unit)) throw new Error('The attached unit could not be loaded.')
   const units = base as BuiltUnit[]
-  const outside = context.selections.filter(
-    (_, selectionIndex) =>
-      !context.unitSelections.some((unit) => indexes.includes(unit.pickIndex) && unit.selectionIndex === selectionIndex),
-  )
-  // Legality is the catalogue's verdict on each member's tree, a VS pick's its datasheet's default, since VS Data checks
-  // its choices (`vsProblems`).
-  const errors = (built: BuiltUnit[]) =>
-    evaluate(
-      built.flatMap((unit) => unit.selection ?? []),
-      loaded.index,
-      {
-        primaryCatalogueId: data.catalogueId,
-        roster: outside,
-      },
-    ).errors.map((error) => `${error.entryId}:${error.message}`)
-  const known = new Set(errors(units))
   // A VS pick's wargear is VS Data's to check; what its requested loadout already breaks does not rule a candidate out.
   const definitions = vsDefinitionsOf(loaded)
   const vsUnits = picks.map((pick) => (pick.vs && definitions ? vsUnitIdOf(loaded, data.catalogueId, pick.entryId) : undefined))
   const vsProblems = (unit: BuiltUnit) =>
     unit.vs && definitions ? vsUnitProblems(definitions, unit.vs.unit).map((problem) => problem.message) : []
   const knownVs = units.map((unit) => new Set(vsProblems(unit)))
-  const legal = (built: BuiltUnit[]) =>
-    errors(built).every((error) => known.has(error)) &&
-    built.every((unit, at) => vsProblems(unit).every((problem) => knownVs[at]!.has(problem)))
+  const legal = (built: BuiltUnit[]) => built.every((unit, at) => vsProblems(unit).every((problem) => knownVs[at]!.has(problem)))
   const freeAdditionsOf = (unit: BuiltUnit) => freeWargear(unit, definitions).reduce((total, option) => total + option.count, 0)
   const editsOf = function* (at: number, resolved: RosterPick, built: BuiltUnit) {
     const unit = vsUnits[at]
@@ -326,10 +294,7 @@ export async function* combatLoadoutCandidates(
     const replaced = new Map(memberSelections.map((unit, at) => [unit!.selectionIndex, built[at]!]))
     return {
       detachments: context.detachments,
-      selections: context.selections.map((selection, at) => {
-        const member = replaced.get(at)
-        return member?.selection ?? selection
-      }),
+      selections: context.selections,
       vsUnits: {
         ...context.vsUnits,
         ...Object.fromEntries(
@@ -377,10 +342,8 @@ export async function* combatLoadoutCandidates(
   }
   const enqueue = async (members: RosterPick[], built: BuiltUnit[], depth: number) => {
     if (built.some((unit, index) => unit.size.models !== units[index]!.size.models)) return
-    // A VS pick's catalogue tree stays at its default loadout, so its state is also what VS Data fields.
-    const key = await digest(
-      JSON.stringify(built.map((unit) => [unit.selection ? withoutEmptyEntries(unit.selection) : null, unit.vs?.unit ?? null])),
-    )
+    // A pick's state is what VS Data fields.
+    const key = await digest(JSON.stringify(built.map((unit) => unit.vs?.unit ?? null)))
     if (seen.has(key)) return
     if (queue.length - head >= SEARCH_LIMITS.queued) throw incomplete()
     retain(key)

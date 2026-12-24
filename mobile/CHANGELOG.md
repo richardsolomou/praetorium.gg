@@ -1,5 +1,34 @@
 # @praetorium/mobile
 
+## 1.6.3
+
+### Patch Changes
+
+- 8a23c8d: A provider sign-in that fails now tells you, even when your phone can't clear what the app saved for it.
+- 525a3a9: Closing or cancelling a provider's sign-in on iPhone and iPad no longer shows a "Sign-in did not finish" alert.
+
+## 1.6.2
+
+### Patch Changes
+
+- 7ad1d40: Closing a provider's sign-in page now always ends that sign-in, even when its answer reaches the app at the same moment.
+
+## 1.6.1
+
+### Patch Changes
+
+- fe9d0e1: End an Android provider sign-in cleanly when the phone rebuilds Praetorium's screen mid-sign-in, such as after a font-size change, so the next tap opens sign-in again instead of doing nothing until the app restarts.
+
+## 1.6.0
+
+### Minor Changes
+
+- 3121ffd: Sign in with Apple, Google or GitHub through a check that proves the request came from the real Praetorium app, on phones that support it, so another app on your phone can't catch your sign-in once Praetorium turns the check on.
+
+### Patch Changes
+
+- d411c81: Sign the app with the App Attest capability and the web credentials domain, so a later update can sign in through providers over https.
+
 ## 1.5.1
 
 ### Patch Changes

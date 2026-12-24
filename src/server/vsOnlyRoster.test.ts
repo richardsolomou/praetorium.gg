@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RosterPick, VsPick } from '../core/roster'
-import { reminderKey } from '../core/reminders'
+import { reminderKey, subjectReminder } from '../core/reminders'
 import { calculateRosterPrice } from '../shared/pricing'
 import { datasheetReminderAbilities, fieldingReminders } from '../shared/reminderAbilities'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
@@ -9,8 +9,17 @@ import { textFactsOfVsData } from '../shared/vsDataEffects'
 import { vsRosterDefinitions } from '../shared/vsDataLegality'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
 import { vsProfilesIndex } from '../shared/vsDataProfiles'
-import { gladiusList, gladiusTaskForce, intercessorSquad, spaceMarines, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
-import { ability as abilityProfile } from './catalogue.fixtures'
+import {
+  gladiusList,
+  gladiusTaskForce,
+  intercessorSquad,
+  pickRecords,
+  spaceMarines,
+  squadPick,
+  vsOnlyCatalogue,
+  vsOnlyLoaded,
+  vsOnlyProfiled,
+} from './vsOnly.fixtures'
 
 const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
 const captain = 'space-marines.captain-in-gravis-armour'
@@ -18,49 +27,48 @@ const enhancement = (name: string) => `${gladiusTaskForce.id}.${name}`
 const [adept, armour, laurels] = [enhancement('adept-of-the-codex'), enhancement('artificer-armour'), enhancement('laurels-of-triumph')]
 
 /** The seed with a Captain in Gravis Armour and three of the Gladius Task Force's Enhancements, priced as the release prices them. */
-const loaded = vsOnlyCatalogue(
-  vsOnlyLoaded({
-    definitions: {
-      unit: {
-        [captain]: record('Captain in Gravis Armour', {
-          faction: spaceMarines.faction,
-          coreAbilities: [],
-          factionKeywords: ['ADEPTUS ASTARTES'],
-          keywords: ['CHARACTER', 'IMPERIUM', 'INFANTRY', 'GRAVIS', 'ADEPTUS ASTARTES', 'CAPTAIN'],
-          sizes: [1],
-        }),
-      },
-      model: { [`${captain}.captain`]: record('Captain in Gravis Armour', { unit: captain, min: 1, max: 1, wargear: {} }) },
-      enhancement: Object.fromEntries(
-        [
-          [adept, 'Adept of the Codex', { keywords: ['CAPTAIN'] }],
-          [armour, 'Artificer Armour', { factionKeywords: ['ADEPTUS ASTARTES'] }],
-          [laurels, 'Laurels of Triumph', { keywords: ['CHARACTER'] }],
-        ].map(([id, name, admits]) => [
-          id,
-          record(name as string, { detachment: gladiusTaskForce.id, type: 'model', eligibility: { anyOf: [admits] } }),
-        ]),
-      ),
+const captainRecords = {
+  definitions: {
+    unit: {
+      [captain]: record('Captain in Gravis Armour', {
+        faction: spaceMarines.faction,
+        coreAbilities: [],
+        factionKeywords: ['ADEPTUS ASTARTES'],
+        keywords: ['CHARACTER', 'IMPERIUM', 'INFANTRY', 'GRAVIS', 'ADEPTUS ASTARTES', 'CAPTAIN'],
+        sizes: [1],
+      }),
     },
-    factions: [
-      {
-        id: spaceMarines.faction,
-        detachments: [
-          {
-            id: gladiusTaskForce.id,
-            dp: 3,
-            enhancements: [
-              { id: adept, points: 20 },
-              { id: armour, points: 15 },
-              { id: laurels, points: 20 },
-            ],
-          },
-        ],
-        units: [{ id: captain, name: 'Captain in Gravis Armour', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 90 }] }] }],
-      },
-    ],
-  }),
-)
+    model: { [`${captain}.captain`]: record('Captain in Gravis Armour', { unit: captain, min: 1, max: 1, wargear: {} }) },
+    enhancement: Object.fromEntries(
+      [
+        [adept, 'Adept of the Codex', { keywords: ['CAPTAIN'] }],
+        [armour, 'Artificer Armour', { factionKeywords: ['ADEPTUS ASTARTES'] }],
+        [laurels, 'Laurels of Triumph', { keywords: ['CHARACTER'] }],
+      ].map(([id, name, admits]) => [
+        id,
+        record(name as string, { detachment: gladiusTaskForce.id, type: 'model', eligibility: { anyOf: [admits] } }),
+      ]),
+    ),
+  },
+  factions: [
+    {
+      id: spaceMarines.faction,
+      detachments: [
+        {
+          id: gladiusTaskForce.id,
+          dp: 3,
+          enhancements: [
+            { id: adept, points: 20 },
+            { id: armour, points: 15 },
+            { id: laurels, points: 20 },
+          ],
+        },
+      ],
+      units: [{ id: captain, name: 'Captain in Gravis Armour', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 90 }] }] }],
+    },
+  ],
+} satisfies Parameters<typeof vsOnlyLoaded>[0]
+const loaded = vsOnlyCatalogue(vsOnlyLoaded(captainRecords))
 
 /** The saved datasheet entry the frozen maps read as the Captain. */
 const captainEntry = '152d-fdb1-dfcd-2251'
@@ -88,6 +96,19 @@ describe('a list of VS picks with no BSData definitions', () => {
     expect(listed([{ entryId: captainEntry }]).problems).toEqual(['Army: needs a Warlord'])
     const { points, problems } = listed([{ entryId: captainEntry, held: { ...warlord, enhancement: adept } }])
     expect({ points, problems }).toEqual({ points: 110, problems: [] })
+  })
+
+  it('fields an alert saved on an Enhancement by the option ID it had before VS Data', () => {
+    // The ID the frozen map files under the Gladius Task Force as Adept of the Codex.
+    const key = 'enhancement:c0aa-7c93-7b8f-5585'
+    const alert = (taken: string) => {
+      const { units } = listed([{ entryId: captainEntry, held: { ...warlord, enhancement: taken } }])
+      const timings = [{ moment: 'turn-start' as const, phase: null, turn: 'your-turn' as const }]
+      const roster = { ...gladiusList, picks: [] }
+      return fieldingReminders(loaded, null, roster, units, [{ key, ability: 'Adept of the Codex', description: '', timings }])
+    }
+    expect(alert(adept)).toMatchObject([{ key: `${key}:0`, vsDataId: adept }])
+    expect(alert(armour)).toEqual([])
   })
 
   it('refuses a second Warlord, an Enhancement taken twice and Enhancements past the battle size’s', () => {
@@ -130,6 +151,92 @@ describe('a list of VS picks with no BSData definitions', () => {
       'not-a-detachment',
     ])
     expect(problems).toContain('Intercessor Squad: fields 5 or 10 models, has 7')
+  })
+})
+
+it('names the Enhancement a Detachment gives a pick with no tree on its own, on its card, without pricing it again', () => {
+  // As Pantheon of Woe gives each C'tan Shard of the Deceiver its Singularity Matrix, whatever its bearer rules say.
+  const standard = enhancement('chapter-standard')
+  const automatic = { detachment: gladiusTaskForce.id, type: 'model', outsideLimit: true, automatic: true }
+  const given = vsOnlyCatalogue(
+    vsOnlyLoaded({
+      ...captainRecords,
+      definitions: {
+        ...captainRecords.definitions,
+        detachment: {
+          [gladiusTaskForce.id]: record('Gladius Task Force', { faction: spaceMarines.faction, enhancements: [adept, standard] }),
+        },
+        enhancement: {
+          ...captainRecords.definitions.enhancement,
+          [standard]: record('Chapter Standard', { ...automatic, eligibility: { anyOf: [{ keywords: ['CAPTAIN'] }] } }),
+        },
+      },
+      factions: [
+        {
+          ...captainRecords.factions[0]!,
+          detachments: [
+            {
+              ...captainRecords.factions[0]!.detachments[0]!,
+              enhancements: [
+                { id: adept, points: 20 },
+                { id: standard, points: 15 },
+              ],
+            },
+          ],
+        },
+      ],
+    }),
+  )
+  const list = { ...gladiusList, detachmentIds: [...gladiusList.detachmentIds], disposition: null }
+  const units = [
+    { entryId: captainEntry, vs: { ...vsFirstPickOf(given, list, captainEntry)!, ...warlord } },
+    { entryId: intercessorSquad.entryId, vs: vsFirstPickOf(given, list, intercessorSquad.entryId)! },
+  ]
+  const priced = calculateRosterPrice({ ...list, units }, given, null)!
+  const [captainCard, squadCard] = priced.units
+  expect({
+    points: captainCard!.points,
+    enhancements: captainCard!.enhancements,
+    fixed: captainCard!.fixedEnhancements?.map(({ name, points, detachment, vsDataId }) => ({ name, points, detachment, vsDataId })),
+    squad: squadCard!.enhancements,
+    problems: priced.errors.map((error) => error.message),
+  }).toEqual({
+    points: 90,
+    enhancements: ['Chapter Standard'],
+    fixed: [{ name: 'Chapter Standard', points: 15, detachment: gladiusTaskForce.detachmentId, vsDataId: standard }],
+    squad: [],
+    problems: [],
+  })
+})
+
+describe('a King of the Colosseum list with no BSData definitions', () => {
+  // The squad with the stat line VS Data prints for it, which no catalogue tree prints.
+  const released = vsOnlyLoaded({
+    definitions: {
+      'unit-profile': {
+        [`${intercessorSquad.unit}.line`]: record('Intercessor Squad', {
+          unit: intercessorSquad.unit,
+          movement: 6,
+          toughness: 4,
+          save: 3,
+          wounds: 2,
+          leadership: 6,
+          objectiveControl: 2,
+        }),
+      },
+    },
+  })
+  const lined: LoadedCatalogue = {
+    ...vsOnlyCatalogue(released),
+    // VS Data's stat lines by its own unit IDs, as the release loader indexes every unit it prices.
+    vsProfiles: vsProfilesIndex(vsRosterDefinitions(released.vsRoster!), {}, null, [], () => undefined),
+  }
+
+  it('reads a unit’s Toughness from its VS Data stat line, so the format can check it', () => {
+    const list = { ...gladiusList, limit: 600 }
+    const units = [{ entryId: intercessorSquad.entryId, vs: vsFirstPickOf(lined, list, intercessorSquad.entryId)! }]
+    const priced = calculateRosterPrice({ ...list, detachmentIds: [...list.detachmentIds], disposition: null, units }, lined, null)!
+    expect(priced.errors.map((error) => error.message)).not.toContain('cannot verify its Toughness from the synced catalogue')
   })
 })
 
@@ -281,12 +388,8 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
     ],
   })
   const catalogue = vsOnlyCatalogue(released)
-  // The catalogue still defines the Detachment, whose rules give what VS Data says they do.
-  const definitions = new Map(catalogue.index.definitions)
-  definitions.set(gladiusTaskForce.detachmentId, { id: gladiusTaskForce.detachmentId, name: 'Gladius Task Force', type: 'upgrade' })
   const read: LoadedCatalogue = {
     ...catalogue,
-    index: { ...catalogue.index, definitions },
     vsRoster: {
       ...released.vsRoster!,
       facts: {
@@ -548,13 +651,71 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
   it('names, for alerts, the abilities its loadout shows, by the keys their alert buttons save, and fields one', () => {
     // Its alerts were keyed by a catalogue tree it has none of, so none counted on its card or fired in battle.
     const roster = { ...list, picks: [picked(`vs:${veteran}`)] }
-    const shown = (loadout(roster.picks, 0).selected?.abilities ?? []).map((ability) => reminderKey(ability))
-    const army = shown.find((key) => key.startsWith('faction:'))
-    expect([army, datasheetReminderAbilities(read, null, roster)]).toEqual([expect.any(String), [[0, [...new Set(shown)]]]])
+    const shown = (loadout(roster.picks, 0).selected?.abilities ?? []).map((ability) => [
+      reminderKey(ability),
+      ...(ability.mergedKeys ?? []),
+    ])
+    const army = shown.flat().find((key) => key.startsWith('faction:'))
+    expect([army, datasheetReminderAbilities(read, null, roster)]).toEqual([
+      expect.any(String),
+      [[0, shown.flat(), shown.map((keys) => keys.length)]],
+    ])
     const timings = [{ moment: 'turn-start' as const, phase: null, turn: 'your-turn' as const }]
     const units = [{ key: 0, name: 'Test Veteran', choices: [] }]
     const setting = { key: army!, ability: 'Test Oath', description: '', timings }
     expect(fieldingReminders(read, null, roster, units, [setting]).map(({ key }) => key)).toEqual([`${army}:army`])
+  })
+
+  it('fields an alert saved while datasheets came from BSData on the ability its profile stands for, under the key it was saved by', () => {
+    const damaged = `${priest.unit}.damaged`
+    const own = `${priest.entryId}/`
+    const linked: LoadedCatalogue = {
+      ...read,
+      vsRoster: {
+        ...read.vsRoster!,
+        abilities: {
+          names: { [damaged]: 'Damaged' },
+          records: {
+            byId: { aliased: `ability:${damaged}`, 'not-here': `ability:${damaged}` },
+            // The datasheet's own rows decide over an alias: one profile is its Damaged, and one stands for nothing on it.
+            bySheet: {
+              [`${own}frozen`]: 'core-ability:damaged',
+              [`${own}not-here`]: null,
+              'another-sheet/elsewhere': 'core-ability:damaged',
+            },
+          },
+        },
+      },
+    }
+    const roster = {
+      catalogueId: sororitas.catalogueId,
+      detachmentIds: [],
+      picks: [{ entryId: priest.entryId, vs: picked(priest.entryId, sororitas.catalogueId).vs! }],
+    }
+    const units = [{ key: 0, name: 'Ministorum Priest', choices: [] }]
+    const timings = [{ moment: 'turn-start' as const, phase: null, turn: 'your-turn' as const }]
+    const fielded = (key: string) =>
+      fieldingReminders(linked, null, roster, units, [{ key, ability: 'Damaged', description: '', timings }]).map((reminder) => [
+        reminder.key,
+        reminder.vsDataId,
+      ])
+    // Its Damaged was printed as a core rule named by its wounds too.
+    expect(['datasheet:aliased', 'rule:frozen', 'core:damaged-3'].map(fielded)).toEqual([
+      [['datasheet:aliased:0', damaged]],
+      [['rule:frozen:0', damaged]],
+      [['core:damaged-3:0', damaged]],
+    ])
+    expect(['datasheet:not-here', 'datasheet:elsewhere'].map(fielded)).toEqual([[], []])
+    // One the player set again since fires alone.
+    const both = [`datasheet:vs:${damaged}`, 'datasheet:aliased'].map((key) => ({ key, ability: 'Damaged', description: '', timings }))
+    expect(fieldingReminders(linked, null, roster, units, both).map(({ key }) => key)).toEqual([`datasheet:vs:${damaged}:0`])
+    // Of two saved under other brackets, its own.
+    const brackets = ['core:damaged-9', 'core:damaged-3'].map((key) => ({ key, ability: 'Damaged', description: '', timings }))
+    expect(fieldingReminders(linked, null, roster, units, brackets).map(({ key }) => key)).toEqual(['core:damaged-3:0'])
+    // Its bell in the loadout finds the alert, so the player can change or remove it.
+    const { selected } = rosterLoadoutDatasheets(linked, savedPickRead(roster, 0)!, null)
+    const ability = selected!.abilities.find((candidate) => candidate.vsDataId === damaged)!
+    expect(subjectReminder([{ key: 'datasheet:aliased' }], ability)).toEqual({ key: 'datasheet:aliased' })
   })
 
   it('prints the Damaged VS Data types under the bracket a datasheet names it by, once, whatever its record spells', () => {
@@ -582,72 +743,195 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
       (sheet?.abilities ?? []).flatMap(({ name }) => (name.startsWith('Lone Operative') ? [name] : []))
     expect([lone(sheets.selected), lone(sheets.available)]).toEqual([['Lone Operative 15"'], ['Lone Operative 15"']])
   })
+})
 
-  it('names and fields the alert of an ability only its VS Data sheet prints, where its entry also has a catalogue tree', () => {
-    // A VS pick reads its VS sheet over its tree, so the tree's keys would leave the VS sheet's own Damaged unalerted.
-    const treedDefinitions = new Map(read.index.definitions).set(priest.entryId, {
-      id: priest.entryId,
-      name: 'Ministorum Priest',
-      type: 'unit',
-    } as never)
-    const treed: LoadedCatalogue = { ...read, index: { ...read.index, definitions: treedDefinitions } }
-    const roster = { ...list, picks: [swapped, picked(priest.entryId, sororitas.catalogueId)] }
-    const damaged = datasheetReminderAbilities(treed, null, roster)
-      .find(([index]) => index === 1)?.[1]
-      .find((key) => key.endsWith('.damaged'))
-    const timings = [{ moment: 'turn-start' as const, phase: null, turn: 'your-turn' as const }]
-    const units = [
-      { key: 0, name: 'Intercessor Squad', choices: [] },
-      { key: 1, name: 'Ministorum Priest', choices: [] },
-    ]
-    const setting = { key: damaged!, ability: 'Damaged', description: '', timings }
-    expect([damaged, fieldingReminders(treed, null, roster, units, [setting]).map(({ key }) => key)]).toEqual([
-      `datasheet:vs:${priest.unit}.damaged`,
-      [`datasheet:vs:${priest.unit}.damaged:1`],
+describe('the army rules a VS-only sheet prints', () => {
+  const stats = { movement: 6, toughness: 4, save: 3, wounds: 2, leadership: 6, objectiveControl: 2 }
+  const sororitas = { catalogueId: 'b39e-4401-8f3e-fdf7', faction: 'adepta-sororitas' } as const
+  const orks = { catalogueId: 'a55f-b7b3-6c65-a05f', faction: 'orks' } as const
+  const knights = 'imperial-knights'
+  // A Battle Sister of the Sororitas book's own, an Armiger its faction record offers as an ally, and an Ork Boy.
+  const sister = `${sororitas.faction}.test-sister`
+  const armiger = `${knights}.test-armiger`
+  const boy = `${orks.faction}.test-boy`
+  const [chivalric, waaagh, warCry] = [`${knights}.code-chivalric`, `${orks.faction}.waaagh`, `${orks.faction}.war-cry`]
+  const unit = (id: string, name: string, keyword: string, armyRules: string[] = []) => ({
+    id,
+    name,
+    unit: record(name, {
+      faction: id.slice(0, id.indexOf('.')),
+      coreAbilities: [],
+      factionKeywords: [keyword],
+      keywords: ['INFANTRY', keyword],
+      sizes: [1],
+      armyRules,
+    }),
+  })
+  const units = [
+    unit(sister, 'Test Sister', 'ADEPTA SORORITAS'),
+    unit(armiger, 'Test Armiger', 'IMPERIAL KNIGHTS', [chivalric]),
+    unit(boy, 'Test Boy', 'ORKS', [waaagh, warCry]),
+  ]
+  const released = vsOnlyLoaded({
+    definitions: {
+      faction: {
+        [sororitas.faction]: record('Adepta Sororitas', { allies: [{ units: [armiger] }] }),
+        [knights]: record('Imperial Knights'),
+        [orks.faction]: record('Orks'),
+      },
+      // A Detachment of each book's own, so VS Data places it and knows the Army Factions its lists can take.
+      detachment: {
+        [`${sororitas.faction}.test-host`]: record('Test Host', { faction: sororitas.faction }),
+        [`${orks.faction}.test-horde`]: record('Test Horde', { faction: orks.faction }),
+      },
+      unit: Object.fromEntries(units.map(({ id, unit: defined }) => [id, defined])),
+      model: Object.fromEntries(units.map(({ id, name }) => [`${id}.model`, record(name, { unit: id, min: 1, max: 1, wargear: {} })])),
+      'unit-profile': Object.fromEntries(units.map(({ id, name }) => [`${id}.line`, record(name, { unit: id, ...stats })])),
+    },
+    factions: units.map(({ id, name }) => ({
+      id: id.slice(0, id.indexOf('.')),
+      detachments: [],
+      units: [{ id, name, tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 50 }] }] }],
+    })),
+  })
+  const catalogue = vsOnlyCatalogue(released)
+  // As VS Data publishes them: Code Chivalric holds only with IMPERIAL KNIGHTS as the Army Faction, and War Cry names
+  // Waaagh!, which reminds at the same moment.
+  const command = { at: 'phase-start', phase: 'command', turn: 'any' }
+  const read: LoadedCatalogue = {
+    ...catalogue,
+    vsRoster: {
+      ...catalogue.vsRoster!,
+      facts: {
+        [`ability:${chivalric}`]: textFactsOfVsData({
+          armyFaction: 'IMPERIAL KNIGHTS',
+          reminder: { timings: [{ at: 'turn-end', turn: 'opponent' }] },
+        }),
+        [`ability:${waaagh}`]: textFactsOfVsData({ reminder: { timings: [command] }, references: ['Command Phase'] }),
+        [`ability:${warCry}`]: textFactsOfVsData({ reminder: { timings: [command] }, references: ['Waaagh!', 'Command Phase'] }),
+      },
+      abilities: {
+        records: { byId: {}, bySheet: {} },
+        names: { [chivalric]: 'Code Chivalric', [waaagh]: 'Waaagh!', [warCry]: 'War Cry' },
+      },
+    },
+  }
+  /** The army rules the sheet of a book's list of `entryId` alone prints, and the alerts it offers of them. */
+  const armyRulesOf = (catalogueId: string, entryId: string) => {
+    const roster = {
+      catalogueId,
+      detachmentIds: [],
+      picks: [{ entryId, vs: vsFirstPickOf(read, { catalogueId, detachmentIds: [] }, entryId)! }],
+    }
+    const sheet = rosterLoadoutDatasheets(read, savedPickRead(roster, 0)!, null).selected
+    const alerts = datasheetReminderAbilities(read, null, roster).flatMap(([, keys]) => keys)
+    return {
+      printed: sheet?.abilities.flatMap(({ name, kind }) => (kind === 'faction' ? [name] : [])),
+      alerts: alerts.filter((key) => key.startsWith('faction:')),
+    }
+  }
+
+  it('prints no army rule held under another Army Faction, as an Armiger’s Code Chivalric in an Adepta Sororitas list', () =>
+    expect(armyRulesOf(sororitas.catalogueId, `vs:${armiger}`)).toEqual({ printed: [], alerts: [] }))
+
+  it('prints no army rule that is part of another it prints, as Orks’ War Cry of Waaagh!', () =>
+    expect(armyRulesOf(orks.catalogueId, `vs:${boy}`)).toEqual({
+      printed: ['Waaagh!'],
+      alerts: [reminderKey({ kind: 'faction', name: 'Waaagh!' })],
+    }))
+})
+
+describe('a unit only VS Data defines, in a book with no tree', () => {
+  const stats = { movement: 6, toughness: 3, save: 4, wounds: 1, leadership: 7, objectiveControl: 1 }
+  const priced = (unit: string, name: string, points: number) => ({
+    id: spaceMarines.faction,
+    detachments: [],
+    units: [{ id: unit, name, tiers: [{ copies: { from: 1 }, costs: [{ models: 5, points }] }] }],
+  })
+  const catalogueOf = (released: ReturnType<typeof vsOnlyLoaded>): LoadedCatalogue => ({
+    ...vsOnlyCatalogue(released),
+    vsProfiles: vsProfilesIndex(vsRosterDefinitions(released.vsRoster!), {}, null, [], () => undefined),
+  })
+  const list = { catalogueId: spaceMarines.catalogueId, detachmentIds: [...gladiusList.detachmentIds] }
+
+  it('names the wounds of each model line where its stat lines differ, as a battle tracks a Tempestor Prime among Scions', () => {
+    const command = 'space-marines.vs-only-command-squad'
+    const read = catalogueOf(
+      vsOnlyLoaded({
+        definitions: {
+          unit: {
+            [command]: record('Test Command Squad', {
+              faction: spaceMarines.faction,
+              coreAbilities: [],
+              keywords: ['INFANTRY'],
+              sizes: [5],
+            }),
+          },
+          model: {
+            [`${command}.prime`]: record('Test Prime', { unit: command, min: 1, max: 1, wargear: {} }),
+            [`${command}.scion`]: record('Test Scion', { unit: command, min: 4, max: 4, wargear: {} }),
+          },
+          'unit-profile': {
+            [`${command}.prime`]: record('Test Prime', { unit: command, models: [`${command}.prime`], ...stats, wounds: 3 }),
+            [`${command}.scion`]: record('Test Scion', { unit: command, models: [`${command}.scion`], ...stats }),
+          },
+        },
+        factions: [priced(command, 'Test Command Squad', 60)],
+      }),
+    )
+    const units = [{ entryId: `vs:${command}`, vs: vsFirstPickOf(read, list, `vs:${command}`)! }]
+    const roster = calculateRosterPrice(
+      { ...gladiusList, detachmentIds: [...gladiusList.detachmentIds], disposition: null, units },
+      read,
+      null,
+    )!
+    expect(roster.units[0]?.modelLines?.map(({ name, models, wounds }) => [name, models, wounds])).toEqual([
+      ['Test Prime', 1, 3],
+      ['Test Scion', 4, 1],
     ])
   })
 
-  /** The read with a catalogue tree for the Priest of these ability profiles, each of the VS Data record `records` names. */
-  const treedPriest = (profiles: ReturnType<typeof abilityProfile>[], records: Record<string, string> = {}): LoadedCatalogue => {
-    const tree = { id: priest.entryId, name: 'Ministorum Priest', type: 'unit', profiles }
-    const sheets = new Set([...(read.index.datasheets.get(sororitas.catalogueId) ?? []), priest.entryId])
-    const index = {
-      ...read.index,
-      definitions: new Map(read.index.definitions).set(priest.entryId, tree as never),
-      datasheets: new Map(read.index.datasheets).set(sororitas.catalogueId, sheets),
+  it('prints a record of its own that stands for a core ability it types among its core abilities, as a Plasmancer’s Support', () => {
+    // A record a sheet printed apart, beside the attachments that name the units it joins, would be left out.
+    const cryptek = 'space-marines.vs-only-cryptek'
+    const released = vsOnlyLoaded({
+      definitions: {
+        unit: {
+          [cryptek]: record('Test Cryptek', {
+            faction: spaceMarines.faction,
+            coreAbilities: [{ ability: 'support' }],
+            keywords: ['INFANTRY'],
+            sizes: [1],
+            abilities: [`${cryptek}.support`],
+          }),
+        },
+        model: { [`${cryptek}.model`]: record('Test Cryptek', { unit: cryptek, min: 1, max: 1, wargear: {} }) },
+        'unit-profile': { [`${cryptek}.line`]: record('Test Cryptek', { unit: cryptek, ...stats }) },
+      },
+      factions: [priced(cryptek, 'Test Cryptek', 50)],
+    })
+    const catalogue = catalogueOf(released)
+    const links = catalogue.vsRoster!.abilities ?? { records: { byId: {}, bySheet: {} }, names: {} }
+    // VS Data names the record as the core ability it stands for.
+    const read: LoadedCatalogue = {
+      ...catalogue,
+      vsRoster: { ...catalogue.vsRoster!, abilities: { ...links, names: { ...links.names, [`${cryptek}.support`]: 'Support' } } },
     }
-    const links = read.vsRoster!.abilities ?? { records: { byId: {}, bySheet: {} }, names: {} }
-    const bySheet = {
-      ...links.records.bySheet,
-      ...Object.fromEntries(Object.entries(records).map(([id, held]) => [`${priest.entryId}/${id}`, held])),
-    }
-    return { ...read, index, vsRoster: { ...read.vsRoster!, abilities: { ...links, records: { ...links.records, bySheet } } } }
-  }
-  /** The alerts a list of the squad and the Priest fields of those saved on these keys. */
-  const fieldedOf = (treed: LoadedCatalogue, keys: string[]) => {
-    const roster = { ...list, picks: [swapped, picked(priest.entryId, sororitas.catalogueId)] }
-    const timings = [{ moment: 'turn-start' as const, phase: null, turn: 'your-turn' as const }]
-    const units = [
-      { key: 0, name: 'Intercessor Squad', choices: [] },
-      { key: 1, name: 'Ministorum Priest', choices: [] },
-    ]
-    const settings = keys.map((key) => ({ key, ability: 'Damaged', description: '', timings }))
-    return fieldingReminders(treed, null, roster, units, settings).map(({ key }) => key)
-  }
-
-  it('fields an alert saved on its tree’s profile of an ability its VS Data sheet prints by another name’s value, and none for one it doesn’t print', () => {
-    // The tree's Damaged 3 has no VS Data record, so only its name ties it to the VS sheet's Damaged: 1-3 Wounds Remaining.
-    const treed = treedPriest([abilityProfile('tree-damaged', 'Damaged 3'), abilityProfile('tree-gone', 'Errata Gone')])
-    expect(fieldedOf(treed, ['datasheet:tree-damaged', 'datasheet:tree-gone'])).toEqual(['datasheet:tree-damaged:1'])
+    const picks = [{ entryId: `vs:${cryptek}`, vs: vsFirstPickOf(read, list, `vs:${cryptek}`)! }]
+    const sheets = rosterLoadoutDatasheets(read, savedPickRead({ ...list, picks }, 0)!, null)
+    const support = (sheet: { abilities: { name: string; kind: string; vsDataId?: string }[] } | null | undefined) =>
+      (sheet?.abilities ?? []).filter(({ name }) => name === 'Support').map(({ kind, vsDataId }) => `${kind}: ${vsDataId}`)
+    expect([support(sheets.selected), support(sheets.available)]).toEqual([[`core: ${cryptek}.support`], [`core: ${cryptek}.support`]])
   })
+})
 
-  it('fields an alert saved on a tree profile by name where its VS Data record is another unit’s, as a shared Fortification’s', () => {
-    const treed = treedPriest([abilityProfile('tree-damaged', 'Damaged 3')], { 'tree-damaged': 'ability:another-unit.damaged' })
-    expect(fieldedOf(treed, ['datasheet:tree-damaged'])).toEqual(['datasheet:tree-damaged:1'])
-  })
-
-  it('fields no alert by name where its tree prints two abilities under that name, so one variant’s never comes back on the other', () => {
-    const treed = treedPriest([abilityProfile('tree-damaged', 'Damaged 3'), abilityProfile('tree-damaged-other', 'Damaged 4')])
-    expect(fieldedOf(treed, ['datasheet:tree-damaged', 'datasheet:tree-damaged-other'])).toEqual([])
-  })
+it('carries the abilities a pick offers onto the unit’s datasheet, so a page can tell them from what it always has', () => {
+  const catalogue = vsOnlyProfiled(vsOnlyLoaded(pickRecords))
+  const list = { catalogueId: gladiusList.catalogueId, detachmentIds: [...gladiusList.detachmentIds] }
+  const vs = vsFirstPickOf(catalogue, list, intercessorSquad.entryId)!
+  const saved = savedPickRead({ ...list, picks: [{ entryId: intercessorSquad.entryId, vs }] }, 0)!
+  const sheet = rosterLoadoutDatasheets(catalogue, saved, null)
+  expect(sheet.selected?.abilities.flatMap(({ vsDataId, offers }) => (offers ? [[vsDataId, offers]] : []))).toEqual([
+    [squadPick.pick, squadPick.options],
+  ])
 })

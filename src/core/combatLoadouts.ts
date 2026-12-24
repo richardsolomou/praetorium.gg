@@ -188,15 +188,22 @@ export function compareOutcomes(left: RankedOutcome, right: RankedOutcome) {
  * Positive when `left` is the better order of the same attacks: the better attack, then the one doing more past the
  * defender's last model. Every order destroys a unit of one model alike, so without the uncapped means its order, and
  * the uncapped figures the simulator shows against it, would follow whichever order was tried first.
+ *
+ * Each mean counts in whole steps of `SAME`, so orders apart by rounding alone tie, but for a pair either side of a step's
+ * edge; and never only pairwise: two orders that each tie a third tie each other, so a search's pick never depends on
+ * the order it meets them in.
  */
 export function compareOrders(left: CombatResult, right: CombatResult) {
-  const ranked = compareOutcomes(left, right)
-  if (ranked) return ranked
-  for (const field of ['uncappedKills', 'uncappedDamage'] as const) {
+  for (const field of [...OUTCOME_PRIORITIES, 'uncappedKills', 'uncappedDamage'] as const) {
     const [mine, theirs] = [left[field], right[field]]
-    // Means left out of either side, as when wiping the larger target hides them, rank neither order.
-    if (mine === undefined || theirs === undefined) return 0
-    if (Math.abs(mine - theirs) > SAME) return mine - theirs
+    // Of orders of the same attacks, one leaves its uncapped means out where it is likelier to wipe the larger target, which
+    // hides what it does past the last model: it ranks above one showing them, as the likelier wipe does.
+    if (mine === undefined || theirs === undefined) {
+      if (mine !== theirs) return mine === undefined ? 1 : -1
+      continue
+    }
+    const steps = Math.round(mine / SAME) - Math.round(theirs / SAME)
+    if (steps) return steps
   }
   return 0
 }

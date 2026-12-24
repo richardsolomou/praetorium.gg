@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { hash } from 'node:crypto'
-import { catalogueSources, SNAPSHOT_SOURCE_NAMES, isSnapshotSourceName } from '../../src/server/catalogueSources'
+import { catalogueSources, disabledCatalogueSources, SNAPSHOT_SOURCE_NAMES, isSnapshotSourceName } from '../../src/server/catalogueSources'
 import { editionMfmVersions, readCatalogueComposition, validateEditionContinuity } from '../../src/server/catalogueComposition'
 import { recordsPrices } from '../../src/server/pricesRevisions'
 import {
@@ -20,8 +20,6 @@ import { materializeCatalogue } from './catalogueMaterialize'
 import { resolveCatalogueUpstream } from './catalogueUpstream'
 import { prepareCatalogueOutputs } from './catalogueOutputs'
 import { compiledChangeSource } from './catalogueHistoryCompile'
-import { checkIdDrops } from './catalogueIdDrops'
-import { checkFrozenNames } from './catalogueFrozenNames'
 import { fetchLiveCatalogue } from './liveCatalogueArchive'
 import type { OfflineReferenceVersion } from '../../src/contracts/offlineReference'
 
@@ -46,8 +44,6 @@ type Options = {
  * its server projections and browser downloads. Returns null when the sources have not moved.
  */
 export function prepareLiveRevision(root: string, compiler: string, { bootstrap = false, archive }: Options = {}) {
-  const terrainCache = process.env.CATALOGUE_BATTLEMASTER_CACHE?.trim() || path.join(root, 'battlemaster-cache')
-  process.env.CATALOGUE_BATTLEMASTER_CACHE = terrainCache
   return async (staging: string, previous: ReturnType<typeof liveCatalogueRevision>) => {
     const configured = readCatalogueComposition(path.resolve('catalogue'))
     let next = bootstrap
@@ -82,14 +78,6 @@ export function prepareLiveRevision(root: string, compiler: string, { bootstrap 
         next = { sources: baseSources, composition }
       }
     }
-    const terrainRevision = prior && readCatalogueComposition(prior)?.baseSources?.battlemaster.revision
-    if (prior && terrainRevision && fs.existsSync(path.join(prior, 'battlemaster/layouts'))) {
-      const cached = path.join(terrainCache, terrainRevision)
-      if (!fs.existsSync(cached)) {
-        fs.mkdirSync(path.dirname(cached), { recursive: true })
-        fs.cpSync(path.join(prior, 'battlemaster'), cached, { recursive: true })
-      }
-    }
     const composition = next.composition && {
       ...next.composition,
       editions: next.composition.editions.filter(
@@ -103,8 +91,11 @@ export function prepareLiveRevision(root: string, compiler: string, { bootstrap 
       ),
     }
     // A bootstrap derives the key from the catalogue's own composition, which records exactly what a refresh resolved,
-    // so a replica starting from a published catalogue finds unchanged upstream sources unchanged.
-    const sourceKey = hash('sha256', JSON.stringify({ sources: next.sources, composition }))
+    // so a replica starting from a published catalogue finds unchanged upstream sources unchanged. A source the build
+    // leaves out keeps its pin (`resolveCatalogueUpstream`), so leaving one out changes the key by naming it: the next
+    // refresh builds without it and checks the result against the revocations, whatever upstream did.
+    const leftOut = [...disabledCatalogueSources()].toSorted()
+    const sourceKey = hash('sha256', JSON.stringify({ sources: next.sources, composition, ...(leftOut.length ? { leftOut } : {}) }))
     const previousKey = previous && readLiveRevisionSources(previous.directory).key
     // A catalogue composed before its prices revisions were recorded is composed again, whatever its sources.
     const reusable = prior !== null && recordsPrices(prior)
@@ -158,12 +149,7 @@ export function prepareLiveRevision(root: string, compiler: string, { bootstrap 
         changes: catalogueChanges(older, newer),
       })
       writeCatalogueHistory(path.join(directory, CATALOGUE_HISTORY_FILE), history)
-      // A refresh that would strand saved selections is refused, so the previous revision keeps serving.
-      checkIdDrops(prior, directory, history)
     }
-    // VS Data's loaders name entries only by the frozen names, so a catalogue that names them otherwise is refused, and the
-    // previous revision keeps serving until they are re-frozen; a bootstrap copies a catalogue that already passed.
-    if (!bootstrap) checkFrozenNames(directory)
     const publicDirectory = await prepareCatalogueOutputs(directory, staging, compiler)
     const manifestFile = path.join(publicDirectory, 'offline-reference-version.json')
     const manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'))

@@ -33,7 +33,8 @@ const targetAdjustmentSchema = z.object({
 })
 export type TargetAdjustment = z.infer<typeof targetAdjustmentSchema>
 
-const attackAdjustmentSchema = combatSchema.shape.options.omit({ phase: true }).partial()
+// Snap Shooting is a rule's to give, as the Fire Overwatch Stratagem does, never a modifier.
+const attackAdjustmentSchema = combatSchema.shape.options.omit({ phase: true, snapShooting: true }).partial()
 type AttackAdjustment = z.infer<typeof attackAdjustmentSchema>
 
 /** Situational extras layered over the datasheet and its rules; each combines the way the game combines two sources. */
@@ -46,6 +47,13 @@ export const combatAdjustmentsSchema = z.object({
   feelNoPain: roll.nullable().optional(),
 })
 export type CombatAdjustments = z.infer<typeof combatAdjustmentsSchema>
+
+/** What an ability a player writes for a custom unit can grant: the simulator's own grants, picked from the schemas above. */
+export const abilityGrantsSchema = z.object({
+  ...weaponAdjustmentSchema.pick({ lethal: true, devastating: true, sustained: true, damageReroll: true }).shape,
+  ...attackAdjustmentSchema.pick({ hitReroll: true, woundReroll: true }).shape,
+  ...combatAdjustmentsSchema.pick({ feelNoPain: true }).shape,
+})
 
 /** A phase chooses its own grants, while numeric modifiers from both scopes cancel or accumulate. */
 export function combineAttackAdjustments(all: AttackAdjustment, phase: AttackAdjustment): AttackAdjustment {
@@ -79,7 +87,8 @@ const between = (value: number, low: number, high: number) => Math.min(high, Mat
 export function adjustCombatWeapon(weapon: CombatWeapon, adjustment: WeaponAdjustment): CombatWeapon {
   return {
     ...weapon,
-    skill: between(weapon.skill - (adjustment.skill ?? 0), 2, 6),
+    // One step past 2+ or 6+ is kept for the attack's own changes to take up, which then keep BS between them (`hitRolls`).
+    skill: between(weapon.skill - (adjustment.skill ?? 0), 1, 7),
     strength: Math.max(1, weapon.strength + (adjustment.strength ?? 0)),
     attacks: plus(weapon.attacks, adjustment.attacks ?? 0),
     ap: between(weapon.ap - (adjustment.ap ?? 0), -10, 0),
