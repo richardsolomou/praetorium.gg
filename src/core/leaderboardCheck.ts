@@ -30,6 +30,13 @@ export type LeaderboardHint =
   | { kind: 'one-sided'; winnerId: string; loserId: string; battles: number }
   | { kind: 'quick-climb'; playerId: string; rating: number; days: number; opponents: number }
 
+/** Names a reason whatever its figures, so one that only grew since a battle was judged is not a new one. */
+export const hintKey = (hint: LeaderboardHint) => (hint.kind === 'quick-climb' ? `${hint.kind}:${hint.playerId}` : hint.kind)
+
+/** Whether a battle an administrator judged fine is listed again: only for a reason it did not have then. */
+export const newlyUnusual = (hints: readonly LeaderboardHint[], judged: readonly string[] | undefined) =>
+  !judged || hints.some((hint) => !judged.includes(hintKey(hint)))
+
 /** A hint and how far past its threshold it is, from 1. */
 type Finding<K extends LeaderboardHint['kind']> = { hint: Extract<LeaderboardHint, { kind: K }>; weight: number }
 

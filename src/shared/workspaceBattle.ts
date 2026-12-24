@@ -41,7 +41,11 @@ export function workspaceScreen(workspace: Workspace, viewerId: string, rules: L
   const labels = new Map(report.map((entry) => [entry.seq, entry.text]))
   return {
     kind: 'battle' as const,
-    view: saysOffLeaderboard(state, workspace.players, Boolean(workspace.offLeaderboard))
+    view: saysOffLeaderboard(state, workspace.players, {
+      keptOff: Boolean(workspace.offLeaderboard),
+      // Only the service knows an imported score from one entered here, and says so in `offLeaderboard`.
+      imported: state.result?.reason === 'reported' && !workspace.offLeaderboard,
+    })
       ? { ...view, offLeaderboard: true as const }
       : view,
     clock: battleClock(

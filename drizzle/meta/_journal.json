@@ -141,6 +141,13 @@
       "when": 1798098531486,
       "tag": "0019_leaderboard_exclusions",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798099877964,
+      "tag": "0020_leaderboard_reviews",
+      "breakpoints": true
     }
   ]
 }

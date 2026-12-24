@@ -5,6 +5,7 @@ import { requireAdmin } from '../playerSession'
 import { mutationRpc, rpc } from '../rpc'
 import {
   adminBattleRankingSchema,
+  adminBattleReviewSchema,
   adminBattleSchema,
   adminConnectionSchema,
   adminLeaderboardChecksSchema,
@@ -179,6 +180,14 @@ export const rankBattleAsAdmin = createServerFn({ method: 'POST' })
   .handler(({ data }) =>
     adminAction(data.counts ? 'battle-put-back-on-leaderboard' : 'battle-kept-off-leaderboard', async (adminId) => {
       found(await app().service.adminLeaderboardService.rankBattle(data.battle, data.counts, adminId), 'that battle does not exist')
+    }),
+  )
+
+export const reviewBattleAsAdmin = createServerFn({ method: 'POST' })
+  .validator(adminBattleReviewSchema)
+  .handler(({ data }) =>
+    adminAction(data.reasons.length ? 'battle-marked-fine' : 'battle-checked-again', async (adminId) => {
+      found(await app().service.adminLeaderboardService.reviewBattle(data.battle, data.reasons, adminId), 'that battle does not exist')
     }),
   )
 

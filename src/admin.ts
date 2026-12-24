@@ -65,6 +65,8 @@ export type AdminAction =
   | 'battle-deleted'
   | 'battle-kept-off-leaderboard'
   | 'battle-put-back-on-leaderboard'
+  | 'battle-marked-fine'
+  | 'battle-checked-again'
   | 'player-kept-off-leaderboard'
   | 'player-put-back-on-leaderboard'
 
@@ -87,8 +89,8 @@ export type AdminConnection = {
   lastUsedAt: Date | null
 }
 
-/** Who keeps a battle or player off the leaderboard and since when; the name is null once that administrator's account is deleted. */
-export type AdminKeptOff = { by: string | null; at: number }
+/** Which administrator decided something and when; the name is null once their account is deleted. */
+export type AdminDecision = { by: string | null; at: number }
 
 /** A finished battle the leaderboard check found unusual, and why. */
 export type AdminCheckedBattle = { battle: AdminBattle; hints: LeaderboardHint[] }
@@ -96,7 +98,7 @@ export const LEADERBOARD_CHECKS_PAGE_SIZE = 20
 
 /** Everything kept off the leaderboard, latest first. */
 export type AdminLeaderboardExclusions = {
-  players: { id: string; name: string; image: string | null; colour: string | null; keptOff: AdminKeptOff }[]
+  players: { id: string; name: string; image: string | null; colour: string | null; keptOff: AdminDecision }[]
   battles: AdminBattle[]
 }
 
@@ -107,8 +109,10 @@ export type AdminBattle = {
   status: BattleStatus
   round: number
   players: { id: string; name: string; side: number }[]
-  /** Whether it ended scored by hand, which keeps it off the leaderboard without anyone deciding so. */
-  scoredByHand: boolean
+  /** How a finished battle's score was entered by hand, which keeps it off the leaderboard without anyone deciding so. */
+  byHand: 'as-played' | 'afterwards' | null
   /** Set while the battle itself is kept off the leaderboard, whatever is decided about its players. */
-  keptOff: AdminKeptOff | null
+  keptOff: AdminDecision | null
+  /** Set once judged fine, which leaves it out of the leaderboard check until a new reason applies. */
+  judgedFine: AdminDecision | null
 }

@@ -1,5 +1,12 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import { adminLeaderboardChecks, adminLeaderboardExclusions, heldCollectionPhotos, rankBattleAsAdmin, rankPlayerAsAdmin } from './admin'
+import {
+  adminLeaderboardChecks,
+  adminLeaderboardExclusions,
+  heldCollectionPhotos,
+  rankBattleAsAdmin,
+  rankPlayerAsAdmin,
+  reviewBattleAsAdmin,
+} from './admin'
 
 vi.mock('@tanstack/react-start', () => {
   const builder = () => ({ validator: () => builder(), handler: (handler: unknown) => handler })
@@ -8,7 +15,7 @@ vi.mock('@tanstack/react-start', () => {
 vi.mock('../rpc', () => ({ rpc: (work: () => unknown) => work(), mutationRpc: (work: () => unknown) => work() }))
 const { requireAdmin, adminLeaderboardService } = vi.hoisted(() => ({
   requireAdmin: vi.fn(),
-  adminLeaderboardService: { checks: vi.fn(), exclusions: vi.fn(), rankBattle: vi.fn(), rankPlayer: vi.fn() },
+  adminLeaderboardService: { checks: vi.fn(), exclusions: vi.fn(), rankBattle: vi.fn(), rankPlayer: vi.fn(), reviewBattle: vi.fn() },
 }))
 vi.mock('../playerSession', () => ({ requireAdmin }))
 beforeEach(() => void requireAdmin.mockResolvedValue('admin'))
@@ -48,6 +55,7 @@ it('refuses anyone but an administrator what is kept off the leaderboard, before
     [adminLeaderboardChecks, { page: 0 }],
     [adminLeaderboardExclusions, undefined],
     [rankBattleAsAdmin, { battle: 'token', counts: false }],
+    [reviewBattleAsAdmin, { battle: 'token', reasons: ['short-game'] }],
     [rankPlayerAsAdmin, { userId: 'player', counts: true }],
   ] as unknown as [(input: { data: unknown }) => Promise<unknown>, unknown][]
   for (const [call, data] of calls) await expect(call({ data })).rejects.toMatchObject({ status: 403 })

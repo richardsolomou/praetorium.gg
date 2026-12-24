@@ -3,9 +3,9 @@ import { Link } from '@tanstack/react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Swords } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import type { AdminBattle, AdminKeptOff } from '../../../admin'
-import type { LeaderboardHint } from '../../../core/leaderboardCheck'
-import { deleteBattleAsAdmin, rankBattleAsAdmin } from '../../functions'
+import type { AdminBattle, AdminDecision } from '../../../admin'
+import { hintKey, type LeaderboardHint } from '../../../core/leaderboardCheck'
+import { deleteBattleAsAdmin, rankBattleAsAdmin, reviewBattleAsAdmin } from '../../functions'
 import { battleStage } from '../../battleStage'
 import { useDateFormatting } from '../../dates'
 import { refreshAdminQueries } from '../../queries'
@@ -30,6 +30,10 @@ export function AdminBattleRow({ battle, hints = NO_HINTS }: { battle: AdminBatt
     mutationFn: (counts: boolean) => rankBattleAsAdmin({ data: { battle: battle.token, counts } }),
     onSuccess: done,
   })
+  const review = useMutation({
+    mutationFn: (reasons: string[]) => reviewBattleAsAdmin({ data: { battle: battle.token, reasons } }),
+    onSuccess: done,
+  })
   const stage = battleStage(battle.status)
   const sides = [...new Set(battle.players.map((player) => player.side))].map((side) =>
     battle.players
@@ -50,7 +54,7 @@ export function AdminBattleRow({ battle, hints = NO_HINTS }: { battle: AdminBatt
         detail={
           <>
             {hints.map((hint) => (
-              <span key={hint.kind + ('playerId' in hint ? hint.playerId : '')} className="block text-bone">
+              <span key={hintKey(hint)} className="block text-bone">
                 {hintText(hint, battle)}
               </span>
             ))}
@@ -61,7 +65,18 @@ export function AdminBattleRow({ battle, hints = NO_HINTS }: { battle: AdminBatt
                 `last move ${dates.date(battle.lastActivity)}`,
               ].join(' · ')}
             </span>
-            {battle.scoredByHand ? <span className="block">Scored by hand, so it doesn’t count on the leaderboard</span> : null}
+            {battle.byHand ? (
+              <span className="block">
+                {battle.byHand === 'afterwards' ? 'Its score was entered afterwards' : 'Scored by hand'}, so it doesn’t count on the
+                leaderboard
+              </span>
+            ) : null}
+            {battle.judgedFine ? (
+              <span className="block">
+                {decisionText('Marked as looking fine', battle.judgedFine, dates.date)}
+                {hints.length ? ', before a new reason' : ''}
+              </span>
+            ) : null}
             {battle.keptOff ? <span className="block">{keptOffText(battle.keptOff, dates.date)}</span> : null}
           </>
         }
@@ -87,6 +102,27 @@ export function AdminBattleRow({ battle, hints = NO_HINTS }: { battle: AdminBatt
                 Keep off
               </Button>
             ) : null}
+            {hints.length ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={review.isPending}
+                aria-label={`${title} looks fine`}
+                onClick={() => review.mutate(hints.map(hintKey))}
+              >
+                {review.isPending ? 'Saving…' : 'Looks fine'}
+              </Button>
+            ) : battle.judgedFine ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={review.isPending}
+                aria-label={`Check ${title} again`}
+                onClick={() => review.mutate([])}
+              >
+                {review.isPending ? 'Saving…' : 'Check again'}
+              </Button>
+            ) : null}
             <Button variant="ghost" size="sm" className="text-dim hover:text-destructive" onClick={() => setConfirming('delete')}>
               Delete
             </Button>
@@ -94,6 +130,7 @@ export function AdminBattleRow({ battle, hints = NO_HINTS }: { battle: AdminBatt
         }
       />
       {rank.error && !confirming ? <Problem error={rank.error} /> : null}
+      {review.error ? <Problem error={review.error} /> : null}
       {confirming === 'delete' ? (
         <ConfirmDialog
           title="Delete battle?"
@@ -128,9 +165,11 @@ export function AdminBattleRow({ battle, hints = NO_HINTS }: { battle: AdminBatt
   )
 }
 
+const decisionText = (what: string, { by, at }: AdminDecision, date: (at: number) => string) =>
+  `${what} by ${by ?? 'a former administrator'} on ${date(at)}`
+
 /** Who keeps something off the leaderboard and since when. */
-export const keptOffText = ({ by, at }: AdminKeptOff, date: (at: number) => string) =>
-  `Kept off the leaderboard by ${by ?? 'a former administrator'} on ${date(at)}`
+export const keptOffText = (keptOff: AdminDecision, date: (at: number) => string) => decisionText('Kept off the leaderboard', keptOff, date)
 
 function hintText(hint: LeaderboardHint, battle: AdminBattle) {
   const name = (id: string) => battle.players.find((player) => player.id === id)?.name ?? 'A former player'

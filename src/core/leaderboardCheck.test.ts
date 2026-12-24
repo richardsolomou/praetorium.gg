@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { handScored, leaderboardChecks, oneSided, quickClimb, shortGame } from './leaderboardCheck'
+import { handScored, hintKey, leaderboardChecks, newlyUnusual, oneSided, quickClimb, shortGame } from './leaderboardCheck'
 import type { StandingBattle } from './standings'
 
 const MINUTE = 60_000
@@ -61,6 +61,14 @@ describe('the leaderboard check', () => {
     })
     expect(climb(['bea', 'cat', 'dee', 'eve'], DAY)).toBeNull()
     expect(climb(['bea', 'bea', 'bea', 'bea'], 25 * DAY)).toBeNull()
+  })
+
+  it('lists a battle judged fine again for a new reason, not for the same one grown', () => {
+    const winning = (battles: number) => ({ kind: 'one-sided', winnerId: 'ann', loserId: 'bea', battles }) as const
+    const judged = [hintKey(winning(5))]
+    expect(newlyUnusual([winning(9)], judged)).toBe(false)
+    expect(newlyUnusual([winning(9), { kind: 'short-game', minutes: 3 }], judged)).toBe(true)
+    expect(newlyUnusual([winning(5)], undefined)).toBe(true)
   })
 
   it('lists a battle once with every reason, the most suspicious first', () => {

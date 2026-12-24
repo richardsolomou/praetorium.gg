@@ -55,6 +55,30 @@ export const putBackOnLeaderboard = procedure({ kind: t.string(), subjectId: t.s
   if (await tx.db.leaderboardExclusions.key.delete(exclusionKey(kind, subjectId))) await rankedBattlesChanged(tx, kind, subjectId)
 })
 
+export const leaderboardReviewsHeld = readProcedure({}, async (tx) => await tx.db.leaderboardReviews.iter())
+
+/** Judged fine again for another reason, a battle keeps the reasons it was judged for before. */
+export const reviewLeaderboardBattle = procedure(
+  { battleId: t.string(), reasons: t.array(t.string()), adminId: t.string() },
+  async (tx, { battleId, reasons, adminId }) => {
+    if (!(await tx.db.battles.id.find(battleId))) throw new SenderError('Battle unavailable')
+    const known = await tx.db.leaderboardReviews.battleId.find(battleId)
+    const row = {
+      battleId,
+      reasons: [...new Set([...(known?.reasons ?? []), ...reasons])],
+      reviewedBy: adminId,
+      reviewedAt: nowMs(tx),
+    }
+    if (known) await tx.db.leaderboardReviews.battleId.update(row)
+    else await tx.db.leaderboardReviews.insert(row)
+    touchAdmin(tx)
+  },
+)
+
+export const dropLeaderboardReview = procedure({ battleId: t.string() }, async (tx, { battleId }) => {
+  if (await tx.db.leaderboardReviews.battleId.delete(battleId)) touchAdmin(tx)
+})
+
 /** Battles as a list reads them, by ID, skipping deleted ones. */
 export const battleCardsForOperator = readProcedure({ battleIds: t.array(t.string()) }, async (tx, { battleIds }) => {
   if (battleIds.length > 500) throw new SenderError('Too many battles')
