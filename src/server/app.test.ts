@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { onceReady, readiness, warm } from './app'
 import { prepareReference } from './referenceApi'
+import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import type { Steps } from '../shared/steps'
 
 vi.mock('./referenceApi', () => ({ prepareReference: vi.fn(async () => {}) }))
@@ -11,6 +12,10 @@ afterEach(() => {
 })
 
 const projections = (loaded: string[] = []) => ({
+  *baseCatalogue(): Steps<void> {
+    loaded.push('base catalogue')
+    yield
+  },
   searchIndexFor: async () => {
     loaded.push('search')
     return null
@@ -23,10 +28,7 @@ const projections = (loaded: string[] = []) => ({
     loaded.push('simulator')
     return []
   },
-  catalogue: () => {
-    loaded.push('construction catalogue')
-    return null
-  },
+  catalogue: () => ({}) as LoadedCatalogue,
   servingEditions: construction(0).steps,
 })
 
@@ -56,7 +58,44 @@ it('loads the page projections after yielding startup', async () => {
   const beforeYield = [...loaded]
   await vi.runAllTimersAsync()
   await ready
-  expect({ beforeYield, loaded }).toEqual({ beforeYield: [], loaded: ['search', 'canonical', 'simulator', 'construction catalogue'] })
+  expect({ beforeYield, loaded }).toEqual({ beforeYield: [], loaded: ['base catalogue', 'search', 'canonical', 'simulator'] })
+})
+
+it('serves other work while the base catalogue loads', async () => {
+  const base = construction(50, 5)
+  const warming = warm({ ...projections(), baseCatalogue: base.steps, construction: construction(0).steps }, true)
+  await turns(2)
+  const stepsBeforeTurn = base.progress.steps
+  await warming
+  expect({ early: stepsBeforeTurn < 50, loaded: base.progress.steps }).toEqual({ early: true, loaded: 50 })
+})
+
+it('reads a catalogue that failed to load again, reports it once, and is ready only after that', async () => {
+  const reported = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const loaded: string[] = []
+  let failures = 2
+  const steps = projections(loaded)
+  const baseCatalogue = function* (): Steps<void> {
+    yield
+    if (failures--) throw new Error('files are being replaced')
+    yield* steps.baseCatalogue()
+  }
+  const askAgain = vi.fn(async () => {
+    loaded.push('waited')
+    return undefined
+  })
+  await warm({ ...steps, baseCatalogue, construction: construction(0).steps }, true, undefined, { answers: async () => false, askAgain })
+  const reports = reported.mock.calls.filter(
+    ([entry]) => (entry as { event?: string } | undefined)?.event === 'catalogue_load_failed',
+  ).length
+  reported.mockRestore()
+  expect({ loaded, reports }).toEqual({ loaded: ['waited', 'waited', 'base catalogue', 'search', 'canonical', 'simulator'], reports: 1 })
+})
+
+it('prepares nothing from a snapshot that holds no catalogue', async () => {
+  const loaded: string[] = []
+  await warm({ ...projections(loaded), catalogue: () => null, construction: construction(0).steps }, true)
+  expect(loaded).toEqual(['base catalogue'])
 })
 
 it('answers readiness before the construction indexes are built', async () => {

@@ -1,6 +1,8 @@
+import { hash } from 'node:crypto'
 import { expect, it } from 'vitest'
 import type { CanonicalCatalogue } from '../contracts/catalogue'
 import {
+  jsonHashSteps,
   referenceCorpusCooperatively,
   referenceCorpusFor,
   referenceDocument,
@@ -9,12 +11,28 @@ import {
 } from './referenceCorpus'
 import type { ReferenceDocument } from '../contracts/reference'
 import type { LoadedRules } from '../shared/rules'
+import { completeSteps } from '../shared/steps'
 import { bookOf } from './catalogue.fixtures'
 import { compileCanonicalCatalogue } from './canonicalCatalogue'
 import { VS_DATA_ATTRIBUTION } from '../shared/vsData'
 import { KOTC_MATCHUP_ID } from '../contracts/terrain'
 import { missionMatchup, referenceRecord } from './referenceService'
 import { missionMatchupSchema } from './referenceSchemas'
+
+it('hashes a value in parts as one hash of its JSON does', () => {
+  const value = {
+    catalogue: {
+      sheets: Array.from({ length: 250 }, (_, index) => ({ index, name: `"é" ${index}`, left: undefined, parts: [index, []] })),
+      none: [],
+      empty: {},
+      nothing: null,
+      left: undefined,
+      held: { on: true, gaps: [undefined, 1] },
+    },
+    documents: [{ id: 'one' }],
+  }
+  expect(completeSteps(jsonHashSteps(value))).toBe(hash('sha256', JSON.stringify(value)))
+})
 
 /** A faction whose detachments offer no force disposition. */
 const noDetachments = { icon: null, referenceDetachmentIds: [], detachments: [] }

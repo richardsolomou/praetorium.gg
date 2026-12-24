@@ -122,14 +122,16 @@ export function phaseSheet({
       return [...abilities.values()].map((same): Held => {
         const { slot, line } = same[0]!
         const reminders = remindersIn(same.map((each) => each.line))
+        // A core ability's effect can be its own name, as Lone Operative's is, which its row already says.
+        const nameOnly = ({ role, text }: PhaseLine) => role === 'ability' || routeSlug(text) === routeSlug(line.ability.name)
+        const when = reminders.flatMap((each) => (nameOnly(each.line) ? each.conditions : [])).join(', or ')
         const effects = reminders.flatMap(({ line: { role, text, bearer }, conditions }) =>
-          // A core ability's effect can be its own name, as Lone Operative's is, which its row already says.
-          role === 'ability' || routeSlug(text) === routeSlug(line.ability.name)
+          role === 'ability' || nameOnly({ role, text, ability: line.ability })
             ? []
             : [{ role, text, note: [bearer, conditions.join(', or ')].filter(Boolean).join(', ') }],
         )
         return {
-          ...named(line.ability, holderOf(unit, line.ability), limitOf(slot)),
+          ...named(line.ability, holderOf(unit, line.ability), [limitOf(slot), when].filter(Boolean).join(', ') || null),
           effects,
           partial: !effects.length || same.some(({ line: each }) => each.role === 'ability' || Boolean(each.conditional || each.condition)),
         }

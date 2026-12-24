@@ -174,13 +174,18 @@ function constructionFileIn(
 }
 
 /** Reads construction files, each parsed once however many reads of it one load makes. */
-export function constructionReader() {
-  const constructions = new Map<string, VsDataConstruction>()
+export function constructionReader(constructions = new Map<string, VsDataConstruction>()) {
   return (directory: string, editionId: string | undefined, folded = false) => {
     const found = constructionFileIn(directory, editionId, folded)
     if (!found) return null
     return { entry: found.entry, construction: remember(constructions, found.file, () => completeSteps(constructionSteps(found.file))) }
   }
+}
+
+/** A `constructionReader` that already holds the rules version's own file, read a step at a time. */
+export function* constructionReaderSteps(directory: string, editionId: string | undefined): Steps<ReturnType<typeof constructionReader>> {
+  const found = constructionFileIn(directory, editionId)
+  return constructionReader(new Map(found ? [[found.file, yield* constructionSteps(found.file)]] : []))
 }
 
 // The shell reads the construction file only through its shared takers, so a snapshot with the same ones shares it.
@@ -203,23 +208,21 @@ const legacyAllegiances = legacyIdsSchema.parse(rawUnits).allegiances ?? {}
  * priced from, with the datasheets sworn to one god there, and the current version's shell (`vsShellOf`), the only one
  * the options map covers.
  */
-export function vsRosterDefinitionsIn(
+export function vsRosterDefinitionsIn(...args: Parameters<typeof vsRosterDefinitionsSteps>): VsRosterWithShell | null {
+  return completeSteps(vsRosterDefinitionsSteps(...args))
+}
+
+/** `vsRosterDefinitionsIn`, a step at a time from reading the construction file on, where `constructionIn` does not hold it. */
+export function* vsRosterDefinitionsSteps(
   directory: string,
   nameOf: EntryName,
   editionId?: string,
-  constructionIn = constructionReader(),
-): VsRosterWithShell | null {
-  const found = constructionIn(directory, editionId)
-  return found && completeSteps(rosterDefinitionsSteps(found, nameOf))
-}
-
-/** `vsRosterDefinitionsIn` for one rules version, a step at a time from reading its construction file on. */
-export function* vsRosterDefinitionsSteps(directory: string, nameOf: EntryName, editionId: string): Steps<VsRosterWithShell | null> {
-  const found = constructionFileIn(directory, editionId)
+  constructionIn?: ReturnType<typeof constructionReader>,
+): Steps<VsRosterWithShell | null> {
+  const found = (constructionIn ?? (yield* constructionReaderSteps(directory, editionId)))(directory, editionId)
   if (!found) return null
-  const construction = yield* constructionSteps(found.file)
   yield
-  return yield* rosterDefinitionsSteps({ entry: found.entry, construction }, nameOf)
+  return yield* rosterDefinitionsSteps(found, nameOf)
 }
 
 function* rosterDefinitionsSteps(

@@ -214,10 +214,10 @@ export function withSealedEvents<B extends RepositoryBase>(Base: B) {
       )
     }
 
-    /** Who sits at a table and what they sealed, for working out which battlefields it can play on. */
-    async sealedEventTable(token: string, eventToken: string | undefined, round: number, table: number) {
+    /** Who sits at a table and what they sealed, for working out which battlefields it can play on, to a reader who may open the event. */
+    async sealedEventTable(token: string, eventToken: string | undefined, viewerId: string | null, round: number, table: number) {
       const record = await this.product.sealedEventByToken(token, eventToken)
-      if (!record) return undefined
+      if (!record || (record.privateTo && !record.privateTo.includes(viewerId ?? ''))) return undefined
       const { event, pairings, entries, organizerIds, teams } = record
       const pairing = pairings.find((candidate) => candidate.round === round && candidate.table === table)
       const picks = new Map(teams.map((team) => [team.teamId, team.disposition]))
@@ -344,8 +344,8 @@ export function withSealedEvents<B extends RepositoryBase>(Base: B) {
       return rosterSnapshotOrNull(snapshot)?.built?.limit ?? null
     }
 
-    async sealedEventByToken(token: string, viewerId: string | null = null, eventToken?: string) {
-      const record = await this.product.sealedEventByToken(token, eventToken)
+    async sealedEventByToken(token: string, viewerId: string | null = null, eventToken?: string, lists = true) {
+      const record = await this.product.sealedEventByToken(token, eventToken, lists)
       if (!record || (record.privateTo && !record.privateTo.includes(viewerId ?? ''))) return undefined
       const { kind, tournament, group, event, organizerIds, entries, teams, teamWarlords, pairings, squadPicks } = record
       const profiles = await this.accounts.profilesByIds([

@@ -3,9 +3,9 @@ import { servedVsDataUnits } from './servedVsData'
 import { withVsDataSaves } from '../shared/vsDataSaves'
 import { saveRosterSchema } from '../contracts/schemas'
 import { combatRuleChoiceSchema } from '../contracts/simulatorState'
-import { uniqueBy } from '../core/collections'
+import { remember, uniqueBy } from '../core/collections'
 import type { CombatResult } from '../core/combat'
-import { ignoredAdjustments, type IgnoredAdjustment } from '../core/combatAdjustmentEffects'
+import type { IgnoredAdjustment } from '../core/combatAdjustmentEffects'
 import { combatAdjustmentsSchema, type CombatAdjustments } from '../core/combatAdjustments'
 import { unquotedLabel } from '../core/combatReading'
 import { joinKey } from '../core/text'
@@ -18,25 +18,18 @@ import {
   type CombatRule,
   type CombatRuleEffect,
 } from '../core/combatRules'
-import type { CombatRequest } from '../core/combatMatchup'
-import { noExclusions, strongestWeaponPreferences, type CombatantSnapshot } from '../core/combatMatchup'
-import {
-  bestRosterMatches,
-  rosterCombatIndices,
-  rosterCombatRequest,
-  summarizeRosterCombat,
-  type CombatMetric,
-  type RosterCombatSummary,
-} from '../core/rosterCombatTable'
-import { forEachConcurrently } from '../shared/forEachConcurrently'
+import type { CombatantSnapshot } from '../core/combatMatchup'
+import { bestRosterMatches, rosterCombatIndices, type CombatMetric } from '../core/rosterCombatTable'
+import { failedPairing, type PairingUnit, type RosterPairing } from '../core/rosterPairing'
 import { calculateRosterPrice } from '../shared/pricing'
 import { combatantSnapshot, unitTotal } from '../shared/combatSnapshots'
-import { rosterCombatants } from '../shared/rosterCombatants'
+import { rosterCombatantSteps } from '../shared/rosterCombatants'
 import { variantUnitName } from '../shared/variantNames'
 import { READ_ONLY_TOOL, structured, toolError, type AgentTools } from './agentTools'
 import { app } from './app'
 import { agentPoolWork } from './agentPoolWork'
-import { combatCalculationPool } from './combatCalculationPool'
+import { completeStepsCooperatively } from './canonicalCatalogue'
+import { createCombatWorker, type RosterTableMessage, type RosterTableReply } from './combatCalculationPool'
 import {
   NO_PRIVATE_READER,
   patchedRoster,
@@ -47,13 +40,12 @@ import {
   type PrivateRosterReader,
 } from './rosterSources'
 
-// The table holds the shared workers simulate_combat uses, so one request may not hold them for long.
+// The table keeps two workers busy, so one request may not hold them for long.
 const COMPARISON_TIMEOUT_MS = 30_000
 // A 3,000-point list fields about 25 units; past that the answer grows beyond what an agent can read.
 const MAX_PAIRINGS = 625
-// Two pairings at a time, each asking a few calculations, keep a run's share of the pool's 64 pending calculations small.
-const LANES = 2
-const BATCH = 4
+/** Workers one table is shared between; `agentPoolWork` lets two tables run at once. */
+const TABLE_WORKERS = 2
 
 const PHASES = { shooting: 'ranged', melee: 'melee', shootingThenMelee: 'combined' } as const
 type Phase = keyof typeof PHASES
@@ -172,13 +164,15 @@ async function tableUnits(roster: Roster): Promise<TableUnit[] | 'unknown' | nul
   const price = calculateRosterPrice({ ...roster, units: roster.picks }, loaded, rules)
   const pointsOf = new Map((price?.units ?? []).map((unit) => [unit.key, unit.points]))
   const pickIndices = rosterCombatIndices(roster.picks)
-  const projections = rosterCombatants(loaded, rules, {
-    catalogueId: roster.catalogueId,
-    detachmentIds: roster.detachmentIds,
-    picks: roster.picks,
-    pickIndices,
-    inactivePicks: [],
-  })
+  const projections = await completeStepsCooperatively(
+    rosterCombatantSteps(loaded, rules, {
+      catalogueId: roster.catalogueId,
+      detachmentIds: roster.detachmentIds,
+      picks: roster.picks,
+      pickIndices,
+      inactivePicks: [],
+    }),
+  )
   return pickIndices.map((pickIndex, at) => {
     const fielded = projections[at]
     const pick = roster.picks[pickIndex]!
@@ -335,102 +329,73 @@ function chosenOptions(
   return { taken, ambiguous }
 }
 
-const BUSY = 'The calculation service is busy.'
-
-/**
- * A pairing's summary, each phase's chances of each number of models destroyed, which a points share reads, and the
- * modifiers that changed nothing in it.
- */
-type Pairing = { summary: RosterCombatSummary; kills: Partial<Record<keyof RosterCombatSummary, number[]>>; ignored: IgnoredAdjustment[] }
-const SUMMARY_PHASES = ['ranged', 'melee', 'combined'] as const
-
 /** Every pairing of the two sides' units under `adjustments` it could finish before `signal` aborts, keyed by `row:column`. */
 async function calculateTable(attackers: TableUnit[], defenders: TableUnit[], adjustments: CombatAdjustments, signal: AbortSignal) {
-  const stop = new AbortController()
-  const abort = () => stop.abort(signal.reason)
-  signal.addEventListener('abort', abort, { once: true })
-  const calculate = async (requests: CombatRequest[]) => {
-    const answers = []
-    for (let start = 0; start < requests.length; start += BATCH)
-      answers.push(
-        ...(await Promise.all(
-          requests.slice(start, start + BATCH).map((request) => combatCalculationPool.calculate(request, stop.signal)),
-        )),
-      )
-    return answers
-  }
   // Repeated units, such as two identical squads, share one calculation per opponent.
-  const identities = new Map<string, number>()
-  const identity = (unit: TableUnit) => {
-    const key = JSON.stringify([unit.snapshot, unit.error])
-    if (!identities.has(key)) identities.set(key, identities.size)
-    return identities.get(key)!
-  }
-  const rows = attackers.map(identity)
-  const columns = defenders.map(identity)
-  const pairings = new Map<string, Promise<Pairing>>()
-  const results = new Map<string, Pairing>()
-  let stoppedBy: string | undefined
-  const cells = [...attackers.keys()].flatMap((row) => [...defenders.keys()].map((column) => [row, column] as const))
-  try {
-    await forEachConcurrently(
-      cells,
-      LANES,
-      async ([row, column]) => {
-        const attacker = attackers[row]!
-        const defender = defenders[column]!
-        const key = `${rows[row]}:${columns[column]}`
-        const pairing =
-          pairings.get(key) ??
-          (async () => {
-            const preferences = await strongestWeaponPreferences(
-              attacker.snapshot,
-              defender.snapshot,
-              { preferences: {}, excluded: noExclusions(), allocation: [] },
-              adjustments,
-              calculate,
-            )
-            const { request, unavailable, matchup } = rosterCombatRequest(
-              attacker.snapshot,
-              defender.snapshot,
-              attacker.error ?? defender.error,
-              preferences,
-              adjustments,
-            )
-            const answer = await combatCalculationPool.calculate(request, stop.signal)
-            return {
-              summary: summarizeRosterCombat(answer, unavailable),
-              kills: Object.fromEntries(
-                SUMMARY_PHASES.flatMap((phase) => {
-                  const result = answer[phase]?.result
-                  return result ? [[phase, result.kills]] : []
-                }),
-              ),
-              ignored: Object.keys(adjustments).length ? ignoredAdjustments(adjustments, matchup.scenario) : [],
-            }
-          })()
-        pairings.set(key, pairing)
-        try {
-          results.set(`${row}:${column}`, await pairing)
-        } catch (error) {
-          if (stop.signal.aborted) return
-          const message = error instanceof Error ? error.message : String(error)
-          // Someone else holds the shared workers, so the rest of the table waits for another request.
-          if (message === BUSY) {
-            stoppedBy = 'The simulator was busy, so the table stopped early.'
-            stop.abort(error)
-            return
-          }
-          const failed = { error: message }
-          results.set(`${row}:${column}`, { summary: { ranged: failed, melee: failed, combined: failed }, kills: {}, ignored: [] })
-        }
-      },
-      stop.signal,
-    )
-  } finally {
-    signal.removeEventListener('abort', abort)
-  }
-  return { results, stoppedBy: stoppedBy ?? (signal.aborted ? 'The table reached its time limit.' : undefined) }
+  const [rows, columns] = [distinctUnits(attackers), distinctUnits(defenders)]
+  const cells = rows.units.flatMap((_, row) => columns.units.map((__, column): [number, number] => [row, column]))
+  const calculated = new Map<string, RosterPairing>()
+  await Promise.all(
+    Array.from({ length: Math.min(TABLE_WORKERS, cells.length) }, (_, lane) =>
+      workThrough(
+        {
+          kind: 'roster-table',
+          attackers: rows.units,
+          defenders: columns.units,
+          adjustments,
+          cells: cells.filter((__, at) => at % TABLE_WORKERS === lane),
+        },
+        signal,
+        ([row, column], pairing) => calculated.set(`${row}:${column}`, pairing),
+      ),
+    ),
+  )
+  const results = new Map<string, RosterPairing>()
+  for (const [row, attacker] of rows.of.entries())
+    for (const [column, defender] of columns.of.entries()) {
+      const pairing = calculated.get(`${attacker}:${defender}`)
+      if (pairing) results.set(`${row}:${column}`, pairing)
+    }
+  return { results, stoppedBy: signal.aborted ? 'The table reached its time limit.' : undefined }
+}
+
+/** A side's units as a worker reads them, each once, and which of those each unit of the side is. */
+function distinctUnits(side: readonly TableUnit[]) {
+  const places = new Map<string, number>()
+  const units: PairingUnit[] = []
+  const of = side.map(({ snapshot, error }) => {
+    const unit = { snapshot, ...(error ? { error } : {}) }
+    return remember(places, JSON.stringify(unit), () => units.push(unit) - 1)
+  })
+  return { units, of }
+}
+
+/**
+ * Has one worker of its own answer a share of the table: choosing each pairing's weapons is most of the work, and on the
+ * server's one thread it would hold every other request. Ends once every pairing is answered or `signal` aborts; those of a
+ * worker that stops by itself are answered with that.
+ */
+function workThrough(table: RosterTableMessage, signal: AbortSignal, found: (cell: [number, number], pairing: RosterPairing) => void) {
+  return new Promise<void>((resolve) => {
+    const worker = createCombatWorker()
+    const left = new Map(table.cells.map((cell) => [cell.join(':'), cell]))
+    const stop = () => void worker.terminate()
+    worker.on('message', ({ cell, pairing }: RosterTableReply) => {
+      left.delete(cell.join(':'))
+      found(cell, pairing)
+      if (!left.size) stop()
+    })
+    // An error also ends the worker, which `exit` reports.
+    worker.on('error', () => {})
+    worker.on('exit', () => {
+      signal.removeEventListener('abort', stop)
+      if (!signal.aborted) for (const cell of left.values()) found(cell, failedPairing('The calculation worker stopped.'))
+      resolve()
+    })
+    signal.addEventListener('abort', stop, { once: true })
+    if (signal.aborted) stop()
+    else worker.postMessage(table)
+  })
 }
 
 /**

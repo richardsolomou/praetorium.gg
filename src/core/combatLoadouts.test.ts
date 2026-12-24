@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest'
 import type { Datasheet } from './datasheet'
 import type { CombatResult } from './combat'
 import type { CombatCarrier } from './combatLoadout'
-import { DEFAULT_COMBAT_OPTIONS } from './combat'
+import { calculateCombatSequence, DEFAULT_COMBAT_OPTIONS } from './combat'
 import { combatAttackInput, combatAttacks } from './combatScenario'
 import {
   compareLoadouts,
   compareOrders,
   compareOutcomes,
   estimateKey,
+  loadoutMemo,
   loadoutOdds,
   loadoutProfileOdds,
   loadoutSheet,
@@ -130,6 +131,66 @@ describe('optimization phase', () => {
     )
     // The simulator's own result for the current loadout carries no ranking, so it compares by what is fielded.
     expect(compareLoadouts(first!, { ...second!, ranking: undefined })).toBeGreaterThan(0)
+  })
+  it('finds what trying every weapon mode afresh finds, with a leader and what earlier loadouts worked out', () => {
+    const mode = (
+      piece: string,
+      name: string,
+      phase: 'ranged' | 'melee',
+      values: Record<string, string>,
+    ): Datasheet['profiles'][number] => ({
+      id: `${piece}-${name}`,
+      name: `➤ ${piece} - ${name}`,
+      type: phase === 'ranged' ? 'Ranged Weapons' : 'Melee Weapons',
+      count: 1,
+      values: Object.entries({ A: '2', [phase === 'ranged' ? 'BS' : 'WS']: '3+', S: '5', AP: '-1', D: '1', Keywords: '-', ...values }).map(
+        ([characteristic, value]) => ({ name: characteristic, value }),
+      ),
+    })
+    const member = (name: string, attacks: string) => {
+      const profiles = [
+        mode('Gun', 'spread', 'ranged', { A: attacks }),
+        mode('Gun', 'focused', 'ranged', { AP: '-3', D: '2' }),
+        mode('Cannon', 'frag', 'ranged', { A: 'D6', S: '4' }),
+        mode('Cannon', 'krak', 'ranged', { A: '1', S: '9', D: 'D6' }),
+        mode('Blade', 'sweep', 'melee', { A: '6' }),
+        mode('Blade', 'strike', 'melee', { D: '3' }),
+      ]
+      return { sheet: datasheetFixture({ name, profiles }), carriers: squad({ Gun: 1, Cannon: 1, Blade: 1 }, 1), models: 1, rules: [] }
+    }
+    const loadout = (entryId: string, attacks: string) => ({
+      members: [
+        { pickIndex: 0, pick: { entryId }, ...member('Squad', attacks) },
+        { pickIndex: 1, pick: { entryId: 'leader' }, ...member('Leader', '3') },
+      ],
+    })
+    const candidates = [loadout('first', '4'), loadout('second', '5'), loadout('third', '4')]
+    const tough = { ...setup, target: { ...setup.target, groups: [{ ...setup.target.groups[0]!, models: 6, wounds: 3 }] } }
+    const options = { ...scoring, phases: { ranged: tough, melee: tough } }
+    const afresh = (tried: (typeof candidates)[number]) => {
+      const [unit, leader] = tried.members
+      const attacker = { ...unit!, companions: [leader!] }
+      const attacks = (preferences: Record<string, string>) => combatAttacks(attacker, scoring.opponent, preferences, scoring.excluded)
+      const found: { preferences: Record<string, string>; outcome: CombatResult }[] = []
+      const walk = (preferences: Record<string, string>) => {
+        const { ranged, melee } = attacks(preferences)
+        const open = [...ranged.plan.choices, ...melee.plan.choices].find(({ key }) => !(key in preferences))
+        if (open) return open.options.forEach(({ value }) => walk({ ...preferences, [open.key]: value }))
+        const inputs = [ranged, melee].map((attack) => combatAttackInput(attack, tough.target, tough.options, {})!)
+        found.push({ preferences, outcome: calculateCombatSequence(inputs, undefined, [], { uncapped: false }) })
+      }
+      walk({})
+      expect(found.length).toBeGreaterThan(16)
+      return found.reduce((best, one) => (compareOutcomes(one.outcome, best.outcome) > 0 ? one : best))
+    }
+    const memo = loadoutMemo()
+    for (const tried of candidates) {
+      const { preferences, outcome } = afresh(tried)
+      const best = optimizeLoadout({ candidates: [tried] }, options, 'combined', undefined, memo).best!
+      expect(best.preferences).toEqual(preferences)
+      expect(best.ranking).toEqual({ wipe: outcome.wipe, meanKills: outcome.meanKills, meanDamage: outcome.meanDamage })
+      expect(best).toEqual(optimizeLoadout({ candidates: [tried] }, options).best)
+    }
   })
   it('keeps the shooting type the player chose', () => {
     const gun = weapon('Gun', 'ranged', '8')

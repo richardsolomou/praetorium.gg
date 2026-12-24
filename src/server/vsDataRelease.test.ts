@@ -1874,6 +1874,37 @@ it('gives a Crucible unit the provisional abilities that reference it and name n
   ])
 })
 
+it('keeps each Combat Patrol whole, under its Detachment’s ID', () => {
+  fs.rmSync(directory, { recursive: true })
+  const id = 'necrons.test-guard'
+  const data = {
+    units: [
+      {
+        id: `${id}.overlord`,
+        name: 'Overlord',
+        warlord: true,
+        models: [{ name: 'Overlord', count: 1, wargear: [{ name: 'Blade', count: 1 }] }],
+      },
+    ],
+    enhancements: [{ name: 'Relic', default: true }, { name: 'Ward' }],
+    stratagems: ['Advance'],
+  }
+  const patrol = { kind: 'combat-patrol', id, name: 'Test Guard', aliases: [], category: 'combat-patrols', data }
+  const detachment = { kind: 'detachment', id, name: 'Test Guard', aliases: [], category: 'rosters', data: { faction: 'necrons' } }
+  writeFiles(directory, vsDataReleaseFiles([detachment, patrol]))
+  const file = `${directory}.construction.json`
+  writeVsDataConstruction(directory, file)
+  const definitions = vsDataDefinitions(vsDataConstructionSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8'))))
+  expect(definitions.get('combat-patrol', id)).toEqual({ id, name: 'Test Guard', data })
+})
+
+// The prices revision hashes this file, so an empty kind would reprice every stored list for nothing.
+it('writes no Combat Patrol kind for a release without one', () => {
+  const file = `${directory}.construction.json`
+  writeVsDataConstruction(directory, file)
+  expect(vsDataConstructionSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8'))).definitions).not.toHaveProperty('combat-patrol')
+})
+
 it('names the units the identity marks absent from the rules version as unavailable', () => {
   fs.rmSync(directory, { recursive: true })
   writeFiles(directory, vsDataReleaseFiles([record], 'MFM 1.6', [{ kind: 'unit', id: 'necrons.dropped', name: 'Dropped', absent: true }]))

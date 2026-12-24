@@ -59,12 +59,14 @@ const mark = (rosterId: string, revision: string, points = 1_000, updatedAt = 1)
 function store(rows: ReturnType<typeof list>[], marks: RosterPointsMark[]) {
   const held = new Map(marks.map((stored) => [stored.rosterId, stored]))
   const runs: string[] = []
+  const stored: string[][] = []
   const repository = {
     pushRosters: async () => ({ rosters: rows, marks: [...held.values()], next: null }),
     replaceRosterPointsMarks: async (revision: string, replaced: RosterPointsMark[]) => {
       // As `newestPointsRevision`: a revision a newer one replaced stores nothing.
       if (runs.at(-1) !== revision && runs.includes(revision)) return []
       if (runs.at(-1) !== revision) runs.push(revision)
+      stored.push(replaced.map(({ rosterId }) => rosterId))
       return replaced.flatMap((next) => {
         const previous = held.get(next.rosterId)
         held.set(next.rosterId, next)
@@ -77,7 +79,7 @@ function store(rows: ReturnType<typeof list>[], marks: RosterPointsMark[]) {
     await noticeRosterPointsChanges(repository as never, { notify: (sent) => (notices += sent.length) })
     return notices
   }
-  return { held, run }
+  return { held, stored, run }
 }
 
 beforeEach(() => {
@@ -136,4 +138,33 @@ it('sends no notice when a rollback restores the prices a correction replaced', 
   prices.older = 'older-before'
   pricing.points = 1_000
   expect([before, corrected, await run()]).toEqual([0, 1, 0])
+})
+
+it('stores again only the marks of lists edited or priced otherwise since', async () => {
+  const rows = [list('same', 'marines'), list('edited', 'marines'), list('priced', 'marines')]
+  const { stored, run } = store(rows, [
+    mark('same', 'current-prices'),
+    mark('edited', 'current-prices', 1_000, 0),
+    mark('priced', 'current-prices', 990),
+  ])
+  expect([await run(), await run(), stored]).toEqual([0, 0, [['edited', 'priced'], []]])
+})
+
+it('sends no notice when a rollback restores prices an update that moved no total had brought', async () => {
+  const { run } = store([list('current', 'marines')], [mark('current', 'before')])
+  const before = prices.current!
+  try {
+    await run()
+    prices.steady = 'steady-moved'
+    const unmoved = await run()
+    prices.current = 'current-corrected'
+    pricing.points = 1_010
+    const corrected = await run()
+    prices.current = before
+    pricing.points = 1_000
+    expect([unmoved, corrected, await run()]).toEqual([0, 1, 0])
+  } finally {
+    prices.current = before
+    prices.steady = 'steady-prices'
+  }
 })
