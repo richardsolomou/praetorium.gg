@@ -179,7 +179,7 @@ test('a group seals lists for a game night and plays them from the group page', 
     { name: 'battle_creation_started', properties: { source: 'hidden-list-game' } },
     { name: 'battle_creation_submitted', properties: { format: '1v1', source: 'hidden-list-game' } },
   ])
-  await expect(owner.getByText('Host army').first()).toBeVisible()
+  await expect(owner.getByText('Host army').filter({ visible: true }).first()).toBeVisible()
   const battlePath = new URL(owner.url()).pathname
 
   // Hidden-list games stay off the tournaments page, and their own address opens them on the group, even once played.
@@ -208,7 +208,7 @@ test('a group seals lists for a game night and plays them from the group page', 
   await expect(game.locator(`a[href="${battlePath}"]`)).toBeVisible()
   await screenshot(owner, 'group-game-after-midnight.png', { fullPage: true })
   await game.locator(`a[href="${battlePath}"]`).click()
-  await expect(owner.getByText('Host army').first()).toBeVisible()
+  await expect(owner.getByText('Host army').filter({ visible: true }).first()).toBeVisible()
   await ownerContext.close()
   await memberContext.close()
 })
@@ -283,7 +283,7 @@ test('a group plays a solo-vs-pair hidden-list game, its players taking their ow
 
   await game(solo).getByRole('button', { name: 'Start battle' }).click()
   await solo.waitForURL(/\/battles\/[^/]+$/)
-  await expect(solo.getByText('Solo army').first()).toBeVisible()
+  await expect(solo.getByText('Solo army').filter({ visible: true }).first()).toBeVisible()
   await Promise.all(contexts.map((context) => context.close()))
 })
 
