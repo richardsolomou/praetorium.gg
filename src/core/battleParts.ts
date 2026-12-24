@@ -26,8 +26,10 @@ export type BattleMarks = { v: typeof BATTLE_PARTS_VERSION; parts: string; log?:
 
 /** The log's entries after the one at `from`, 0 for the whole log, and what the log then ends on, holds and digests to. */
 export type LogChanges = LogMark & { from: number; entries: LoggedCommand[]; count: number }
+/** A part's value. Never `unknown`, which a server function can't tell is sendable, so its whole answer would read as `{}`. */
+type Part = object | null | undefined
 /** Each part of a screen that differs, whole, and the digest of the resulting marks. */
-type ScreenChanges = { v: typeof BATTLE_PARTS_VERSION; parts: Record<string, unknown>; digest: string }
+type ScreenChanges = { v: typeof BATTLE_PARTS_VERSION; parts: Record<string, Part>; digest: string }
 /** What an answer sends in place of a screen and a log. */
 export type BattleChanges<Copy = unknown> = ScreenChanges & {
   log?: LogChanges
@@ -56,7 +58,7 @@ export type HeldBattle<Screen extends PartedScreen = PartedScreen, Copy = unknow
 
 /** Each list's length, which names every part. */
 type Shape = { units: number[]; spans: number; report: number | null; timeline: number | null }
-type Parts = Map<string, unknown>
+type Parts = Map<string, Part>
 
 const DIGEST_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
 const DIGEST_LENGTH = 9
@@ -117,7 +119,7 @@ function partsOf(screen: PartedScreen): Parts {
   const { players, setup, ...table } = view
   const { spans, ...running } = clock
   const { mission, ...kind } = rest
-  const parts: Parts = new Map<string, unknown>([
+  const parts: Parts = new Map<string, Part>([
     ['s', { ...kind, shape: shapeOf(screen) }],
     ['view', table],
     ['setup', setup],
