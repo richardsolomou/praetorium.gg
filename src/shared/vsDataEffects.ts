@@ -927,15 +927,38 @@ const beforeBattle = (moment: VsDataChoiceMoment): moment is BeforeBattle =>
  * A selection with each moment a pick opens in a reminder's terms, so a reader matches it to the battle's moments as alerts are.
  * Praetorium takes every moment before the first battle round from round 1, so Read Mission Objectives reads as battle
  * formations, a moment a bundle from before it knows too.
+ *
+ * A pick made of parts keeps each part's own pick and how long it holds, and around them the whole in the terms the pick
+ * authority reads, as does a bundle from before parts, which strips them from the facts it is sent and from a list it
+ * freezes. The whole never limits more than the parts: every part's picks at one moment, as many as `choose` or the roll
+ * gives; no roll of its own, as a roll of the whole would count a chosen part and a rolled one as two moments; any repeat
+ * where a roll spends nothing; and holding the battle while any part does, as a part held until completed would wait on
+ * one that never is. Each part's own limits wait on a reader of parts.
  */
-const choiceSelectionOf = ({ at, ...selection }: z.infer<typeof selectionSchema>): ChoiceSelection => ({
-  ...selection,
-  at: at.map((moment): ChoiceMoment => {
+const choiceSelectionOf = ({ at, parts, ...selection }: z.infer<typeof selectionSchema>): ChoiceSelection => {
+  const moments = at.map((moment): ChoiceMoment => {
     if (beforeBattle(moment)) return { moment: moment.at === 'read-mission-objectives' ? 'battle-formations' : moment.at }
     const { rounds, ...timing } = moment
     return { ...reminderTimingOf(timing), ...(rounds ? { rounds } : {}) }
-  }),
-})
+  })
+  if (!parts) return { ...selection, at: moments }
+  const { roll, ...whole } = selection
+  const lasts = (part: (typeof parts)[number]) => part.lasts ?? selection.lasts
+  return {
+    ...whole,
+    at: moments,
+    choose: Math.max(selection.choose, roll?.count ?? 0) * parts.length,
+    ...(roll && !roll.spends ? { repeat: 'free' as const } : {}),
+    lasts: parts.some((part) => lasts(part) === 'battle') ? 'battle' : selection.lasts,
+    parts: parts.map((part) => ({
+      name: part.name,
+      options: part.options,
+      choose: selection.choose,
+      ...(roll ? { roll } : {}),
+      lasts: lasts(part),
+    })),
+  }
+}
 
 /** The end of what a Battle-shock entry's own unit does: a unit fights in either player's turn, but shoots and moves in its own. */
 const SHOCK_AFTER = {

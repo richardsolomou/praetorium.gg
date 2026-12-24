@@ -581,7 +581,8 @@ it('freezes a pick in parts with each part’s own pick, and the whole in the te
   ])
 })
 
-// Alice's army, going first; until a reader of parts limits each part, the pick authority reads the whole.
+// Alice's army, going first; until a reader of parts limits each part, the pick authority reads the whole. A bundle from
+// before parts strips them, from the facts it is sent as from the list it freezes, and reads the same whole.
 const clockAt = (now: BattleMoment): ChoiceClock => ({
   now,
   order: (moment) => ((moment.round - 1) * 2 + (moment.turn === ALICE ? 0 : 1)) * PHASES.length + PHASES.indexOf(moment.phase),

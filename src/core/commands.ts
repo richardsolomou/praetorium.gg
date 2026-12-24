@@ -72,8 +72,8 @@ const choiceSelectionSchema = z.object({
   lasts: choiceLasts,
   stacks: z.literal(true).optional(),
   starts: choiceOptions.optional(),
-  // Each part's own pick of a pick made of parts (`FrozenChoicePart`). A bundle from before parts strips them and reads
-  // the whole in the terms around them, which fielding writes to limit no less than the parts.
+  // Each part's own pick of a pick made of parts (`ChoicePart`). A bundle from before parts strips them and reads the
+  // whole around them, which the compile writes never to limit more than the parts do.
   parts: z
     .array(z.object({ name, options: choiceOptions, choose: choiceCount, roll: choiceRoll.optional(), lasts: choiceLasts }))
     .min(2)

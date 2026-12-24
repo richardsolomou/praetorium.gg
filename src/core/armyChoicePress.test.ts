@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { ChoiceClock, FrozenChoiceLimit, FrozenChoiceSelection } from './armyChoiceLimits'
+import type { ChoiceClock, FrozenChoiceLimit } from './armyChoiceLimits'
 import { armyChoiceClock, armyChoiceCompletion, armyChoicePress, momentPickRolled, nextPickRound } from './armyChoicePress'
 import type { ArmyChoiceUse, BattleMoment } from './battle'
-import type { BattleChoice } from './battleChoices'
+import type { BattleChoice, ChoiceSelection } from './battleChoices'
 import { ALICE, BOB } from './battle.fixtures'
 import { PHASES, type Phase } from './battlePhases'
 
@@ -21,7 +21,7 @@ const use = (rule: string, option: string, moment: BattleMoment, extra: Partial<
   ...extra,
 })
 const ownCommand = { moment: 'phase-start', phase: 'command', turn: 'your-turn' } as const
-const limited = (rule: string, selection: FrozenChoiceSelection, extra: Omit<FrozenChoiceLimit, 'rule' | 'selection'> = {}) => [
+const limited = (rule: string, selection: ChoiceSelection, extra: Omit<FrozenChoiceLimit, 'rule' | 'selection'> = {}) => [
   { rule, selection, ...extra },
 ]
 
@@ -91,7 +91,7 @@ describe('pressing an army pick whose list froze its limits', () => {
 describe('pressing Nurgle’s Gift while Final Ingredient adds a Gift', () => {
   const GIFT = 'Nurgle’s Gift (Aura)'
   const gifts = choiceOf(GIFT, ['Miasma', 'Rot', 'Plague'])
-  const battleLong: FrozenChoiceSelection = { choose: 1, at: [{ moment: 'battle-formations' }], repeat: 'free', lasts: 'battle' }
+  const battleLong: ChoiceSelection = { choose: 1, at: [{ moment: 'battle-formations' }], repeat: 'free', lasts: 'battle' }
   const press = (limits: FrozenChoiceLimit[], uses: ArmyChoiceUse[], round: number, label: string) =>
     armyChoicePress(limits, gifts, uses, clockAt(at(round)), label)
   const picked = [use(GIFT, 'Miasma', at(1))]
@@ -124,7 +124,7 @@ describe('the words around an army pick', () => {
   // The switch follows this: a phase later in the round, both rolled drugs are still the pick of the round's one window.
   it('reads how the pick window’s pick came through the window’s later phases', () => {
     const DRUGS = 'Combat Drugs'
-    const selection: FrozenChoiceSelection = {
+    const selection: ChoiceSelection = {
       choose: 1,
       roll: { count: 2, spends: false, duplicates: 'no-effect' },
       at: [ownCommand],
@@ -137,7 +137,7 @@ describe('the words around an army pick', () => {
   })
 
   it('names the round Harbingers of Dread picks next, only outside its rounds', () => {
-    const harbingers: FrozenChoiceSelection = {
+    const harbingers: ChoiceSelection = {
       choose: 1,
       at: [{ moment: 'round-start', phase: null, turn: 'either', rounds: [1, 2, 4] }],
       repeat: 'once-per-battle',

@@ -1192,7 +1192,7 @@ it('keeps a rule’s options beside each pick limit, naming every rule a limit i
 
 // Code Chivalric's Oath is a Deed and a Quality, each picked on its own as Read Mission Objectives ends, and Heroes of
 // Legend puts its own selection in place (vs-data selection.parts): a reader that refused either held back both blocks.
-it('keeps a selection in parts at Read Mission Objectives, and an override of it, naming the rule it overrides', () => {
+it('compiles a selection in parts at Read Mission Objectives, and an override of it, inside a whole an older reader takes', () => {
   fs.rmSync(directory, { recursive: true })
   const code = { kind: 'ability', id: 'imperial-knights.code-chivalric' }
   const oath = {
@@ -1230,16 +1230,26 @@ it('keeps a selection in parts at Read Mission Objectives, and an override of it
     return { choiceSelection, choiceOverrides }
   }
   // Praetorium takes every moment before the first battle round from round 1, so it reads Read Mission Objectives as
-  // battle formations, the moment a reader before it knows.
-  const compacted = { ...oath, at: [{ moment: 'battle-formations' }] }
+  // battle formations, the moment a reader before it knows. Around the parts, each with its own pick, the whole is what a
+  // bundle from before parts reads of these facts once it strips them: both parts' picks at once, no roll, for the battle.
+  const parts = [
+    { name: 'Deed', options: ['Deed A', 'Deed B'], choose: 1, roll: oath.roll, lasts: 'until-completed' },
+    { name: 'Quality', options: ['Quality A', 'Quality B'], choose: 1, roll: oath.roll, lasts: 'battle' },
+  ]
+  const whole = { choose: 2, repeat: 'free', lasts: 'battle', parts }
   expect([facts(code.id), facts('imperial-knights.questoris-companions.heroes-of-legend')]).toEqual([
-    { choiceSelection: compacted, choiceOverrides: undefined },
+    { choiceSelection: { ...whole, at: [{ moment: 'battle-formations' }] }, choiceOverrides: undefined },
     {
       choiceSelection: undefined,
       choiceOverrides: [
         {
           rule: 'Code Chivalric',
-          selection: { ...heroes, at: [{ moment: 'battle-formations' }, { moment: 'turn-start', phase: null, turn: 'your-turn' }] },
+          selection: {
+            ...whole,
+            at: [{ moment: 'battle-formations' }, { moment: 'turn-start', phase: null, turn: 'your-turn' }],
+            repeat: 'once-per-battle',
+            stacks: true,
+          },
         },
       ],
     },
