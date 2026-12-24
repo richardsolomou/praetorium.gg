@@ -1,4 +1,3 @@
-import { randomInt } from 'node:crypto'
 import { setImmediate as yieldToEventLoop, setTimeout as pause } from 'node:timers/promises'
 import { isDeepStrictEqual } from 'node:util'
 import {
@@ -22,7 +21,7 @@ import { currentFingerprint, playedFingerprint, pricingFingerprint } from './pri
 import { cachedRosterAssessmentsFor, heldRosterAssessments } from './rosterPrices'
 import { reportServerFailure } from './serverTelemetry'
 import { priceRevisionFor } from './storedRosterPrices'
-import { PICKS_BATCH, pickedArmies, publicRostersOn, type SummarisedArmy } from './summarisedArmies'
+import { PICKS_BATCH, pickedArmies, publicRostersOn, sampledPublicRosters, type SummarisedArmy } from './summarisedArmies'
 import { trackWork } from './workInFlight'
 
 type Priceable = Parameters<typeof cachedRosterAssessmentsFor>[0][number]
@@ -186,17 +185,8 @@ const RECHECK_AFTER_MS = 2 * 60_000
 /** How long the recheck pauses after each page of lists, so requests are served in between. */
 const RECHECK_PAUSE_MS = 100
 
-/**
- * How many lists of each page a recheck prices before it has found a wrong one: about one public list in sixteen, picked
- * afresh each time, so a change to one list in a hundred is all but sure to show and the next starts look at others.
- */
-const RECHECK_SAMPLE = 3
-
-/** `count` of `items` at random, or all of them where there are no more. */
-function sampleOf<T>(items: readonly T[], count: number) {
-  const left = [...items]
-  return Array.from({ length: Math.min(count, left.length) }, () => left.splice(randomInt(left.length), 1)[0]!)
-}
+/** How many lists of each current book a recheck prices before it has found a wrong one, so a change to any faction shows. */
+const RECHECK_SAMPLE = 10
 
 /** How often a recheck that failed runs again, and how long after, so a short database outage doesn't end it. */
 const RECHECK_RETRIES = 2
@@ -208,8 +198,8 @@ const RECHECK_RETRY_MS = 5 * 60_000
  * changes how a list prices without a new `ASSESSMENT_VERSION` keeps every key, so its rows would otherwise answer until
  * the list or the prices change. How many differed is reported as one warning, since each is a missed version. A list with
  * no row that answers is left to its next reader. It stops once `current` says a newer catalogue replaced its own, whose
- * warm-up then runs it again. Without `built`, its catalogue's
- * build failed and may price a list wrongly without an error, so it leaves the rows to the first later build that succeeds.
+ * warm-up then runs it again. Without `built`, its catalogue's build failed and may price a list wrongly without an error,
+ * so it leaves the rows to the first later build that succeeds.
  * A walk that failed, or could not price every list, runs again `RECHECK_RETRIES` times before it fails.
  */
 export function currentSummariesRecheck() {
@@ -224,9 +214,13 @@ export function currentSummariesRecheck() {
     let corrected = 0
     let failure: { error: unknown } | undefined
     try {
-      for await (const page of publicRostersOn(app().service.rosterService, (catalogueId) => versions(catalogueId) === 'current')) {
+      const isCurrent = (catalogueId: string) => versions(catalogueId) === 'current'
+      const books = ((await app().factionIndexFor())?.factions ?? []).flatMap(({ id }) => (isCurrent(id) ? [id] : []))
+      const rosters = app().service.rosterService
+      const pages = whole ? publicRostersOn(rosters, isCurrent) : sampledPublicRosters(rosters, books, RECHECK_SAMPLE)
+      for await (const page of pages) {
         if (!current()) return false
-        const { priced, rows, failed } = await recheckedSummaries(whole ? page : sampleOf(page, RECHECK_SAMPLE), versions)
+        const { priced, rows, failed } = await recheckedSummaries(page, versions)
         failure ??= failed
         // A catalogue swapped in meanwhile may have priced some of these.
         if (!current()) return false

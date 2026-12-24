@@ -296,12 +296,15 @@ describe('the recheck of the current version’s stored summaries', () => {
 
   it('prices only a sample of the lists while each summary it checks is right', async () => {
     const limits = Array.from({ length: 40 }, (_, index) => 4_000 + index)
-    publicLists(...limits)
+    reads.service.rosterService.discoverRosters.mockImplementation(async ({ limit: count }: RosterDiscoveryQuery) => ({
+      rosters: limits.slice(0, count).map((limit) => ({ priceable: input(limit), owner: { id: 'owner' } })),
+      nextCursor: null,
+    }))
     reads.repository.armySummaries.mockImplementation(async (lookups: { key: string }[]) =>
       limits.map((limit) => ({ ...row(limit), ...priced })).filter(({ key }) => lookups.some((lookup) => lookup.key === key)),
     )
     await currentSummariesRecheck()(() => true, true)
-    expect({ few: pricedLists() > 0 && pricedLists() < 10, written: written() }).toEqual({ few: true, written: [] })
+    expect({ priced: pricedLists(), written: written() }).toEqual({ priced: 10, written: [] })
   })
 
   it('still reads a list that is edited while the walk is on an earlier page', async () => {

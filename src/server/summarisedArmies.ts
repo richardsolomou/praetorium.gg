@@ -1,7 +1,9 @@
+import { randomInt } from 'node:crypto'
 import { type ArmyListing, playedListing } from '../core/armySummaries'
 import { chunks } from '../core/collections'
 import { playedPriceable } from '../core/playedArmies'
 import { ROSTER_DISCOVERY_MAX_PAGE_SIZE, type RosterDiscoveryCursor } from '../core/rosterDiscovery'
+import { ROSTER_SORTS } from '../core/rosterSort'
 import type { cachedRosterAssessmentsFor } from './rosterPrices'
 import type { BattleFeedService } from './services/battleFeedService'
 import type { RosterService } from './services/rosterService'
@@ -10,6 +12,14 @@ import type { RosterService } from './services/rosterService'
 export const PICKS_BATCH = 100
 
 export type SummarisedArmy = { listing: ArmyListing; priceable: Parameters<typeof cachedRosterAssessmentsFor>[0][number] }
+
+type PublicRosters = Awaited<ReturnType<RosterService['discoverRosters']>>['rosters']
+
+const summarisedRosters = (rosters: PublicRosters): SummarisedArmy[] =>
+  rosters.map(({ priceable, owner }) => ({
+    listing: { id: priceable.id, userId: owner.id, battleId: null, catalogueId: priceable.catalogueId },
+    priceable,
+  }))
 
 type PlayedArmy = Parameters<BattleFeedService['playedArmyPicks']>[0][number]
 
@@ -32,13 +42,32 @@ export async function* publicRostersOn(
       before,
       limit: ROSTER_DISCOVERY_MAX_PAGE_SIZE,
     })
-    yield page.rosters.flatMap(({ priceable, owner }) =>
-      kept(priceable.catalogueId)
-        ? [{ listing: { id: priceable.id, userId: owner.id, battleId: null, catalogueId: priceable.catalogueId }, priceable }]
-        : [],
-    )
+    yield summarisedRosters(page.rosters.filter(({ priceable }) => kept(priceable.catalogueId)))
     before = page.nextCursor
   } while (before)
+}
+
+/**
+ * Up to `count` public lists of each of these books, a book at a time, the first of an order picked at random each time,
+ * so a later sample is of other lists.
+ */
+export async function* sampledPublicRosters(
+  rosters: Pick<RosterService, 'discoverRosters'>,
+  catalogueIds: readonly string[],
+  count: number,
+): AsyncGenerator<SummarisedArmy[]> {
+  for (const catalogueId of catalogueIds) {
+    const page = await rosters.discoverRosters({
+      audience: 'public',
+      viewerId: null,
+      sort: ROSTER_SORTS[randomInt(ROSTER_SORTS.length)]!,
+      catalogueIds: [catalogueId],
+      detachmentIds: null,
+      before: null,
+      limit: count,
+    })
+    yield summarisedRosters(page.rosters)
+  }
 }
 
 /**
