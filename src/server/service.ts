@@ -49,7 +49,7 @@ import {
 } from '../core/battle'
 import { type BattleView, battleView, saysOffLeaderboard } from '../core/battleView'
 import { battleReport, type ReportEntry } from '../core/battleReport'
-import { battleClock, type BattleClock } from '../core/battleClock'
+import { type BattleClock, walkClock } from '../core/battleClock'
 import { ROSTER_NOT_USABLE } from '../core/rosterUse'
 import { battleLogThroughSeq, battleTimeline, type ReplayPoint } from '../core/battleReplay'
 import { compactReplayFrames } from '../core/replayFrames'
@@ -70,6 +70,7 @@ import { StandingsService } from './services/standingsService'
 import { AdminLeaderboardService } from './services/adminLeaderboardService'
 import { ProfileService } from './services/profileService'
 import { PreferencesService } from './services/preferencesService'
+import { BattleClocks } from './battleClocks'
 import { actingSeatIn, foldHistory, mayWatch, mustFindBattle, isSeated, refereeIdIn, reportScore } from './services/battleHistory'
 import { StandingsRefresh } from './standingsRefresh'
 import type { ScoringDraft } from '../core/scoringDraft'
@@ -148,6 +149,7 @@ type SubmitArgs = [
 ]
 
 export class PraetoriumService {
+  private readonly clocks = new BattleClocks()
   readonly sealedEventService: SealedEventService
   readonly sealedEventResultsService: SealedEventResultsService
   readonly groupService: GroupService
@@ -766,6 +768,7 @@ export class PraetoriumService {
       history.players.map((player) => player.id),
       history.players.map((player) => player.side),
       rules,
+      this.clocks.walk(history.battle.id, history.players, history.log).advances,
     )
   }
 
@@ -800,14 +803,16 @@ export class PraetoriumService {
       ...compactReplayFrames(
         seqs.map((seq) => {
           const log = battleLogThroughSeq(history.log, seq)
-          const frame = this.battleScreen({ ...history, log }, viewerId, rules, refereeName).screen
+          // A past moment's clock is walked by itself, so it never takes the place of the battle's own.
+          const walk = walkClock([...battleFoldArgs(history.players, log)])
+          const frame = this.battleScreen({ ...history, log }, viewerId, rules, refereeName, walk).screen
           return {
             kind: 'replay' as const,
             view: frame.view,
             // A past moment is read back, so nothing in it keeps counting.
             clock: { ...frame.clock, running: null },
             missions: frame.missions,
-            report: battleReport(history.players, log, playerIds, sides, rules),
+            report: battleReport(history.players, log, playerIds, sides, rules, walk.advances),
           }
         }),
       ),
@@ -981,6 +986,7 @@ export class PraetoriumService {
     userId: string,
     rules?: BattleReadRules | null,
     refereeName: string | null = null,
+    walk = this.clocks.walk(history.battle.id, history.players, history.log),
   ): { screen: SeatedScreen; state: BattleState } {
     const fold = battleFoldArgs(history.players, servedBattleLog(history.battle.id, history.log))
     const state = reduceBattle(...fold)
@@ -995,7 +1001,7 @@ export class PraetoriumService {
         view: saysOffLeaderboard(state, history.players, { keptOff: Boolean(history.keptOff), imported: Boolean(history.imported) })
           ? { ...view, offLeaderboard: true }
           : view,
-        clock: battleClock(...fold),
+        clock: walk.clock,
         mission: viewerSide === undefined ? null : missionForSide(viewerSide),
         missions: [...new Set(view.players.map((player) => player.side))].map((side) => ({ side, mission: missionForSide(side) })),
       },
