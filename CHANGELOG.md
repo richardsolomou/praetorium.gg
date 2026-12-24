@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.360.1 (2026-12-24)
+
+### Patch Changes
+
+- 4560b23: [reference] Abilities a unit picks from, such as the Silent King's Triarch Abilities and Chaplain Grimaldus's Temple Relics, are back in their own section on its datasheet, in the roster editor and in print, apart from the abilities it always has.
+
 ## 0.360.0 (2026-12-24)
 
 ### Minor Changes
