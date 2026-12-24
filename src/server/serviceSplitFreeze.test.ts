@@ -51,7 +51,7 @@ it.each(['the command', 'the freeze cache'])('reads the half of a split squad it
       pickIndices: [0],
       inactivePicks: [],
       battle: { token: 'token', playerId: ALICE, rosterSeq: 1 },
-    } as never)
+    })
     return [
       combatants[0]?.companions.length,
       combatants[0]?.carriers.some((carrier) => carrier.weapons.some((weapon) => weapon.name === 'Bolt Rifle Mk II')),
