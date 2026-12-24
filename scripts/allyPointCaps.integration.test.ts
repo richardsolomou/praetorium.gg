@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { calculateRosterPrice } from '../src/shared/pricing'
 import type { LoadedRules } from '../src/shared/rules'
-import { loadSnapshot } from './lib/catalogueSnapshotLoad'
+import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 import { firstPick, holdsVsData } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
@@ -21,7 +21,7 @@ describe.skipIf(!holdsVsData(directory))('daemons in a Chaos Space Marines army'
   let rules: LoadedRules | null
 
   beforeAll(() => {
-    ;({ catalogue: loaded, rules } = loadSnapshot(directory))
+    ;({ catalogue: loaded, rules } = sharedSnapshot(directory))
   })
 
   it('is refused by VS Data’s own points limit on the daemons', () => {
@@ -41,7 +41,7 @@ describe.skipIf(!holdsVsData(directory))('Unaligned Forces in a list VS Data pla
   let rules: LoadedRules | null
 
   beforeAll(() => {
-    ;({ catalogue: loaded, rules } = loadSnapshot(directory))
+    ;({ catalogue: loaded, rules } = sharedSnapshot(directory))
   })
 
   it('reports VS Data’s points limit in place of the catalogue’s cap', () => {

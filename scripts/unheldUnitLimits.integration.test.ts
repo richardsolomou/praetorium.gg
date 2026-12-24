@@ -3,7 +3,7 @@ import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { calculateRosterPrice } from '../src/shared/pricing'
 import type { LoadedRules } from '../src/shared/rules'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
-import { loadSnapshot } from './lib/catalogueSnapshotLoad'
+import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 import { holdsVsData } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
@@ -18,7 +18,7 @@ describe.skipIf(!holdsVsData(directory))('the Emperor’s Champion fielded by VS
   let rules: LoadedRules | null
 
   beforeAll(() => {
-    ;({ catalogue: loaded, rules } = loadSnapshot(directory))
+    ;({ catalogue: loaded, rules } = sharedSnapshot(directory))
   })
 
   it('is taken once, by VS Data’s limit on his name keyword', () => {
@@ -36,7 +36,7 @@ describe.skipIf(!holdsVsData(directory))('Marneus Calgar fielded by VS Data', ()
   let rules: LoadedRules | null
 
   beforeAll(() => {
-    ;({ catalogue: loaded, rules } = loadSnapshot(directory))
+    ;({ catalogue: loaded, rules } = sharedSnapshot(directory))
   })
 
   it('is held by VS Data’s limit on his name keyword alone', () => {

@@ -43,6 +43,8 @@ export type SendCommand = (
     failed?: string
   },
 ) => void
+/** Why a command failed, a new object each time, so the same reason twice in a row is said twice. */
+export type CommandProblem = { text: string }
 type QueuedCommand = {
   command: SubmittedCommand
   basedOn: number
@@ -363,7 +365,8 @@ export const DOUBLE_TAP_MS = 300
  */
 export function useCommand(token: string, seq: number) {
   const queryClient = useQueryClient()
-  const [problem, setProblem] = useState<string | null>(null)
+  const [problem, setFailure] = useState<CommandProblem | null>(null)
+  const setProblem = useCallback((text: string | null) => setFailure(text === null ? null : { text }), [])
   const [pending, setPending] = useState(false)
   const [settling, setSettling] = useState(false)
   /** The history this hook last saw, which runs ahead of props between renders. */
@@ -401,7 +404,7 @@ export function useCommand(token: string, seq: number) {
       setPending(value)
     }
     return drainCommands({ token, queryClient, seen, queued, draining, setPending: answered, setProblem, projection, unshown })
-  }, [queryClient, settle, token])
+  }, [queryClient, setProblem, settle, token])
 
   const send: SendCommand = useCallback(
     (command, options) => {
@@ -457,7 +460,7 @@ export function useCommand(token: string, seq: number) {
         setPending(true)
         void drain()
       }),
-    [drain, seq, token],
+    [drain, seq, setProblem, token],
   )
 
   return { send, attachRoster, problem, pending: pending || settling }

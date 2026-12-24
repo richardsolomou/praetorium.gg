@@ -8,6 +8,12 @@ export const UNCAPPED_DAMAGE_EXPLANATION =
 export const UNCAPPED_KILLS_EXPLANATION =
   'Models destroyed on average if the target had enough models to take every attack. Compares attackers that all usually destroy a small unit.'
 
+export const DAMAGE_PER_POINTS_EXPLANATION =
+  'Wounds the target loses on average, shooting and melee together, for every 100 points attacking, attached units included. Stops at the target’s total wounds, so attackers that usually destroy it look worse than they would against a bigger unit.'
+
+export const POINTS_REMOVED_EXPLANATION =
+  'The points of the models destroyed on average. A unit’s points, enhancements included, are shared equally between its models at the size it was fielded. A wounded model still standing removes nothing.'
+
 /** A chance as a percentage, with two decimals below one percent so rare outcomes don't read as zero. */
 export const chanceLabel = (value: number) => {
   const chance = value * 100

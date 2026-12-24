@@ -64,8 +64,12 @@ export function medianDurations(reports: readonly Report[]): Durations {
   )
 }
 
-/** Seconds of tests each runner takes on; its setup and stack startup cost about 90 more, so fuller runners waste less. */
-export const runnerSeconds = 300
+/**
+ * Seconds of tests each worker of a runner takes on, set so the full suite fills the 14 runners ci-browser-build.yml allows.
+ * That many ends first both alone and beside another pull request's run, although each runner's setup and stack startup cost
+ * about 80 seconds more.
+ */
+export const runnerSeconds = 180
 /** Playwright's workers per runner, from playwright.config.ts. */
 const workers = 2
 
