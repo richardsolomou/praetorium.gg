@@ -19,7 +19,8 @@ export type NativeAuthPlatform = (typeof NATIVE_AUTH_PLATFORMS)[number]
 /**
  * How a verified sign-in ended in the shell without a session, which it tells the page, whose event carries the same word:
  * the server refused the app, could not check it just now, or could not be reached; the device could not make a proof; the
- * browser would not open; the provider refused; or the player closed it. Installed shells keep sending these.
+ * browser would not open; the provider refused; the shell could not collect the answer; or the player closed it. Installed
+ * shells keep sending these.
  */
 export const NATIVE_AUTH_ENDINGS = [
   'app_refused',
@@ -28,6 +29,7 @@ export const NATIVE_AUTH_ENDINGS = [
   'app_check_failed',
   'browser_failed',
   'provider_refused',
+  'collect_failed',
   'cancelled',
 ] as const
 export type NativeAuthEnding = (typeof NATIVE_AUTH_ENDINGS)[number]

@@ -2,4 +2,4 @@
 'praetorium.gg': patch
 ---
 
-[simulator] Finding the best loadout for a unit finishes sooner.
+[simulator] Optimizing a loadout finishes much sooner and finds the same loadout.

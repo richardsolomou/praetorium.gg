@@ -769,6 +769,89 @@ const coreStratagemsSchema = z
   )
   .min(1)
 
+/** A moment a resource is gained or spent, or a status given: any time in a phase, or as it starts or ends. */
+const windowSchema = z.strictObject({
+  phase: z.enum(['command', 'movement', 'shooting', 'charge', 'fight', 'any']),
+  turn: turnSchema,
+  start: z.literal(true).optional(),
+  end: z.literal(true).optional(),
+})
+const usesSchema = z.strictObject({
+  count: z.int().min(1),
+  per: z.enum(['phase', 'turn', 'battle-round', 'battle']),
+  army: z.literal(true).optional(),
+})
+/** The Orders a unit's Officer can issue, how far, and whether one embarked within it can (vs-data#533). */
+const ordersSchema = z.strictObject({
+  issues: z
+    .strictObject({ count: z.int().min(1), recipientKeywords: selectors, only: z.array(z.string().min(1)).min(1).optional() })
+    .optional(),
+  withinInches: inches.optional(),
+  embarked: z.literal(true).optional(),
+})
+/** What a rule gains and spends of an army resource, such as Miracle dice (vs-data#533). */
+const resourcesSchema = z.strictObject({
+  gains: z
+    .array(
+      z.strictObject({
+        resource: z.string().min(1),
+        count: z.union([z.int().min(1), diceSchema]),
+        when: windowSchema.optional(),
+        after: z.enum(['enemy-unit-destroyed', 'rule-used', 'resource-spent']).optional(),
+        rule: z.strictObject({ kind: z.string().min(1), id: z.string().min(1) }).optional(),
+        each: z.literal('controlled-objective-in-range').optional(),
+        roll: z.strictObject({ min: z.int().min(2).max(6), value: z.literal(true).optional() }).optional(),
+        uses: usesSchema.optional(),
+        optional: z.literal(true).optional(),
+        conditional: z.literal(true).optional(),
+      }),
+    )
+    .min(1)
+    .optional(),
+  spends: z
+    .array(
+      z.strictObject({
+        resource: z.string().min(1),
+        count: z.int().min(1),
+        when: windowSchema,
+        uses: usesSchema.optional(),
+        conditional: z.literal(true).optional(),
+      }),
+    )
+    .min(1)
+    .optional(),
+})
+/**
+ * The named statuses a rule gives units, and what it adds to an area of the army (vs-data#533). What a status then does to
+ * an attack is the reading of the rule that names it (`own-status`, `enemy-status`), never this rule's.
+ */
+const statusesSchema = z.strictObject({
+  gives: z
+    .array(
+      z.strictObject({
+        status: keyword,
+        to: z.enum(['unit', 'friendly', 'enemy', 'disembarking']),
+        count: z.int().min(1).optional(),
+        withEmbarked: z.literal(true).optional(),
+        withinInches: inches.optional(),
+        recipientKeywords: selectors.optional(),
+        when: windowSchema.optional(),
+        after: z.literal('shooting').optional(),
+        lasts: choiceLastsSchema.optional(),
+        ends: selectors.optional(),
+        uses: usesSchema.optional(),
+        optional: z.literal(true).optional(),
+        conditional: z.literal(true).optional(),
+      }),
+    )
+    .min(1)
+    .optional(),
+  areas: z
+    .array(z.strictObject({ area: keyword, withinInches: inches, recipientKeywords: selectors.optional() }))
+    .min(1)
+    .optional(),
+})
+
 /**
  * One record's effect blocks as a compacted release keeps them: `references` as the names of the rules it names, which
  * Praetorium finds its rules by.
@@ -792,6 +875,9 @@ export const vsDataEffectBlocksSchema = z.object({
   heals: orUnresolved(healsSchema).optional(),
   restores: orUnresolved(restoresSchema).optional(),
   coreStratagems: orUnresolved(coreStratagemsSchema).optional(),
+  orders: orUnresolved(ordersSchema).optional(),
+  resources: orUnresolved(resourcesSchema).optional(),
+  statuses: orUnresolved(statusesSchema).optional(),
   reminder: orUnresolved(reminderSchema).optional(),
   cpGain: orUnresolved(cpGainSchema).optional(),
   movement: orUnresolved(movementSchema).optional(),
@@ -847,6 +933,9 @@ export const EFFECT_BLOCKS = [
   'heals',
   'restores',
   'coreStratagems',
+  'orders',
+  'resources',
+  'statuses',
   'reminder',
   'cpGain',
   'movement',
@@ -1761,6 +1850,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
     // fight (`actsOutsideCombat`). A heal acts between attacks, where no fight the simulator runs reaches, so states none.
     ...(restores ? { modelReturns: true } : {}),
     ...(coreStratagems ? { coreStratagemChanges: true } : {}),
+    ...(blockOf(blocks, 'orders') || blockOf(blocks, 'resources') || blockOf(blocks, 'statuses') ? { armyState: true } : {}),
     ...(overwatchHits.length ? { overwatchHits } : {}),
     ...(reminder
       ? {
@@ -1840,13 +1930,15 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
 
 /**
  * The fact kinds whose effect is wholly outside a fight: arriving from reserves, building or joining the army, moving
- * outside a fight, gaining CP at a moment of the battle, bringing destroyed models back, and changing how the Fire
- * Overwatch and Heroic Intervention Stratagems are used, which the Stratagem reads rather than the rule. `references` and
+ * outside a fight, gaining CP at a moment of the battle, bringing destroyed models back, issuing Orders, gaining army
+ * resources or giving statuses, which the rules that name them read, and changing how the Fire Overwatch and Heroic
+ * Intervention Stratagems are used, which the Stratagem reads rather than the rule. `references` and
  * `reminder` state no effect, so they place a rule neither in nor out of one.
  */
 const OUTSIDE_COMBAT = new Set<keyof TextFacts>([
   'modelReturns',
   'coreStratagemChanges',
+  'armyState',
   'overwatchHits',
   'cpGain',
   'cpGainEvent',
