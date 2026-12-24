@@ -6,12 +6,7 @@ import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'rea
 import { posthog } from 'posthog-js'
 import { Button } from '@/components/ui/button'
 import { buttonClass } from '../../components/buttonClass'
-import {
-  ROSTER_SEARCH_MAX_LENGTH,
-  RULES_VERSION_STATUSES,
-  type RosterAudience,
-  type RulesVersionStatus,
-} from '../../../core/rosterDiscovery'
+import { ROSTER_SEARCH_MAX_LENGTH, type RosterAudience } from '../../../core/rosterDiscovery'
 import { type Facet, facetText, parseFacet } from '../../../core/listFilter'
 import { byId, chunks, groupBy, uniqueBy } from '../../../core/collections'
 import { ROSTER_PICKS_MAX } from '../../../core/roster'
@@ -118,8 +113,6 @@ type PlayedArmy = Omit<QueryData<typeof playedArmiesQuery>['armies'][number], 'a
 
 /** Rows enough to fill a tall screen, so neither placeholders nor a fresh answer leave a gap below them. */
 const SCREEN_ROWS = 10
-const RULES_LABEL: Record<RulesVersionStatus, string> = { current: 'Current', archived: 'Archived', preview: 'Preview' }
-const RULES_GROUPS = ungrouped(RULES_VERSION_STATUSES.map((status) => ({ label: RULES_LABEL[status], value: status })))
 const SIZE_GROUPS = ungrouped(GAME_SIZES.map((size) => ({ label: battleSizeOptionLabel(size), value: String(size.limit) })))
 const RESULT_GROUPS = ungrouped([
   { label: 'Won', value: 'won' },
@@ -311,7 +304,6 @@ export function RosterDiscoveryPage({
       },
     },
     { key: 'size', label: 'Battle size', groups: SIZE_GROUPS, pinned: true },
-    { key: 'rules', label: 'Rules version', groups: RULES_GROUPS, pinned: true },
     {
       key: 'disposition',
       label: 'Disposition',
