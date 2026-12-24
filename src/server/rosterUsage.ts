@@ -105,7 +105,41 @@ async function frozenRoster(
     options.sealing ? sealedTextFacts(saved, priced, catalogue) : undefined,
   )
   // A sealed list is shown as sealed, so it takes its freeze only when a battle fields it (`freezeFieldedRoster`).
-  return options.sealing ? snapshot : withFrozenCombat(snapshot, catalogue, rules)
+  if (options.sealing) return snapshot
+  // Freezing what the simulator reads takes most of fielding and holds the thread, so the append marks the list `pending`
+  // and it freezes once the player has their answer, from this same catalogue (`freezeFieldedLater`).
+  holdFielded(saved.catalogueId, catalogue, rules)
+  return withFrozenPicks(snapshot, catalogue)
+}
+
+/** How long fielding's catalogue is kept for the freeze that follows it, which starts as soon as the list is appended. */
+const FIELDED_HELD_MS = 60_000
+
+type FieldedFrom = { catalogue: LoadedCatalogue; rules: LoadedRules | null; vsDataSummaries: () => Promise<VsDataSummaries | null> }
+const fieldedFrom = new Map<string, FieldedFrom>()
+const fieldedKey = (catalogueId: string, revision: string) => JSON.stringify([catalogueId, revision])
+
+/**
+ * Keeps what a list was fielded from until its freeze has run, so a catalogue swapped in between, or a rules version that
+ * retires with it, never changes what the simulator reads of the army. It is the catalogue the server already holds, so it
+ * takes memory of its own only after a swap, and then for a minute at most.
+ */
+function holdFielded(catalogueId: string, catalogue: LoadedCatalogue, rules: LoadedRules | null) {
+  const key = fieldedKey(catalogueId, catalogue.revision)
+  const held = { catalogue, rules, vsDataSummaries: app().vsDataSummaries }
+  fieldedFrom.set(key, held)
+  setTimeout(() => {
+    if (fieldedFrom.get(key) === held) fieldedFrom.delete(key)
+  }, FIELDED_HELD_MS).unref()
+}
+
+/**
+ * A fielded list with its units' typed CP gains and its army's pick limits, which the battle's rules read from the first
+ * command on, so every path that fields a list freezes them before it is appended, whatever the combat freeze does.
+ */
+function withFrozenPicks<T extends Roster>(snapshot: T, catalogue: LoadedCatalogue) {
+  const { frozenCombat: _stale, ...list } = withFrozenChoiceLimits(withFrozenCpGains(snapshot, catalogue), catalogue)
+  return list
 }
 
 /**
@@ -115,9 +149,7 @@ async function frozenRoster(
  * without one, which the battle read takes from the catalogue, and the failure is logged.
  */
 export async function withFrozenCombat<T extends Roster>(snapshot: T, catalogue: LoadedCatalogue, rules: LoadedRules | null): Promise<T> {
-  // Every path that fields a list comes through here, so each freezes its units' typed CP gains and its army's pick limits
-  // alike, whatever the combat freeze does.
-  const { frozenCombat: _stale, ...list } = withFrozenChoiceLimits(withFrozenCpGains(snapshot, catalogue), catalogue)
+  const list = withFrozenPicks(snapshot, catalogue)
   const frozenCombat = list.built && (await frozenCombatOf(list.built, catalogue, rules, 'fielding'))
   return (frozenCombat ? { ...list, frozenCombat } : list) as T
 }
@@ -178,8 +210,8 @@ export async function freezeFieldedLater(battleId: string, rosterSeq?: number) {
 }
 
 /**
- * Freezes one army fielded without a freeze. It reads the catalogue, the rules and VS Data from one catalogue generation,
- * and freezes only on the revision the list was fielded on, so it never freezes a later catalogue. A worker that serves
+ * Freezes one army fielded without a freeze. It reads the catalogue, the rules and VS Data it was fielded from while this
+ * server still holds them (`holdFielded`), else the ones it serves now, from one catalogue generation, and freezes only on the revision the list was fielded on, so it never freezes a later catalogue. A worker that serves
  * another revision, as one replica can during a rolling deploy, or whose catalogue refreshed mid-freeze, puts the army off
  * (`deferCombatFreeze`), which refuses it only once that has gone on for a day. A list that can't be frozen whole is
  * refused for good at once, and keeps reading the catalogue, as before.
@@ -196,11 +228,15 @@ async function freezeFieldedArmy(battleId: string, seq: number, command: Command
       error: reason,
     })
   }
-  const catalogue = await catalogueFor(built.catalogueId)
+  const held = fieldedFrom.get(fieldedKey(built.catalogueId, built.revision))
+  const catalogue = held?.catalogue ?? (await catalogueFor(built.catalogueId))
   if (catalogue?.revision !== built.revision) return putOff('the served catalogue is not the one the list was fielded on')
-  const [rules, summaries] = await Promise.all([rulesFor(built.catalogueId), vsDataSummaries()])
+  const [rules, summaries] = held
+    ? [held.rules, await held.vsDataSummaries()]
+    : await Promise.all([rulesFor(built.catalogueId), vsDataSummaries()])
   const frozen = await frozenCombatOf(built, catalogue, rules, 'background', summaries)
-  if (app().catalogueGeneration !== catalogueGeneration) return putOff('the catalogue refreshed mid-freeze')
+  // What fielding held is of one generation already; what is read here may not be.
+  if (!held && app().catalogueGeneration !== catalogueGeneration) return putOff('the catalogue refreshed mid-freeze')
   if (!frozen) return repository.refuseCombatFreeze(battleId, seq)
   const stored = await repository.storeCombatFreeze(battleId, seq, frozen)
   if (stored !== 'stored')
