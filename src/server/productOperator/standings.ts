@@ -4,6 +4,7 @@ import {
   battleResultWriteSchema,
   leaderboardCheckFactsSchema,
   leaderboardExclusionSchema,
+  leaderboardReviewSchema,
   leaderboardSchema,
   playerStandingsSchema,
   ratingChangesSchema,
@@ -112,6 +113,19 @@ export function withStandings<B extends ProductBase>(Base: B) {
 
     async putBackOnLeaderboard(kind: LeaderboardExclusion['kind'], subjectId: string) {
       await this.call('put_back_on_leaderboard', [kind, subjectId])
+    }
+
+    async leaderboardReviews() {
+      return this.read('leaderboard_reviews_held', [], z.array(leaderboardReviewSchema))
+    }
+
+    /** Leaves a battle out of the leaderboard check for these reasons, and any it was judged fine for before. */
+    async reviewLeaderboardBattle(battleId: string, reasons: readonly string[], adminId: string) {
+      await this.call('review_leaderboard_battle', [battleId, [...reasons], adminId])
+    }
+
+    async dropLeaderboardReview(battleId: string) {
+      await this.call('drop_leaderboard_review', [battleId])
     }
 
     /** What the leaderboard check judges, narrowed in the database to what could pass one of its thresholds. */

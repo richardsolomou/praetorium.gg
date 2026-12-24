@@ -24,6 +24,8 @@ const battleSnapshot = z.object({
   ),
   /** Set only on a battle read by its token that an administrator keeps off the leaderboard. */
   keptOff: z.literal(true).optional(),
+  /** Set only on a battle read by its token that came from another tracker. */
+  imported: z.literal(true).optional(),
 })
 const battleLink = z.object({ invite: z.string(), invitedIds: z.array(z.string()) })
 

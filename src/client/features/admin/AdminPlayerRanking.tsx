@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
-import type { AdminKeptOff } from '../../../admin'
+import type { AdminDecision } from '../../../admin'
 import { rankPlayerAsAdmin } from '../../functions'
 import { useDateFormatting } from '../../dates'
 import { refreshAdminQueries } from '../../queries'
@@ -19,7 +19,7 @@ export function AdminPlayerRanking({
   title,
 }: {
   player: { id: string; name: string }
-  keptOff: AdminKeptOff | null
+  keptOff: AdminDecision | null
   icon: ReactNode
   tile?: boolean
   title: ReactNode

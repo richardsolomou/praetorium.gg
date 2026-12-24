@@ -251,17 +251,18 @@ export type BattleView = {
 }
 
 /**
- * Whether a battle's page says it doesn't count on the leaderboard: a finished one that ended scored by hand or that an
- * administrator keeps off. Both read the same, so neither the page nor its data singles out one kept off. A battle with
- * a seat the table plays, or with a score reported from elsewhere, never says it, kept off or not.
+ * Whether a battle's page says it doesn't count on the leaderboard: a finished one whose score was entered by hand, as it
+ * was played or afterwards, or that an administrator keeps off. All read the same, so neither the page nor its data
+ * singles out one kept off. A battle with a seat the table plays never says it, and nor does an imported one that
+ * wouldn't count anyway, kept off or not.
  */
 export function saysOffLeaderboard(
   state: Pick<BattleState, 'status' | 'result' | 'settings'>,
   players: readonly { automated: boolean }[],
-  keptOff: boolean,
+  { keptOff, imported }: { keptOff: boolean; imported: boolean },
 ) {
-  if (state.status !== 'finished' || state.result?.reason === 'reported' || players.some((player) => player.automated)) return false
-  return keptOff || Boolean(state.settings.manual)
+  if (state.status !== 'finished' || players.some((player) => player.automated)) return false
+  return state.settings.manual || state.result?.reason === 'reported' ? !imported : keptOff
 }
 
 /**

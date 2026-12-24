@@ -720,6 +720,16 @@ export const leaderboardExclusions = pgTable('leaderboard_exclusions', {
   excludedAt: bigint('excluded_at', { mode: 'bigint' }).notNull(),
 })
 
+/** Battles an administrator judged fine, which leaves them out of the leaderboard check while no reason beyond `reasons` applies. */
+export const leaderboardReviews = pgTable('leaderboard_reviews', {
+  battleId: text('battle_id').primaryKey(),
+  /** The `hintKey` of every reason the battle was listed for as it was judged. */
+  reasons: text('reasons').array().notNull(),
+  /** The administrator who judged it, for administrators only; null once their account is deleted. */
+  reviewedBy: text('reviewed_by'),
+  reviewedAt: bigint('reviewed_at', { mode: 'bigint' }).notNull(),
+})
+
 export const ratingSteps = pgTable(
   'rating_steps',
   {

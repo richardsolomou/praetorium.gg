@@ -62,7 +62,7 @@ export function storedBattle(
     sides: stored.sides,
     scores: stored.scores,
     factions: stored.built.map((built) => builtFaction(built ?? undefined, factionsById)),
-    result: { concededBy: stored.concededBy },
+    result: { concededBy: stored.concededBy, ...(stored.reported ? { reason: 'reported' } : {}) },
     lastActivity: finishedAt,
     settings: { manual: stored.manual },
     keptOff: isKeptOff(keptOff, battleId, stored.playerIds),
@@ -252,6 +252,8 @@ function storedResult(history: BattleHistory) {
     scores: summary.scores,
     concededBy: summary.result?.concededBy ?? null,
     manual: Boolean(summary.settings.manual),
+    // Only where it is one, so storing it changes no other result.
+    ...(state.result?.reason === 'reported' ? { reported: true } : {}),
     built: state.players.map((player) =>
       player.roster?.built ? { catalogueId: player.roster.built.catalogueId, edition: player.roster.built.edition } : null,
     ),

@@ -171,6 +171,27 @@ describe.skipIf(!process.env.DATABASE_URL)('standings', () => {
     ])
   })
 
+  it('leaves a score entered for a game not tracked here off the leaderboard, and says so on its page', async () => {
+    const { service, operator, conceded, tables } = product()
+    await conceded('played', ALICE, BOB, NOW - 1_000)
+    const before = tables(await service.standingsService.standings())
+    await operator.createBattle({
+      id: 'entered',
+      token: 'entered-token',
+      userId: BOB,
+      opponentIds: [ALICE],
+      initialCommands: [
+        builtRoster('Theirs', ['Plague Marines']),
+        { ...builtRoster('Ours', ['Plague Marines']), playerId: ALICE } as Command,
+        { kind: 'lock-sealed-event-rosters', sealedEventToken: 'event' },
+        { kind: 'report-result', vp: { [ALICE]: 40, [BOB]: 90 } },
+      ],
+      now: NOW,
+    })
+    expect(tables(await service.standingsService.standings())).toEqual(before)
+    expect((await service.screen('entered-token', null)) as unknown).toMatchObject({ view: { offLeaderboard: true } })
+  })
+
   it('counts finished battles for the saved list fielded, or the one of its name before battles named it', async () => {
     const { service, repository, conceded } = product()
     await conceded('one', ALICE, BOB, NOW - 1_000)
@@ -254,7 +275,9 @@ describe.skipIf(!process.env.DATABASE_URL)('standings', () => {
     const before = tables(await standingsService.standings())
     expect(await admin.rankBattle('two-token', false, DAVE)).toBe(true)
     const without = await standingsService.standings()
-    expect(without.overall.rows.map((row) => [row.id, row.battles]).toSorted()).toEqual([
+    expect(
+      without.overall.rows.map((row) => [row.id, row.battles] as const).toSorted(([one], [other]) => one.localeCompare(other)),
+    ).toEqual([
       [ALICE, 2],
       [BOB, 1],
       [CAROL, 1],
@@ -294,6 +317,14 @@ describe.skipIf(!process.env.DATABASE_URL)('standings', () => {
     expect(total).toBe(5)
     expect(checks[0]!.battle.token).toBe('rout-5-token')
     expect(checks[0]!.hints.map((hint) => hint.kind)).toEqual(['short-game', 'one-sided', 'quick-climb'])
+    // Judged fine for one of its reasons, a battle is listed again for the others; judged fine for all, it leaves the list.
+    await admin.reviewBattle('rout-5-token', ['short-game'], DAVE)
+    expect((await admin.checks(0)).total).toBe(5)
+    await admin.reviewBattle('rout-5-token', ['one-sided', `quick-climb:${ALICE}`], DAVE)
+    expect((await admin.checks(0)).checks.map((check) => check.battle.token)).not.toContain('rout-5-token')
+    expect((await admin.playerBattles(ALICE, null)).battles[0]).toMatchObject({ token: 'rout-5-token', judgedFine: { at: NOW } })
+    await admin.reviewBattle('rout-5-token', [], DAVE)
+    expect((await admin.checks(0)).total).toBe(5)
     await admin.rankPlayer(ALICE, false, DAVE)
     expect(await admin.checks(0)).toEqual({ checks: [], total: 0 })
     expect((await admin.exclusions()).players.map((player) => player.id)).toEqual([ALICE])

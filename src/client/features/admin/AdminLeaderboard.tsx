@@ -26,7 +26,7 @@ export function AdminLeaderboard() {
         <p className="text-sm text-dim">
           {checks.isSuccess && !listed.length
             ? 'No battle on the leaderboard looks unusual.'
-            : 'Finished battles that count and look unusual, the most unusual first. These are hints: open the battle and decide.'}
+            : 'Finished battles that count and look unusual, the most unusual first. These are hints: open the battle and decide. One that looks fine leaves the list until a new reason applies.'}
         </p>
         <div className="mt-4">
           {checks.isPending ? <Skeleton className="h-14 w-full" /> : null}

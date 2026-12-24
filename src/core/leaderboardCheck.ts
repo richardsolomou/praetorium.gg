@@ -30,6 +30,13 @@ export type LeaderboardHint =
   | { kind: 'one-sided'; winnerId: string; loserId: string; battles: number }
   | { kind: 'quick-climb'; playerId: string; rating: number; days: number; opponents: number }
 
+/** Names a reason whatever its figures, so one that only grew since a battle was judged is not a new one. */
+export const hintKey = (hint: LeaderboardHint) => (hint.kind === 'quick-climb' ? `${hint.kind}:${hint.playerId}` : hint.kind)
+
+/** Whether a battle an administrator judged fine is listed again: only for a reason it did not have then. */
+export const newlyUnusual = (hints: readonly LeaderboardHint[], judged: readonly string[] | undefined) =>
+  !judged || hints.some((hint) => !judged.includes(hintKey(hint)))
+
 /** A hint and how far past its threshold it is, from 1. */
 type Finding<K extends LeaderboardHint['kind']> = { hint: Extract<LeaderboardHint, { kind: K }>; weight: number }
 
@@ -93,7 +100,7 @@ export type LeaderboardCheckFacts = {
 /** Every battle a check found something in, the most suspicious first: more reasons lead, then the more extreme ones. */
 export function leaderboardChecks({ battles, pairs, climbers }: LeaderboardCheckFacts) {
   const found = new Map<string, Checked & { weight: number; hints: LeaderboardHint[] }>()
-  const add = ({ battleId, finishedAt }: Checked, finding: Finding<LeaderboardHint['kind']> | null) => {
+  const add = ({ battleId, finishedAt }: Checked, finding: { hint: LeaderboardHint; weight: number } | null) => {
     if (!finding) return
     const known = found.get(battleId) ?? { battleId, finishedAt, weight: 0, hints: [] }
     known.weight += finding.weight

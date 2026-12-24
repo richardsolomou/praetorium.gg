@@ -828,7 +828,7 @@ export class PraetoriumService {
 
   /** The history a device keeps, with only `userId`'s own alerts and unit notes: a referee's has nobody's. */
   private workspace(
-    { keptOff: _keptOff, ...history }: BattleHistory,
+    { keptOff: _keptOff, imported: _imported, ...history }: BattleHistory,
     userId: string,
     refereeName: string | null,
     { view }: SeatedScreen,
@@ -979,7 +979,9 @@ export class PraetoriumService {
     return {
       screen: {
         kind: 'battle',
-        view: saysOffLeaderboard(state, history.players, Boolean(history.keptOff)) ? { ...view, offLeaderboard: true } : view,
+        view: saysOffLeaderboard(state, history.players, { keptOff: Boolean(history.keptOff), imported: Boolean(history.imported) })
+          ? { ...view, offLeaderboard: true }
+          : view,
         clock: battleClock(...fold),
         mission: viewerSide === undefined ? null : missionForSide(viewerSide),
         missions: [...new Set(view.players.map((player) => player.side))].map((side) => ({ side, mission: missionForSide(side) })),

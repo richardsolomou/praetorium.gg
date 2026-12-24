@@ -1,13 +1,13 @@
 import {
   type AdminBattle,
   type AdminCheckedBattle,
-  type AdminKeptOff,
+  type AdminDecision,
   type AdminLeaderboardExclusions,
   LEADERBOARD_CHECKS_PAGE_SIZE,
 } from '../../admin'
 import type { LeaderboardExclusion } from '../../contracts/battleResults'
 import type { BattlesCursor } from '../../contracts/battles'
-import { leaderboardChecks } from '../../core/leaderboardCheck'
+import { leaderboardChecks, newlyUnusual } from '../../core/leaderboardCheck'
 import type { BattleCard, RepositoryPort } from '../productRepository'
 import { type StandingsRefresh, storedBattle } from '../standingsRefresh'
 
@@ -41,7 +41,9 @@ export class AdminLeaderboardService {
         if (this.held === entry) this.held = null
       })
     }
-    const found = await this.held.read
+    // Read apart from the held checks, as judging a battle changes no rating.
+    const judged = new Map((await this.repository.leaderboardReviews()).map((review) => [review.battleId, review.reasons]))
+    const found = (await this.held.read).filter(({ battleId, hints }) => newlyUnusual(hints, judged.get(battleId)))
     const shown = found.slice(page * LEADERBOARD_CHECKS_PAGE_SIZE, (page + 1) * LEADERBOARD_CHECKS_PAGE_SIZE)
     const cards = await this.repository.battleCardsByIds(shown.map((check) => check.battleId))
     const battles = new Map((await this.adminBattles(cards)).map((battle, at) => [cards[at]!.battle.id, battle]))
@@ -61,12 +63,12 @@ export class AdminLeaderboardService {
   }
 
   async exclusions(): Promise<AdminLeaderboardExclusions> {
-    const exclusions = await this.latestExclusions()
-    const ids = (kind: LeaderboardExclusion['kind']) => exclusions.flatMap((row) => (row.kind === kind ? [row.subjectId] : []))
-    const [profiles, cards, keptOff] = await Promise.all([
+    const { exclusions, keptOff } = await this.decisions()
+    const latest = exclusions.toSorted((one, other) => other.excludedAt - one.excludedAt)
+    const ids = (kind: LeaderboardExclusion['kind']) => latest.flatMap((row) => (row.kind === kind ? [row.subjectId] : []))
+    const [profiles, cards] = await Promise.all([
       this.repository.profilesByIds(ids('player')),
       this.repository.battleCardsByIds(ids('battle').slice(0, CARDS_PER_READ)),
-      this.keptOffBySubject(exclusions),
     ])
     return {
       players: ids('player').flatMap((id) => {
@@ -75,7 +77,7 @@ export class AdminLeaderboardService {
           ? [{ id, name: profile.name, image: profile.image, colour: profile.colour ?? null, keptOff: keptOff('player', id)! }]
           : []
       }),
-      battles: cards.map((card) => adminBattle(card, keptOff('battle', card.battle.id))),
+      battles: await this.adminBattles(cards),
     }
   }
 
@@ -84,6 +86,16 @@ export class AdminLeaderboardService {
     const battle = await this.repository.battleByToken(token)
     if (!battle) return false
     await this.rank('battle', battle.battle.id, counts, adminId)
+    return true
+  }
+
+  /** Judges a battle fine for the reasons it was listed for, or with none has it checked again; false when there is no such battle. */
+  async reviewBattle(token: string, reasons: readonly string[], adminId: string) {
+    const battle = await this.repository.battleByToken(token)
+    if (!battle) return false
+    await (reasons.length
+      ? this.repository.reviewLeaderboardBattle(battle.battle.id, reasons, adminId)
+      : this.repository.dropLeaderboardReview(battle.battle.id))
     return true
   }
 
@@ -98,36 +110,42 @@ export class AdminLeaderboardService {
     return counts ? this.repository.putBackOnLeaderboard(kind, subjectId) : this.repository.keepOffLeaderboard(kind, subjectId, adminId)
   }
 
-  private async latestExclusions() {
-    return (await this.repository.leaderboardExclusions()).toSorted((one, other) => other.excludedAt - one.excludedAt)
+  private async adminBattles(cards: readonly BattleCard[]): Promise<AdminBattle[]> {
+    const { keptOff, judgedFine } = await this.decisions()
+    return cards.map(({ battle, digest, players }) => ({
+      token: battle.token,
+      createdAt: battle.createdAt,
+      lastActivity: digest.lastCommandAt ?? battle.createdAt,
+      status: digest.status,
+      round: digest.round,
+      players: players.map(({ id, name, side }) => ({ id, name, side })),
+      byHand:
+        digest.status !== 'finished'
+          ? null
+          : digest.result?.reason === 'reported'
+            ? 'afterwards'
+            : digest.settings.manual
+              ? 'as-played'
+              : null,
+      keptOff: keptOff('battle', battle.id),
+      judgedFine: judgedFine(battle.id),
+    }))
   }
 
-  private async adminBattles(cards: readonly BattleCard[]) {
-    const keptOff = await this.keptOffBySubject(await this.latestExclusions())
-    return cards.map((card) => adminBattle(card, keptOff('battle', card.battle.id)))
-  }
-
-  private async keptOffBySubject(exclusions: readonly LeaderboardExclusion[]) {
-    const names = await this.repository.namesByIds(exclusions.flatMap((row) => row.excludedBy ?? []))
-    const known = new Map<string, AdminKeptOff>(
-      exclusions.map(({ kind, subjectId, excludedBy, excludedAt }) => [
-        `${kind}:${subjectId}`,
-        { by: (excludedBy && names.get(excludedBy)?.name) || null, at: excludedAt },
-      ]),
-    )
-    return (kind: LeaderboardExclusion['kind'], subjectId: string) => known.get(`${kind}:${subjectId}`) ?? null
-  }
-}
-
-function adminBattle({ battle, digest, players }: BattleCard, keptOff: AdminKeptOff | null): AdminBattle {
-  return {
-    token: battle.token,
-    createdAt: battle.createdAt,
-    lastActivity: digest.lastCommandAt ?? battle.createdAt,
-    status: digest.status,
-    round: digest.round,
-    players: players.map(({ id, name, side }) => ({ id, name, side })),
-    scoredByHand: digest.status === 'finished' && Boolean(digest.settings.manual),
-    keptOff,
+  /** Every decision administrators made about the leaderboard, with who made it named. */
+  private async decisions() {
+    const [exclusions, reviews] = await Promise.all([this.repository.leaderboardExclusions(), this.repository.leaderboardReviews()])
+    const names = await this.repository.namesByIds([
+      ...exclusions.flatMap((row) => row.excludedBy ?? []),
+      ...reviews.flatMap((row) => row.reviewedBy ?? []),
+    ])
+    const decision = (by: string | null, at: number): AdminDecision => ({ by: (by && names.get(by)?.name) || null, at })
+    const excluded = new Map(exclusions.map((row) => [`${row.kind}:${row.subjectId}`, decision(row.excludedBy, row.excludedAt)]))
+    const reviewed = new Map(reviews.map((row) => [row.battleId, decision(row.reviewedBy, row.reviewedAt)]))
+    return {
+      exclusions,
+      keptOff: (kind: LeaderboardExclusion['kind'], subjectId: string) => excluded.get(`${kind}:${subjectId}`) ?? null,
+      judgedFine: (battleId: string) => reviewed.get(battleId) ?? null,
+    }
   }
 }

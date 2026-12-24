@@ -482,6 +482,8 @@ export const adminPlayerBattlesSchema = userSchema.extend({ before: battlesCurso
 export const adminLeaderboardChecksSchema = z.object({ page: z.number().int().min(0).max(10_000).default(0) })
 /** Whether the leaderboard counts a battle, or any battle of a player. */
 export const adminBattleRankingSchema = z.object({ battle: token, counts: z.boolean() })
+/** Judges a listed battle fine for the reasons it was listed for (`hintKey`), or with none has it checked again. */
+export const adminBattleReviewSchema = z.object({ battle: token, reasons: z.array(z.string().max(200)).max(20) })
 export const adminPlayerRankingSchema = userSchema.extend({ counts: z.boolean() })
 export const adminUsersSchema = z.object({
   query: z.string().trim().max(100).default(''),

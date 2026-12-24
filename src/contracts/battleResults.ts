@@ -19,6 +19,8 @@ export const battleResultSchema = z.object({
   scores: z.array(z.number()),
   concededBy: z.string().nullable(),
   manual: z.boolean(),
+  /** Set where the score was entered for a game not tracked here, which the leaderboard never counts. */
+  reported: z.literal(true).optional(),
   /** The catalogue list each seat brought, so its army is named from whichever catalogue reads it. */
   built: z.array(
     z
@@ -49,6 +51,14 @@ export const leaderboardExclusionSchema = z.object({
   excludedAt: time,
 })
 export type LeaderboardExclusion = z.infer<typeof leaderboardExclusionSchema>
+
+/** A battle an administrator judged fine, and the reasons (`hintKey`) it was listed for then. */
+export const leaderboardReviewSchema = z.object({
+  battleId: z.string(),
+  reasons: z.array(z.string()),
+  reviewedBy: z.string().nullable(),
+  reviewedAt: time,
+})
 
 export const leaderboardCheckFactsSchema = z.object({
   battles: z.array(
