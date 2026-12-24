@@ -194,8 +194,9 @@ const RECHECK_RETRY_MS = 5 * 60_000
  * whose stored summary differs: a release that changes how a list prices without a new `ASSESSMENT_VERSION` keeps every
  * key, so its rows would otherwise answer until the list or the prices change. How many differed is reported as one
  * warning, since each is a missed version. A list with no row that answers is left to its next reader. It stops once
- * `current` says a newer catalogue replaced its own, whose warm-up then runs it again. A walk that failed, or could not
- * price every list, runs again `RECHECK_RETRIES` times before it fails.
+ * `current` says a newer catalogue replaced its own, whose warm-up then runs it again. Without `built`, its catalogue's
+ * build failed and may price a list wrongly without an error, so it leaves the rows to the first later build that succeeds.
+ * A walk that failed, or could not price every list, runs again `RECHECK_RETRIES` times before it fails.
  */
 export function currentSummariesRecheck() {
   let done = false
@@ -232,7 +233,7 @@ export function currentSummariesRecheck() {
       })
     }
   }
-  return async (current: () => boolean) => {
+  return async (current: () => boolean, built: boolean) => {
     if (done) return
     await pause(RECHECK_AFTER_MS, undefined, { ref: false })
     for (let left = RECHECK_RETRIES; ; left--) {

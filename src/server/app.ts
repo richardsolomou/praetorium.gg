@@ -248,9 +248,9 @@ export async function warm(
   untilBuilt = false,
   /**
    * Reads that are slow cold and want the serving build, started once it is built; they never reject. `current` says
-   * whether this warm-up's catalogue still serves.
+   * whether this warm-up's catalogue still serves, and `built` whether its serving build finished without an error.
    */
-  afterServing: (current: () => boolean) => Promise<unknown> = async () => undefined,
+  afterServing: (current: () => boolean, built: boolean) => Promise<unknown> = async () => undefined,
   otherServer = { answers: () => anotherServerAnswers(), askAgain: () => yieldToEventLoop(ASK_AGAIN_MS, undefined, { ref: false }) },
 ) {
   await nextTurn()
@@ -268,6 +268,7 @@ export async function warm(
   }
   const { construction } = instance
   const current = () => instance.construction === construction
+  let built = true
   const failed = async (error: unknown) => {
     reportServerFailure({ event: 'catalogue_construction_failed', error })
     if (!untilBuilt) return
@@ -288,7 +289,7 @@ export async function warm(
   }
   const serving = inBackground(construction(), current).catch(failed)
   const prepared = untilBuilt ? serving.then(() => timed.time('reference corpus', prepareReference)) : serving
-  const warmed = serving.then(() => afterServing(current))
+  const warmed = serving.then(() => afterServing(current, built))
   if (untilBuilt) await Promise.all([prepared, warmed])
 }
 
@@ -563,17 +564,17 @@ export function app(): App {
     const collectionPhotos = collectionPhotoStore(repository, () => privateObjects())
     const screening = process.env.TYPESAFE_API_KEY?.trim() ? photoScreening(process.env.TYPESAFE_API_KEY.trim()) : null
     const recheck = currentSummariesRecheck()
-    const recheckSummaries = (current: () => boolean) =>
-      recheck(current).catch((error: unknown) => reportServerFailure({ event: 'army_summaries_recheck_failed', error }, 'warn'))
+    const recheckSummaries = (current: () => boolean, built: boolean) =>
+      recheck(current, built).catch((error: unknown) => reportServerFailure({ event: 'army_summaries_recheck_failed', error }, 'warn'))
     const startup = readiness((untilBuilt) =>
       trackWork('catalogue_warm', () =>
-        warm(instance, untilBuilt, (current) => {
+        warm(instance, untilBuilt, (current, built) => {
           const reads = Promise.all([
             timed.time('played armies', warmPlayedArmies),
             timed.time('winning lists', () => instance.winningLists.prepare()),
           ]).then(() => timed.time('discover counts', warmDiscoverCounts))
           return onceReady(reads, startup.ready, () =>
-            trackWork('recent_pickers', () => prepareRecentPickers(current)).then(() => recheckSummaries(current)),
+            trackWork('recent_pickers', () => prepareRecentPickers(current)).then(() => recheckSummaries(current, built)),
           )
         }),
       ),
