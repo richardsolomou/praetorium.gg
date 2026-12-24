@@ -60,7 +60,8 @@ export type FilterDimension = {
   /** For a filter over published lists: how much of them takes each value, null where they are too few to say. */
   shares?: FilterShares
 }
-export type FilterShares = { of: (count: number, value: string) => number | null; note: string }
+/** `lists` is how many every share is of, where they share one total. */
+export type FilterShares = { of: (count: number, value: string) => number | null; note: string; lists?: number }
 
 const SEARCHABLE_FROM = 8
 const SEARCH_SETTLE_MS = 250
