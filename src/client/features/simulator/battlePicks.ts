@@ -1,6 +1,6 @@
 import { useQueries } from '@tanstack/react-query'
 import { recordsArmyUses } from '../../../core/armyChoiceUses'
-import { type BattleChoice, type BattleChoiceAllowance, battleChoices, type StratagemChoicePick } from '../../../core/battleChoices'
+import { type BattleChoice, battleChoices, type StratagemChoicePick } from '../../../core/battleChoices'
 import type { BattleView } from '../../../core/battleView'
 import { uniqueBy } from '../../../core/collections'
 import type { CombatRule } from '../../../core/combatRules'
@@ -39,7 +39,7 @@ export function battleUnitPicks(
       const choices = uniqueBy(
         line.keys.flatMap((key) => {
           const combatant = combatants[placed[player.units.findIndex((unit) => unit.key === key)]?.key ?? -1]
-          return combatant ? battleChoices(combatant.rules, combatant.battleChoiceAllowances).filter(recordsArmyUses) : []
+          return combatant ? battleChoices(combatant.rules).map(pickedAlone).filter(recordsArmyUses) : []
         }),
         (choice) => choice.rule.name,
       )
@@ -56,10 +56,16 @@ export function battleUnitPicks(
 }
 
 /**
- * The options as the rule names them, with those another rule keeps active on the unit: one an older use recorded as
- * several together, as "Both · Transcendent Cogitation", is each of them, whose effects it holds.
+ * A choice without the options another rule keeps active, as this read is of the list as fielded, where a fallen leader's
+ * rules still count: the simulator reads the unit's standing rules and adds those itself (`activeCombatRules`).
  */
-function eachOption({ options, together }: BattleChoice, active: readonly string[]) {
+const pickedAlone = ({ together: _together, ...choice }: BattleChoice): BattleChoice => choice
+
+/**
+ * The options as the rule names them: one an older use recorded as several together, as "Both · Transcendent Cogitation",
+ * is each of them, whose effects it holds.
+ */
+function eachOption({ options }: BattleChoice, active: readonly string[]) {
   const named = active.flatMap((label) => {
     const joined = options.find((option) => option.combines && option.label === label)
     return joined
@@ -68,7 +74,7 @@ function eachOption({ options, together }: BattleChoice, active: readonly string
         )
       : [label]
   })
-  return [...new Set([...(together?.labels ?? []), ...named])]
+  return [...new Set(named)]
 }
 
 /**

@@ -91,4 +91,16 @@ describe('a rule whose options a battle recorded', () => {
       'Lance',
     ])
   })
+
+  it('joins an option another active rule keeps on, only while that rule is there', () => {
+    const doctrines = rule('Combat Doctrines', [])
+    const shown = { choices: [state('Tactical Doctrine', 'Precision'), state('Devastator Doctrine', 'Assault')], defaultChoice: 0 }
+    const read = { ...doctrines, reading: { ...doctrines.reading!, shown } }
+    const adept = rule('Adept of the Codex', [
+      { label: 'Active', effects: [{ role: 'attacker', phases: ['ranged'], activates: ['Tactical Doctrine'] }] },
+    ])
+    adept.reading!.compiled!.defaultChoice = 1
+    const picks = { 'Combat Doctrines': ['Devastator Doctrine'] }
+    expect([active([read, adept], picks), active([read], picks)]).toEqual([['Assault', 'Precision'], ['Assault']])
+  })
 })

@@ -67,7 +67,7 @@ const use = (option: string, over: Partial<ArmyChoiceUse> = {}): ArmyChoiceUse =
 })
 
 /** The doctrines each unit fights under with these uses recorded, in Alice's Shooting phase of round 2. */
-function fought(choiceUses: ArmyChoiceUse[] | undefined, over: Partial<UnitState>[] = []) {
+function fought(choiceUses: ArmyChoiceUse[] | undefined, over: Partial<UnitState>[] = [], read = combatants) {
   const player = {
     id: ALICE,
     side: 0,
@@ -83,7 +83,7 @@ function fought(choiceUses: ArmyChoiceUse[] | undefined, over: Partial<UnitState
     firstPlayerId: ALICE,
     players: [player, { id: BOB, side: 1 }],
   } as unknown as BattleView
-  const picks = battleUnitPicks(view, player, combatants, [adaptive])
+  const picks = battleUnitPicks(view, player, read, [adaptive])
   return units.map(({ key }) => picks[key]?.[DOCTRINES])
 }
 
@@ -113,6 +113,23 @@ describe('the options each unit of a battle’s simulator fights under', () => {
 
   it('return to the army’s pick once the unit’s own has ended', () =>
     expect(fought([use(ASSAULT, { round: 1, unitKey: CAPTAIN, source: 'Strategic Acumen' }), use(TACTICAL)])[1]).toEqual([TACTICAL]))
+
+  it('leave out an option a fallen leader’s rule kept on, which the list as fielded still reads', () => {
+    const adept: CombatRule = {
+      ...doctrines,
+      id: 'adept',
+      name: 'Adept of the Codex',
+      reading: {
+        ...doctrines.reading!,
+        compiled: {
+          choices: [{ label: 'Active', effects: [{ role: 'attacker', phases: ['ranged'], activates: [TACTICAL] }] }],
+          defaultChoice: 1,
+        },
+      },
+    }
+    const led = combatants.map((combatant, at) => (at ? combatant : { ...combatant, rules: [doctrines, adept] }))
+    expect(fought([use(DEVASTATOR)], [{}, { attachedTo: SQUAD, destroyed: true }], led)[0]).toEqual([DEVASTATOR])
+  })
 
   it('are none where nothing was recorded, as from an older server’s view', () =>
     expect([fought([]), fought(undefined)]).toEqual([

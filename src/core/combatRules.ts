@@ -283,13 +283,14 @@ export function activeCombatRules(rules: readonly CombatRule[], choices: Readonl
       chosen.flatMap(({ options, at }) => options[at]?.effects.flatMap((effect) => effect.activates ?? []) ?? []).map(combatTextKey),
     ),
   ]
-  // A battle's pick already holding every option another rule makes active says all the unit has of them.
-  const holdsAll = (pick: BattlePick) => together.every((name) => pick.options.some((option) => combatTextKey(option) === name))
   return [
     ...new Map(
       chosen.flatMap(({ rule, options, at, pick }) => {
-        const joined = together.length && !(pick && holdsAll(pick)) ? effectsTogether(options, at, together) : undefined
-        const effects = joined ?? pick?.effects ?? options[at]?.effects
+        const missing = pick && together.filter((name) => !pick.options.some((option) => combatTextKey(option) === name))
+        // The options another active rule keeps on join a battle's pick, as Adept of the Codex keeps Tactical Doctrine.
+        const picked = pick && (missing?.length ? battlePickOf(rule, [...pick.options, ...missing]) : pick)
+        const joined = together.length && !pick ? effectsTogether(options, at, together) : undefined
+        const effects = picked?.effects ?? joined ?? options[at]?.effects
         const usedIn = options[at]?.usedIn
         return effects
           ? [
