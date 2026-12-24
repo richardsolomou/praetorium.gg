@@ -23,7 +23,7 @@ import { changesWeaponRows, isCustomPick, removesAbilities } from './customUnits
  * Format 6 is one whose units lost printed abilities, which an app that reads format 4 would give back. Format 5 is taken
  * by Combat Patrol lists, so an app that doesn't read those refuses it though it reads 6.
  */
-const ROSTER_EXCHANGE_VERSIONS: readonly number[] = [1, 2, 3, 4, 6]
+const ROSTER_EXCHANGE_VERSIONS: ReadonlySet<number> = new Set([1, 2, 3, 4, 6])
 const ROSTER_EXCHANGE_BUDGET_VERSION = 2
 const ROSTER_EXCHANGE_CUSTOM_VERSION = 3
 const ROSTER_EXCHANGE_WEAPON_ROWS_VERSION = 4
@@ -136,7 +136,7 @@ export async function decodeRosterExchange(text: string): Promise<RosterExchange
   const match = CODE.exec(trimmed)
   if (!match) throw malformed()
   const version = Number(match[1])
-  if (!ROSTER_EXCHANGE_VERSIONS.includes(version))
+  if (!ROSTER_EXCHANGE_VERSIONS.has(version))
     throw new RosterExchangeError(
       'unsupported-version',
       version > 0

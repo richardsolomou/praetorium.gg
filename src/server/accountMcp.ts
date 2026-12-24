@@ -285,8 +285,8 @@ export function registerAccountMcpTools(server: AgentTools, userId: string | nul
         const { id, updatedAt, created } = await rosterActions.save(owner(), {
           ...data,
           printedDefaults: true,
-          customUnits: true,
           removedAbilities: true,
+          customUnits: true,
           expectedUpdatedAt: baseUpdatedAt,
         })
         // Read back as get_my_roster reads it, so problems count the translations the save kept beside unchanged picks.

@@ -172,10 +172,10 @@ export class RosterService {
       source: RosterSource
       /** Sent by code that starts a choice on its printed default; without it the product database keeps each unit on its cheapest. */
       printedDefaults?: true
-      /** Sent by code that reads a unit's customisation; without it the product database keeps each unit's stored one. */
-      customUnits?: true
       /** Sent by code that reads the abilities a customisation takes away; without it the product database keeps the stored ones. */
       removedAbilities?: true
+      /** Sent by code that reads a unit's customisation; without it the product database keeps each unit's stored one. */
+      customUnits?: true
       /** The updatedAt of the read this save was written against; a roster saved since is refused and left as it is. */
       expectedUpdatedAt?: number
     },
