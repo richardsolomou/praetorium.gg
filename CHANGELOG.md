@@ -1,5 +1,15 @@
 # praetorium
 
+## 0.357.0 (2026-12-24)
+
+### Minor Changes
+
+- 92e15ae: [battles] Code Chivalric's Oath shows its Deed and Quality as two parts, each chosen or rolled and limited on its own, Heroes of Legend opens a new Oath once the Deed is completed, and Correct can take back a Completed pressed by mistake.
+
+### Patch Changes
+
+- 08003ff: [battles] An army pick's Completed and Correct stay in place, greyed out, while a press is being saved, instead of disappearing until it lands.
+
 ## 0.356.2 (2026-12-24)
 
 ### Patch Changes
