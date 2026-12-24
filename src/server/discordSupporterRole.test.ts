@@ -1,5 +1,10 @@
 import { expect, it } from 'vitest'
-import { discordSupporterRoleSync, partialDiscordRoleConfig, type DiscordRoleStore } from './discordSupporterRole'
+import {
+  discordSupporterRoleSync,
+  partialDiscordRoleConfig,
+  type DiscordRoleStore,
+  type DiscordRoleSyncResult,
+} from './discordSupporterRole'
 
 const CONFIG = { token: 'bot-token', guildId: '100', roleId: '200' }
 const ROLE_PATH = /^https:\/\/discord\.com\/api\/v10\/guilds\/100\/members\/(\d+)\/roles\/200$/
@@ -121,6 +126,30 @@ it.each([
   const wrongSetting = async () => Response.json({ code, message }, { status: 404 })
   await expect(discordSupporterRoleSync(CONFIG, store, { request: wrongSetting }).sync()).rejects.toThrow(`code ${code}`)
   expect([...store.grants.keys()]).toEqual([])
+})
+
+it('reports what each sync did, telling a first grant from one it only renews', async () => {
+  const server = discordServer(['1', '2', '3'], ['2', '3'])
+  const store = memoryStore(['1', '2', '4'], ['2', '3'])
+  const reported: DiscordRoleSyncResult[] = []
+  const role = discordSupporterRoleSync(CONFIG, store, { request: server.request, report: (result) => void reported.push(result) })
+  await role.sync()
+  await role.sync()
+  expect(reported).toEqual([
+    { outcome: 'completed', granted: 1, kept: 1, removed: 1, unreachable: 1 },
+    { outcome: 'completed', granted: 0, kept: 2, removed: 0, unreachable: 1 },
+  ])
+})
+
+it('reports a failed sync with what it did before the failure', async () => {
+  const server = discordServer(['1', '2'], ['2'])
+  const reported: DiscordRoleSyncResult[] = []
+  const role = discordSupporterRoleSync(CONFIG, memoryStore(['1'], ['2']), {
+    request: async (input, init) => (init.method === 'PUT' ? new Response(null, { status: 500 }) : server.request(input, init)),
+    report: (result) => void reported.push(result),
+  })
+  await expect(role.sync()).rejects.toThrow('500')
+  expect(reported).toEqual([{ outcome: 'failed', granted: 0, kept: 0, removed: 1, unreachable: 0 }])
 })
 
 it('runs once more after a sync that was already running when a supporter arrived', async () => {

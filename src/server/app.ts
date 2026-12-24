@@ -55,7 +55,7 @@ import { removedNamesOf, type RemovedNames } from '../shared/importMismatch'
 import { battleSizesByEdition, factionIndexFor, factionsFor } from '../shared/factionReferences'
 import { battleDetachmentData, type BattleDetachmentData } from '../shared/battleDetachmentData'
 import { githubSponsorRefresh, type GithubSponsorRefresh } from './githubSponsors'
-import { discordRoleConfig, discordSupporterRoleSync, partialDiscordRoleConfig } from './discordSupporterRole'
+import { discordRoleConfig, discordRoleSyncEvent, discordSupporterRoleSync, partialDiscordRoleConfig } from './discordSupporterRole'
 import type { KofiSupporter } from './kofiSupporters'
 import { winningListsStore, type WinningListsStore } from './winningLists'
 import { winningListsObjects } from './winningListsR2'
@@ -548,12 +548,16 @@ export function app(): App {
     // Armies fielded without a freeze freeze one battle at a time, off the player's click.
     // A singleton of its own, so `shutdown.ts` finishes what waits before the server stops.
     const freezeLater = globalSingleton('praetorium.combat-freezes', () => combatFreezeQueue(freezeFieldedLater))
-    const discordRole = discordSupporterRoleSync(discordRoleConfig(), {
-      supporters: (now) => accounts.publicSupporterDiscordIds(now),
-      granted: () => accounts.discordSupporterGrants(),
-      recordGrant: (grant) => accounts.recordDiscordSupporterGrant(grant),
-      forgetGrant: (grant) => accounts.forgetDiscordSupporterGrant(grant),
-    })
+    const discordRole = discordSupporterRoleSync(
+      discordRoleConfig(),
+      {
+        supporters: (now) => accounts.publicSupporterDiscordIds(now),
+        granted: () => accounts.discordSupporterGrants(),
+        recordGrant: (grant) => accounts.recordDiscordSupporterGrant(grant),
+        forgetGrant: (grant) => accounts.forgetDiscordSupporterGrant(grant),
+      },
+      { report: (result) => telemetry.posthog.capture(discordRoleSyncEvent(result)) },
+    )
     // A failed sync leaves the roles as they were; the next one, at the latest within the hour, carries on.
     const syncDiscordRole = () =>
       void discordRole.sync().catch((error: unknown) => {
