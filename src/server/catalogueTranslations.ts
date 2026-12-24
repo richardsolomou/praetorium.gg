@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { NO_TRANSLATIONS, type CatalogueTranslations } from '../shared/catalogueTranslations'
 import { readVsDataRelease } from './vsDataSummaries'
 import { spellingGroups } from '../shared/importNames'
+import { completeSteps, type Steps } from '../shared/steps'
 
 const languageFile = z.record(z.string(), z.string())
 /** Longer strings are descriptions, which nothing matches a list against. */
@@ -28,6 +29,11 @@ const describes = (english: string, translated: string) =>
  * translation New Recruit's community gives a catalogue name, or none for a snapshot published without either.
  */
 export function loadCatalogueTranslations(directory: string): CatalogueTranslations {
+  return completeSteps(loadCatalogueTranslationsSteps(directory))
+}
+
+/** `loadCatalogueTranslations`, a language at a time. */
+export function* loadCatalogueTranslationsSteps(directory: string): Steps<CatalogueTranslations> {
   const translations = new Map<string, string[]>()
   const add = (english: string, translated: string) => {
     const names = translations.get(english) ?? []
@@ -35,6 +41,7 @@ export function loadCatalogueTranslations(directory: string): CatalogueTranslati
     translations.set(english, names)
   }
   const names = readVsDataRelease(directory)?.names
+  yield
   for (const [english, ...others] of spellingGroups(names)) for (const other of others) add(english!, other)
   // A faction's group holds its keyword and the name lists print it under, as "Adeptus Astartes" and "Space Marines",
   // either of which a catalogue can be named.
@@ -45,6 +52,7 @@ export function loadCatalogueTranslations(directory: string): CatalogueTranslati
     .readdirSync(folder)
     .filter((name) => name.endsWith('.json'))
     .toSorted()) {
+    yield
     for (const [english, translated] of Object.entries(languageFile.parse(JSON.parse(fs.readFileSync(path.join(folder, file), 'utf8'))))) {
       if (english.length > NAME_MAX_LENGTH || translated.length > NAME_MAX_LENGTH || describes(english, translated)) continue
       add(english, translated)
