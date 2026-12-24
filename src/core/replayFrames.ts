@@ -31,31 +31,40 @@ function changesBetween(before: unknown, after: unknown, path: Path, changes: Re
 
 /**
  * `value` as JSON carries it, holding nothing of `value` itself. Every part that reads the same in `like`, an earlier copy,
- * is that copy's own, so a copy of the next frame costs little and `changesBetween` passes over what they share.
+ * is that copy's own, and `changesBetween` passes over what the two share. Most of a frame is as the frame before left it, so
+ * an object is built only once a part of it differs: a server that has loaded the catalogue has built plain objects from
+ * so many first keys that V8 makes any further one built key by key a slow dictionary.
  */
 function jsonCopy(value: unknown, like: unknown): JsonValue | undefined {
   if (typeof value === 'number') return Number.isFinite(value) ? value + 0 : null
   if (value === null || typeof value !== 'object') return value as string | boolean | null | undefined
-  if (Array.isArray(value)) {
-    const before = Array.isArray(like) ? (like as JsonValue[]) : []
-    const copy = value.map((item, at) => jsonCopy(item, before[at]) ?? null)
-    return before === like && before.length === copy.length && copy.every((item, at) => item === before[at]) ? before : copy
+  return Array.isArray(value) ? arrayCopy(value, like) : recordCopy(value as Record<string, unknown>, like)
+}
+
+function arrayCopy(value: readonly unknown[], like: unknown): JsonValue[] {
+  const before = Array.isArray(like) ? (like as JsonValue[]) : undefined
+  let copy: JsonValue[] | undefined = before?.length === value.length ? undefined : []
+  for (let at = 0; at < value.length; at++) {
+    const item = jsonCopy(value[at], before?.[at]) ?? null
+    if (!copy && item !== before![at]) copy = before!.slice(0, at)
+    copy?.push(item)
   }
+  return copy ?? before!
+}
+
+function recordCopy(value: Record<string, unknown>, like: unknown): JsonValue {
   const before = record(like) ? (like as { [key: string]: JsonValue }) : undefined
-  const copy: { [key: string]: JsonValue } = {}
   const held = before ? Object.keys(before) : []
-  let same = before !== undefined
-  let count = 0
-  for (const [key, item] of Object.entries(value)) {
-    const part = jsonCopy(item, before && Object.hasOwn(before, key) ? before[key] : undefined)
+  const parts: [string, JsonValue][] = []
+  let shared = before !== undefined
+  for (const key of Object.keys(value)) {
+    const part = jsonCopy(value[key], before?.[key])
     if (part === undefined) continue
     // The same keys in another order are a copy of their own, as the order is part of what is sent.
-    same &&= held[count++] === key && part === before![key]
-    // A plain assignment would set the prototype instead of the key.
-    if (key === '__proto__') Object.defineProperty(copy, key, { value: part, writable: true, enumerable: true, configurable: true })
-    else copy[key] = part
+    shared &&= held[parts.length] === key && part === before![key]
+    parts.push([key, part])
   }
-  return same && count === held.length ? before! : copy
+  return shared && parts.length === held.length ? before! : Object.fromEntries(parts)
 }
 
 /** A frame as it is sent: a copy that later changes to what it was drawn from leave as it is. */
