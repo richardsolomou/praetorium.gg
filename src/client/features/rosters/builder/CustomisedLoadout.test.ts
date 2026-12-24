@@ -214,6 +214,14 @@ describe('a customised unit in the pane', () => {
     const markup = await opened({ custom: stored, onChange: () => undefined }, { shown: enhanced(roll), printed: enhanced(roll), stored })
     // The stepper sets the unit's own save, whatever an Enhancement gives: the stored roll, Reset, and None below it.
     expect(invuln(markup)).toEqual({ count: '4+', reset: true, fewer: true })
+    // Its figure reads as the Enhancement's change, blue, with no "was" to put it back to, as the statline's do.
+    const at = markup.indexOf('aria-label="Change invulnerable save, ')
+    const figure = markup.slice(at, markup.indexOf('</button>', at))
+    expect({ label: /^aria-label="([^"]*)"/.exec(figure)?.[1], blue: figure.includes('text-info'), was: figure.includes('was ') }).toEqual({
+      label: `Change invulnerable save, ${roll}`,
+      blue: true,
+      was: false,
+    })
   })
 
   it('keeps None for a unit holding saves against ranged and melee attacks and given one by an Enhancement', async () => {
