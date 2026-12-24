@@ -288,6 +288,19 @@ it.each([
   close()
 })
 
+it('does not take an answer from before the player left again for one about what changed since', async () => {
+  const { read, comeBack, close } = await awayFromFriends()
+  let answer!: (history: object) => void
+  mocks.client.history.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+  mocks.client.history.mockImplementation(() => new Promise(() => {}))
+  await comeBack(500)
+  await comeBack(500)
+  answer({})
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(read).toHaveBeenCalledTimes(1)
+  close()
+})
+
 it('rereads what is on screen at once on the player’s return while live updates are off', async () => {
   const { comeBack, close } = await awayFromFriends()
   mocks.client.state = State.Disconnected

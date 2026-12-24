@@ -230,16 +230,25 @@ export function useLiveProduct(signedIn: boolean) {
       )
     }
     const returned = () => {
-      if (document.visibilityState !== 'visible' || returning !== undefined) return
+      if (document.visibilityState !== 'visible') return
       // The system stops a page's timers while the app is away, so a signal held for its window would wait that out now.
       refresh.flush()
       refreshPublic.flush()
       const now = Date.now()
       if (client.state === State.Disconnected) return rereadFrom(now)
-      returning = setTimeout(() => rereadFrom(now), RETURN_WAIT_MS)
+      // Each return waits afresh: the one before may have been cut short by leaving again, with its answer still to come.
+      clearTimeout(returning)
+      const wait = setTimeout(() => rereadFrom(now), RETURN_WAIT_MS)
+      returning = wait
       // An answer over a connection that stayed up comes after everything published to it. One the system dropped unseen
       // never answers, and one being reopened replays what it missed as it joins.
-      if (client.state === State.Connected) void client.history('public:signals', { limit: 0 }).then(caughtUp, () => {})
+      if (client.state !== State.Connected) return
+      void client.history('public:signals', { limit: 0 }).then(
+        () => {
+          if (returning === wait) caughtUp()
+        },
+        () => {},
+      )
     }
     const joined = () => {
       setConnected(true)
