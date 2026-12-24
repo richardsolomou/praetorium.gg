@@ -970,6 +970,9 @@ function importTextRoster(
     if (!count) return { unit, copies: 1 }
     const entryId = namedInAnyLanguage(normalized(unit.name)) ?? allegiancesOf(unit.name)[0]
     const sizes = entryId ? vsSizesOf(loaded, faction.id, entryId) : []
+    // A squad of one fixed size reads any other as its own, so a line of more models keeps its number, to be reported.
+    if (!unit.models && sizes.length === 1 && sizes[0]! > 1 && count > sizes[0]!)
+      return { unit: { ...rest, name: `${count} ${unit.name}` }, copies: 1 }
     const isSize = unit.models ? unit.models === count : !sizes.length || (sizes.at(-1)! > 1 && count >= sizes[0]!)
     return isSize ? { unit: { ...rest, models: count }, copies: 1 } : { unit: rest, copies: count }
   })
@@ -1334,7 +1337,7 @@ function copiesOf(unit: TextRosterUnit, copies: number): TextRosterUnit[] {
     ...(each === undefined ? {} : { points: each }),
     warlord: unit.warlord && at === 0,
     selections: unit.selections
-      .filter((selection) => at === 0 || !/^Enhancements?:/i.test(selection.name))
+      .filter((selection) => at === 0 || !/^(?:Enhancements?:|Warlord$)/i.test(selection.name))
       .map((selection) => ({ ...selection, count: share(selection.count) ?? selection.count })),
   }))
 }

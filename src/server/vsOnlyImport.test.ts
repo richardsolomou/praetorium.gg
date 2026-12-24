@@ -305,13 +305,25 @@ ${footer}`,
       expect(imported.unplaced).toHaveLength(1)
     })
 
+    it('reports more models than a squad of one fixed size, instead of importing its own size', () => {
+      const unit = { [intercessorSquad.unit]: record('Intercessor Squad', { faction: spaceMarines.faction, keywords: [], sizes: [5] }) }
+      const imported = importRosterFile(
+        { file: 'Space Marines\nStrike Force - 2000 Points\nBATTLELINE\n5 Intercessor Squad\n10 Intercessor Squad' },
+        vsOnlyCatalogue(vsOnlyLoaded({ definitions: { unit } })),
+        undefined,
+        rules,
+      )
+      expect(sizes(imported)).toEqual([5])
+      expect(imported.unknown).toMatchObject([{ name: '10 Intercessor Squad' }])
+    })
+
     it('shares the wargear between the units', () => {
       const imported = typed('2 Intercessor Squad (170 points)', '10x Bolt Rifle', 'Intercessor Squad (85 points)')
       expect(sizes(imported)).toEqual([5, 5, 5])
       expect(imported.unplaced).toEqual([])
     })
 
-    it.each(['Warlord', 'Enhancement: Artificer Armour'])('gives a line taken once to the first of the units: %s', (line) => {
+    it.each(['Warlord', '1x Warlord', 'Enhancement: Artificer Armour'])('gives a line taken once to the first of the units: %s', (line) => {
       // Neither is one this squad can take, so each unit given the line is reported.
       const imported = typed('2 Intercessor Squad (170 points)', line, 'Intercessor Squad (85 points)')
       expect(imported.unplaced.map(({ unit }) => unit)).toEqual(['Intercessor Squad (entry 1)'])
