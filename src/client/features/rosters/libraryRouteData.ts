@@ -3,8 +3,15 @@ import { byId } from '../../../core/collections'
 import { ROSTER_LIBRARY_BATCH_SIZE } from '../../../core/rosterLibrary'
 import { sortRosters, type RosterSort } from '../../../core/rosterSort'
 import { variantGroups } from '../../../core/rosterVariants'
-import { factionIndex, gameReferences, rosterTags, savedRosterPage, savedRosterSummaries } from '../../functions'
-import { factionIndexQuery, gameReferencesQuery, rosterTagsQuery, savedRosterPageQuery, savedRosterSummariesQuery } from '../../queries'
+import { faction, factionIndex, gameReferences, rosterTags, savedRosterPage, savedRosterSummaries } from '../../functions'
+import {
+  factionIndexQuery,
+  factionQuery,
+  gameReferencesQuery,
+  rosterTagsQuery,
+  savedRosterPageQuery,
+  savedRosterSummariesQuery,
+} from '../../queries'
 import { warnIfSlow } from '../shell/slowLoader'
 
 /** How long the server waits, from the loader's start, for the library before leaving it to the browser. */
@@ -15,8 +22,9 @@ const LIBRARY_BUDGET_MS = 500
  * server draws reads it here: a move within the app shows the page at once, which reads its own library through the
  * device's copy.
  *
- * It is sent whole or not at all, since the page draws either the rows or their placeholders. The first rows' points
- * follow within the same budget, in the order a library with no filter or grouping shows them; any other row asks for its own.
+ * It is sent whole or not at all, since the page draws either the rows or their placeholders. The books the index leaves out
+ * and the first rows' points follow within the same budget, the points in the order a library with no filter or grouping
+ * shows its rows; any other row asks for its own.
  * Nothing is put in the cache before it has arrived: a query left pending there would hold the streamed page open.
  */
 export async function loadLibrary(queryClient: QueryClient, sort: RosterSort) {
@@ -31,22 +39,31 @@ export async function loadLibrary(queryClient: QueryClient, sort: RosterSort) {
       .map(({ roster }) => roster.id)
     return { ids, rows: ids.length ? byId(await savedRosterPage({ data: { ids } })) : new Map() }
   })
-  const read = Promise.all([summaries, rosterTags(), factionIndex(), gameReferences()])
-  const [library, priced] = await Promise.all([
-    Promise.race([read.catch(() => null), late]),
-    Promise.race([prices.catch(() => null), late]),
+  const index = factionIndex()
+  // A list on a book the index leaves out, such as a base edition's bare book ID, is named from the book itself.
+  const books = Promise.all([summaries, index]).then(([rosters, listed]) => {
+    const known = new Set(listed?.factions.map(({ id }) => id))
+    const left = [...new Set(rosters.map(({ catalogueId }) => catalogueId))].filter((id) => !known.has(id))
+    return Promise.all(left.map(async (catalogueId) => [catalogueId, await faction({ data: { catalogueId } })] as const))
+  })
+  const inTime = <T>(work: Promise<T>) => Promise.race([work.catch(() => null), late])
+  const [library, priced, unlisted] = await Promise.all([
+    inTime(Promise.all([summaries, rosterTags(), index, gameReferences()])),
+    inTime(prices),
+    inTime(books),
   ])
   warnIfSlow('slow_library_loader', startedAt)
   if (!library) return false
-  const [rosters, tags, index, references] = library
+  const [rosters, tags, factions, references] = library
   // Startup data the server has yet to read is null, and the page asks again until it is there.
-  if (!index || !references) return false
+  if (!factions || !references) return false
   // A player whose only roster is still on its way from their device would read that they have none.
   if (!rosters.length) return false
   queryClient.setQueryData(savedRosterSummariesQuery().queryKey, rosters)
   queryClient.setQueryData(rosterTagsQuery().queryKey, tags)
-  queryClient.setQueryData(factionIndexQuery().queryKey, index)
+  queryClient.setQueryData(factionIndexQuery().queryKey, factions)
   queryClient.setQueryData(gameReferencesQuery().queryKey, references)
+  for (const [catalogueId, book] of unlisted ?? []) queryClient.setQueryData(factionQuery(catalogueId).queryKey, book)
   for (const id of priced?.ids ?? []) queryClient.setQueryData(savedRosterPageQuery(id).queryKey, priced!.rows.get(id) ?? null)
   return true
 }
