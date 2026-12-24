@@ -115,10 +115,11 @@ test('a visitor’s page is told what it missed before it connected', async ({ p
 })
 
 /**
- * What the live server answers when a page, on the token the app gives it, asks for a channel's history: the scopes it
- * names, or the code it is refused with. Asked over a socket of its own, since the app asks only for its own channels.
+ * What the live server answers when a page, on the token the app gives it, asks for a channel's history and to follow it:
+ * the scopes the history names, or the code each is refused with. Asked over a socket of its own, since the app asks only
+ * for its own channels.
  */
-async function liveHistory(page: Page, channel: string) {
+async function liveAnswers(page: Page, channel: string) {
   return page.evaluate(async (asked) => {
     const { token } = (await (
       await fetch('/api/realtime/token', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
@@ -136,8 +137,12 @@ async function liveHistory(page: Page, channel: string) {
       })
     await reply(1, { connect: { token } })
     const { error, history } = await reply(2, { history: { channel: asked, limit: 100 } })
+    const followed = await reply(3, { subscribe: { channel: asked } })
     socket.close()
-    return error ? error.code : (history?.publications ?? []).flatMap(({ data }) => data.scopes ?? [])
+    return {
+      history: error ? error.code : (history?.publications ?? []).flatMap(({ data }) => data.scopes ?? []),
+      follow: followed.error?.code,
+    }
   }, channel)
 }
 const PERMISSION_DENIED = 103
@@ -151,7 +156,8 @@ test('the live server tells nobody but the player what changed on their own chan
   await Promise.all([owner, stranger, visitor].map((page) => page.goto('/factions')))
 
   // The owner's answer shows there is something to read, so a refusal is not an empty channel.
-  await expect.poll(() => liveHistory(owner, channel)).toContain('collection')
+  await expect.poll(async () => (await liveAnswers(owner, channel)).history).toContain('collection')
   for (const page of [stranger, visitor])
-    for (const asked of [channel, 'admin:users', 'battle:any']) expect(await liveHistory(page, asked)).toBe(PERMISSION_DENIED)
+    for (const asked of [channel, 'admin:users', 'battle:any'])
+      expect(await liveAnswers(page, asked)).toEqual({ history: PERMISSION_DENIED, follow: PERMISSION_DENIED })
 })

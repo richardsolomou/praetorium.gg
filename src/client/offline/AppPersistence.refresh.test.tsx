@@ -153,15 +153,15 @@ async function accountMovesTo(next: string | null) {
   mocks.cookie = next
   window.dispatchEvent(new StorageEvent('storage', { key: APP_ACCOUNT_EVENT }))
   await settle()
-  const askedWhileHidden = [...mocks.asked]
+  const whileHidden = { asked: [...mocks.asked], shown: client.getQueryData(collectionKey()) }
   await idle()
-  return askedWhileHidden
+  return whileHidden
 }
 
 it('keeps two players apart when another tab signs in as someone else while this one is hidden', async () => {
-  const askedWhileHidden = await accountMovesTo('bob')
+  const whileHidden = await accountMovesTo('bob')
   expect({
-    askedWhileHidden,
+    whileHidden,
     shown: client.getQueryData(collectionKey()),
     savedForAlice: saved('alice')
       .match(/\w+ unit/g)
@@ -169,17 +169,17 @@ it('keeps two players apart when another tab signs in as someone else while this
     savedForBob: saved('bob')
       .match(/\w+ unit/g)
       ?.filter((unit) => unit !== 'bob unit'),
-  }).toEqual({ askedWhileHidden: [], shown: ['bob unit'], savedForAlice: [], savedForBob: [] })
+  }).toEqual({ whileHidden: { asked: [], shown: undefined }, shown: ['bob unit'], savedForAlice: [], savedForBob: [] })
 })
 
 it('shows and asks for nothing of the player when another tab signs out while this one is hidden', async () => {
-  const askedWhileHidden = await accountMovesTo(null)
+  const whileHidden = await accountMovesTo(null)
   expect({
-    askedWhileHidden,
+    whileHidden,
     shown: client.getQueryData(collectionKey()),
     asked: mocks.asked.toSorted(),
     savedForAlice: saved('alice')
       .match(/\w+ unit/g)
       ?.filter((unit) => unit !== 'alice unit'),
-  }).toEqual({ askedWhileHidden: [], shown: undefined, asked: ['publicBattles', 'standings'], savedForAlice: [] })
+  }).toEqual({ whileHidden: { asked: [], shown: undefined }, shown: undefined, asked: ['publicBattles', 'standings'], savedForAlice: [] })
 })
