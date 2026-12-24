@@ -1,5 +1,18 @@
 # praetorium
 
+## 0.356.0 (2026-12-24)
+
+### Minor Changes
+
+- 9251b9e: [battles] A pick that copies another unit's, such as a Lieutenant's Demi-company Commander, offers the option the Captain holds now.
+- 9251b9e: [battles] A pick another unit gives, such as Marneus Calgar's Master Tactician, shows on each unit it can go to, named after the unit giving it, and says which unit has it this round.
+- 9251b9e: [battles] A Stratagem that changes one unit's pick, such as Adaptive Strategy or Transcendent Cogitation, records it on its target's datasheet, for that unit alone.
+
+### Patch Changes
+
+- 9251b9e: [battles] A battle conceded during the first player's turn still shows the second player's unit picks that held when it ended.
+- f0c2b34: [battles] A unit shown as its list recorded, once its battle's rules version has retired, still shows its own in-battle picks, and you can record and take them back.
+
 ## 0.355.1 (2026-12-24)
 
 ### Patch Changes

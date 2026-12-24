@@ -1,6 +1,13 @@
 import { distance } from 'fastest-levenshtein'
 import { vsDataRecordOfBsdata } from './vsData'
-import { joinsArmyByRule, vsArmyRules, vsDetachmentRecord, vsDetachmentStratagems, vsPrintedArmyRules } from './detachmentRecords'
+import {
+  joinsArmyByRule,
+  vsArmyRules,
+  vsDetachmentPlayedStratagems,
+  vsDetachmentRecord,
+  vsDetachmentStratagems,
+  vsPrintedArmyRules,
+} from './detachmentRecords'
 import { alliedSource, outsideArmyFaction, vsOnlyUnitOf, vsUnitName } from './vsDataOffers'
 import { foughtList, type FoughtList } from './rosterDetachments'
 import { attachmentErrors } from '../core/attach'
@@ -25,7 +32,7 @@ import {
   judgedCombatRule,
   woundsRemainingRange,
 } from '../core/combatRules'
-import { allowancesWhile, type BattleChoiceAllowance, type BattleChoicePick } from '../core/battleChoices'
+import { allowancesWhile, type BattleChoiceAllowance, type BattleChoicePick, type StratagemChoicePick } from '../core/battleChoices'
 import { datasheetCharacteristicKind, datasheetProfileKind } from '../core/datasheetStructure'
 import type { RosterPick } from '../core/roster'
 import {
@@ -92,8 +99,11 @@ export const weaponAbilityRulesIn = (loaded: LoadedCatalogue) =>
  * One unit's combatant for its datasheet: a rule's option can give a weapon ability its weapons lack, so every weapon
  * ability's rule comes with it.
  */
-export function datasheetCombatant(...[loaded, ...rest]: Parameters<typeof rosterCombatant>): DatasheetCombatant | null {
-  return datasheetReadOf(loaded, rosterCombatant(loaded, ...rest))
+export function datasheetCombatant(...[loaded, rules, data, ...rest]: Parameters<typeof rosterCombatant>): DatasheetCombatant | null {
+  const read = datasheetReadOf(loaded, rosterCombatant(loaded, rules, data, ...rest))
+  // Only a datasheet offers a Stratagem's pick for its target, so a battle's freeze, which reads the fought combatant, holds none.
+  const stratagemPicks = read && rules ? stratagemChoicePicksOf(loaded, rules, foughtList(loaded, data)) : []
+  return read && stratagemPicks.length ? { ...read, stratagemChoicePicks: stratagemPicks } : read
 }
 
 /** `datasheetCombatant` for one unit of a list already holding only the Detachments it buys, as `foughtCombatant` reads. */
@@ -106,6 +116,8 @@ type DatasheetCombatant = NonNullable<ReturnType<typeof foughtCombatant>> & {
   battleChoiceAllowances: BattleChoiceAllowance[]
   /** Absent where none: a device's frozen answer from before it was read holds none either. */
   battleChoicePicks?: BattleChoicePick[]
+  /** The picks the list's Stratagems give their target, absent where none (`stratagemChoicePicksOf`). */
+  stratagemChoicePicks?: StratagemChoicePick[]
 }
 const datasheetReadOf = (loaded: LoadedCatalogue, combatant: ReturnType<typeof foughtCombatant>): DatasheetCombatant | null => {
   if (!combatant) return null
@@ -124,6 +136,28 @@ const datasheetReadOf = (loaded: LoadedCatalogue, combatant: ReturnType<typeof f
 export const choicePicksOf = (combatant: { selected: Datasheet }, loaded: Pick<LoadedCatalogue, 'vsRoster'>) => {
   const picks = battleChoicePicksFor(combatant, loaded)
   return picks.length ? { battleChoicePicks: picks } : {}
+}
+
+/**
+ * The picks the Stratagems of the Detachments a list buys give the one unit they target, as Adaptive Strategy changes
+ * its target's Combat Doctrine, each with its Stratagem's name, battle key and limit, read from each Stratagem's own VS
+ * Data record. A pick going anywhere else is a unit's or the army's, which other reads hold.
+ */
+function stratagemChoicePicksOf(
+  loaded: LoadedCatalogue,
+  rules: LoadedRules,
+  list: FoughtList<{ detachmentIds: string[] }>,
+): StratagemChoicePick[] {
+  return uniqueBy(
+    list.detachmentIds.flatMap((id) =>
+      (vsDetachmentPlayedStratagems(loaded, rules, id)?.stratagems ?? []).flatMap((stratagem) =>
+        (vsRecordFactsOf(loaded, `ability:${currentStratagemId(stratagem.key)}`)?.choicePicks ?? []).flatMap((pick) =>
+          pick.to === 'target' ? [{ ...pick, source: stratagem.name, stratagem: stratagem.key, stratagemLimit: stratagem.limit }] : [],
+        ),
+      ),
+    ),
+    (pick) => JSON.stringify(pick),
+  )
 }
 
 /**

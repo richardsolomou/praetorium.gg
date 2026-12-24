@@ -5,6 +5,12 @@ import { battleView } from './battleView'
 import { ALICE, BOB, NAMES, PLAYERS, attachedRoster, builtRoster, log, roster, started, turns } from './battle.fixtures'
 
 describe('the view', () => {
+  it('names the turn a battle ended in, so a pick lasting into the next turn still reads after a concession', () => {
+    const conceded = reduceBattle(PLAYERS, log(...started(), [BOB, { kind: 'end-battle', reason: 'conceded', concededBy: BOB }]))
+    expect(battleView({ token: 'abc' }, NAMES, conceded, BOB).resumePlayerId).toBe(ALICE)
+    expect(battleView({ token: 'abc' }, NAMES, reduceBattle(PLAYERS, log(...started())), BOB).resumePlayerId).toBeNull()
+  })
+
   it('shows roster reminders only to their owner', () => {
     const command = builtRoster('Ultramarines', [])
     if (command.kind !== 'attach-roster') throw new Error('expected a roster command')

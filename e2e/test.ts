@@ -57,6 +57,20 @@ const SEEN_ROUND_SUMMARIES = `(() => {
   }
 })()`
 
+/**
+ * Leaves out the blur behind sticky bars and dialogs, which the processor redraws for every frame without a graphics card.
+ * `will-change` keeps what a blur does to layout: fixed and layered elements inside it are placed against it. The battle's bar
+ * drops its blur on wide screens, so there it gets neither. The pictures in the docs keep the blur.
+ */
+const NO_BACKDROP_BLUR = `(() => {
+  const sheet = new CSSStyleSheet()
+  sheet.replaceSync(\`
+    [class*="backdrop-blur"] { backdrop-filter: none !important; will-change: backdrop-filter }
+    @media (width >= 64rem) { [class~="lg:backdrop-filter-none"] { will-change: auto } }
+  \`)
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
+})()`
+
 export const test = base.extend<{ closeOpenedContexts: void }>({
   context: async ({ context, javaScriptEnabled }, use) => {
     // Playwright opens this context through `browser.newContext`, which attaches the wait before this option is known.
@@ -73,6 +87,7 @@ export const test = base.extend<{ closeOpenedContexts: void }>({
         const context = await newContext(options)
         if (options?.javaScriptEnabled !== false) context.on('page', awaitSettled)
         await context.addInitScript({ content: SEEN_ROUND_SUMMARIES })
+        if (!process.env.DOCS_SCREENSHOTS) await context.addInitScript({ content: NO_BACKDROP_BLUR })
         return context
       }
       await use()
