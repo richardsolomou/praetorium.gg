@@ -24,3 +24,26 @@ it.skipIf(!process.env.DATABASE_URL)('finishes a slow battle write while other b
     await fresh.close()
   }
 })
+
+it.skipIf(!process.env.DATABASE_URL)('counts every attempt a write took, for its span', async () => {
+  const fresh = await freshDatabase()
+  const timing = { attempts: 0, beginWaitMs: 0 }
+  let lost = 2
+  try {
+    const written = inTransaction(
+      fresh.database,
+      async (tx) => {
+        await tx.sql.execute(sql`select 1`)
+        if (lost-- > 0) throw Object.assign(new Error('could not serialize access'), { code: '40001' })
+        return 'written'
+      },
+      undefined,
+      timing,
+    )
+    await expect(written).resolves.toMatchObject({ value: 'written' })
+    expect(timing.attempts).toBe(3)
+    expect(timing.beginWaitMs).toBeGreaterThan(0)
+  } finally {
+    await fresh.close()
+  }
+})
