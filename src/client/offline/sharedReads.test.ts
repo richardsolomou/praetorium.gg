@@ -48,7 +48,7 @@ it('sends a read a player waits on alone, even while the copy refreshes others',
 it('lets a filtered feed go at once while the copy refreshes the whole feed', async () => {
   mocks.publicBattles.mockResolvedValue('filtered')
   const copying = copied('publicBattles', undefined, () => publicBattles({ data: { before: null } }))
-  expect(await publicBattles({ data: { before: null, filter: { status: 'finished' } } as never })).toBe('filtered')
+  expect(await publicBattles({ data: { before: null, filter: { status: 'finished' } } })).toBe('filtered')
   await copying
   expect(mocks.savedCopies.mock.calls[0]![0].data.reads).toHaveLength(1)
 })
