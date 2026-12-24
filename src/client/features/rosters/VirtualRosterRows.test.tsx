@@ -31,7 +31,7 @@ class Observer {
     const drawn = [...this.targets].filter((target) => target.isConnected && target.hasAttribute('data-roster-row'))
     if (!drawn.length) return
     const entries = drawn.map((target) => ({ target, borderBoxSize: [{ inlineSize: 412, blockSize: PHONE_ROW }] }))
-    this.callback(entries as unknown as ResizeObserverEntry[], this as unknown as ResizeObserver)
+    this.callback(entries as unknown as ResizeObserverEntry[], this)
   }
 }
 
