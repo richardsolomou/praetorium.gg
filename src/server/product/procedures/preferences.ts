@@ -46,7 +46,7 @@ import {
   byJoined,
   changeRosterTagsIn,
   decodePayload,
-  eventHost,
+  eventHosts,
   eventTitle,
   forgetMatchupIn,
   groupMemberRows,
@@ -891,11 +891,15 @@ export function newestNoticeFirst(left: NoticeRow, right: NoticeRow) {
 
 /** Keeps a player's newest notices within the limit and the retention, so the table never grows past what a list shows. */
 export async function pruneNotices(ctx: Context, userId: string, now: bigint) {
+  for (const row of (await heldNotices(ctx, userId, now)).expired) await ctx.db.notices.id.delete(row.id)
+}
+
+/** A player's notices, newest first, apart from those past the limit or the retention. */
+async function heldNotices(ctx: Context, userId: string, now: bigint) {
   const cutoff = now - BigInt(NOTICE_RETENTION_MS)
   const rows = (await ctx.db.notices.userId.filter(userId)).sort(newestNoticeFirst)
-  for (const [index, row] of rows.entries()) {
-    if (index >= NOTICES_PER_USER || row.at < cutoff) await ctx.db.notices.id.delete(row.id)
-  }
+  const kept = rows.filter((row, index) => index < NOTICES_PER_USER && row.at >= cutoff)
+  return { kept, expired: rows.filter((row) => !kept.includes(row)) }
 }
 
 /** Keeps each notice for its recipients, who see it on every device they sign in on; answers each notice's stored id by recipient. */
@@ -923,32 +927,54 @@ export const storeNotices = procedure({ payload: t.string() }, async (tx, { payl
   return ids
 })
 
-/** Whether the battle, sealed event or group a notice is about still exists. */
-export async function noticeSubjectExists(ctx: Context, notice: NoticeSubject) {
-  if (notice.kind === 'battle-created') return Boolean(await ctx.db.battles.token.find(notice.battleToken))
-  if ('sealedEventToken' in notice) return Boolean(await eventHost(ctx, notice.sealedEventToken))
-  if ('groupToken' in notice) return Boolean(await ctx.db.groups.token.find(notice.groupToken))
-  return true
-}
-
-/** Whether `userId` already sits in the battle an invitation was for, whose link may have stopped joining since. */
-async function inInvitedBattle(ctx: Context, notice: NoticeSubject, userId: string) {
-  if (notice.kind !== 'battle-created' || !notice.invite) return false
-  const battle = await ctx.db.battles.token.find(notice.battleToken)
-  return Boolean(battle && (await ctx.db.battleUsers.key.find(JSON.stringify([battle.id, userId]))))
-}
-
-/** A player's notices, newest first, without those whose subject has gone; reading also drops the expired ones. */
-export const noticesByUser = procedure({ userId: t.string(), now: t.u64() }, async (tx, { userId, now }) => {
-  await pruneNotices(tx, userId, now)
-  const notices = []
-  for (const row of (await tx.db.notices.userId.filter(userId)).sort(newestNoticeFirst)) {
-    const notice = JSON.parse(row.notice) as NoticeSubject
-    if (!(await noticeSubjectExists(tx, notice))) continue
-    notices.push({ ...notice, inBattle: await inInvitedBattle(tx, notice, userId), id: String(row.id), at: row.at, readAt: row.readAt })
+/**
+ * A player's notices, newest first, without those whose subject has gone, and whether any has expired, for the reader to have
+ * them dropped: most reads find none, and one that writes nothing holds up no write.
+ */
+export const noticesByUser = readProcedure({ userId: t.string(), now: t.u64() }, async (tx, { userId, now }) => {
+  const { kept, expired } = await heldNotices(tx, userId, now)
+  const rows = kept.map((row) => ({ row, notice: JSON.parse(row.notice) as NoticeSubject }))
+  const subjects = rows.map(({ notice }) => notice)
+  const [events, groups, battles] = await Promise.all([
+    eventHosts(
+      tx,
+      subjects.flatMap((notice) => ('sealedEventToken' in notice ? [notice.sealedEventToken] : [])),
+    ),
+    tx.db.groups.token.filterAny(subjects.flatMap((notice) => ('groupToken' in notice ? [notice.groupToken] : []))),
+    tx.db.battles.token.filterAny(subjects.flatMap((notice) => (notice.kind === 'battle-created' ? [notice.battleToken] : []))),
+  ])
+  const groupTokens = new Set(groups.map((group) => group.token))
+  const battleIds = new Map(battles.map((battle) => [battle.token, battle.id]))
+  const seatKey = (battleId: string) => JSON.stringify([battleId, userId])
+  const seats = new Set((await tx.db.battleUsers.key.filterAny([...battleIds.values()].map(seatKey))).map((seat) => seat.key))
+  const exists = (notice: NoticeSubject) => {
+    if (notice.kind === 'battle-created') return battleIds.has(notice.battleToken)
+    if ('sealedEventToken' in notice) return events.has(notice.sealedEventToken)
+    if ('groupToken' in notice) return groupTokens.has(notice.groupToken)
+    return true
   }
-  return notices
+  return {
+    expired: expired.length > 0,
+    notices: rows.flatMap(({ row, notice }) =>
+      exists(notice)
+        ? [
+            {
+              ...notice,
+              // Whether they already sit in the battle an invitation was for, whose link may have stopped joining since.
+              inBattle:
+                notice.kind === 'battle-created' && Boolean(notice.invite) && seats.has(seatKey(battleIds.get(notice.battleToken)!)),
+              id: String(row.id),
+              at: row.at,
+              readAt: row.readAt,
+            },
+          ]
+        : [],
+    ),
+  }
 })
+
+/** Drops a player's expired notices, once a read of them finds any. */
+export const dropExpiredNotices = procedure({ userId: t.string(), now: t.u64() }, (tx, { userId, now }) => pruneNotices(tx, userId, now))
 
 /** Marks read each of these players' unread notices that match, on every device: doing what a notice asks answers it. */
 export async function resolveNotices(
@@ -1041,22 +1067,12 @@ export const markNoticesRead = procedure({ userId: t.string(), ids: t.array(t.st
 
 export const sealedEventNames = readProcedure({ tokens: t.array(t.string()) }, async (tx, { tokens }) => {
   if (tokens.length > 100) throw new SenderError('Too many sealed event names')
-  const names: [string, string][] = []
-  for (const token of new Set(tokens)) {
-    const host = await eventHost(tx, token)
-    if (host) names.push([token, eventTitle(host)])
-  }
-  return names
+  return [...(await eventHosts(tx, tokens))].map(([token, host]): [string, string] => [token, eventTitle(host)])
 })
 
 export const groupNames = readProcedure({ tokens: t.array(t.string()) }, async (tx, { tokens }) => {
   if (tokens.length > 100) throw new SenderError('Too many group names')
-  const names: [string, string][] = []
-  for (const token of new Set(tokens)) {
-    const group = await tx.db.groups.token.find(token)
-    if (group) names.push([group.token, group.name])
-  }
-  return names
+  return (await tx.db.groups.token.filterAny([...new Set(tokens)])).map((group): [string, string] => [group.token, group.name])
 })
 
 export const operatorHealth = readProcedure({}, () => Promise.resolve(true))

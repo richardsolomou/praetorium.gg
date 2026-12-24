@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm'
+import { count, eq, inArray, max, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import {
   discoverListSchema,
@@ -14,6 +14,7 @@ import { isGuestSeat } from '../../../core/newBattle'
 import { IMPORT_SOURCES, type ImportSource } from '../../../core/importSources'
 import { deletedUser } from '../../../db/authSchema'
 import type * as schema from '../../../db/schema'
+import { battles, eventBattles, groupBattles, hiddenListGames } from '../../../db/schema'
 import { SenderError, t, type Context, type ProductScope, type PublicScope, type RowOf, procedure, readProcedure } from '../runtime'
 import {
   battleInvitees,
@@ -268,9 +269,25 @@ export async function hostsOf(ctx: Context, events: readonly SealedEventRow[]) {
 
 /** The event a tournament's token or an event's own token names; a hidden-list game's address is its event's token. */
 export async function eventHost(ctx: Context, token: string) {
-  const tournament = await ctx.db.tournaments.token.find(token)
-  const event = tournament ? await ctx.db.sealedEvents.id.find(tournament.eventId) : await ctx.db.sealedEvents.token.find(token)
-  return event && (await hostOfEvent(ctx, event))
+  return (await eventHosts(ctx, [token])).get(token)
+}
+
+/** `eventHost` of each of these tokens, by token; one that names nothing is left out. */
+export async function eventHosts(ctx: Context, tokens: readonly string[]) {
+  const wanted = [...new Set(tokens)]
+  const tournaments = new Map((await ctx.db.tournaments.token.filterAny(wanted)).map((row) => [row.token, row.eventId]))
+  const [hosting, named] = await Promise.all([
+    ctx.db.sealedEvents.id.filterAny([...tournaments.values()]),
+    ctx.db.sealedEvents.token.filterAny(wanted.filter((token) => !tournaments.has(token))),
+  ])
+  const ids = new Map([...tournaments, ...named.map((event) => [event.token, event.id] as const)])
+  const hosts = await hostsOf(ctx, [...hosting, ...named])
+  return new Map(
+    [...ids].flatMap(([token, id]) => {
+      const host = hosts.get(id)
+      return host ? [[token, host] as const] : []
+    }),
+  )
 }
 
 /**
@@ -453,7 +470,7 @@ export const LEAGUE_GAME_OPERATIONS = new Set(['update', 'submit', 'unseal', 'sh
 type GameHost = Extract<EventHost, { kind: 'group' }>
 
 export async function gamePastAt(ctx: Context, host: GameHost) {
-  return (await gamesPastAt(ctx, [host])).get(host.event.id)!
+  return (await gamesPastAt(ctx, [host])).get(host.event.id) ?? null
 }
 
 /** When each of these games moved or moves to Past, by event, null for one with no such time. */
@@ -484,13 +501,26 @@ export async function pastHiddenListGame(ctx: Context, host: EventHost) {
   return host.kind === 'group' && !hiddenListGameOpen({ pastAt: await gamePastAt(ctx, host) }, safeNumber(nowMs(ctx)))
 }
 
-/** How many battles a group has and when the latest began, for its card. */
-export async function groupActivity(ctx: Context, groupId: string) {
-  const ids = new Set(await groupBattleIds(ctx, groupId))
-  let lastBattleAt: bigint | null = null
-  for (const { createdAt } of await ctx.db.battles.id.filterAny([...ids]))
-    if (lastBattleAt === null || createdAt > lastBattleAt) lastBattleAt = createdAt
-  return { battleCount: ids.size, lastBattleAt }
+/** How many battles each of these groups has, counted as `groupBattleIds` lists them, and when the latest began; one without any is left out. */
+export async function groupActivities(ctx: Context, groupIds: readonly string[]) {
+  const played = ctx.sql
+    .select({ groupId: groupBattles.groupId, battleId: groupBattles.battleId })
+    .from(groupBattles)
+    .where(inArray(groupBattles.groupId, [...groupIds]))
+    .union(
+      ctx.sql
+        .select({ groupId: hiddenListGames.groupId, battleId: eventBattles.battleId })
+        .from(eventBattles)
+        .innerJoin(hiddenListGames, eq(hiddenListGames.eventId, eventBattles.eventId))
+        .where(inArray(hiddenListGames.groupId, [...groupIds])),
+    )
+    .as('played')
+  const rows = await ctx.sql
+    .select({ groupId: played.groupId, battleCount: count(), lastBattleAt: max(battles.createdAt) })
+    .from(played)
+    .leftJoin(battles, eq(battles.id, played.battleId))
+    .groupBy(played.groupId)
+  return new Map(rows.map(({ groupId, ...activity }) => [groupId, activity]))
 }
 
 /** Battles that count for a group: those tagged for it, and those its games started. */

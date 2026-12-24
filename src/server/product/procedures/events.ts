@@ -234,7 +234,7 @@ export async function eventsOn(ctx: Context, hosts: readonly EventHost[]) {
   const games = hosts.filter((host) => host.kind === 'group')
   const pastAt = await gamesPastAt(ctx, games)
   const now = safeNumber(nowMs(ctx))
-  const past = new Set(games.flatMap(({ event }) => (hiddenListGameOpen({ pastAt: pastAt.get(event.id)! }, now) ? [] : [event.id])))
+  const past = new Set(games.flatMap(({ event }) => (hiddenListGameOpen({ pastAt: pastAt.get(event.id) ?? null }, now) ? [] : [event.id])))
   const started = await ctx.db.eventBattles.eventId.filterAny([...past])
   const finishes = await finishesOf(
     ctx,

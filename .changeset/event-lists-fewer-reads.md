@@ -2,4 +2,4 @@
 'praetorium.gg': patch
 ---
 
-[events] The tournaments list, tournament pages and your friends' revealed lists open several times faster.
+[events] The tournaments list, tournament results and your friends' revealed lists load several times faster, and tournament pages a little faster.
