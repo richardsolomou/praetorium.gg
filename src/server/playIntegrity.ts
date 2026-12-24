@@ -83,7 +83,7 @@ export class PlayQuotaSpent extends Error {
 /** Why Google gave no verdict, without its answer's text, which can quote the token or the payload. */
 export class PlayDecodeFailed extends Error {
   constructor(
-    readonly reason: Exclude<NoVerdict, 'quota_spent'>,
+    readonly reason: Exclude<NoVerdict, 'quota_spent'> | 'unreadable_token',
     readonly status?: number,
   ) {
     super(`Play Integrity ${reason}`)
@@ -128,7 +128,9 @@ export function playIntegrityDecoder(account: PlayServiceAccount, packageName: s
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion }),
     })
-    if (!answer.ok) throw new PlayDecodeFailed(answer.status >= 500 ? 'google_unreachable' : 'credential_refused', answer.status)
+    // Too many token requests says nothing about the credential, and isn't the day's decode quota, which pauses Android.
+    const busy = answer.status === 429 || answer.status >= 500
+    if (!answer.ok) throw new PlayDecodeFailed(busy ? 'google_unreachable' : 'credential_refused', answer.status)
     const body = readAnswer(accessTokenSchema, answer)
     cached = { token: body.access_token, expiresAt: Date.now() + body.expires_in * 1000 }
     return cached.token
@@ -143,6 +145,7 @@ export function playIntegrityDecoder(account: PlayServiceAccount, packageName: s
     if (answer.status >= 500) throw new PlayDecodeFailed('google_unreachable', answer.status)
     // Google refuses a service account that may not read this app's verdicts here, not at the token endpoint.
     if (answer.status === 401 || answer.status === 403) throw new PlayDecodeFailed('credential_refused', answer.status)
+    if (answer.status === 400) throw new PlayDecodeFailed('unreadable_token', answer.status)
     if (!answer.ok) throw new PlayDecodeFailed('decode_error', answer.status)
     return readAnswer(verdictSchema, answer)
   }

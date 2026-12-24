@@ -1,4 +1,4 @@
-import { hashKey, useQuery, useQueryClient } from '@tanstack/react-query'
+import { hashKey, replaceEqualDeep, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type Dispatch, type SetStateAction, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { RosterPick } from '../../../core/roster'
 import { type Fielded, setupPriceQuery } from '../../queries'
@@ -139,7 +139,11 @@ export function useRosterPrice({
     () => new Map(!priceFailed ? priced?.unitLimits?.flatMap((unit) => (unit.listedAs ? [[unit.id, unit.listedAs] as const] : [])) : []),
     [priceFailed, priced?.unitLimits],
   )
-  const units = priced?.units ?? NO_UNITS
+  // Each price is a new answer, so a unit it leaves as it was keeps its object, and with it its card as drawn.
+  const answered = priced?.units ?? NO_UNITS
+  const [kept, setKept] = useState({ from: answered, units: answered })
+  const units = kept.from === answered ? kept.units : replaceEqualDeep(kept.units, answered)
+  if (kept.from !== answered) setKept({ from: answered, units })
   /** The priced units by pick, with a gap at a pick the price could not build. */
   const pickUnits = useMemo(() => unitsByPick(units, picks.length), [units, picks.length])
 

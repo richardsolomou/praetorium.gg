@@ -10,7 +10,13 @@ declare global {
 
 export function isCombatCalculationRequest(request: Request) {
   const body = request.postData() ?? ''
-  return request.url().includes('/_serverFn/') && body.includes('ranged') && body.includes('melee') && body.includes('weapons')
+  // A calculation sends its weapons, and an estimate made while the units load sends the matchup's allocation order.
+  return (
+    request.url().includes('/_serverFn/') &&
+    body.includes('ranged') &&
+    body.includes('melee') &&
+    (body.includes('weapons') || body.includes('allocation'))
+  )
 }
 
 export async function holdCombatCalculations(page: Page) {

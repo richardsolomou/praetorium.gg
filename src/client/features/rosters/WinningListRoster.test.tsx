@@ -31,6 +31,7 @@ const found: Awaited<ReturnType<typeof winningList>> = {
     event: { name: 'Grand Tournament', url: null, date: '2026-11-01', rounds: 5, players: null, source: '40kstats' },
   },
   units: [{ entryId: 'necron-warriors', models: 10 }],
+  price: null,
   text: 'Grand Tournament winner (90 points)\n\nNecrons\nStrike Force (2000 points)\n\nBATTLELINE\n\nNecron Warriors (90 points)\n  • 10x Necron Warrior',
 }
 

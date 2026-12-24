@@ -198,9 +198,12 @@ export class SealedEventService {
     return this.repository.outdatedSealedEventEntriesForRoster(userId, rosterId)
   }
 
-  /** `factions` names each revealed army as battle summaries do, including catalogues the current index no longer lists. */
-  async sealedEvent(token: string, viewerId: string | null, eventToken?: string, factions: readonly BattleFaction[] = []) {
-    const record = await this.repository.sealedEventByToken(token, viewerId, eventToken)
+  /**
+   * `factions` names each revealed army as battle summaries do, including catalogues the current index no longer lists.
+   * Without `lists`, what an entry reads from its sealed list, and whether it has one, is missing.
+   */
+  async sealedEvent(token: string, viewerId: string | null, eventToken?: string, factions: readonly BattleFaction[] = [], lists = true) {
+    const record = await this.repository.sealedEventByToken(token, viewerId, eventToken, lists)
     if (!record) return null
     const { organizerIds, ...sealedEvent } = record
     const factionsById = byId(factions)

@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { calculateCombat, calculateCombatSequence, combatSchema, diceExpression, woundTarget, type CombatInput } from './combat'
+import {
+  calculateCombat,
+  calculateCombatSequence,
+  combatOpenings,
+  combatSchema,
+  diceExpression,
+  woundTarget,
+  type CombatInput,
+} from './combat'
 import { attackSequence, sampleCombat } from './combatReference.fixtures'
 
 const input = (): CombatInput => ({
@@ -1141,6 +1149,17 @@ describe('a roll changed to an unmodified 6', () => {
   it('turns one failed wound roll into a wound', () => {
     // Two 4+ wound rolls: only both failing leaves one unwounded.
     expect(distribution(pair('wound', { torrent: true }))).toEqual([expect.closeTo(0), expect.closeTo(1 / 4), expect.closeTo(3 / 4)])
+  })
+
+  it('resolves the same after another attack that began alike and had no such change', () => {
+    const plain = { ...pair(undefined).weapons[0]!, skill: 4 }
+    const attack = (second: Partial<CombatInput['weapons'][number]>) => ({ ...pair(undefined), weapons: [plain, { ...plain, ...second }] })
+    const attacks = [attack({ unmodifiedSix: 'hit' }), attack({}), attack({ unmodifiedSix: 'wound' })]
+    for (const order of [attacks, attacks.toReversed()]) {
+      const openings = combatOpenings()
+      for (const scenario of order)
+        expect(calculateCombatSequence([scenario], undefined, [], { openings })).toEqual(calculateCombatSequence([scenario]))
+    }
   })
 
   it('takes a hit roll that a re-roll already failed', () => {
