@@ -2,6 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
 import { app } from '../app'
 import { listedFactions } from '../listFactions'
+import { cachedRosterPrice } from '../rosterPrices'
 import { rpc } from '../rpc'
 import { WINNING_LIST_GONE } from '../winningLists'
 import { tournamentDiscoverySchema } from '../../core/tournamentDiscovery'
@@ -39,13 +40,21 @@ export const tournamentListComparison = createServerFn({ method: 'GET' })
   .validator(z.object({ catalogueId: heldListBookSchema, battleSize: z.number().int().positive().max(100_000) }))
   .handler(({ data }) => rpc(() => app().winningLists.comparison(data.catalogueId, data.battleSize)))
 
-/** One placing's list as it imports today, to read before importing, with its army text for the import review. */
+/** One placing's list as it imports today with its price, to read before importing, and its army text for the import review. */
 export const winningList = createServerFn({ method: 'GET' })
   .validator(z.object({ id: z.string().max(64) }))
   .handler(({ data }) =>
     rpc(async () => {
-      const found = await app().winningLists.list(data.id)
+      const instance = app()
+      const found = await instance.winningLists.list(data.id)
       if (!found) throw new Response(WINNING_LIST_GONE, { status: 404 })
-      return { list: found.list, units: found.units, text: found.text }
+      const { list, units, text } = found
+      const setup = { ...list, picks: units, waivedRules: undefined, optionalRules: undefined, borrowedDetachmentId: null }
+      // An imported list changes only with the release or the catalogue, and a price is kept by its catalogue. The list never
+      // waits for a rules version still to be loaded; the screen then asks for the price itself.
+      const price = instance.rulesVersionLoaded(list.catalogueId)
+        ? await cachedRosterPrice({ ...setup, id: `tournament-list:${list.id}`, updatedAt: 0 }).catch(() => null)
+        : null
+      return { list, units, text, price }
     }),
   )

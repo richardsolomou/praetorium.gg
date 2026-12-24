@@ -1,5 +1,24 @@
 # praetorium
 
+## 0.363.2 (2026-12-24)
+
+### Patch Changes
+
+- 9d2e749: [events] The tournaments list, tournament results and your friends' revealed lists load several times faster, and tournament pages a little faster.
+- 753ff17: [rosters] An imported roster opens sooner after you save it.
+- cff54bb: [app] Your notifications and the groups list load faster.
+- 799cda7: [app] Pages no longer pause for up to a second while the picture of a shared link is being drawn.
+- 2620793: [rosters] Your rosters are there as soon as the page opens, instead of placeholders that fill in seconds later on a phone.
+- 01de381: [rosters] A tournament list opened from a link shows its units as soon as the page opens.
+
+## 0.363.1 (2026-12-24)
+
+### Patch Changes
+
+- 46fb724: [app] Checking for new medals after you save a roster or update your collection is several times faster.
+- f5227e5: [simulator] Optimizing a loadout finishes much sooner and finds the same loadout.
+- 77a04e2: [simulator] A matchup shows its result sooner when you pick a unit, change its size or set a modifier.
+
 ## 0.363.0 (2026-12-24)
 
 ### Minor Changes
