@@ -38,6 +38,15 @@ import { atMost, customAbilitySchema, unitStatsSchema, weaponStatsSchema } from 
 import { abilityGrantsSchema } from './combatAdjustments'
 
 const id = z.string().min(1).max(64)
+
+/**
+ * The format rules a fielded list waives. One only a later version knows is left out rather than refusing the command: a
+ * server that is older, as during a deploy or after a rollback, would otherwise drop the whole army from its battle.
+ */
+const storedWaivedRules = z.preprocess(
+  (stored) => (Array.isArray(stored) ? stored.filter((rule) => FORMAT_RULE_IDS.some((known) => known === rule)) : stored),
+  z.array(z.enum(FORMAT_RULE_IDS)).max(FORMAT_RULE_IDS.length),
+)
 /** A Stratagem, mission card, deployment, layout or twist: VS Data's IDs run past 64 characters. */
 const ruleId = z.string().min(1).max(128)
 const rosterLimit = z.number().int().min(0).max(POINTS_BUDGET_MAX)
@@ -463,7 +472,7 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
           disposition: z.string().max(64).nullable(),
           dispositions: z.array(z.string().max(64)).max(16).optional(),
           detachmentIds: z.array(detachmentIdSchema).max(DETACHMENTS_MAX).optional(),
-          waivedRules: z.array(z.enum(FORMAT_RULE_IDS)).max(FORMAT_RULE_IDS.length).optional(),
+          waivedRules: storedWaivedRules.optional(),
           picks: z.array(rosterPickSchema).max(100).optional(),
           /** Fielded by code that starts a choice on its printed default; picks fielded before keep their cheapest. */
           printedDefaults: z.literal(true).optional(),
