@@ -472,6 +472,36 @@ it('shows the caps of the pack a battle is played under beside its totals, and t
   ])
 })
 
+it('begins a battle with its missions only on the primary each side’s matchup deals it', () => {
+  const card = (key: string) => ({ key, name: key, awards: [] })
+  const loaded = {
+    ...rules,
+    primaries: [card('mission'), card('other')],
+    secondaries: [card('a')],
+    deployments: [],
+    terrainLayouts: [],
+    missionTwists: new Map(),
+  } as unknown as LoadedRules
+  const refusal = (theirs: string) => {
+    const cards = (playerId: string, primary: string): Command => ({
+      kind: 'set-prep',
+      playerId,
+      stratagems: [],
+      secondaries: [],
+      secondaryDeck: [card('a')],
+      primary: card(primary),
+      secondaryMode: 'tactical',
+    })
+    const armies: [string, Command][] = [
+      [ALICE, builtRoster('First', [])],
+      [BOB, builtRoster('Second', [])],
+    ]
+    const prepared = reduceBattle(PLAYERS, log(...armies, [ALICE, cards(ALICE, 'mission')], [BOB, cards(BOB, theirs)]))
+    return setupReferenceError(prepared, loaded, 'dealt')?.code ?? null
+  }
+  expect([refusal('mission'), refusal('other')]).toEqual([null, 'mission-cards-unprepared'])
+})
+
 it('deals a battle scored by hand only the primary its matchup sets, on a device as in the service', () => {
   const card = (key: string) => ({ key, name: key, awards: [] })
   const loaded = {
