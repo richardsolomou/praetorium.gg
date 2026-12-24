@@ -786,8 +786,8 @@ describe('what an event allows', () => {
     )
   })
 
-  it('reads a stored rule that no longer parses as strict matched play', () => {
-    expect(parseSealedEventAllowances('["legends", "retired-rule"]')).toEqual([])
+  it('reads a stored rule that no longer parses as strict matched play, and leaves out only an allowance it doesn’t know', () => {
+    expect(['{"legends": true}', 'legends', '["legends", "later-rule"]'].map(parseSealedEventAllowances)).toEqual([[], [], ['legends']])
   })
 
   it('never offers a team event lists without a Warlord, since allies choose whose leads', () => {
