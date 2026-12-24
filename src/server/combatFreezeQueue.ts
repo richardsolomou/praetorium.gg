@@ -4,7 +4,8 @@
  * what waits (`shutdown`), since the next one may serve another catalogue and could not freeze it. What a crash or the
  * deadline drops stays `pending`, and a sweep queues it again (`sweepPendingFreezes`).
  */
-export function combatFreezeQueue(freeze: (battleId: string, rosterSeq?: number) => Promise<void>) {
+export function combatFreezeQueue(freeze: (battleId: string, rosterSeq: number | undefined, stopping: AbortSignal) => Promise<void>) {
+  const stopping = new AbortController()
   const waiting = new Set<string>()
   let tail = Promise.resolve()
   const queue = (battleId: string, rosterSeq?: number) => {
@@ -14,12 +15,13 @@ export function combatFreezeQueue(freeze: (battleId: string, rosterSeq?: number)
     tail = tail
       .then(async () => {
         waiting.delete(key)
-        await freeze(battleId, rosterSeq)
+        await freeze(battleId, rosterSeq, stopping.signal)
       })
       .catch((error: unknown) => console.error({ event: 'combat_freeze_failed', when: 'background', error }))
   }
-  /** Settles once everything queued has frozen, or after `timeoutMs`. */
+  /** Settles once everything queued has frozen, without rests between their steps, or after `timeoutMs`. */
   const shutdown = async (timeoutMs: number) => {
+    stopping.abort()
     let deadline: NodeJS.Timeout | undefined
     await Promise.race([tail, new Promise<void>((resolve) => (deadline = setTimeout(resolve, timeoutMs)))])
     clearTimeout(deadline)

@@ -22,9 +22,11 @@ it('freezes one battle at a time, never queues the same one twice while it waits
   expect(freeze).toHaveBeenCalledTimes(3)
 })
 
-it('finishes what waits when the server is told to stop, and stops waiting at the deadline', async () => {
+it('finishes what waits when the server is told to stop, without its rests, and stops waiting at the deadline', async () => {
   const frozen: string[] = []
-  const queue = combatFreezeQueue(async (battleId) => {
+  const hurried: boolean[] = []
+  const queue = combatFreezeQueue(async (battleId, _rosterSeq, stopping) => {
+    hurried.push(stopping.aborted)
     if (battleId === 'stuck') await new Promise(() => {})
     await Promise.resolve()
     frozen.push(battleId)
@@ -33,6 +35,7 @@ it('finishes what waits when the server is told to stop, and stops waiting at th
   queue('second')
   await queue.shutdown(1_000)
   expect(frozen).toEqual(['first', 'second'])
+  expect(hurried).toEqual([true, true])
 
   vi.useFakeTimers()
   queue('stuck')
