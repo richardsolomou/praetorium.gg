@@ -1,5 +1,13 @@
 # praetorium
 
+## 0.356.2 (2026-12-24)
+
+### Patch Changes
+
+- fa9122f: [app] **Correct** no longer offers **Add a forgotten pick** for a round where every option would be refused.
+- fa9122f: [app] When a swap in **Correct** is only half saved, the message says how to finish it, including how to put the other round's pick back.
+- fa9122f: [app] A pick that holds for the battle, such as a Hyper-adaptation, stays lit when a later one synced over the limit.
+
 ## 0.356.1 (2026-12-24)
 
 ### Patch Changes
