@@ -9,7 +9,11 @@ type Snapshot = NonNullable<Awaited<ReturnType<ProductOperator['battleByToken']>
 type BattlePlayer = NonNullable<Awaited<ReturnType<AccountRepository['profileByUserId']>>> & { side: number; automated: boolean }
 
 export type BattleSeats = { battle: Snapshot['battle']; players: BattlePlayer[] }
-export type BattleHistory = BattleSeats & { log: Snapshot['log'] }
+/**
+ * `keptOff`, an administrator's decision, is known only to a battle read by its token, which is how every screen reads one.
+ * It never leaves the server: a screen says only what `saysOffLeaderboard` answers.
+ */
+export type BattleHistory = BattleSeats & { log: Snapshot['log']; keptOff?: true }
 /** A battle as a list reads it, with the digest of its log in place of the log. */
 export type BattleCard = BattleSeats & { digest: BattleDigest; at: number }
 
@@ -94,7 +98,11 @@ export function withBattles<B extends RepositoryBase>(Base: B) {
     }
 
     private async battleHistory(snapshot: Snapshot): Promise<BattleHistory> {
-      return { ...(await this.battleSeats(snapshot)), log: snapshot.log }
+      return {
+        ...(await this.battleSeats(snapshot)),
+        log: snapshot.log,
+        ...(snapshot.keptOff ? { keptOff: true } : {}),
+      }
     }
 
     private async feed(input: Parameters<ProductOperator['battleFeed']>[0], shared = true) {
@@ -161,6 +169,13 @@ export function withBattles<B extends RepositoryBase>(Base: B) {
     }
 
     /** The battles whose log or seats changed after a revision, deleted ones included, and the revision read up to. */
+
+    /** Those of these battles still held, as a list reads them, at most 500. */
+    async battleCardsByIds(battleIds: readonly string[]): Promise<BattleCard[]> {
+      const rows = await this.product.battleCardsForOperator(battleIds)
+      const profiles = await this.seatProfiles(rows)
+      return rows.map(({ battle, at, seats, digest }) => ({ battle, at, digest, players: seats.map((seat) => seatPlayer(profiles, seat)) }))
+    }
 
     /** The battles still held among these ids, at most 500. */
     async battlesByIds(battleIds: readonly string[]): Promise<BattleHistory[]> {

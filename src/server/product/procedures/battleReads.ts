@@ -12,6 +12,7 @@ import { claimedLog } from '../../../core/guestSession'
 import { groupBy } from '../../../core/collections'
 import { historyCopy } from '../../../core/historyIds'
 import { IMPORT_SOURCES } from '../../../core/importSources'
+import { battleResultWriteSchema } from '../../../contracts/battleResults'
 import type * as schema from '../../../db/schema'
 import { user } from '../../../db/authSchema'
 import {
@@ -30,6 +31,7 @@ import {
   signalBattle,
   acceptedFriendIds,
   battleInviteIn,
+  battleOffLeaderboard,
   createBattleIn,
   decodePayload,
   deleteBattle,
@@ -403,7 +405,10 @@ export const sweepDrafts = procedure({ before: t.u64() }, async (tx, { before })
 
 export const battleByToken = readProcedure({ token: t.string() }, async (tx, { token }) => {
   const battle = await tx.db.battles.token.find(token)
-  return battle ? await battleData(tx, battle.id) : null
+  if (!battle) return null
+  const data = await battleData(tx, battle.id)
+  const seated = data.seats.map((seat) => seat.id)
+  return (await battleOffLeaderboard(tx, battle.id, seated)) ? { ...data, keptOff: true } : data
 })
 
 /** How long a battle nobody has started stays in the public and friends feeds after its last command; its players and its event still list it. */
@@ -772,9 +777,7 @@ export async function battleAchievers(ctx: Context, battleId: string, seats: rea
 export const storedResult = z.looseObject({ playerIds: z.array(z.string()) })
 export const resultWrite = z.object({
   holder: z.string(),
-  results: z
-    .array(z.object({ battleId: z.string(), finishedAt: z.number().int().nonnegative(), result: z.string() }))
-    .max(RESULTS_PER_WRITE),
+  results: z.array(battleResultWriteSchema).max(RESULTS_PER_WRITE),
   removed: z.array(z.string()).max(RESULTS_PER_WRITE),
 })
 export const stepWrite = z.object({
@@ -897,9 +900,15 @@ export const saveBattleResults = procedure({ payload: t.string() }, async (tx, {
     const seats = [before, after].flatMap((row) => (row ? storedResult.parse(JSON.parse(row.result)).playerIds : []))
     for (const userId of await battleAchievers(tx, battleId, seats)) await recheckAchievements(tx, userId, true)
   }
-  for (const { battleId, finishedAt: at, result } of input.results) {
+  for (const { battleId, finishedAt: at, result, handPoints, playedMs } of input.results) {
     const before = (await tx.db.battleResults.battleId.find(battleId)) ?? null
-    const after = { battleId, finishedAt: BigInt(at), result }
+    const after = {
+      battleId,
+      finishedAt: BigInt(at),
+      result,
+      handPoints: handPoints ?? undefined,
+      playedMs: playedMs === null ? undefined : BigInt(playedMs),
+    }
     if (before) await tx.db.battleResults.battleId.update(after)
     else await tx.db.battleResults.insert(after)
     await changed(battleId, before, after)

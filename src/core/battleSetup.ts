@@ -6,6 +6,7 @@ import {
   type Command,
   commandRefusal,
   FIXED_SECONDARIES,
+  missionsIn,
   missionsOpen,
   openPlaces,
   type PlayerId,
@@ -109,9 +110,8 @@ export function battleSetupStanding(
     state.deploymentId === null
       ? { kind: 'set-deployment', patternId: null }
       : { kind: 'set-battlefield', patternId: state.deploymentId, terrainLayoutId: settings.terrainLayoutId ?? 'unrecorded' }
-  const cardsIn =
-    settings.missionPackId !== null && [0, 1].every((side) => sidePlayers(state, side).length && sideMissionsIn(sideCaptain(state, side)))
-  const problem = armed && setupOpen(state) ? (armiesRefusal(state) ?? (settingUp ? (cardsIn ? dealt : null) : dealRefusal)) : null
+  const problem =
+    armed && setupOpen(state) ? (armiesRefusal(state) ?? (settingUp ? (missionsIn(state) ? dealt : null) : dealRefusal)) : null
   return {
     scoring: (settingUp ? opener !== undefined && !dealt : !settings.manual) ? 'dealt' : 'by-hand',
     seats: [0, 1].flatMap((side) => [

@@ -23,6 +23,8 @@ type Props = {
   children: ReactNode
   drawer?: boolean
   threeColumn?: boolean
+  /** Customise mode is on for the unit the pane shows, which a Custom Gold edge along the pane's top says. */
+  customising?: boolean
 }
 
 /** One pane moves between sidebar and overlay so controls and labels stay unique. */
@@ -40,6 +42,8 @@ const TWO_COLUMN_VARIANTS = {
     'roster-split:static roster-split:z-auto roster-split:inset-auto roster-split:flex roster-split:min-w-0 roster-split:w-1/2 roster-split:shrink-0 roster-split:border-l',
 } as const
 
+// Drawn over the header's top rather than as a border, so turning the mode on or off moves nothing.
+const CUSTOMISING_EDGE = 'before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:bg-custom'
 const CLOSERS = { picker: 'roster-wide:hidden', loadout: '' } as const
 const MOBILE_LAYOUT = {
   picker: 'inset-y-0 left-0 w-[min(24rem,calc(100vw-2.5rem))] shadow-2xl',
@@ -80,6 +84,7 @@ export function Pane({
   children,
   drawer = false,
   threeColumn = true,
+  customising = false,
 }: Props) {
   const pane = useRef<HTMLElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
@@ -144,7 +149,7 @@ export function Pane({
         ref={header}
         className={`relative flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-edge px-3 pt-2 ${
           variant === 'loadout' ? 'pb-3.5 pl-12 roster-split:pl-3' : 'pb-2 pr-12'
-        } ${CLOSERS[variant]}`}
+        } ${CLOSERS[variant]} ${customising ? CUSTOMISING_EDGE : ''}`}
       >
         {drawer ? (
           <DrawerTitle ref={heading} className="min-w-[min(100%,6rem)] flex-1 text-base leading-snug wrap-anywhere">

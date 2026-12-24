@@ -22,6 +22,8 @@ const battleSnapshot = z.object({
       operationId: z.uuid().optional(),
     }),
   ),
+  /** Set only on a battle read by its token that an administrator keeps off the leaderboard. */
+  keptOff: z.literal(true).optional(),
 })
 const battleLink = z.object({ invite: z.string(), invitedIds: z.array(z.string()) })
 
@@ -310,6 +312,10 @@ export function withBattles<B extends ProductBase>(Base: B) {
 
     async deleteBattle(battleId: string, userId: string) {
       return this.read('remove_battle', [battleId, userId], z.boolean())
+    }
+
+    async battleCardsForOperator(battleIds: readonly string[]) {
+      return this.read('battle_cards_for_operator', [battleIds], battleFeedResult.shape.battles)
     }
 
     /** Any battle, whoever opened it; the creator check in `deleteBattle` is the player's rule, not an administrator's. */

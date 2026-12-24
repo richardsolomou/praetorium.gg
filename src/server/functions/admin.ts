@@ -4,8 +4,12 @@ import type { AdminAction } from '../../admin'
 import { requireAdmin } from '../playerSession'
 import { mutationRpc, rpc } from '../rpc'
 import {
+  adminBattleRankingSchema,
   adminBattleSchema,
   adminConnectionSchema,
+  adminLeaderboardChecksSchema,
+  adminPlayerBattlesSchema,
+  adminPlayerRankingSchema,
   adminRenameSchema,
   adminSessionSchema,
   adminUnlinkSchema,
@@ -159,8 +163,32 @@ export const revokeConnectionAsAdmin = createServerFn({ method: 'POST' })
   )
 
 export const adminPlayerBattles = createServerFn({ method: 'GET' })
-  .validator(userSchema)
-  .handler(({ data }) => adminRead(() => app().service.adminPlayerBattles(data.userId)))
+  .validator(adminPlayerBattlesSchema)
+  .handler(({ data }) => adminRead(() => app().service.adminLeaderboardService.playerBattles(data.userId, data.before)))
+
+export const adminLeaderboardChecks = createServerFn({ method: 'GET' })
+  .validator(adminLeaderboardChecksSchema)
+  .handler(({ data }) => adminRead(() => app().service.adminLeaderboardService.checks(data.page)))
+
+export const adminLeaderboardExclusions = createServerFn({ method: 'GET' }).handler(() =>
+  adminRead(() => app().service.adminLeaderboardService.exclusions()),
+)
+
+export const rankBattleAsAdmin = createServerFn({ method: 'POST' })
+  .validator(adminBattleRankingSchema)
+  .handler(({ data }) =>
+    adminAction(data.counts ? 'battle-put-back-on-leaderboard' : 'battle-kept-off-leaderboard', async (adminId) => {
+      found(await app().service.adminLeaderboardService.rankBattle(data.battle, data.counts, adminId), 'that battle does not exist')
+    }),
+  )
+
+export const rankPlayerAsAdmin = createServerFn({ method: 'POST' })
+  .validator(adminPlayerRankingSchema)
+  .handler(({ data }) =>
+    adminAction(data.counts ? 'player-put-back-on-leaderboard' : 'player-kept-off-leaderboard', async (adminId) => {
+      found(await app().service.adminLeaderboardService.rankPlayer(data.userId, data.counts, adminId))
+    }),
+  )
 
 export const deleteBattleAsAdmin = createServerFn({ method: 'POST' })
   .validator(adminBattleSchema)

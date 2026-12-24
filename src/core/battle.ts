@@ -1700,8 +1700,10 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
       if (player[command.category] + command.delta < 0) return refuse('below-zero', 'that would go below zero')
       // Once secondaries are named, they are scored by name: two ways of adding to
       // the same total is how a breakdown stops adding up.
-      // Fixed cards already chosen in a battle still scored by hand score nothing until its missions are in.
-      if (command.category === 'secondary' && player.secondaries.length && !state.settings.missionsLater)
+      // Fixed cards already chosen in a battle still scored by hand score nothing until its missions are in. One dealt its
+      // missions mid-game may hold a deck and no card yet, and its next card's score would drop points no card holds.
+      const named = player.secondaries.length > 0 || (state.dealtFrom !== undefined && Boolean(player.secondaryDeck?.length))
+      if (command.category === 'secondary' && named && !state.settings.missionsLater)
         return refuse('score-by-name', 'score the secondary by name')
       return null
     }
@@ -2104,7 +2106,7 @@ const captains = (state: BattleState) => [...new Set(state.players.map((player) 
 /**
  * Whether a battle can deal its missions as it begins: a mission pack, every army and each side's cards.
  */
-function missionsIn(state: BattleState): boolean {
+export function missionsIn(state: BattleState): boolean {
   return state.settings.missionPackId !== null && state.players.every((player) => player.roster) && captains(state).every(sideMissionsIn)
 }
 
@@ -2507,7 +2509,8 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
       state.attackerId =
         command.attackerId ?? state.attackerId ?? (command.missions || rosterlessDuel(state) ? null : command.firstPlayerId)
       if (command.missions) state.begunOpen = true
-      if (command.missions === 'later') {
+      // A battle its table chose to track by hand for good stays so, whichever way it begins.
+      if (command.missions === 'later' && !state.settings.manual) {
         state.settings = { ...state.settings, manual: true, missionsLater: true }
         // Primaries are recorded only as they are dealt, against the armies and pack the battle then has.
         for (const seated of state.players) seated.primaryCard = null

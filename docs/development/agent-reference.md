@@ -20,6 +20,13 @@
 - Reference content must be in server-rendered HTML: `pnpm reference:verify https://<deployment>`.
 - Faction reference pages, and every link, canonical, sitemap entry, search result and agent URL to them, carry no rules version: `factionReferenceHref` builds each one, and they show the base rules only, so a record of another rules version opens the base page of that name, or its faction's page where the base lacks it (`referencePages` in `src/server/referenceCorpus.ts`), and the sitemap lists the base's records only. Old `/factions/<id>/rules/<version>/…` addresses answer 301 to the version-free path, whatever the version (`src/routes/factions.$catalogueId.rules.$.tsx`).
 
+## Discord rules bot
+
+- `src/server/discordAnswers.ts` answers from the same corpus records as the API and MCP, published through `withRuleSummaries`. Its schemas name every field an answer may show, so a new record field reaches Discord only once one names it.
+- Discord drops a command that isn't answered in 3 seconds and asks for name completions on every keystroke. So completing a name reads only `discordNames`, never the reference search or a summary, and an answer reads only the default rules versions, which are loaded before the server is ready.
+- Every answer but a successful one is shown to the asker alone, and none repeats what they typed.
+- A change to `src/contracts/discordCommands.ts` reaches Discord only once the commands are [registered again](../deployment.md#discord-rules-bot). Until then Discord sends the old options, so keep reading them.
+
 ## Publishing
 
 - MCP registry: `mcp-publisher login github`, then `mcp-publisher publish`, keeping `server.json` and the server version aligned.

@@ -32,6 +32,7 @@ import { tint } from './battleTints'
 import { Fact } from '../../components/Fact'
 import { BattlefieldFact } from './BattlefieldFact'
 import { ManualScore } from './ManualScore'
+import { OffLeaderboardNote } from './OffLeaderboardNote'
 import { MANUAL_TRACKING_LIMITS } from './manualTracking'
 import { SpectatorInvite } from './SpectatorInvite'
 import { chunks } from '../../../core/collections'
@@ -203,6 +204,8 @@ export function Spectator({
                     : MANUAL_TRACKING_LIMITS}
               </p>
             ) : null}
+            {/* The battle as it ended, so stepping back through its log never takes the line away. */}
+            <OffLeaderboardNote view={currentView} />
             {currentView.status === 'finished' ? null : (
               <SpectatorInvite view={currentView} className="phone-bleed border-t border-edge bleed-px-0 pt-3" />
             )}

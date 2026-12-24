@@ -1,5 +1,29 @@
 # praetorium
 
+## 0.358.5 (2026-12-24)
+
+### Patch Changes
+
+- ab85fdc: [rosters] A character leading a unit now gets what its own abilities give for that unit's keywords, on its datasheet and in the simulator, such as the Conqueror Imperative's extra AP for a Tech-Priest Dominus leading Battleline Skitarii Rangers.
+
+## 0.358.4 (2026-12-24)
+
+### Patch Changes
+
+- f8b36bd: [rosters] Customising a unit now happens in its pane: tap its points, figures or invulnerable save to change them, see what each changed figure was and put it back, and add abilities under Abilities, with no separate section.
+
+## 0.358.3 (2026-12-24)
+
+### Patch Changes
+
+- 7199a86: [simulator] An open Breakdown stays open when you change a unit or swap sides, and modifiers, weapon switches and searches you start while a unit loads are kept.
+
+## 0.358.2 (2026-12-24)
+
+### Patch Changes
+
+- 0519c22: [rosters] A Battleline unit's datasheet now shows the extra AP the Conqueror Imperative always gives it, matching the simulator.
+
 ## 0.358.1 (2026-12-24)
 
 ### Patch Changes

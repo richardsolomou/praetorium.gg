@@ -30,7 +30,8 @@ function product() {
   const names = new Map<string, string>()
   const accounts = {
     profilesByIds: async (ids: readonly string[]) => new Map(ids.map((id) => [id, { id, name: names.get(id) ?? id, image: null }])),
-    userById: async () => undefined,
+    namesByIds: async () => new Map(),
+    userById: async (id: string) => ({ id, createdAt: new Date(NOW) }),
   } as unknown as AccountRepository
   const repository = new ProductRepository(accounts, operator)
   const service = new PraetoriumService(
@@ -154,6 +155,15 @@ describe.skipIf(!process.env.DATABASE_URL)('standings', () => {
     }
     await midway('by-hand', false)
     expect((await service.standingsService.standings()).overall.rows).toEqual([])
+    // Its page reads the same whether or not an administrator also keeps it off, so nothing in the answer tells why.
+    const shown = async () => [
+      await service.screen('by-hand-token', null),
+      (await service.battleWorkspace('by-hand-token', ALICE)).workspace,
+    ]
+    const byHand = await shown()
+    expect(byHand).toMatchObject([{ view: { offLeaderboard: true } }, { offLeaderboard: true }])
+    await service.adminLeaderboardService.rankBattle('by-hand-token', false, DAVE)
+    expect(await shown()).toEqual(byHand)
     await midway('dealt', true)
     expect((await service.standingsService.standings()).overall.rows.map((row) => [row.id, row.battles, row.won])).toEqual([
       [ALICE, 1, 1],
@@ -233,6 +243,60 @@ describe.skipIf(!process.env.DATABASE_URL)('standings', () => {
     await service.standingsService.standings()
     await operator.registerPracticeOpponent(DAVE)
     expect(tables(await service.standingsService.standings())).toEqual(replayed(await replay([DAVE])))
+  })
+
+  it('rates as if a battle kept off the leaderboard was never played, and as before once it is put back', async () => {
+    const { service, conceded, tables } = product()
+    const { adminLeaderboardService: admin, standingsService } = service
+    await conceded('one', ALICE, BOB, NOW - 3_000)
+    await conceded('two', BOB, CAROL, NOW - 2_000)
+    await conceded('three', CAROL, ALICE, NOW - 1_000)
+    const before = tables(await standingsService.standings())
+    expect(await admin.rankBattle('two-token', false, DAVE)).toBe(true)
+    const without = await standingsService.standings()
+    expect(without.overall.rows.map((row) => [row.id, row.battles]).toSorted()).toEqual([
+      [ALICE, 2],
+      [BOB, 1],
+      [CAROL, 1],
+    ])
+    expect(await standingsService.battleRatingChanges('two-token')).toBeNull()
+    expect((await service.screen('two-token', BOB)) as unknown).toMatchObject({ view: { offLeaderboard: true } })
+    expect((await admin.playerBattles(BOB, null)).battles.map(({ token, keptOff }) => [token, keptOff])).toEqual([
+      ['two-token', { by: null, at: NOW }],
+      ['one-token', null],
+    ])
+    await admin.rankBattle('two-token', true, DAVE)
+    expect(tables(await standingsService.standings())).toEqual(before)
+    expect((await service.screen('two-token', null)) as unknown).not.toHaveProperty('view.offLeaderboard')
+  })
+
+  it('keeps every battle of a player off the leaderboard, later ones too, until they are put back', async () => {
+    const { service, conceded, replay, tables, replayed } = product()
+    const { adminLeaderboardService: admin, standingsService } = service
+    await conceded('one', ALICE, BOB, NOW - 4_000)
+    await conceded('two', DAVE, ALICE, NOW - 3_000)
+    await conceded('three', CAROL, ALICE, NOW - 2_000)
+    await standingsService.standings()
+    await admin.rankPlayer(DAVE, false, ALICE)
+    await conceded('four', DAVE, BOB, NOW - 1_000)
+    // Rating without a player is the same sum as rating without a practice opponent.
+    expect(tables(await standingsService.standings())).toEqual(replayed(await replay([DAVE])))
+    await admin.rankPlayer(DAVE, true, ALICE)
+    expect(tables(await standingsService.standings())).toEqual(replayed(await replay()))
+  })
+
+  it('finds unusual battles among those the leaderboard counts', async () => {
+    const { service, conceded } = product()
+    // Each is conceded the moment it begins, and Alice joined as she started winning.
+    for (const at of [1, 2, 3, 4, 5]) await conceded(`rout-${at}`, ALICE, BOB, NOW + at)
+    const { adminLeaderboardService: admin } = service
+    const { checks, total } = await admin.checks(0)
+    expect(total).toBe(5)
+    expect(checks[0]!.battle.token).toBe('rout-5-token')
+    expect(checks[0]!.hints.map((hint) => hint.kind)).toEqual(['short-game', 'one-sided', 'quick-climb'])
+    await admin.rankPlayer(ALICE, false, DAVE)
+    expect(await admin.checks(0)).toEqual({ checks: [], total: 0 })
+    expect((await admin.exclusions()).players.map((player) => player.id)).toEqual([ALICE])
   })
 
   it('announces a medal earned in a battle', async () => {

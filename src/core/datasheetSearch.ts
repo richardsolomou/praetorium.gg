@@ -1,6 +1,6 @@
 import { distance } from 'fastest-levenshtein'
 import { printedKeyword } from './printedKeyword'
-import { foldedText } from './text'
+import { foldedText, searchedText, searchedWords } from './text'
 import { wargearKey } from './wargearNames'
 import { uniqueBy, remember } from './collections'
 
@@ -40,8 +40,8 @@ export function searchDatasheetEntries<T extends { name: string }>(
   query: string,
   fieldsFor: (entry: T) => DatasheetSearchFields | null,
 ): (T & { matchReasons?: DatasheetSearchReason[]; fuzzy?: boolean })[] {
-  const wanted = query.trim().toLowerCase()
-  if (!wanted) return [...entries]
+  if (!query.trim()) return [...entries]
+  const wanted = queryWords(query)
   const direct = strongestMatches(
     entries.flatMap((entry) => {
       const fields = fieldsFor(entry)
@@ -61,20 +61,20 @@ export function searchDatasheetEntries<T extends { name: string }>(
 }
 
 /**
- * How far a mistyped query is from a datasheet name, or null when it is not close: every substantial word must be close
+ * How far a mistyped query's words (`queryWords`) are from a datasheet name, or null when it is not close: every substantial word must be close
  * to a word of the name, avoiding broad guesses.
  */
-export function fuzzyNameScore(query: string, name: string) {
-  const queryWords = wordsIn(query).filter((word) => word.length >= 3)
-  const nameWords = wordsIn(name)
-  if (!queryWords.length || !nameWords.length) return null
+export function fuzzyNameScore(words: readonly string[], name: string) {
+  const substantial = words.filter((word) => word.length >= 3)
+  const nameWords = indexed(name).words
+  if (!substantial.length || !nameWords.length) return null
   let score = 0
-  for (const queryWord of queryWords) {
+  for (const queryWord of substantial) {
     const nearest = Math.min(...nameWords.map((nameWord) => distance(queryWord, nameWord) / Math.max(queryWord.length, nameWord.length)))
     if (nearest > 0.34) return null
     score += nearest
   }
-  return score / queryWords.length
+  return score / substantial.length
 }
 
 const METADATA = [
@@ -88,8 +88,7 @@ const METADATA = [
 const EXACT_REASON_WORD_LIMIT = 8
 const EXACT_REASON_CANDIDATE_LIMIT = 16
 
-export function matchDatasheet(query: string, fields: DatasheetSearchFields): DatasheetSearchMatch | null {
-  const wanted = [...new Set(wordsIn(query))]
+export function matchDatasheet(wanted: readonly string[], fields: DatasheetSearchFields): DatasheetSearchMatch | null {
   if (!wanted.length) return { score: 0, reasons: [], effectOnly: false }
 
   const nameMatch = fieldMatch(wanted, fields.name)
@@ -195,8 +194,13 @@ function reasonCombination(
   return null
 }
 
-export function matchSearchText(query: string, value: string): number | null {
-  const wanted = [...new Set(wordsIn(query))]
+/**
+ * The distinct words of what someone typed, as searched text is matched by them. A search prepares them once and compares
+ * them with every candidate.
+ */
+export const queryWords = (typed: string) => searchedWords([...new Set(wordsIn(searchedText(typed)))])
+
+export function matchSearchText(wanted: readonly string[], value: string): number | null {
   if (!wanted.length) return null
   const match = fieldMatch(wanted, value)
   return match?.complete ? match.quality : null

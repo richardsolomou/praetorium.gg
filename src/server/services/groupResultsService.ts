@@ -2,12 +2,13 @@ import { leagueComplete, leagueDraw, leagueFixtureOverdue, leagueFixtureStatus, 
 import { hiddenFromViewer } from '../../core/group'
 import { groupSummary } from '../../core/groupSummary'
 import type { BattleFilter, BattleOrder } from '../../core/battleFilter'
-import { armyOf, sideScore, standings, type StandingFaction } from '../../core/standings'
+import { armyOf, isKeptOff, sideScore, standings, type StandingFaction } from '../../core/standings'
 import { swissStandings } from '../../core/swiss'
 import { SEALED_EVENT_RESULTS_BATTLE_LIMIT } from '../../core/sealedEventResults'
 import type { BattlesCursor } from '../../contracts/battles'
 import type { BattleFaction } from '../../shared/battleSummary'
 import type { BattleCard, RepositoryPort } from '../productRepository'
+import { keptOffBy } from '../standingsRefresh'
 import type { BattleFeedService, FeedPage } from './battleFeedService'
 import { isSeated } from './battleHistory'
 import type { GroupService } from './groupService'
@@ -105,15 +106,20 @@ export class GroupResultsService {
     factions: readonly BattleFaction[],
   ) {
     const memberIds = new Set(group.members.filter((member) => member.status === 'accepted').map((member) => member.userId))
-    const [{ battles: histories, partial }, practice] = await Promise.all([
+    const [{ battles: histories, partial }, practice, exclusions] = await Promise.all([
       this.heldGroupBattles(token, battlesRevision),
       this.repository.practiceOpponents(),
+      this.repository.leaderboardExclusions(),
     ])
     // Which hidden-list game each battle came from, so the page can name it and leave a game's battles inside its card.
     const gameOf = new Map<string, string>()
     const counted = this.battleFeedService.battleSummaries(groupBattlesOf(group, histories, gameOf), viewerId, null, factions)
     const exclude = practice.map((opponent) => opponent.id)
-    const tables = standings(counted, { exclude, now: this.clock() })
+    // A group rates its battles as the site-wide leaderboard does, so what is kept off one is kept off both.
+    const keptOff = keptOffBy(exclusions)
+    const idOf = new Map(histories.map((history) => [history.battle.token, history.battle.id]))
+    const rated = counted.map((battle) => ({ ...battle, keptOff: isKeptOff(keptOff, idOf.get(battle.token)!, battle.playerIds) }))
+    const tables = standings(rated, { exclude, now: this.clock() })
     const rows = tables.overall.filter((row) => memberIds.has(row.id))
     const recent = counted.filter((battle) => battle.status === 'finished').slice(0, GROUP_RECENT_BATTLES)
     // The reader's own group battles still being set up or played, which is what they most likely came back for.
@@ -121,7 +127,7 @@ export class GroupResultsService {
     return {
       table: { faction: null, players: rows.length, rows },
       finished: counted.filter((battle) => battle.status === 'finished').length,
-      summary: groupSummary(counted, { members: memberIds, exclude, now: this.clock() }),
+      summary: groupSummary(rated, { members: memberIds, exclude, now: this.clock() }),
       recent,
       active,
       games: Object.fromEntries(

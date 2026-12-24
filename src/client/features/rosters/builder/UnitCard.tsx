@@ -1,4 +1,17 @@
-import { BellRing, BookmarkPlus, Copy, Crown, EllipsisVertical, MessageSquareWarning, Plus, Sparkles, Unlink, Users, X } from 'lucide-react'
+import {
+  BellRing,
+  BookmarkPlus,
+  Copy,
+  Crown,
+  EllipsisVertical,
+  Eraser,
+  MessageSquareWarning,
+  Plus,
+  Sparkles,
+  Unlink,
+  Users,
+  X,
+} from 'lucide-react'
 import { Fragment, type ReactElement, type ReactNode, useId } from 'react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -80,8 +93,10 @@ type Editing = {
   onDetach?: () => void
   /** Opens feedback about this unit's datasheet. */
   onReport?: () => void
-  /** Turns customise mode on for the unit, opening its pane at the controls; absent where the unit doesn't build. */
+  /** Turns customise mode on for the unit, opening its pane; absent where the unit doesn't build. */
   onCustomise?: () => void
+  /** Asks to put the customised unit back as its datasheet prints it; present only on a customised unit. */
+  onRemoveCustom?: () => void
   /** Customised for narrative play, as `isCustomPick` reads it. */
   custom?: boolean
   /** The abilities the player wrote for it. */
@@ -122,6 +137,7 @@ export function UnitCard({
   onDetach,
   onReport,
   onCustomise,
+  onRemoveCustom,
   custom = false,
   customAbilities = NONE,
   joined = NONE,
@@ -155,6 +171,7 @@ export function UnitCard({
     onDetach,
     onReport,
     onCustomise,
+    onRemoveCustom,
     onRemove,
   }
   // A reader keeps what only touches their own library or a report: saving the loadout and saying something is wrong.
@@ -350,7 +367,9 @@ const NONE: never[] = []
 const ROW = 'flex items-center -mt-1.5 pb-1.5'
 /** `px-2`, widened on each side by the bleed of a `phone-bleed` shelf the row sits in. */
 const BLEED_PX_2 = 'pr-[calc(--spacing(2)+var(--phone-bleed,0px))] pl-[calc(--spacing(2)+var(--phone-bleed-start,var(--phone-bleed,0px)))]'
-const MENU = 'w-44'
+// As wide as its longest item, so "Remove customisation" stays on one line, up to 16rem or the screen's width, past
+// which a long item such as a limit's reason wraps.
+const MENU = 'w-max max-w-[min(16rem,calc(100vw-1rem))]'
 
 export function UnitActionMenu({ name, className, children }: { name: string; className?: string; children: ReactNode }) {
   return (
@@ -549,6 +568,7 @@ export type UnitMenuActions = Pick<
   | 'onDetach'
   | 'onReport'
   | 'onCustomise'
+  | 'onRemoveCustom'
   | 'onRemove'
 > & {
   editable: boolean
@@ -600,6 +620,7 @@ function UnitActions({
   onDetach,
   onReport,
   onCustomise,
+  onRemoveCustom,
   onRemove,
 }: UnitMenuActions & {
   parts: typeof DROPDOWN_PARTS | typeof CONTEXT_PARTS
@@ -656,6 +677,11 @@ function UnitActions({
       {onCustomise ? (
         <Item onClick={onCustomise}>
           <Sparkles /> <span className="min-w-0 wrap-anywhere">{name ? `Customise ${name}` : 'Customise unit'}</span>
+        </Item>
+      ) : null}
+      {onRemoveCustom ? (
+        <Item onClick={onRemoveCustom}>
+          <Eraser /> <span className="min-w-0 wrap-anywhere">{name ? `Remove ${name}’s customisation` : 'Remove customisation'}</span>
         </Item>
       ) : null}
       {saving ? <Separator /> : null}

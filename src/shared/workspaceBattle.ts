@@ -3,12 +3,12 @@ import { actingSeat, type Command } from '../core/battle'
 import { battleClock } from '../core/battleClock'
 import { battleReport } from '../core/battleReport'
 import { battleTimeline } from '../core/battleReplay'
-import { battleView } from '../core/battleView'
+import { battleView, saysOffLeaderboard } from '../core/battleView'
 import { appendLocalCommand, localBattleState, resolveLocalDraw } from '../core/offlineBattle'
 import { hydrateAuthoritativeAwards, resolvedMissionForSide, battleRulesRefusal, battleViewRules, withRulesCards } from './battleRules'
 import type { LoadedRules } from './rules'
 
-type Workspace = Pick<BattleWorkspace, 'battle' | 'players' | 'log' | 'refereeName'>
+type Workspace = Pick<BattleWorkspace, 'battle' | 'players' | 'log' | 'refereeName' | 'offLeaderboard'>
 
 export const workspaceReport = ({ players, log }: Pick<BattleWorkspace, 'players' | 'log'>, rules: LoadedRules | undefined) =>
   battleReport(
@@ -41,7 +41,9 @@ export function workspaceScreen(workspace: Workspace, viewerId: string, rules: L
   const labels = new Map(report.map((entry) => [entry.seq, entry.text]))
   return {
     kind: 'battle' as const,
-    view,
+    view: saysOffLeaderboard(state, workspace.players, Boolean(workspace.offLeaderboard))
+      ? { ...view, offLeaderboard: true as const }
+      : view,
     clock: battleClock(
       workspace.players.map((player) => player.id),
       workspace.log,
