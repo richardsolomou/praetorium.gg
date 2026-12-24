@@ -1292,6 +1292,78 @@ it.each([
   expect(events.at(-1)?.properties).toEqual({ outcome: 'refused', reason, platform: 'android', app_version: '1.6.3' })
 })
 
+it.each<{ answers: string; token?: () => Response; user?: object; emails?: object[]; error: string; reason: string }>([
+  { answers: 'an error for the code', token: () => Response.json({}, { status: 500 }), error: 'provider_refused', reason: 'provider_refused' },
+  {
+    answers: 'nothing at all',
+    token: () => {
+      throw new TypeError('fetch failed')
+    },
+    error: 'provider_refused',
+    reason: 'provider_refused',
+  },
+  {
+    answers: 'a coded refusal',
+    token: () => {
+      throw new APIError('FORBIDDEN', { code: 'BLOCKED', message: 'blocked' })
+    },
+    error: 'BLOCKED',
+    reason: 'provider_refused',
+  },
+  { answers: 'no user', user: undefined, error: 'provider_refused', reason: 'provider_refused' },
+  { answers: 'a user without an id', user: { login: 'nobody', name: 'Nobody', avatar_url: null }, error: 'provider_refused', reason: 'provider_refused' },
+  { answers: 'a user without an email', user: { id: 9181, login: 'quiet', name: 'Quiet', email: null, avatar_url: null }, emails: [], error: 'email_not_found', reason: 'account_refused' },
+  {
+    answers: "someone else's unverified email",
+    user: { id: 9182, login: 'other', name: 'Other', email: 'native-taken@example.com', avatar_url: null },
+    emails: [{ email: 'native-taken@example.com', primary: true, verified: false }],
+    error: 'account_not_linked',
+    reason: 'account_refused',
+  },
+])('returns a verified native start to the app without a session when the provider answers $answers', async (provider) => {
+  const events: AuthEvent[] = []
+  const auth = authFor(githubEnvironment, [], events, undefined, { ...fakeAttestation(), verifyStart: async () => 'verified' })
+  await auth.api
+    .signUpEmail({ body: { email: 'native-taken@example.com', password: 'password1234', name: 'Holder' }, headers: new Headers() })
+    .catch(() => null)
+  vi.stubGlobal('fetch', async (input: string | URL | Request) => {
+    const { pathname } = new URL(input instanceof Request ? input.url : input)
+    if (pathname === '/login/oauth/access_token')
+      return provider.token?.() ?? Response.json({ access_token: 'github-test-token', token_type: 'bearer' })
+    if (pathname === '/user') return provider.user ? Response.json(provider.user) : Response.json({}, { status: 401 })
+    return Response.json(provider.emails ?? [])
+  })
+  try {
+    const started = await nativePost(auth, '/native-auth-token/verified/start', {
+      platform: 'android',
+      action: 'sign-in',
+      provider: 'github',
+      next: '/rosters',
+      requestSignUp: true,
+      challenge: 'c'.repeat(43),
+      nonce: String(await verifiedNonce(auth, 'android')),
+    })
+    const state = new URL(((await started.json()) as { url: string }).url).searchParams.get('state')!
+    const callback = await auth.handler(
+      new Request(`https://praetorium.gg/api/auth/callback/github?state=${encodeURIComponent(state)}&code=github-test-code`),
+    )
+    const returned = new URL(callback.headers.get('location')!)
+    expect([returned.pathname, returned.searchParams.get('error'), returned.searchParams.has('code')]).toEqual([
+      '/native-auth/return',
+      provider.error,
+      false,
+    ])
+    expect(events.at(-1)?.properties).toEqual({
+      outcome: 'refused',
+      reason: provider.reason,
+      platform: 'android',
+      app_version: '1.6.3',
+    })
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
 it("keeps an iOS key only from an attestation of the server's nonce, which it spends", async () => {
   const auth = authFor(githubEnvironment, [], undefined, undefined, fakeAttestation())
   const nonce = String(await verifiedNonce(auth, 'ios'))
