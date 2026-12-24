@@ -15,6 +15,7 @@ import type { LoadedRules } from '../src/shared/rules'
 import { calculateRosterPrice } from '../src/shared/pricing'
 import { importRosterFile } from '../src/shared/rosterFiles'
 import { importVsMaps } from '../src/server/importVsMaps'
+import { importedRosterDraft } from '../src/server/rosterImport'
 import { loadCatalogueTranslations } from '../src/server/catalogueTranslations'
 import { vsSpelledWargear } from '../src/shared/importedVsPicks'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
@@ -257,6 +258,21 @@ Warboss - Warlord (100 pts)
   it('leaves a second copy of an enhancement where the list takes only one detachment offering it', () => {
     const file = `List (2000 points)\n\nDrukhari\nSpectacle of Spite (2 Detachment Points)\nPurge the Foe\nStrike Force (2000 points)\n\nCHARACTERS\n\nSuccubus (75 points)\n  • Warlord\n  • 1x Archite glaive and agoniser\n  • Enhancement: Periapt of Torments\n\nSuccubus (75 points)\n  • 1x Archite glaive and agoniser\n  • Enhancement: Periapt of Torments\n`
     expect(priced(file)?.errors.map((error) => error.message)).toEqual(['Periapt of Torments is taken at most once'])
+  })
+
+  it('keeps three detachments of a list that names none and holds enhancements from four, and reports the fourth', () => {
+    const enhancements = ['Imperium’s Sword', 'Beacon Angelis', 'Master-forged Firearms', 'Linebreaker Onslaught']
+    const file = `List (2000 points)\n\nSpace Marines\nStrike Force (2000 points)\n\nCHARACTERS\n\n${enhancements.map((name) => `Captain (80 points)\n  • Enhancement: ${name}\n`).join('\n')}`
+    const result = imported(file)
+    expect(result.units).toHaveLength(4)
+    expect(result.unknown).toEqual([{ name: 'Gauntlet Task Force', reason: 'a list takes at most 3 detachments' }])
+    expect(result.unplaced).toEqual([
+      {
+        unit: 'Captain (entry 4)',
+        choices: [{ name: 'Linebreaker Onslaught', reason: 'an enhancement of the Gauntlet Task Force detachment' }],
+      },
+    ])
+    expect(importedRosterDraft(result)?.detachmentIds).toHaveLength(3)
   })
 
   it('makes the one character that can be Warlord the Warlord of a list naming none', () => {
