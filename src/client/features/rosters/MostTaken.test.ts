@@ -1,5 +1,9 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
-import { narrowing, pressedFacet } from './MostTaken'
+import { countedDimension } from '../../components/FilterBar'
+import { MostTaken, narrowing, pressedFacet } from './MostTaken'
+import { tournamentShares } from './tournamentShares'
 
 it('narrows to lists that take every name pressed, and lets one go on a second press', () => {
   const one = pressedFacet(undefined, 'gretchin')
@@ -20,4 +24,25 @@ it('counts beside one choice as pressing beside it narrows, and leaves any of se
     detachment: several,
     q: 'x',
   })
+})
+
+it.each([
+  [8, 'Aberrants, taken by 6 lists'],
+  [20, 'Aberrants, taken by 30% of lists'],
+])('names what a faction with %i lists takes', (lists, named) => {
+  const items = [
+    { label: 'Aberrants', value: 'aberrants' },
+    { label: 'Goliath Truck', value: 'truck' },
+  ]
+  const unit = countedDimension(
+    { key: 'unit', label: 'Unit', groups: [{ label: null, items }] },
+    { aberrants: 6 },
+    'None',
+    tournamentShares(lists),
+  )
+  const html = renderToStaticMarkup(
+    createElement(MostTaken, { dimensions: [unit], value: { faction: { in: ['genestealer-cults'], out: [] } }, onChange: () => {} }),
+  )
+  expect(html).toContain(`aria-label="${named}"`)
+  expect(html).not.toContain('Goliath Truck')
 })
