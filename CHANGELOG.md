@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.357.4 (2026-12-24)
+
+### Patch Changes
+
+- 8efefe7: [rosters] A list typed by hand now imports without section headings when it names its battle size and gives each unit's points in brackets.
+
 ## 0.357.3 (2026-12-24)
 
 ### Patch Changes
