@@ -462,10 +462,21 @@ export async function groupActivity(ctx: Context, groupId: string) {
 
 /** Battles that count for a group: those tagged for it, and those its games started. */
 export async function groupBattleIds(ctx: Context, groupId: string) {
-  const tagged = await ctx.db.groupBattles.groupId.filter(groupId)
-  const games = await ctx.db.hiddenListGames.groupId.filter(groupId)
+  return (await battleIdsByGroup(ctx, [groupId])).get(groupId)!
+}
+
+/** `groupBattleIds` of each of these groups. */
+export async function battleIdsByGroup(ctx: Context, groupIds: readonly string[]) {
+  const [tagged, games] = await Promise.all([
+    ctx.db.groupBattles.groupId.filterAny(groupIds),
+    ctx.db.hiddenListGames.groupId.filterAny(groupIds),
+  ])
   const started = await ctx.db.eventBattles.eventId.filterAny(games.map((game) => game.eventId))
-  return [...tagged, ...started].map((row) => row.battleId)
+  const ids = new Map(groupIds.map((groupId) => [groupId, [] as string[]]))
+  for (const row of tagged) ids.get(row.groupId)!.push(row.battleId)
+  const groupOf = new Map(games.map((game) => [game.eventId, game.groupId]))
+  for (const row of started) ids.get(groupOf.get(row.eventId)!)!.push(row.battleId)
+  return ids
 }
 
 /**
@@ -477,12 +488,6 @@ export async function groupBattlesRevision(ctx: Context, groupId: string) {
   let latest = 0n
   for (const { revision } of await ctx.db.battleChanges.battleId.filterAny([...ids])) if (revision > latest) latest = revision
   return `${ids.size}:${latest}`
-}
-
-/** Whether `groupBattleIds` yields this battle for any group. */
-export async function isGroupBattle(ctx: Context, battleId: string) {
-  const game = await ctx.db.eventBattles.battleId.find(battleId)
-  return Boolean((await ctx.db.groupBattles.battleId.find(battleId)) ?? (game && (await ctx.db.hiddenListGames.eventId.find(game.eventId))))
 }
 
 /** Groups every seat belongs to, none of them a guest or practice opponent: the groups this battle may count for. */
