@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode } from 'react'
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Drawer, DrawerContent, DrawerTitle } from '@/components/ui/drawer'
+import { afterPaint } from '../../../afterPaint'
 import { useCompactChrome } from '../../shell/useCompactChrome'
 import { useMediaQuery } from '../../../useMediaQuery'
 import { LOADOUT_INLINE } from './useRosterPanes'
@@ -117,7 +118,16 @@ export function Pane({
     const active = document.activeElement
     if (active instanceof HTMLElement && !paneElement.contains(active)) returnFocus.current = active
     const focusTarget = returnFocus.current
-    const restoreBackground = makeBackgroundInert(paneElement, screen)
+    // Both restyle the whole page, which nobody can see behind the pane, so the pane is painted first.
+    let restoreBackground: (() => void) | undefined
+    let closed = false
+    void afterPaint().then(() => {
+      if (closed) return
+      restoreBackground = makeBackgroundInert(paneElement, screen)
+      const focused = document.activeElement
+      if (paneElement.contains(focused)) return
+      if (!(focused instanceof HTMLElement) || !focused.closest('[role="dialog"], [role="alertdialog"]')) closeElement?.focus()
+    })
 
     const containFocus = (event: KeyboardEvent) => {
       if (event.key !== 'Tab') return
@@ -134,10 +144,10 @@ export function Pane({
       }
     }
     if (!screen) document.addEventListener('keydown', containFocus)
-    if (!(active instanceof HTMLElement) || !active.closest('[role="dialog"], [role="alertdialog"]')) closeElement?.focus()
     return () => {
+      closed = true
       document.removeEventListener('keydown', containFocus)
-      restoreBackground()
+      restoreBackground?.()
       if (focusTarget?.isConnected) focusTarget.focus()
     }
   }, [compactLoadout, open, screen])

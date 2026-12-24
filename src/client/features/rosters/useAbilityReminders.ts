@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { useMemo } from 'react'
 import { abilityReminderFits, withAbilityReminder, type AbilityReminder } from '../../../core/reminders'
 import { removeAbilityReminder, setAbilityReminder } from '../../functions'
 import { useOptimisticList } from '../../optimisticList'
@@ -16,7 +17,8 @@ const applied = (settings: AbilityReminder[], change: Change) =>
 /** The player's ability alerts: their account's once signed in, otherwise this browser's. */
 export function useAbilityReminders(visitor: boolean) {
   const account = useQuery({ ...abilityRemindersQuery(), enabled: !visitor })
-  const browser = parseVisitorReminders(useStoredValue(VISITOR_REMINDERS_KEY)) ?? NONE
+  const stored = useStoredValue(VISITOR_REMINDERS_KEY)
+  const browser = useMemo(() => parseVisitorReminders(stored) ?? NONE, [stored])
   const settings = visitor ? browser : (account.data ?? NONE)
   const change = useOptimisticList<AbilityReminder, Change>(
     abilityRemindersKey(),

@@ -1,8 +1,9 @@
-import { QueryClient } from '@tanstack/react-query'
+import { hashKey, QueryClient } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
 import * as functions from '../server/functions'
 import { PLAYER_SEARCH_MAX_LENGTH } from '../core/playerSearch'
 import { PREVIOUS_TERRAIN_GEOMETRY_VERSION } from '../contracts/terrainReference'
+import type { RosterPick } from '../core/roster'
 import { gameReferencesQuery, loadoutDatasheetsQuery, newestBattleScreen, playerSearchQuery, terrainReferencesQuery } from './queries'
 import { savedDownload } from './offline/savedReference.fixtures'
 
@@ -39,11 +40,29 @@ describe('roster datasheet queries', () => {
     expect(query.queryKey).toEqual(['saved-roster-loadout-datasheets', 'roster', 0])
   })
 
-  it('keeps draft roster contents in the editable query key', () => {
-    const picks = [{ entryId: 'unit' }]
-    const query = loadoutDatasheetsQuery('catalogue', 'unit', ['detachment'], picks, 0)
+  describe('a unit of a draft', () => {
+    const squad = (count: number) => ({ entryId: 'squad', vs: { models: { trooper: count }, options: {} } })
+    const captain = { entryId: 'captain', vs: { models: { captain: 1 }, options: {} } }
+    const tank = { entryId: 'tank', vs: { models: { tank: 1 }, options: {} } }
+    const key = (picks: RosterPick[], pickIndex: number) =>
+      hashKey(loadoutDatasheetsQuery('catalogue', picks[pickIndex]!.entryId, ['detachment'], picks, pickIndex).queryKey)
 
-    expect(query.queryKey).toEqual(['loadout-datasheets', 'catalogue', 'unit', ['detachment'], picks, 0, false])
+    it('keeps its answer when another unit changes, arrives or leaves', () => {
+      const before = key([squad(5), tank], 1)
+      expect(key([squad(10), tank], 1)).toBe(before)
+      expect(key([squad(5), tank, captain], 1)).toBe(before)
+      expect(key([tank], 0)).toBe(before)
+    })
+
+    it('asks again when it, a unit attached with it, or the Warlord changes', () => {
+      const attached = (list: RosterPick[]) => list.map((pick, at) => (at === 1 ? { ...pick, attachedTo: 0 } : pick))
+      const before = key(attached([squad(5), captain, tank]), 1)
+      expect(key([squad(5), captain, tank], 1)).not.toBe(before)
+      expect(key(attached([squad(10), captain, tank]), 1)).not.toBe(before)
+      expect(key(attached([squad(5), captain]), 1)).not.toBe(before)
+      const crowned = { ...tank, vs: { ...tank.vs, warlord: 'tank' } }
+      expect(key([squad(5), crowned], 0)).not.toBe(key([squad(5), tank], 0))
+    })
   })
 })
 
