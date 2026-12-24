@@ -93,6 +93,8 @@ type Props = {
   optionNote?: OptionNote
   /** Shown below everything else the pane holds. */
   footer?: ReactNode
+  /** What a battle shows of the unit's customisation beside its Enhancements, as the figures it changes are marked already. */
+  custom?: ReactNode
   /**
    * The unit's customisation (`paneCustomStats`): with `onChange`, while customise mode is on, the statline and each weapon
    * change it in place; without, the figures it changes are marked, as an Enhancement's are.
@@ -164,6 +166,7 @@ export function Loadout({
   onBases,
   optionNote,
   footer,
+  custom,
   customStats,
   battleChoices,
   standing,
@@ -598,6 +601,7 @@ export function Loadout({
                   <div className="grid gap-5">{allegiance.map((choice) => looseChoice(choice, false))}</div>
                 </section>
               ) : null}
+              {custom}
             </WeaponFigureControl.Provider>
             {sheet && reference ? cloneElement(reference, { providedSheet: sheet }) : null}
             {footer}

@@ -23,6 +23,7 @@ import { useArmyFaction } from './sideRules'
 import { attachedUnitList, scoutingPassengers, standingAttachments } from '../../../core/attachedUnits'
 import { transportLabel } from '../../../core/battle'
 import type { RosterPick } from '../../../core/roster'
+import { signedLabel } from '../../text'
 
 /**
  * `seek` is the model line a player pressed, renewed on every press so pressing it again scrolls back to it. `army.units`
@@ -85,6 +86,9 @@ export function ArmyLoadout({
       ),
     [army.units, unit],
   )
+  // The fielded list keeps each unit's customisation whole, which `normalisePicks` leaves to the save.
+  const custom = selected ? built.picks?.[selected.key]?.custom : undefined
+  const customPoints = custom?.points ?? 0
   const catalogueId = selected ? (picks[selected.key]?.catalogueId ?? built.catalogueId) : built.catalogueId
   const frozen = Boolean(army.roster!.frozenRules)
   const faction = useArmyFaction(army.roster)
@@ -155,6 +159,7 @@ export function ArmyLoadout({
             standing={standingWargear(unit, seek?.line)}
             slotLabels={false}
             unavailable={<FieldedUnit unit={unit} />}
+            custom={matches && customPoints ? <CustomPointsChange points={customPoints} /> : undefined}
             footer={matches ? <UnitPhoto entryId={selected!.entryId} name={selected!.name} /> : undefined}
             // The roster editor's datasheet, so a unit reads the same in battle as where it was built.
             reference={
@@ -170,8 +175,7 @@ export function ArmyLoadout({
                 detachmentRuleOwners={ruleOwners}
                 fielded={fielded}
                 scoutsFor={scoutsFor}
-                // The fielded list keeps each unit's customisation whole, which `normalisePicks` leaves to the save.
-                written={matches && built.picks?.[selected!.key]?.custom ? { custom: built.picks[selected!.key]!.custom! } : undefined}
+                written={matches && custom ? { custom } : undefined}
               />
             }
           />
@@ -182,6 +186,16 @@ export function ArmyLoadout({
 }
 
 const ignoreEdit = () => undefined
+
+/** The points a customisation adds or takes away, the change only: a battle never re-prices the list it was fielded with. */
+function CustomPointsChange({ points }: { points: number }) {
+  return (
+    <p data-custom-points className="text-sm">
+      <span className="text-dim">Points </span>
+      <span className="readout font-semibold text-custom">{signedLabel(points)}</span>
+    </p>
+  )
+}
 
 /** The battle's frozen copy of the army, as its side panel reads it, or none for an army fielded before battles kept one. */
 function frozenRead(army: Army, token: string): FrozenFrom | undefined {

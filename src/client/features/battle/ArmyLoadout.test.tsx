@@ -54,7 +54,14 @@ vi.mock('../../queries', () => ({
   meQuery: () => ({ queryKey: ['me'], queryFn: async () => null }),
   battleChoicesQuery: (scope: string) => ({ queryKey: ['battle-choices', scope], queryFn: async () => null }),
 }))
-vi.mock('../rosters/builder/Loadout', () => ({ Loadout: ({ reference }: { reference?: ReactNode }) => reference ?? null }))
+vi.mock('../rosters/builder/Loadout', () => ({
+  Loadout: ({ reference, custom }: { reference?: ReactNode; custom?: ReactNode }) => (
+    <>
+      {custom}
+      {reference}
+    </>
+  ),
+}))
 vi.mock('../rosters/builder/DatasheetPanel', () => ({
   DatasheetPanel: (props: Record<string, unknown>) => {
     panels.push(props)
@@ -150,6 +157,30 @@ it("records a unit's own pick from its battle's frozen copy once its rules versi
     'squad',
   )
   act(() => root.unmount())
+})
+
+it("shows the points a unit's customisation changes, and none where it changes no points", async () => {
+  const unit = { key: 'lord', entryId: 'lord', name: 'Skorpekh Lord', points: 95, models: 1 } as unknown as UnitState
+  const shown = async (custom: object) => {
+    panels.length = 0
+    const army = {
+      playerId: 'player',
+      rosterId: 'roster',
+      units: [unit],
+      roster: {
+        fieldedAt: 1,
+        built: { catalogueId: BOOK, detachmentIds: [], disposition: null, limit: 2000, picks: [{ entryId: 'lord', custom }] },
+      },
+    } as unknown as Army
+    const { container, root } = await render(army, unit)
+    await vi.waitFor(() => expect(panels.at(-1)?.written).toEqual({ custom }))
+    const text = container.querySelector('[data-custom-points]')?.textContent ?? null
+    act(() => root.unmount())
+    return text
+  }
+  expect(await shown({ points: 10 })).toBe('Points +10')
+  expect(await shown({ points: -5 })).toBe('Points −5')
+  expect(await shown({ abilities: [{ name: 'Grim Resolve', description: 'Never flees.' }] })).toBeNull()
 })
 
 async function render(army: Army, unit: UnitState, props: Partial<ComponentProps<typeof ArmyLoadout>> = {}) {
