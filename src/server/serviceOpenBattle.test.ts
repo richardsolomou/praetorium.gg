@@ -117,7 +117,7 @@ it('fields an army from its faction alone in a battle its creator already plays 
 it('replays several moments at once, in the order asked, each as it replays alone', async () => {
   const { service, append, history } = openBattle()
   const other = { ...award, vp: 2 }
-  const dealt = { ...rules, primaries: [...rules.primaries!, { key: 'other', name: 'Other', awards: [other] }] } as LoadedRules
+  const dealt = { ...rules, primaries: [...rules.primaries, { key: 'other', name: 'Other', awards: [other] }] } as LoadedRules
   const list = builtRoster('Ours', ['Intercessors']) as Extract<Command, { kind: 'attach-roster' }>
   const reminders = [{ ability: 'Oath', text: 'Private to Alice' }] as unknown as NonNullable<typeof list.roster.reminders>
   history.log = history.log.slice(0, 1)
