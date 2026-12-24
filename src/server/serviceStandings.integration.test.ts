@@ -275,7 +275,9 @@ describe.skipIf(!process.env.DATABASE_URL)('standings', () => {
     const before = tables(await standingsService.standings())
     expect(await admin.rankBattle('two-token', false, DAVE)).toBe(true)
     const without = await standingsService.standings()
-    expect(without.overall.rows.map((row) => [row.id, row.battles]).toSorted()).toEqual([
+    expect(
+      without.overall.rows.map((row) => [row.id, row.battles] as const).toSorted(([one], [other]) => one.localeCompare(other)),
+    ).toEqual([
       [ALICE, 2],
       [BOB, 1],
       [CAROL, 1],
