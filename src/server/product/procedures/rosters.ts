@@ -14,7 +14,7 @@ import {
 import { ROSTER_BATCH_ACTIONS, ROSTER_BATCH_CHANGES, ROSTER_BATCH_MAX, ROSTER_LIBRARY_BATCH_SIZE } from '../../../core/rosterLibrary'
 import { ARMY_SUMMARIES_MAX, armySummaryLookupSchema, type StoredArmySummary, storedArmySummarySchema } from '../../../core/armySummaries'
 import { lockedRosterRefusal, storedRosterContent } from '../../../core/rosterLock'
-import { ROSTER_VISIBILITIES } from '../../../core/savedRoster'
+import { detachmentIds, ROSTER_VISIBILITIES } from '../../../core/savedRoster'
 import { migrateStoredRoster } from '../../../core/savedRosterMigrations'
 import { picksHoldingRecords } from '../../../core/frozenPicks'
 import { picksKeepingCustom } from '../../../core/customUnits'
