@@ -332,6 +332,25 @@ it('saves a press made behind an unanswered one and syncs both in order once the
     log: { log: [...firstLog, { seq: 8, operationId: second.id }] },
   })
 })
+it.each([
+  ['the service took', true],
+  ['the page dropped', false],
+])('leaves nothing to land twice or replay from a press %s, in a window killed right after', async (_, landed) => {
+  const storage = memory()
+  // Killed before anything it deferred reaches the disk.
+  const page = engineFor(
+    { ...storage, defer: async (update) => update(await storage.read()), flush: () => {} },
+    async () => new Promise<never>(() => {}),
+  )
+  const press = operation('battle:one')
+  await page.send(press, { log: [{ seq: 1 }] })
+  await page.settle(press.id, landed)
+  page.stop()
+  const sent: string[] = []
+  // The service knows a press it took by its operation ID, and acknowledges it rather than taking it again.
+  await engineFor(storage, async ({ id }) => (sent.push(id), { outcome: 'applied', data: 'acknowledged' })).sync()
+  expect({ sent, queued: (await storage.read()).operations }).toEqual({ sent: landed ? [press.id] : [], queued: [] })
+})
 it('takes back the presses saved behind one that is taken back, keeping one another page saved without it', async () => {
   const storage = memory()
   await storage.change((state) => ({ ...state, documents: { 'battle:one': { data: { log: [{ seq: 6 }] }, serverVersion: 6 } } }))

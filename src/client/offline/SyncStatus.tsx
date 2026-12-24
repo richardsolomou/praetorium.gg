@@ -2,6 +2,7 @@ import { exportNativeWork, supportsNativeLocalState } from '../nativeBridge'
 import { posthog } from 'posthog-js'
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../components/Dialog'
 import { ConfirmDialog } from '../components/ConfirmDialog'
@@ -9,7 +10,7 @@ import { Problem } from '../components/Problem'
 import { meQuery } from '../queries/account'
 import { localEngine, localOwner, restoreLocalWork, syncLocalWork } from './localRuntime'
 import { localWorkQuery } from './reads'
-import { LOCAL_STATE_EVENT } from './localStorage'
+import { LOCAL_SAVE_FAILED_EVENT, LOCAL_STATE_EVENT } from './localStorage'
 import { saveRoster } from '../functions'
 import type { LocalRoster } from './localRuntime'
 import { acknowledgedSince, discardLocalResource } from './syncEngine'
@@ -81,8 +82,15 @@ export function SyncStatus() {
       setSigningOut(event instanceof CustomEvent && event.detail === 'sign-out')
       setOpen(true)
     }
+    // A save no press waited on, as of the battle a command was answered with, has nowhere else to say it failed.
+    const unsaved = (event: Event) => {
+      const error: unknown = event instanceof CustomEvent ? event.detail : undefined
+      posthog.captureException(error, { operation: 'local_save' })
+      toast.error(errorMessage(error, 'Changes could not be saved on this device.'), { id: 'local-save' })
+    }
     void run()
     window.addEventListener('online', wake)
+    window.addEventListener(LOCAL_SAVE_FAILED_EVENT, unsaved)
     window.addEventListener('offline', wake)
     window.addEventListener('storage', storage)
     window.addEventListener(LOCAL_STATE_EVENT, wake)
@@ -92,6 +100,7 @@ export function SyncStatus() {
       active = false
       clearTimeout(timer)
       window.removeEventListener('online', wake)
+      window.removeEventListener(LOCAL_SAVE_FAILED_EVENT, unsaved)
       window.removeEventListener('offline', wake)
       window.removeEventListener('storage', storage)
       window.removeEventListener(LOCAL_STATE_EVENT, wake)

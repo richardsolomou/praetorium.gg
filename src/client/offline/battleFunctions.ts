@@ -109,7 +109,7 @@ const breaks = new Map<string, number>()
  * answered with, saves the presses behind it again against that history (`rebaseBehind`).
  */
 async function settleSend(engine: SyncEngine, resource: string, operationId: string, landed: boolean, answered?: BattleWorkspace) {
-  if (landed) return answered ? rebaseBehind(engine, resource, operationId, answered) : engine.settle(operationId)
+  if (landed) return answered ? rebaseBehind(engine, resource, operationId, answered) : engine.settle(operationId, true)
   breaks.set(resource, (breaks.get(resource) ?? 0) + 1)
   ahead.set(resource, Promise.resolve(null))
   return engine.settleFrom(operationId)

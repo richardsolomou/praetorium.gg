@@ -1,4 +1,4 @@
-import { beforeEach, afterEach, expect, it, vi } from 'vitest'
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { emptyLocalState, MAX_LOCAL_STATE_BYTES, type LocalState } from '../../contracts/localState'
 const disk = vi.hoisted(() => new Map<string, unknown>())
 vi.mock('idb-keyval', () => ({
@@ -26,14 +26,15 @@ vi.mock('../nativeBridge', () => ({
     native.writes++
     if (previous.epoch !== write.epoch || (previous.state?.revision ?? 0) !== write.expectedRevision)
       return structuredClone({ ...previous, saved: false })
-    const next = { epoch: write.epoch, state: write.state }
+    // Clearing an account's work starts a new generation, as the shell does.
+    const next = { epoch: write.state ? write.epoch : crypto.randomUUID(), state: write.state }
     native.disk.set(owner, structuredClone(next))
     return structuredClone({ ...next, saved: true })
   },
 }))
 import { QueryClient } from '@tanstack/react-query'
 import { writesPending } from '../pendingWrites'
-import { clearLocalState, localStateStorage, LOCAL_STATE_EVENT } from './localStorage'
+import { clearLocalState, DEFERRED_SAVE_MS, LOCAL_SAVE_FAILED_EVENT, localStateStorage, LOCAL_STATE_EVENT } from './localStorage'
 let owner: string
 beforeEach(() => {
   owner = crypto.randomUUID()
@@ -236,4 +237,94 @@ it('holds automatic reloads while a change is being saved', async () => {
   const saving = localStateStorage(owner).change((state) => ({ ...state }))
   expect(writesPending(new QueryClient())).toBe(true)
   await saving
+})
+
+/** A battle's copy as the service answers with it: never replaced by one it answered earlier. */
+const answered =
+  (seq: number, data: unknown = `history ${seq}`) =>
+  (state: LocalState) =>
+    (state.documents['battle:one']?.serverVersion ?? 0) >= seq
+      ? state
+      : { ...state, documents: { ...state.documents, 'battle:one': { data, serverVersion: seq } } }
+const saveRoster = (state: LocalState) => ({
+  ...state,
+  documents: { ...state.documents, 'roster:one': { data: 'Saved army', serverVersion: 1 } },
+})
+
+describe.each(['browser', 'native'])('a change %s storage may save later', (surface) => {
+  const onDisk = async () => (await localStateStorage(owner).read()).documents
+  beforeEach(() => {
+    native.enabled = surface === 'native'
+    vi.useFakeTimers()
+    return () => void vi.useRealTimers()
+  })
+  /** Lets the shell's round trips finish, without reaching the time a deferred change waits. */
+  const settled = <T>(work: Promise<T>) => {
+    void vi.advanceTimersByTimeAsync(50)
+    return work
+  }
+
+  it('is read at once, and saved with the next change', async () => {
+    const storage = localStateStorage(owner)
+    await settled(storage.defer!(answered(1)))
+    expect((await settled(storage.read())).documents['battle:one']?.data).toBe('history 1')
+    expect(Object.keys(await settled(onDisk()))).toEqual([])
+    await settled(storage.change(saveRoster))
+    expect(Object.keys(await settled(onDisk())).toSorted()).toEqual(['battle:one', 'roster:one'])
+  })
+
+  it('is saved on its own once nothing else is', async () => {
+    const storage = localStateStorage(owner)
+    await settled(storage.defer!(answered(1)))
+    await vi.advanceTimersByTimeAsync(DEFERRED_SAVE_MS + 50)
+    expect(Object.keys(await settled(onDisk()))).toEqual(['battle:one'])
+  })
+
+  it.each(['pagehide', 'visibilitychange'])('is saved at once on %s', async (event) => {
+    const storage = localStateStorage(owner)
+    await settled(storage.defer!(answered(1)))
+    Object.assign(document, { visibilityState: 'hidden' })
+    ;(event === 'pagehide' ? window : document).dispatchEvent(new Event(event))
+    await vi.advanceTimersByTimeAsync(50)
+    expect(Object.keys(await settled(onDisk()))).toEqual(['battle:one'])
+  })
+
+  it('never replaces newer work another window saved meanwhile', async () => {
+    const storage = localStateStorage(owner)
+    await settled(storage.defer!(answered(1)))
+    const other = localStateStorage(owner)
+    await settled(other.change((state) => saveRoster(answered(3)(state))))
+    await settled(
+      storage.change((state) => ({ ...state, documents: { ...state.documents, 'roster:two': { data: 'Mine', serverVersion: 1 } } })),
+    )
+    expect(await settled(onDisk())).toEqual({
+      'battle:one': { data: 'history 3', serverVersion: 3 },
+      'roster:one': { data: 'Saved army', serverVersion: 1 },
+      'roster:two': { data: 'Mine', serverVersion: 1 },
+    })
+  })
+
+  it('does not come back for an account signed out before it was saved', async () => {
+    const storage = localStateStorage(owner)
+    const failed = vi.fn()
+    window.addEventListener(LOCAL_SAVE_FAILED_EVENT, failed)
+    await settled(storage.change(saveRoster))
+    await settled(storage.defer!(answered(1)))
+    storage.flush!()
+    await settled(clearLocalState(owner))
+    await settled(storage.defer!(answered(2)).catch(() => {}))
+    await vi.advanceTimersByTimeAsync(DEFERRED_SAVE_MS + 50)
+    expect(await settled(onDisk())).toEqual({})
+    expect(failed).not.toHaveBeenCalled()
+  })
+})
+
+it('says a battle copy had no room, without costing the save it joined its own', async () => {
+  const storage = localStateStorage(owner)
+  const failed = vi.fn()
+  window.addEventListener(LOCAL_SAVE_FAILED_EVENT, (event) => failed((event as CustomEvent<Error>).detail.message))
+  await storage.defer!(answered(1, 'x'.repeat(MAX_LOCAL_STATE_BYTES)))
+  await storage.change(saveRoster)
+  expect(Object.keys((await localStateStorage(owner).read()).documents)).toEqual(['roster:one'])
+  expect(failed).toHaveBeenCalledExactlyOnceWith('Saved work exceeds this device’s storage limit.')
 })

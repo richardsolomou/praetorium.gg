@@ -4,7 +4,15 @@ import type { OfflineActionKind } from '../../contracts/offlineActions'
 import type { BattleWorkspace } from '../../contracts/battleWorkspace'
 import type * as server from '../../server/functions'
 import { battleWorkspace, syncRoster, syncAction, syncBattleCommand } from '../../server/functions/offline'
-import { SyncEngine, acknowledgedSince, changes, hasSyncableWork, type SyncAnswer, type LocalDocumentUpdate } from './syncEngine'
+import {
+  SyncEngine,
+  acknowledgedSince,
+  changes,
+  hasSyncableWork,
+  type SyncAnswer,
+  type LocalChange,
+  type LocalDocumentUpdate,
+} from './syncEngine'
 import { nativeBridgeVersion, supportsNativeLocalState } from '../nativeBridge'
 import { localStateStorage } from './localStorage'
 import { invalidateSyncedQueries } from '../productSignals'
@@ -219,6 +227,8 @@ export async function rememberDocument(
   owner = localOwner()?.id,
   expectedVersion?: number | null,
   expectedDataJson?: string,
+  /** Lets the save wait for the next one (`LocalStateStorage.defer`), for a copy the service gives again. */
+  later = false,
 ) {
   const engine = localEngine()
   if (!engine) return
@@ -226,8 +236,7 @@ export async function rememberDocument(
     if (localOwner()?.id !== owner || localEngine() !== engine) throw new Error('The account changed while saving this download.')
   }
   assertAccount()
-  const saved = await engine.storage.change((state) => {
-    assertAccount()
+  const update: LocalChange = (state) => {
     if (state.operations.some((operation) => changes(operation, resource))) return state
     const stored = state.documents[resource]
     if (stored && stored.serverVersion === serverVersion && sameDownload(stored.data, data)) return state
@@ -238,6 +247,15 @@ export async function rememberDocument(
       if (serverVersion === null && expectedVersion !== undefined && currentVersion !== expectedVersion) return state
     }
     return { ...state, documents: { ...state.documents, [resource]: { data, serverVersion } } }
+  }
+  if (later && engine.storage.defer) {
+    await engine.storage.read()
+    assertAccount()
+    return (await engine.storage.defer(update)).documents[resource]
+  }
+  const saved = await engine.storage.change((state) => {
+    assertAccount()
+    return update(state)
   })
   return saved.documents[resource]
 }
@@ -283,6 +301,7 @@ export async function hasSyncableChanges(resource: string) {
   const engine = localEngine()
   return engine ? hasSyncableWork(await engine.storage.read(), resource) : false
 }
+/** Keeps the service's copy of a battle on the device, joining the next save, as every answered command brings one. */
 export async function rememberBattle(workspace: BattleWorkspace, owner: string) {
-  await rememberDocument(`battle:${workspace.battle.token}`, workspace, workspace.serverSeq, owner)
+  await rememberDocument(`battle:${workspace.battle.token}`, workspace, workspace.serverSeq, owner, undefined, undefined, true)
 }
