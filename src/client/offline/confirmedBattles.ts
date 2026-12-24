@@ -73,7 +73,7 @@ export function battleSince({ base }: BattleRequest, log: boolean): BattleSince 
 export function wholeAnswer({ token, base }: BattleRequest, answer: AnsweredBattle, asked: string): BattleAnswer | null {
   if (!answer.changes) {
     const { screen, marks, workspace } = answer
-    return { screen, workspace, held: heldFrom<BattleScreen, Copy>({ screen, marks, workspace }) }
+    return { screen, workspace, held: heldFrom({ screen, marks, workspace }) }
   }
   const held = base && applyChanges(base, answer.changes)
   if (held) return { screen: held.screen, workspace: held.log && held.copy ? { ...held.copy, log: [...held.log] } : undefined, held }
