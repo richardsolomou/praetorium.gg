@@ -124,6 +124,11 @@ it('refuses while reference data is unavailable', async () => {
   expect(await simulateCombat({ attacker: squad, defender: squad })).toMatchObject({ isError: true })
 })
 
+it('offers the units whose names are close to a misspelt one', async () => {
+  const result = await simulateCombat({ attacker: { ...squad, unit: 'Intercesor Squad' }, defender: squad })
+  expect(JSON.stringify(result.content)).toContain('Similar units: Intercessor Squad.')
+})
+
 describe('the rules of a unit', () => {
   it('reports an army rule VS Data has no record of as not calculated, marked as unrecorded', async () => {
     const result = await simulateCombat({ attacker: squad, defender: squad })

@@ -15,7 +15,7 @@ import { byId, countBy, remember } from '../core/collections'
 import { catalogueEditionId } from '../core/catalogueEdition'
 import { joinKey, sameText } from '../core/text'
 import { normalizedName } from '../core/name'
-import { fuzzyNameScore } from '../core/datasheetSearch'
+import { fuzzyNameScore, queryWords } from '../core/datasheetSearch'
 import { datasheetPageBySlug } from '../core/datasheetSlug'
 import { unitsIn } from '../shared/cataloguePicker'
 import { type LoadedCatalogue } from '../shared/catalogueIndex'
@@ -136,9 +136,10 @@ export function referenceUnits(
 function queriedUnits<T extends { name: string; keywords: readonly string[] }>(units: readonly T[], wanted: string) {
   const containing = units.filter((unit) => [unit.name, ...unit.keywords].some((value) => value.toLocaleLowerCase().includes(wanted)))
   if (containing.length) return containing
+  const words = queryWords(wanted)
   return units
     .flatMap((unit) => {
-      const score = fuzzyNameScore(wanted, unit.name)
+      const score = fuzzyNameScore(words, unit.name)
       return score === null ? [] : [{ unit, score }]
     })
     .toSorted((left, right) => left.score - right.score)

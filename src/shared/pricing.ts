@@ -233,6 +233,9 @@ function unitPointsOf(
   vsPrices: ReadonlyMap<number, number>,
 ) {
   const points = new Map<number, number>()
+  // What each priced pick costs without its customisation's points, for the points stepper to show the total. A pick nothing
+  // prices has none, so its points take no total against a cost the list never charges.
+  const printed = new Map<number, number>()
   let adjustment = 0
   // Each pick nothing prices, by position.
   const unpriced = new Set<number>()
@@ -253,11 +256,13 @@ function unitPointsOf(
     if (priced === null && loaded.vsPoints) unpriced.add(unit.key)
     // A custom unit's points change applies here alone, so its list total, label and ally limits all count it; a unit
     // never costs less than nothing.
-    const cost = priced === null ? 0 : Math.max(0, priced + customPointsOf(data.units[unit.key]))
+    const custom = customPointsOf(data.units[unit.key])
+    const cost = priced === null ? 0 : Math.max(0, priced + custom)
     points.set(unit.key, cost)
+    if (priced !== null) printed.set(unit.key, priced)
     adjustment += cost
   }
-  return { points, adjustment, unpriced }
+  return { points, printed, adjustment, unpriced }
 }
 
 /**
@@ -871,7 +876,7 @@ function calculateRoster(
   const grantKeywordsOf = reads.grantKeywordsOf
   const catalogueOfUnit = (unit: (typeof picked)[number]) => unitCatalogueId(data, unit)
   const placeOf = (unit: (typeof picked)[number]) => pickAt.get(unit)!
-  const { points: unitPoints, adjustment, unpriced } = unitPointsOf(loaded, costs, picked, vsPrices)
+  const { points: unitPoints, printed: printedPoints, adjustment, unpriced } = unitPointsOf(loaded, costs, picked, vsPrices)
   // A pick kept as last built counts at its frozen points; any other saved pick nothing builds, at VS Data's price,
   // while the list reports it unavailable.
   const frozen = frozenPicksOf(data, picked)
@@ -1322,6 +1327,7 @@ function calculateRoster(
         // offered it as; a matched-play unit carries none.
         ...nonMatchedPlayOf(nonMatchedPlayKindIn(loaded, data.catalogueId, unit.entryId)),
         points: unitPoints.get(unit.key) ?? 0,
+        ...(printedPoints.has(unit.key) ? { printedPoints: printedPoints.get(unit.key)! } : {}),
         size: {
           min: unit.size.min,
           max: unit.size.max,

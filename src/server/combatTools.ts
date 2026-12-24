@@ -51,7 +51,7 @@ import { combatRuleChoicesSchema, encodeSimulatorState } from '../contracts/simu
 import { joinKey } from '../core/text'
 import { legacyImportIds } from './legacyNames'
 import { variantUnitName } from '../shared/variantNames'
-import { fuzzyNameScore } from '../core/datasheetSearch'
+import { fuzzyNameScore, queryWords } from '../core/datasheetSearch'
 import { TOOL_ERROR_TYPE_META, type ToolErrorType } from '../contracts/agentTools'
 import { READ_ONLY_TOOL, structured, toolError, type AgentTools } from './agentTools'
 import { app, type App } from './app'
@@ -331,8 +331,9 @@ export async function namedUnit(
     )
   if (!unit) {
     const stem = key.length > 4 ? key.replace(/s$/, '') : key
+    const typed = queryWords(unitName)
     const similar = units
-      .filter((candidate) => (stem && joinKey(candidate.name).includes(stem)) || fuzzyNameScore(unitName, candidate.name) !== null)
+      .filter((candidate) => (stem && joinKey(candidate.name).includes(stem)) || fuzzyNameScore(typed, candidate.name) !== null)
       .map((candidate) => candidate.name)
     throw new CombatRefusal(
       [

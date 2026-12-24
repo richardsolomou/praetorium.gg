@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { dedupeWeapons, matchDatasheet, searchDatasheetEntries } from './datasheetSearch'
+import {
+  dedupeWeapons,
+  matchDatasheet as matchWords,
+  queryWords,
+  searchDatasheetEntries,
+  type DatasheetSearchFields,
+} from './datasheetSearch'
+
+it('looks for no more than a search field takes, though folding can lengthen what was typed', () => {
+  // The ligature folds to three letters.
+  expect(queryWords('ﬃ'.repeat(120)).join(' ')).toHaveLength(160)
+  expect(queryWords(Array.from({ length: 60 }, (_, at) => `${at}`).join(' '))).toHaveLength(40)
+})
+
+const matchDatasheet = (query: string, fields: DatasheetSearchFields) => matchWords(queryWords(query), fields)
 
 const fields = {
   name: 'Technomancer',

@@ -40,6 +40,8 @@ it('round-trips a custom unit through an exchange code and a battle, priced with
   const priced = priceOf(decoded.picks)!
   expect(priced.units.map((unit) => unit.points)).toEqual([plain.units[0]!.points + 15, plain.units[1]!.points])
   expect(priced.points).toBe(plain.points + 15)
+  // The points stepper totals against the price without the change, which every priced pick carries.
+  expect(priced.units.map((unit) => unit.printedPoints)).toEqual(plain.units.map((unit) => unit.points))
 
   const roster = rosterSnapshot(
     { id: 'list', name: 'Crusade', ...gladiusList, disposition: null, waivedRules: [], picks: decoded.picks },
@@ -59,8 +61,9 @@ it('keeps a unit with no customisation in an older exchange format and unmarked 
   expect(roster.built?.units[0]?.custom).toBeUndefined()
 })
 
-it('never prices a custom unit below nothing', () => {
-  expect(priceOf([squadPick({ points: -200 })])?.units.map((unit) => unit.points)).toEqual([0])
+it('never prices a custom unit below nothing, and keeps the price it takes the change from', () => {
+  const printed = priceOf([squadPick()])!.units[0]!.points
+  expect(priceOf([squadPick({ points: -200 })])?.units.map((unit) => [unit.points, unit.printedPoints])).toEqual([[0, printed]])
 })
 
 // An agent's save refuses a field it doesn't take rather than strip it and report success, at every level of `custom`.

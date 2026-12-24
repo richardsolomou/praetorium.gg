@@ -76,6 +76,8 @@ export function nodeEnvironment(environment: NodeJS.ProcessEnv, target: 'staging
     for (const name of ['DISCORD_BOT_TOKEN', 'DISCORD_GUILD_ID', 'DISCORD_SUPPORTER_ROLE_ID']) {
       if (environment[name]) entries[name] = requiredEnv(name, environment)
     }
+    // The rules bot's application posts to one address, which is production's.
+    if (environment.DISCORD_RULES_PUBLIC_KEY) entries.DISCORD_RULES_PUBLIC_KEY = requiredEnv('DISCORD_RULES_PUBLIC_KEY', environment)
     // Android verifies app links only on production's domain.
     if (environment.ANDROID_APP_CERTIFICATE_SHA256_FINGERPRINTS)
       entries.ANDROID_APP_CERTIFICATE_SHA256_FINGERPRINTS = requiredEnv('ANDROID_APP_CERTIFICATE_SHA256_FINGERPRINTS', environment)
