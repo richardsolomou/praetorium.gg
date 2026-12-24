@@ -156,6 +156,36 @@ test('rapid collection steps keep the latest count while earlier saves finish', 
   await expect(await wanted(page, 'Necrons', 'Necron Warriors')).toHaveValue('3')
 })
 
+test('a long shelf names and counts every datasheet at once and draws the far counters as they come near', async ({ page }) => {
+  await signUp(page, uniqueName('Long shelf'))
+  await page.goto('/collection')
+  await expect(page.getByRole('heading', { name: 'Your shelf is empty', exact: true })).toBeVisible()
+  const owner = (await savedWork(page))!.owner
+  const books = JSON.parse(await readFile(join(root, 'catalogue/legacy-ids/collection-datasheets.json'), 'utf8')).books as Record<
+    string,
+    string[]
+  >
+  const entries = Object.values(books).find((ids) => ids.length > 60)!
+  const rows = entries.slice(0, 60).map((entryId) => ({ entryId, models: 7, built: 5, painted: 3, wanted: 0 }))
+  await (await productOperator()).importCollection({ userId: owner, rows, replace: true, now: Date.now() })
+  await page.setViewportSize(PHONE)
+  await page.reload()
+  await page.locator('html[data-hydrated]').waitFor({ state: 'attached' })
+  const shelf = page.locator('[data-unit]')
+  await expect(shelf.first().getByRole('spinbutton')).toHaveCount(3)
+  const far = shelf.last()
+  await expect(far).toContainText(/Owned\s*7\s*Built\s*5\s*Painted\s*3/)
+  await expect(far.getByRole('link')).toHaveAttribute('href', /\/datasheets\//)
+  await expect(far.getByRole('spinbutton')).toHaveCount(0)
+  const heights = () => shelf.evaluateAll((all) => all.map((row) => Math.round(row.getBoundingClientRect().height)))
+  const before = await heights()
+  // A row takes the same room with its counters as without, so the page never moves under a scroll.
+  await far.scrollIntoViewIfNeeded()
+  await expect(far.getByRole('spinbutton')).toHaveCount(3)
+  await expect(far.getByRole('spinbutton').last()).toHaveValue('3')
+  expect(await heights()).toEqual(before)
+})
+
 test('totals models across datasheets and drops a removed datasheet', async ({ page }) => {
   await signUp(page, uniqueName('Collection total'))
   await page.goto('/collection')

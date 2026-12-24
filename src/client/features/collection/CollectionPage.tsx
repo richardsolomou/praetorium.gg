@@ -7,7 +7,7 @@ import {
 } from '../../../core/collection'
 import { useQuery } from '@tanstack/react-query'
 import { Boxes, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { HobbyKitCard } from '../../components/HobbyKitCard'
@@ -21,6 +21,7 @@ import { showsOptionalDatasheet, useHiddenDatasheetSources } from '../../datashe
 import {
   collectionCountsQuery,
   collectionCountsAsQuery,
+  collectionPhotosQuery,
   collectionProgressQuery,
   collectionQuery,
   collectionWishesQuery,
@@ -31,6 +32,7 @@ import {
   wishlistSuggestionsQuery,
   ownRosterSuggestionsQuery,
 } from '../../queries'
+import type { collectionUnits } from '../../functions'
 import { useCollectionMutation, useCollectionWantedMutation } from '../../useCollection'
 import { ArmyHeader } from './ArmyHeader'
 import { ArmyFold, type Suggestion, type Wish } from './ArmyFold'
@@ -56,6 +58,11 @@ type Army = {
   suggestions: Suggestion[]
 }
 
+/** The rows drawn with their controls at once: a phone's first two screens, or a desktop's first. */
+const FIRST_ROWS = 12
+
+const noSheets: readonly Datasheet[] = []
+
 export function CollectionPage() {
   const { data: me } = useQuery(meQuery())
   const collection = useQuery({ ...collectionQuery(), enabled: Boolean(me) })
@@ -63,6 +70,7 @@ export function CollectionPage() {
   const progress = useQuery({ ...collectionProgressQuery(), enabled: Boolean(me) })
   const wishes = useQuery({ ...collectionWishesQuery(), enabled: Boolean(me) })
   const countsAs = useQuery({ ...collectionCountsAsQuery(), enabled: Boolean(me) })
+  const photos = useQuery({ ...collectionPhotosQuery(), enabled: Boolean(me) })
   const fielded = useQuery({ ...fieldedDatasheetsQuery(), enabled: Boolean(me) })
   const yours = useQuery({ ...ownRosterSuggestionsQuery(), enabled: Boolean(me) })
   const popular = useQuery({ ...wishlistSuggestionsQuery(), enabled: Boolean(me) })
@@ -73,20 +81,30 @@ export function CollectionPage() {
   const want = useCollectionWantedMutation()
   const [removing, setRemoving] = useState<Datasheet | null>(null)
   const [linking, setLinking] = useState<Datasheet | null>(null)
+  // Every datasheet of every army: read again only when the books change, not on each count.
+  const { datasheets, armySheets } = useMemo(() => {
+    const presentations = new Map((factions.data?.factions ?? []).map((entry) => [entry.id, entry]))
+    const sheets = new Map<string, Datasheet>(
+      [...collectionDatasheets(units.data ?? [])].map(([id, sheet]) => [
+        id,
+        { ...sheet, presentation: presentations.get(sheet.catalogueId) },
+      ]),
+    )
+    const named = [...sheets.values()].toSorted((a, b) => a.name.localeCompare(b.name))
+    return { datasheets: sheets, armySheets: groupBy(named, (sheet) => sheet.catalogueId) }
+  }, [units.data, factions.data])
+  const addable = useMemo(() => {
+    const owned = new Set(collection.data)
+    return pickable(units.data, (id) => owned.has(id))
+  }, [units.data, collection.data])
+  const wantable = useMemo(() => pickable(units.data, (id) => Boolean(wishes.data?.[id])), [units.data, wishes.data])
   if (!me) return <SignInRequired title="Your collection" explanation="Sign in to keep track of the models you own." next="/collection" />
 
   const presentation = (catalogueId: string) => factions.data?.factions.find((entry) => entry.id === catalogueId)
-  const datasheets = new Map<string, Datasheet>(
-    [...collectionDatasheets(units.data ?? [])].map(([id, sheet]) => [id, { ...sheet, presentation: presentation(sheet.catalogueId) }]),
-  )
   const owned = new Set(collection.data ?? [])
   const wanted = wishes.data ?? {}
   const countOf = (entryId: string) => counts.data?.[entryId] ?? 1
   const usable = usableDatasheets(owned, countsAs.data ?? {})
-  const armySheets = groupBy(
-    [...datasheets.values()].toSorted((a, b) => a.name.localeCompare(b.name)),
-    (sheet) => sheet.catalogueId,
-  )
 
   const armies = new Map<string, Army>()
   const armyOf = (sheet: Datasheet) => {
@@ -140,6 +158,9 @@ export function CollectionPage() {
     .map((army) => ({ ...army, entries: army.entries.toSorted(byName), wishes: army.wishes.toSorted((a, b) => byName(a.sheet, b.sheet)) }))
     .toSorted((a, b) => Number(!a.entries.length) - Number(!b.entries.length) || a.faction.localeCompare(b.faction))
 
+  const firstRows = new Set(sortedArmies.flatMap((army) => army.entries.map((sheet) => sheet.id)).slice(0, FIRST_ROWS))
+
+  const countsPending = counts.isPending || progress.isPending
   const retired = [...new Set([...owned, ...Object.keys(wanted)])].filter((id) => !datasheets.has(id))
   const totals = (entryIds: readonly string[]) =>
     entryIds.reduce(
@@ -166,11 +187,6 @@ export function CollectionPage() {
     advanceOnboarding('collection', 'collection-add', 'collection-counts')
   }
   const wish = (entryId: string) => void want.mutateAsync({ entryId, wanted: 1 }).catch(() => undefined)
-  // A unit only VS Data defines (`vs`) is the simulator's alone; a collection holds datasheets. A download saved before the
-  // collection had its own list still reads the simulator's shelves, which hold them (`collectionUnits`).
-  const pickable = (leaveOut: (entryId: string) => boolean) =>
-    (units.data ?? []).map((book) => ({ ...book, units: book.units.filter((unit) => !unit.vs && !leaveOut(unit.id)) }))
-
   return (
     <main className="w-full">
       <PageHeader
@@ -212,7 +228,7 @@ export function CollectionPage() {
                 searchPlaceholder="Search datasheets…"
                 loading={units.isPending}
                 onUnitChange={(_, entryId) => add(entryId)}
-                index={pickable((id) => owned.has(id))}
+                index={addable}
               />
             </div>
             <div data-onboarding="collection-wishlist" className="w-full sm:w-72">
@@ -224,7 +240,7 @@ export function CollectionPage() {
                 searchPlaceholder="Search datasheets…"
                 loading={units.isPending}
                 onUnitChange={(_, entryId) => wish(entryId)}
-                index={pickable((id) => Boolean(wanted[id]))}
+                index={wantable}
               />
             </div>
           </div>
@@ -261,7 +277,7 @@ export function CollectionPage() {
                           : undefined
                     }
                     totals={{ ...(ownedHere.length ? totals(ownedHere) : {}), ...(wantedHere ? { wanted: wantedHere } : {}) }}
-                    pending={counts.isPending || progress.isPending}
+                    pending={countsPending}
                   />
                   {/* Each datasheet sits beside a square of the player's photo. A column needs room for the photo, a caption
                       and a counter side by side, so columns start at a wider shelf than a card alone would need; three fit only
@@ -273,9 +289,16 @@ export function CollectionPage() {
                         <CollectionEntry
                           key={sheet.id}
                           sheet={sheet}
-                          army={armySheets.get(sheet.catalogueId) ?? []}
-                          onCountsAs={() => setLinking(sheet)}
-                          onRemove={() => setRemoving(sheet)}
+                          army={armySheets.get(sheet.catalogueId) ?? noSheets}
+                          first={firstRows.has(sheet.id)}
+                          models={counts.isPending ? null : countOf(sheet.id)}
+                          built={countsPending ? null : (progress.data?.[sheet.id]?.built ?? 0)}
+                          painted={countsPending ? null : (progress.data?.[sheet.id]?.painted ?? 0)}
+                          wanted={wishes.isPending ? null : (wanted[sheet.id] ?? 0)}
+                          photos={photos.data?.[sheet.id]}
+                          countsAs={countsAs.data?.[sheet.id]}
+                          onCountsAs={setLinking}
+                          onRemove={setRemoving}
                         />
                       ))}
                     </ul>
@@ -362,6 +385,14 @@ export function CollectionPage() {
     </main>
   )
 }
+
+/**
+ * The books a picker offers, without what the player has. A unit only VS Data defines (`vs`) is the simulator's alone; a
+ * collection holds datasheets. A download saved before the collection had its own list still reads the simulator's shelves,
+ * which hold them (`collectionUnits`).
+ */
+const pickable = (books: Awaited<ReturnType<typeof collectionUnits>> = [], leaveOut: (entryId: string) => boolean) =>
+  books.map((book) => ({ ...book, units: book.units.filter((unit) => !unit.vs && !leaveOut(unit.id)) }))
 
 const share = (part: number, whole: number) => (whole ? percentLabel(part / whole) : null)
 
