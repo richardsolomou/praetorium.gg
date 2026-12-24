@@ -1,5 +1,23 @@
 # praetorium
 
+## 0.361.0 (2026-12-24)
+
+### Minor Changes
+
+- e4c76e4: [assistant] An assistant can start a battle before it's fully set up, add armies, the battlefield, the attacker and missions while you play, and deal the mission cards when you ask.
+- 84cbecf: [battles] Setting up a battle is one list that shows what is left and what comes next, and each army’s battle ready, reserves and deployment open from the army itself.
+- 84cbecf: [battles] Once both armies are in a game you score by hand, one press deals the mission cards and keeps the points and CP you have already entered.
+- 6dd5a5b: [battles] A finished battle that doesn't count on the leaderboard, such as one whose score was entered by hand, now says so on its page.
+- 84cbecf: [battles] New battle opens the battle itself, so you can start straight away and add armies, missions and the battlefield before the first turn, during the game, or never.
+
+### Patch Changes
+
+- 84cbecf: [battles] You can name a battle’s size yourself even when the armies would set it.
+- 66a8fb2: [events] A score typed in with **Enter score** no longer counts on the site leaderboard.
+- 84cbecf: [battles] Scoring by hand uses the same minus and plus as the rest of the app: hold to count quickly, or press the number to pick a total.
+- 5a41aa7: [events] A league game always counts for its league's group, so it can no longer be moved to another group while it is set up.
+- 84cbecf: [battles] The scoreboard no longer keeps showing an old number when a side’s victory points and command points were the same.
+
 ## 0.360.2 (2026-12-24)
 
 ### Patch Changes
