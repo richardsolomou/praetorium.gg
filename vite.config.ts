@@ -17,15 +17,12 @@ export default defineConfig(({ mode }): UserConfig => {
     assetsInclude: ['**/*.wasm'],
     build: {
       sourcemap: 'hidden',
-      rolldownOptions: {
-        output: {
-          codeSplitting: { groups: clientChunkGroups },
-        },
-      },
     },
     // Chunks import each other by stable names that the page's import map resolves, so a release renames only the
     // chunks whose own code changed instead of every chunk that imports one.
-    environments: { client: { build: { chunkImportMap: true } } },
+    environments: {
+      client: { build: { chunkImportMap: true, rolldownOptions: { output: { codeSplitting: { groups: clientChunkGroups } } } } },
+    },
     // TanStack Start keeps better-auth out of pre-bundling, so without this
     // the browser meets its imports only on first load and Vite reloads the page for them.
     optimizeDeps: { include: ['better-auth > jose/errors'] },

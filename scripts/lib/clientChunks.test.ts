@@ -36,19 +36,22 @@ async function chunksOf(files: Record<string, string>) {
     }))
 }
 
-it("keeps the app's code out of the packages every page loads, and every icon in one file", async () => {
+it("puts only what every page loads in the packages' file, without the app's code, and every icon in one file", async () => {
   const chunks = await chunksOf({
     'entry.ts': "import 'framework'\nimport 'library'\nimport('./first')\nimport('./second')",
     'app.ts': "console.log('app')",
-    'first.ts': "import 'lucide-react/sword.js'\nconsole.log('first')",
+    'first.ts': "import 'lucide-react/sword.js'\nimport 'chart'\nconsole.log('first')",
     'second.ts': "import 'lucide-react/sword.js'\nimport 'lucide-react/shield.js'\nconsole.log('second')",
     // TanStack Start's own modules import the app like this.
     'node_modules/framework/index.js': "import '../../app.ts'\nconsole.log('framework')",
+    // Only one page needs this, so no other page may load it.
+    'node_modules/chart/index.js': "console.log('chart')",
     'node_modules/library/index.js': "console.log('library')",
     'node_modules/lucide-react/sword.js': "console.log('sword')",
     'node_modules/lucide-react/shield.js': "console.log('shield')",
   })
   const modules = (name: string) => chunks.find((chunk) => chunk.name === name)?.modules.toSorted()
   expect(modules('packages')).toEqual(['node_modules/library/index.js'])
+  expect(modules('first')).toEqual(['first.ts', 'node_modules/chart/index.js'])
   expect(modules('icons')).toEqual(['node_modules/lucide-react/shield.js', 'node_modules/lucide-react/sword.js'])
 })
