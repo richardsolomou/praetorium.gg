@@ -15,6 +15,7 @@ import {
 import { expectNoHorizontalOverflow } from './builder.harness'
 import { productOperator, savedWork, expectWorkSynced, userIdFor } from './storage'
 import sharp from 'sharp'
+import collectionDatasheets from '../catalogue/legacy-ids/collection-datasheets.json' with { type: 'json' }
 import { collectionPhotoStore } from '../src/server/collectionPhotos'
 import { privateObjects } from '../src/server/privateImages'
 import { root } from './stackEnv'
@@ -159,11 +160,7 @@ test('rapid collection steps keep the latest count while earlier saves finish', 
 test('a long shelf names and counts every datasheet at once and draws the far counters as they come near', async ({ page }) => {
   // The shelf is filled before the page first opens, so nothing waits on what this device has saved.
   const userId = await userIdFor((await signUp(page, uniqueName('Long shelf'))).email)
-  const books = JSON.parse(await readFile(join(root, 'catalogue/legacy-ids/collection-datasheets.json'), 'utf8')).books as Record<
-    string,
-    string[]
-  >
-  const entries = Object.values(books).find((ids) => ids.length > 60)!
+  const entries = Object.values(collectionDatasheets.books).find((ids) => ids.length > 60)!
   const rows = entries.slice(0, 60).map((entryId) => ({ entryId, models: 7, built: 5, painted: 3, wanted: 0 }))
   await (await productOperator()).importCollection({ userId, rows, replace: true, now: Date.now() })
   await page.setViewportSize(PHONE)
