@@ -6,7 +6,9 @@ import { type PickArmy, type PickGiver, type PickLine, unitChoiceKeys } from '..
 import { storedBattleToken } from '../../../contracts/battles'
 import { combatantDatasheetsQuery } from '../../queries'
 import type { Army } from '../../sides'
-import { unitName } from './choiceUnits'
+
+/** A unit as a pick names it: the player's name for it beside its datasheet's. */
+const unitName = (unit: Pick<UnitState, 'name' | 'nickname'>) => (unit.nickname ? `${unit.nickname} (${unit.name})` : unit.name)
 
 /** What a unit's datasheet reads of another unit's combatant: the picks its abilities give, and its keywords. */
 type Combatant = { battleChoicePicks?: readonly BattleChoicePick[]; selected?: { keywords?: readonly string[] } } | null
