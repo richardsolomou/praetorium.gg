@@ -13,7 +13,7 @@ import {
   savedRosterSummariesQuery,
 } from '../../queries'
 import { SSR_STALE_TIME } from '../../queries/shared'
-import { warnIfSlow } from '../shell/slowLoader'
+import { FIRST_FRAME_LOCALE } from '../../useClientValue'
 
 /** How long the server waits, from the loader's start, for the library before leaving it to the browser. */
 const LIBRARY_BUDGET_MS = 500
@@ -34,7 +34,7 @@ export async function loadLibrary(queryClient: QueryClient, sort: RosterSort) {
   const late = new Promise<null>((resolve) => setTimeout(resolve, LIBRARY_BUDGET_MS, null))
   const summaries = savedRosterSummaries()
   const prices = summaries.then(async (rosters) => {
-    const active = sortRosters(rosters, sort).filter((roster) => !roster.archived)
+    const active = sortRosters(rosters, sort, FIRST_FRAME_LOCALE).filter((roster) => !roster.archived)
     const ids = variantGroups(active)
       .slice(0, ROSTER_LIBRARY_BATCH_SIZE)
       .map(({ roster }) => roster.id)
@@ -53,7 +53,9 @@ export async function loadLibrary(queryClient: QueryClient, sort: RosterSort) {
     inTime(prices),
     inTime(books),
   ])
-  warnIfSlow('slow_library_loader', startedAt)
+  // The page then loads these itself, so nothing else says how often it goes out without them.
+  const missing = Object.entries({ library, points: priced, books: unlisted }).flatMap(([part, read]) => (read ? [] : [part]))
+  if (missing.length) console.warn({ event: 'library_left_to_browser', missing, duration_ms: Math.round(performance.now() - startedAt) })
   if (!library) return false
   const [rosters, tags, factions, references] = library
   // Startup data the server has yet to read is null, and the page asks again until it is there.
