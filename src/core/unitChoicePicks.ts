@@ -68,8 +68,8 @@ export type HeldChoicePick = BattleChoicePick & { holder: string }
 
 /**
  * The units one datasheet stands for as the battle stands: an attached unit is one unit while both its parts stand, so a
- * pick made on any member is the whole unit's, and once its bodyguard falls each unit left reads its own, as the side
- * panel's lines do. A destroyed member's pick leaves with it; the unit opened still reads its own.
+ * pick made on any member is the whole unit's, and once its bodyguard falls each unit left reads its own on its datasheet.
+ * A destroyed member's pick leaves with it; the unit opened still reads its own.
  */
 export function unitChoiceKeys(units: readonly Pick<UnitState, 'key' | 'attachedTo' | 'destroyed'>[], unitKey: string): string[] {
   const stands = (key: string | undefined) => units.some((unit) => unit.key === key && !unit.destroyed)
