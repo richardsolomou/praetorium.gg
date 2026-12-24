@@ -16,6 +16,7 @@ import {
   teamArmyProblems,
 } from '../../../../core/battle'
 import type { BattleView } from '../../../../core/battleView'
+import { uniqueBy } from '../../../../core/collections'
 import { sameMissionId } from '../../../../core/legacyIds'
 import { isPracticeSeat } from '../../../../core/newBattle'
 import { removeBattlePlayer } from '../../../functions'
@@ -25,7 +26,7 @@ import { battleQuery, gameReferencesQuery } from '../../../queries'
 import { type Army, type Side, sideName, unitless } from '../../../sides'
 import { useStoredValue, writeStoredValue } from '../../../storedValue'
 import { useHistoryDialog } from '../../../useHistoryDialog'
-import { useArmyRules } from '../sideRules'
+import { armyRulesRequest, useArmyRules } from '../sideRules'
 import { choiceStands, type SendCommand } from '../useCommand'
 import { useUpdatedBattlefield } from './Battlefield'
 import { refreshTable, playsEverySide, useDraft, useInvitePlayersInstead, usePlayEverySide, useShareBattle } from './OpponentStep'
@@ -88,9 +89,13 @@ export function useBattleSetup({
       ? `${patrol.name} is played one army against one, outside King of the Colosseum. Choose another mission pack`
       : undefined
   // Cards already recorded need nothing more from the rules.
-  const failedRules = useArmyRules(table.flatMap((side) => side.armies.map((army) => army.roster))).filter(
-    (result) => result.isError && !result.data,
-  )
+  const failedRules = useArmyRules(
+    // Each asked for once, as both sides may field the same Detachments.
+    uniqueBy(
+      table.flatMap((side) => side.armies.flatMap((army) => army.roster ?? [])),
+      (roster) => JSON.stringify([armyRulesRequest(roster), Boolean(roster.frozenRules)]),
+    ),
+  ).filter((result) => result.isError && !result.data)
   const rulesFailed = active && standing.scoring !== 'dealt' && failedRules.length > 0
   const items = setupItems(view, table, {
     standing,
