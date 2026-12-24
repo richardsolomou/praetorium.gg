@@ -174,6 +174,15 @@ describe('a first build that fails', () => {
     expect(reads).not.toHaveBeenCalled()
   })
 
+  it('lets go once a newer catalogue replaces the one that failed', async () => {
+    const instance = failing()
+    const outcome = settles(warm(instance, true, undefined, otherServer()))
+    await turns(20)
+    instance.construction = construction(0).steps
+    await turns(20)
+    expect(outcome.ready).toBe(true)
+  })
+
   it('asks nothing for a server already serving, whose catalogue swap failed', async () => {
     const other = otherServer()
     await warm(failing(), false, undefined, other)
@@ -299,9 +308,9 @@ it('tells the reads after the serving build once a newer catalogue replaced thei
 it('starts what follows a warm-up only once the server is ready, and after a swap without waiting for its reads', async () => {
   const happened: string[] = []
   const reads: (() => void)[] = []
-  const startup = readiness(async (starting) => {
+  const startup = readiness(async () => {
     await turns(1)
-    await onceReady(new Promise<void>((resolve) => reads.push(resolve)), starting, startup.ready, async () => happened.push('pickers'))
+    await onceReady(new Promise<void>((resolve) => reads.push(resolve)), startup.ready, async () => happened.push('pickers'))
     happened.push('warmed')
   })
   startup.warm()
