@@ -32,22 +32,32 @@ import {
   opponentsQuery,
 } from '../queries'
 import { refreshBattleFeed } from './refreshBattleFeed'
+import { keepCarriedAnswers } from './accountReads'
 import { prepareBattles } from './prepareBattles'
 import { prepareRosters } from './prepareRosters'
 import { prepareSealedEvents } from './prepareSealedEvents'
 import { ROSTER_LIBRARY_BATCH_SIZE } from '../../core/rosterLibrary'
 import { meKey } from '../queries/queryKeys'
+import { liveProductRefresh } from '../liveProductRefresh'
+import { isSignalled } from '../productSignals'
 
-/** How recent an answer a refresh keeps: the page's own reads and the realtime catch-up land just before it. */
+/** How recent an answer a refresh keeps: the page's own reads land just before it. */
 export const RECENT_ANSWER_MS = 60_000
 
 /**
  * Whether a refresh of saved screens asks for this query again. A roster price depends only on its key, which holds
- * every input, so asking again repeats the costliest read for the same answer.
+ * every input, so asking again repeats the costliest read for the same answer. What live updates cover is marked stale by
+ * them when it changed or when they cannot tell (`useLiveProduct`), so a connection that lost nothing repeats nothing.
  */
 export function refreshesSavedQuery({ queryKey, state }: { queryKey: readonly unknown[]; state: { dataUpdatedAt: number } }, now: number) {
   const family = String(queryKey[0])
-  return APP_SNAPSHOT_QUERIES.has(family) && family !== 'me' && family !== 'price' && now - state.dataUpdatedAt >= RECENT_ANSWER_MS
+  return (
+    APP_SNAPSHOT_QUERIES.has(family) &&
+    family !== 'me' &&
+    family !== 'price' &&
+    !(liveProductRefresh() && isSignalled({ queryKey })) &&
+    now - state.dataUpdatedAt >= RECENT_ANSWER_MS
+  )
 }
 
 /** How soon a changed screen joins the saved copy of the app's screens, once changes pause. */
@@ -185,6 +195,7 @@ export function AppPersistence() {
         }
         ready = true
         save()
+        void keepCarriedAnswers(client).catch(() => {})
       })
     })
     const cancelPreparation = afterInitialScreen(router, () => void refresh(), 10_000)

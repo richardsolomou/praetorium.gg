@@ -8,13 +8,21 @@ import { NotFoundPage } from '../client/components/NotFoundPage'
 import { siteMeta } from '../client/linkPreview'
 import { AppShell } from '../client/features/shell/AppShell'
 import { warnIfSlow } from '../client/features/shell/slowLoader'
+import { livePositions } from '../client/functions'
 import { meQuery } from '../client/queries'
+import { livePositionsKey } from '../client/queries/queryKeys'
 import { RAIL_SCRIPT } from '../client/features/shell/railState'
 import { APP_STORE_ID } from '../client/projectLinks'
 import { APPS_SCRIPT } from '../client/features/home/appsBand'
 import appCss from '../styles.css?url'
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient; origin: string }>()({
+  // Before any loader reads, so a change the page's data lacks is always after these positions (`liveUpdates.ts`).
+  beforeLoad: async ({ context }) => {
+    if (typeof window !== 'undefined') return
+    const positions = await livePositions().catch(() => null)
+    if (positions) context.queryClient.setQueryData(livePositionsKey(), positions)
+  },
   loader: async ({ context }) => {
     const startedAt = performance.now()
     await context.queryClient.query({ ...meQuery(), staleTime: 'static' })
