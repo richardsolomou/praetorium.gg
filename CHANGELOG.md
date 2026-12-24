@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.362.10 (2026-12-24)
+
+### Patch Changes
+
+- 3999674: [app] When the check before signing in with Apple, Google, Discord or GitHub takes too long, the app now asks you to try again instead of saying this copy can't sign in.
+
 ## 0.362.9 (2026-12-24)
 
 ### Patch Changes
