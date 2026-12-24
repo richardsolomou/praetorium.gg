@@ -4,7 +4,7 @@ import path from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { decodeReferencePart } from '../src/contracts/offlineReference'
-import { compileCanonicalCatalogueFromSnapshot, loadCanonicalCatalogue } from '../src/server/canonicalCatalogue'
+import { compileCanonicalCatalogueFromSnapshot } from '../src/server/canonicalCatalogue'
 import { readCatalogueComposition } from '../src/server/catalogueComposition'
 import { loadCatalogue } from '../src/server/catalogueIndex'
 import { compiledGlobalSearchIndex, publishedSearchIndex } from '../src/server/globalSearch'
@@ -47,7 +47,8 @@ describe.skipIf(!exists)('what the browser gets from Praetorium', () => {
   beforeAll(async () => {
     const catalogue = loadCatalogue(root)!
     const rules = loadRules(root, { iconDirectory: path.join(root, 'faction-icons'), catalogue })!
-    const canonical = loadCanonicalCatalogue(root) ?? compileCanonicalCatalogueFromSnapshot(catalogue, rules, root)
+    // Compiled here, as the snapshot packages the pages the code that published it compiled; the offline reference reads those.
+    const canonical = compileCanonicalCatalogueFromSnapshot(catalogue, rules, root)
     const sources = { catalogue: () => catalogue, rules: () => rules, canonicalCatalogue: () => canonical }
     published.push({ name: 'factionIndex', value: factionIndexFor(catalogue, rules) })
     for (const faction of factionsFor(catalogue, rules).factions) published.push({ name: `faction ${faction.id}`, value: faction })
@@ -138,7 +139,7 @@ describe.skipIf(!exists)('what the browser gets from Praetorium', () => {
     const isVsData = vsDataWording(root)
     const own = new Set([
       ...payloads.flatMap(({ value }) => [...namesIn(value), ...composedIn(value)]),
-      ...(readCatalogueComposition(root)?.editions ?? []).map(({ edition }) => normal(edition.description)),
+      ...(readCatalogueComposition(root)?.editions ?? []).map(({ edition }) => normal(edition.description ?? '')),
     ])
     const foreign = new Map<string, string>()
     for (const { name, value } of payloads)

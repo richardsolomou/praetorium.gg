@@ -29,6 +29,7 @@ it('leaves out a sentence the community files give a name', () => {
     path.join(directory, 'translations', 'data', 'es.json'),
     JSON.stringify({ 'Swift Hunt': 'An invented sentence saying what this does.', 'Vile Vigour': 'Vigor vil.' }),
   )
+  fs.writeFileSync(path.join(directory, 'translations', 'data', 'ja.json'), JSON.stringify({ 'Swift Hunt': '架空の説明文である。' }))
 
   const translations = loadCatalogueTranslations(directory)
   expect(translations.get('Swift Hunt')).toBeUndefined()

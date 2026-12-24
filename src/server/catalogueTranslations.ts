@@ -12,10 +12,11 @@ const NAME_MAX_LENGTH = 200
 const wordCount = (text: string) => text.trim().split(/\s+/).length
 /**
  * Whether a translation describes what the English only names: the community files give a few names a whole sentence, once
- * a rule's own text, which Praetorium never serves. A name printed with a full stop keeps about as many words.
+ * a rule's own text, which Praetorium never serves. A name printed with a full stop keeps about as many words, and none
+ * ends in a Chinese or Japanese one.
  */
 const describes = (english: string, translated: string) =>
-  /[.。]$/.test(translated) && !english.endsWith('.') && wordCount(translated) > 2 * wordCount(english)
+  !english.endsWith('.') && (translated.endsWith('。') || (translated.endsWith('.') && wordCount(translated) > 2 * wordCount(english)))
 
 /**
  * Every name the official app prints in another language, from the base rules version's VS Data release, and every
