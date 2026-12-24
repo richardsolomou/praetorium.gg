@@ -496,8 +496,8 @@ it('begins a battle with its missions only on the primary each side’s matchup 
       [ALICE, builtRoster('First', [])],
       [BOB, builtRoster('Second', [])],
     ]
-    const prepared = reduceBattle(PLAYERS, log(...armies, [ALICE, cards(ALICE, 'mission')], [BOB, cards(BOB, theirs)]))
-    return setupReferenceError(prepared, loaded, 'dealt')?.code ?? null
+    const table = reduceBattle(PLAYERS, log(...armies, [ALICE, cards(ALICE, 'mission')], [BOB, cards(BOB, theirs)]))
+    return setupReferenceError(table, loaded, 'dealt')?.code ?? null
   }
   expect([refusal('mission'), refusal('other')]).toEqual([null, 'mission-cards-unprepared'])
 })
