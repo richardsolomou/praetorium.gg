@@ -136,7 +136,7 @@ export function battleDigest(state: BattleState, log: readonly Pick<LoggedComman
         cards: [...new Map((played ? player.secondaries : []).map((secondary) => [secondary.key, secondary])).values()]
           .filter((secondary) => player.secondaryStatus[secondary.key] !== 'returned')
           .map(({ key, name }) => ({ key, name, points: player.scored[key] ?? 0 })),
-        primaryCard: played && player.primaryCard ? { key: player.primaryCard.key, name: player.primaryCard.name } : null,
+        primaryCard: player.primaryCard ? { key: player.primaryCard.key, name: player.primaryCard.name } : null,
       }
     }),
   }
