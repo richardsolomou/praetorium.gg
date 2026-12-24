@@ -155,6 +155,13 @@ describe('taps replayed on a history another device wrote to first', () => {
     expect(replayed([[BOB, claim]], waiting)).toEqual([`${BOB} adjust-cp`, `${ALICE} adjust-cp`, `${ALICE} advance`])
     // Sent before the other seat's and not in that history, so it can only come back stale, with those behind it.
     expect(replayed([[BOB, claim]], presses)).toBeNull()
+    // A correction's later step is sent again instead, so it stays.
+    const [step, next] = presses
+    expect(replayed([[BOB, claim]], [{ ...step, resent: true }, next])).toEqual([
+      `${BOB} adjust-cp`,
+      `${ALICE} adjust-cp`,
+      `${ALICE} advance`,
+    ])
     expect(
       replayed(
         [

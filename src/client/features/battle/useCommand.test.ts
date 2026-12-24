@@ -467,6 +467,16 @@ describe('a command shown before the service answers', () => {
     expect(client.getQueryData(['battle', 'battle'])).toEqual(theirs(6))
   })
 
+  it('tells the replay which waiting step of a correction is sent again when it comes back stale', async () => {
+    const { client, projection, taps } = await predicted(5)
+    Object.assign(taps[0]!, { holds: () => 'as it was' })
+    submit.mockReturnValueOnce(waits)
+    void drainTaps(client, projection, taps)
+    client.setQueryData(['battle', 'battle'], theirs(5))
+    expect(device.replayedBattle.mock.lastCall?.[2]).toMatchObject([{ sentAt: 4, resent: true }])
+    expect(client.getQueryData(['battle', 'battle'])).toEqual(screen(6, 'both'))
+  })
+
   it('stays shown over an older refetch when replaying it came out the same', async () => {
     const { client, projection, taps } = await predicted(5, 6)
     // The first lands behind the other seat's write, and the second worked out on that reads as it did before.
@@ -484,14 +494,16 @@ describe('a command shown before the service answers', () => {
 
   it.each([
     ['stays for the tap behind one that landed', { result: { outcome: 'appended', seq: 6 }, screen: theirs(6) }, screen(7)],
-    ['gives way when the tap it shows is turned down', { result: { outcome: 'stale', seq: 5 }, screen: theirs(5) }, theirs(5)],
+    // One tap is kept behind it, made on a screen as new as the answer's.
+    ['gives way when a tap it shows is turned down', { result: { outcome: 'stale', seq: 5 }, screen: theirs(5) }, theirs(5)],
   ])('%s, where this page holds no history to replay on', async (_, answer, expected) => {
     const { client, projection, taps } = await predicted(5, 6, 7)
+    taps[2]!.basedOn = 5
     device.replayedBattle.mockReturnValue(undefined)
     submit.mockClear().mockResolvedValueOnce(answer).mockReturnValue(waits)
     void drainTaps(client, projection, taps)
     await vi.waitFor(() => expect(client.getQueryData(['battle', 'battle'])).toEqual(expected))
-    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(expected.view.seq === 7 ? 2 : 1))
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(2))
     expect(client.getQueryData(['battle', 'battle'])).toEqual(expected)
   })
 

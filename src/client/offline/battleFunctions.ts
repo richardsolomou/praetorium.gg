@@ -741,12 +741,12 @@ function withPress(workspace: BattleWorkspace, viewerId: string, command: Comman
  * change. A press that history no longer allows is left out, as is one it already holds: `sentAt` is the sequence a press
  * on its way was sent at, so one of ours of its kind after that is taken for it. One sent before that history and not in
  * it can only come back stale and takes those behind it along, so nothing is shown and the next press is made on the
- * service's screen. Null where none is left to show, and undefined where this page doesn't hold that history.
+ * service's screen; unless it is `resent`, a step the queue sends again. Null where none is left to show, and undefined where this page doesn't hold that history.
  */
 export function replayedBattle(
   token: string,
   seq: number,
-  presses: readonly { command: Command; rules: LoadedRules; sentAt?: number }[],
+  presses: readonly { command: Command; rules: LoadedRules; sentAt?: number; resent?: boolean }[],
 ): Awaited<ReturnType<typeof predictedBattle>> | undefined {
   const viewerId = localOwner()?.id
   const confirmed = viewerId === undefined ? undefined : confirmedHistory(token, viewerId, seq)
@@ -754,10 +754,10 @@ export function replayedBattle(
   const seat = actingSeat(localBattleState(confirmed.players, confirmed.log), viewerId) ?? viewerId
   let workspace = confirmed
   let shownWith: LoadedRules | undefined
-  for (const { command, rules, sentAt } of presses) {
+  for (const { command, rules, sentAt, resent } of presses) {
     if (sentAt !== undefined && seq > sentAt) {
       if (confirmed.log.some((entry) => entry.seq > sentAt && entry.by === seat && entry.command.kind === command.kind)) continue
-      return null
+      if (!resent) return null
     }
     try {
       const next = withPress(workspace, viewerId, command, rules)

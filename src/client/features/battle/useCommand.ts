@@ -73,7 +73,7 @@ type Prediction = NonNullable<Awaited<ReturnType<typeof predictedBattle>>>
 type Projection = { battle: Prediction; shown: unknown; taps: Tap[]; confirmed: unknown }
 /** A command shown ahead of the service's answer, and the rules it was shown with. */
 type Tap = { item: Pressed; rules: Prediction['rules'] }
-type Pressed = Pick<QueuedCommand, 'command' | 'settled' | 'sentAt'>
+type Pressed = Pick<QueuedCommand, 'command' | 'settled' | 'sentAt' | 'holds'>
 
 /** Commands that change the result, felt as a success; every other one the player sends is a light tap. */
 const MOMENTS = new Set<string>(['score', 'score-secondary', 'score-settlement', 'acknowledge-scoring', 'begin-battle', 'end-battle'])
@@ -390,7 +390,7 @@ function replayTaps(token: string, taps: readonly Tap[], confirmed: BattleScreen
     token,
     confirmed.view.seq,
     // Only a command worked out on this device is ever a tap shown ahead, never a list the service has yet to price.
-    waiting.map(({ item, rules }) => ({ command: item.command as Command, rules, sentAt: item.sentAt })),
+    waiting.map(({ item, rules }) => ({ command: item.command as Command, rules, sentAt: item.sentAt, resent: Boolean(item.holds) })),
   )
 }
 
