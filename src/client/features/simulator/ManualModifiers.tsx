@@ -305,7 +305,7 @@ export const ManualModifiers = memo(function ManualModifiers({
                         ineffective={(option) => !modifierChoiceHasEffect('ranged', 'attack', 'indirectFire', option)}
                       />
                     ) : null}
-                    {plans[scope]?.weapons.some((entry) => entry.lethal) ? (
+                    {plans[scope]?.weapons.some((entry) => entry.lethal) && !matchup.options(scope, adjustments).snapShooting ? (
                       <Chip
                         label="Decline Lethal Hits"
                         checked={!matchup.options(scope, adjustments).lethal}

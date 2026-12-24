@@ -1,4 +1,4 @@
-import { COMBAT_PHASES, inRange, rerollRank, type CombatInput, type CombatPhase } from './combat'
+import { COMBAT_PHASES, inRange, rerollRank, rollAdjustmentMatters, type CombatInput, type CombatPhase } from './combat'
 import type { CombatAdjustments } from './combatAdjustments'
 
 /** One situational modifier a caller set, by its path in the adjustments, such as `weapons.ranged.damage`. */
@@ -245,8 +245,10 @@ export function ignoredAdjustments(
     const reached = built.filter((phase) => attacking.has(phase))
     if (!reached.length)
       return [{ modifier: leaf.path, value: leaf.value, reason: `The attacker makes no ${built.join(' or ')} attacks here.` }]
-    const unchangedIn = (phase: CombatPhase) =>
-      leaf.without.every((other) => JSON.stringify(scenario(phase, other)) === JSON.stringify(scenarios[phase]))
+    // A BS or WS step can change the weapon and still no roll, where it passes 2+ or 6+ or the weapon ignores Cover.
+    const same = (current: CombatInput, other: CombatInput | null) =>
+      leaf.field === 'skill' && other ? !rollAdjustmentMatters(current, other, 'hit') : JSON.stringify(other) === JSON.stringify(current)
+    const unchangedIn = (phase: CombatPhase) => leaf.without.every((other) => same(scenarios[phase]!, scenario(phase, other)))
     const unchanged = reached.every(unchangedIn)
     const sustained = sustainedInert(leaf, reached, adjustments, scenarios, unchangedIn)
     const rerolled =

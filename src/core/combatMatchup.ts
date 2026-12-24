@@ -1,6 +1,7 @@
 import {
   COMBAT_PHASES,
   DEFAULT_COMBAT_OPTIONS,
+  SNAP_SHOOTING_IGNORES,
   calculateCombat,
   calculateCombatSequence,
   calculateCombatSteps,
@@ -531,8 +532,7 @@ function phaseMatchup(
   const weaponAdjustment = (phase: CombatPhase, adjustments: CombatAdjustments): WeaponAdjustment => {
     const adjustment = combineWeaponAdjustments(adjustments.weapons?.all ?? {}, adjustments.weapons?.[phase] ?? {})
     if (phase !== 'ranged' || !snapShooting) return adjustment
-    const { skill: _skill, criticalHit: _criticalHit, sustained: _sustained, lethal: _lethal, ...rest } = adjustment
-    return rest
+    return without(adjustment, SNAP_SHOOTING_IGNORES.weapon)
   }
   const scenario = (phase: CombatPhase, adjustments: CombatAdjustments): CombatInput | null => {
     const defences = defencesIn(phase, adjustments)
@@ -547,7 +547,7 @@ function phaseMatchup(
         : null)
     )
   }
-  /** The dice result each attacking profile needs, with and without the -1 a shooting type costs it, and whether it is Snap Shooting's own. */
+  /** The dice result each attacking profile needs, with and without the -1 a shooting type costs it. */
   const hitRolls = (phase: CombatPhase, adjustments: CombatAdjustments) => {
     const input = scenario(phase, adjustments)
     const profileIds = attacks?.[phase].base?.profileIds ?? []
@@ -557,7 +557,6 @@ function phaseMatchup(
         {
           needed: hitRollNeeded(weapon, input!.options),
           withoutPenalty: hitRollNeeded({ ...weapon, hitModifier: (weapon.hitModifier ?? 0) + 1 }, input!.options),
-          ...(input!.options.snapShooting ? { snapShooting: true as const } : {}),
         },
       ]),
     )
@@ -605,21 +604,19 @@ function phaseMatchup(
  * The options as Snap Shooting takes them, without those that change a Hit roll it makes on its own terms, so one that does
  * nothing leaves the calculation as it was and is told apart as such.
  */
-function asSnapShooting(options: CombatOptions, hitsOn: number): CombatOptions {
-  const { plungingFire: _plungingFire, stealth: _stealth, psychicHitModifier: _psychic, commandReroll, singleRerolls, ...rest } = options
+function asSnapShooting({ commandReroll, singleRerolls, ...options }: CombatOptions, hitsOn: number): CombatOptions {
   const rerolls = singleRerolls?.filter((kind) => kind !== 'hit') ?? []
   return {
-    ...rest,
+    ...DEFAULT_COMBAT_OPTIONS,
+    ...without(options, SNAP_SHOOTING_IGNORES.options),
     snapShooting: hitsOn,
-    cover: false,
-    heavy: false,
-    indirectFire: 'direct',
-    hitModifier: 0,
-    hitReroll: 'none',
     ...(commandReroll && commandReroll !== 'hit' ? { commandReroll } : {}),
     ...(rerolls.length ? { singleRerolls: rerolls } : {}),
   }
 }
+
+const without = <Holder extends object, Field extends keyof Holder>(holder: Holder, fields: readonly Field[]) =>
+  Object.fromEntries(Object.entries(holder).filter(([field]) => !fields.includes(field as Field))) as Omit<Holder, Field>
 
 const resolved = (calculate: () => CombatResult) => {
   try {

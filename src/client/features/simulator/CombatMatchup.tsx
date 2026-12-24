@@ -391,7 +391,7 @@ export function CombatMatchup({
                 plan={plans[phase]}
                 hitRolls={hitRolls[phase]}
                 statAdjustment={statAdjustments[phase]}
-                distance={scenarios[phase]?.options.distance}
+                options={scenarios[phase]?.options}
                 attacker={attacker}
                 busy={Boolean(scenarios[phase]) && matchupUpdating && !failed}
                 error={currentOutcome?.answer[phase]?.error}

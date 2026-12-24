@@ -271,7 +271,7 @@ export function combatAttackInput(
   return target && base && (base.weapons.length || base.mortalWounds.length)
     ? {
         target,
-        weapons: base.weapons.map((weapon) => withConversion(adjustCombatWeapon(weapon, adjustment, options), options)),
+        weapons: base.weapons.map((weapon) => withConversion(adjustCombatWeapon(weapon, adjustment), options)),
         options,
         ...(base.mortalWounds.length ? { mortalWounds: base.mortalWounds } : {}),
       }

@@ -1328,24 +1328,25 @@ function rosterCombatRules(
             )
             .toSorted((a, b) => b.hitsOn - a.hitsOn || compareText(a.by, b.by)),
           held
-            .filter(({ record }) => UNTYPED_OVERWATCH_HITS.has(record.slice('ability:'.length)))
+            .filter(
+              ({ record }) =>
+                UNTYPED_OVERWATCH_HITS.has(record.slice('ability:'.length)) && !vsRecordFactsOf(loaded, record as VsRuleKey)?.overwatchHits,
+            )
             .map(({ by }) => by)
             .toSorted(compareText),
         )
       : undefined
+    const stratagemFacts = (id: string) => (id === FIRE_OVERWATCH && overwatch ? { combat: overwatch } : factsOf(id))
     // A core Stratagem reads the VS Data record its key names, as a Detachment's does. One whose record writes no combat
     // block, as Rapid Ingress's, takes no part: every list holds the core Stratagems, and none of these changes an attack.
     const core = rules.core.flatMap((stratagem) => {
       const vsDataId = currentStratagemId(stratagem.key)
-      return factsOf(vsDataId)?.combat || (vsDataId === FIRE_OVERWATCH && overwatch)
-        ? [{ id: stratagem.key, name: stratagem.name, cp: stratagem.cp, vsDataId }]
-        : []
+      return stratagemFacts(vsDataId)?.combat ? [{ id: stratagem.key, name: stratagem.name, cp: stratagem.cp, vsDataId }] : []
     })
     for (const stratagem of [...written, ...core]) {
       // A Stratagem reads its combat by its VS Data record alone, as its rules do: one VS Data states takes no part is left
       // out, one it holds no reading for is not calculated. Its card gives its name and cost.
-      const recordedFacts =
-        stratagem.vsDataId === FIRE_OVERWATCH && overwatch ? { combat: overwatch } : recorded(factsOf(stratagem.vsDataId))
+      const recordedFacts = recorded(stratagemFacts(stratagem.vsDataId))
       if (recordedFacts === null) continue
       // A record's Stratagem fights in the phases its own effects reach, whatever phase its card is used in, as Black
       // Crusade, used in the Movement phase, keeps its shooting effects. One that states no effect is listed in both.

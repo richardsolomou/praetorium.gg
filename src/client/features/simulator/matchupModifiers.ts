@@ -8,6 +8,7 @@ import {
   rerollRank,
   rollAdjustmentMatters,
   saveAdjustmentMatters,
+  SNAP_SHOOTING_IGNORES,
   type CombatInput,
   type CombatOptions,
   type CombatPhase,
@@ -88,19 +89,7 @@ export const grants = [
   ['devastating', 'Devastating Wounds'],
   ['damageReroll', 'Re-roll damage 1s'],
 ] as const
-/** The modifiers that change a Hit roll or what it scores, none of which Snap Shooting takes. */
-const HIT_FIELDS = new Set([
-  'hitModifier',
-  'skill',
-  'hitReroll',
-  'cover',
-  'plungingFire',
-  'heavy',
-  'indirectFire',
-  'criticalHit',
-  'sustained',
-  'lethal',
-])
+const HIT_FIELDS = new Set<string>([...SNAP_SHOOTING_IGNORES.options, ...SNAP_SHOOTING_IGNORES.weapon])
 export const phases = COMBAT_PHASES.map((phase) => [phase, PHASE_TITLES[phase]] as const)
 
 /** Whether each manual modifier changes the calculation, why not, and what the calculation applies, for the current settings. */

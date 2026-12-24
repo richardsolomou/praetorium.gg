@@ -128,8 +128,9 @@ describe('the hit roll a weapon needs', () => {
     const covered = { ...options, cover: true }
     const steady = { ...weapon, skill: 2 }
     expect(hitRollNeeded(steady, { ...covered, plungingFire: true })).toBe(2)
-    expect(hitRollNeeded(adjustCombatWeapon(steady, { skill: 1 }, covered), covered)).toBe(2)
-    expect(hitRollNeeded(adjustCombatWeapon({ ...weapon, skill: 6 }, { skill: -1 }, { ...options, plungingFire: true }), options)).toBe(6)
+    expect(hitRollNeeded(adjustCombatWeapon(steady, { skill: 1 }), covered)).toBe(2)
+    const poor = adjustCombatWeapon({ ...weapon, skill: 6 }, { skill: -1 })
+    expect([hitRollNeeded(poor, options), hitRollNeeded(poor, { ...options, plungingFire: true })]).toEqual([6, 6])
   })
 })
 
@@ -172,7 +173,10 @@ describe('Fire Overwatch and Plunging Fire in a matchup', () => {
       : {}),
   })
   const target = armed(['Infantry'])
-  const adjusted = { ranged: { plungingFire: true, cover: true, hitModifier: 1 }, weapons: { ranged: { skill: 1, sustained: 1 } } }
+  const adjusted = {
+    ranged: { plungingFire: true, cover: true, hitModifier: 1, lethal: false },
+    weapons: { ranged: { skill: 1, sustained: 1 } },
+  }
   const matchup = (attacker: CombatantSnapshot, defender = target, preferences = {}) =>
     combatMatchup(attacker, defender, { preferences, excluded: noExclusions(), allocation: [] })
 
@@ -196,6 +200,15 @@ describe('Fire Overwatch and Plunging Fire in a matchup', () => {
       'weapons.ranged.skill',
       'weapons.ranged.sustained',
     ])
+  })
+
+  it('names a manual BS step past 2+ as doing nothing unless Cover takes it up', () => {
+    const { scenario } = matchup(armed(['Infantry']))
+    const ignored = (cover: boolean) =>
+      ignoredAdjustments({ ranged: { cover }, weapons: { all: { skill: 1 }, ranged: { skill: 1 } } }, scenario).map(
+        ({ modifier }) => modifier,
+      )
+    expect([ignored(false), ignored(true)]).toEqual([['weapons.all.skill', 'weapons.ranged.skill'], []])
   })
 
   it('fires every weapon in Fire Overwatch, whatever shooting type the unit was left on', () => {

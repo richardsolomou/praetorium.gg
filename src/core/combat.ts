@@ -82,9 +82,8 @@ export const combatSchema = z.object({
       z.object({
         count: z.int().min(1).max(100),
         attacks: diceSchema,
-        skill: rollTarget,
-        /** One step the attacker's changes take BS past 2+ (−1) or 6+ (1), which the attack's own change the other way takes up first. */
-        skillPast: z.union([z.literal(-1), z.literal(1)]).optional(),
+        /** Up to one step past 2+ or 6+, where its modifiers take it there: Cover and Plunging Fire change it before that limit. */
+        skill: z.int().min(1).max(7),
         strength: z.int().min(1).max(100),
         ap: z.int().min(-10).max(0),
         damage: diceSchema,
@@ -268,12 +267,13 @@ function hitRolls(weapon: CombatWeapon, options: CombatOptions) {
   // Plunging Fire needs a target its attacker sees, which Indirect Fire does without.
   const plunging = Number(ranged && options.plungingFire === true && !indirect)
   // BS is kept between 2+ and 6+ after every modifier, so one that improves it past 2+ still offsets the Benefit of Cover.
-  const own = weapon.skill + (weapon.skillPast ?? 0)
   const skill = Math.max(
     2,
     Math.min(
       6,
-      (weapon.ignoreSkillModifiers || (ranged && weapon.psychic) ? Math.min(weapon.baseSkill ?? own, own) : own + Number(cover)) - plunging,
+      (weapon.ignoreSkillModifiers || (ranged && weapon.psychic)
+        ? Math.min(weapon.baseSkill ?? weapon.skill, weapon.skill)
+        : weapon.skill + Number(cover)) - plunging,
     ),
   )
   const hitBonus = cappedModifier(
@@ -355,6 +355,12 @@ export function criticalThresholdMatters(current: CombatInput, previous: CombatI
     })
   })
 }
+
+/** The modifiers Snap Shooting takes none of, since each changes a Hit roll or what one scores: the attack's, and the weapon's. */
+export const SNAP_SHOOTING_IGNORES = {
+  options: ['hitModifier', 'psychicHitModifier', 'hitReroll', 'cover', 'stealth', 'plungingFire', 'heavy', 'indirectFire', 'lethal'],
+  weapon: ['skill', 'criticalHit', 'sustained', 'lethal'],
+} as const
 
 /** Compare the effective re-roll after datasheet and situational rules combine. */
 export function rerollAdjustmentMatters(current: CombatInput, previous: CombatInput, kind: 'hit' | 'wound') {

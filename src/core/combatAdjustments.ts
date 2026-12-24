@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { combatSchema, DEFAULT_COMBAT_OPTIONS, rerollRank, type CombatInput, type CombatWeapon, type DiceExpression } from './combat'
+import { combatSchema, rerollRank, type CombatInput, type CombatWeapon, type DiceExpression } from './combat'
 
 const step = z.int().min(-10).max(10)
 const roll = z.int().min(2).max(6)
@@ -84,16 +84,11 @@ const plus = (dice: DiceExpression, bonus: number) => (bonus ? { ...dice, bonus:
 const between = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value))
 
 /** A granted ability the weapon already has keeps whichever version is better. */
-export function adjustCombatWeapon(weapon: CombatWeapon, adjustment: WeaponAdjustment, options = DEFAULT_COMBAT_OPTIONS): CombatWeapon {
-  const wanted = weapon.skill - (adjustment.skill ?? 0)
-  const skill = between(wanted, 2, 6)
-  // Kept only where the attack changes BS the other way, so a step past the limit that does nothing leaves the weapon as it was.
-  const covered = options.phase === 'ranged' && (options.cover || (weapon.indirectFire && options.indirectFire !== 'direct'))
-  const skillPast = wanted < skill && covered ? -1 : wanted > skill && options.plungingFire ? 1 : undefined
+export function adjustCombatWeapon(weapon: CombatWeapon, adjustment: WeaponAdjustment): CombatWeapon {
   return {
     ...weapon,
-    skill,
-    ...(skillPast ? { skillPast } : {}),
+    // One step past 2+ or 6+ is kept for the attack's own changes to take up, which then keep BS between them (`hitRolls`).
+    skill: between(weapon.skill - (adjustment.skill ?? 0), 1, 7),
     strength: Math.max(1, weapon.strength + (adjustment.strength ?? 0)),
     attacks: plus(weapon.attacks, adjustment.attacks ?? 0),
     ap: between(weapon.ap - (adjustment.ap ?? 0), -10, 0),
