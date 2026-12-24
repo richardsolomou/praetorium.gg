@@ -37,10 +37,23 @@ async function openSheet() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const list = { catalogueId: 'cat', detachmentIds: ['warhost'], picks: [], pickIndices: [], inactivePicks: [] }
   client.setQueryData(combatantDatasheetsQuery(list).queryKey, [])
-  client.setQueryData(detachmentRulesQuery('cat', ['Warhost']).queryKey, { stratagems: [], core: [] })
-  client.setQueryData(detachmentDetailQuery('cat', 'warhost').queryKey, {
-    rules: [{ name: 'Fury', description: null, vsDataId: 'host.warhost.fury' }],
+  client.setQueryData(detachmentRulesQuery('cat', ['Warhost']).queryKey, {
+    dataslate: null,
     stratagems: [],
+    core: [],
+    written: [],
+    keywordRules: [],
+  })
+  client.setQueryData(detachmentDetailQuery('cat', 'warhost').queryKey, {
+    name: 'Warhost',
+    points: 1,
+    dispositions: [],
+    rules: [{ name: 'Fury', description: null, vsDataId: 'host.warhost.fury' }],
+    enhancements: [],
+    upgrades: [],
+    stratagems: [],
+    keywordRules: [],
+    attribution: '',
   })
   const container = document.createElement('div')
   document.body.append(container)
