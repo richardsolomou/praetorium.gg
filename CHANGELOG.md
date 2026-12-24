@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.363.9 (2026-12-24)
+
+### Patch Changes
+
+- 4ead284: [rosters] Points and unit limits update sooner after each change to a large roster.
+
 ## 0.363.8 (2026-12-24)
 
 ### Patch Changes
