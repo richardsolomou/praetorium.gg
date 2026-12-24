@@ -87,12 +87,13 @@ export const saveRoster = rosters('saveRoster')
 export const copyRoster = rosters('copyRoster')
 const projectRosterState = rosters('projectLocalState')
 let projectedWork = false
-let projectedQueries: { owner: string; documents: Map<string, unknown> } | undefined
+/** The account answers last taken from this device's store, which each `epoch` names anew. */
+let projectedQueries: { epoch: string; documents: Map<string, unknown> } | undefined
 
 export function projectLocalState(state: LocalState) {
   const client = localClient()
   if (!client || localOwner()?.id !== state.owner) return
-  if (projectedQueries?.owner !== state.owner) projectedQueries = { owner: state.owner, documents: new Map() }
+  if (projectedQueries?.epoch !== state.epoch) projectedQueries = { epoch: state.epoch, documents: new Map() }
   for (const [resource, document] of Object.entries(state.documents)) {
     if (!resource.startsWith('query:')) continue
     const previous = projectedQueries.documents.get(resource)
@@ -104,7 +105,8 @@ export function projectLocalState(state: LocalState) {
     // What this device kept before the page opened may be older than what the page carried, unless a change still waits here.
     if (!decided && !previous && held?.data !== undefined) continue
     client.setQueryData(queryKey, document.data)
-    if (!decided && (!previous || held?.isInvalidated)) void client.invalidateQueries({ queryKey, exact: true }, { cancelRefetch: false })
+    if (!decided && (!previous || held?.data === undefined || held.isInvalidated))
+      void client.invalidateQueries({ queryKey, exact: true }, { cancelRefetch: false })
   }
   // Online account reads restore independently of the engine. A previously projected queue
   // still needs one final pass after it empties to remove its optimistic rows.
