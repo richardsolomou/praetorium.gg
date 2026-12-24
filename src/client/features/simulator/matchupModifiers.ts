@@ -181,7 +181,8 @@ export function matchupModifiers(matchup: CombatMatchupView, adjustments: Combat
       !['hitModifier', 'woundModifier', 'skill', 'strength', 'attacks', 'ap', 'damage'].includes(field)
     ) {
       const phaseChoices = source === 'weapon' ? adjustments.weapons : adjustments
-      if (affected.every((phase) => Object.hasOwn(phaseChoices?.[phase] ?? {}, field)))
+      // A choice the player cleared stays as an undefined entry, which replaces nothing.
+      if (affected.every((phase) => phaseChoices?.[phase]?.[field as never] !== undefined))
         return affected.length > 1
           ? 'Shooting and Melee both override this All choice.'
           : `The ${affected[0]} choice replaces this All choice.`
