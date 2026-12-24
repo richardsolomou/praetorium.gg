@@ -101,7 +101,7 @@ export function useBattleSetup({
     ),
   ).filter((result) => result.isError && !result.data)
   const rulesFailed = active && standing.scoring !== 'dealt' && failedRules.length > 0
-  const { ticked, tick } = useDeployTicks(token, table)
+  const { ticked, tick, unitPlaced } = useDeployTicks(token, table)
   const items = setupItems(view, table, {
     standing,
     battlefieldMoved,
@@ -254,6 +254,7 @@ export function useBattleSetup({
     items,
     /** Ticks a deployment step off on this device, or takes the tick back. */
     tick,
+    unitPlaced,
     /** Before the first turn. */
     settingUp,
     /** Under way, and scored by hand until its armies and missions are in. */

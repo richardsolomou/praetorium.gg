@@ -78,7 +78,9 @@ const ticksKey = (token: string) => `praetorium.deploy-steps.${token}`
 
 /**
  * The steps a player ticked off, kept on this device as the ticks on the Deploy list are: nothing the battle plays with
- * depends on them. A tick stands for the armies it was made for, so another list on the table asks again.
+ * depends on them. A tick stands for the armies it was made for, so another list on the table asks again. Deployment also
+ * ticks itself while every unit starting on the table is placed, unless the player took that tick back since the last one
+ * went down.
  */
 export function useDeployTicks(token: string, table: readonly Side[]) {
   const ticks = parseStored(ticksSchema, useStoredValue(ticksKey(token))) ?? {}
@@ -86,12 +88,21 @@ export function useDeployTicks(token: string, table: readonly Side[]) {
     .flatMap((side) => side.armies.filter((army) => army.roster).map((army) => `${army.playerId}:${army.rosterSeq ?? ''}`))
     .toSorted()
     .join('|')
+  const placed = new Set(parseStored(placedSchema, useStoredValue(placedKey(token))))
+  const down = fielded(table).filter(({ unit }) => onTable(unit))
+  const allPlaced = down.length > 0 && down.every(({ army, unit }) => placed.has(placedId(army, unit)))
+  const store = (step: DeployStep, value: string | null) => {
+    const { [step]: _previous, ...rest } = parseStored(ticksSchema, readStoredValue(ticksKey(token))) ?? {}
+    const next = value === null ? rest : { ...rest, [step]: value }
+    writeStoredValue(ticksKey(token), Object.keys(next).length ? JSON.stringify(next) : null)
+  }
+  const takenBack = `not ${armies}`
   return {
-    ticked: (step: DeployStep) => ticks[step] === armies,
-    tick: (step: DeployStep, done: boolean) => {
-      const { [step]: _previous, ...rest } = parseStored(ticksSchema, readStoredValue(ticksKey(token))) ?? {}
-      const next = done ? { ...rest, [step]: armies } : rest
-      writeStoredValue(ticksKey(token), Object.keys(next).length ? JSON.stringify(next) : null)
+    ticked: (step: DeployStep) => ticks[step] === armies || (step === 'deploy' && allPlaced && ticks[step] !== takenBack),
+    tick: (step: DeployStep, done: boolean) => store(step, done ? armies : step === 'deploy' && allPlaced ? takenBack : null),
+    /** A unit went down or came back up, so a tick taken back before that no longer holds. */
+    unitPlaced: () => {
+      if (ticks.deploy === takenBack) store('deploy', null)
     },
   }
 }

@@ -3,7 +3,7 @@ import { PlayerTint } from '../battleColours'
 import { Link } from '@tanstack/react-router'
 import { Bell, Check, ChevronRight, type LucideIcon, QrCode, Smartphone, UserRoundPlus } from 'lucide-react'
 import { posthog } from 'posthog-js'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import type { BattleView } from '../../../../core/battleView'
@@ -134,6 +134,12 @@ export function OpponentStep({
   const wanted = chosenWay === 'none' ? null : (chosenWay ?? asked ?? sent)
   // A way the table no longer offers goes back to the list.
   const way = wanted && ways.includes(wanted) ? wanted : null
+  // The press belongs to the page and goes on once this is dismissed, when closing would shut whatever opened since.
+  const here = useRef(true)
+  useEffect(() => {
+    here.current = true
+    return () => void (here.current = false)
+  }, [])
   const choose = (next: Way) => {
     setWay(next)
     if (next === 'link' && !invite) share.mutate()
@@ -141,7 +147,7 @@ export function OpponentStep({
       both.mutate(undefined, {
         onSuccess: () => {
           posthog.capture('battle_both_sides_played')
-          onTracked()
+          if (here.current) onTracked()
         },
       })
   }

@@ -104,7 +104,11 @@ export function StartDialog({ setup }: { setup: BattleSetup }) {
       if (!captain) throw new Error('That side has nobody on it yet. Try again.')
       if (!send) return
       setSent(true)
+      let shown = false
       const begun = () => {
+        // Once: the player may have opened another dialog between seeing it begin and the service's answer.
+        if (shown) return
+        shown = true
         setSent(false)
         setup.closeDialog()
       }
@@ -115,7 +119,8 @@ export function StartDialog({ setup }: { setup: BattleSetup }) {
           ...(view.attackerId ? { attackerId: view.attackerId } : {}),
           missions: dealt ? 'dealt' : 'later',
         },
-        // Closed once the battle shows it began, on this device or by the service, so a refusal still finds the question open.
+        // Closed once the battle shows it began, on this device or by the service. A start refused before that finds the question
+        // open; one refused after it goes back to setup, where the page says why.
         { shown: begun, complete: (appended) => (appended ? begun() : setSent(false)) },
       )
     },

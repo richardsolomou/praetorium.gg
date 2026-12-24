@@ -94,15 +94,15 @@ type Shown = 'all' | 'waiting' | 'placed'
 export function DeployUnits({
   sides,
   storageKey,
-  onAllPlaced,
+  onPlaced,
   shown: shownSide,
 }: {
   sides: Side[]
   /** The side a phone shows, where a wide screen shows both. */
   shown?: number
   storageKey: string
-  /** Told when the last unit goes down, and when one comes back up. */
-  onAllPlaced: (placed: boolean) => void
+  /** Told as a unit is ticked off, or its tick taken back. */
+  onPlaced: () => void
 }) {
   const placed = new Set(parseStored(placedSchema, useStoredValue(storageKey)))
   const [shown, setShown] = useState<Shown>('all')
@@ -110,15 +110,7 @@ export function DeployUnits({
     const next = new Set(placed)
     if (!next.delete(id)) next.add(id)
     writeStoredValue(storageKey, next.size ? JSON.stringify([...next]) : null)
-    const all = sides.flatMap((side) =>
-      side.armies.flatMap((army) =>
-        attachedUnitList(army.units)
-          .filter(onTable)
-          .map((unit) => placedId(army, unit)),
-      ),
-    )
-    const down = (ticks: ReadonlySet<string>) => all.every((unit) => ticks.has(unit))
-    if (down(next) !== down(placed)) onAllPlaced(down(next))
+    onPlaced()
   }
   const show = (choice: Exclude<Shown, 'all'>) => setShown(shown === choice ? 'all' : choice)
 
@@ -266,7 +258,13 @@ function UnitRow({
   const row =
     'phone-bleed flex w-full flex-wrap items-center justify-between gap-2 border-b border-edge px-[calc(--spacing(1)+var(--phone-bleed,0px))] py-1.5 text-left max-sm:w-[calc(100%+2*var(--phone-bleed))]'
   return onToggle ? (
-    <button type="button" aria-pressed={placed} className={`${row} hover:bg-raised ${placed ? 'opacity-70' : ''}`} onClick={onToggle}>
+    <button
+      type="button"
+      data-unit-tick
+      aria-pressed={placed}
+      className={`${row} hover:bg-raised ${placed ? 'opacity-70' : ''}`}
+      onClick={onToggle}
+    >
       {body}
     </button>
   ) : (

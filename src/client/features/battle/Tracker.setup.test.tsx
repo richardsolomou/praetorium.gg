@@ -16,6 +16,7 @@ import type { MissionAward } from '../../../core/scoring'
 import { deploymentsQuery, gameReferencesQuery, terrainReferencesQuery } from '../../queries'
 import { battleMatchupIds } from './battlefieldLayout'
 import { Tracker } from './Tracker'
+import type { SendCommand } from './useCommand'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -110,6 +111,7 @@ async function renderBattle(start: Entries, { players = [ALICE, BOB], viewer = A
     clock: battleClock(players, log(...entries)),
   })
   const sent: Command[] = []
+  const asked: Parameters<SendCommand>[1][] = []
   const first = battle(start)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   client.setQueryData(deploymentsQuery().queryKey, [before, after])
@@ -132,7 +134,10 @@ async function renderBattle(start: Entries, { players = [ALICE, BOB], viewer = A
           view={shown.view}
           clock={shown.clock}
           missions={[0, 1].map((side) => ({ side, mission: mission as never }))}
-          send={(command) => void sent.push(command)}
+          send={(command, options) => {
+            sent.push(command)
+            asked.push(options)
+          }}
           attachRoster={async () => true}
           pending={false}
           problem={null}
@@ -161,6 +166,8 @@ async function renderBattle(start: Entries, { players = [ALICE, BOB], viewer = A
   const button = (name: string) => [...document.querySelectorAll('button')].find((candidate) => candidate.textContent?.trim() === name)
   return {
     sent,
+    /** Answers the latest press, as the device showing its result or the service does. */
+    answer: (reply: (options: NonNullable<Parameters<SendCommand>[1]>) => void) => act(async () => reply(asked.at(-1)!)),
     show: (entries: Entries) => act(async () => setShown(battle(entries))),
     button,
     press: (name: string) => act(async () => button(name)!.click()),
@@ -293,4 +300,45 @@ it('moves a step the player ticks off under what is left, until another list is 
 
   await show([...armies, [BOB, builtRoster('Another list', ['Plague Marines'])]])
   await settles(() => expect(left()).toContain(`${count} left`))
+})
+
+it('keeps the question open when a start is refused, and closes it once for one that shows', async () => {
+  const { answer, button, open, press, settles } = await renderBattle(armies)
+  const dialog = () => document.querySelector('[role="dialog"]')
+  const starts = () => [...document.querySelectorAll('button')].find((candidate) => candidate.textContent?.startsWith('Start, '))
+  await press('Start battle')
+  await settles(() => expect(dialog()?.textContent).toContain('Who goes first?'))
+  await act(async () => dialog()!.querySelector<HTMLButtonElement>('fieldset button')!.click())
+  await settles(() => expect(starts()).toBeDefined())
+  await act(async () => starts()!.click())
+  await settles(() => expect(button('Starting…')?.disabled).toBe(true))
+  await answer((options) => options.complete?.(false))
+  expect(starts()?.disabled).toBe(false)
+
+  await act(async () => starts()!.click())
+  await answer((options) => options.shown?.())
+  await settles(() => expect(dialog()).toBeNull())
+  // Another dialog opened before the service answers is the player's, so the answer leaves it open.
+  await open('size')
+  await settles(() => expect(dialog()?.textContent).toContain('Battle size'))
+  await answer((options) => options.complete?.(true))
+  expect(dialog()?.textContent).toContain('Battle size')
+})
+
+it('ticks deployment off while every unit on the table is placed, and lets the player take that back', async () => {
+  const { open, settles } = await renderBattle(armies)
+  const done = () => document.querySelector<HTMLElement>('[data-setup-row="deploy"]')!.dataset.done
+  const units = () => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] [data-unit-tick]')]
+  await act(async () => document.querySelectorAll<HTMLButtonElement>('[data-setup-row="deploy"] button')[1]!.click())
+  await settles(() => expect(units()).toHaveLength(2))
+  await act(async () => units()[0]!.click())
+  expect(done()).toBe('false')
+  await act(async () => units()[1]!.click())
+  expect(done()).toBe('true')
+
+  await open('deploy')
+  expect(done()).toBe('false')
+  await act(async () => units()[1]!.click())
+  await act(async () => units()[1]!.click())
+  expect(done()).toBe('true')
 })

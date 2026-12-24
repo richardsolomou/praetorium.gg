@@ -38,10 +38,13 @@ type Props = {
   onSent: (row: string) => void
   /** The side a phone shows, where a wide screen shows both. */
   shown?: number
+  /** While another press is worked out, when one more would be ignored. */
+  busy: boolean
 }
 /** Everything a unit row needs to judge and send a move, and to say why one was refused. */
 type Moves = {
   view: BattleView
+  busy: boolean
   /** Sends a move, remembering which unit row it came from. */
   move: (row: string, command: FormationCommand | PickCommand) => void
   /** The server's refusal of the latest move, for the row it came from. */
@@ -49,9 +52,10 @@ type Moves = {
 }
 
 /** Where every unit starts, with both sides’ units and formation controls always visible. */
-export function ReservesStep({ view, sides, send, problem, sentFrom, onSent, shown }: Props) {
+export function ReservesStep({ view, sides, send, problem, sentFrom, onSent, shown, busy }: Props) {
   const moves: Moves = {
     view,
+    busy,
     move: (row, command) => {
       onSent(row)
       send(command)
@@ -216,7 +220,7 @@ function UnitFormationRow({
                   key={formation}
                   variant="outline"
                   size="xs"
-                  disabled={refusal !== null}
+                  disabled={moves.busy || refusal !== null}
                   aria-describedby={refusal ? `${reasonId}-${reasons.indexOf(refusal)}` : undefined}
                   aria-label={`${returning ? 'Redeploy' : 'Start'} ${host.name} ${returning ? 'into' : 'in'} ${formationLabel(formation)}`}
                   onClick={() => moves.move(row, command)}
@@ -275,7 +279,7 @@ function GrantPicks({ army, unit, row, moves }: { army: Army; unit: AttachedUnit
               variant={picked ? 'secondary' : 'outline'}
               size="xs"
               aria-pressed={picked}
-              disabled={reason !== null}
+              disabled={moves.busy || reason !== null}
               aria-describedby={reason || offer.limited ? `${reasonId}-${index}` : undefined}
               aria-label={`${picked ? 'Take back' : 'Pick'} ${unit.host.name} for ${offer.rule}`}
               onClick={() => moves.move(row, command)}
@@ -378,7 +382,7 @@ function TransportBoarding({
                       <Button
                         variant={embarked ? 'secondary' : 'outline'}
                         size="xs"
-                        disabled={refusal !== null}
+                        disabled={moves.busy || refusal !== null}
                         aria-describedby={refusal ? `${reasonId}-${unit.host.key}` : undefined}
                         aria-label={`${embarked ? 'Disembark' : 'Embark'} ${reserveUnitLabel(units, unit)} ${embarked ? 'from' : 'in'} ${name}`}
                         onClick={() => moves.move(row, command)}
