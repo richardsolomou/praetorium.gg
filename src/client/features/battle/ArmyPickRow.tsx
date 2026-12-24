@@ -1,11 +1,12 @@
 import { type ReactNode, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { armyChoiceStanding, armyChoiceUsesOf, choiceLimitOf, picksOnlyAtStart } from '../../../core/armyChoiceLimits'
+import { armyChoiceActive, armyChoiceStanding, armyChoiceUsesOf, choiceLimitOf, picksOnlyAtStart } from '../../../core/armyChoiceLimits'
 import {
   armyChoiceClock,
   armyChoiceCompletion,
   armyChoicePress,
+  armyPickFixed,
   type ChoiceBattle,
   momentPickRolled,
   nextPickRound,
@@ -96,21 +97,9 @@ export function ArmyPickRow({
   const nameOf = (label: string) => choice.options.find((option) => option.label === label)?.name ?? label
   const uses = armyChoiceUsesOf(army.choiceUses, rule)
   const usesOf = (label: string) => uses.filter((use) => savedBattleChoice(choice, [use.option])[0] === label)
-  // The authority lets a later pick stand even where it synced over the limit, as a Hyper-adaptation recorded offline in
-  // round 2 past round 1's, so a rule that doesn't build up reads active what stands without such picks: the valid one
-  // stays lit, and the one over the limit is marked red. Picks that build up keep one over the limit beside the rest, and
-  // a Contract reads as the authority does, since Completed marks its latest open use, over the limit or not.
-  const valid =
-    selection?.stacks || selection?.lasts === 'until-completed'
-      ? standing
-      : armyChoiceStanding(
-          limits,
-          rule,
-          army.choiceUses.filter((use) => !use.overLimit),
-          clock,
-          labels,
-        )
-  const active = new Set(savedBattleChoice(choice, valid.active))
+  // What is active as every reader of the army's pick shows it (`armyChoiceActive`): a pick synced over the limit stays
+  // marked red rather than lit, where the rule holds one pick at a time.
+  const active = new Set(savedBattleChoice(choice, armyChoiceActive(limits, rule, army.choiceUses, clock, labels) ?? []))
   const thisRound = (label: string) => usesOf(label).some((use) => use.round === battle.round && use.completed === undefined)
   const overLimit = (label: string) => usesOf(label).some((use) => use.overLimit)
   const press = (label: string) => armyChoicePress(limits, choice, army.choiceUses, clock, label, how)
@@ -174,7 +163,7 @@ export function ArmyPickRow({
       .filter(Boolean)
       .join(', ')
     // A held option that stands can't change: it reads as the active chips of a pick that builds up do, with nothing to
-    // press. One held but not lit, as a Contract a later one synced over the limit replaced (`valid`), stays a disabled chip.
+    // press. One held but not lit, as a Contract a later one synced over the limit replaced (`armyChoiceActive`), stays a disabled chip.
     if (blocked === 'locked' && (pressed || active.has(label)))
       return (
         <span
@@ -219,8 +208,7 @@ export function ArmyPickRow({
 
   // Every option kept active by another rule, as Paragons of Terror keeps every Dread ability, or by this one from the
   // start: nothing to press. A rule whose picks made every option active keeps its row, so the latest can be taken back.
-  const starts = new Set(savedBattleChoice(choice, selection?.starts ?? []))
-  if (!selection || limit.allActive || labels.every((label) => starts.has(label)))
+  if (!selection || armyPickFixed(limit, choice))
     return (
       <fieldset aria-label={groupLabel} className={cn('m-0 border-0 p-0 flex min-w-0 flex-wrap gap-1.5', className)}>
         {labels.map((label) => (

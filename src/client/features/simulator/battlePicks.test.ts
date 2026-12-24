@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ArmyChoiceUse, PlayerId, UnitState } from '../../../core/battle'
-import type { BattleChoicePick, StratagemChoicePick } from '../../../core/battleChoices'
+import type { BattleChoicePick, ChoiceMoment, ChoiceSelection, StratagemChoicePick } from '../../../core/battleChoices'
 import type { BattleView } from '../../../core/battleView'
 import type { CombatRule, CombatRuleChoice } from '../../../core/combatRules'
 import { battleUnitPicks } from './battlePicks'
@@ -136,4 +136,90 @@ describe('the options each unit of a battle’s simulator fights under', () => {
       [undefined, undefined, undefined],
       [undefined, undefined, undefined],
     ]))
+})
+
+// Each rule's options and frozen limits as VS Data 1.4.0's records give them.
+const roundStart = (extra: object = {}) => ({ moment: 'round-start', phase: null, turn: 'either', ...extra }) as unknown as ChoiceMoment
+const LIMITED: Record<string, { options: string[]; picks?: number; selection: ChoiceSelection }> = {
+  'Harbingers of Dread': {
+    options: ['N/A - Deathly Terror (Aura)', '1 - Despair (Aura)', '2 - Doom', '3 - Darkness', '4 - Dismay (Aura)'],
+    picks: 2,
+    selection: {
+      choose: 1,
+      roll: { count: 2, spends: true, duplicates: 'rerolled' },
+      at: [roundStart({ rounds: [1, 2, 4] })],
+      repeat: 'once-per-battle',
+      lasts: 'battle',
+      stacks: true,
+      starts: ['N/A - Deathly Terror (Aura)'],
+    },
+  },
+  'Blessings of Khorne': {
+    options: ['Martial Excellence', 'Warp Blades', 'Decapitating Strikes'],
+    picks: 2,
+    selection: { choose: 2, at: [roundStart()], repeat: 'free', lasts: 'battle-round' },
+  },
+  'Hyper-adaptations': {
+    options: ['Swarming Instincts', 'Hyper-aggression'],
+    selection: { choose: 1, at: [roundStart({ firstRoundOnly: true })], repeat: 'free', lasts: 'battle' },
+  },
+}
+
+/** What one unit fights under of `rule` in Alice's Shooting phase of round 2, with the limits her list froze. */
+function foughtUnder(rule: string, choiceUses: ArmyChoiceUse[]) {
+  const { options, picks, selection } = LIMITED[rule]!
+  const army: CombatRule = {
+    ...doctrines,
+    id: rule,
+    name: rule,
+    reading: {
+      ...doctrines.reading!,
+      compiled: {
+        choices: options.map((option): CombatRuleChoice => ({ label: option, option, armyWide: true, effects: [] })),
+        defaultChoice: 0,
+      },
+      ...(picks ? { picks } : {}),
+    },
+  }
+  const player = {
+    id: ALICE,
+    side: 0,
+    choiceUses,
+    units: [units[0]!],
+    roster: { name: 'Army', text: '', built: { picks: [{ entryId: 'squad' }], choiceLimits: [{ rule, selection }] } },
+  } as unknown as BattleView['players'][number]
+  const view = {
+    status: 'playing',
+    round: 2,
+    phase: 'shooting',
+    activePlayerId: ALICE,
+    firstPlayerId: ALICE,
+    players: [player, { id: BOB, side: 1 }],
+  } as unknown as BattleView
+  return battleUnitPicks(view, player, [{ rules: [army], selected: { keywords: ['Infantry'] } }], [])[SQUAD]?.[rule]
+}
+
+describe('the army’s picks a battle’s simulator starts on, as the panel shows them under the list’s limits', () => {
+  const at = (rule: string, option: string, round: number, extra: Partial<ArmyChoiceUse> = {}) => use(option, { rule, round, ...extra })
+
+  it('are both of Harbingers of Dread’s picks in round 2, as they build up', () =>
+    expect(
+      foughtUnder('Harbingers of Dread', [
+        at('Harbingers of Dread', '2 - Doom', 1, { rolled: false }),
+        at('Harbingers of Dread', '3 - Darkness', 2, { rolled: false }),
+      ]),
+    ).toEqual(['N/A - Deathly Terror (Aura)', '2 - Doom', '3 - Darkness']))
+
+  it('leave out a pick that lasted its round once the next has begun', () =>
+    expect(
+      foughtUnder('Blessings of Khorne', [at('Blessings of Khorne', 'Martial Excellence', 1), at('Blessings of Khorne', 'Warp Blades', 1)]),
+    ).toBeUndefined())
+
+  it('keep the valid pick over one synced past the limits', () =>
+    expect(
+      foughtUnder('Hyper-adaptations', [
+        at('Hyper-adaptations', 'Swarming Instincts', 1),
+        at('Hyper-adaptations', 'Hyper-aggression', 2, { overLimit: 'locked' }),
+      ]),
+    ).toEqual(['Swarming Instincts']))
 })

@@ -586,6 +586,28 @@ export function armyChoiceStanding(
 }
 
 /**
+ * What of the army's rule is active now as every reader of its pick shows it, the panel's row and each unit's datasheet
+ * alike, or null for a rule its list froze no limits for, whose readers keep the reading they always had. The authority
+ * lets a later pick stand even where it synced over the limit, as a Hyper-adaptation recorded offline in round 2 past
+ * round 1's, so a rule that holds one pick at a time reads active what stands without such picks: the valid one stays
+ * active. Picks that build up keep one over the limit beside the rest, a Contract reads as the authority does, since
+ * Completed marks its latest open use, over the limit or not, and so does a pick made of parts, whose parts each say so.
+ */
+export function armyChoiceActive(
+  limits: readonly FrozenChoiceLimit[] | undefined,
+  rule: string,
+  uses: readonly ArmyChoiceUse[],
+  clock: ChoiceClock,
+  options: readonly string[],
+): string[] | null {
+  const limit = choiceLimitOf(limits, rule)
+  if (!limit || (!limit.selection && !limit.allActive)) return null
+  const selection = limit.selection
+  const all = selection?.stacks || selection?.lasts === 'until-completed' || selection?.parts
+  return armyChoiceStanding(limits, rule, all ? uses : uses.filter((use) => !use.overLimit), clock, options).active
+}
+
+/**
  * Each part's standing (`ArmyPartStanding`) at `now`: a part is locked once its picks take every pick the parts held until
  * completed allow (`partPicks`), or, where no part holds until completed, as a rule of its own would be.
  */

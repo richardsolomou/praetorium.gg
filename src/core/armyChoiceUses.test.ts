@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { type Command, reduceBattle, validate } from './battle'
 import {
-  armyChoicePicks,
+  armyPickShown,
   armyWideChoices,
   choiceUsesAcross,
   choiceUsesOf,
@@ -27,12 +27,25 @@ const opening = (): [string, Command][] => [
   [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
 ]
 const after = (...entries: [string, Command][]) => reduceBattle(PLAYERS, log(...opening(), ...entries))
+// Combat Doctrines as a list fielded before limits reads it: its latest round's pick.
+const doctrinesPick = (state: ReturnType<typeof after>) =>
+  armyPickShown(
+    {
+      rule: { name: 'Combat Doctrines' },
+      options: ['Devastator Doctrine', 'Tactical Doctrine', 'Assault Doctrine'].map((label) => ({ label, effects: [] })),
+      armyWide: true,
+      limit: 1,
+    } as unknown as BattleChoice,
+    state.players[0]!.choiceUses,
+    undefined,
+    null,
+  )
 const uses = (state: ReturnType<typeof after>) => state.players[0]!.choiceUses.map(({ option, round, unitKey }) => [option, round, unitKey])
 
 describe('an army-wide pick used during the battle', () => {
   it('keeps each round’s use, and the latest for the army is its pick', () => {
     const state = after([ALICE, use('Devastator Doctrine')], ...turns(6, ALICE), ...turns(6, BOB), [ALICE, use('Tactical Doctrine')])
-    expect([uses(state), armyChoicePicks(state.players[0]!.choiceUses, 'Combat Doctrines')]).toEqual([
+    expect([uses(state), doctrinesPick(state)]).toEqual([
       [
         ['Devastator Doctrine', 1, undefined],
         ['Tactical Doctrine', 2, undefined],
@@ -57,11 +70,11 @@ describe('an army-wide pick used during the battle', () => {
       [ALICE, use('Assault Doctrine', { unitKey: 'u0' })],
       [ALICE, builtRoster('Ultramarines', ['Intercessors', 'Captain'])],
     )
-    expect([
-      armyChoicePicks(state.players[0]!.choiceUses, 'Combat Doctrines'),
-      choiceUseUnits(state.players[0]!.choiceUses, 'Combat Doctrines'),
-      uses(corrected),
-    ]).toEqual([['Devastator Doctrine'], ['u0'], [['Devastator Doctrine', 1, undefined]]])
+    expect([doctrinesPick(state), choiceUseUnits(state.players[0]!.choiceUses, 'Combat Doctrines'), uses(corrected)]).toEqual([
+      ['Devastator Doctrine'],
+      ['u0'],
+      [['Devastator Doctrine', 1, undefined]],
+    ])
   })
 
   // A Captain and the squad he leads share one line, which reads the round's newest use of either.
@@ -300,12 +313,7 @@ describe('the moment, the dice and the corrections of an army-wide pick', () => 
       stored(use('Assault Doctrine', { corrects: { round: 1, option: 'Devastator Doctrine' } })),
     ])
     const takenBack = after(...twoRounds(), [ALICE, stored(use(null, { corrects: { round: 1, option: 'Devastator Doctrine' } }))])
-    expect([
-      moments(corrected),
-      armyChoicePicks(corrected.players[0]!.choiceUses, 'Combat Doctrines'),
-      moments(unsaid)[0],
-      moments(takenBack),
-    ]).toEqual([
+    expect([moments(corrected), doctrinesPick(corrected), moments(unsaid)[0], moments(takenBack)]).toEqual([
       [
         ['Assault Doctrine', 1, 'command', ALICE, false],
         ['Tactical Doctrine', 2, 'command', ALICE, undefined],

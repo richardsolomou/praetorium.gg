@@ -1,3 +1,4 @@
+import { armyChoiceActive, type ChoiceClock, type FrozenChoiceLimit } from './armyChoiceLimits'
 import type { ArmyChoiceUse } from './battle'
 import { type BattleChoice, battleChoices, savedBattleChoice } from './battleChoices'
 import { uniqueBy } from './collections'
@@ -28,13 +29,39 @@ export const armyWideChoices = (units: readonly ({ rules: readonly CombatRule[] 
   )
 
 /**
- * The army's pick of a rule as the battle stands: the options its uses for the whole army named in the round of its
- * latest, oldest first, as a rule such as Blessings of Khorne allows more than one at once.
+ * The options a rule's uses for the whole army named in the round of its latest, oldest first, as a rule such as Blessings
+ * of Khorne allows more than one at once. Read only through `armyPickShown`, which reads the list's limits first.
  */
-export const armyChoicePicks = (uses: readonly ArmyChoiceUse[], rule: string): string[] => {
+const latestRoundPicks = (uses: readonly ArmyChoiceUse[], rule: string): string[] => {
   const army = choiceUsesOf(uses, rule)
   const round = army.at(-1)?.round
   return army.flatMap((use) => (use.round === round ? [use.option] : []))
+}
+
+/**
+ * The army's pick of a rule a battle records, as every reader of it besides the side panel shows it, as a unit's
+ * datasheet does. Under the limits its list froze, what the army has active at `clock`, as its side panel shows it
+ * (`armyChoiceActive`): every pick that builds up, as Harbingers of Dread's, each part's, none that ended, and the valid one
+ * over one synced past the limits. A list fielded before limits, or a read with no clock, keeps its latest round's
+ * options, up to as many as the rule allows at once.
+ */
+export function armyPickShown(
+  choice: BattleChoice,
+  uses: readonly ArmyChoiceUse[],
+  limits: readonly FrozenChoiceLimit[] | undefined,
+  clock: ChoiceClock | null,
+): string[] {
+  const rule = choice.rule.name
+  const active =
+    clock &&
+    armyChoiceActive(
+      limits,
+      rule,
+      uses,
+      clock,
+      choice.options.map(({ label }) => label),
+    )
+  return savedBattleChoice(choice, active ?? latestRoundPicks(uses, rule).slice(-choice.limit))
 }
 
 /** A rule's uses for the whole army, or, with `unitKey`, for that one unit. */
