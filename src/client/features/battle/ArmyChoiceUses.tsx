@@ -128,7 +128,8 @@ export function ArmyChoiceUseChips({
   uses: readonly ArmyChoiceUse[]
   round: number
   disabled: boolean
-  onPick: (change: ChoiceUseChange) => void
+  /** The change pressing `label` makes against every use this round shown, and the option pressed. */
+  onPick: (change: ChoiceUseChange, label: string) => void
   /** What the group of options is for, as "Combat Doctrines for the army". */
   groupLabel: string
   className?: string
@@ -167,7 +168,7 @@ export function ArmyChoiceUseChips({
             aria-label={optionLabel(name ?? label, rounds)}
             disabled={disabled}
             className={cn(pressedClass, 'gap-1.5')}
-            onClick={() => onPick(pressedChoiceChange(choice, used, label))}
+            onClick={() => onPick(pressedChoiceChange(choice, used, label), label)}
           >
             <span className={now ? undefined : 'text-bone'}>{short.get(label)}</span>
             {rounds.length ? <span className="text-[0.6875rem] opacity-75">{rounds.map((at) => `R${at}`).join(' ')}</span> : null}
@@ -284,11 +285,15 @@ export function ArmyChoiceUses({ army, token, battle, actionable, pending, send,
                     groupLabel={`${rule} for ${line.name}`}
                     always={line.always}
                     pickable={line.picks}
-                    // This round's uses change under the unit and the source they were recorded with, as a datasheet
-                    // press names its source and the fold matches it exactly.
-                    onPick={(change) => {
-                      const now = choiceUsesAcross(army.choiceUses, rule, line.keys).find((use) => use.round === round)
-                      record(rule, now?.source === undefined ? change : { ...change, source: now.source }, now?.unitKey ?? line.key)
+                    // A datasheet press names its source and the fold matches it exactly, so the line shows every source's
+                    // use this round but a press changes one: the pressed option's, else the newest, under the unit and
+                    // source it was recorded with, against that source's uses alone.
+                    onPick={(_, label) => {
+                      const now = choiceUsesAcross(army.choiceUses, rule, line.keys).filter((use) => use.round === round)
+                      const under = now.find((use) => savedBattleChoice(choice, [use.option])[0] === label) ?? now.at(-1)
+                      const sourced = now.flatMap((use) => (use.source === under?.source ? [use.option] : []))
+                      const change = pressedChoiceChange(choice, sourced, label)
+                      record(rule, under?.source === undefined ? change : { ...change, source: under.source }, under?.unitKey ?? line.key)
                     }}
                   />
                 </div>
