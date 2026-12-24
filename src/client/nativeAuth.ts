@@ -2,8 +2,8 @@ import { useClientValue } from './useClientValue'
 import type { SocialAuthProvider } from '../authConfig'
 import { nativeBridgeVersion } from './nativeBridge'
 import { posthog } from 'posthog-js'
-import { NATIVE_AUTH_ENDINGS, type NativeAuthEnding } from '../contracts/nativeAuth'
-import { nativeAppVersion, NATIVE_EVENTS } from '../contracts/nativeBridge'
+import { NATIVE_AUTH_ENDINGS } from '../contracts/nativeAuth'
+import { nativeAppVersion, nativePlatform, NATIVE_EVENTS } from '../contracts/nativeBridge'
 import { toBase64Url } from '../core/base64'
 
 export type NativeAuthAction = 'link' | 'sign-in'
@@ -60,16 +60,6 @@ async function nativeAuthProof() {
  */
 const LINK_SESSION_PLACEHOLDER = 'not-a-session-token'
 
-/** The `reason` on `account_authentication_failed` for each way a verified sign-in ends in the shell. */
-const ENDING_REASONS: Record<NativeAuthEnding, string> = {
-  refused: 'app_refused',
-  unavailable: 'app_check_unavailable',
-  network: 'network',
-  device: 'app_check_failed',
-  provider: 'provider_refused',
-  cancelled: 'cancelled',
-}
-
 let stopListening: (() => void) | undefined
 
 /** Records why a verified sign-in ended in the shell, once per request; a shell that never says so records nothing. */
@@ -85,9 +75,9 @@ function recordEnding({ action, provider }: Pick<NativeAuthRequest, 'action' | '
       method: provider,
       native: true,
       verified: true,
-      platform: /\bAndroid\b/.test(navigator.userAgent) ? 'android' : 'ios',
+      platform: nativePlatform(navigator.userAgent),
       app_version: nativeAppVersion(navigator.userAgent),
-      reason: ENDING_REASONS[ending],
+      reason: ending,
       ...(typeof code === 'string' && /^[a-z_]{1,60}$/.test(code) ? { device_code: code } : {}),
     })
   }

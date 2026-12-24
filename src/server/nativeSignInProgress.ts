@@ -1,4 +1,14 @@
+import { randomUUID } from 'node:crypto'
+import type { PostHog } from 'posthog-node'
 import type { NativeAuthPlatform } from '../contracts/nativeAuth'
+
+/**
+ * Play Integrity gave no verdict: the day's quota is spent, Google refused this server's own credential or can't be
+ * reached, or its answer can't be read. None of them says anything about the app, so the shell hears a 503 and never
+ * tells the player that their copy is the problem.
+ */
+const NO_VERDICT = ['quota_spent', 'credential_refused', 'google_unreachable', 'decode_error'] as const
+export type NoVerdict = (typeof NO_VERDICT)[number]
 
 /** Why an app's proof of a start was refused: fixed words only, so an event or a log can carry one. */
 export type NativeProofRefusal =
@@ -8,11 +18,7 @@ export type NativeProofRefusal =
   | 'unknown_key'
   | 'assertion_refused'
   | 'assertion_replayed'
-  /** Play Integrity could not be asked: the day's quota, this server's Google credential, or Google itself. */
-  | 'quota_spent'
-  | 'credential_refused'
-  | 'google_unreachable'
-  | 'decode_error'
+  | NoVerdict
   /** What Google's verdict says about the request, the device or the app. */
   | 'test_response'
   | 'wrong_package'
@@ -26,9 +32,7 @@ export type NativeProofRefusal =
 /** Only the exact word `verified` passes a proof, so an answer nobody planned for is a refusal. */
 export type NativeProofOutcome = 'verified' | NativeProofRefusal
 
-/** Refusals that say nothing about the app: asking again later can pass, so the shell hears a 503 and not a refusal. */
-const PASSING_REFUSALS: ReadonlySet<NativeProofRefusal> = new Set(['quota_spent', 'google_unreachable'])
-export const isPassingRefusal = (reason: NativeProofRefusal) => PASSING_REFUSALS.has(reason)
+export const hasNoVerdict = (reason: NativeProofRefusal) => (NO_VERDICT as readonly string[]).includes(reason)
 
 export type NativeSignInRefusal =
   | NativeProofRefusal
@@ -51,3 +55,11 @@ export type NativeSignInEvent = NativeSignInProgress & { platform: NativeAuthPla
 /** The refusal a provider's answer names, from the `error` a callback carried instead of a code. */
 export const providerRefusal = (error: unknown): NativeSignInRefusal =>
   error === 'access_denied' || error === 'user_cancelled_authorize' ? 'provider_cancelled' : 'provider_refused'
+
+/** Sends each step to PostHog. The app proves itself before anyone is signed in, so every event is anonymous. */
+export const nativeSignInCapture = (posthog: Pick<PostHog, 'capture'>) => (event: NativeSignInEvent) =>
+  posthog.capture({
+    distinctId: `native_sign_in_${randomUUID()}`,
+    event: 'native_sign_in_progressed',
+    properties: { ...event, $process_person_profile: false },
+  })

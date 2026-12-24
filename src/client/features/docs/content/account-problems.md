@@ -62,7 +62,7 @@ The sign-in window closed before handing you back, or its code expired. Return t
 
 Before the app opens Apple, Google, Discord or GitHub, it proves that it's the real app from the store. Your connection is fine, but this copy or this phone can't do that. Sign in with your email and password on the same page instead. If you've never set a password, type your email into **Email** and choose **Forgot password?**. A copy installed from anywhere but the App Store or Google Play is always refused, so install the store's.
 
-**Could not check this app** means the check itself was down. Try again in a few minutes. **No connection** means the app couldn't reach Praetorium.
+**Could not check this app** means the check itself isn't working, whatever your phone or copy. Try again later, or use your password. **No connection** means the app couldn't reach Praetorium.
 
 ### My emailed answer to a reply bounced
 

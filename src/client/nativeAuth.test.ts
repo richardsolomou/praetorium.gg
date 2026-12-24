@@ -65,10 +65,10 @@ describe('native auth web bridge', () => {
     await ask()
     await ask()
     ended({ reason: 'something new' })
-    ended({ reason: 'device', code: 'play_store_outdated', message: 'private' })
-    ended({ reason: 'refused' })
+    ended({ reason: 'app_check_failed', code: 'play_store_outdated', message: 'private' })
+    ended({ reason: 'app_refused' })
     await ask()
-    ended({ reason: 'refused', code: 'player@example.com' })
+    ended({ reason: 'app_refused', code: 'player@example.com' })
 
     const context = { action: 'sign-in', method: 'google', native: true, verified: true, platform: 'android', app_version: '1.6.3' }
     expect(capture.mock.calls).toEqual([

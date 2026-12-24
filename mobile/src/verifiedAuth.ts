@@ -39,51 +39,14 @@ export type VerifiedAuthDevice = {
   }
 }
 
-/** The server refused this app, or this app can't make a proof the server would take: trying again won't help. */
-export class VerifiedAuthRefused extends Error {}
-/** The server answered that it can't check the app just now, or failed. */
-export class VerifiedAuthUnavailable extends Error {}
-/** No answer came back at all. */
-export class VerifiedAuthNetworkError extends Error {}
-
-const INTEGRITY_CODE = /^ERR_APP_INTEGRITY_([A-Z_]{1,60})$/
-const UNAVAILABLE_CODES = new Set(['google_server_unavailable', 'server_unavailable', 'client_transient_error', 'too_many_requests'])
-
-/**
- * What stopped a verified sign-in, and the integrity module's own code when it had one: a fixed word such as
- * `play_store_outdated`, never an error's message.
- */
-export function verifiedAuthFailure(error: unknown): { reason: NativeAuthEnding; code?: string } {
-  if (error instanceof VerifiedAuthRefused) return { reason: 'refused' }
-  if (error instanceof VerifiedAuthUnavailable) return { reason: 'unavailable' }
-  if (error instanceof VerifiedAuthNetworkError) return { reason: 'network' }
-  const code = INTEGRITY_CODE.exec(String((error as { code?: unknown } | null)?.code))?.[1]?.toLowerCase()
-  if (!code) return { reason: 'device' }
-  return { reason: code === 'network_error' ? 'network' : UNAVAILABLE_CODES.has(code) ? 'unavailable' : 'device', code }
-}
-
-/** What the player reads when a verified sign-in stops: a refusal never reads as a lost connection, nor the reverse. */
-export function verifiedAuthAlert(reason: NativeAuthEnding, action: VerifiedAuthRequest['action']): { title: string; message: string } {
-  const otherwise =
-    action === 'link' ? 'or link it from praetorium.gg in your browser.' : 'or sign in with your email and password on this page.'
-  switch (reason) {
-    case 'network':
-      return { title: 'No connection', message: `Praetorium could not be reached. Check your connection and try again.` }
-    case 'refused':
-      return {
-        title: 'This app could not be verified',
-        message:
-          action === 'link'
-            ? "Your connection is fine, but this copy of the app can't link sign-in methods. Install Praetorium from the app store, or link it from praetorium.gg in your browser."
-            : "Your connection is fine, but this copy of the app can't sign in this way. Sign in with your email and password on this page instead. If you have no password, enter your email and choose Forgot password? to set one.",
-      }
-    case 'unavailable':
-      return {
-        title: 'Could not check this app',
-        message: `Praetorium could not check this app just now. Try again in a few minutes, ${otherwise}`,
-      }
-    default:
-      return { title: 'Could not open sign-in', message: `This device could not finish the sign-in check. Try again, ${otherwise}` }
+/** A start that stopped for a known reason; the integrity module's own errors pass through as they are. */
+export class VerifiedAuthFailed extends Error {
+  constructor(
+    readonly reason: Extract<NativeAuthEnding, 'app_refused' | 'app_check_unavailable' | 'app_check_failed' | 'network'>,
+    message: string,
+    options?: { cause: unknown },
+  ) {
+    super(message, options)
   }
 }
 
@@ -175,18 +138,16 @@ function hex(bytes: Uint8Array) {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
-async function json<T>(response: Response): Promise<T> {
-  if (response.status === 403) throw new VerifiedAuthRefused(`Verified sign-in refused (${response.status})`)
-  if (!response.ok) throw new VerifiedAuthUnavailable(`Verified sign-in failed (${response.status})`)
-  return (await response.json()) as T
-}
-
 /** Posts to a verified endpoint; a request that gets no answer is the network's failure, never the server's refusal. */
-async function ask<T>(device: VerifiedAuthDevice, step: 'nonce' | 'key' | 'start', body: Record<string, unknown>) {
+async function ask<T>(device: VerifiedAuthDevice, step: 'nonce' | 'key' | 'start', body: Record<string, unknown>): Promise<T> {
   const response = await device.post(`/api/auth/native-auth-token/verified/${step}`, body).catch((cause: unknown) => {
-    throw new VerifiedAuthNetworkError(`Verified sign-in got no answer (${step})`, { cause })
+    throw new VerifiedAuthFailed('network', `Verified sign-in got no answer (${step})`, { cause })
   })
-  return json<T>(response)
+  const { ok, status } = response
+  if (status === 403) throw new VerifiedAuthFailed('app_refused', `Verified sign-in refused (${status})`)
+  if (status === 429 || status >= 500) throw new VerifiedAuthFailed('app_check_unavailable', `Verified sign-in unavailable (${status})`)
+  if (!ok) throw new VerifiedAuthFailed('app_check_failed', `Verified sign-in failed (${status})`)
+  return (await response.json()) as T
 }
 
 const nonce = (device: VerifiedAuthDevice, purpose?: 'key') =>
@@ -240,18 +201,18 @@ async function startOnce(request: VerifiedAuthRequest, device: VerifiedAuthDevic
   const clientData = verifiedNativeAuthClientData({ ...start, origin: new URL(APP_URL).origin })
   let proof: Record<string, string>
   if (device.platform === 'ios') {
-    if (!device.appAttest || !keyId) throw new VerifiedAuthRefused('App Attest is unavailable')
+    if (!device.appAttest || !keyId) throw new VerifiedAuthFailed('app_refused', 'App Attest is unavailable')
     // A reinstall keeps the stored key id but empties the Secure Enclave, so a key App Attest calls invalid counts as
     // refused. Any other failure, such as a passing system one, keeps the key for the next try.
     const assertion = await device.appAttest.generateAssertion(keyId, clientData).catch((error: unknown) => {
       if ((error as { code?: unknown } | null)?.code === 'ERR_APP_INTEGRITY_INVALID_KEY') {
-        throw new VerifiedAuthRefused('App Attest no longer holds its key')
+        throw new VerifiedAuthFailed('app_refused', 'App Attest no longer holds its key')
       }
       throw error
     })
     proof = { keyId, assertion }
   } else {
-    if (!device.playIntegrity || !issued.cloudProjectNumber) throw new VerifiedAuthRefused('Play Integrity is unavailable')
+    if (!device.playIntegrity || !issued.cloudProjectNumber) throw new VerifiedAuthFailed('app_refused', 'Play Integrity is unavailable')
     proof = {
       integrityToken: await playIntegrityToken(device.playIntegrity, issued.cloudProjectNumber, hex(await device.sha256(clientData))),
     }
@@ -270,7 +231,7 @@ export async function startVerifiedAuth(request: VerifiedAuthRequest, device: Ve
   try {
     return await startOnce(request, device)
   } catch (error) {
-    if (!(error instanceof VerifiedAuthRefused) || !hadKey) throw error
+    if (!(error instanceof VerifiedAuthFailed) || error.reason !== 'app_refused' || !hadKey) throw error
     await device.appAttest!.storeKey(null)
     return startOnce(request, device)
   }

@@ -1250,6 +1250,8 @@ it('keeps verified native sign-in off for an app this server cannot verify or ha
 it.each([
   { reason: 'google_unreachable' as const, status: 503 },
   { reason: 'quota_spent' as const, status: 503 },
+  { reason: 'credential_refused' as const, status: 503 },
+  { reason: 'decode_error' as const, status: 503 },
   { reason: 'certificate_mismatch' as const, status: 403 },
 ])('answers a start refused for $reason with $status, naming the reason only in its event', async ({ reason, status }) => {
   const events: AuthEvent[] = []

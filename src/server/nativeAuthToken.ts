@@ -7,13 +7,13 @@ import { symmetricDecrypt, symmetricEncrypt } from 'better-auth/crypto'
 import { generateIdTokenNonce, getOAuthCallbackPath, handleOAuthUserInfo, linkOAuthAccount } from 'better-auth/oauth2'
 import type { NativeAttestation } from './nativeAttestation'
 import {
-  isPassingRefusal,
+  hasNoVerdict,
   providerRefusal,
   type NativeSignInEvent,
   type NativeSignInProgress,
   type NativeSignInRefusal,
 } from './nativeSignInProgress'
-import { nativePlatform, type NativePlatform } from './nativeSocialSignIn'
+import type { NativePlatform } from './nativeSocialSignIn'
 import { isSameOriginRequest } from './origins'
 import { randomToken } from './random'
 import { z } from 'zod'
@@ -27,7 +27,7 @@ import {
   verifiedNativeAuthClientData,
   type NativeAuthPlatform,
 } from '../contracts/nativeAuth'
-import { nativeAppVersion } from '../contracts/nativeBridge'
+import { nativeAppVersion, nativePlatform } from '../contracts/nativeBridge'
 
 const EXCHANGE_MINUTES = 3
 const NULL_ORIGIN_ENDPOINTS = new Set(['/native-auth-token/exchange', '/native-auth-token/consume'])
@@ -605,8 +605,8 @@ export function nativeAuthToken(options: Options = {}) {
           const proof = await options.attestation!.verifyStart(platform, { assertion, integrityToken, keyId }, clientData)
           if (proof !== 'verified') {
             await report(context, options, { outcome: 'refused', reason: proof, platform })
-            // The answer never says which check failed, only whether asking again later could pass.
-            if (isPassingRefusal(proof)) throw context.error('SERVICE_UNAVAILABLE', { message: 'The app could not be checked just now' })
+            // The answer never says which check failed, only whether the app was judged at all.
+            if (hasNoVerdict(proof)) throw context.error('SERVICE_UNAVAILABLE', { message: 'The app could not be checked just now' })
             throw context.error('FORBIDDEN', { message: 'The app could not be verified' })
           }
           await report(context, options, { outcome: 'verified', platform })

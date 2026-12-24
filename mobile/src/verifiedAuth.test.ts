@@ -6,11 +6,8 @@ import {
   parseVerifiedReturn,
   resetPreparedPlayIntegrity,
   startVerifiedAuth,
-  verifiedAuthAlert,
   verifiedAuthCallback,
   verifiedAuthCapability,
-  verifiedAuthFailure,
-  VerifiedAuthRefused,
   type VerifiedAuthDevice,
 } from './verifiedAuth'
 
@@ -232,38 +229,9 @@ describe('verified native sign-in in the shell', () => {
     expect([keys.current, server.starts.map((started) => started.keyId)]).toEqual(['held-key', ['held-key']])
   })
 
-  it.each<[string, (path: string) => Promise<Response>, string]>([
-    ['a refusal', async () => new Response(null, { status: 403 }), 'refused'],
-    ['a server that cannot check it just now', async () => new Response(null, { status: 503 }), 'unavailable'],
-    ['a spent rate limit', async () => new Response(null, { status: 429 }), 'unavailable'],
-    ['a request that got no answer', () => Promise.reject(new TypeError('Network request failed')), 'network'],
-  ])('tells %s apart from the others', async (_case, answer, reason) => {
-    const { device } = androidDevice(answer)
-    const error: unknown = await startVerifiedAuth(request, device).catch((thrown: unknown) => thrown)
-    expect(verifiedAuthFailure(error)).toEqual({ reason })
-  })
-
-  it.each([
-    ['ERR_APP_INTEGRITY_NETWORK_ERROR', { reason: 'network', code: 'network_error' }],
-    ['ERR_APP_INTEGRITY_GOOGLE_SERVER_UNAVAILABLE', { reason: 'unavailable', code: 'google_server_unavailable' }],
-    ['ERR_APP_INTEGRITY_PLAY_STORE_OUTDATED', { reason: 'device', code: 'play_store_outdated' }],
-    ['ERR_SOMETHING_ELSE', { reason: 'device' }],
-  ])("reads the integrity module's %s", (thrown, failure) => {
-    expect(verifiedAuthFailure(codedError(thrown))).toEqual(failure)
-  })
-
-  it('offers the password after a refusal without blaming the connection, and blames it only when no answer came', () => {
-    const refused = verifiedAuthAlert('refused', 'sign-in')
-    const offline = verifiedAuthAlert('network', 'sign-in')
-    expect([refused.message.includes('email and password'), refused.message.includes('Check your connection')]).toEqual([true, false])
-    expect(offline.message).toContain('Check your connection')
-    // Linking happens signed in, where a password signs nobody in.
-    expect(verifiedAuthAlert('refused', 'link').message).not.toContain('password')
-  })
-
   it('stops at a refusal it cannot fix', async () => {
     const { device } = iosDevice(async () => new Response(null, { status: 403 }))
-    await expect(startVerifiedAuth(request, device)).rejects.toBeInstanceOf(VerifiedAuthRefused)
+    await expect(startVerifiedAuth(request, device)).rejects.toMatchObject({ reason: 'app_refused' })
   })
 
   it('proves each start with a Play Integrity token over the hex SHA-256 of what the server rebuilds', async () => {

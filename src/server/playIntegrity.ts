@@ -1,6 +1,6 @@
 import { importPKCS8, SignJWT } from 'jose'
 import { z } from 'zod'
-import type { NativeProofOutcome } from './nativeSignInProgress'
+import type { NativeProofOutcome, NoVerdict } from './nativeSignInProgress'
 
 const TOKEN_URL = 'https://oauth2.googleapis.com/token'
 const SCOPE = 'https://www.googleapis.com/auth/playintegrity'
@@ -83,7 +83,7 @@ export class PlayQuotaSpent extends Error {
 /** Why Google gave no verdict, without its answer's text, which can quote the token or the payload. */
 export class PlayDecodeFailed extends Error {
   constructor(
-    readonly reason: 'credential_refused' | 'google_unreachable' | 'decode_error',
+    readonly reason: Exclude<NoVerdict, 'quota_spent'>,
     readonly status?: number,
   ) {
     super(`Play Integrity ${reason}`)
