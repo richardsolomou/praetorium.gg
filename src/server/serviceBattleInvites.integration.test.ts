@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Command } from '../core/battle'
+import type { Notice } from '../core/notifications'
 import { builtRoster } from '../core/battle.fixtures'
 import { scoringMoment } from '../core/scoringDraft'
 import { user } from '../db/authSchema'
@@ -188,6 +189,30 @@ describe.skipIf(!process.env.DATABASE_URL)('joining a battle through its link', 
     expect(await service.battleInvitation(invite, ids.Bob)).toBeNull()
     expect(await refusal(service.joinBattle(invite, ids.Bob, 1))).toEqual({ status: 404, text: 'this link no longer joins a battle' })
     expect(await service.battleDraft(token, ids.Alice)).toEqual({ draft: true, invite: null })
+  })
+
+  it('leads an invited player who joined to the battle from their notice, once its link has gone', async () => {
+    const { service, repository, notices, ids, token, begin } = await aliceDraft()
+    const { invite } = await service.inviteToBattle(token, ids.Alice, ids.Bob)
+    await service.inviteToBattle(token, ids.Alice, ids.Dan)
+    await repository.storeNotices(notices as Notice[], Date.now())
+    const listed = async (userId: string) => (await service.preferencesService.notices(userId)).map(({ title, path }) => ({ title, path }))
+    await service.joinBattle(invite, ids.Bob, 1)
+    await begin()
+    // Every army in retired the link, so only the battle itself still opens.
+    expect(await service.battleInvitation(invite, ids.Bob)).toBeNull()
+    expect(await listed(ids.Bob)).toEqual([{ title: 'Battle invite', path: `/battles/${token}` }])
+    // Dan never joined: the battle is not theirs to open, and the link's page says it no longer works.
+    expect(await listed(ids.Dan)).toEqual([{ title: 'Battle invite', path: `/battles/join/${invite}` }])
+  })
+
+  it('stops leading a player to a battle the opener took them out of', async () => {
+    const { service, repository, notices, ids, token } = await aliceDraft()
+    const { invite } = await service.inviteToBattle(token, ids.Alice, ids.Bob)
+    await repository.storeNotices(notices as Notice[], Date.now())
+    await service.joinBattle(invite, ids.Bob, 1)
+    await service.removeBattlePlayer(token, ids.Alice, ids.Bob)
+    expect((await service.preferencesService.notices(ids.Bob)).map(({ path }) => path)).toEqual([`/battles/join/${invite}`])
   })
 
   it('keeps a seated player’s unconfirmed scoring answers for the table, and refuses anyone else', async () => {
