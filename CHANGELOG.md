@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.362.6 (2026-12-24)
+
+### Patch Changes
+
+- 6195209: [simulator] When several units attack, the first attacker's and the defender's rules and buffs now sit under their own unit, like the other attackers'.
+
 ## 0.362.5 (2026-12-24)
 
 ### Patch Changes
