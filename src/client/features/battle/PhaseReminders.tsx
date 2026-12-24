@@ -110,13 +110,13 @@ function ArmyReminders({ view, side, army }: { view: BattleView; side: Side; arm
         <>
           <h4 className={cn('pt-1 text-xs text-dim', PANEL_INSET)}>{reactionsTitle(side)}</h4>
           <ul className="divide-y divide-edge border-b border-edge">
-            {reactions.map(({ line, phase, units: holders }) => (
-              <li key={`${phase}:${line.text}`} className={ROW}>
+            {reactions.map(({ line, conditions, phase, units: holders }) => (
+              <li key={`${phase}:${line.text}:${conditions.join()}`} className={ROW}>
                 <p className="mb-0.5 flex justify-between gap-3 text-xs text-dim">
                   <span className="min-w-0">{holders.join(', ')}</span>
                   <span className="shrink-0">{phase === 'any' ? 'Any phase' : phaseName(phase)}</span>
                 </p>
-                <Line line={line} conditions={[]} onOpen={open} />
+                <Line line={line} conditions={conditions} onOpen={open} />
               </li>
             ))}
           </ul>

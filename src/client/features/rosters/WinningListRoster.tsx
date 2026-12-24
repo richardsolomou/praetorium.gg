@@ -11,6 +11,7 @@ import { countLabel } from '../../text'
 import { ListBuilder } from './ListBuilder'
 import { NO_PREP } from './rosterDraft'
 import { openWinningImport } from './winningListImport'
+import { openedWinningList } from './winningListRouteData'
 import { SaveListToggle } from './SaveListToggle'
 import { placingLabel } from '../../text'
 import { useHydrated } from '../../useClientValue'
@@ -54,7 +55,7 @@ export function WinningListRoster({ id }: { id: string }) {
       />
     )
 
-  const { list, units } = found
+  const { list } = found
   return (
     <main className="flex h-full w-full min-w-0 max-w-full flex-col overflow-x-hidden">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-edge px-3 py-2 text-xs text-dim">
@@ -93,19 +94,7 @@ export function WinningListRoster({ id }: { id: string }) {
       <ListBuilder
         key={list.id}
         prep={NO_PREP}
-        initial={{
-          id: '',
-          name: list.name,
-          catalogueId: list.catalogueId,
-          detachmentIds: list.detachmentIds,
-          disposition: list.disposition,
-          limit: list.limit,
-          pointsBudget: null,
-          picks: units,
-          waivedRules: [],
-          visibility: 'private',
-          source: 'editable',
-        }}
+        initial={openedWinningList(found)}
         initialFaction={faction}
         editable={false}
         resolvePersistedRoster={false}

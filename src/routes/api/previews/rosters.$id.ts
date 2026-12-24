@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { rosterPreview } from '../../../client/linkPreview'
 import { app } from '../../../server/app'
 import { previewFactions } from '../../../server/previewFaction'
-import { previewResponse } from '../../../server/previewImage'
+import { previewResponse } from '../../../server/previewResponse'
 import { cachedRosterPrice } from '../../../server/rosterPrices'
 import { rosterIdSchema } from '../../../contracts/schemas'
 

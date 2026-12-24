@@ -27,6 +27,7 @@ export function useCombatOutcome({
   entryPoint,
   matchupKey,
   onCompleted,
+  known,
 }: {
   scenarios: CombatRequest
   scenariosWithout: CombatRequest | null
@@ -38,6 +39,8 @@ export function useCombatOutcome({
   /** Names the units facing each other, as each matchup reports its outcome once. */
   matchupKey: string
   onCompleted?: () => void
+  /** The scenarios' answer where it came with the weapon choices (`useStrongestPreferences`). */
+  known?: CombatAnswer
 }) {
   const [outcome, setOutcome] = useState<{ key: string; attempt: number; answer: CombatAnswer; without?: CombatAnswer } | null>(null)
   const reported = useRef<{ completed?: string; failed?: string }>({})
@@ -64,7 +67,10 @@ export function useCombatOutcome({
     if (!request.ranged && !request.melee) return
     const controller = new AbortController()
     const key = `${requestKey}\n${comparisonKey}`
-    void Promise.all([calculateCombatPair(request, controller.signal), comparison && calculateCombatPair(comparison, controller.signal)])
+    void Promise.all([
+      known ?? calculateCombatPair(request, controller.signal),
+      comparison && calculateCombatPair(comparison, controller.signal),
+    ])
       .then(([answer, without]) => {
         if (controller.signal.aborted) return
         setOutcome({ key, attempt: retry, answer, ...(without ? { without } : {}) })
@@ -83,6 +89,8 @@ export function useCombatOutcome({
         report({ name: 'combat_simulation_failed', properties: { source: entryPoint, reason: 'calculation' } })
       })
     return () => controller.abort()
+    // `known` arrives with the choices the scenarios are built from, so it never changes alone.
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [requestKey, comparisonKey, pending, failed, choosing, retry, entryPoint])
   /** The outcome only when it answers the current settings; the results keep showing the last one while a new one calculates. */
   const currentOutcome = outcome?.key === outcomeKey ? outcome : null
