@@ -188,6 +188,8 @@ it.each([
   ['a change to a group alone', { scopes: ['groups'] }, 0],
 ])('checks the saved groups after %s', async (_change, data, checks) => {
   await openProduct()
+  // Joining checks them once itself, and the next check waits for that one's window to end.
+  await vi.advanceTimersByTimeAsync(10_000)
   mocks.dropClosedGroups.mockClear()
   mocks.client.emit('publication', { channel: 'user:player-1', data })
   expect(mocks.dropClosedGroups).toHaveBeenCalledTimes(checks)
