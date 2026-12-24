@@ -62,6 +62,14 @@ describe('battle combat rosters', () => {
   })
   it('brings destroyed units back at full strength once the battle is over', () =>
     expect(battleCombatRoster(player(), true)!.battle?.units[0]).toMatchObject({ available: true, models: 5, damage: 0 }))
+  it('gives each unit the options the battle recorded for it', () => {
+    const recorded = { '1-squad': { 'Combat Doctrines': ['Tactical Doctrine'] } }
+    expect(battleCombatRoster(player(), false, undefined, recorded)!.battle?.units.map((member) => member.picks)).toEqual([
+      undefined,
+      recorded['1-squad'],
+      undefined,
+    ])
+  })
   it('does not invent loadouts for old text-only armies', () =>
     expect(battleCombatRoster({ name: 'Player', units: [], roster: { name: 'Army', text: 'Squad' } })).toBeNull())
   it('names a retired army by the faction its battle froze, which the catalogue no longer has', () => {

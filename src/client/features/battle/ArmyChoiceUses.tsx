@@ -6,12 +6,11 @@ import { type BattleChoice, battleChipLabels, savedBattleChoice } from '../../..
 import { armyWideChoices, type ChoiceUseChange, choiceUsesOf, pressedChoiceChange } from '../../../core/armyChoiceUses'
 import type { ArmyChoiceUse } from '../../../core/battle'
 import type { ChoiceBattle } from '../../../core/armyChoicePress'
-import { storedBattleToken } from '../../../contracts/battles'
 import { Problem } from '../../components/Problem'
 import { pressedClass } from '../../components/pressedClass'
 import { RetiredRulesVersion } from '../../offline/offlineRefusal'
-import { combatantDatasheetsQuery } from '../../queries'
 import type { Army } from '../../sides'
+import { armyCombatantsQuery } from './armyPickSources'
 import type { SendCommand } from './useCommand'
 import { PANEL_BAND, PANEL_INSET } from './panelBand'
 import { type ArmyPickFields, ArmyPickRow, type PickStep } from './ArmyPickRow'
@@ -23,22 +22,7 @@ import { type ArmyPickFields, ArmyPickRow, type PickStep } from './ArmyPickRow'
  * A unit's own pick is made on its datasheet, so only the army's rows are read here.
  */
 export function useArmyWideChoices(army: Army, token: string): { choices: BattleChoice[]; failed: boolean } {
-  const built = army.roster?.built
-  const picks = built?.picks ?? []
-  const stored = storedBattleToken(token)
-  const { data, error } = useQuery({
-    ...combatantDatasheetsQuery({
-      catalogueId: built?.catalogueId ?? '',
-      detachmentIds: built?.detachmentIds ?? [],
-      picks,
-      fielded: true,
-      fieldedAt: army.roster?.fieldedAt,
-      ...(stored && army.rosterSeq ? { battle: { token: stored, playerId: army.playerId, rosterSeq: army.rosterSeq } } : {}),
-      pickIndices: picks.map((_, index) => index),
-      inactivePicks: [],
-    }),
-    enabled: picks.length > 0,
-  })
+  const { data, error } = useQuery({ ...armyCombatantsQuery(army, token), enabled: Boolean(army.roster?.built?.picks?.length) })
   const choices = useMemo(() => armyWideChoices(data ?? []), [data])
   // The read fails the row only while it holds nothing: a refetch that fails, as when the CP list mounts the read again,
   // keeps what it last read, and the chips still work from it.
