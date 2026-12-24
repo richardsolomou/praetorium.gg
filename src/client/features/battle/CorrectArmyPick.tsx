@@ -107,6 +107,7 @@ export function CorrectArmyPick({
   onSend,
   className,
   part,
+  disabled = false,
 }: {
   army: Army
   choice: BattleChoice
@@ -116,6 +117,8 @@ export function CorrectArmyPick({
   className?: string
   /** The one part of a pick made of parts it corrects, as Code Chivalric's Deed. */
   part?: ChoicePart
+  /** While a command is on its way: shown in place, not pressable. */
+  disabled?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const limits = army.roster?.built?.choiceLimits
@@ -129,6 +132,7 @@ export function CorrectArmyPick({
         size="sm"
         className={cn('h-8 px-2 text-xs text-dim underline underline-offset-2', className)}
         aria-label={part ? `Correct ${choice.rule.name}’s ${part.name}` : undefined}
+        disabled={disabled}
         onClick={() => setOpen(true)}
       >
         Correct

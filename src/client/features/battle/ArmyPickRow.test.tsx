@@ -42,7 +42,14 @@ const carried = [use('Rattlejoint Ague', 1), use('Rattlejoint Ague', 2, { carrie
 let unmount = () => {}
 afterEach(() => unmount())
 
-async function row(limits: FrozenChoiceLimit[], uses: ArmyChoiceUse[], round: number, choice = gift, onSend: SendPick = () => {}) {
+async function row(
+  limits: FrozenChoiceLimit[],
+  uses: ArmyChoiceUse[],
+  round: number,
+  choice = gift,
+  onSend: SendPick = () => {},
+  pending = false,
+) {
   const army = { playerId: ALICE, choiceUses: uses, roster: { built: { choiceLimits: limits } }, units: [] } as unknown as Army
   const battle = {
     status: 'playing',
@@ -64,6 +71,7 @@ async function row(limits: FrozenChoiceLimit[], uses: ArmyChoiceUse[], round: nu
         choice={choice}
         battle={battle}
         disabled={false}
+        pending={pending}
         groupLabel={`${choice.rule.name} for the army`}
         onSend={onSend}
         unlimited={null}
@@ -186,5 +194,38 @@ it('takes back a mistaken Completed from the Deed’s own Correct, in two steps'
       { option: 'First Deed', missed: { round: 1, phase: 'command', turn: ALICE }, rolled: true },
       expect.objectContaining({ failed: expect.stringContaining('was taken back, but not recorded again yet') }),
     ],
+  ])
+})
+
+// A press disables the row until its command lands: Completed and Correct stay where they are, as every chip does, rather
+// than vanishing and coming back. The Oath's row and a Contract's one-part row draw them apart, so both are read.
+it('keeps Completed and Correct in place, not pressable, while a command is on its way', async () => {
+  const AGENDA = 'Murderous Agenda'
+  const agenda = {
+    ...gift,
+    rule: { name: AGENDA },
+    options: ['Cull', 'Raid'].map((label) => ({ label, effects: [] })),
+  } as unknown as BattleChoice
+  const firstRoundOnly = { moment: 'round-start', phase: null, turn: 'either', firstRoundOnly: true } as unknown as ChoiceMoment
+  const agendaLimits: FrozenChoiceLimit[] = [
+    { rule: AGENDA, selection: { choose: 1, at: [firstRoundOnly], repeat: 'free', lasts: 'until-completed' } },
+  ]
+  const actions = () =>
+    [...document.querySelectorAll<HTMLButtonElement>('button')]
+      .filter((button) => ['Completed', 'Correct'].includes(button.textContent ?? ''))
+      .map((button) => ({ name: button.getAttribute('aria-label') ?? button.textContent, pressable: !button.disabled }))
+  const read = async (pending: boolean) => {
+    await row(oathLimits, [use('First Deed', 1, { rule: OATH, rolled: true })], 2, oath, () => {}, pending)
+    const oathActions = actions()
+    unmount()
+    await row(agendaLimits, [use('Cull', 1, { rule: AGENDA })], 2, agenda, () => {}, pending)
+    const agendaActions = actions()
+    unmount()
+    return [oathActions, agendaActions]
+  }
+  const settled = await read(false)
+  expect([await read(true), settled.map((each) => each.map(({ name }) => name).includes('Completed'))]).toEqual([
+    settled.map((each) => each.map((action) => ({ ...action, pressable: false }))),
+    [true, true],
   ])
 })

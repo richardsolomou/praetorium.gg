@@ -34,6 +34,7 @@ export function ArmyPickParts({
   clock,
   limit,
   disabled,
+  pending,
   groupLabel,
   onSend,
   className,
@@ -43,7 +44,10 @@ export function ArmyPickParts({
   battle: ChoiceBattle
   clock: ChoiceClock
   limit: FrozenChoiceLimit & { selection: NonNullable<FrozenChoiceLimit['selection']> }
+  /** Whether this device can't record: its actions are hidden. */
   disabled: boolean
+  /** Whether a command is on its way: every control stays where it is, disabled. */
+  pending: boolean
   groupLabel: string
   onSend: SendPick
   className?: string
@@ -111,12 +115,18 @@ export function ArmyPickParts({
     const actions = (
       <>
         {completion ? (
-          <Button variant="ghost" size="sm" className="h-8 px-2 text-xs text-parchment" onClick={() => onSend(completion)}>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-8 px-2 text-xs text-parchment"
+            disabled={pending}
+            onClick={() => onSend(completion)}
+          >
             Completed
           </Button>
         ) : null}
         {disabled || !armyPickCorrectable(army, choice, battle, clock, part) ? null : (
-          <CorrectArmyPick army={army} choice={choice} battle={battle} clock={clock} onSend={onSend} part={part} />
+          <CorrectArmyPick army={army} choice={choice} battle={battle} clock={clock} onSend={onSend} part={part} disabled={pending} />
         )}
       </>
     )
@@ -128,7 +138,7 @@ export function ArmyPickParts({
             key={String(value)}
             type="button"
             aria-pressed={rolled === value}
-            disabled={disabled}
+            disabled={disabled || pending}
             className="min-h-8 px-2.5 text-xs text-dim aria-pressed:bg-primary/15 aria-pressed:text-primary"
             onClick={() => setRolledAt((current) => ({ ...current, [part.name]: value ? moment : -Infinity }))}
           >
@@ -158,7 +168,7 @@ export function ArmyPickParts({
           size="sm"
           aria-pressed={active.has(chip)}
           aria-label={name}
-          disabled={disabled || Boolean(blocked)}
+          disabled={disabled || pending || Boolean(blocked)}
           className={cn(pressedClass, 'gap-1.5', blocked === 'spent' && 'border-dashed bg-transparent text-faint disabled:opacity-100')}
           onClick={() => onSend(press(chip).change)}
         >

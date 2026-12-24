@@ -152,7 +152,8 @@ export function ArmyChoiceUses({ army, token, battle, actionable, pending, send,
                 army={army}
                 choice={choice}
                 battle={battle}
-                disabled={!actionable || pending}
+                disabled={!actionable}
+                pending={pending}
                 groupLabel={groupLabel}
                 onSend={(fields, step) => record(rule, fields, step)}
                 unlimited={
@@ -185,7 +186,8 @@ export function ReminderChoiceUses({ army, token, battle, rule, actionable, pend
       army={army}
       choice={choice}
       battle={battle}
-      disabled={!actionable || pending}
+      disabled={!actionable}
+      pending={pending}
       groupLabel={`${rule} for the army`}
       className="mt-3"
       onSend={(fields, step) => record(rule, fields, step)}
