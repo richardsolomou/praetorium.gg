@@ -7,7 +7,6 @@ import { battleRules, constructionRead, loadLocalRules, localConstruction } from
 import { buildConstruction } from './constructionSource'
 import { RetiredRulesVersion } from './offlineRefusal'
 import { NO_IMPORT_NAMES } from '../../shared/importNames'
-import { noDatacards } from '../../shared/datacards'
 import { vsRosterData } from '../../shared/vsDataLegality'
 import { vsFirstPickOf } from '../../shared/vsDataPicks'
 import { treelessDownload } from './offlineRoster.fixtures'
@@ -152,7 +151,6 @@ const sharedWith = (archived: OfflineConstructionSource, base: OfflineConstructi
     files: archived.files.map((file, index) =>
       shareRuntimeData(file as unknown as RuntimeData, base.files[index] as unknown as RuntimeData, [String(index)]),
     ),
-    ...(archived.datacards && base.datacards ? { datacards: shareRuntimeData(archived.datacards, base.datacards) } : {}),
     mfm: shareRuntimeData(archived.mfm, base.mfm),
     vsPoints: shareRuntimeData(archived.vsPoints!, base.vsPoints!),
     vsRoster: shareRuntimeData(archived.vsRoster!, base.vsRoster!),
@@ -171,11 +169,12 @@ it('reconstructs shared archived construction only when selected and keeps its o
   })
 })
 
-// The download still writes an empty cards part, which nothing reads, only for tabs on releases before F2-7c; a later one
-// may drop it.
-it('reads a download carrying the empty cards part, a shared rules version too', async () => {
-  const base = { ...source(80), datacards: packRuntimeData(noDatacards()) }
-  saveDownload(base, [sharedWith({ ...source(1001, true), datacards: packRuntimeData(noDatacards()) }, base)])
+// Every download published up to v0.361.0 carries an empty cards part, which a device that saved one still holds.
+it('reads a download saved with the empty cards part, a shared rules version too', async () => {
+  const datacards = packRuntimeData({ factions: new Map(), enhancements: new Map() })
+  const base = { ...source(80), datacards }
+  const archived = { ...sharedWith(source(1001, true), base), datacards: shareRuntimeData(datacards, datacards) }
+  saveDownload(base, [archived])
   expect({
     base: (await localConstruction(spaceMarines.catalogueId))?.revision,
     points: assessedPoints((await localConstruction(codexList.catalogueId))!),

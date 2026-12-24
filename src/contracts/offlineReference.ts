@@ -30,11 +30,6 @@ export type OfflineConstructionSource = {
    * download saved before keys shared them); a download saved before they were tokens has words instead.
    */
   definitionFacts?: RuntimeData
-  /**
-   * Game Datacards' cards: none (`noDatacards`), where a download saved before carries its own. A tab on a release from
-   * before requires the part, so every download still carries it empty; a device reads a download without it as none.
-   */
-  datacards?: RuntimeData
   /** The rules version's weapon and core abilities by name; a download saved before VS Data named them has none. */
   keywords?: string[]
   /** Each datasheet's VS Data base size text by BSData entry id; a download saved before VS Data typed bases has none. */
