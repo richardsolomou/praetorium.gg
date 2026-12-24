@@ -9,11 +9,13 @@ import { normalisePicks } from './rosterPicks'
  * for whatever failed here itself.
  */
 export async function prepareImported(queryClient: QueryClient, imported: MatchedImport) {
-  const faction = queryClient.query(factionQuery(imported.catalogueId))
-  const { battleSize } = await queryClient.query({ ...playerDefaultsQuery(), staleTime: 'static' })
   await Promise.all([
-    faction,
+    queryClient.query(factionQuery(imported.catalogueId)),
     // As the builder asks for an owner's list, so it opens on this answer.
-    queryClient.query(setupPriceQuery(importedSetup(imported, battleSize), normalisePicks(imported.units), true)),
+    queryClient
+      .query({ ...playerDefaultsQuery(), staleTime: 'static' })
+      .then(({ battleSize }) =>
+        queryClient.query(setupPriceQuery(importedSetup(imported, battleSize), normalisePicks(imported.units), true)),
+      ),
   ])
 }
