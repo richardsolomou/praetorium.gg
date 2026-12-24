@@ -28,6 +28,12 @@ vi.mock('../../functions', async (importOriginal) => {
   }
 })
 
+const device = vi.hoisted(() => ({ holds: false }))
+vi.mock('./heldTournamentLists', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  holdsTournamentLists: () => device.holds,
+}))
+
 const list = (id: string, catalogueId: string) => ({
   id,
   name: id,
@@ -108,6 +114,7 @@ beforeEach(() => {
 })
 afterEach(async () => {
   await act(async () => root?.unmount())
+  device.holds = false
   container.remove()
   vi.unstubAllGlobals()
 })
@@ -139,7 +146,8 @@ it('keeps the last lists on screen until a filter’s own arrive', async () => {
   await settled(() => expect(shown()).toEqual(['Two']))
 })
 
-it('keeps both of two names pressed before the first one’s lists arrive', async () => {
+it.each(['the server', 'this device'])('keeps both of two names pressed before the first one’s lists arrive from %s', async (from) => {
+  device.holds = from === 'this device'
   const asked: (string[] | undefined)[] = []
   server.answer = ({ unit }) => {
     asked.push(unit?.in)

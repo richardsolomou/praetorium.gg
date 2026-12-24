@@ -87,6 +87,9 @@ export function releaseTournamentLists() {
   leaving = setTimeout(() => held && stop(held), KEPT_MS)
 }
 
+/** Whether this device answers the tab's filters. */
+export const holdsTournamentLists = () => Boolean(held?.worker && held.ready)
+
 /** One page of the tab worked out on this device, or null where it holds no lists and the server has to be asked. */
 export function heldTournamentListsPage(asked: TournamentListsAsked): Promise<TournamentListsPage | null> {
   const from = held

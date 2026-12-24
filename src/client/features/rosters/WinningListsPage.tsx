@@ -53,7 +53,7 @@ import { NO_MATCHES_BESIDE_FILTERS } from './RosterFilters'
 import { SaveListToggle } from './SaveListToggle'
 import { warmOfflineFallbacks } from '../../offline/background'
 import { useDiscoverReloadScroll } from './discoverScroll'
-import { holdTournamentLists, releaseTournamentLists } from './heldTournamentLists'
+import { holdsTournamentLists, holdTournamentLists, releaseTournamentLists } from './heldTournamentLists'
 import { MoreLists } from './DiscoveredRosterSkeleton'
 import { MostTaken } from './MostTaken'
 import { sharesByFaction, showsShares, tournamentShares } from './tournamentShares'
@@ -68,6 +68,9 @@ const LEGALITY_GROUPS = ungrouped([
   { label: 'Legal today', value: 'legal' },
   { label: 'No longer legal', value: 'outdated' },
 ])
+
+/** How long a press may wait to be drawn with its lists; past this it shows first, so it never seems missed. */
+const DRAWN_TOGETHER_MS = 50
 
 type FirstPage = QueryData<typeof tournamentListsQuery>
 const NO_FACTIONS: NonNullable<QueryData<typeof factionIndexQuery>>['factions'] = []
@@ -164,12 +167,24 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
   const choices = countedUnder(first?.tally)
   const active = Object.values(search).some(Boolean)
   const queryClient = useQueryClient()
-  const choose = (next: WinningSearch) => {
-    // Asked for at the press, so the lists are on their way while the page draws the choice.
-    void queryClient.prefetchInfiniteQuery(tournamentListsQuery(next))
+  // The choice still waiting for its lists, which a press made meanwhile adds to.
+  const waiting = useRef<WinningSearch | null>(null)
+  useEffect(() => () => void (waiting.current = null), [])
+  const asked = () => waiting.current ?? search
+  const choose = async (next: WinningSearch) => {
+    waiting.current = next
+    // This device answers in a moment, so a choice and its lists are drawn once, together, unless it is busy. The server
+    // takes longer, so a choice it answers shows at once.
+    if (holdsTournamentLists())
+      await Promise.race([
+        queryClient.infiniteQuery(tournamentListsQuery(next)).catch(() => {}),
+        new Promise((resolve) => setTimeout(resolve, DRAWN_TOGETHER_MS)),
+      ])
+    if (waiting.current !== next) return
+    waiting.current = null
     void navigate({ to: '/rosters', search: { view: 'tournament-lists', ...next }, replace: true, resetScroll: false })
   }
-  const chooseFacet = (key: string, facet: Facet | undefined) => choose({ ...search, [key]: facetText(facet) })
+  const chooseFacet = (key: string, facet: Facet | undefined) => void choose({ ...asked(), [key]: facetText(facet) })
 
   // Once the page is up and idle, this device loads every list and answers the filters itself. What is on screen stays.
   const router = useRouter()
@@ -229,7 +244,7 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
             onboarding="discover-filters"
             label="List"
             query={search.q ?? ''}
-            onQuery={(next) => choose({ ...search, q: next.trim() || undefined })}
+            onQuery={(next) => void choose({ ...asked(), q: next.trim() || undefined })}
             placeholder="Search lists, events, units…"
             maxQueryLength={ROSTER_SEARCH_MAX_LENGTH}
             dimensions={choices}
@@ -238,9 +253,9 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
             period={{
               label: 'Played',
               value: periodSearch(search),
-              onChange: (next) => choose({ ...search, period: undefined, from: undefined, to: undefined, ...next }),
+              onChange: (next) => void choose({ ...asked(), period: undefined, from: undefined, to: undefined, ...next }),
             }}
-            onClear={() => choose({})}
+            onClear={() => void choose({})}
             updating={updating}
             summary={active && lists ? countLabel(total, 'list') : null}
           />
@@ -248,6 +263,7 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
             dimensions={first?.lines ? countedUnder(first.lines) : choices}
             // Each press adds to what is chosen now, while the lines stay those of the faction they were counted for.
             value={{ ...facets, faction: counted.faction }}
+            latest={() => facetsOf(asked(), WINNING_FACETS)}
             onChange={chooseFacet}
           />
         </div>

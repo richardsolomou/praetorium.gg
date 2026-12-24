@@ -33,10 +33,13 @@ export function pressedFacet(facet: Facet | undefined, pressed: string): Facet {
 export function MostTaken({
   dimensions,
   value,
+  latest,
   onChange,
 }: {
   dimensions: readonly FilterDimension[]
   value: Readonly<Record<string, Facet | undefined>>
+  /** What is chosen at a press, where a press just before it may not be drawn yet. */
+  latest?: () => Readonly<Record<string, Facet | undefined>>
   onChange: (key: string, facet: Facet) => void
 }) {
   // What a line showed as a name in it was pressed, so none moves out from under the pointer. It holds for the choices that
@@ -98,7 +101,7 @@ export function MostTaken({
               aria-pressed={key === 'faction' ? undefined : pressed}
               aria-label={pressed ? option.label : `${option.label}, taken by ${taken}${taken.endsWith('%') ? ' of lists' : ''}`}
               onClick={() => {
-                const next = key === 'faction' ? { in: [option.value], out: [] } : pressedFacet(value[key], option.value)
+                const next = key === 'faction' ? { in: [option.value], out: [] } : pressedFacet((latest?.() ?? value)[key], option.value)
                 setHeld((current) => ({ ...current, [key]: { chosen: next.in.join(), names: options.map((shown) => shown.option.value) } }))
                 onChange(key, next)
               }}
