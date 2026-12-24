@@ -1,27 +1,17 @@
 import { useQuery } from '@tanstack/react-query'
 import { useRouterState } from '@tanstack/react-router'
-import { type ComponentProps, type ReactNode, useState } from 'react'
+import { type ComponentProps, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { ROSTER_NAME_MAX_LENGTH } from '../../../core/battle'
-import {
-  type CombatPatrol,
-  patrolEnhancement,
-  patrolIdOf,
-  patrolModels,
-  patrolPick,
-  patrolWargear,
-  startingPicks,
-} from '../../../core/combatPatrol'
+import { type CombatPatrol, patrolEnhancement, patrolIdOf, patrolModels, patrolPick, startingPicks } from '../../../core/combatPatrol'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { errorMessage } from '../../queryClient'
 import { factionIndexQuery, factionQuery, meQuery } from '../../queries'
 import { useOrigin } from '../../useOrigin'
 import { useAccountPrompt } from './AccountPrompt'
 import { ChoiceMark } from './ArmyChoiceFields'
-import { Pane } from './builder/Pane'
-import { Section } from './builder/Section'
-import { UnitCard } from './builder/UnitCard'
 import type { ListBuilder } from './ListBuilder'
+import { ChosenEnhancement, PatrolForce, patrolForce } from './PatrolForce'
 import { RosterActionsMenu } from './RosterActionsMenu'
 import { RosterExchangeDialog } from './RosterExchangeDialog'
 import { RosterExportDialog } from './RosterExportDialog'
@@ -29,6 +19,7 @@ import { RosterBody, RosterHeader, RosterOutline, RosterShell, RosterUnits } fro
 import { type RosterSetup, RosterSetupDialog } from './RosterSetupDialog'
 import { RosterShareDialog } from './RosterShareDialog'
 import { rosterSetupOf } from './rosterDraft'
+import { usePrintWhenReady } from './usePrintWhenReady'
 import { useRosterActions } from './useRosterActions'
 import { useRosterAutosave } from './useRosterAutosave'
 import { RosterLoanDialog } from './RosterLoanDialog'
@@ -44,6 +35,7 @@ export function PatrolRoster({
   locked = false,
   guest,
   fielded = false,
+  print = false,
 }: ComponentProps<typeof ListBuilder>) {
   const { data: me } = useQuery(meQuery())
   const { data: factionIndex } = useQuery(factionIndexQuery())
@@ -51,7 +43,6 @@ export function PatrolRoster({
   const [name, setName] = useState(openedName)
   const [setup, setSetup] = useState(openedSetup)
   const [picks, setPicks] = useState(initial.picks)
-  const [open, setOpen] = useState<number | null>(null)
   const [editing, setEditing] = useState(false)
   const [sharing, setSharing] = useState(false)
   const [lending, setLending] = useState(false)
@@ -100,11 +91,11 @@ export function PatrolRoster({
     applied,
     saveDraft: () => save.mutateAsync(),
   })
+  usePrintWhenReady(print && Boolean(patrol))
   if (!faction) return <RosterOutline editable={false} guest={Boolean(guest)} />
   const enhancement = patrol && patrolEnhancement(patrol, picks)
   const ownsSaved = Boolean(savedId) && !fielded && ((editable && !guest) || locked)
   const choose = (id: string) => patrol && setPicks([patrolPick(patrol.id, id)])
-  const unit = open === null ? undefined : patrol?.units[open]
 
   return (
     <RosterShell saving={saving} saveError={save.isError}>
@@ -155,66 +146,27 @@ export function PatrolRoster({
           />
         }
       />
-      <RosterBody>
-        <RosterUnits>
-          {patrol ? (
-            <>
-              <EnhancementSection>
-                <EnhancementChoice patrol={patrol} chosen={enhancement?.id} editable={editable} onChoose={choose} />
-              </EnhancementSection>
-              <Section title="Units" count={patrol.units.length}>
-                <div className="phone-bleed">
-                  {patrol.units.map((each, at) => (
-                    <UnitCard
-                      key={each.id}
-                      unit={{
-                        entryId: each.id,
-                        name: each.name,
-                        modelCount: patrolModels(each),
-                        wargear: patrolWargear(each),
-                        attachment: null,
-                        enhancements: [],
-                        upgrades: [],
-                      }}
-                      warlord={each.warlord}
-                      editable={false}
-                      selected={open === at}
-                      onSelect={() => setOpen(at)}
-                    />
-                  ))}
-                </div>
-              </Section>
-            </>
-          ) : (
+      {patrol ? (
+        <PatrolForce
+          units={patrolForce(patrol)}
+          enhancement={
+            editable ? (
+              <EnhancementChoice patrol={patrol} chosen={enhancement?.id} onChoose={choose} />
+            ) : (
+              <ChosenEnhancement name={enhancement?.name} />
+            )
+          }
+        />
+      ) : (
+        <RosterBody>
+          <RosterUnits>
             <p className="py-4 text-sm text-dim">
               This Combat Patrol is no longer in the army data.
               {editable ? ' Choose another with Edit roster setup.' : ''}
             </p>
-          )}
-        </RosterUnits>
-        <Pane variant="loadout" threeColumn={false} open={open !== null} title={unit?.name ?? 'Unit'} onClose={() => setOpen(null)}>
-          {unit ? (
-            <div className="px-3 pb-3 [--gutter:--spacing(3)]">
-              {unit.models.map((model) => (
-                <Section key={model.name} title={model.name} count={model.count}>
-                  <ul className="space-y-0.5 text-sm text-dim">
-                    {model.wargear.map((item) => (
-                      <li key={item.name}>
-                        {item.count > 1 ? <span className="readout">{item.count}x </span> : null}
-                        {item.name}
-                      </li>
-                    ))}
-                  </ul>
-                </Section>
-              ))}
-            </div>
-          ) : (
-            <div className="flex h-full items-center justify-center p-6">
-              <p className="max-w-52 text-center text-xs text-faint">Select a unit from the roster to see its loadout.</p>
-            </div>
-          )}
-        </Pane>
-      </RosterBody>
+          </RosterUnits>
+        </RosterBody>
+      )}
       {guest?.onSave ? (
         <footer className="sticky bottom-0 z-20 flex items-center gap-3 border-t border-edge bg-void px-4 py-2.5">
           <p className="min-w-0 flex-1 text-2xs text-dim">Kept on this device until you save it to an account.</p>
@@ -284,29 +236,15 @@ export function PatrolRoster({
 
 const noop = () => {}
 
-/** Headed as the list's shelves are, without their count, since a patrol always has one. */
-const EnhancementSection = ({ children }: { children: ReactNode }) => (
-  <section>
-    <h2 className="phone-bleed bleed-px-0 border-b border-parchment/60 pt-3 pb-1.5 font-display text-xl leading-tight font-bold text-bone max-sm:w-auto">
-      Enhancement
-    </h2>
-    <div className="pb-1">{children}</div>
-  </section>
-)
-
 function EnhancementChoice({
   patrol,
   chosen,
-  editable,
   onChoose,
 }: {
   patrol: CombatPatrol
   chosen: string | undefined
-  editable: boolean
   onChoose: (id: string) => void
 }) {
-  if (!editable)
-    return <p className="py-1 text-sm font-semibold text-achieved">{patrol.enhancements.find((each) => each.id === chosen)?.name}</p>
   return (
     <fieldset aria-label="Enhancement" className="phone-bleed grid sm:grid-cols-2 sm:gap-x-4">
       {patrol.enhancements.map((each) => (

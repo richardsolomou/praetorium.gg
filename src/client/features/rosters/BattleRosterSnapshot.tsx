@@ -8,6 +8,8 @@ import { rosterWaivers } from '../../components/FormatWaivers'
 import { useBattleSizes } from '../../components/battleSizes'
 import { ListBuilder, type FrozenRoster } from './ListBuilder'
 import { NO_PREP } from './rosterDraft'
+import { ChosenEnhancement, frozenForce, PatrolForce } from './PatrolForce'
+import { isPatrolList } from '../../../core/combatPatrol'
 import { RosterBody, RosterHeader, RosterShell, RosterUnits } from './RosterPresentation'
 import { usePrintWhenReady } from './usePrintWhenReady'
 
@@ -39,8 +41,27 @@ export function BattleRosterSnapshot({
   const retiredFaction = frozen ? { ...frozenFaction(frozen), edition } : undefined
   const faction = retiredFaction ?? factionResult.data
   const reading = rosterReading(roster)
-  usePrintWhenReady(Boolean(print) && reading.kind === 'text')
+  usePrintWhenReady(Boolean(print) && (reading.kind === 'text' || isPatrolList(built)))
 
+  if (built && isPatrolList(built))
+    return (
+      <main className="flex h-full w-full min-w-0 max-w-full flex-col overflow-x-hidden">
+        <RosterShell>
+          <RosterHeader
+            name={roster.name}
+            faction={faction}
+            factionLinked={!frozen}
+            edition={edition}
+            factionLoading={factionResult.isLoading}
+            limit={built.limit}
+            unitCount={built.units.length}
+            modelCount={built.units.reduce((total, unit) => total + unit.models, 0)}
+            detachments={detachments(built)}
+          />
+          <PatrolForce units={frozenForce(built.units)} enhancement={<ChosenEnhancement name={built.patrolEnhancement} />} />
+        </RosterShell>
+      </main>
+    )
   if (built && reading.kind === 'roster') {
     // The log keeps the IDs the list was fielded with; the builder prices and opens its units on the IDs served today, as
     // every reader of history does, so a pick a fold or the retired-ID map moved opens its datasheet.
