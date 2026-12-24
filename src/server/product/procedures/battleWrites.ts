@@ -445,6 +445,8 @@ export async function removeBattlePlayerIn(tx: Context, args: unknown[]) {
   await touchBattleSeats(tx, battleId)
   for (const player of await tx.db.battleUsers.battleId.filter(battleId)) await touchProduct(tx, player.userId, 'battles', 'onboarding')
   await tx.db.battleUsers.key.delete(seat.key)
+  // An invitation they hold leads to its link again rather than this battle, even one already read, which nothing else refreshes.
+  await touchProduct(tx, userId, 'notifications')
   // Back to a draft, so no seat's summary may stay.
   await dropBattleSummaries(tx, battleId)
   // The link they joined through would let them straight back in, so the creator shares a new one.
