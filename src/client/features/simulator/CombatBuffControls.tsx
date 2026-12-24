@@ -9,6 +9,7 @@ import {
   combatRuleDefault,
   combatRuleOptionPicks,
 } from '../../../core/combatRules'
+import { battleChipLabels, battleChoices } from '../../../core/battleChoices'
 import { combatTextKey } from '../../../core/combatRuleCompiler'
 import { combatReadingFor } from '../../../core/combatReading'
 import type { LoadoutUnit } from '../rosters/builder/loadoutModel'
@@ -74,7 +75,7 @@ export function CombatBuffControls({ side, combatant, opponent }: { side: string
         choices: [
           // A rule with a switch for each option shows the battle's pick as the switches it turns on.
           ...(rule.battlePick && !picks
-            ? [{ value: BATTLE_PICK, label: `${rule.battlePick.label} · Picked in this battle`, effects: rule.battlePick.effects }]
+            ? [{ value: BATTLE_PICK, label: `${recordedOptions(rule)} · Picked in this battle`, effects: rule.battlePick.effects }]
             : []),
           ...options.filter(
             (choice) => choice.effects.some((effect) => combatEffectAppliesTo(effect, role, opposingKeywords)) || switchedOn(choice.value),
@@ -213,6 +214,12 @@ export function CombatBuffControls({ side, combatant, opponent }: { side: string
       </section>
     </section>
   )
+}
+
+/** The options a battle recorded, by the short names the unit's datasheet gives their chips, as "Protector and Conqueror". */
+function recordedOptions(rule: CombatRule) {
+  const short = battleChipLabels(rule.name, battleChoices([rule])[0]?.options ?? [])
+  return formatList(rule.battlePick!.options.map((option) => short.get(option) ?? option))
 }
 
 /** The options switched on of a rule whose player applies several together, by their place in `picks`' first ones. */

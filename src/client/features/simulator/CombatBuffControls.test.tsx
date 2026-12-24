@@ -51,9 +51,9 @@ function shown(rules: CombatRule[], picks: Record<string, string[]>) {
   return { container, selectRule }
 }
 
-it('shows two options a battle recorded together as the rule’s choice, marked as picked in the battle', () => {
-  const doctrina = rule('Doctrina Imperatives', [option('Protector', 'Heavy'), option('Conqueror', 'Assault')])
-  const { container } = shown([doctrina], { 'Doctrina Imperatives': ['Protector', 'Conqueror'] })
+it('shows two options a battle recorded together as the rule’s choice, named as on the datasheet and marked as picked in the battle', () => {
+  const doctrina = rule('Doctrina Imperatives', [option('Protector Imperative', 'Heavy'), option('Conqueror Imperative', 'Assault')])
+  const { container } = shown([doctrina], { 'Doctrina Imperatives': ['Protector Imperative', 'Conqueror Imperative'] })
   expect(container.querySelector('[aria-label="Attacker Doctrina Imperatives"]')?.textContent).toContain(
     'Protector and Conqueror · Picked in this battle',
   )

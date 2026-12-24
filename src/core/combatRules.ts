@@ -87,7 +87,7 @@ export type CombatRule = {
   battlePick?: BattlePick
 }
 /** Named options of one rule a unit has together, as a battle recorded them, with what they give it. */
-export type BattlePick = { options: string[]; label: string; effects: CombatRuleEffect[] }
+export type BattlePick = { options: string[]; effects: CombatRuleEffect[] }
 /** The choice of a rule standing for its `battlePick`, beside 0 for off and its own choices from 1. No link or saved matchup holds it. */
 export const BATTLE_PICK = -1
 
@@ -594,11 +594,7 @@ export function battlePickOf(rule: CombatRule, options: readonly string[]): Batt
     return first ? [{ option, effects: first.effects }] : []
   })
   if (!picked.length) return null
-  return {
-    options: picked.map(({ option }) => option),
-    label: picked.map(({ option }) => option).join(' and '),
-    effects: picked.flatMap(({ effects }) => effects),
-  }
+  return { options: picked.map(({ option }) => option), effects: picked.flatMap(({ effects }) => effects) }
 }
 
 /** A unit's rules with the options a battle recorded for it, by rule name, as the choice each starts on (`battlePickOf`). */
