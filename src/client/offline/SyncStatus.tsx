@@ -19,6 +19,7 @@ import { downloadFile } from '../downloadFile'
 import { errorMessage } from '../queryClient'
 import { countLabel } from '../text'
 import { forgetFrozenScreens } from '../features/shell/frozenScreen'
+import { useScreenHydrated } from '../features/shell/ScreenHydration'
 
 /** Opens the sync dialog; a `'sign-out'` detail asks before signing out with local changes. */
 export const OPEN_SYNC_EVENT = 'praetorium-open-sync'
@@ -26,7 +27,9 @@ export const OPEN_SYNC_EVENT = 'praetorium-open-sync'
 export function SyncStatus() {
   const client = useQueryClient()
   const { data: me } = useQuery(meQuery())
-  const { data: state } = useQuery({ ...localWorkQuery(), enabled: Boolean(me) })
+  const screenHydrated = useScreenHydrated()
+  // Battle filters read the same work, so an answer this early could reach that screen before it hydrates.
+  const { data: state } = useQuery({ ...localWorkQuery(), enabled: Boolean(me) && screenHydrated })
   const [online, setOnline] = useState(true)
   const [signingOut, setSigningOut] = useState(false)
   const [pendingOwner, setPendingOwner] = useState<string | null>(null)
@@ -45,7 +48,8 @@ export function SyncStatus() {
     let operationsPending = false
     let timer: ReturnType<typeof setTimeout> | undefined
     const run = async () => {
-      if (!active || running) return
+      // Restoring the saved work fills the screen's queries; the listeners below start at once, as signing out needs one.
+      if (!active || running || !screenHydrated) return
       running = true
       clearTimeout(timer)
       setOnline(navigator.onLine)
@@ -107,7 +111,7 @@ export function SyncStatus() {
       window.removeEventListener(OPEN_SYNC_EVENT, show)
       document.removeEventListener('visibilitychange', wake)
     }
-  }, [client, me])
+  }, [client, me, screenHydrated])
   const operations = state?.owner === me?.id ? (state?.operations ?? []) : []
   const groups = [...new Set(operations.map((operation) => operation.resource))]
   const conflicts = operations.filter((operation) => operation.status !== 'pending')

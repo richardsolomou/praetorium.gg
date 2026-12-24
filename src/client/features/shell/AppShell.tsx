@@ -481,9 +481,9 @@ function AppFrame() {
                       <AfterScreenHydrates>
                         <OfflineReference />
                         <AppPersistence />
-                        <SyncStatus />
                       </AfterScreenHydrates>
                       <PressHaptics />
+                      <SyncStatus />
                       <WebMcp />
                       <Outlet />
                     </ScreenHydration>

@@ -1,6 +1,7 @@
 import { createContext, memo, startTransition, useContext, useEffect, useState, type ReactNode } from 'react'
 
-const ScreenHydrated = createContext(false)
+/** True outside `ScreenHydration`, where no page the server drew is waiting to hydrate. */
+const ScreenHydrated = createContext(true)
 
 /**
  * Skips its own render when only the context above it changed. React looks for boundaries still to hydrate below a component
@@ -33,5 +34,8 @@ export function ScreenHydration({ children }: { children: ReactNode }) {
  * press on it.
  */
 export function AfterScreenHydrates({ children }: { children: ReactNode }) {
-  return useContext(ScreenHydrated) ? children : null
+  return useScreenHydrated() ? children : null
 }
+
+/** The same wait for a component that also has work to do before then. */
+export const useScreenHydrated = () => useContext(ScreenHydrated)
