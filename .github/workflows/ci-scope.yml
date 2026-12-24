@@ -7,6 +7,9 @@ on:
         value: ${{ jobs.changes.outputs.runtime }}
       draft:
         value: ${{ jobs.changes.outputs.draft }}
+      tested:
+        description: The lanes a push to main can skip, since the merged pull request's run passed them in full on the same files
+        value: ${{ jobs.changes.outputs.tested }}
 
 permissions:
   contents: read
@@ -15,11 +18,14 @@ jobs:
   changes:
     runs-on: ubuntu-latest
     permissions:
+      # To find the pull request run that tested a merge.
+      actions: read
       contents: read
       pull-requests: read
     outputs:
       runtime: ${{ steps.scope.outputs.runtime }}
       draft: ${{ steps.draft.outputs.draft == 'true' }}
+      tested: ${{ steps.tested.outputs.lanes }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -44,3 +50,25 @@ jobs:
         # The event carries the draft state it was sent with, and pushing while marking the PR ready sends two events
         # whose runs cancel each other, so the run that survives reads the PR as it is now.
         run: echo "draft=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" >> "$GITHUB_OUTPUT"
+      # Nothing below may fail this job: without an answer `tested` stays empty and main runs every lane.
+      - name: Find the pull request run that tested this merge
+        id: run
+        if: github.event_name == 'push'
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/testedLanes.ts find
+      - uses: richardsolomou/ras-stack/actions/setup-js@v1
+        if: steps.run.outputs.id != ''
+        continue-on-error: true
+        timeout-minutes: 3
+      - name: List the lanes that run passed in full
+        id: tested
+        if: steps.run.outputs.id != ''
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ steps.run.outputs.id }}
+        run: node scripts/testedLanes.ts lanes "$RUN"

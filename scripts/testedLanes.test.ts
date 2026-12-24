@@ -1,0 +1,90 @@
+import fs from 'node:fs'
+import { expect, it } from 'vitest'
+import { parse } from 'yaml'
+import { LANES, lanesPassedInFull, type Selected } from './testedLanes'
+
+const jobs = [
+  'changes / changes',
+  'static-lane / static',
+  'unit-lane / unit',
+  'integration-lane / integration suites (1)',
+  'integration-lane / integration suites (2)',
+  'integration-lane / integration',
+  'integration-lane / client-text',
+  'build-lane / build',
+  'browser-build / Browser-test build',
+  'e2e-lane / E2E runner 1 of 2',
+  'e2e-lane / E2E runner 2 of 2',
+  'points-lane / points',
+  'ready',
+].map((name) => ({ name, conclusion: 'success' }))
+const suites = ['isolated a.integration.test.ts', 'client-text b.integration.test.ts']
+const everything: Selected = { runtime: true, points: true, e2e: 'all', integration: { changed: suites, all: suites } }
+
+it('skips every lane a pull request ran in full', () => {
+  expect(lanesPassedInFull(jobs, everything)).toEqual([...LANES])
+})
+
+it.each<[string, Partial<Selected>, string[]]>([
+  ['browser tests narrowed to some specs', { e2e: 'e2e/battle.spec.ts' }, ['static', 'unit', 'integration', 'build', 'points']],
+  ['no browser test', { e2e: '' }, ['static', 'unit', 'integration', 'build', 'points']],
+  [
+    'integration suites narrowed to some',
+    { integration: { changed: suites.slice(1), all: suites } },
+    ['static', 'unit', 'build', 'e2e', 'points'],
+  ],
+  ['integration suites that could not be listed', { integration: { changed: [], all: [] } }, ['static', 'unit', 'build', 'e2e', 'points']],
+  ['no points check', { points: false }, ['static', 'unit', 'integration', 'build', 'e2e']],
+  ['documentation only', { runtime: false }, []],
+])('runs what a pull request left out: %s', (_, narrowed, lanes) => {
+  expect(lanesPassedInFull(jobs, { ...everything, ...narrowed })).toEqual(lanes)
+})
+
+it.each(['skipped', 'failure', 'cancelled', null])('runs a lane with a job that ended as %s', (conclusion) => {
+  const ended = jobs.map((job) => (job.name === 'e2e-lane / E2E runner 2 of 2' ? { ...job, conclusion } : job))
+  expect(lanesPassedInFull(ended, everything)).not.toContain('e2e')
+})
+
+it('runs a lane the run lists only as a skipped call', () => {
+  const skipped = [...jobs.filter(({ name }) => !name.startsWith('e2e-lane')), { name: 'e2e-lane', conclusion: 'skipped' }]
+  expect(lanesPassedInFull(skipped, everything)).not.toContain('e2e')
+})
+
+const workflow = (file: string) => fs.readFileSync(new URL(`../.github/workflows/${file}`, import.meta.url), 'utf8')
+
+it.each(LANES)('skips the %s lane on main only by its own name', (lane) => {
+  const { jobs: calls } = parse(workflow('ci.yml')) as { jobs: Record<string, { if?: string; needs: string | string[] }> }
+  const call = calls[`${lane}-lane`]!
+  expect([call.needs].flat()).toContain('changes')
+  expect([...call.if!.matchAll(/!contains\(needs\.changes\.outputs\.tested, '(\w+)'\)/g)].map(([, name]) => name)).toEqual([lane])
+})
+
+// A skipped lane passes its required check, so a pull request must never get an answer, and a failed lookup must not stop main's run.
+it('looks for a tested merge only on main, and never fails the job over it', () => {
+  type Step = { id?: string; if?: string; 'continue-on-error'?: boolean }
+  const { changes } = (parse(workflow('ci-scope.yml')) as { jobs: { changes: { outputs: Record<string, string>; steps: Step[] } } }).jobs
+  const steps = changes.steps.slice(changes.steps.findIndex(({ id }) => id === 'run'))
+  expect(changes.outputs.tested).toBe('${{ steps.tested.outputs.lanes }}')
+  expect(steps.map(({ id, if: condition, 'continue-on-error': tolerated }) => [id, condition, tolerated])).toEqual([
+    ['run', "github.event_name == 'push'", true],
+    [undefined, "steps.run.outputs.id != ''", true],
+    ['tested', "steps.run.outputs.id != ''", true],
+  ])
+})
+
+// Main skips a lane on the word of a pull request's run, so a new way for a lane to do less there must reach `Selected` first.
+it('knows every step of a lane that depends on the event', () => {
+  const lines = fs
+    .readdirSync(new URL('../.github/workflows/', import.meta.url))
+    .filter((file) => /^ci-.*\.yml$/.test(file) && file !== 'ci-scope.yml')
+    .flatMap((file) =>
+      workflow(file)
+        .split('\n')
+        .filter((line) => /github\.(?:event|ref|head_ref|base_ref)/.test(line))
+        .map((line) => `${file}: ${line.trim()}`),
+    )
+  expect(lines).toEqual([
+    "ci-build.yml: if: github.event_name == 'pull_request'",
+    "ci-integration.yml: CHANGED: ${{ github.event_name == 'pull_request' && '--changed HEAD^1 --passWithNoTests' || '' }}",
+  ])
+})
