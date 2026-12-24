@@ -85,6 +85,8 @@ it('keeps the account answer a page carried over the older one this device kept'
   client.setQueryData(favourites, ['new'])
   keepsFavourites(['old'])
   projectLocalState(state)
+  // Another tab's save reads the whole store back.
+  projectLocalState(structuredClone(state))
   expect(client.getQueryData(favourites)).toEqual(['new'])
 })
 
@@ -94,10 +96,13 @@ it('shows an account answer only this device holds, and marks it to be read agai
   expect(client.getQueryState(favourites)).toMatchObject({ data: ['old'], isInvalidated: true })
 })
 
-it('shows a change that still waits on this device over the answer the page carried', () => {
+it.each([
+  ['its own', { resource: 'query:["favourite-factions"]' }],
+  ['one made beside it', { resource: 'query:["collection-wishes"]', related: ['query:["favourite-factions"]'] }],
+])('shows a change that still waits on this device over the answer the page carried, as %s', (_whose, operation) => {
   client.setQueryData(favourites, ['new'])
   keepsFavourites(['mine'])
-  state.operations = [{ resource: 'query:["favourite-factions"]' } as (typeof state.operations)[number]]
+  state.operations = [operation as (typeof state.operations)[number]]
   projectLocalState(state)
   expect(client.getQueryState(favourites)).toMatchObject({ data: ['mine'], isInvalidated: false })
 })

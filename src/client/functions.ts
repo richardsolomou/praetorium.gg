@@ -5,6 +5,7 @@ import { battleFilterActive, matchesBattle, type BattleFilter } from '../core/ba
 import type { BattlesCursor } from '../contracts/battles'
 import * as server from './offline/sharedReads'
 import { referenceRead } from './offline/runtime'
+import { changes } from './offline/syncEngine'
 import {
   catalogueChangesKey,
   combatUnitsKey,
@@ -97,11 +98,12 @@ export function projectLocalState(state: LocalState) {
   for (const [resource, document] of Object.entries(state.documents)) {
     if (!resource.startsWith('query:')) continue
     const previous = projectedQueries.documents.get(resource)
-    if (previous === document) continue
     projectedQueries.documents.set(resource, document)
+    // Read back after another tab saves, every document is a new object, though most say what they did.
+    if (previous === document || JSON.stringify(previous) === JSON.stringify(document)) continue
     const queryKey = JSON.parse(resource.slice(6)) as unknown[]
     const held = client.getQueryState(queryKey)
-    const decided = isOffline() || state.operations.some((operation) => operation.resource === resource)
+    const decided = isOffline() || state.operations.some((operation) => changes(operation, resource))
     // What this device kept before the page opened may be older than what the page carried, unless a change still waits here.
     if (!decided && !previous && held?.data !== undefined) continue
     client.setQueryData(queryKey, document.data)
