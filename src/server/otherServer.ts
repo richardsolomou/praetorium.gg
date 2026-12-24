@@ -10,7 +10,6 @@ export async function anotherServerAnswers({
   request = fetch,
   pause = () => delay(2_000),
 }: { address?: string; request?: typeof fetch; pause?: () => Promise<unknown> } = {}) {
-  if (!address) return false
   for (let attempt = 0; attempt < 3; attempt++) {
     if (attempt) await pause()
     try {
@@ -18,7 +17,7 @@ export async function anotherServerAnswers({
       await response.body?.cancel()
       if (response.ok) return true
     } catch {
-      // No answer this time.
+      // No answer this time, or no address to ask.
     }
   }
   return false

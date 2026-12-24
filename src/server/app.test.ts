@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { readiness, syncState, warm } from './app'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { readiness, warm } from './app'
 import { prepareReference } from './referenceApi'
 import type { Steps } from '../shared/steps'
 
@@ -110,35 +110,75 @@ it('still answers startup readiness when the reference cannot be prepared', asyn
 })
 
 describe('a first build that fails', () => {
-  const failing = {
+  const failing = () => ({
     ...projections(),
     *construction(): Steps<void> {
       yield
       throw new Error('edition has no catalogue data')
     },
+  })
+  /** Another server that answers until `gone`, asked again at once, and how often it was asked. */
+  function otherServer(gone = false) {
+    const state = { gone, asked: 0 }
+    const answers = async () => {
+      state.asked++
+      return !state.gone
+    }
+    return { state, answers, askAgain: () => new Promise<void>((resolve) => setTimeout(resolve, 0)) }
   }
-  const reported = () => vi.spyOn(console, 'error').mockImplementation(() => {})
+  const settles = (warming: Promise<void>) => {
+    const outcome = { ready: false }
+    void warming.then(() => (outcome.ready = true))
+    return outcome
+  }
+  beforeEach(() => void vi.spyOn(console, 'error').mockImplementation(() => {}))
+  afterEach(() => void vi.restoreAllMocks())
 
-  it('leaves the server unhealthy while another one answers, so a deploy never replaces it', async () => {
-    reported()
-    await warm(failing, true, undefined, async () => true)
-    expect(syncState().status).toBe('failed')
+  it('never finishes the start while another server answers, and serves what it can once none does', async () => {
+    const other = otherServer()
+    const outcome = settles(warm(failing(), true, undefined, other))
+    await turns(20)
+    const whileAnswering = outcome.ready
+    other.state.gone = true
+    await turns(20)
+    expect({ whileAnswering, afterwards: outcome.ready }).toEqual({ whileAnswering: false, afterwards: true })
   })
 
-  it('still serves what it can when no other server answers', async () => {
-    reported()
-    const before = syncState()
-    await warm(failing, true, undefined, async () => false)
-    expect(syncState()).toBe(before)
+  it('asks this server’s public address, which nothing routes to it before it is ready', async () => {
+    vi.stubEnv('APP_URL', 'https://example.test')
+    const asked: string[] = []
+    vi.stubGlobal('fetch', async (input: URL) => {
+      asked.push(input.href)
+      return new Response(null, { status: 200 })
+    })
+    const outcome = settles(warm(failing(), true))
+    await turns(20)
+    vi.unstubAllGlobals()
+    // Asked once, and waiting before it asks again.
+    expect({ asked, ready: outcome.ready }).toEqual({ asked: ['https://example.test/api/health'], ready: false })
   })
 
-  it('changes nothing for a server already serving, whose catalogue swap failed', async () => {
-    reported()
-    const before = syncState()
-    const asked = vi.fn(async () => true)
-    await warm(failing, false, undefined, asked)
+  it('starts no other warm read while it is held', async () => {
+    const reads = vi.fn(async () => {})
+    settles(warm(failing(), true, reads, otherServer()))
+    await turns(20)
+    expect(reads).not.toHaveBeenCalled()
+  })
+
+  it('lets go once a newer catalogue replaces the one that failed', async () => {
+    const instance = failing()
+    const outcome = settles(warm(instance, true, undefined, otherServer()))
+    await turns(20)
+    instance.construction = construction(0).steps
+    await turns(20)
+    expect(outcome.ready).toBe(true)
+  })
+
+  it('asks nothing for a server already serving, whose catalogue swap failed', async () => {
+    const other = otherServer()
+    await warm(failing(), false, undefined, other)
     await turns(5)
-    expect({ state: syncState(), asked: asked.mock.calls.length }).toEqual({ state: before, asked: 0 })
+    expect(other.state.asked).toBe(0)
   })
 })
 
