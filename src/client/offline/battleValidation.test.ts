@@ -19,6 +19,7 @@ import { abilityRemindersKey } from '../queries/queryKeys'
 import { saveRosterSchema } from '../../contracts/schemas'
 import type { BattleWorkspace } from '../../contracts/battleWorkspace'
 import { openBattle, saveWaitingPress, submit } from './battleFunctions'
+import { watchBattleAnswers } from './confirmedBattles'
 import { ALICE, BOB, log, started, turns } from '../../core/battle.fixtures'
 import type { Command } from '../../core/battle'
 import { SyncEngine } from './syncEngine'
@@ -760,7 +761,7 @@ it('reads the battle whole, once, before it says what a press came to when the c
     changes: { v: 1, parts: {}, digest: 'of a screen this page never held' },
   })
   mocks.open.mockResolvedValue({ ...screen, workspace: fresh })
-  expect(await submit(input)).toEqual({ result: { outcome: 'stale', seq: 1 }, screen })
+  expect(await submit(input)).toEqual({ result: { outcome: 'stale', seq: 1 }, screen, own: null })
   expect({ read: mocks.open.mock.calls.length, saved: mocks.remember.mock.calls }).toEqual({ read: 1, saved: [[fresh, 'alice']] })
 })
 
@@ -795,6 +796,23 @@ describe('a command answered after another tab signed in as another player of th
     await press()
     expect(mocks.remember).not.toHaveBeenCalled()
   })
+})
+
+it('shows a refetch that landed first at a later sequence, beside the history the command itself left', async () => {
+  prepare(80)
+  vi.stubGlobal('window', {})
+  vi.stubGlobal('navigator', { onLine: true })
+  const leave = watchBattleAnswers('battle')
+  const at = (seq: number) => ({ kind: 'battle', view: { viewerId: 'alice', seq } })
+  let answer!: (value: unknown) => void
+  mocks.submit.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+  const pressed = submit({ data: { token: 'battle', expectedSeq: 0, command: { kind: 'set-attacker', attackerId: BOB } } })
+  await vi.waitFor(() => expect(mocks.submit).toHaveBeenCalled())
+  mocks.open.mockResolvedValue({ ...at(2), workspace: { ...workspace, serverSeq: 2 } })
+  await openBattle({ data: { token: 'battle' } })
+  answer({ result: { outcome: 'appended', seq: 1 }, screen: at(1), workspace: { ...workspace, serverSeq: 1 } })
+  expect(await pressed).toEqual({ result: { outcome: 'appended', seq: 1 }, screen: at(2), own: at(1).view })
+  leave()
 })
 
 it('blames the lost connection rather than an earlier conflict the connected battle never waited on', async () => {

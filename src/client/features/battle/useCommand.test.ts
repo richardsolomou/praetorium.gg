@@ -246,6 +246,24 @@ describe('a later step of a correction the other seat wrote ahead of', () => {
     expect(setProblem).toHaveBeenLastCalledWith(null)
   })
 
+  it.each([
+    ['a refetch showed the other seat’s change first', { view: { seq: 5, status: 'playing', picks: 'swapping' } }.view],
+    ['its answer could only be read again later', null],
+  ])('goes to the history the step before it left when %s', async (_, own) => {
+    submit
+      .mockClear()
+      // Shown at the other seat's sequence 6, though the step itself landed at 5.
+      .mockResolvedValueOnce({ ...answer('appended', 6, 'changed'), result: { outcome: 'appended', seq: 5 }, own })
+      .mockResolvedValueOnce(answer('stale', 6, 'changed'))
+    const setProblem = vi.fn()
+    await drain({ seen: { current: 4 }, setProblem, queued: { current: [first, later()] } })
+    expect(sent()).toEqual([
+      [4, undefined],
+      [5, 'saved-behind'],
+    ])
+    expect(setProblem).toHaveBeenLastCalledWith('Only part of that correction was saved.')
+  })
+
   it('stops, saying what was saved, when the other seat changed the army’s picks', async () => {
     submit
       .mockClear()

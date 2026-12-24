@@ -226,8 +226,9 @@ async function sendQueued({
   unshown?: RefObject<Set<QueuedCommand>>
 }) {
   draining.current = true
-  // The service's newest answer in this run, the history a later step was worked out against (`holds`).
-  let answered: BattleView | undefined
+  // The history the command before left, in the service's own answer to it, which a later step goes to (`holds`). A refetch can
+  // have shown a newer one meanwhile, with what the other seat wrote since.
+  let answered: { seq: number; view: BattleView | null } | undefined
   try {
     while (queued.current.length) {
       const item = queued.current.shift()
@@ -235,17 +236,14 @@ async function sendQueued({
       seen.current = Math.max(seen.current, item.basedOn)
       try {
         // Sent in this tick, so a command queued right after it, as an effect queues one, finds it ahead (`saveWaitingPress`).
-        const expected = item.holds && answered ? item.holds(answered) : undefined
-        if (expected !== undefined) item.onlyAt = answered!.seq
+        const expected = answered?.view ? item.holds?.(answered.view) : undefined
+        if (item.holds && answered) item.onlyAt = answered.seq
         const expectedSeq = item.onlyAt ?? seen.current
         const answer = await submit({ data: { token, expectedSeq, command: item.command, operationId: item.saved?.operationId } })
         const { result, screen } = answer
+        const own = answer.own === undefined && screen?.kind === 'battle' ? screen.view : answer.own
         const again =
-          result.outcome === 'stale' &&
-          expected !== undefined &&
-          screen?.kind === 'battle' &&
-          (item.tries ?? 0) < STEP_RETRIES &&
-          item.holds!(screen.view) === expected
+          result.outcome === 'stale' && expected !== undefined && own && (item.tries ?? 0) < STEP_RETRIES && item.holds!(own) === expected
         const problem = again || result.outcome === 'appended' ? null : (item.failed ?? explain(answer, item, queued.current))
         if (!again && (!item.background || result.outcome === 'refused')) setProblem(problem)
         // Before the screen shows the answer, so a result still being worked out for this command never goes on top of it.
@@ -266,7 +264,8 @@ async function sendQueued({
         if (shown?.kind === 'battle' && screen?.kind === 'battle' && shown.view.seq === screen.view.seq) predictions.delete(shown)
         if (projection?.current && screen?.kind === 'battle') projection.current.confirmed = screen
         if (screen?.kind === 'battle') seen.current = Math.max(seen.current, screen.view.seq)
-        if (screen?.kind === 'battle') answered = screen.view
+        if (own) answered = { seq: own.seq, view: own }
+        else if (own === null && result.outcome !== 'refused') answered = { seq: result.seq, view: null }
         if (again) {
           // Its saved copy was taken back with the stale answer (`submit`), so it goes again under a new operation ID.
           item.saved = undefined

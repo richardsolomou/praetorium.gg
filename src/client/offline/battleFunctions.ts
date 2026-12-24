@@ -7,6 +7,7 @@ import { REPLAY_BATCH_SIZE } from '../../contracts/battles'
 import { buildSealedEventBattle, openPairing } from '../../shared/sealedEventBattle'
 import { battleSummary } from '../../shared/battleSummary'
 import { battleDigest } from '../../core/battleDigest'
+import type { BattleView } from '../../core/battleView'
 import * as server from '../../server/functions'
 import { battleWorkspace } from '../../server/functions/offline'
 import type { BattleWorkspace } from '../../contracts/battleWorkspace'
@@ -236,7 +237,15 @@ function rebaseBehind(
 
 type Submission = Awaited<ReturnType<typeof server.submit>>
 /** What a press came to, and the battle as it now stands: whole, however the service sent it. */
-type Submitted = { result: Submission['result']; screen: OpenedBattle | null }
+type Submitted = {
+  result: Submission['result']
+  screen: OpenedBattle | null
+  /**
+   * The battle as the command itself left it, where `screen` is a newer one that landed first, or null where that could not
+   * be read. A later step of the same write goes only to this history (`useCommand`).
+   */
+  own?: BattleView | null
+}
 
 export async function submit(args: Parameters<typeof server.submit>[0]): Promise<Submitted> {
   const resource = `battle:${args.data.token}`
@@ -516,7 +525,8 @@ async function submitSaved(
     await rememberBattle(fresh, ownerId)
     // A newer acknowledged copy saved meanwhile came with its own screen, which the command queue keeps over this one.
     const current = (await hasSyncableChanges(resource)) && (await localDocument<BattleWorkspace>(resource))
-    return { result, screen: current ? await screenOf(current, ownerId) : screen }
+    const own = !whole ? null : complete.screen.view.seq === screen.view.seq ? undefined : complete.screen.view
+    return { result, screen: current ? await screenOf(current, ownerId) : screen, own }
   }
   // The queue takes the place of the press's save, so it comes after it.
   await saving
