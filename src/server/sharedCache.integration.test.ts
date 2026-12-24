@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { type AddressInfo, createServer, type Socket } from 'node:net'
 import { Redis } from 'ioredis'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { rosterDiscoveryQuerySchema } from '../core/rosterDiscovery'
@@ -86,4 +87,20 @@ it.skipIf(!process.env.VALKEY_URL)('uses the answer Valkey gave while a build he
 
   expect(await held).toBe('answer 1')
   cache.close()
+})
+
+it('neither reads nor writes wait on a Valkey that accepts a connection and says nothing', async () => {
+  const sockets = new Set<Socket>()
+  const silent = createServer((socket) => void sockets.add(socket.on('error', () => {})))
+  await new Promise<void>((resolve) => silent.listen(0, '127.0.0.1', resolve))
+  const cache = sharedCacheAt(`redis://127.0.0.1:${(silent.address() as AddressInfo).port}`)
+  const started = performance.now()
+
+  expect(await cache.read('feed', ['battles'], 60, async () => 'computed')).toBe('computed')
+  await cache.invalidate(['battles'])
+  // The first connection's wait, once; the write after it is refused at once.
+  expect(performance.now() - started).toBeLessThan(4_000)
+  cache.close()
+  for (const socket of sockets) socket.destroy()
+  await new Promise((resolve) => silent.close(resolve))
 })
