@@ -85,7 +85,7 @@ function SeatedBattle({ token, screen }: { token: string; screen: Extract<Awaite
         send={send}
         attachRoster={attachRoster}
         pending={pending}
-        problem={problem}
+        problem={problem?.text ?? null}
       />
     )
   return <Tracker view={screen.view} clock={screen.clock} missions={screen.missions} send={send} pending={pending} problem={problem} />

@@ -7,6 +7,7 @@ import { calculateRosterPrice } from '../shared/pricing'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
 import { readCatalogueComposition } from './catalogueComposition'
 import { catalogueRevision, loadCatalogue } from './catalogueIndex'
+import { legacyUnitIds } from './vsDataPoints'
 import { gladiusList, gladiusTaskForce, intercessorSquad, spaceMarines, VS_ONLY_RULES_VERSION, vsOnlySnapshot } from './vsOnly.fixtures'
 
 it('changes the validation revision when definitions, points, or game rules move', () => {
@@ -42,6 +43,44 @@ describe('a snapshot with no BSData definitions', () => {
       expect(own.edition?.id).toBe(edition.id)
       expect(bookIdsOf(own).has(book)).toBe(true)
       expect(own.detachments.get(book)?.options.map((option) => option.id)).toEqual([gladiusTaskForce.detachmentId])
+    } finally {
+      fs.rmSync(directory, { recursive: true, force: true })
+    }
+  })
+
+  it('gives the base’s own rules version what the base read, as if it had read the release itself', () => {
+    const directory = vsOnlySnapshot()
+    try {
+      const edition = readCatalogueComposition(directory)!.editions.find((entry) => entry.base)!.edition
+      const base = loadCatalogue(directory)!
+      const { vs: _read, ...read } = loadCatalogue(directory, edition, { snapshotDirectory: directory })!
+      // `vs` holds functions over the same definitions, which never compare equal.
+      const { vs: _shared, ...shared } = loadCatalogue(directory, edition, { snapshotDirectory: directory, base })!
+
+      expect(shared).toEqual(read)
+      expect(shared.vsRoster).toBe(base.vsRoster)
+      // Its own revision, over the base's prices and stat lines.
+      expect(shared.revision).not.toBe(base.revision)
+      expect([Object.keys(shared.vsPoints?.units ?? {}).length, shared.vsProfiles !== undefined]).toEqual([
+        Object.keys(base.vsPoints!.units).length,
+        true,
+      ])
+      expect(Object.keys(base.vsPoints!.units)).not.toHaveLength(0)
+    } finally {
+      fs.rmSync(directory, { recursive: true, force: true })
+    }
+  })
+
+  it('reads a rules version that froze IDs of its own from its own release, whatever the base read', () => {
+    const directory = vsOnlySnapshot()
+    try {
+      const edition = readCatalogueComposition(directory)!.editions.find((entry) => entry.base)!.edition
+      const id = Object.keys(legacyUnitIds)
+        .find((key) => key.includes('~'))!
+        .split('~')[0]!
+
+      // The snapshot holds no release for that version, so reading its own finds nothing.
+      expect(loadCatalogue(directory, { ...edition, id }, { snapshotDirectory: directory, base: loadCatalogue(directory)! })).toBeNull()
     } finally {
       fs.rmSync(directory, { recursive: true, force: true })
     }
