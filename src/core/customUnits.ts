@@ -122,6 +122,17 @@ export const removesAbilities = (pick: { custom?: CustomUnit }) => Boolean(pick.
 export const savedListIsCustom = (picks: string) =>
   picks.includes('"custom"') && (JSON.parse(picks) as { custom?: CustomUnit }[]).some(isCustomPick)
 
+/**
+ * What a roster copy an older app left on a device lacks beside the server's: every customisation (`true`), or only the
+ * abilities they take away (`'removed'`). A copy says by its marks what the code that saved it read (`downloaded`).
+ */
+export type OlderCopy = boolean | 'removed'
+export const olderCopyOf = (roster: object): OlderCopy => {
+  const marks = roster as { customUnits?: true; removedAbilities?: true }
+  if (marks.customUnits !== true) return true
+  return marks.removedAbilities === true ? false : 'removed'
+}
+
 /** The points a pick's customisation adds to the price of the unit, or takes away. */
 export const customPointsOf = (pick: { custom?: CustomUnit } | undefined) => pick?.custom?.points ?? 0
 

@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { posthog } from 'posthog-js'
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import type { OlderCopy } from '../../../core/customUnits'
 import type { RosterPick } from '../../../core/roster'
 import type { DiscoverList } from '../../../core/rosterTrending'
 import { saveRoster } from '../../functions'
@@ -35,8 +36,8 @@ export function useRosterAutosave({
   reload,
 }: {
   initial: OpenedRoster
-  /** `initial` is a copy an older app left on this device, without the customisations the server kept. */
-  olderCopy?: boolean
+  /** Whether `initial` is a copy an older app left on this device, and what of the server's it lacks. */
+  olderCopy?: OlderCopy
   prep: SavedPrep
   name: string
   setup: Omit<RosterSetup, 'name'>

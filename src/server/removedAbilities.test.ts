@@ -29,6 +29,7 @@ import {
 const drilled = `${intercessorSquad.unit}.drilled`
 const vanguard = `${gravisCaptain.unit}.vanguard`
 const strategist = `${gravisCaptain.unit}.strategist`
+const attaches = `${gravisCaptain.unit}.attaches`
 const rule = (id: string, name: string, fields: Record<string, unknown>) => ({
   kind: 'ability',
   id,
@@ -49,7 +50,7 @@ const loaded = vsOnlyProfiled(
           }),
           [gravisCaptain.unit]: {
             ...captainRecord,
-            data: { ...captainRecord.data, abilities: [vanguard, strategist], coreAbilities: [{ ability: 'leader' }] },
+            data: { ...captainRecord.data, abilities: [vanguard, strategist, attaches], coreAbilities: [{ ability: 'leader' }] },
           },
         },
       },
@@ -64,6 +65,8 @@ const loaded = vsOnlyProfiled(
         }),
         rule(vanguard, 'Vanguard', { grants: { abilities: [{ ability: 'Infiltrators', to: 'unit', named: true }] } }),
         rule(strategist, 'Strategist', { cpGain: { timing: { at: 'round-start' } } }),
+        // By its name it lets the Captain embark with the squad it leads (`deploymentRules`).
+        rule(attaches, 'Attachés', {}),
       ],
     }),
   ),
@@ -101,6 +104,14 @@ it('leaves points and legality as printed, and counts the unit as custom', () =>
   const [plain, custom] = [priced([squad(), captain()]), priced([squad(without(deepStrike)), captain(without([vanguard, 'Vanguard']))])]
   expect([custom.points, custom.errors]).toEqual([plain.points, plain.errors])
   expect([isCustomPick(squad(without(deepStrike))), isCustomPick(squad({ removed: [] }))]).toEqual([true, false])
+})
+
+it('leaves what a transport counts as printed', () => {
+  const leader = priced([squad(), captain(without([attaches, 'Attachés']))]).units[1]!
+  expect([
+    names([pickOf(gravisCaptain.entryId, without([attaches, 'Attachés']))]).includes('Attachés'),
+    leader.embarksWithBodyguard,
+  ]).toEqual([false, true])
 })
 
 it('takes what a leader’s removed ability gave from the unit it leads', () => {

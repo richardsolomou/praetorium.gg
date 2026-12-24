@@ -5,7 +5,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, expect, it } from 'vitest'
 import type { Datasheet } from '../../../../contracts/catalogue'
 import type { CustomUnit } from '../../../../core/customUnits'
-import { AbilitySummary } from './DatasheetPanel'
+import { AbilitySummary, DatasheetPanel } from './DatasheetPanel'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -103,4 +103,66 @@ it('names a removed ability to a reader, struck through, with nothing to press',
   await mount(<AbilitySummary abilities={abilities} removed={[drill]} rules={[]} written={{ custom: {} }} />)
   expect([...document.body.querySelectorAll('s')].map((each) => each.textContent)).toEqual(['Removed by Custom: Bolter Drill'])
   expect(buttons().filter((name) => /^(Remove|Put) /.test(name ?? ''))).toEqual([])
+})
+
+/** The panel on the sheet the server reads once an ability is taken away: without it, and naming it apart. */
+const panel = (written: { custom: CustomUnit; onChange?: (custom: CustomUnit) => void }) => {
+  const [stealth, drill] = ['Stealth', 'Bolter Drill'].map((name) => abilities.find((each) => each.name === name)!)
+  const sheet: Datasheet = {
+    id: 'squad',
+    slug: '',
+    referenceRoute: null,
+    name: 'Squad',
+    points: null,
+    keywords: [],
+    profiles: [],
+    abilities: abilities.filter((each) => each !== stealth && each !== drill),
+    removedAbilities: [
+      { ability: stealth!, after: 'core-ability:leader' },
+      { ability: drill!, after: 'faction' },
+    ],
+    composition: [],
+    loadout: null,
+    wargearOptions: [],
+    baseSize: null,
+    transport: null,
+    costs: [],
+    attachments: [],
+    leaders: [],
+    supporters: [],
+    keywordRules: [],
+  }
+  return (
+    <DatasheetPanel
+      catalogueId="book"
+      entryId="squad"
+      detachmentIds={[]}
+      picks={[]}
+      pickIndex={null}
+      embedded
+      providedSheet={sheet}
+      written={written}
+    />
+  )
+}
+const removed = [
+  { id: 'core-ability:stealth', name: 'Stealth' },
+  { id: 'marines.drill', name: 'Bolter Drill' },
+]
+const placed = () => {
+  const text = document.body.textContent
+  return ['Leader', 'Stealth', 'Feel No Pain', 'Bolter Drill', 'Marks'].map((name) => text.indexOf(name))
+}
+
+it('keeps abilities the sheet lost where the datasheet prints them, to put back while customising and struck through to a reader', async () => {
+  await mount(panel({ custom: { removed }, onChange: () => {} }))
+  expect(buttons()).toEqual(expect.arrayContaining(['Put Stealth back', 'Put Bolter Drill back']))
+  expect(placed()).toEqual(placed().toSorted((a, b) => a - b))
+  await act(async () => root.unmount())
+  await mount(panel({ custom: { removed } }))
+  expect([...document.body.querySelectorAll('s')].map((each) => each.textContent)).toEqual([
+    'Removed by Custom: Stealth',
+    'Removed by Custom: Bolter Drill',
+  ])
+  expect(placed()).toEqual(placed().toSorted((a, b) => a - b))
 })

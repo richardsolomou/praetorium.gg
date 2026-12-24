@@ -201,6 +201,21 @@ it("opens a roster an older release saved in its snapshot as an older app's copy
   ])
 })
 
+it('opens a device copy a release before this one left in its snapshot as one without the abilities taken away', () => {
+  const roster = { id: 'army', updatedAt: 1, picks: [{ entryId: 'captain' }], customUnits: true }
+  const saved = {
+    version: 1,
+    owner: 'alice',
+    queries: [
+      { key: ['me'], data: { id: 'alice' }, updatedAt: 1 },
+      { key: ['roster-access', 'army'], data: { roster, editable: true, olderCopy: false }, updatedAt: 5 },
+    ],
+  }
+  const client = new QueryClient()
+  restoreAppSnapshot(client, parseAppSnapshot(saved)!)
+  expect(client.getQueryData(['roster-access', 'army'])).toMatchObject({ olderCopy: 'removed' })
+})
+
 it("restores a roster this release read from the server as no older app's copy", () => {
   const saved = new QueryClient()
   saved.setQueryData(['me'], { id: 'alice' })

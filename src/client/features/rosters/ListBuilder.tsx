@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { attachedUnitCount, attachmentHost } from '../../../core/attachedUnits'
 import type { BuiltRoster, FormatRuleId, Secondary, Stratagem } from '../../../core/battle'
 import { enforces, type OptionalRuleId, ROSTER_NAME_MAX_LENGTH, waivedFormatRules } from '../../../core/battle'
+import type { OlderCopy } from '../../../core/customUnits'
 import type { RosterPick } from '../../../core/roster'
 import { useAbilityReminders } from './useAbilityReminders'
 import type { RosterSource, RosterVisibility } from '../../../core/savedRoster'
@@ -112,8 +113,8 @@ type Props = {
     updatedAt?: number
     archived?: boolean
   }
-  /** `initial` is a copy an older app left on this device, without the customisations the server kept. */
-  olderCopy?: boolean
+  /** Whether `initial` is a copy an older app left on this device, and what of the server's it lacks. */
+  olderCopy?: OlderCopy
   initialFaction?: RosterSetupFaction | null
   snapshotEdition?: Pick<CatalogueEdition, 'id' | 'name' | 'status'> | null
   /**
