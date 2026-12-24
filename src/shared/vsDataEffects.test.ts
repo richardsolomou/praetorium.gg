@@ -943,7 +943,7 @@ it('leaves out a rule that only issues Orders, gains or spends a resource, or gi
   }
   const resources = {
     gains: [gain, { resource: 'Pain token', count: { dice: 1, sides: 3, bonus: 0 }, when, roll: { min: 4 } }],
-    spends: [{ resource: 'Pain token', count: 1, when }],
+    spends: [{ resource: 'Pain token', count: 1, when, conditional: true }],
   }
   const given = { status: 'RILED UP', to: 'friendly', count: 1, withinInches: 6, recipientKeywords: ['ORKS'], when, lasts: 'next-own-turn' }
   const statuses = {

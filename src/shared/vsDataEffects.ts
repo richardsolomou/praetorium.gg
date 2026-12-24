@@ -809,7 +809,15 @@ const resourcesSchema = z.strictObject({
     .min(1)
     .optional(),
   spends: z
-    .array(z.strictObject({ resource: z.string().min(1), count: z.int().min(1), when: windowSchema, uses: usesSchema.optional() }))
+    .array(
+      z.strictObject({
+        resource: z.string().min(1),
+        count: z.int().min(1),
+        when: windowSchema,
+        uses: usesSchema.optional(),
+        conditional: z.literal(true).optional(),
+      }),
+    )
     .min(1)
     .optional(),
 })
