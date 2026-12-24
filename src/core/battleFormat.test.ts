@@ -26,29 +26,37 @@ describe('battle sizes', () => {
 describe('Combat Patrol battles', () => {
   const patrol = { limit: 0, detachmentIds: ['combat-patrol:necrons.amonhotekhs-guard'] }
   const points = { limit: 2_000, detachmentIds: ['necrons.awakened-dynasty'] }
-  const sized = { limit: null, teamBattle: false, sizeFromRosters: true }
+  // As every battle created today is set up.
+  const sized = { limit: null, teamBattle: false, sizeFromRosters: true, sizeFromSides: true }
 
-  it('takes a patrol only where the lists set the size, never at a size the table names or in a team battle', () => {
-    const fits = (settings: Parameters<typeof fitsBattleSize>[0]) => fitsBattleSize(settings, patrol)
-    expect([
-      fits(sized),
-      fits({ ...sized, limit: 0 }),
-      fits({ limit: 1_000, teamBattle: false }),
-      fits({ limit: 2_000, teamBattle: true }),
-    ]).toEqual([true, true, false, false])
+  it('takes a patrol only at the size patrols make, where no other list fits, and never in a team battle', () => {
+    const fits = (settings: Partial<Parameters<typeof fitsBattleSize>[0]>, built = patrol) =>
+      fitsBattleSize({ ...sized, ...settings }, built)
+    expect([fits({}), fits({ limit: 0 }), fits({ limit: 2_000 }), fits({ teamBattle: true }), fits({ limit: 0 }, points)]).toEqual([
+      true,
+      true,
+      false,
+      false,
+      false,
+    ])
   })
 
-  it('plays patrols only against each other, and names the size by them', () => {
-    const table = (...lists: { limit: number; detachmentIds: string[] }[]) =>
+  it.each([true, false])('plays patrols only against each other, one against one (sized by sides: %s)', (sizeFromSides) => {
+    const table = (settings: { teamBattle?: boolean }, ...lists: { limit: number; detachmentIds: string[] }[]) =>
       ({
-        settings: { ...sized, playerCount: 2 },
+        settings: { ...sized, sizeFromSides, playerCount: 2, ...settings },
         players: lists.map((built, side) => ({ side, roster: { built } })),
       }) as unknown as Parameters<typeof rosterBattleFormat>[0]
-    expect([rosterBattleFormat(table(patrol, patrol)).problem, rosterBattleFormat(table(patrol, points)).problem]).toEqual([
-      null,
-      'mismatch',
+    expect([
+      rosterBattleFormat(table({}, patrol, patrol)),
+      rosterBattleFormat(table({}, patrol, points)),
+      rosterBattleFormat(table({ teamBattle: true }, patrol, patrol)),
+    ]).toEqual([
+      { limit: 0, problem: null },
+      { limit: null, problem: 'mismatch' },
+      { limit: null, problem: 'mismatch' },
     ])
-    expect(battleSizeText(table(patrol, patrol))).toBe('Combat Patrol')
+    expect(battleSizeText(table({}, patrol, patrol))).toBe('Combat Patrol')
   })
 })
 

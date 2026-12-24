@@ -310,14 +310,12 @@ type TableArmies = { players: readonly { side: number; roster: { built?: TableBu
  * points limit may be built bigger. A duel in an older log, or at King of the Colosseum's fixed totals, plays lists built
  * at exactly its size.
  */
-export function fitsBattleSize(
-  settings: Pick<BattleSettings, 'limit' | 'teamBattle' | 'sizeFromSides' | 'sizeFromRosters'>,
-  built: TableBuilt,
-): boolean {
+export function fitsBattleSize(settings: Pick<BattleSettings, 'limit' | 'teamBattle' | 'sizeFromSides'>, built: TableBuilt): boolean {
   const { limit, teamBattle } = settings
+  // A Combat Patrol has no points to measure against a size, so it plays only at the one its own lists make.
+  if (isPatrolList(built)) return !teamBattle && (limit === null || limit === PATROL_LIMIT)
   if (limit === null) return true
-  // A Combat Patrol has no points to measure against a size the table names, so it plays only where the lists set it.
-  if (isPatrolList(built)) return Boolean(settings.sizeFromRosters)
+  if (limit === PATROL_LIMIT) return false
   if (!teamBattle && (!settings.sizeFromSides || isKotcLimit(limit) || isKotcLimit(built.limit))) return built.limit === limit
   return built.limit <= limit || !enforces(built.waivedRules, 'points-limit')
 }
@@ -489,15 +487,15 @@ function sideBattleFormat(state: TableArmies & { settings: BattleSettings }): Ro
 
 /** The battle size the armies' formats make; custom budgets never change it, they only have to agree. */
 export function rosterBattleFormat(state: TableArmies & { settings: BattleSettings }): RosterFormat {
+  const lists = state.players.flatMap((player) => (player.roster?.built ? [player.roster.built] : []))
+  const patrols = lists.filter(isPatrolList).length
+  // Patrols play only each other, one against one.
+  if (patrols && (state.settings.teamBattle || patrols < lists.length)) return { limit: null, problem: 'mismatch' }
   if (state.settings.sizeFromSides) return sideBattleFormat(state)
   if (state.players.length !== battleCapacity(state.settings) || state.players.some((player) => !player.roster))
     return { limit: null, problem: 'missing' }
   if (state.players.some((player) => !player.roster?.built)) return { limit: null, problem: 'manual' }
-  const patrols = state.players.filter((player) => isPatrolList(player.roster?.built)).length
-  if (patrols)
-    return patrols === state.players.length && !state.settings.teamBattle
-      ? { limit: PATROL_LIMIT, problem: null }
-      : { limit: null, problem: 'mismatch' }
+  if (patrols) return { limit: PATROL_LIMIT, problem: null }
   const limits = state.players.map((player) => player.roster!.built!.limit)
   if (state.settings.teamBattle) {
     // The biggest list sets a team battle's size, which every other list may be built at or below.
