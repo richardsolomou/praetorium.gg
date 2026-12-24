@@ -1,4 +1,5 @@
-import { and, asc, desc, eq, exists, gte, inArray, isNull, ne, notExists, or, sql, type SQL } from 'drizzle-orm'
+import { and, asc, desc, eq, exists, gte, inArray, isNull, lt, ne, notExists, or, sql, type SQL } from 'drizzle-orm'
+import type { PgColumn } from 'drizzle-orm/pg-core'
 import { z } from 'zod'
 import { reduceBattle, type Command, type LoggedCommand } from '../../../core/battle'
 import { BATTLE_DIGEST_VERSION, battleDigest, type BattleDigest } from '../../../core/battleDigest'
@@ -16,7 +17,9 @@ import { battleResultWriteSchema } from '../../../contracts/battleResults'
 import type * as schema from '../../../db/schema'
 import { user } from '../../../db/authSchema'
 import {
+  achievementChecks,
   battleDrafts,
+  battleResults,
   battles,
   battleSummaries,
   battleUsers,
@@ -24,6 +27,8 @@ import {
   groupBattles,
   hiddenListGames,
   practiceOpponents,
+  ratingSteps,
+  standings as standingRows,
 } from '../../../db/schema'
 import { SenderError, t, type Context, type RowOf, procedure, readProcedure } from '../runtime'
 import {
@@ -408,6 +413,12 @@ export const sweepDrafts = procedure({ before: t.u64() }, async (tx, { before })
   return swept
 })
 
+/** A battle and who sits in it, for the reads that need no more: its log is most of what a battle holds. */
+export const battleSeatsByToken = readProcedure({ token: t.string() }, async (tx, { token }) => {
+  const battle = await tx.db.battles.token.find(token)
+  return battle ? { battle, seats: (await battleSeats(tx, battle.id)).seats } : null
+})
+
 export const battleByToken = readProcedure({ token: t.string() }, async (tx, { token }) => {
   const battle = await tx.db.battles.token.find(token)
   if (!battle) return null
@@ -739,7 +750,12 @@ export async function practiceChanged(ctx: Context, userId: string) {
     resummarize(ctx, seat.battleId)
     // A battle with a practice opponent seated is nobody else's to watch.
     await dropBattleSummaries(ctx, seat.battleId)
-    for (const other of await ctx.db.battleUsers.battleId.filter(seat.battleId)) await recheckAchievements(ctx, other.userId, true)
+    const seated = await ctx.db.battleUsers.battleId.filter(seat.battleId)
+    await recheckAchievements(
+      ctx,
+      seated.map((other) => other.userId),
+      true,
+    )
   }
 }
 
@@ -753,15 +769,19 @@ async function accountIds(ctx: Context, ids?: readonly string[]) {
 }
 
 /**
- * A write that could change what this player has earned; `signal` tells their devices to look, for writes no other signal
+ * A write that could change what these players have earned; `signal` tells their devices to look, for writes no other signal
  * reports. Guests and deleted accounts have no account to read medals for.
  */
-export async function recheckAchievements(ctx: Context, userId: string, signal = false) {
-  if (isGuestSeat(userId) || !(await accountIds(ctx, [userId])).length) return
-  const check = await ctx.db.achievementChecks.userId.find(userId)
-  if (check) await ctx.db.achievementChecks.userId.update({ ...check, revision: check.revision + 1n })
-  else await ctx.db.achievementChecks.insert({ userId, revision: 1n, checked: 0n, quiet: false })
-  if (signal) await touchProduct(ctx, userId, 'achievements')
+export async function recheckAchievements(ctx: Context, userIds: string | Iterable<string>, signal = false) {
+  const asked = [...new Set(typeof userIds === 'string' ? [userIds] : userIds)].filter((userId) => !isGuestSeat(userId))
+  const held = asked.length ? await accountIds(ctx, asked) : []
+  if (!held.length) return
+  await ctx.sql
+    .insert(achievementChecks)
+    // One order for every writer, so two rechecks sharing players queue rather than deadlock.
+    .values(held.sort().map((userId) => ({ userId, revision: 1n, checked: 0n, quiet: false })))
+    .onConflictDoUpdate({ target: achievementChecks.userId, set: { revision: sql`${achievementChecks.revision} + 1` } })
+  if (signal) for (const userId of held) await touchProduct(ctx, userId, 'achievements')
 }
 
 /** Everyone whose medals a battle's result can move: its seats, its group's members and its event's players and organizers. */
@@ -819,12 +839,37 @@ export type RatingStep = RowOf<typeof schema.ratingSteps>
 export const laterStep = (one: { finishedAt: bigint; battleId: string }, other: { finishedAt: bigint; battleId: string }) =>
   one.finishedAt > other.finishedAt || (one.finishedAt === other.finishedAt && one.battleId > other.battleId)
 
-/** Points a player's row in one table at their latest step in it, or removes the row once they have none. */
-export async function settleStanding(ctx: Context, holder: string) {
-  let latest: RatingStep | undefined
-  for (const step of await ctx.db.ratingSteps.holder.filter(holder)) if (!latest || laterStep(step, latest)) latest = step
-  await ctx.db.standings.holder.delete(holder)
-  if (latest) await ctx.db.standings.insert(standingOf(latest))
+/** Newest first, as `laterStep` orders two steps: IDs compare by code point rather than by the database's language. */
+const newestStep = [desc(ratingSteps.finishedAt), sql`${ratingSteps.battleId} collate "C" desc`] as const
+
+/** `values` as one parameter, since a replay names more players than a statement takes parameters. */
+const anyOf = (column: PgColumn, values: readonly string[]) => sql`${column} = any(${sql.param(values)}::text[])`
+
+/** Points each of these holders' rows at their latest step, or removes the row of one who has none left. */
+async function settleStandings(ctx: Context, holders: readonly string[]) {
+  await ctx.sql.delete(standingRows).where(anyOf(standingRows.holder, holders))
+  await ctx.sql.insert(standingRows).select(
+    ctx.sql
+      // Named in the order `standings` declares them, which an insert from a select needs.
+      .selectDistinctOn([ratingSteps.holder], {
+        holder: ratingSteps.holder,
+        table: ratingSteps.table,
+        playerId: ratingSteps.playerId,
+        battleId: ratingSteps.battleId,
+        finishedAt: ratingSteps.finishedAt,
+        mu: ratingSteps.mu,
+        sigma: ratingSteps.sigma,
+        rating: ratingSteps.rating,
+        battles: ratingSteps.battles,
+        won: ratingSteps.won,
+        lost: ratingSteps.lost,
+        drawn: ratingSteps.drawn,
+        points: ratingSteps.points,
+      })
+      .from(ratingSteps)
+      .where(anyOf(ratingSteps.holder, holders))
+      .orderBy(ratingSteps.holder, ...newestStep),
+  )
 }
 
 export function standingOf({ key: _key, change: _change, ...step }: RatingStep) {
@@ -897,39 +942,45 @@ export const claimStandingsRefresh = procedure({ holder: t.string(), results: t.
 export const saveBattleResults = procedure({ payload: t.string() }, async (tx, { payload }) => {
   const input = decodePayload(resultWrite, payload, 'Invalid battle results')
   await heldStandings(tx, input.holder)
-  let moved = false
-  const changed = async (
-    battleId: string,
-    before: { finishedAt: bigint; result: string } | null,
-    after: { finishedAt: bigint; result: string } | null,
-  ) => {
-    if (before?.result === after?.result && before?.finishedAt === after?.finishedAt) return
-    moved = true
-    for (const row of [before, after]) if (row) await replayRatingsFrom(tx, row.finishedAt)
-    const seats = [before, after].flatMap((row) => (row ? storedResult.parse(JSON.parse(row.result)).playerIds : []))
-    for (const userId of await battleAchievers(tx, battleId, seats)) await recheckAchievements(tx, userId, true)
+  const ids = [...input.results.map((row) => row.battleId), ...input.removed]
+  const held = new Map((await tx.db.battleResults.battleId.filterAny(ids)).map((row) => [row.battleId, row]))
+  const removed = input.removed.filter((battleId) => held.has(battleId))
+  const written = input.results.map(({ battleId, finishedAt, result, handPoints, playedMs }) => ({
+    battleId,
+    finishedAt: BigInt(finishedAt),
+    result,
+    handPoints,
+    playedMs: playedMs === null ? null : BigInt(playedMs),
+  }))
+  if (removed.length) await tx.sql.delete(battleResults).where(inArray(battleResults.battleId, removed))
+  if (written.length)
+    await tx.sql
+      .insert(battleResults)
+      .values(written)
+      .onConflictDoUpdate({
+        target: battleResults.battleId,
+        set: {
+          finishedAt: sql`excluded.finished_at`,
+          result: sql`excluded.result`,
+          handPoints: sql`excluded.hand_points`,
+          playedMs: sql`excluded.played_ms`,
+        },
+      })
+  let from: bigint | undefined
+  const achievers = new Set<string>()
+  const after = new Map(written.map((row) => [row.battleId, row]))
+  for (const battleId of new Set([...after.keys(), ...removed])) {
+    const rows = [held.get(battleId), after.get(battleId)]
+    if (rows[0]?.result === rows[1]?.result && rows[0]?.finishedAt === rows[1]?.finishedAt) continue
+    const moved = rows.flatMap((row) => row ?? [])
+    for (const { finishedAt } of moved) if (from === undefined || finishedAt < from) from = finishedAt
+    const seats = moved.flatMap((row) => storedResult.parse(JSON.parse(row.result)).playerIds)
+    for (const userId of await battleAchievers(tx, battleId, seats)) achievers.add(userId)
   }
-  for (const { battleId, finishedAt: at, result, handPoints, playedMs } of input.results) {
-    const before = (await tx.db.battleResults.battleId.find(battleId)) ?? null
-    const after = {
-      battleId,
-      finishedAt: BigInt(at),
-      result,
-      handPoints: handPoints ?? undefined,
-      playedMs: playedMs === null ? undefined : BigInt(playedMs),
-    }
-    if (before) await tx.db.battleResults.battleId.update(after)
-    else await tx.db.battleResults.insert(after)
-    await changed(battleId, before, after)
-  }
-  for (const battleId of input.removed) {
-    const before = await tx.db.battleResults.battleId.find(battleId)
-    if (!before) continue
-    await tx.db.battleResults.battleId.delete(battleId)
-    await changed(battleId, before, null)
-  }
+  if (from !== undefined) await replayRatingsFrom(tx, from)
+  await recheckAchievements(tx, achievers, true)
   const state = await derivedState(tx, STANDINGS)
-  return { ratingsFrom: state.ratingsFrom ?? null, replays: state.replays, changed: moved }
+  return { ratingsFrom: state.ratingsFrom ?? null, replays: state.replays, changed: from !== undefined }
 })
 
 /** Stored results that finished after the one named, oldest first, a page at a time; an empty id starts at `afterAt` itself. */
@@ -945,14 +996,12 @@ export const battleResultsAfter = readProcedure({ afterAt: t.u64(), afterId: t.s
 /** Each of these players' latest step in each table before `from`, which a replay from there starts them on. */
 export const ratingsBefore = readProcedure({ from: t.u64(), playerIds: t.array(t.string()) }, async (tx, input) => {
   if (input.playerIds.length > 500) throw new SenderError('Too many players')
-  const latest = new Map<string, RatingStep>()
-  for (const playerId of input.playerIds)
-    for (const step of await tx.db.ratingSteps.playerId.filter(playerId)) {
-      if (step.finishedAt >= input.from) continue
-      const known = latest.get(step.holder)
-      if (!known || laterStep(step, known)) latest.set(step.holder, step)
-    }
-  return [...latest.values()].map(standingOf)
+  const latest = await tx.sql
+    .selectDistinctOn([ratingSteps.holder])
+    .from(ratingSteps)
+    .where(and(anyOf(ratingSteps.playerId, input.playerIds), lt(ratingSteps.finishedAt, input.from)))
+    .orderBy(ratingSteps.holder, ...newestStep)
+  return latest.map(standingOf)
 })
 
 /**
@@ -962,31 +1011,30 @@ export const ratingsBefore = readProcedure({ from: t.u64(), playerIds: t.array(t
 export const saveRatingSteps = procedure({ payload: t.string() }, async (tx, { payload }) => {
   const input = decodePayload(stepWrite, payload, 'Invalid rating steps')
   await heldStandings(tx, input.holder)
-  if (input.first) {
-    const holders = new Set<string>()
-    for (const step of await tx.db.ratingSteps.finishedAt.from(BigInt(input.from))) {
-      await tx.db.ratingSteps.key.delete(step.key)
-      holders.add(step.holder)
-    }
-    for (const holder of holders) await settleStanding(tx, holder)
+  const rows = input.steps.map(({ battleId, playerId, finishedAt, ...step }) => ({
+    ...step,
+    key: JSON.stringify([step.table, playerId, battleId]),
+    holder: JSON.stringify([step.table, playerId]),
+    battle_id: battleId,
+    player_id: playerId,
+    finished_at: finishedAt,
+  }))
+  const holders = new Set(rows.map((row) => row.holder))
+  if (input.first)
+    for (const { holder } of await tx.sql
+      .delete(ratingSteps)
+      .where(gte(ratingSteps.finishedAt, BigInt(input.from)))
+      .returning({ holder: ratingSteps.holder }))
+      holders.add(holder)
+  if (rows.length) {
+    const keys = rows.map((row) => row.key)
+    await tx.sql.delete(ratingSteps).where(anyOf(ratingSteps.key, keys))
+    // One parameter for them all: naming each value cost the thread more than rating the battles did.
+    await tx.sql.execute(
+      sql`insert into ${ratingSteps} select * from json_populate_recordset(null::${ratingSteps}, ${JSON.stringify(rows)}::text::json)`,
+    )
   }
-  for (const step of input.steps) {
-    const holder = JSON.stringify([step.table, step.playerId])
-    const at = BigInt(step.finishedAt)
-    const row = {
-      ...step,
-      key: JSON.stringify([step.table, step.playerId, step.battleId]),
-      holder,
-      finishedAt: at,
-    }
-    await tx.db.ratingSteps.key.delete(row.key)
-    await tx.db.ratingSteps.insert(row)
-    const current = await tx.db.standings.holder.find(holder)
-    if (!current || !laterStep(current, row)) {
-      await tx.db.standings.holder.delete(holder)
-      await tx.db.standings.insert(standingOf(row))
-    }
-  }
+  if (holders.size) await settleStandings(tx, [...holders])
   return true
 })
 

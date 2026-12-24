@@ -36,6 +36,7 @@ import {
   markFreezePending,
   dropBattleSummaries,
   battleData,
+  battleSeats,
   battleGroupIds,
   battleState,
   claimImportedIn,
@@ -165,7 +166,7 @@ export const battleGroups = readProcedure({ battleId: t.string() }, async (tx, {
   const current = currentId ? await tx.db.groups.id.find(currentId) : undefined
   const fixture = await fixtureGroupId(tx, battleId)
   const options = []
-  for (const groupId of await battleGroupIds(tx, (await battleData(tx, battleId)).seats)) {
+  for (const groupId of await battleGroupIds(tx, (await battleSeats(tx, battleId)).seats)) {
     if (fixture !== null && groupId !== fixture) continue
     const group = await tx.db.groups.id.find(groupId)
     if (group) options.push(summary(group))

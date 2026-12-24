@@ -227,6 +227,27 @@ describe.skipIf(!process.env.DATABASE_URL)('standings', () => {
     expect(tables(await service.standingsService.standings())).toEqual(replayed(await replay()))
   })
 
+  it('rates two battles that ended in the same moment in the order a full replay does', async () => {
+    const { service, conceded, replay, tables, replayed } = product()
+    // The database's language sorts 'a' before 'B', where the replay's code points sort it after.
+    await conceded('B', ALICE, BOB, NOW - 2_000)
+    await conceded('a', BOB, ALICE, NOW - 2_000)
+    expect(tables(await service.standingsService.standings())).toEqual(replayed(await replay()))
+    await conceded('later', ALICE, CAROL, NOW - 1_000)
+    expect(tables(await service.standingsService.standings())).toEqual(replayed(await replay()))
+  })
+
+  it('catches up after a refresh that failed with its ratings half written', async () => {
+    const { service, repository, conceded, reopen, replay, tables, replayed } = product()
+    await conceded('one', ALICE, BOB, NOW - 3_000)
+    await conceded('two', BOB, CAROL, NOW - 2_000)
+    await service.standingsService.standings()
+    await reopen('one', ALICE, NOW - 1_000)
+    vi.spyOn(repository, 'finishStandingsRefresh').mockRejectedValueOnce(new Error('lost the database'))
+    await expect(service.standingsService.standings()).rejects.toThrow('lost the database')
+    expect(tables(await service.standingsService.standings())).toEqual(replayed(await replay()))
+  })
+
   it('lists the same ratings as a full replay after a break from playing', async () => {
     const { service, conceded, replay, tables, replayed } = product()
     await conceded('one', ALICE, BOB, NOW - 200 * 24 * 60 * 60 * 1000)

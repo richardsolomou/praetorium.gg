@@ -92,7 +92,7 @@ export function withBattles<B extends ProductBase>(Base: B) {
     }
 
     async battlesForOperator(battleIds: readonly string[]) {
-      return this.read('battles_for_operator', [battleIds], z.array(battleSnapshot))
+      return this.read('battles_for_operator', [battleIds], z.array(readSnapshot))
     }
 
     async playedBattlesForOperator(battleIds: readonly string[], viewerId: string | null) {
@@ -276,6 +276,11 @@ export function withBattles<B extends ProductBase>(Base: B) {
         [userId],
         z.array(z.object({ source: z.enum(IMPORT_SOURCES), playerId: z.string(), name: z.string() })),
       )
+    }
+
+    /** A battle's seats without its log. */
+    async battleSeatsByToken(token: string) {
+      return (await this.read('battle_seats_by_token', [token], battleSnapshot.pick({ battle: true, seats: true }).nullable())) ?? undefined
     }
 
     async battleByToken(token: string) {
