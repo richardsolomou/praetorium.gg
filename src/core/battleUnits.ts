@@ -291,6 +291,8 @@ export const fieldedUnits = (submitted: readonly SubmittedUnit[]): UnitState[] =
  */
 export function startingEmbarks(fielded: readonly UnitState[], edited: readonly string[] = []): UnitState[] {
   const units = fielded.map((unit) => ({ ...unit }))
+  // Most lists start nobody embarked, and every fold of a battle asks this of each army it fields.
+  if (!units.some((unit) => unit.startsEmbarkedIn)) return units
   const table = settingUp(units)
   const changed = new Set(edited)
   const wasEdited = ({ host, joined }: { host: UnitState; joined: readonly UnitState[] }) =>
