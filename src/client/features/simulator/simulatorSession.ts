@@ -1,4 +1,5 @@
 import {
+  type AttackerPhases,
   rosterSourceFromKey,
   rosterSourceKey,
   type SimulatorRosterSource,
@@ -14,7 +15,12 @@ import type { CombatRoster } from './useCombatant'
  */
 export type SessionRosterSource = SimulatorRosterSource | { local: string }
 export type SessionSide = Omit<SimulatorSide, 'roster'> & { roster?: SessionRosterSource & { pickIndex: number } }
-export type SessionState = Omit<SimulatorState, 'sides'> & { sides: [SessionSide | null, SessionSide | null] }
+/** Another unit attacking the target, its side null until the player picks it. */
+export type OtherAttacker = { side: SessionSide | null; phases: AttackerPhases }
+export type SessionState = Omit<SimulatorState, 'sides' | 'others'> & {
+  sides: [SessionSide | null, SessionSide | null]
+  others?: OtherAttacker[]
+}
 
 export const localRosterKey = (name: string) => JSON.stringify(['local', name])
 
@@ -28,8 +34,10 @@ export function sessionSourceFromKey(key: string): SessionRosterSource {
 }
 
 /** The state as a link can carry it, or null while a side fields a roster only this simulator holds. */
-export function linkableState(state: SessionState): SimulatorState | null {
-  return state.sides.some((side) => side?.roster && 'local' in side.roster) ? null : (state as SimulatorState)
+export function linkableState({ others, ...state }: SessionState): SimulatorState | null {
+  const chosen = (others ?? []).filter((other) => other.side)
+  if ([...state.sides, ...chosen.map(({ side }) => side)].some((side) => side?.roster && 'local' in side.roster)) return null
+  return { ...state, ...(chosen.length ? { others: chosen } : {}) } as SimulatorState
 }
 
 /**

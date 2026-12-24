@@ -54,11 +54,11 @@ Press **Done**, at the top of the pane beside its points, to put the controls aw
 
 A customised unit shows a gold **Custom** on its card, its list row, its pane, a battle's roster and your opponent's view of it, and the abilities are listed under its Enhancements. Anyone who can read the list sees them in the unit's pane, in a battle too, and on the printed reference pack. The text export adds a **Custom:** line under the unit. **Duplicate unit** keeps the customisation.
 
-Tournaments, sealed events and hidden-list games refuse a list with a custom unit, and Discover leaves it out. To put a unit back as its datasheet prints it, choose **Customise unit**, then **Remove customisation**, and confirm: its figures, points and abilities all go back.
+A tournament or hidden-list game seals a list with a custom unit only where its organizer allows **Custom units** under **House rules**, and Discover leaves it out. To put a unit back as its datasheet prints it, choose **Customise unit**, then **Remove customisation**, and confirm: its figures, points and abilities all go back.
 
 ## Unit actions
 
-Open a card's menu, or right-click it, for **Duplicate unit**, **Customise unit**, **Save loadout** and **Delete unit**.
+Open a card's menu, or right-click it, for **Duplicate unit**, **Customise unit**, **Save loadout** and **Delete unit**. After you delete a unit, press **Undo** in the message to put it back where it was, with its loadout and anything attached to it.
 
 **Save loadout** keeps the model count, wargear and custom name, up to 100 per account. It appears beneath its datasheet in the picker for any roster of the same army. Enhancements, upgrades, Warlord and attachments aren't kept.
 

@@ -15,5 +15,7 @@ export const signedLabel = (value: number) => `${value > 0 ? '+' : value < 0 ? '
 export const withArticle = (word: string) => `${/^[aeiou]/i.test(word) ? 'an' : 'a'} ${word}`
 
 export const percentLabel = (rate: number) => `${Math.round(rate * 100)}%`
+/** A share of something: one that is there at all never reads as none. */
+export const shareLabel = (share: number) => (share > 0 && share < 0.005 ? '<1%' : percentLabel(share))
 
 export { matchesSearch, placingLabel } from '../core/text'

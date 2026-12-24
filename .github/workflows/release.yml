@@ -48,8 +48,10 @@ jobs:
     secrets:
       CHANGESETS_TOKEN: ${{ secrets.CHANGESETS_TOKEN }}
 
+  # Beside the release, not after it: the deploy prepares its tools and dependencies, then waits for the release commit.
   dokploy-production:
-    needs: [release]
+    needs: [pending]
+    if: needs.pending.outputs.deploy == 'true'
     permissions:
       actions: read
       contents: read
@@ -57,7 +59,7 @@ jobs:
     uses: ./.github/workflows/dokploy-web.yml
     with:
       environment: production
-      revision: ${{ needs.release.outputs.sha || github.sha }}
+      release-job: release / release
     secrets: inherit
 
   # A mobile-only release has no new app notes to announce.

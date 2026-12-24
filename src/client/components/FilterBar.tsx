@@ -34,7 +34,7 @@ import { setListFilterPreferences } from '../functions'
 import { listFilterPreferencesQuery, meQuery } from '../queries'
 import { listFilterPreferencesKey } from '../queries/queryKeys'
 import { parseStored, useStoredValue, writeStoredValue } from '../storedValue'
-import { matchesSearch } from '../text'
+import { matchesSearch, shareLabel } from '../text'
 import { FactionMark } from './FactionMark'
 import { SearchField } from './SearchField'
 import type { SearchableGroup, SearchableOption } from './SearchableSelect'
@@ -57,7 +57,10 @@ export type FilterDimension = {
   unavailable?: (value: string) => string | null
   /** A button beside each value `offers` it for that refines it, as a unit's loadout refines the unit. */
   edit?: { label: (option: SearchableOption) => string; onEdit: (value: string) => void; offers: (value: string) => boolean }
+  /** For a filter over published lists: how much of them takes each value, null where they are too few to say. */
+  shares?: FilterShares
 }
+export type FilterShares = { of: (count: number, value: string) => number | null; note: string }
 
 const SEARCHABLE_FROM = 8
 const SEARCH_SETTLE_MS = 250
@@ -127,12 +130,14 @@ function periodLabel({ period, from, to }: PeriodFilter) {
 
 /**
  * A filter whose choices each say how many rows they would leave beside the other filters, a choice leaving none refused
- * with `refusal`. While the count is unknown no choice says a number, rather than one that may be wrong.
+ * with `refusal`. While the count is unknown no choice says a number, rather than one that may be wrong. `shares`
+ * adds how much of the lists each is, in the order the choices already have: ranking them would read as advice.
  */
 export function countedDimension(
   dimension: FilterDimension,
   tally: Readonly<Record<string, number>> | undefined,
   refusal: string,
+  shares?: FilterShares,
 ): FilterDimension {
   return {
     ...dimension,
@@ -141,6 +146,7 @@ export function countedDimension(
       ...group,
       items: group.items.map((item) => ({ ...item, detail: tally ? String(tallyOf(tally, item.value)) : undefined })),
     })),
+    ...(tally && shares ? { shares } : {}),
   }
 }
 
@@ -165,6 +171,7 @@ export function FilterBar({
   onClear,
   sort,
   summary,
+  updating = false,
   onboarding,
 }: {
   /** Which list's preferences these are; different tabs offer different filters. */
@@ -183,6 +190,8 @@ export function FilterBar({
   onClear: () => void
   sort?: ReactNode
   summary?: ReactNode
+  /** The list still shows what it held before the last change. Only announced: a word in the row would push the list down. */
+  updating?: boolean
   /** The guide step that points at these filters, where a page has one. */
   onboarding?: OnboardingTarget
 }) {
@@ -248,6 +257,7 @@ export function FilterBar({
         </DropdownMenu>
         {sort}
       </div>
+      <output className="sr-only">{updating ? 'Updating…' : ''}</output>
       <div className={cn('flex flex-wrap items-center gap-1.5', !inUse && !active && !summary && 'max-sm:hidden')}>
         {shown.map((dimension) => (
           <FacetPill
@@ -268,6 +278,9 @@ export function FilterBar({
     </fieldset>
   )
 }
+
+/** A list dimmed while `updating`, after a moment, so an answer that comes at once never flickers. */
+export const updatingClass = (updating: boolean) => cn('transition-opacity duration-150', updating && 'opacity-60 delay-200')
 
 /** Holds each keystroke here, so typing never re-reads the list or rewrites the address per letter. */
 function SettledSearch({
@@ -492,6 +505,11 @@ function FacetChoices({
   const allRefused = included.some((value) => refusalOf(value, true))
   // What was already chosen leads, read once as the choices open, so pressing a row never moves it out from under the pointer.
   const [held] = useState(() => new Set([...included, ...excluded]))
+  // What is ruled out is no part of the lists the shares are of, so it says only its count.
+  const shareOf = (option: SearchableOption) =>
+    excluded.includes(option.value) ? null : (dimension.shares?.of(Number(option.detail), option.value) ?? null)
+  // Bars compare the choices with each other: among dozens of factions even the most taken is a sliver of the whole.
+  const longest = Math.max(0, ...optionsOf(dimension.groups).map((option) => shareOf(option) ?? 0))
   const seen = new Set<string>()
   const groups = [{ label: 'Selected', items: optionsOf(dimension.groups).filter((option) => held.has(option.value)) }, ...dimension.groups]
     .map((group) => ({
@@ -535,6 +553,8 @@ function FacetChoices({
           </ToggleGroupItem>
         </ToggleGroup>
       ) : null}
+      {/* Wraps to the width the choices take rather than widening them. */}
+      {dimension.shares ? <p className="w-0 min-w-full px-1 text-2xs text-faint">{dimension.shares.note}</p> : null}
       {groups.map((group) => (
         <div key={group.label || 'all'}>
           {group.label ? <p className="eyebrow px-1 pb-1 text-faint">{group.label}</p> : null}
@@ -543,6 +563,8 @@ function FacetChoices({
               <FacetRow
                 key={option.value}
                 option={option}
+                share={shareOf(option)}
+                longest={longest}
                 included={included.includes(option.value)}
                 excluded={excluded.includes(option.value)}
                 refusal={included.includes(option.value) ? null : (dimension.unavailable?.(option.value) ?? refusalOf(option.value))}
@@ -581,6 +603,8 @@ export const CHOICE_SIDE_BUTTON = 'flex w-9 shrink-0 items-start justify-center 
 
 function FacetRow({
   option,
+  share,
+  longest,
   included,
   excluded,
   refusal,
@@ -589,6 +613,10 @@ function FacetRow({
   edit,
 }: {
   option: SearchableOption
+  /** How much of the lists counted takes it, beside its count. */
+  share: number | null
+  /** The largest share among the choices, which fills the bar. */
+  longest: number
   included: boolean
   excluded: boolean
   /** Why it cannot be chosen; it stays readable, with the reason a tap away. */
@@ -603,8 +631,17 @@ function FacetRow({
     <>
       <ChoiceBox state={included ? 'on' : 'off'} />
       {option.faction ? <FactionMark faction={option.faction} size="sm" /> : option.icon}
-      <span className={cn('min-w-0 flex-1 break-words', excluded && 'text-discarded line-through')}>{option.content ?? option.label}</span>
+      <span className="relative min-w-0 flex-1">
+        <span className={cn('block break-words', excluded && 'text-discarded line-through')}>{option.content ?? option.label}</span>
+        {/* Drawn in the row's own padding, so a share makes no row taller. */}
+        {share ? (
+          <span aria-hidden className="absolute inset-x-0 -bottom-1 block h-0.5 bg-edge">
+            <span className="block h-full bg-info" style={{ width: `${(share / longest) * 100}%` }} />
+          </span>
+        ) : null}
+      </span>
       {option.detail ? <span className="readout mt-0.5 text-2xs text-faint">{option.detail}</span> : null}
+      {share === null ? null : <span className="readout w-9 shrink-0 text-right text-xs leading-5 text-bone">{shareLabel(share)}</span>}
     </>
   )
   const rowClass = CHOICE

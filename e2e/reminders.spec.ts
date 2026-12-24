@@ -442,7 +442,8 @@ test('an alert for the end of the opponent’s Fight phase shows before the turn
   await page.goto('/')
   await advance(opponent)
   await advance(opponent)
-  await expect(opponent.getByRole('heading', { name: 'command phase' })).toBeVisible()
+  // The player's draw also opens on the opponent's device and hides the board from role queries, so read the phase itself.
+  await expect(opponent.locator('[data-scoreboard] h1')).toContainText('command phase', { ignoreCase: true })
   await page.goto(battle)
 
   const reminder = page.getByRole('dialog', { name: 'Battle reminder', exact: true })

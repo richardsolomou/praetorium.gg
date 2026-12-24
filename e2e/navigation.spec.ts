@@ -579,7 +579,12 @@ test('the faction page shows its army rule in full when expanded', async ({ page
   await page.goto('/factions/necrons/datasheets/overlord')
   // The datasheet's faction ability is a Faction: chip, as in the roster editor, whose tooltip gives the summary its
   // faction's VS Data record gives it.
-  await page.getByRole('button', { name: 'Reanimation Protocols', exact: true }).hover()
+  const chip = page.getByRole('button', { name: 'Reanimation Protocols', exact: true })
+  // Data that arrives as the pointer lands redraws the chip, and a pointer that then stays still never enters the new one.
+  await retryUntilVisible(page.getByRole('tooltip'), async () => {
+    await page.mouse.move(0, 0)
+    await chip.hover()
+  })
   await expect(page.getByRole('tooltip').locator('[data-rule-summary]')).toHaveText(/\S/)
 })
 

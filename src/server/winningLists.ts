@@ -5,7 +5,9 @@ import { z } from 'zod'
 import { listUnitCount } from '../core/attachedUnits'
 import { fieldedUnits } from '../core/fieldedUnits'
 import { editionFamilyId, listFamilyId } from '../core/catalogueEdition'
-import { groupBy } from '../core/collections'
+import { countBy, groupBy } from '../core/collections'
+import { COMPARED_LISTS_MIN, listSpreads } from '../core/listComparison'
+import { takenBy } from '../core/listPopularity'
 import { withCurrentFamily } from '../core/retiredCatalogueIds'
 import { historyList } from '../core/historyIds'
 import { rosterUseProblem } from '../core/rosterLegality'
@@ -30,6 +32,7 @@ import { assumeWarlord } from '../shared/rosterFiles'
 import { vsFrozenDatasheetName } from '../shared/vsDataNames'
 import { listedAsIn, vsOnlyUnitOf, vsUnitName } from '../shared/vsDataOffers'
 import { legacyImportIds } from './legacyNames'
+import { listMeasurer, measureList } from './listFigures'
 import { pullWinningListsSource, publishWinningListsSource } from './winningListsSource'
 import type { WinningListsObjects } from './winningListsR2'
 
@@ -40,6 +43,7 @@ const HEADERS = { 'user-agent': 'praetorium.gg (+https://praetorium.gg)' }
  * as long as it took, waits included, leaving requests the rest of the time while a new catalogue revision checks every list again.
  */
 const PAUSE_PER_IMPORT = 4
+const MEASURE_PAUSE_MAX_MS = 1000
 /** A first fill downloads a few hundred lists, so they are spaced out rather than requested back to back. */
 const FETCH_PAUSE_MS = 250
 
@@ -110,7 +114,20 @@ const standInVerdicts = z.object({
  * One list's import under one revision and app release, with the draft its page and get_winning_list read, so no reader
  * imports it again until either changes: a release can change how lists import while the catalogue stays the same.
  */
-const importedSchema = z.object({ revision: z.string(), release: z.string(), verdict: verdictSchema, draft: saveRosterSchema.nullable() })
+const importedSchema = z.object({
+  revision: z.string(),
+  release: z.string(),
+  verdict: verdictSchema,
+  draft: saveRosterSchema.nullable(),
+  /** What the draft measures under the revision, by the release that measured it: another may count otherwise. */
+  measured: z
+    .object({
+      release: z.string(),
+      figures: z.object({ units: z.number(), models: z.number(), wounds: z.number(), objectiveControl: z.number() }).nullable(),
+    })
+    .optional()
+    .catch(undefined),
+})
 type Imported = z.infer<typeof importedSchema>
 
 export type WinningList = NonNullable<Verdict> & {
@@ -470,15 +487,12 @@ const factionLists = (lists: readonly WinningList[], catalogueId: string, includ
 }
 
 /** How many of a faction's lists legal today field each datasheet, counting a list once however many copies it takes. */
-
 export function unitCounts(lists: readonly WinningList[], catalogueId: string, battleSize?: number) {
   return countedUnits(factionLists(lists, catalogueId).filter((list) => !battleSize || list.limit === battleSize))
 }
 
 function countedUnits(lists: readonly WinningList[]) {
-  const units: Record<string, number> = {}
-  for (const list of lists) for (const { id } of list.datasheets) units[id] = (units[id] ?? 0) + 1
-  return { lists: lists.length, units }
+  return { lists: lists.length, units: Object.fromEntries(takenBy(lists, (list) => list.datasheets).map((unit) => [unit.id, unit.lists])) }
 }
 
 /** A faction's lists, counted by family as unitCounts counts them, narrowed to one detachment and one battle size when given. */
@@ -492,22 +506,29 @@ export function matchingLists(
   )
 }
 
+/**
+ * The published lists a roster is compared with: every place the Tournament lists page shows of the faction at that battle
+ * size, as its own counts are, but only those legal today, since a list over its points holds more than a roster can.
+ */
+const comparedLists = (lists: readonly WinningList[], catalogueId: string, battleSize: number) => {
+  const family = editionFamilyId(catalogueId)
+  return lists.filter((list) => !list.problem && list.limit === battleSize && listFamilyId(list) === family)
+}
+
 /** Every datasheet the lists field with how many lists field it, most first, and the unit sizes taken, most common first. */
 export function fieldedDatasheets(lists: readonly WinningList[]) {
-  const tally = new Map<string, { entryId: string; name: string; lists: number; sizes: Map<number, number> }>()
-  for (const list of lists)
-    for (const { id, name, models } of list.datasheets) {
-      const datasheet = tally.get(id) ?? { entryId: id, name, lists: 0, sizes: new Map<number, number>() }
-      datasheet.lists++
-      for (const size of models) datasheet.sizes.set(size, (datasheet.sizes.get(size) ?? 0) + 1)
-      tally.set(id, datasheet)
-    }
-  return [...tally.values()]
-    .map(({ sizes, ...datasheet }) => ({
-      ...datasheet,
+  return takenBy(lists, (list) => list.datasheets).map(({ id, taken, lists: count, by }) => {
+    const sizes = countBy(
+      by.flatMap((list) => list.datasheets.flatMap((datasheet) => (datasheet.id === id ? datasheet.models : []))),
+      (size) => size,
+    )
+    return {
+      entryId: id,
+      name: taken.name,
+      lists: count,
       models: [...sizes].toSorted(([leftSize, left], [rightSize, right]) => right - left || leftSize - rightSize).map(([size]) => size),
-    }))
-    .toSorted((left, right) => right.lists - left.lists || left.name.localeCompare(right.name))
+    }
+  })
 }
 
 /** The faction's lists legal today that field one datasheet, newest first, each with its copies' model counts, out of how many. */
@@ -622,6 +643,28 @@ export function winningListsStore(
         }
       })
   }
+  const importOf = (id: string) => readJson(importedFile(directory, id), importedSchema)
+  // The draft its verdict was read with, whichever release imported it, since that verdict is what counts the list.
+  const measured = listMeasurer({
+    revision: () => catalogue()?.revision,
+    kept: async (id, revision) => {
+      const held = await importOf(id)
+      return held?.revision === revision && held.measured
+        ? { figures: held.measured.figures, current: held.measured.release === release }
+        : undefined
+    },
+    measure: async (id, revision) => {
+      let held = await importOf(id)
+      if (held?.revision !== revision)
+        held = await importAndKeep(directory, id, await fs.readFile(listFile(directory, id), 'utf8'), revision)
+      const figures = held.draft && held.verdict && !held.verdict.problem ? await measureList(held.draft) : null
+      await writeWhole(importedFile(directory, id), JSON.stringify({ ...held, measured: { release, figures } }))
+      return figures
+    },
+    // Somebody is waiting for these, so a list that ran into a one-off load doesn't hold the rest back for as long again.
+    pause: (took) => sleep(Math.min(PAUSE_PER_IMPORT * took, MEASURE_PAUSE_MAX_MS)),
+    onError,
+  })
   return {
     /** Loads the last finished import from disk without importing, so startup reads see cached lists straight away. */
     prepare: loadFinished,
@@ -634,6 +677,22 @@ export function winningListsStore(
     unitCounts: (catalogueId: string, battleSize?: number) => {
       read()
       return shown?.complete ? unitCounts(shown.topFour, catalogueId, battleSize) : null
+    },
+    /**
+     * How the faction's published lists at a battle size spread in each of `ROSTER_FIGURES`, null where too few can be
+     * compared. `waiting` counts the lists still to be measured, none of which are in the answer until all are; null
+     * until the first import finishes.
+     */
+    comparison: async (catalogueId: string, battleSize: number) => {
+      read()
+      if (!shown?.complete) return null
+      const lists = comparedLists(shown.lists, catalogueId, battleSize)
+      if (lists.length < COMPARED_LISTS_MIN) return { lists: lists.length, waiting: 0, spreads: null }
+      const known = await measured(lists.map(({ id }) => id))
+      const waiting = lists.filter(({ id }) => !known.has(id)).length
+      if (waiting) return { lists: lists.length, waiting, spreads: null }
+      const figures = lists.flatMap(({ id }) => known.get(id) ?? [])
+      return { lists: figures.length, waiting: 0, spreads: listSpreads(figures) }
     },
     unitLists: (catalogueId: string, entryId: string) => {
       read()
@@ -657,7 +716,7 @@ export function winningListsStore(
       const player = event?.players.find((candidate) => candidate.list === id)
       const text = await fs.readFile(listFile(directory, id), 'utf8').catch(() => null)
       if (!event || !player || !text) return null
-      const kept = await readJson(importedFile(directory, id), importedSchema)
+      const kept = await importOf(id)
       const { verdict, draft } =
         kept?.revision === revision && kept.release === release ? kept : await importAndKeep(directory, id, text, revision)
       return verdict && draft ? { list: named(placed(verdict, id, event, player)), units: draft.picks, draft, text } : null

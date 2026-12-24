@@ -7,6 +7,7 @@ import type { CatalogueEdition } from '../core/catalogueEdition'
 import { remember } from '../core/collections'
 import {
   baseRulesVersionIn,
+  constructionReader,
   frozenNameIn,
   legacyUnitIds,
   loadedEditionIn,
@@ -15,6 +16,8 @@ import {
   vsRosterDefinitionsIn,
 } from './vsDataPoints'
 import { baseSizesByEntry } from '../shared/vsDataBaseSizes'
+import { freezesOwnIds } from '../shared/importNames'
+import { legacyImportIds } from './legacyNames'
 import { idsIn } from '../shared/vsDataPoints'
 import { type LoadedCatalogue, treelessCatalogue } from '../shared/catalogueIndex'
 import type { VsRosterData } from '../shared/vsDataLegality'
@@ -41,7 +44,7 @@ export function holdsCatalogueTree(directory: string) {
 export function loadCatalogue(
   directory = catalogueDirectory(),
   edition?: CatalogueEdition,
-  options?: { snapshotDirectory?: string },
+  options?: { snapshotDirectory?: string; base?: LoadedCatalogue },
 ): LoadedCatalogue | null {
   return completeSteps(loadCatalogueSteps(directory, edition, options))
 }
@@ -58,12 +61,31 @@ export function* loadCatalogueSteps(
   {
     /** The snapshot holding every rules version's VS Data release, which a rules version's own folder does not. */
     snapshotDirectory = directory,
-  }: { snapshotDirectory?: string } = {},
+    /** The base catalogue, for the rules version that is the base's own: it reads the same release, so it shares what was read. */
+    base,
+  }: { snapshotDirectory?: string; base?: LoadedCatalogue } = {},
 ): Steps<LoadedCatalogue | null> {
   if (!fs.existsSync(path.join(directory, 'revision.json'))) return null
   const revision = readRevisions(directory)
+  const named = catalogueRevision({ ...revision, ...(edition ? { edition: edition.id } : {}) })
+  if (base && edition && !freezesOwnIds(legacyImportIds, edition.id)) {
+    const { vsRoster, keywords, vsPoints, vsProfiles, baseSizes } = base
+    return treelessCatalogue(
+      {
+        ...loadedEditionIn(snapshotDirectory, edition),
+        vsRoster,
+        keywords,
+        ...(vsPoints ? { vsPoints } : {}),
+        ...(vsProfiles ? { vsProfiles } : {}),
+        ...(baseSizes ? { baseSizes } : {}),
+      },
+      named,
+    )
+  }
   const names = frozenNameIn(edition?.id ?? baseRulesVersionIn(snapshotDirectory))
-  const vsRoster = vsRosterDefinitionsIn(directory, names, edition?.id)
+  // One parse of the release's construction file, which each of these reads.
+  const constructions = constructionReader()
+  const vsRoster = vsRosterDefinitionsIn(directory, names, edition?.id, constructions)
   if (!vsRoster) return null
   yield
   // What every rule record does, from VS Data's effect blocks where the snapshot keeps them.
@@ -72,8 +94,8 @@ export function* loadCatalogueSteps(
   const release = compactReleaseIn(directory, edition?.id)
   const keywords = Object.values(release?.keywords ?? {})
   yield
-  const vsPoints = vsPointsIn(directory, names, edition?.id)
-  const vsProfiles = vsProfilesIn(directory, names, keywords, edition?.id)
+  const vsPoints = vsPointsIn(directory, names, edition?.id, constructions)
+  const vsProfiles = vsProfilesIn(directory, names, keywords, edition?.id, constructions)
   yield
   return treelessCatalogue(
     {
@@ -89,7 +111,7 @@ export function* loadCatalogueSteps(
       // The current rules read a pick saved in an earlier rules version there, by that version's own release.
       ...(edition ? {} : { vsRosterIn: savedVersionsIn(snapshotDirectory) }),
     },
-    catalogueRevision({ ...revision, ...(edition ? { edition: edition.id } : {}) }),
+    named,
   )
 }
 

@@ -17,6 +17,7 @@ function localCombatCalculator(onFailure: () => void) {
   const failed = (request: CombatRequest, message: string): CombatAnswer => {
     dispose()
     onFailure()
+    if (request.steps) return { ranged: null, melee: null, steps: { results: [], failed: { phase: 0, error: message } } }
     return {
       ranged: request.ranged ? { error: message } : null,
       melee: request.melee ? { error: message } : null,
@@ -41,7 +42,7 @@ function localCombatCalculator(onFailure: () => void) {
   }
   const calculate = (request: CombatRequest, signal: AbortSignal): Promise<CombatAnswer> => {
     signal.throwIfAborted()
-    if (!request.ranged && !request.melee) return Promise.resolve({ ranged: null, melee: null })
+    if (!request.ranged && !request.melee && !request.steps) return Promise.resolve({ ranged: null, melee: null })
     return answer(request, signal)
   }
   return { calculate, dispose }

@@ -29,6 +29,7 @@ import {
 import { type KeyedPick, positionedAnnotatedPicks, positionedPicks } from '../rosterPicks'
 import { pressedCounts, type SpreadUpdate } from './loadoutModel'
 import { pricedAs } from './pricePlaceholder'
+import { type RemovedUnit, withRemovedUnit } from './removedUnit'
 
 /**
  * A group told to hold nothing holds nothing, however it came to be filled.
@@ -604,6 +605,22 @@ export function pickEditor(
         const going = current[index]?.key
         if (going === undefined) return current
         return withoutUnit(current, going).map((standing) => (standing.embarkedIn === going ? withoutEmbark(standing) : standing))
+      }),
+
+    /**
+     * Puts a removed unit back. One that was the Warlord takes the crown back from the unit the list gave it to when it left.
+     */
+    restore: (removed: RemovedUnit, warlord: boolean) =>
+      setPicks((current) => {
+        if (current.length >= 100) return current
+        const standing = warlord
+          ? current.map((held, at) => {
+              const unit = context.units[at]
+              const key = held.vs?.warlord ?? unit?.toggles.find((toggle) => toggle.name === 'Warlord')?.key
+              return key === undefined ? held : withWarlord(held, unit, key, false)
+            })
+          : current
+        return withRemovedUnit(standing, removed)
       }),
 
     resize: (index: number, step: (models: number) => number) =>

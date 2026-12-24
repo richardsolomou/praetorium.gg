@@ -18,7 +18,7 @@ import { Problem } from '../../components/Problem'
 import { formatList } from '../../text'
 
 export function CombatBuffControls({ side, combatant, opponent }: { side: string; combatant: Combatant; opponent: Combatant }) {
-  const role = side === 'Attacker' ? 'attacker' : 'defender'
+  const role = side === 'Defender' ? 'defender' : 'attacker'
   const opposingKeywords = opponent.snapshot ? combatUnitKeywords(opponent.snapshot) : undefined
   // Leaders join their bodyguard as members, so each member's enhancements are offered, not only the bodyguard's.
   const members = [
@@ -145,7 +145,8 @@ export function CombatBuffControls({ side, combatant, opponent }: { side: string
                   .filter(Boolean)
                   .join(' · ')
                 return (
-                  <div key={rule.id} className="min-w-0 space-y-0.5">
+                  // Two units fielded together can each print the same rule.
+                  <div key={`${rule.source}:${rule.id}`} className="min-w-0 space-y-0.5">
                     {picks ? (
                       <div className="space-y-1.5">
                         <div className="text-xs text-dim">{labelContent}</div>

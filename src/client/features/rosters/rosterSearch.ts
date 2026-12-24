@@ -28,7 +28,6 @@ export type RosterLibrarySearch = PeriodFilter & { q?: string } & Partial<Record
 export const DISCOVERY_FACETS = [
   'faction',
   'detachment',
-  'rules',
   'size',
   'disposition',
   'legality',

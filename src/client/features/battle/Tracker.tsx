@@ -20,7 +20,7 @@ import {
 } from '../../missionActionReminders'
 import { appliesInMode, type MissionAward } from '../../missionText'
 import { automaticAttemptsExhausted, claimAutomaticAttempt } from './automaticAttempts'
-import type { SendCommand } from './useCommand'
+import type { CommandProblem, SendCommand } from './useCommand'
 import { useScoringDrafts } from './scoringDrafts'
 import {
   parseReminderDismissals,
@@ -88,7 +88,7 @@ type Props = {
   missions: { side: number; mission: SideMission | null }[]
   send: SendCommand
   pending: boolean
-  problem: string | null
+  problem: CommandProblem | null
   /**
    * The sample battle's record, for a battle the service does not hold. Its presence also takes away what only a stored
    * battle has: deleting it and its stream overlay.
@@ -97,7 +97,6 @@ type Props = {
 }
 
 const EMPTY_KEYS: ReadonlySet<string> = new Set()
-const BATTLE_PROBLEM_TOAST = 'battle-problem'
 const EMPTY_REMINDERS: readonly RosterReminder[] = []
 
 type ReminderPrompt = {
@@ -282,10 +281,12 @@ export function Tracker({ view, clock, missions, send, pending, problem, sampleR
     },
     onError: (error) => toast.error(errorMessage(error)),
   })
-  // A toast, because the tap that failed may be anywhere on the page; the next command that lands clears it.
+  // A toast, because the tap that failed may be anywhere on the page; the next command that lands clears it. Each failure
+  // gets its own, since one reused while it is leaving the screen would leave with it.
   useEffect(() => {
-    if (problem) toast.error(problem, { id: BATTLE_PROBLEM_TOAST })
-    else toast.dismiss(BATTLE_PROBLEM_TOAST)
+    if (!problem) return
+    const shown = toast.error(problem.text)
+    return () => void toast.dismiss(shown)
   }, [problem])
   const rulesFor = useCallback(
     (side: Side) => ruleResults.flatMap((result, index) => (ruleRequests[index]?.side === side.index && result.data ? [result.data] : [])),
