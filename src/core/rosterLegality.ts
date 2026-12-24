@@ -1,16 +1,18 @@
 import { enforces, pointsBudgetOf } from './battle'
 
+/** `waivable` marks a broken list rule a roster may switch off; an unmarked error always stops the list. */
+type LegalityError = { entryName: string; message: string; waivable?: true }
+
 type PricedRosterLegality = {
   points: number
   detachmentError: string | null
-  /** `waivable` marks a broken list rule a roster may switch off; an unmarked error always stops the list. */
-  errors: readonly { entryName: string; message: string; waivable?: true }[]
+  errors: readonly LegalityError[]
 }
 
 type RosterAllowance = { limit: number; pointsBudget?: number | null; waivedRules?: readonly string[] }
 
 /** The errors that stop a list being fielded: every one, or those `list-rules` can't waive once the roster switched it off. */
-export const blockingErrors = <E extends { waivable?: true }>(errors: readonly E[], waivedRules: readonly string[] | undefined): E[] =>
+export const blockingErrors = <E extends LegalityError>(errors: readonly E[], waivedRules: readonly string[] | undefined): E[] =>
   errors.filter((error) => !error.waivable || enforces(waivedRules, 'list-rules'))
 
 /** Every reason a list cannot be fielded, most important first. */
