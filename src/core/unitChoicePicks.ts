@@ -337,7 +337,10 @@ export function unitPicksNow(
   return groupUses(choice, groups, uses, keys).map((own, index) => unitPickNow(choice, own, keys, groups[index]!.lasts, clock, round))
 }
 
-/** Each group's uses of a rule across the units the datasheet stands for, by the rounds that are its (`unitPickRounds`). */
+/**
+ * Each group's uses of a rule across the units the datasheet stands for: a use naming a group's source, that group's; the
+ * rest by the rounds that are a group's (`unitPickRounds`).
+ */
 function groupUses(choice: BattleChoice, groups: readonly UnitPickGroup[], uses: readonly ArmyChoiceUse[], keys: readonly string[]) {
   const own = choiceUsesAcross(uses, choice.rule.name, keys)
   // A use naming a source no group here gives, as one this device can't read yet, is read by fit as an older use is.
