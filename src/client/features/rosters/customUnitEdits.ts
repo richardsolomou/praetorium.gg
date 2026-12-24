@@ -187,8 +187,16 @@ const withLines = <K extends 'units' | 'weapons'>(custom: CustomUnit, key: K, li
 export const withUnitStat = <S extends UnitStat>(custom: CustomUnit, ids: readonly string[], stat: S, value: UnitStats[S] | undefined) =>
   withLines(custom, 'units', withField(custom.units, ids, stat, value))
 
-export const withWeaponStat = <S extends WeaponStat>(custom: CustomUnit, id: string, stat: S, value: WeaponStats[S] | undefined) =>
-  withLines(custom, 'weapons', withField(custom.weapons, [id], stat, value))
+export function withWeaponStat<S extends WeaponStat>(
+  custom: CustomUnit,
+  id: string,
+  stat: S,
+  value: WeaponStats[S] | undefined,
+): CustomUnit {
+  const next = withLines(custom, 'weapons', withField(custom.weapons, [id], stat, value))
+  // One made before weapons had these to change has no mark yet, and an older app would drop them unseen (`weaponRows`).
+  return (stat === 'range' || stat === 'keywords') && value !== undefined ? { ...next, weaponRows: true } : next
+}
 
 /** A weapon's abilities, or none of its own where they are the printed ones again, in whatever order. */
 export function withWeaponKeywords(custom: CustomUnit, id: string, printed: readonly string[], keywords: string[]) {

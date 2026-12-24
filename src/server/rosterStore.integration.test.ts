@@ -882,8 +882,8 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
   it("keeps each unit's customisation through saves from an older app, which can't read it, and a locked list stays saveable", async () => {
     const store = new ProductOperator(fresh.database)
     const userId = randomUUID()
-    const champion = { points: 20, abilities: [{ name: 'Crucible Champion', description: 'Fights first.' }], weaponRows: true }
-    const veteran = { points: -10, weaponRows: true }
+    const champion = { points: 20, abilities: [{ name: 'Crucible Champion', description: 'Fights first.' }] }
+    const veteran = { points: -10 }
     const squad = (models: number, custom?: object) => ({
       entryId: 'squad',
       vs: { models: { trooper: models }, options: {} },
@@ -987,21 +987,19 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       now += 1
       return store.saveRoster({ ...input, picks: JSON.stringify(picks), now })
     }
-    const deadly = { weapons: { rifle: { keywords: ['Sustained Hits 1'] } } }
-    // The second customised before weapons had abilities to change, so it was saved without the mark.
+    const deadly = { weapons: { rifle: { keywords: ['Sustained Hits 1'] } }, weaponRows: true as const }
+    // The second customised before weapons had abilities to change, so it has no mark; stored, it stays as it was sent.
+    const veteran = { points: 10 }
     await save([
       { entryId: 'squad', custom: deadly },
-      { entryId: 'squad', custom: { points: 10 } },
+      { entryId: 'squad', custom: veteran },
     ])
     const [first, second] = await read()
     await save([second!, first!])
-    expect((await read()).map(({ custom }) => custom)).toEqual([
-      { points: 10, weaponRows: true },
-      { ...deadly, weaponRows: true },
-    ])
+    expect((await read()).map(({ custom }) => custom)).toEqual([veteran, deadly])
     await save([first!, second!])
     await save([second!])
-    expect((await read()).map(({ custom }) => custom)).toEqual([{ points: 10, weaponRows: true }])
+    expect((await read()).map(({ custom }) => custom)).toEqual([veteran])
     // Locked, the list saved again as it was read is no edit of it.
     await store.setRosterLocked(input.id, input.userId, true, now + 1)
     now += 1
@@ -1011,7 +1009,7 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
   it("keeps each unit's customisation through a device's queued save that can't read it, past a locked list's check", async () => {
     const store = new ProductOperator(fresh.database)
     const userId = randomUUID()
-    const champion = { points: 20, abilities: [{ name: 'Crucible Champion', description: 'Fights first.' }], weaponRows: true }
+    const champion = { points: 20, abilities: [{ name: 'Crucible Champion', description: 'Fights first.' }] }
     const input = { ...lockedInput(userId), customUnits: true, picks: JSON.stringify([{ entryId: 'captain', custom: champion }]) }
     await store.saveRoster(input)
     expect(await store.setRosterLocked(input.id, userId, true, input.now + 1)).toBe(true)

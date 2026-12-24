@@ -71,8 +71,8 @@ describe('a custom unit’s steppers', () => {
   it('give and take away weapon abilities, and leave none stored once they are the printed ones again', () => {
     const printed = ['ASSAULT', 'Heavy']
     const changed = withWeaponKeywords({}, 'rifle', printed, ['Heavy', 'Sustained Hits 1'])
-    expect(changed).toEqual({ weapons: { rifle: { keywords: ['Heavy', 'Sustained Hits 1'] } } })
-    expect(withWeaponKeywords(changed, 'rifle', printed, ['Heavy', 'Assault'])).toEqual({})
+    expect(changed).toEqual({ weapons: { rifle: { keywords: ['Heavy', 'Sustained Hits 1'] } }, weaponRows: true })
+    expect(withWeaponKeywords(changed, 'rifle', printed, ['Heavy', 'Assault'])).toEqual({ weaponRows: true })
     expect(withWeaponKeywords({}, 'mortar', ['BLAST'], ['Blast 1'])).toEqual({})
     expect(withWeaponKeywords({}, 'rifle', printed, []).weapons).toEqual({ rifle: { keywords: [] } })
   })

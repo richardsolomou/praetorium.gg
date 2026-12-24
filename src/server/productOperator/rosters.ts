@@ -1,4 +1,3 @@
-import { picksWithWeaponRows } from '../../core/customUnits'
 import { z } from 'zod'
 import { ROSTER_SOURCES, ROSTER_VISIBILITIES, type RosterSource, type RosterVisibility } from '../../core/savedRoster'
 import { ROSTER_LIBRARY_BATCH_SIZE, type RosterBatchAction } from '../../core/rosterLibrary'
@@ -26,8 +25,7 @@ const rosterRow = z.object({
   disposition: z.string().nullable(),
   limit: z.number().int(),
   pointsBudget: z.number().int().nullable(),
-  // A customisation stored before weapons had ranges and abilities holds all it should, and is read as saying so.
-  picks: z.string().transform(picksWithWeaponRows),
+  picks: z.string(),
   prep: z.string().nullable(),
   tags: z.string(),
   waivedRules: z.string(),

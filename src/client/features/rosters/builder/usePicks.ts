@@ -764,7 +764,7 @@ export function pickEditor(
         const { custom: previous, ...rest } = pick
         const { weaponRows: _read, ...changes } = custom ?? {}
         if (!custom || !Object.keys(changes).length) return rest
-        // A new one holds all it should. One already there may have come through an older app, so it keeps what it says.
+        // A new one lacks nothing the list stores. One already there may have come through an older app, so it keeps what it says.
         return { ...rest, custom: previous ? custom : { ...custom, weaponRows: true } }
       }),
 

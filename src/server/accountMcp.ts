@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { battleFilterSchema } from '../core/battleFilter'
+import { changesWeaponRows } from '../core/customUnits'
 import { facetSchema } from '../core/listFilter'
 import { battleOutcome } from '../core/standings'
 import { withoutTranslation } from '../core/savedPicks'
@@ -271,9 +272,9 @@ export function registerAccountMcpTools(server: AgentTools, userId: string | nul
     },
     ({ baseUpdatedAt, ...sent }) =>
       resultOf(async () => {
-        // This server reads a weapon's range and abilities, so a customisation sent without some takes them away.
+        // An older app saving over the weapon ranges and abilities an agent wrote must keep them (`picksKeepingWeaponRows`).
         const picks = (await withSentTranslations(sent)).map((pick) =>
-          pick.custom ? { ...pick, custom: { ...pick.custom, weaponRows: true as const } } : pick,
+          changesWeaponRows(pick) ? { ...pick, custom: { ...pick.custom, weaponRows: true as const } } : pick,
         )
         const data = { ...sent, picks }
         // Checked without the translations get_my_roster served, kept or not, as a translation the save keeps beside an

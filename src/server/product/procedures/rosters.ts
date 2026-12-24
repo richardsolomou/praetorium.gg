@@ -17,7 +17,7 @@ import { lockedRosterRefusal, storedRosterContent } from '../../../core/rosterLo
 import { ROSTER_VISIBILITIES } from '../../../core/savedRoster'
 import { migrateStoredRoster } from '../../../core/savedRosterMigrations'
 import { picksHoldingRecords } from '../../../core/frozenPicks'
-import { picksKeepingCustom, picksKeepingWeaponRows, picksWithWeaponRows } from '../../../core/customUnits'
+import { picksKeepingCustom, picksKeepingWeaponRows } from '../../../core/customUnits'
 import { orderVariantGroup } from '../../../core/rosterVariants'
 import { picksSchema } from '../../../contracts/schemas'
 import type * as schema from '../../../db/schema'
@@ -397,7 +397,7 @@ export function savedPointsBudget(current: StoredRoster | null, input: ReturnTyp
 export function lockedEdit(current: StoredRoster | null, input: ReturnType<typeof parseRoster>) {
   return current?.locked
     ? lockedRosterRefusal(
-        { ...storedRosterContent(migrateStoredRoster({ ...current, picks: picksWithWeaponRows(current.picks) })), locked: current.locked },
+        { ...storedRosterContent(migrateStoredRoster(current)), locked: current.locked },
         storedRosterContent({ ...input, pointsBudget: savedPointsBudget(current, input) }),
       )
     : null
@@ -418,13 +418,13 @@ export async function variantGroupOf(tx: Context, userId: string, baseRosterId: 
  * so a record the capture wrote after the server read the roster is kept, and a locked list saved unchanged still is.
  * A save from a client that can't read customisations keeps each unit's stored one (`picksKeepingCustom`), checked
  * before the lock, so it neither drops one nor reads as an edit of a locked list. One that reads them all but a weapon's
- * range and abilities keeps those (`picksKeepingWeaponRows`), after which every customisation holds all it should.
+ * range and abilities keeps those (`picksKeepingWeaponRows`).
  */
 function withStoredRecords(current: StoredRoster | null, input: ReturnType<typeof parseRoster>) {
-  if (!current) return { ...input, picks: picksWithWeaponRows(input.picks) }
+  if (!current) return input
   const picks = picksHoldingRecords(input.picks, current.picks)
   const keeping = input.customUnits ? picksKeepingWeaponRows : picksKeepingCustom
-  return { ...input, picks: picksWithWeaponRows(keeping(picks, current.picks, input.catalogueId)) }
+  return { ...input, picks: keeping(picks, current.picks, input.catalogueId) }
 }
 
 export async function saveRosterIn(tx: Context, sent: ReturnType<typeof parseRoster>) {
