@@ -99,7 +99,7 @@ export function armyChoiceFix(
     const after = allUses.filter((each) => each !== fix.use)
     const send: ChoiceFixSend = timed(fix.use)
       ? again(option, momentOf(fix.use), fix.use.rolled, after)
-      : armyChoicePress(limits, choice, after, clock, option, fix.use.rolled === true).change
+      : armyChoicePress(limits, choice, after, clock, option, fix.use.rolled).change
     return { sends: [{ option: null, corrects: corrects(fix.use) }, send], ...(blocked ? { blocked } : {}) }
   }
   if (fix.kind === 'add') {
