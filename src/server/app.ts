@@ -272,7 +272,7 @@ export async function warm(
     reportServerFailure({ event: 'catalogue_construction_failed', error })
     if (!untilBuilt) return
     let held = false
-    while (current() && (await otherServer.answers())) {
+    while (await otherServer.answers()) {
       if (!held) reportServerFailure({ event: 'start_held_for_other_server' }, 'warn')
       held = true
       await otherServer.askAgain()
@@ -312,9 +312,14 @@ const prepareRecentPickers = (current: () => boolean) =>
     .then((picker) => picker.prepareRecentPickers(current))
     .catch((error: unknown) => reportServerFailure({ event: 'recent_pickers_warm_failed', error }, 'warn'))
 
-/** Starts `work` once a warm-up's `reads` are done and the server is ready; neither waits for it. */
-export const onceReady = (reads: Promise<unknown>, ready: () => Promise<void>, work: () => Promise<unknown>) =>
-  void Promise.all([reads, ready()]).then(work)
+/**
+ * What holds a warm-up, its `reads` alone: `work` starts once the server is ready, and nothing waits for it. A start
+ * lets its reads finish first; a server already serving is ready at once, and gains nothing by waiting for them.
+ */
+export function onceReady(reads: Promise<unknown>, starting: boolean, ready: () => Promise<void>, work: () => Promise<unknown>) {
+  void Promise.all([starting && reads, ready()]).then(work)
+  return reads
+}
 
 const prepareReference = () =>
   import('./referenceApi')
@@ -564,8 +569,7 @@ export function app(): App {
             timed.time('played armies', warmPlayedArmies),
             timed.time('winning lists', () => instance.winningLists.prepare()),
           ]).then(() => timed.time('discover counts', warmDiscoverCounts))
-          onceReady(reads, startup.ready, () => trackWork('recent_pickers', () => prepareRecentPickers(current)))
-          return reads
+          return onceReady(reads, untilBuilt, startup.ready, () => trackWork('recent_pickers', () => prepareRecentPickers(current)))
         }),
       ),
     )
