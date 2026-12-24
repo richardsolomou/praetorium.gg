@@ -3,7 +3,12 @@ import path from 'node:path'
 import { expect, it } from 'vitest'
 
 // The entries vite.seed.config.ts bundles, which production runs outside the web server.
-const ENTRIES = ['scripts/seedPreview.ts', 'src/server/combatCalculation.worker.ts', 'scripts/catalogueRefresh.ts']
+const ENTRIES = [
+  'scripts/seedPreview.ts',
+  'src/server/combatCalculation.worker.ts',
+  'src/server/previewImage.worker.ts',
+  'scripts/catalogueRefresh.ts',
+]
 // app.ts reaches the photo pipeline's native modules, which the production image does not carry for these bundles.
 const APP = 'src/server/app.ts'
 
