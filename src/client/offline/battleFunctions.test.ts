@@ -146,12 +146,15 @@ describe('taps replayed on a history another device wrote to first', () => {
   }
   const sentAt = started().length
 
-  it('puts a tap on its way after the other seat’s of the same kind, and once only where that history already holds it', () => {
+  it('puts a waiting tap after the other seat’s of the same kind, and one on its way once only where that history holds it', () => {
     const presses = [
       { command: claim, rules, sentAt },
       { command: { kind: 'advance' }, rules },
     ] as const
-    expect(replayed([[BOB, claim]], presses)).toEqual([`${BOB} adjust-cp`, `${ALICE} adjust-cp`, `${ALICE} advance`])
+    const waiting = presses.map(({ command }) => ({ command, rules }))
+    expect(replayed([[BOB, claim]], waiting)).toEqual([`${BOB} adjust-cp`, `${ALICE} adjust-cp`, `${ALICE} advance`])
+    // Sent before the other seat's and not in that history, so it can only come back stale, with those behind it.
+    expect(replayed([[BOB, claim]], presses)).toBeNull()
     expect(
       replayed(
         [

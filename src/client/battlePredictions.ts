@@ -7,7 +7,11 @@ const predictions = new WeakMap<object, { confirmed: number; replay: Replay }>()
 /** Those the service has since answered otherwise, which the query cache no longer keeps for being ahead (`newestBattleScreen`). */
 const retired = new WeakSet<object>()
 
-export const markPrediction = (screen: object, confirmed: number, replay: Replay) => void predictions.set(screen, { confirmed, replay })
+export function markPrediction(screen: object, confirmed: number, replay: Replay) {
+  predictions.set(screen, { confirmed, replay })
+  // A replay that comes out the same is the same object in the query cache, retired as the one before it.
+  retired.delete(screen)
+}
 export const isPrediction = (screen: object) => predictions.has(screen)
 /** Says that the service's own screen matches this one, so it is a prediction no longer. */
 export function confirmPrediction(screen: object) {

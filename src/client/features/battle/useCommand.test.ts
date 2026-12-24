@@ -436,18 +436,63 @@ describe('a command shown before the service answers', () => {
     expect(device.replayedBattle.mock.lastCall?.[2]).toHaveLength(1)
   })
 
-  it('shows the taps on top of a refetch with the other seat’s write, and gives way once the first is turned down', async () => {
-    const { client, projection, taps } = await predicted(5)
-    let answer!: (answer: unknown) => void
-    submit.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
-    const drained = drainTaps(client, projection, taps)
-    client.setQueryData(['battle', 'battle'], theirs(5))
-    expect(client.getQueryData(['battle', 'battle'])).toEqual(screen(6, 'both'))
+  it('shows the tap waiting behind one that a refetch already holds, on top of that refetch', async () => {
+    const { client, projection, taps } = await predicted(5, 6)
+    submit.mockReturnValueOnce(waits)
+    void drainTaps(client, projection, taps)
+    client.setQueryData(['battle', 'battle'], theirs(6))
     // Sent at the sequence before the refetch's, which tells the replay whether that history already holds it.
-    expect(device.replayedBattle.mock.lastCall?.[2]).toMatchObject([{ sentAt: 4 }])
+    expect(device.replayedBattle.mock.lastCall?.[2]).toMatchObject([{ sentAt: 4 }, { sentAt: undefined }])
+    expect(client.getQueryData(['battle', 'battle'])).toEqual(screen(8, 'both'))
+  })
+
+  it('gives way to a refetch its tap can no longer follow, and keeps that and the next tap when it comes back stale', async () => {
+    const { client, projection, taps } = await predicted(5)
+    device.replayedBattle.mockReturnValue(null)
+    let answer!: (answer: unknown) => void
+    submit
+      .mockClear()
+      .mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+      .mockReturnValueOnce(waits)
+    const waiting = { current: [...taps] as Parameters<typeof drainCommands>[0]['queued']['current'] }
+    void drain({ queryClient: client, seen: { current: 4 }, queued: waiting, projection })
+    client.setQueryData(['battle', 'battle'], theirs(6))
+    const refetched = client.getQueryData(['battle', 'battle'])!
+    expect([refetched, confirmedSeq(refetched as never)]).toEqual([theirs(6), 6])
+    // Made on the refetch's screen, so the one ahead of it doesn't take it along.
+    waiting.current.push({ command: { kind: 'score' } as never, basedOn: 6 })
     answer({ result: { outcome: 'stale', seq: 5 }, screen: theirs(5) })
-    await drained
-    expect(client.getQueryData(['battle', 'battle'])).toEqual(theirs(5))
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(2))
+    expect(submit.mock.lastCall?.[0].data).toMatchObject({ expectedSeq: 6, command: { kind: 'score' } })
+    expect(client.getQueryData(['battle', 'battle'])).toEqual(theirs(6))
+  })
+
+  it('stays shown over an older refetch when replaying it came out the same', async () => {
+    const { client, projection, taps } = await predicted(5, 6)
+    // The first lands behind the other seat's write, and the second worked out on that reads as it did before.
+    device.replayedBattle.mockReturnValue({ workspace: {}, viewerId: 'alice', screen: screen(6) })
+    submit
+      .mockClear()
+      .mockResolvedValueOnce({ result: { outcome: 'stale', seq: 5 }, screen: theirs(5) })
+      .mockReturnValueOnce(waits)
+    taps[1]!.basedOn = 5
+    void drainTaps(client, projection, taps)
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(2))
+    client.setQueryData(['battle', 'battle'], screen(5, 'a refetch'))
+    expect(client.getQueryData(['battle', 'battle'])).toEqual(screen(6))
+  })
+
+  it.each([
+    ['stays for the tap behind one that landed', { result: { outcome: 'appended', seq: 6 }, screen: theirs(6) }, screen(7)],
+    ['gives way when the tap it shows is turned down', { result: { outcome: 'stale', seq: 5 }, screen: theirs(5) }, theirs(5)],
+  ])('%s, where this page holds no history to replay on', async (_, answer, expected) => {
+    const { client, projection, taps } = await predicted(5, 6, 7)
+    device.replayedBattle.mockReturnValue(undefined)
+    submit.mockClear().mockResolvedValueOnce(answer).mockReturnValue(waits)
+    void drainTaps(client, projection, taps)
+    await vi.waitFor(() => expect(client.getQueryData(['battle', 'battle'])).toEqual(expected))
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(expected.view.seq === 7 ? 2 : 1))
+    expect(client.getQueryData(['battle', 'battle'])).toEqual(expected)
   })
 
   it('shows only the tap kept from a newer screen when the one ahead of it is turned down', async () => {

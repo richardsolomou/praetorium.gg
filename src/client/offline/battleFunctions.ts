@@ -739,8 +739,9 @@ function withPress(workspace: BattleWorkspace, viewerId: string, command: Comman
  * The battle after `presses`, already shown once and still waiting on the service, on the history it last confirmed at
  * `seq`. Worked out at once, with the rules each was first shown with, so it takes the place of the screen before in one
  * change. A press that history no longer allows is left out, as is one it already holds: `sentAt` is the sequence a press
- * on its way was sent at, so one of ours of its kind after that is taken for it. Null where none is left to show, and
- * undefined where this page doesn't hold that history.
+ * on its way was sent at, so one of ours of its kind after that is taken for it. One sent before that history and not in
+ * it can only come back stale and takes those behind it along, so nothing is shown and the next press is made on the
+ * service's screen. Null where none is left to show, and undefined where this page doesn't hold that history.
  */
 export function replayedBattle(
   token: string,
@@ -754,11 +755,10 @@ export function replayedBattle(
   let workspace = confirmed
   let shownWith: LoadedRules | undefined
   for (const { command, rules, sentAt } of presses) {
-    if (
-      sentAt !== undefined &&
-      confirmed.log.some((entry) => entry.seq > sentAt && entry.by === seat && entry.command.kind === command.kind)
-    )
-      continue
+    if (sentAt !== undefined && seq > sentAt) {
+      if (confirmed.log.some((entry) => entry.seq > sentAt && entry.by === seat && entry.command.kind === command.kind)) continue
+      return null
+    }
     try {
       const next = withPress(workspace, viewerId, command, rules)
       if (!next) continue
