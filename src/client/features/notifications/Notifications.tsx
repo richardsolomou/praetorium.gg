@@ -15,9 +15,11 @@ import { useHydrated } from '../../useClientValue'
 
 type Notices = QueryData<typeof noticesQuery>
 
+/** Counted once hydrated: the shell asks for the notices, and its answer can beat a page that also shows the count. */
 export function useUnreadNotices(enabled = true) {
+  const hydrated = useHydrated()
   const { data } = useQuery({ ...noticesQuery(), enabled })
-  return data?.filter((notice) => !notice.read).length ?? 0
+  return hydrated && data ? data.filter((notice) => !notice.read).length : 0
 }
 
 /** A notice's page as a router link, whose search the router reads apart from the path. */

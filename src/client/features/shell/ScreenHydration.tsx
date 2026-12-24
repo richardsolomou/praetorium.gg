@@ -21,6 +21,5 @@ export function ScreenHydration({ children }: { children: ReactNode }) {
  * press on it.
  */
 export function AfterScreenHydrates({ children }: { children: ReactNode }) {
-  useContext(ScreenHydrated)
-  return children
+  return useContext(ScreenHydrated) ? children : null
 }
