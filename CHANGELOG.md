@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.364.0 (2026-12-24)
+
+### Minor Changes
+
+- 2a199f8: [rosters] Untick **List rules** in Format restrictions to play a list that breaks its army's rules, such as one with a Support unit and no unit to attach it to.
+
 ## 0.363.14 (2026-12-24)
 
 ### Patch Changes
