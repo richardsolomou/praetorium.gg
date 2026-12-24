@@ -91,6 +91,10 @@ check:
 catalogue-prepare:
     pnpm exec tsx scripts/syncCatalogue.ts --prepare
 
+# Show the Discord rules bot's slash commands, or replace the registered ones with them: --apply
+discord-commands *args:
+    pnpm exec tsx scripts/registerDiscordCommands.ts {{ args }}
+
 # Activate the exact release snapshot; downloading requires private store access
 catalogue-sync:
     pnpm catalogue:sync

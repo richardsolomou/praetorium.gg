@@ -116,6 +116,15 @@ it('passes the Discord Supporter role bot to production only, so previews never 
   ).toEqual([true, false])
 })
 
+it('passes the Discord rules bot’s public key to production only, whose address Discord posts to', () => {
+  const bot = { DISCORD_RULES_PUBLIC_KEY: 'public-key' }
+  expect(
+    [nodeEnvironment({ ...environment, ...apple, ...bot }, 'production'), nodeEnvironment({ ...environment, ...bot }, 'staging')].map(
+      (config) => config.includes('DISCORD_RULES_PUBLIC_KEY=public-key'),
+    ),
+  ).toEqual([true, false])
+})
+
 it('passes the IndexNow key to production', () => {
   expect(nodeEnvironment({ ...environment, ...apple, INDEXNOW_KEY: 'index-key' }, 'production')).toContain('INDEXNOW_KEY=index-key')
 })
