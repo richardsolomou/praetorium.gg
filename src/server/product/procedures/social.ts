@@ -40,7 +40,9 @@ import {
   dropScoringDrafts,
   externalRevisionScope,
   externalUserRevisionScope,
+  FIXTURE_GROUP_LOCKED,
   GROUP_MEMBERS_ONLY,
+  movesFixture,
   hasScoringDrafts,
   idInput,
   indexGroupBattle,
@@ -250,6 +252,7 @@ export const submitBattle = procedure(
     const refusal =
       // A pick past its rule's limits is refused live, and accepted from a device's queue, which refused it before queuing.
       validate(state, input.userId, parsed.data, isOrganizer, queuedOperation(sync, input.expectedSeq, parsed.data.kind)) ??
+      ((await movesFixture(tx, input.battleId, state, parsed.data)) ? FIXTURE_GROUP_LOCKED : null) ??
       (parsed.data.kind === 'set-battle-group' && parsed.data.groupId && !(await battleGroupIds(tx, seats)).includes(parsed.data.groupId)
         ? GROUP_MEMBERS_ONLY
         : null) ??

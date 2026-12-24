@@ -39,7 +39,11 @@ async function renderScore() {
     ),
   )
   const press = (name: string) =>
-    act(async () => [...container.querySelectorAll('button')].find((button) => (button.ariaLabel ?? button.textContent) === name)!.click())
+    act(async () =>
+      [...container.querySelectorAll('button')]
+        .find((button) => (button.getAttribute('aria-label') ?? button.textContent) === name)!
+        .click(),
+    )
   return { sent, press, root }
 }
 

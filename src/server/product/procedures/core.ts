@@ -7,6 +7,7 @@ import {
   ROSTER_ENGAGEMENT_WINDOW,
   trendingCursor,
 } from '../../../core/rosterTrending'
+import type { BattleState, Command } from '../../../core/battle'
 import { sealedEventTitle, type SealedEventAdmission } from '../../../core/sealedEvent'
 import { hiddenListGameOpen, hiddenListGamePastAt, isGroupOrganizer } from '../../../core/group'
 import { isGuestSeat } from '../../../core/newBattle'
@@ -380,6 +381,7 @@ export async function touchGroup(ctx: Context, groupId: string) {
 }
 
 export const GROUP_MEMBERS_ONLY = 'every player must be a member of the group'
+export const FIXTURE_GROUP_LOCKED = 'a league game counts for its league’s group'
 export const SWISS_RESULT_LOCKED = 'a later round is paired on this result, so only the organizer can reopen it'
 
 /** A Swiss table's round, the latest round paired in its event, and who runs that event, or null for any other battle. */
@@ -498,6 +500,26 @@ export async function battleGroupIds(ctx: Context, seats: readonly { id: string;
     if (shared) groupIds.push(row.groupId)
   }
   return groupIds
+}
+
+/** The group a league fixture's battle counts for, its league's whether that still runs or has ended; null for any other battle. */
+export async function fixtureGroupId(ctx: Context, battleId: string) {
+  const link = await ctx.db.eventBattles.battleId.find(battleId)
+  if (!link) return null
+  const league = (await ctx.db.groupLeagues.id.find(link.eventId)) ?? (await ctx.db.pastGroupLeagues.id.find(link.eventId))
+  return league?.groupId ?? null
+}
+
+/**
+ * Whether a command would take a league fixture out of its league's group, by choosing another, none, or undoing the choice
+ * that put it there. A fixture moved out before this was refused plays on, and can only go back.
+ */
+export async function movesFixture(ctx: Context, battleId: string, state: BattleState, command: Command) {
+  const undone = command.kind === 'undo' && state.undoable?.kind === 'set-battle-group'
+  if (command.kind !== 'set-battle-group' && !undone) return false
+  const groupId = await fixtureGroupId(ctx, battleId)
+  if (groupId === null) return false
+  return command.kind === 'set-battle-group' ? command.groupId !== groupId : state.groupId === groupId
 }
 
 /** Rewrites a battle's group index row from its log, so a choice and its undo both land in the index. */

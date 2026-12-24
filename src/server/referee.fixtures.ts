@@ -76,7 +76,11 @@ export function groupTable({ admins = [REFEREE], members = [REFEREE, ANNA, BEN, 
       }
       return battles.get(input.token)!.battle
     },
-    battleGroups: async () => ({ current: { id: 'group-id', token: 'group', name: 'Group', visibility: 'public' }, options: [] }),
+    battleGroups: async () => ({
+      current: { id: 'group-id', token: 'group', name: 'Group', visibility: 'public' },
+      options: [],
+      locked: false,
+    }),
     battleHistoryByToken: async (token: string) => structuredClone(battles.get(token)),
     battleByToken: async (token: string) => structuredClone(battles.get(token)),
     submit: async (

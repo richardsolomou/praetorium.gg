@@ -873,6 +873,7 @@ export type RefusalCode =
   | 'clock-unchanged'
   | 'group-ineligible'
   | 'group-members-only'
+  | 'league-group-locked'
   | 'concession-required'
   | 'cp-gain-limit'
   | 'deployment-mismatch'

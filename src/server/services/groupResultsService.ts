@@ -342,11 +342,13 @@ export class GroupResultsService {
     const seats = await this.repository.battleByToken(token)
     if (!seats) throw new Response('no such battle', { status: 404 })
     const seated = viewerId !== null && isSeated(seats, viewerId)
-    const { current, options } = await this.repository.battleGroups(seats.battle.id)
+    const { current, options, locked } = await this.repository.battleGroups(seats.battle.id)
     const summary = (group: { token: string; name: string }) => ({ token: group.token, name: group.name })
     return {
       current: current && (seated || current.visibility === 'public') ? summary(current) : null,
       options: seated ? options.map((group) => ({ id: group.id, ...summary(group) })) : [],
+      /** A league's fixture counts for the league's group for good. */
+      locked,
     }
   }
 }

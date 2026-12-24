@@ -299,7 +299,9 @@ function DefaultRows({ setup }: { setup: BattleSetup }) {
         value={settings.clockLimitMinutes ? clockLimitLabel(settings.clockLimitMinutes) : 'No limit'}
         {...change('clock', !(view.clockFixed && settings.clockLimitMinutes))}
       />
-      {groupable ? <Row id="group" done title="Group" value={groups?.current?.name ?? 'No group'} {...change('group')} /> : null}
+      {groupable ? (
+        <Row id="group" done title="Group" value={groups?.current?.name ?? 'No group'} {...change('group', !groups?.locked)} />
+      ) : null}
     </>
   )
 }
