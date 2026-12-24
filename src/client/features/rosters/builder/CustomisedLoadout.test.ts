@@ -106,12 +106,22 @@ describe('a customised unit in the pane', () => {
     )
   }
   const pane = (...args: Parameters<typeof tree>) => renderToStaticMarkup(tree(...args))
-  /** The page once the pane's invulnerable save, its only one, is tapped open to its stepper. */
-  async function opened(...args: Parameters<typeof tree>) {
+  async function mounted(...args: Parameters<typeof tree>) {
     const container = document.createElement('div')
     document.body.append(container)
     root = createRoot(container)
     await act(async () => root!.render(tree(...args)))
+  }
+  const button = (name: string) =>
+    [...document.body.querySelectorAll('button')].find((each) => (each.getAttribute('aria-label') ?? each.textContent?.trim()) === name)
+  /** Presses the button `name`, once it shows, as a stepper's do a moment after its figure is tapped. */
+  async function tap(name: string) {
+    for (let wait = 0; wait < 50 && !button(name); wait++) await act(() => new Promise((resolve) => setTimeout(resolve, 10)))
+    await act(async () => button(name)!.click())
+  }
+  /** The page once the pane's invulnerable save, its only one, is tapped open to its stepper. */
+  async function opened(...args: Parameters<typeof tree>) {
+    await mounted(...args)
     await act(async () => document.body.querySelector<HTMLButtonElement>('button[aria-label^="Change invulnerable save"]')!.click())
     for (let wait = 0; wait < 50 && !document.body.querySelector('[data-step="invulnerable save"]'); wait++)
       await act(() => new Promise((resolve) => setTimeout(resolve, 10)))
@@ -190,6 +200,28 @@ describe('a customised unit in the pane', () => {
     // The save is tapped where it reads, in the same one row as outside the mode, not set beside the statline.
     expect(markup).toContain('aria-label="Change invulnerable save, 3+, was 4+"')
     expect(count(markup, 'data-slot="invulnerable-save"')).toBe(1)
+  })
+
+  it('puts a changed figure back with Back to, storing nothing, so the unit is no longer customised', async () => {
+    const stored = { units: { captain: { toughness: 6 } } }
+    const saved: CustomUnit[] = []
+    await mounted(
+      { custom: stored, onChange: (next) => saved.push(next) },
+      { shown: profiles('6', '4+', '4'), printed: profiles('4', '4+', '4'), stored },
+    )
+    await tap('Change T, 6, was 4')
+    await tap('Back to 4')
+    // A printed value stored would still count as a customisation, tagging the unit.
+    expect(saved).toEqual([{}])
+  })
+
+  it('gives a unit with no invulnerable save one from its saves’ row', async () => {
+    const saved: CustomUnit[] = []
+    const none = profiles('4', null, '4')
+    await mounted({ custom: {}, onChange: (next) => saved.push(next) }, { shown: none, printed: none, stored: {} })
+    await tap('Change invulnerable save, —')
+    await tap('More invulnerable save')
+    expect(saved).toEqual([{ units: { captain: { invulnerable: 6 } } }])
   })
 
   it('marks a shared list’s changed figures from the datasheet, not from the customised read it shares a key with', () => {
