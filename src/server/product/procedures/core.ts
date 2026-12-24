@@ -31,7 +31,7 @@ import {
   newBattle,
   nowMs,
   pairingFinished,
-  pairingView,
+  pairingViews,
   practiceChanged,
   recheckAchievements,
   resolveBattleNotices,
@@ -242,12 +242,28 @@ export type EventHost =
   | { kind: 'tournament'; tournament: TournamentRow; event: SealedEventRow }
   | { kind: 'group'; game: HiddenListGameRow; group: GroupRow; event: SealedEventRow }
 
-export async function hostOfEvent(ctx: Context, event: SealedEventRow): Promise<EventHost | undefined> {
-  const tournament = await ctx.db.tournaments.eventId.find(event.id)
-  if (tournament) return { kind: 'tournament', tournament, event }
-  const game = await ctx.db.hiddenListGames.eventId.find(event.id)
-  const group = game && (await ctx.db.groups.id.find(game.groupId))
-  return game && group ? { kind: 'group', game, group, event } : undefined
+export async function hostOfEvent(ctx: Context, event: SealedEventRow) {
+  return (await hostsOf(ctx, [event])).get(event.id)
+}
+
+/** Who hosts each of these events, by event; one whose host is gone is left out. */
+export async function hostsOf(ctx: Context, events: readonly SealedEventRow[]) {
+  const tournaments = new Map(
+    (await ctx.db.tournaments.eventId.filterAny(events.map((event) => event.id))).map((row) => [row.eventId, row]),
+  )
+  const rest = events.filter((event) => !tournaments.has(event.id))
+  const games = new Map((await ctx.db.hiddenListGames.eventId.filterAny(rest.map((event) => event.id))).map((row) => [row.eventId, row]))
+  const groupIds = [...new Set([...games.values()].map((game) => game.groupId))]
+  const groups = new Map((await ctx.db.groups.id.filterAny(groupIds)).map((row) => [row.id, row]))
+  const hosts = new Map<string, EventHost>()
+  for (const event of events) {
+    const tournament = tournaments.get(event.id)
+    const game = games.get(event.id)
+    const group = game && groups.get(game.groupId)
+    if (tournament) hosts.set(event.id, { kind: 'tournament', tournament, event })
+    else if (game && group) hosts.set(event.id, { kind: 'group', game, group, event })
+  }
+  return hosts
 }
 
 /** The event a tournament's token or an event's own token names; a hidden-list game's address is its event's token. */
@@ -434,17 +450,34 @@ export async function leagueGameHost(ctx: Context, group: GroupRow, leagueId: st
 /** Operations on a league's sealed lists; joining, revealing and playing go through the league itself. */
 export const LEAGUE_GAME_OPERATIONS = new Set(['update', 'submit', 'unseal', 'share-roster', 'dismiss-roster-sharing', 'create-battle'])
 
-export async function gamePastAt(ctx: Context, { game, event }: Extract<EventHost, { kind: 'group' }>) {
-  // A league's lists stay open while it runs and close when it ends.
-  if (game.leagueId !== undefined) {
-    if (await ctx.db.groupLeagues.id.find(game.leagueId)) return null
-    return safeNumber((await ctx.db.pastGroupLeagues.id.find(game.leagueId))?.endedAt ?? game.createdAt)
-  }
-  return hiddenListGamePastAt({
-    playsAt: event.playsAt === undefined ? null : Number(event.playsAt),
-    supersededAt: game.supersededAt === undefined ? null : Number(game.supersededAt),
-    timeZone: game.timeZone ?? 'UTC',
-  })
+type GameHost = Extract<EventHost, { kind: 'group' }>
+
+export async function gamePastAt(ctx: Context, host: GameHost) {
+  return (await gamesPastAt(ctx, [host])).get(host.event.id)!
+}
+
+/** When each of these games moved or moves to Past, by event, null for one with no such time. */
+export async function gamesPastAt(ctx: Context, hosts: readonly GameHost[]) {
+  const leagueIds = hosts.flatMap(({ game }) => game.leagueId ?? [])
+  const running = new Set((await ctx.db.groupLeagues.id.filterAny(leagueIds)).map((league) => league.id))
+  const ended = new Map(
+    (await ctx.db.pastGroupLeagues.id.filterAny(leagueIds.filter((id) => !running.has(id)))).map((league) => [league.id, league.endedAt]),
+  )
+  return new Map(
+    hosts.map(({ game, event }): [string, number | null] => {
+      // A league's lists stay open while it runs and close when it ends.
+      if (game.leagueId !== undefined)
+        return [event.id, running.has(game.leagueId) ? null : safeNumber(ended.get(game.leagueId) ?? game.createdAt)]
+      return [
+        event.id,
+        hiddenListGamePastAt({
+          playsAt: event.playsAt === undefined ? null : Number(event.playsAt),
+          supersededAt: game.supersededAt === undefined ? null : Number(game.supersededAt),
+          timeZone: game.timeZone ?? 'UTC',
+        }),
+      ]
+    }),
+  )
 }
 
 export async function pastHiddenListGame(ctx: Context, host: EventHost) {
@@ -686,8 +719,6 @@ export const leagueDeadlines = (league: LeagueRow) => leagueRounds(league.deadli
 export async function leagueRecord(ctx: Context, group: GroupRow) {
   const league = await ctx.db.groupLeagues.groupId.find(group.id)
   if (!league) return null
-  const fixtures: Awaited<ReturnType<typeof pairingView>>[] = []
-  for (const pairing of await roundPairings(ctx, league.id)) fixtures.push(await pairingView(ctx, pairing))
   return {
     game: await leagueGameView(ctx, group, league.id),
     seed: league.seed,
@@ -696,7 +727,7 @@ export async function leagueRecord(ctx: Context, group: GroupRow) {
     deadlines: leagueDeadlines(league),
     clockLimitMinutes: league.clockLimitMinutes ?? null,
     players: (await leaguePlayers(ctx, league.id)).map((row) => ({ userId: row.userId, withdrawn: row.withdrawn })),
-    fixtures,
+    fixtures: await pairingViews(ctx, await roundPairings(ctx, league.id)),
   }
 }
 
