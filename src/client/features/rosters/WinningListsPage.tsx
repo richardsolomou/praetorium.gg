@@ -8,7 +8,6 @@ import { cn } from '@/lib/utils'
 import { type Facet, facetText } from '../../../core/listFilter'
 import { listFamilyId } from '../../../core/catalogueEdition'
 import { byId, uniqueBy } from '../../../core/collections'
-import { routeSlug } from '../../../core/slug'
 import { ROSTER_SEARCH_MAX_LENGTH } from '../../../core/rosterDiscovery'
 import { PageContent, PageHeader } from '../../components/Page'
 import { PageState } from '../../components/PageState'
@@ -80,7 +79,7 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
   const facets = facetsOf(search, WINNING_FACETS)
   const pages = result.data?.pages ?? []
   const first = pages[0]
-  // A list checked while the reader scrolls moves the rest down, onto the start of the next page.
+  // Pages start over where an import dropped the list the next one began after.
   const shown = uniqueBy(
     pages.flatMap((page) => page.lists ?? []),
     (list) => list.id,
@@ -95,27 +94,25 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
     families.map((faction) => ({ ...faction, id: faction.slug })),
     new Set(families.filter((faction) => favourites.has(faction.id)).map((faction) => faction.slug)),
   )
-  // Which factions offer each Detachment, so one shared by several chapters is read among all of theirs.
-  const offeredBy = new Map<string, Set<string>>()
-  for (const { slug, detachments } of families)
-    for (const { name } of detachments) offeredBy.set(routeSlug(name), (offeredBy.get(routeSlug(name)) ?? new Set()).add(slug))
+  // While a new answer is on its way, the last one is read under the filters it was counted for.
+  const counted = first?.asked ?? facets
   /** The faction a Detachment or unit belongs to or, where several do, the book they share a heading with. */
-  const emblemOf = (every: ReadonlySet<string> | undefined) => {
+  const emblemOf = (every: readonly string[]) => {
     // Within one faction every choice would wear the same emblem, which tells none apart.
-    if (facets.faction?.in.length === 1) return undefined
+    if (counted.faction?.in.length === 1) return undefined
     // Among the factions chosen it wears theirs, where one alone offers it.
-    const own = [...(every ?? [])].filter((slug) => facets.faction?.in.includes(slug))
-    const offering = own.length ? new Set(own) : every
-    const shelves = factionGroups.filter(({ items }) => items.some(({ value }) => offering?.has(value)))
-    if (offering?.size === 1) return shelves[0]?.items.find(({ value }) => offering.has(value))?.faction
+    const own = every.filter((slug) => counted.faction?.in.includes(slug))
+    const offering = new Set(own.length ? own : every)
+    const shelves = factionGroups.filter(({ items }) => items.some(({ value }) => offering.has(value)))
+    if (offering.size === 1) return shelves[0]?.items.find(({ value }) => offering.has(value))?.faction
     return shelves.length === 1 ? shelves[0]!.items.find(({ label }) => label === shelves[0]!.label)?.faction : undefined
   }
   const detachmentChoices = (first?.choices?.detachments ?? [])
-    .map(([value, label]) => ({ value, label, faction: emblemOf(offeredBy.get(value)) }))
+    .map(([value, label, by]) => ({ value, label, faction: emblemOf(by) }))
     .toSorted((left, right) => left.label.localeCompare(right.label))
   // One a single faction's lists field wears its emblem, and an ally of several armies wears none.
   const unitChoices = (first?.choices?.units ?? [])
-    .map(([value, label, by]) => ({ value, label, faction: emblemOf(new Set(first?.choices?.fielders[by])) }))
+    .map(([value, label, by]) => ({ value, label, faction: emblemOf(by) }))
     .toSorted((left, right) => left.label.localeCompare(right.label))
   const dimensions: FilterDimension[] = [
     { key: 'faction', label: 'Faction', groups: factionGroups, pinned: true },
@@ -143,7 +140,7 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
         dimension,
         tally?.counts[key],
         NO_MATCHES_BESIDE_FILTERS,
-        showsShares(key, facets.faction)
+        showsShares(key, counted.faction)
           ? tournamentShares(tally?.totals[key])
           : // Choosing one Detachment changes what the others are counted among, so then only the numbers are said.
             key === 'detachment' && tally?.offering
@@ -151,7 +148,7 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
             : undefined,
       )
     })
-  const counted = countedUnder(first?.tally)
+  const choices = countedUnder(first?.tally)
   const active = Object.values(search).some(Boolean)
   const choose = (next: WinningSearch) =>
     void navigate({ to: '/rosters', search: { view: 'tournament-lists', ...next }, replace: true, resetScroll: false })
@@ -203,7 +200,7 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
             onQuery={(next) => choose({ ...search, q: next.trim() || undefined })}
             placeholder="Search lists, events, units…"
             maxQueryLength={ROSTER_SEARCH_MAX_LENGTH}
-            dimensions={counted}
+            dimensions={choices}
             value={facets}
             onChange={chooseFacet}
             period={{
@@ -215,7 +212,10 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
             updating={updating}
             summary={active && lists ? countLabel(total, 'list') : null}
           />
-          <MostTaken dimensions={first?.lines ? countedUnder(first.lines) : counted} value={facets} onChange={chooseFacet} />
+          {/* While a new answer loads these are the last one's, so none can be pressed. */}
+          <div className={cn(updatingClass(updating), updating && 'pointer-events-none')}>
+            <MostTaken dimensions={first?.lines ? countedUnder(first.lines) : choices} value={counted} onChange={chooseFacet} />
+          </div>
         </div>
         {open.isError ? <Problem>Could not open that list: {errorMessage(open.error)}</Problem> : null}
         {create.saveError ? <Problem>{create.saveError}</Problem> : null}
@@ -237,7 +237,7 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
                   </Button>
                 }
               />
-            ) : result.isPending || lists === null || (checking && !lists.length) ? (
+            ) : result.isPending || lists === null || (checking && !lists.length && !active) ? (
               <PageState
                 headingLevel={2}
                 title="Checking tournament lists"

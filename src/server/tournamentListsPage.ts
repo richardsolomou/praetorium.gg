@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { editionFamilyId, listFamilyId } from '../core/catalogueEdition'
-import { groupBy } from '../core/collections'
+import { byId, cachedIn, groupBy } from '../core/collections'
 import { factionFamilies } from '../core/factionFamilies'
 import { facetActive, facetMatches, facetSchema, periodBounds, periodFields, withinPeriod } from '../core/listFilter'
 import { unitEntryIds } from '../core/listedUnits'
@@ -32,23 +32,18 @@ export const tournamentListsSchema = z.object({
   placing: facetSchema,
   players: facetSchema,
   legality: facetSchema,
-  /** How many matching lists the pages before this one held. */
-  start: z.int().min(0).default(0),
+  /** The last list the page before this one held. */
+  after: z.string().max(64).nullable().default(null),
 })
 
-type ReadLists = ReturnType<typeof readLists>
-let held: { lists: readonly WinningList[]; revision: string; read: ReadLists } | undefined
-
-/** `readLists`, worked out once for each set of lists and rules, which only an import or a new catalogue replaces. */
-function heldLists(lists: readonly WinningList[], index: { revision: string; factions: readonly Faction[] }) {
-  if (held?.lists !== lists || held.revision !== index.revision)
-    held = { lists, revision: index.revision, read: readLists(lists, index.factions) }
-  return held.read
-}
+// Kept for as long as the store serves the same lists, which an import replaces.
+const readings = new WeakMap<readonly WinningList[], Map<string, ReturnType<typeof readLists>>>()
+const openings = new WeakMap<readonly WinningList[], Map<string, TournamentListsPage>>()
+const NO_LISTS: readonly WinningList[] = []
 
 /** What the filters, the search and the choices read of each list. */
 function readLists(lists: readonly WinningList[], factions: readonly Faction[]) {
-  const byId = new Map(factions.map((faction) => [faction.id, faction]))
+  const factionById = byId(factions)
   const families = factionFamilies(factions)
   const slugOfFamily = new Map(families.map(({ family, slug }) => [family, slug]))
   // Faction choices are slugs of any rules version; a list carries every slug of its faction family.
@@ -62,7 +57,7 @@ function readLists(lists: readonly WinningList[], factions: readonly Faction[]) 
   const read = lists.map((list) => {
     const family = listFamilyId(list)
     // By its own book, else its family's where the index leaves that rules version out.
-    const faction = byId.get(list.catalogueId) ?? byId.get(family)
+    const faction = factionById.get(list.catalogueId) ?? factionById.get(family)
     const detachments = list.detachmentIds.flatMap((id) => {
       const found = faction?.detachments.find((entry) => entry.id === id)
       return found ? [{ name: found.name, slug: routeSlug(found.name) }] : []
@@ -100,15 +95,17 @@ type Tally = {
 }
 type TournamentListsPage = {
   lists: ReturnType<typeof shownList>[] | null
-  /** Where the next page starts, or null after the last. */
-  next: number | null
+  /** The list the next page starts after, or null on the last. */
+  next: string | null
   checking: boolean
   total?: number
+  /** The filters the rest is counted under, as they were asked for. */
+  asked?: WinningFilters
   choices?: {
-    detachments: [slug: string, name: string][]
-    /** `by` is where `fielders` holds the slugs of the factions whose lists field the unit: hundreds of units share a few. */
-    units: [id: string, name: string, by: number][]
-    fielders: string[][]
+    /** `by` holds the slugs of the factions that offer the Detachment. */
+    detachments: [slug: string, name: string, by: string[]][]
+    /** `by` holds the slugs of the factions whose lists field the unit. */
+    units: [id: string, name: string, by: string[]][]
   }
   tally?: Tally
   /** The tally the most taken lines count under, where it differs (`narrowing`). */
@@ -125,25 +122,40 @@ function shownList({ fielded: _fielded, datasheets: _datasheets, ...list }: Winn
  * choice would show and the choices themselves, counted over every list; `lists` is null before any has been checked.
  */
 export function tournamentListsPage(
-  { lists, checking }: { lists: readonly WinningList[] | null; checking: boolean },
+  served: { lists: readonly WinningList[] | null; checking: boolean },
   index: { revision: string; factions: readonly Faction[] } | null,
-  { q, period, from, to, start, ...asked }: z.output<typeof tournamentListsSchema>,
+  asked: z.output<typeof tournamentListsSchema>,
   now: number,
 ): TournamentListsPage {
-  const { read, slugs, offeredBy, fieldedBy } = heldLists(lists ?? [], index ?? { revision: '', factions: [] })
+  // Most readers open the tab with nothing chosen, and counting every list takes tens of milliseconds.
+  return served.lists && Object.values(asked).every((value) => value == null)
+    ? cachedIn(openings, served.lists, `${index?.revision} ${served.checking}`, () => readPage(served, index, asked, now))
+    : readPage(served, index, asked, now)
+}
+
+function readPage(
+  { lists, checking }: Parameters<typeof tournamentListsPage>[0],
+  index: Parameters<typeof tournamentListsPage>[1],
+  { q, period, from, to, after, ...asked }: z.output<typeof tournamentListsSchema>,
+  now: number,
+): TournamentListsPage {
+  const all = lists ?? NO_LISTS
+  const { read, slugs, offeredBy, fieldedBy } = cachedIn(readings, all, index?.revision ?? '', () => readLists(all, index?.factions ?? []))
   const filters = winningListFilters(asked, slugs)
   const bounds = periodBounds({ period, from, to }, now)
   const query = q?.trim().toLocaleLowerCase()
   // The period and search narrow what every count counts; the filters each count beside the others.
   const searched = read.filter((entry) => withinPeriod(entry.playedAt, bounds) && (!query || entry.text.includes(query)))
   const shown = searched.filter(({ facts }) => winningListMatches(facts, filters))
-  const end = start + ROSTER_DISCOVERY_PAGE_SIZE
+  // An import can drop the list a page starts after; the pages then start over, and the reader skips those it holds.
+  const start = after ? shown.findIndex(({ list }) => list.id === after) + 1 : 0
+  const sent = shown.slice(start, start + ROSTER_DISCOVERY_PAGE_SIZE).map(({ list }) => shownList(list))
   const page = {
-    lists: lists && shown.slice(start, end).map(({ list }) => shownList(list)),
-    next: end < shown.length ? end : null,
+    lists: lists && sent,
+    next: start + sent.length < shown.length ? sent.at(-1)!.id : null,
     checking,
   }
-  if (start) return page
+  if (after) return page
   const countable = searched.map(({ facts }) => facts)
   const countedUnder = (under: WinningFilters): Tally => ({
     counts: winningListCounts(countable, under),
@@ -164,20 +176,14 @@ export function tournamentListsPage(
       ),
     ),
   )
-  const fielders = new Map<string, number>()
-  const fielderOf = (id: string) => {
-    const by = [...(fieldedBy.get(id) ?? [])].join()
-    if (!fielders.has(by)) fielders.set(by, fielders.size)
-    return fielders.get(by)!
-  }
-  const unitChoices = [...units].map(([id, name]): [string, string, number] => [id, name, fielderOf(id)])
+  const detachments = new Map(offered.flatMap((entry) => entry.detachments.map(({ slug, name }) => [slug, name] as const)))
   return {
     ...page,
     total: shown.length,
+    asked,
     choices: {
-      detachments: [...new Map(offered.flatMap(({ detachments }) => detachments.map(({ slug, name }): [string, string] => [slug, name])))],
-      units: unitChoices,
-      fielders: [...fielders.keys()].map((by) => (by ? by.split(',') : [])),
+      detachments: [...detachments].map(([slug, name]) => [slug, name, [...(offeredBy.get(slug) ?? [])]]),
+      units: [...units].map(([id, name]) => [id, name, [...(fieldedBy.get(id) ?? [])]]),
     },
     // Counted once every list is checked and the factions are in, so a list still arriving never makes a choice nought.
     ...(lists && !checking && index ? { tally: countedUnder(filters), lines: lines === filters ? undefined : countedUnder(lines) } : {}),

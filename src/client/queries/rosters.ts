@@ -138,8 +138,8 @@ export const tournamentListsQuery = (search: WinningSearch) => {
   const filter = { ...facetsOf(search, WINNING_FACETS), ...periodSearch(search), ...(search.q ? { q: search.q } : {}) }
   return infiniteQueryOptions({
     queryKey: ['tournament-lists', filter],
-    queryFn: ({ pageParam }) => tournamentLists({ data: { ...filter, start: pageParam } }),
-    initialPageParam: 0,
+    queryFn: ({ pageParam }) => tournamentLists({ data: { ...filter, after: pageParam } }),
+    initialPageParam: null as string | null,
     getNextPageParam: (page) => page.next,
     staleTime: SSR_STALE_TIME,
     // The first import after a deploy or rules change takes minutes, so an open tab picks up lists as they are checked.
