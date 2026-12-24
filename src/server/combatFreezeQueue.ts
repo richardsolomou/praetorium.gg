@@ -1,3 +1,5 @@
+import { globalSingleton } from '../lib/globalSingleton'
+
 /**
  * Runs `freeze` for one battle's fielded armies at a time, off the player's click (`freezeFieldedLater`): a request already
  * waiting is not queued twice, and a failed freeze is logged and leaves the queue running. A server told to stop finishes
@@ -28,6 +30,10 @@ export function combatFreezeQueue(freeze: (battleId: string, rosterSeq: number |
   }
   return Object.assign(queue, { shutdown })
 }
+
+/** This process's queue, a singleton of its own so that `shutdown.ts` finishes what waits before the server stops. */
+export const serverFreezeQueue = (freeze: Parameters<typeof combatFreezeQueue>[0]) =>
+  globalSingleton('praetorium.combat-freezes', () => combatFreezeQueue(freeze))
 
 /** How many `pending` freezes the sweep reads at a time. */
 export const SWEEP_PAGE = 200
