@@ -246,8 +246,11 @@ const nextTurn = () => yieldToEventLoop(0, undefined, { ref: false })
 export async function warm(
   instance: Pick<App, 'searchIndexFor' | 'canonicalCatalogue' | 'combatUnits' | 'catalogue' | 'construction' | 'servingEditions'>,
   untilBuilt = false,
-  /** Reads that are slow cold and want the serving build, started once it is built; they never reject. */
-  afterServing: () => Promise<unknown> = async () => undefined,
+  /**
+   * Reads that are slow cold and want the serving build, started once it is built; they never reject. `current` says
+   * whether this warm-up's catalogue still serves.
+   */
+  afterServing: (current: () => boolean) => Promise<unknown> = async () => undefined,
   otherServer = { answers: () => anotherServerAnswers(), askAgain: () => yieldToEventLoop(ASK_AGAIN_MS, undefined, { ref: false }) },
 ) {
   await nextTurn()
@@ -285,7 +288,7 @@ export async function warm(
   }
   const serving = inBackground(construction(), current).catch(failed)
   const prepared = untilBuilt ? serving.then(() => timed.time('reference corpus', prepareReference)) : serving
-  const warmed = serving.then(afterServing)
+  const warmed = serving.then(() => afterServing(current))
   if (untilBuilt) await Promise.all([prepared, warmed])
 }
 
@@ -302,11 +305,16 @@ const warmDiscoverCounts = () =>
     .then(([{ discoverCountsFor }, { discoverCountsSchema }]) => discoverCountsFor(discoverCountsSchema.parse({}), null, { warm: true }))
     .catch((error: unknown) => reportServerFailure({ event: 'discover_counts_warm_failed', error }, 'warn'))
 
-// Every start and catalogue swap begins with no roster's picker built, and a first build takes seconds.
+// Every start and catalogue swap begins with no roster's picker built. One takes well under a tenth of a second, but the
+// store keeps up to 200, so they are built once the server answers, between its requests, and never hold it back.
 const prepareRecentPickers = (current: () => boolean) =>
   import('./rosterPicker')
     .then((picker) => picker.prepareRecentPickers(current))
     .catch((error: unknown) => reportServerFailure({ event: 'recent_pickers_warm_failed', error }, 'warn'))
+
+/** Starts `work` once a warm-up's `reads` are done and the server is ready; neither waits for it. */
+export const onceReady = (reads: Promise<unknown>, ready: () => Promise<void>, work: () => Promise<unknown>) =>
+  void Promise.all([reads, ready()]).then(work)
 
 const prepareReference = () =>
   import('./referenceApi')
@@ -551,15 +559,13 @@ export function app(): App {
     const screening = process.env.TYPESAFE_API_KEY?.trim() ? photoScreening(process.env.TYPESAFE_API_KEY.trim()) : null
     const startup = readiness((untilBuilt) =>
       trackWork('catalogue_warm', () =>
-        warm(instance, untilBuilt, () => {
-          const { construction } = instance
-          return Promise.all([
-            Promise.all([
-              timed.time('played armies', warmPlayedArmies),
-              timed.time('winning lists', () => instance.winningLists.prepare()),
-            ]).then(() => timed.time('discover counts', warmDiscoverCounts)),
-            timed.time('recent pickers', () => prepareRecentPickers(() => instance.construction === construction)),
-          ])
+        warm(instance, untilBuilt, (current) => {
+          const reads = Promise.all([
+            timed.time('played armies', warmPlayedArmies),
+            timed.time('winning lists', () => instance.winningLists.prepare()),
+          ]).then(() => timed.time('discover counts', warmDiscoverCounts))
+          onceReady(reads, startup.ready, () => trackWork('recent_pickers', () => prepareRecentPickers(current)))
+          return reads
         }),
       ),
     )
