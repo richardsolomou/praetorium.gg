@@ -472,6 +472,8 @@ export function Loadout({
                     chosen={battle.chosen}
                     onChoose={battle.choose}
                     locked={battle.locked}
+                    unitPicks={battle.unitPicks}
+                    {...(battle.openUnitPick ? { onUnitPress: battle.pressUnit, onOpenUnitPick: battle.openUnitPick } : {})}
                     rules={rules}
                     owners={{ abilities, detachments: ruleOwners, catalogueId }}
                   />

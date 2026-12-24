@@ -593,6 +593,9 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
     // An earlier moment the use is recorded at instead, beside that round's others, or the corrected use moves to.
     missed,
     unitKey: id.optional(),
+    // The ability or Stratagem giving a unit's pick, as Master Tactician, so two givers' picks in one round stay apart.
+    // Read before anything sends it; a reader before it strips it and keeps the unit's newest pick that round.
+    source: name.optional(),
     playerId: id.optional(),
   }),
   z.object({ kind: z.literal('wound-unit'), unitKey: id, delta: z.number().int(), line: modelLine, playerId: id.optional() }),
