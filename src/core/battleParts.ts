@@ -26,11 +26,10 @@ export type BattleMarks = { v: typeof BATTLE_PARTS_VERSION; parts: string; log?:
 
 /** The log's entries after the one at `from`, 0 for the whole log, and what the log then ends on, holds and digests to. */
 export type LogChanges = LogMark & { from: number; entries: LoggedCommand[]; count: number }
-/** What an answer sends in place of a screen: each part that differs, whole, and the digest of the resulting marks. */
-export type BattleChanges<Copy = unknown> = {
-  v: typeof BATTLE_PARTS_VERSION
-  parts: Record<string, unknown>
-  digest: string
+/** Each part of a screen that differs, whole, and the digest of the resulting marks. */
+type ScreenChanges = { v: typeof BATTLE_PARTS_VERSION; parts: Record<string, unknown>; digest: string }
+/** What an answer sends in place of a screen and a log. */
+export type BattleChanges<Copy = unknown> = ScreenChanges & {
   log?: LogChanges
   /** The rest of the device's copy of the battle, whenever `log` is there. */
   copy?: Copy
@@ -190,7 +189,11 @@ function digestsIn(marks: string): Map<string, string> | null {
  * The marks of `screen` and, for a page that holds `marks`, the parts it lacks: null where they are no marks, or where
  * more than `most` of the screen differs and the full one is as good.
  */
-export function screenChanges(screen: PartedScreen, marks: string | undefined, most = 0.5) {
+export function screenChanges(
+  screen: PartedScreen,
+  marks: string | undefined,
+  most = 0.5,
+): { marks: string; changes: ScreenChanges | null } {
   const parts = partsOf(screen)
   const texts = new Map([...parts].map(([name, part]) => [name, textOf(part)]))
   const digests = new Map([...texts].map(([name, text]) => [name, digestOf(text)]))
@@ -214,11 +217,11 @@ export function screenChanges(screen: PartedScreen, marks: string | undefined, m
  * The copy a page holds after a full answer, its `workspace` cut into the log and the rest, or null for an answer without
  * marks, as a server from before them gives.
  */
-export function heldFrom<Screen extends PartedScreen, Copy extends object>(answer: {
+export function heldFrom<Screen extends PartedScreen, Workspace extends { log: readonly LoggedCommand[] }>(answer: {
   screen: Screen
   marks?: BattleMarks
-  workspace?: Copy & { log: readonly LoggedCommand[] }
-}): HeldBattle<Screen, Omit<Copy, 'log'>> | null {
+  workspace?: Workspace
+}): HeldBattle<Screen, Omit<Workspace, 'log'>> | null {
   const { screen, marks, workspace } = answer
   if (marks?.v !== BATTLE_PARTS_VERSION) return null
   if (!marks.log || !workspace) return { screen, marks: { v: marks.v, parts: marks.parts } }

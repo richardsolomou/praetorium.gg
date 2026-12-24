@@ -1,8 +1,6 @@
 import { posthog } from 'posthog-js'
 import { bundledPostHog } from '../../contracts/posthog'
 import type { BattleWorkspace } from '../../contracts/battleWorkspace'
-import type { BattleClock } from '../../core/battleClock'
-import type { BattleView } from '../../core/battleView'
 import {
   applyChanges,
   BATTLE_PARTS_VERSION,
@@ -16,13 +14,9 @@ import {
 import type * as Server from '../../server/functions'
 
 type Copy = Omit<BattleWorkspace, 'log'>
-type Drawn = { view: BattleView; clock: BattleClock; missions: readonly unknown[] }
-/** A battle's screen as the service answers it, without what comes beside it for this page alone. */
-export type BattleScreen = Omit<
-  Extract<NonNullable<Awaited<ReturnType<typeof Server.openBattle>>>, { view: unknown }>,
-  'marks' | 'workspace'
-> &
-  Drawn & { kind: 'battle' | 'spectator' }
+type Answered<Answer> = Answer extends { view: unknown } ? Omit<Answer, 'marks' | 'workspace'> : never
+/** A battle's screen as pages show it, without what the service sends beside it for the answers after it. */
+export type BattleScreen = Answered<NonNullable<Awaited<ReturnType<typeof Server.openBattle>>>>
 type Held = HeldBattle<BattleScreen, Copy>
 /** What the service answers about a battle: its screen, for a seat the history the device keeps, and what the next answer can start from. */
 export type BattleAnswer = { screen: BattleScreen; workspace?: BattleWorkspace; held?: Held | null }

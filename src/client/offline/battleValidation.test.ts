@@ -169,7 +169,7 @@ it.each([false, true])('keeps a signed-in guest command online-only with returne
   mocks.workspace.mockRejectedValue(new Error('you are not in this battle'))
   const answer = await submit({ data: { token: 'battle', expectedSeq: 0, command: { kind: 'set-attacker', attackerId: 'bob' } } })
   expect({ answer, downloaded: mocks.workspace.mock.calls, saved: mocks.remember.mock.calls }).toEqual({
-    answer: authoritative,
+    answer: { result: authoritative.result, screen: authoritative.screen },
     downloaded: [],
     saved: [],
   })
@@ -686,6 +686,21 @@ it('saves a connected roster attach on the device, with the list it fields, befo
   ])
 })
 
+it('reads the battle whole, once, before it says what a press came to when the changes answering it don’t add up', async () => {
+  const input = settlement()
+  vi.stubGlobal('window', {})
+  vi.stubGlobal('navigator', { onLine: true })
+  const fresh = { ...workspace, log: log([ALICE, { kind: 'set-attacker', attackerId: BOB }]), serverSeq: 1 }
+  const screen = { kind: 'battle', view: { viewerId: 'alice', seq: 1 } }
+  mocks.submit.mockResolvedValue({
+    result: { outcome: 'stale', seq: 1 },
+    changes: { v: 1, parts: {}, digest: 'of a screen this page never held' },
+  })
+  mocks.open.mockResolvedValue({ ...screen, workspace: fresh })
+  expect(await submit(input)).toEqual({ result: { outcome: 'stale', seq: 1 }, screen })
+  expect({ read: mocks.open.mock.calls.length, saved: mocks.remember.mock.calls }).toEqual({ read: 1, saved: [[fresh, 'alice']] })
+})
+
 it('blames the lost connection rather than an earlier conflict the connected battle never waited on', async () => {
   prepare(80)
   vi.stubGlobal('navigator', { onLine: true })
@@ -706,7 +721,7 @@ it('returns a competing connected defender choice without retaining a durable co
   const answer = await submit(input)
   expect({ answer, writes: mocks.submit.mock.calls, queued: mocks.queue.mock.calls }).toEqual({
     answer: authoritative,
-    writes: [[{ data: { ...input.data, workspace: true, operationId: expect.any(String) } }]],
+    writes: [[{ data: { ...input.data, workspace: true, operationId: expect.any(String), since: { v: 1, log: true } } }]],
     queued: [],
   })
 })

@@ -694,6 +694,19 @@ export class PraetoriumService {
     return this.visibleScreen(history, userId, rules)
   }
 
+  /** `screen`, and with `log` the reader's own copy of the history where they act in the battle, both of one read. */
+  async openedBattle(
+    token: string,
+    userId: string | null,
+    rules: BattleReadRules | null,
+    { log }: { log: boolean },
+  ): Promise<{ screen: BattleScreen; workspace?: BattleWorkspace }> {
+    const history = await mustFindBattle(this.repository, token)
+    const screen = await this.visibleScreen(history, userId, rules)
+    if (!log || !userId || screen.kind !== 'battle') return { screen }
+    return { screen, workspace: this.workspace(history, userId, await this.refereeName(history), screen) }
+  }
+
   private async visibleScreen(history: BattleHistory, userId: string | null, rules?: BattleReadRules | null): Promise<BattleScreen> {
     // A referee sits in no seat but plays every army, so they read the screen a seat reads, without its owner's data.
     const viewerId = userId && (await this.actingSeat(history, userId)) ? userId : SPECTATOR_ID
