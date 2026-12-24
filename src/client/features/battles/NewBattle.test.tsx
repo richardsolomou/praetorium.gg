@@ -7,6 +7,7 @@ import { reduceBattle, type LoggedCommand } from '../../../core/battle'
 import { ALICE, NAMES, PLAYERS, builtRoster, log } from '../../../core/battle.fixtures'
 import { battleView } from '../../../core/battleView'
 import { Route } from '../../../routes/battles.$token'
+import { Toaster } from '@/components/ui/sonner'
 import { battleQuery } from '../../queries'
 import { useNewBattle } from './NewBattle'
 
@@ -16,10 +17,16 @@ vi.mock('../battle/BattlePage', () => ({ BattlePage: () => null }))
 
 const TOKEN = 'fresh-draft'
 
-// The service: a new draft with nobody's army until a saved roster is attached to it.
+// The service: a new draft with nobody's army until a saved roster is attached to it. A list it can't field is refused,
+// by the engine as an answer or by the pricing before it as an error.
 const service = vi.hoisted(() => ({
   history: [] as LoggedCommand[],
   saved: { 'saved-plague-company': 'Plague Company' } as Record<string, string>,
+  unusable: { 'saved-over-limit': 'fix roster errors before using it: roster has 2010 points, over its 2000-point limit' } as Record<
+    string,
+    string
+  >,
+  refused: { 'saved-unnamed': 'name your army' } as Record<string, string>,
 }))
 beforeEach(() => Object.assign(service, { history: [] }))
 const screen = () => ({ kind: 'battle', view: battleView({ token: TOKEN }, NAMES, reduceBattle(PLAYERS, service.history), ALICE) })
@@ -33,6 +40,9 @@ vi.mock('../../functions', async (importOriginal) => ({
   startDraft: async () => ({ token: TOKEN }),
   openBattle: async () => screen(),
   submit: async ({ data }: { data: { expectedSeq: number; command: { kind: string; rosterId?: string } } }) => {
+    const rosterId = data.command.rosterId ?? ''
+    if (service.unusable[rosterId]) throw new Error(service.unusable[rosterId])
+    if (service.refused[rosterId]) return { result: { outcome: 'refused', reason: service.refused[rosterId] }, screen: screen() }
     // Like the service, a command sent against an older battle changes nothing.
     const saved = data.command.kind === 'attach-saved-roster' ? service.saved[data.command.rosterId ?? ''] : undefined
     if (!saved) throw new Error('No such roster.')
@@ -70,24 +80,44 @@ async function startFromRoster(rosterId: string) {
   const client = new QueryClient()
   arrival.client = client
   let start!: ReturnType<typeof useNewBattle>
-  const root = createRoot(document.createElement('div'))
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
   await act(async () =>
     root.render(
       createElement(
         QueryClientProvider,
         { client },
         createElement(() => ((start = useNewBattle()), null)),
+        createElement(Toaster),
       ),
     ),
   )
   await act(async () => {
     await start.mutateAsync({ rosterId })
   })
+  // A toast shows on the tick after it is raised.
+  await act(() => new Promise((resolve) => setTimeout(resolve)))
+  const told = [...document.querySelectorAll('[data-sonner-toast]')].map((toast) => toast.textContent)
   await act(async () => root.unmount())
+  container.remove()
   client.clear()
-  return { opened: arrival.opened, army: arrival.army }
+  return { opened: arrival.opened, army: arrival.army, told }
 }
 
 it('opens a battle started from a roster with that army already chosen', async () => {
-  expect(await startFromRoster('saved-plague-company')).toEqual({ opened: 'opened', army: 'Plague Company' })
+  expect(await startFromRoster('saved-plague-company')).toEqual({ opened: 'opened', army: 'Plague Company', told: [] })
+})
+
+// Setup still offers the army chooser, so the battle opens either way, but the player is told why theirs is not in it.
+it.each([
+  [
+    'the list cannot be fielded',
+    'saved-over-limit',
+    'Fix roster errors before using it: roster has 2010 points, over its 2000-point limit.',
+  ],
+  ['the battle refuses the army', 'saved-unnamed', 'Name your army.'],
+])('opens setup without the army, saying why, when %s', async (_case, rosterId, reason) => {
+  const { opened, army, told } = await startFromRoster(rosterId)
+  expect({ opened, army }).toEqual({ opened: 'opened', army: undefined })
+  expect(told).toEqual([expect.stringContaining(reason)])
 })
