@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.363.5 (2026-12-24)
+
+### Patch Changes
+
+- 0c5e5a3: [events] A player who left a private group no longer sees rosters from its games.
+
 ## 0.363.4 (2026-12-24)
 
 ### Patch Changes
