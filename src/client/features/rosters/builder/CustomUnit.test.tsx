@@ -231,6 +231,19 @@ it.each([
   expect(document.activeElement).toBe(button(`Edit ${focused}`))
 })
 
+it('keeps the simulator choices of an open ability that moves up into a removed one’s form', async () => {
+  const abilities = [
+    { name: 'First', description: '' },
+    { name: 'Second', description: '', grants: { lethal: true } },
+  ]
+  await mount(<Writing initial={{ abilities }} saved={[]} />)
+  await act(async () => button('Edit First')!.click())
+  await act(async () => button('Edit Second')!.click())
+  await act(async () => button('Remove First')!.click())
+  // Forms are kept by position, so Second now sits in the form First left, which had its choices folded away.
+  expect(document.body.querySelector('fieldset[aria-label="What Second gives in the simulator"]')).not.toBeNull()
+})
+
 it('moves the focus to Add ability when the only ability is removed', async () => {
   await mount(<Writing initial={{ abilities: [{ name: 'Oath', description: '' }] }} saved={[]} />)
   await act(async () => button('Edit Oath')!.click())

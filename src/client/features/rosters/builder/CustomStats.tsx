@@ -256,7 +256,7 @@ export function customWeaponFigures({ printed, custom, onChange }: Edit & { prin
  * The unit's invulnerable saves while its player customises it, as the pane shows them otherwise (`DatasheetSaves`), each
  * save of the unit's own lines a figure to tap that sets that line's save, as Invuln did beside the statline. A line
  * printing none has a row too, a dash to tap, so a save can be given to a unit that has none. A save its wargear gives its
- * bearers is no line's, so it stays as it reads; one an Enhancement also changes reads in Chart Blue, as on the statline.
+ * bearers is no line's, so it stays as it reads; one an Enhancement also changes reads in Chart Blue, as outside the mode.
  */
 export function CustomSaves({
   sheet,
@@ -347,8 +347,10 @@ export function abilityEffects(ability: Ability): string[] {
 export function AbilityGrants({ ability, onChange }: { ability: Ability; onChange: (ability: Ability) => void }) {
   const given = ability.grants ?? {}
   // Behind one button until wanted, as most abilities a player writes are told at the table rather than simulated; one that
-  // already gives something shows its choices.
-  const [shown, setShown] = useState(() => Object.keys(given).length > 0)
+  // already gives something shows its choices. Read from the ability each time as well as kept, since forms are kept by
+  // position: removing one above hands its form, and what it had wanted, to the ability below.
+  const [wanted, setShown] = useState(() => Object.keys(given).length > 0)
+  const shown = wanted || Object.keys(given).length > 0
   // The button goes as it opens the choices, so the first of them takes the focus it held.
   const opened = useRef(false)
   const set = <K extends keyof typeof given>(field: K, value: (typeof given)[K] | undefined) => {
