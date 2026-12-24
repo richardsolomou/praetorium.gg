@@ -180,6 +180,15 @@ describe('a loadout search', () => {
       }
       return worker
     })
+    hooks.sheets.mockReturnValue({
+      selected: datasheetFixture({ id: 'squad', name: 'Squad' }),
+      models: 1,
+      carriers: [],
+      rules: [],
+      companions: [],
+      attachmentErrors: [],
+      attachmentOptions: [],
+    })
     const apply = vi.fn()
     hooks.optimization = { key: 'matchup', scoring: {}, preferences: {}, excluded: { ranged: [], melee: [] }, results: undefined, apply }
     const optimizer = useLoadoutOptimizer(render({ ...initial, attached: undefined, preferences: {} }))
