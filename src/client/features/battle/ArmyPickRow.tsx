@@ -86,7 +86,9 @@ export function ArmyPickRow({
    */
   const chip = (label: string, history: boolean) => {
     const pressed = thisRound(label)
-    const blocked = pressed ? undefined : press(label).blocked
+    // A pressed option is asked too: one only carried into this round, as round 1's Gift held for the battle beside the
+    // one Final Ingredient added, can't be taken off, so it reads held.
+    const blocked = press(label).blocked
     // A roll that spends nothing, as Combat Drugs', leaves the option open: its rounds read "Rolled", not "Used".
     const earlier = history ? usesOf(label).filter((use) => use.round < battle.round) : []
     const free = (use: ArmyChoiceUse) => use.rolled === true && selection?.roll?.spends === false
@@ -98,7 +100,17 @@ export function ArmyPickRow({
     const over = overLimit(label)
     // Its name also says this round's use, as every pick row's does, though the chip shows it only as pressed.
     const current = pressed ? usesOf(label).filter((use) => use.round === battle.round && use.completed === undefined) : []
-    const used = [...shown, ...(current.some((use) => !free(use)) ? [battle.round] : [])]
+    // A copy carried into this round names the round its option was picked in, the latest one not carried before it.
+    const pickedIn = (use: ArmyChoiceUse) =>
+      use.carried
+        ? Math.max(
+            ...usesOf(label)
+              .filter((each) => !each.carried && each.round < use.round)
+              .map((each) => each.round),
+            0,
+          ) || use.round
+        : use.round
+    const used = [...new Set([...shown, ...current.filter((use) => !free(use)).map(pickedIn)])].sort((left, right) => left - right)
     const rolledOpen = [...rolledIn, ...(current.length && current.every(free) ? [battle.round] : [])]
     const name = [
       nameOf(label),
@@ -108,10 +120,27 @@ export function ArmyPickRow({
       blocked === 'active' ? 'already active' : '',
       blocked === 'at-once' ? 'too many picked at once' : '',
       blocked === 'always-active' ? 'always active' : '',
+      blocked === 'locked' ? 'held for the battle' : '',
       over ? 'recorded over the limit' : '',
     ]
       .filter(Boolean)
       .join(', ')
+    // A held option can't change: it reads as the active chips of a pick that builds up do, with nothing to press.
+    if (blocked === 'locked')
+      return (
+        <span
+          key={label}
+          aria-label={name}
+          className={cn(
+            pressedClass,
+            'inline-flex items-center gap-1.5 rounded-md border border-primary bg-primary/15 text-primary',
+            over && 'border-destructive/50 text-destructive',
+          )}
+        >
+          {short.get(label)}
+          {mark ? <span className="text-[0.6875rem] opacity-75">{mark}</span> : null}
+        </span>
+      )
     return (
       <Button
         key={label}
