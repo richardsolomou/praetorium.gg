@@ -65,11 +65,11 @@ export function medianDurations(reports: readonly Report[]): Durations {
 }
 
 /**
- * Seconds of tests each worker of a runner takes on, set so the full suite fills the 18 runners ci-browser-build.yml allows,
+ * Seconds of tests each worker of a runner takes on, set so the full suite fills the 16 runners ci-browser-build.yml allows,
  * although each runner spends about a minute more on its setup and stack. It follows from e2e/durations.json, whose times grow
  * with `runnerWorkers`, so set it again after recording them.
  */
-export const runnerSeconds = 107
+export const runnerSeconds = 120
 /** Tests a runner has going at once. A third shortens a runner's tests by about 8%, since two leave its processors idle a quarter of the time. */
 export const runnerWorkers = 3
 
