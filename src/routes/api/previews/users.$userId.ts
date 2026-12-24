@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { playerPreview } from '../../../client/linkPreview'
-import { previewResponse } from '../../../server/previewImage'
+import { previewResponse } from '../../../server/previewResponse'
 import { signedOutPlayer } from '../../../server/previewPlayer'
 import { userSchema } from '../../../contracts/schemas'
 

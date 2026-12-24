@@ -9,6 +9,7 @@ import {
   type CombatPhase,
 } from './combat'
 import { adjustCombatWeapon, type WeaponAdjustment } from './combatAdjustments'
+import { remember } from './collections'
 import type { CombatCarrier } from './combatLoadout'
 import {
   combatPlan,
@@ -55,6 +56,9 @@ function sequenceOf(value: string | undefined): string[] {
   }
 }
 
+/** A weapon's characteristics as `inAttackOrder` compares them, kept while the weapon is, as a search orders the same ones often. */
+const weaponText = new WeakMap<CombatWeapon, string>()
+
 type BaseAttack = { weapons: CombatWeapon[]; mortalWounds: MortalAbility[]; profileIds: string[] }
 
 /**
@@ -71,7 +75,7 @@ function inAttackOrder(base: BaseAttack | null, keys: readonly string[], prefere
     return at < 0 ? wanted.length : at
   }
   // Keys the preference names never tie, so only those it leaves out compare by characteristics.
-  const characteristics = keys.length > 1 ? base.weapons.map((weapon) => canonicalJson(weapon)) : []
+  const characteristics = keys.length > 1 ? base.weapons.map((weapon) => remember(weaponText, weapon, () => canonicalJson(weapon))) : []
   const order = keys
     .map((_, index) => index)
     .toSorted((a, b) => rank(keys[a]!) - rank(keys[b]!) || compareText(characteristics[a]!, characteristics[b]!))
@@ -166,7 +170,6 @@ function pooledMortals(members: readonly ReturnType<typeof combatRuleMortalSourc
   })
 }
 
-/** Which weapons attack in each phase once the attacker's and the defender's rules apply. */
 /** Each member's datasheet with its rules applied against the defender, which no weapon preference changes. */
 export function attackerRuleProfiles(unit: CombatAttacker, defender: CombatOpponent) {
   const attacker = withMemberAttacks(unit)
@@ -175,12 +178,21 @@ export function attackerRuleProfiles(unit: CombatAttacker, defender: CombatOppon
   )
 }
 
+type MemberAttack = { plan: ReturnType<typeof combatPlan>; ruled: ReturnType<typeof ruledAttack> | null }
+export type CombatAttacksHeld = Map<string, MemberAttack>
+
+/**
+ * Which weapons attack in each phase once the attacker's and the defender's rules apply. `held` keeps each member's attacks
+ * in a phase by the choices they read, for a search asking about one attacker, defender and set of exclusions many times
+ * over, where one member's choices multiply the others'.
+ */
 export function combatAttacks(
   unit: CombatAttacker,
   defender: CombatOpponent,
   preferences: Readonly<Record<string, string>>,
   excluded: Readonly<Record<CombatPhase, readonly string[]>>,
   sheets = attackerRuleProfiles(unit, defender),
+  held?: CombatAttacksHeld,
 ) {
   const attacker = withMemberAttacks(unit)
   const members = [attacker, ...(attacker.companions ?? [])]
@@ -190,31 +202,39 @@ export function combatAttacks(
     preferences,
     snapShootingRoll(attacker) !== undefined,
   )
+  const memberAttack = (phase: CombatPhase, index: number, localPreferences: Readonly<Record<string, string>>, scopedOptions = false) => {
+    const member = members[index]!
+    const attack = (): MemberAttack => {
+      const plan = combatPlan(
+        sheets[index]!,
+        member.carriers,
+        defender.keywords,
+        phase,
+        localPreferences,
+        new Set(excluded[phase]),
+        shootingType,
+      )
+      return { plan, ruled: plan.errors.length ? null : ruledAttack(member, defender, phase, plan.active, scopedOptions) }
+    }
+    if (!held) return attack()
+    // Every key `combatPlan` reads starts with its phase, and the attack order is no part of a member's attacks.
+    const read = Object.entries(localPreferences).filter(([key]) => key.startsWith(`${phase}:`) && key !== sequenceKey(phase))
+    return remember(held, JSON.stringify([phase, index, shootingType, read]), attack)
+  }
   const phaseChoices = (phase: CombatPhase) =>
     phase === 'ranged' && shootingTypes.length > 1 ? [shootingTypeChoice(shootingTypes, shootingType)] : []
   if (attacker.companions?.length) {
     const attack = (phase: CombatPhase) => {
       const tooMany = members.reduce((total, member) => total + member.models, 0) > MAX_COMBAT_MODELS
-      const parts = members.map((member, index) => {
+      const parts = members.map((_, index) => {
         const prefix = index ? attachedProfilePrefix(index) : ''
         const localPreferences = Object.fromEntries(
           Object.entries(preferences)
             .filter(([key]) => !prefix || key.startsWith(prefix))
             .map(([key, value]) => [prefix ? key.slice(prefix.length) : key, value]),
         )
-        const plan = combatPlan(
-          sheets[index]!,
-          member.carriers,
-          defender.keywords,
-          phase,
-          localPreferences,
-          new Set(excluded[phase]),
-          shootingType,
-        )
-        return {
-          plan: { ...plan, choices: plan.choices.map((choice) => ({ ...choice, key: `${prefix}${choice.key}` })) },
-          ruled: plan.errors.length ? null : ruledAttack(member, defender, phase, plan.active, true),
-        }
+        const { plan, ruled } = memberAttack(phase, index, localPreferences, true)
+        return { plan: { ...plan, choices: plan.choices.map((choice) => ({ ...choice, key: `${prefix}${choice.key}` })) }, ruled }
       })
       const base =
         !tooMany && parts.every((part) => part.ruled)
@@ -244,8 +264,8 @@ export function combatAttacks(
     return { ranged: attack('ranged'), melee: attack('melee') }
   }
   const attack = (phase: CombatPhase) => {
-    const plan = combatPlan(sheets[0]!, attacker.carriers, defender.keywords, phase, preferences, new Set(excluded[phase]), shootingType)
-    const base = plan.errors.length ? null : attackOf(ruledAttack(attacker, defender, phase, plan.active))
+    const { plan, ruled } = memberAttack(phase, 0, preferences)
+    const base = ruled && attackOf(ruled)
     return {
       plan: { ...plan, choices: [...phaseChoices(phase), ...plan.choices] },
       ...inAttackOrder(base, base?.profileIds ?? [], preferences[sequenceKey(phase)]),

@@ -9,7 +9,7 @@ const weaponPreferencesSchema = z.record(key, z.string().max(200))
 const phaseWeapons = z.array(z.string().max(200)).max(60)
 
 /** The matchup's own choices: modifiers, weapon modes, excluded weapons, and allocation order. */
-const matchupSettingsSchema = z.object({
+export const matchupSettingsSchema = z.object({
   adjustments: combatAdjustmentsSchema,
   preferences: weaponPreferencesSchema,
   excluded: z.object({ ranged: phaseWeapons, melee: phaseWeapons }),
