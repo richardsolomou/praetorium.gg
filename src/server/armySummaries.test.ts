@@ -246,6 +246,16 @@ describe('the recheck of the current version’s stored summaries', () => {
     expect(warned).toHaveBeenCalledExactlyOnceWith({ event: 'army_summaries_corrected', summaries: 1 })
   })
 
+  it('leaves the summary stored for a list it cannot price at all', async () => {
+    publicLists(2_009)
+    reads.repository.armySummaries.mockResolvedValue([row(2_009)])
+    prices.cachedRosterAssessmentsFor.mockImplementation(async (lists: Parameters<typeof rosterAssessment>[0][]) =>
+      lists.map((list) => rosterAssessment(list, null)),
+    )
+    await currentSummariesRecheck()(() => true)
+    expect(written()).toEqual([])
+  })
+
   it('corrects what the server it replaced stored until it stopped, half a minute after this one was ready', async () => {
     publicLists(2_006)
     reads.repository.armySummaries.mockResolvedValue([{ ...row(2_006), ...priced }])
@@ -254,6 +264,24 @@ describe('the recheck of the current version’s stored summaries', () => {
     })
     await currentSummariesRecheck()(() => true)
     expect(written()).toEqual([{ ...row(2_006), ...priced }])
+  })
+
+  it('corrects the other books’ lists though one book fails to price, and checks again at the next catalogue', async () => {
+    const broken = 'broken-book'
+    publicLists(2_007, 2_008)
+    const { rosters } = await reads.service.rosterService.discoverRosters()
+    rosters[0].priceable.catalogueId = broken
+    const fingerprint = currentFingerprint(rosters[0].priceable, priceRevision(PRICES, EVERY))!
+    reads.repository.armySummaries.mockResolvedValue([{ ...row(2_007), catalogueId: broken, fingerprint }, row(2_008)])
+    const price = prices.cachedRosterAssessmentsFor.getMockImplementation()!
+    prices.cachedRosterAssessmentsFor.mockImplementation(async (lists: { catalogueId: string }[], ...rest: unknown[]) => {
+      if (lists.some(({ catalogueId }) => catalogueId === broken)) throw new Error('book unreadable')
+      return price(lists, ...rest)
+    })
+    const recheck = currentSummariesRecheck()
+    await expect(recheck(() => true)).rejects.toThrow('book unreadable')
+    expect(written()).toEqual([{ ...row(2_008), ...priced }])
+    await expect(recheck(() => true)).rejects.toThrow('book unreadable')
   })
 
   it('keeps a correction from a read that began before it', async () => {

@@ -22,6 +22,7 @@ import { cachedRosterAssessmentsFor, heldRosterAssessments } from './rosterPrice
 import { reportServerFailure } from './serverTelemetry'
 import { priceRevisionFor } from './storedRosterPrices'
 import { PICKS_BATCH, pickedArmies, publicRostersOn, type SummarisedArmy } from './summarisedArmies'
+import { trackWork } from './workInFlight'
 
 type Priceable = Parameters<typeof cachedRosterAssessmentsFor>[0][number]
 type PlayedArmies = Parameters<ReturnType<typeof app>['service']['battleFeedService']['playedArmyPicks']>[0]
@@ -193,24 +194,25 @@ const RECHECK_PAUSE_MS = 100
  */
 export function currentSummariesRecheck() {
   let done = false
-  return async (current: () => boolean) => {
-    if (done) return
-    await pause(RECHECK_AFTER_MS, undefined, { ref: false })
+  const run = async (current: () => boolean) => {
     const startedAt = performance.now()
     const versions = await versionsNow()
     let checked = 0
     let corrected = 0
+    let failure: { error: unknown } | undefined
     try {
       for await (const page of publicRostersOn(app().service.rosterService, (catalogueId) => versions(catalogueId) === 'current')) {
         if (!current()) return
-        const { answered, rows } = await wrongSummaries(page, versions)
+        const { priced, rows, failed } = await wrongSummaries(page, versions)
+        failure ??= failed
         // A catalogue swapped in meanwhile may have priced some of these.
         if (!current()) return
         if (rows.length) await writeInTurn(rows, versions)
-        checked += answered
+        checked += priced
         corrected += rows.length
         await pause(RECHECK_PAUSE_MS, undefined, { ref: false })
       }
+      if (failure) throw failure.error
       done = true
     } finally {
       if (corrected) reportServerFailure({ event: 'army_summaries_corrected', summaries: corrected }, 'warn')
@@ -223,9 +225,17 @@ export function currentSummariesRecheck() {
       })
     }
   }
+  return async (current: () => boolean) => {
+    if (done) return
+    await pause(RECHECK_AFTER_MS, undefined, { ref: false })
+    await trackWork('army_summaries_recheck', () => run(current))
+  }
 }
 
-/** How many of these lists a stored summary answers for, and the row to store for each whose summary differs from its price now. */
+/**
+ * How many of these lists that a stored summary answers for it priced, and the row to store for each whose summary differs
+ * from its price now. A book that fails to price leaves the others checked, and `failed` holds the first error.
+ */
 async function wrongSummaries(lists: readonly SummarisedArmy[], versions: VersionOf) {
   const lookups = lists.map(({ listing }) => ({ key: listing.id, userId: listing.userId }))
   // From storage, since what this process knows is stored is what it read there.
@@ -235,17 +245,27 @@ async function wrongSummaries(lists: readonly SummarisedArmy[], versions: Versio
     const fingerprint = fingerprintOf({ listing, priceable }, versions)
     return row && fingerprint !== null && servesListing(row, fingerprint, versions) ? [{ row, priceable }] : []
   })
-  // Uncached, so no price held or stored answers for the one being checked.
-  const priced = await cachedRosterAssessmentsFor(
-    answered.map(({ priceable }) => priceable),
-    { cache: false },
-  )
-  const rows = answered.flatMap(({ row }, index) => {
-    const now = { ...row, ...summaryOf(priced[index]!) }
-    // A list with no total could not be priced at all, which says nothing of the one stored.
-    return now.points === null || isDeepStrictEqual(now, { ...row }) ? [] : [now]
-  })
-  return { answered: answered.length, rows }
+  const rows: StoredArmySummary[] = []
+  let priced = 0
+  let failed: { error: unknown } | undefined
+  for (const book of groupBy(answered, ({ row }) => row.catalogueId).values()) {
+    try {
+      // Uncached, so no price held or stored answers for the one being checked.
+      const assessments = await cachedRosterAssessmentsFor(
+        book.map(({ priceable }) => priceable),
+        { cache: false },
+      )
+      priced += book.length
+      for (const [index, { row }] of book.entries()) {
+        const now = { ...row, ...summaryOf(assessments[index]!) }
+        // A list with no total could not be priced at all, which says nothing of the one stored.
+        if (now.points !== null && !isDeepStrictEqual(now, { ...row })) rows.push(now)
+      }
+    } catch (error) {
+      failed ??= { error }
+    }
+  }
+  return { priced, rows, failed }
 }
 
 /**

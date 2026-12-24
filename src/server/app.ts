@@ -564,9 +564,7 @@ export function app(): App {
     const screening = process.env.TYPESAFE_API_KEY?.trim() ? photoScreening(process.env.TYPESAFE_API_KEY.trim()) : null
     const recheck = currentSummariesRecheck()
     const recheckSummaries = (current: () => boolean) =>
-      trackWork('army_summaries_recheck', () => recheck(current)).catch((error: unknown) =>
-        reportServerFailure({ event: 'army_summaries_recheck_failed', error }, 'warn'),
-      )
+      recheck(current).catch((error: unknown) => reportServerFailure({ event: 'army_summaries_recheck_failed', error }, 'warn'))
     const startup = readiness((untilBuilt) =>
       trackWork('catalogue_warm', () =>
         warm(instance, untilBuilt, (current) => {
