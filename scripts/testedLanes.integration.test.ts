@@ -126,6 +126,18 @@ it('finds nothing for a commit pushed straight to main', async () => {
   expect(await run('find')).toMatchObject({ failed: false, output: '' })
 })
 
+it.each(['.github/workflows/ci-unit.yml', '.github/actions/setup/action.yml'])('finds nothing for a merge that edits %s', async (file) => {
+  git('reset', '--quiet', '--hard', base)
+  git('checkout', '--quiet', 'feature')
+  fs.mkdirSync(path.join(root, path.dirname(file)), { recursive: true })
+  head = commit(file)
+  git('checkout', '--quiet', 'main')
+  git('merge', '--quiet', '--no-ff', '--no-edit', 'feature')
+  listRun({})
+  testedMerge({ tree: git('rev-parse', 'HEAD^{tree}'), parents: [base, head] })
+  expect(await run('find')).toMatchObject({ failed: false, output: '' })
+})
+
 it('fails without naming a run when GitHub does not answer', async () => {
   answers = {}
   expect(await run('find')).toMatchObject({ failed: true, output: '', log: expect.stringContaining('GitHub answered 503') as string })

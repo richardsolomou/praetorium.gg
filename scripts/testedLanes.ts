@@ -3,8 +3,8 @@
  * same files. `ci-scope.yml` runs both commands on a push to main, and any failure or missing answer runs every lane.
  *
  * `node scripts/testedLanes.ts find` sets `id` to that run. GitHub, not the run, says what the run tested: it records the
- * merge commit a run took its workflow files from, and that commit has to hold HEAD's tree on HEAD's own parents. HEAD
- * then holds the same workflows and tests, so an edited workflow vouches only for what main would run too.
+ * merge commit a run took its workflow files from, and that commit has to hold HEAD's tree on HEAD's own parents. A pull
+ * request that edits CI finds none, since its edit could make its own run do less than main's.
  *
  * `node scripts/testedLanes.ts lanes <run>` sets `lanes` to those it passed in full. A pull request narrows some lanes to
  * its change, so this asks each lane's own selection again, on the same two commits, and leaves out a narrowed lane.
@@ -12,8 +12,9 @@
 import { execFile } from 'node:child_process'
 import { appendFileSync } from 'node:fs'
 import { promisify } from 'node:util'
+import { CI_FILES } from './ciScope.ts'
 import { isEntryPoint } from './lib/entryPoint.ts'
-import { git } from './lib/git.ts'
+import { changedFiles, git } from './lib/git.ts'
 import { requiredEnv } from './lib/requiredEnv.ts'
 import { stepOutput } from './lib/stepOutput.ts'
 
@@ -57,7 +58,7 @@ function testedCommit(run: Run, head: string, repository: string) {
 async function findRun(tree: string, parents: readonly string[]) {
   const repository = requiredEnv('GITHUB_REPOSITORY')
   const head = parents[1]
-  if (!head || parents.length !== 2) return null
+  if (!head || parents.length !== 2 || changedFiles('HEAD^1', 'HEAD').some((file) => CI_FILES.test(file))) return null
   const { workflow_runs: runs } = await github<{ workflow_runs: Run[] }>(
     `actions/workflows/ci.yml/runs?event=pull_request&status=success&head_sha=${head}&per_page=20`,
   )
@@ -99,6 +100,8 @@ async function select(command: string, args: string[]) {
     BASE_SHA: git('.', 'rev-parse', 'HEAD^1').trim(),
     HEAD_SHA: git('.', 'rev-parse', 'HEAD').trim(),
     GITHUB_OUTPUT: '',
+    // They read the repository alone.
+    GH_TOKEN: '',
   }
   return (await execute(command, args, { env, maxBuffer: 64 * 1024 * 1024 })).stdout
 }
@@ -137,7 +140,7 @@ if (isEntryPoint(import.meta.url)) {
   if (command === 'find') {
     const [tree, ...parents] = git('.', 'show', '--no-patch', '--format=%T %P', 'HEAD').trim().split(' ')
     const id = await findRun(tree!, parents)
-    if (id === null) console.log('No pull request run tested exactly this merge, so every lane runs in full.')
+    if (id === null) console.log('No pull request run vouches for exactly this merge, so every lane runs in full.')
     else stepOutput({ id: String(id) })
   } else if (command === 'lanes' && /^\d+$/.test(run ?? '')) {
     const [{ jobs, total_count: total }, selected] = await Promise.all([

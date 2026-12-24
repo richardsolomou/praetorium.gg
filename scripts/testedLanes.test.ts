@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import { expect, it } from 'vitest'
 import { parse } from 'yaml'
@@ -72,19 +73,31 @@ it('looks for a tested merge only on main, and never fails the job over it', () 
   ])
 })
 
-// Main skips a lane on the word of a pull request's run, so a new way for a lane to do less there must reach `Selected` first.
-it('knows every step of a lane that depends on the event', () => {
-  const lines = fs
-    .readdirSync(new URL('../.github/workflows/', import.meta.url))
-    .filter((file) => /^ci-.*\.yml$/.test(file) && file !== 'ci-scope.yml')
-    .flatMap((file) =>
-      workflow(file)
-        .split('\n')
-        .filter((line) => /github\.(?:event|ref|head_ref|base_ref)/.test(line))
-        .map((line) => `${file}: ${line.trim()}`),
+// Main skips a lane on the word of a pull request's run, so a lane that did less there unseen would run nowhere. A new
+// place that reads the event belongs in `Selected` before it is listed here.
+it('knows everything that can make a lane depend on the event', () => {
+  const grep = (...args: string[]) =>
+    execFileSync(
+      'git',
+      ['grep', '-I', '-E', '-e', 'GITHUB_(EVENT|REF|HEAD_REF|BASE_REF)|github\\.(event|ref|head_ref|base_ref)', ...args],
+      { cwd: new URL('..', import.meta.url), encoding: 'utf8' },
     )
-  expect(lines).toEqual([
-    "ci-build.yml: if: github.event_name == 'pull_request'",
-    "ci-integration.yml: CHANGED: ${{ github.event_name == 'pull_request' && '--changed HEAD^1 --passWithNoTests' || '' }}",
+      .trim()
+      .split('\n')
+  expect(grep('--', '.github/workflows/ci*.yml', ':!.github/workflows/ci-scope.yml')).toEqual([
+    ".github/workflows/ci-build.yml:        if: github.event_name == 'pull_request'",
+    ".github/workflows/ci-integration.yml:  CHANGED: ${{ github.event_name == 'pull_request' && '--changed HEAD^1 --passWithNoTests' || '' }}",
+    '.github/workflows/ci.yml:  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}',
+    ".github/workflows/ci.yml:  cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
+    ".github/workflows/ci.yml:    if: always() && github.event_name == 'push'",
+  ])
+  expect(grep('-l', '--', ':!.github/workflows')).toEqual([
+    'scripts/ciScope.integration.test.ts',
+    'scripts/ciScope.ts',
+    'scripts/laneScope.ts',
+    'scripts/mobileDeliveryPlan.integration.test.ts',
+    'scripts/mobileDeliveryPlan.ts',
+    'scripts/testedLanes.test.ts',
+    'scripts/testedLanes.ts',
   ])
 })
