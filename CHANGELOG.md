@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.366.1 (2026-12-24)
+
+### Patch Changes
+
+- 92a0419: [rosters] An ability you take away right after the app updates no longer comes back when another device had already taken one away from the same unit.
+
 ## 0.366.0 (2026-12-24)
 
 ### Minor Changes
