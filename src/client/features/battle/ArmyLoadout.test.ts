@@ -5,8 +5,8 @@ import { describe, expect, it } from 'vitest'
 import type { UnitState } from '../../../core/battle'
 import type { Army } from '../../sides'
 import { battleChoicesQuery, combatantDatasheetQuery, loadoutDatasheetsQuery, meQuery, setupPriceQuery } from '../../queries'
-import { ArmyLoadout, standingLoadoutPicks, standingWargear, standingWargearCounts } from './ArmyLoadout'
-import { armyPickSources } from './armyPickSources'
+import { ArmyLoadout, fallenPicks, standingLoadoutPicks, standingWargear, standingWargearCounts } from './ArmyLoadout'
+import { armyPickSources, fieldedPlacement } from './armyPickSources'
 import { datasheetFixture } from '../../../core/datasheet.fixtures'
 import { normalisePicks } from '../rosters/rosterPicks'
 
@@ -209,6 +209,51 @@ describe('the picks a battle datasheet is read with', () => {
     // A unit whose datasheet is not the one priced at its place is left standing rather than guessed at.
     const unpriced = [fielded('wraiths'), fielded('immortals', true), fielded('technomancer')]
     expect(joined(standingLoadoutPicks(picks, unpriced, kept))).toEqual([undefined, undefined, undefined, 2])
+  })
+
+  // Two squads of one datasheet, the first split, its captain with the second half.
+  const splitSquad = ({ first = false, second = false } = {}) =>
+    [
+      { key: '0-squad', entryId: 'squad', splitFrom: { key: '0-squad' }, destroyed: first },
+      { key: '1-captain', entryId: 'captain', attachedTo: '0-half-2', destroyed: false },
+      { key: '2-squad', entryId: 'squad', destroyed: false },
+      { key: '0-half-2', entryId: 'squad', splitFrom: { key: '0-squad' }, destroyed: second },
+    ] as UnitState[]
+  const squadPicks = [{ entryId: 'squad' }, { entryId: 'captain', attachedTo: 0 }, { entryId: 'squad' }]
+  const squadsPriced = priced([0, 'squad'], [1, 'captain'], [2, 'squad'])
+
+  it('joins a captain to the half of a split squad he is with, and to neither once it falls', () => {
+    const read = (reader: number, fallenHalves = {}) => {
+      const units = splitSquad(fallenHalves)
+      return joined(standingLoadoutPicks(squadPicks, units, squadsPriced, units[reader]))[1]
+    }
+    expect([read(0), read(1), read(3), read(0, { second: true }), read(1, { second: true }), read(3, { first: true })]).toEqual([
+      undefined,
+      0,
+      0,
+      undefined,
+      undefined,
+      0,
+    ])
+  })
+
+  it('counts a split squad fallen only once both halves are', () => {
+    const fallenOf = (halves: { first?: boolean; second?: boolean }) => fallenPicks(splitSquad(halves), squadsPriced)
+    expect([fallenOf({ first: true }), fallenOf({ second: true }), fallenOf({ first: true, second: true })]).toEqual([[], [], [0]])
+  })
+
+  it('reads either half by the pick its squad was fielded from, never the other squad’s', () => {
+    const giving = (rule: string) => ({ battleChoicePicks: [{ rule } as never] })
+    const combatants = [giving('First squad'), null, giving('Second squad')]
+    const rulesOf = (placed: { key: number; entryId: string }[]) =>
+      armyPickSources(splitSquad(), placed, combatants).lines.map(({ keys, picks }) => [keys[0], picks.map((pick) => pick.rule)])
+    const expected = [
+      ['0-squad', ['First squad']],
+      ['2-squad', ['Second squad']],
+      ['0-half-2', ['First squad']],
+    ]
+    expect(rulesOf(squadsPriced)).toEqual(expected)
+    expect(rulesOf(fieldedPlacement(splitSquad(), squadPicks))).toEqual(expected)
   })
 
   it("keeps an attached unit's in-battle pick, made under its host, once the host falls", () => {

@@ -53,6 +53,13 @@ const timed = (phase: Exclude<Phase, 'end'>, turn: 'your-turn' | 'opponent-turn'
 const lance: CombatRuleChoice['effects'] = [{ role: 'attacker', phases: ['melee'], keyword: 'Lance' }]
 
 describe('what to remember of a unit', () => {
+  it('leaves out what the other half of a split unit kept', () => {
+    const abilities = [ability('Cherub', timed('command', 'your-turn')), ability('Icon', timed('command', 'your-turn'))]
+    const projection = { ...member('Squad', abilities), companions: [] }
+    const half = phaseUnits([{ key: '0', name: 'Squad, half 1', pickIndex: 0, lost: ['Cherub'] }], [projection])
+    expect([read(unitsOf(abilities), 'command'), read(half, 'command')]).toEqual([['Cherub', 'Icon'], ['Icon']])
+  })
+
   it('says an effect only in the phases it acts in, with every condition it holds under', () => {
     const hits = (label: string): CombatRuleChoice => ({
       label,
