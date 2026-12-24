@@ -5,10 +5,7 @@ import { writesPending } from '../../pendingWrites'
 const submit = vi.hoisted(() => vi.fn())
 const captureException = vi.hoisted(() => vi.fn())
 const capture = vi.hoisted(() => vi.fn())
-const writeAppSnapshot = vi.hoisted(() => vi.fn())
 vi.mock('../../functions', () => ({ submit }))
-vi.mock('../../offline/appStorage', () => ({ writeAppSnapshot }))
-vi.mock('../../offline/appSnapshot', () => ({ captureAppSnapshot: () => null }))
 vi.mock('../../nativeBridge', () => ({ requestNativeHaptic: () => {} }))
 vi.mock('posthog-js', () => ({ posthog: { captureException, capture } }))
 const device = vi.hoisted(() => ({
@@ -39,14 +36,12 @@ const drain = (options: Partial<Parameters<typeof drainCommands>[0]> = {}) =>
 
 it('says why a roster choice did not stick when setup changed underneath it', async () => {
   submit.mockResolvedValueOnce({ result: { outcome: 'stale' }, screen: { kind: 'battle', view: { status: 'setup', seq: 1 } } })
-  writeAppSnapshot.mockResolvedValue(undefined)
   const setProblem = vi.fn()
   await drain({ setProblem, queued: { current: [{ command: { kind: 'attach-saved-roster', rosterId: 'r' } as never, basedOn: 0 }] } })
   expect(setProblem).toHaveBeenLastCalledWith('The setup changed while that was saving. Choose the roster again.')
 })
 
 it('says which points counted by hand were lost to a deal on the other device', async () => {
-  writeAppSnapshot.mockResolvedValue(undefined)
   submit.mockResolvedValueOnce({
     result: { outcome: 'stale' },
     screen: { kind: 'battle', view: { status: 'playing', seq: 1, settings: { manual: false } } },
@@ -61,7 +56,6 @@ it('says which points counted by hand were lost to a deal on the other device', 
 
 describe('a setup choice another device moved past', () => {
   const stale = (view: object) => {
-    writeAppSnapshot.mockResolvedValue(undefined)
     submit.mockResolvedValueOnce({ result: { outcome: 'stale' }, screen: { kind: 'battle', view: { status: 'setup', seq: 1, ...view } } })
   }
   const press = (command: object) => ({ command: command as never, basedOn: 0 })
@@ -115,15 +109,18 @@ describe('the command queue after a failed command', () => {
 describe('automatic reloads while commands are queued', () => {
   it('stay held after one command lands while the next is still queued', async () => {
     const appended = { result: { outcome: 'appended' }, screen: null }
-    submit.mockResolvedValue(appended)
-    let saved!: () => void
-    writeAppSnapshot.mockImplementationOnce(() => new Promise<void>((resolve) => (saved = resolve))).mockResolvedValue(undefined)
+    let answer!: () => void
+    submit
+      .mockClear()
+      .mockResolvedValueOnce(appended)
+      .mockReturnValueOnce(new Promise((resolve) => (answer = () => resolve(appended))))
     const client = new QueryClient()
     const drained = drain({ queryClient: client, queued: { current: [begin, begin] } })
-    await vi.waitFor(() => expect(writeAppSnapshot).toHaveBeenCalledOnce())
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(2))
     expect(writesPending(client)).toBe(true)
-    saved()
+    answer()
     await drained
+    expect(writesPending(client)).toBe(false)
   })
 })
 
@@ -156,7 +153,6 @@ describe('taking the turn after the other device settled it', () => {
     submit.mockResolvedValueOnce({ result: { outcome: 'stale', seq: 6 }, screen: { kind: 'battle', view: { seq: 6, ...view } } })
   const asked = async (view: object, queue: object[] = [settle]) => {
     answer(view)
-    writeAppSnapshot.mockResolvedValue(undefined)
     capture.mockClear()
     const setProblem = vi.fn()
     await drain({ setProblem, seen: { current: 5 }, queued: { current: queue as never } })
@@ -233,7 +229,6 @@ describe('a later step of a correction the other seat wrote ahead of', () => {
   const sent = () => submit.mock.calls.map(([{ data }]) => [data.expectedSeq, data.operationId])
 
   it('is sent again as a new command at the newer history when the army’s picks read the same there', async () => {
-    writeAppSnapshot.mockResolvedValue(undefined)
     submit
       .mockClear()
       .mockResolvedValueOnce(answer('appended', 5, 'swapping'))
@@ -252,7 +247,6 @@ describe('a later step of a correction the other seat wrote ahead of', () => {
   })
 
   it('stops, saying what was saved, when the other seat changed the army’s picks', async () => {
-    writeAppSnapshot.mockResolvedValue(undefined)
     submit
       .mockClear()
       .mockResolvedValueOnce(answer('appended', 5, 'swapping'))

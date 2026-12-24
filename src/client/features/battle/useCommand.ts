@@ -11,8 +11,6 @@ import { submit } from '../../functions'
 import { battleQuery, battlesKey, groupStandingsKeys, meQuery, reportKey } from '../../queries'
 import { errorMessage } from '../../queryClient'
 import { requestNativeHaptic } from '../../nativeBridge'
-import { captureAppSnapshot } from '../../offline/appSnapshot'
-import { writeAppSnapshot } from '../../offline/appStorage'
 import { isFetchNetworkFailure } from '../../networkErrors'
 import { battleCommandsPending, sendingBattleCommands } from '../../pendingWrites'
 import { forgetWaitingPress, predictedBattle, savedBattleAt, saveWaitingPress } from '../../offline/battleFunctions'
@@ -271,14 +269,13 @@ async function sendQueued({
           queued.current.unshift(item)
           continue
         }
-        // Before the snapshot write yields, so the screen and anything shown ahead of it change in one render.
+        // In the same tick as the screen, so it and anything shown ahead of it change in one render.
         item.complete?.(result.outcome === 'appended')
         void queryClient.invalidateQueries({ queryKey: reportKey(token) })
         if (result.outcome === 'appended' && item.command.kind === 'end-battle') {
           void queryClient.invalidateQueries({ queryKey: battlesKey() })
           void queryClient.invalidateQueries({ queryKey: groupStandingsKeys() })
         }
-        await writeAppSnapshot(captureAppSnapshot(queryClient)).catch(() => {})
         if (!item.background) {
           if (result.outcome === 'appended') requestNativeHaptic(MOMENTS.has(item.command.kind) ? 'success' : 'light')
           else if (problem) requestNativeHaptic('warning')
