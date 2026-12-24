@@ -138,11 +138,15 @@ describe.skipIf(!process.env.DATABASE_URL)('league scores, accounts and practice
       { kind: 'set-battle-group', groupId: otherId },
       { kind: 'undo', target: undoable! },
     ]
-    for (const command of moves)
-      expect((await service.submit(battleToken, played.aId, seq, command)).result).toMatchObject({
-        outcome: 'refused',
-        code: 'league-group-locked',
-      })
+    for (const command of moves) {
+      // Sent live, as the page and an assistant do, and from a device's offline queue.
+      const queued = { operationId: randomUUID(), fingerprint: 'f'.repeat(64), recordedAt: Date.now() }
+      for (const sync of [undefined, queued])
+        expect((await service.submit(battleToken, played.aId, seq, command, null, sync)).result).toMatchObject({
+          outcome: 'refused',
+          code: 'league-group-locked',
+        })
+    }
     expect(await service.groupResultsService.battleGroups(battleToken, played.aId)).toMatchObject({
       locked: true,
       options: [{ id: groupId }],

@@ -70,13 +70,16 @@ export function useBattleSetup({
   const byHand = scoredByHandForNow(view) && view.status === 'playing'
   const active = settingUp || byHand
   const queryClient = useQueryClient()
-  const { data: references } = useQuery(gameReferencesQuery())
+  const { data: references, isPending: loadingReferences } = useQuery(gameReferencesQuery())
   const standing = setupStanding(view, table)
   const battlefieldMoved = Boolean(useUpdatedBattlefield(view)) && settingUp
   // A battle scored by hand for now still answers to its pack, which reads as none while `manual` holds.
   const packSettings = { ...settings, manual: false }
   const patrol = usePatrolPack(packSettings)
   const pack = references?.packs.find((candidate) => candidate.id === settings.missionPackId)
+  /** None is a choice, scoring by hand, so a pack whose name hasn't loaded never reads as it. */
+  const packName =
+    settings.missionPackId === null ? 'None' : ((pack ?? patrol)?.name ?? (loadingReferences ? 'Loading…' : 'Name unavailable'))
   const twists = pack?.twists ?? []
   const twist = twists.find((entry) => sameMissionId(entry.id, settings.twistId))
   // A battle set up before Praetorium applied twists keeps the primaries it was played with until setup is changed.
@@ -264,6 +267,8 @@ export function useBattleSetup({
     matched,
     references,
     pack,
+    packName,
+    loadingReferences,
     patrol,
     packProblem,
     /** Loads the armies' rules again where they failed, which the missions wait on. */
@@ -286,7 +291,7 @@ export function useBattleSetup({
     fill,
     share,
     shareNow: () => {
-      if (!draft?.invite) share.mutate()
+      if (!draft?.invite) share.mutate(undefined, said)
       openDialog('opponent-link')
     },
     trackHere: () => fill.mutate(undefined, { ...said, onSuccess: () => posthog.capture('battle_both_sides_played') }),

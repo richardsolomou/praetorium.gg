@@ -63,6 +63,8 @@ export function PackChoice({ setup, onChosen }: { setup: BattleSetup; onChosen: 
     ...(references?.packs ?? []),
     ...(references?.detachmentPacks ?? []).filter((pack) => patrolPlayable(view.settings) || pack.id === view.settings.missionPackId),
   ]
+  // Without the packs only None would show, one press from scoring a guided battle by hand.
+  if (setup.loadingReferences) return <p className="text-sm text-dim">Loading the mission packs…</p>
   return (
     <Choice
       label="Mission pack"

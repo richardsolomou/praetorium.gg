@@ -128,8 +128,21 @@ function Tally({
     window.addEventListener('click', elsewhere, { capture: true })
     return () => window.removeEventListener('click', elsewhere, { capture: true })
   }, [counted, flush])
-  // A total left while it is still being counted, as by switching tabs, is recorded rather than lost.
-  useEffect(() => flush, [flush])
+  // A total left while it is still being counted, as by switching tabs or closing the app, is recorded rather than lost. A
+  // phone may never run this page again once it hides it, so hiding counts as leaving.
+  useEffect(() => {
+    const hidden = () => document.visibilityState === 'hidden' && flush()
+    document.addEventListener('visibilitychange', hidden)
+    window.addEventListener('pagehide', flush)
+    // Ahead of the page's own check, which asks before leaving while a command is still being sent.
+    window.addEventListener('beforeunload', flush, { capture: true })
+    return () => {
+      document.removeEventListener('visibilitychange', hidden)
+      window.removeEventListener('pagehide', flush)
+      window.removeEventListener('beforeunload', flush, { capture: true })
+      flush()
+    }
+  }, [flush])
 
   const shown = value + sent.reduce((total, change) => total + change.delta, 0) + counted
   const step = (delta: number) => setCounted((current) => current + delta)

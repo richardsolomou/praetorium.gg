@@ -19,7 +19,7 @@ import { Tracker } from './Tracker'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const service = vi.hoisted(() => ({ detachmentRules: vi.fn(), playBothSides: vi.fn() }))
+const service = vi.hoisted(() => ({ detachmentRules: vi.fn(), gameReferences: vi.fn(), playBothSides: vi.fn() }))
 vi.mock('../../functions', async (importOriginal) => ({ ...(await importOriginal<object>()), ...service }))
 vi.mock('posthog-js', () => ({ posthog: { capture: () => {}, captureException: () => {} } }))
 
@@ -60,7 +60,7 @@ const mission = { id: 'mission', name: 'Mission', deploymentIds: [after.id] }
 const pack = { id: 'pack', name: 'Pack', twists: [], fixedSecondaryCap: null, missions: [{ ...mission, card: card('mission') }] }
 
 type Entries = [string, Command][]
-const configure: Command = {
+const configure: Extract<Command, { kind: 'configure-battle' }> = {
   kind: 'configure-battle',
   limit: 2000,
   missionPackId: pack.id,
@@ -91,6 +91,8 @@ const later: Entries = [...armies, [ALICE, { kind: 'begin-battle', firstPlayerId
 let unmount = async () => {}
 beforeEach(() => {
   service.detachmentRules.mockResolvedValue(RULES)
+  // Never answers, for a page still loading the mission packs; every other test is given them.
+  service.gameReferences.mockReturnValue(new Promise(() => {}))
 })
 afterEach(async () => {
   await unmount()
@@ -100,11 +102,11 @@ afterEach(async () => {
   localStorage.clear()
 })
 
-/** Renders the battle page as Alice; `show` swaps in the battle as the service answers once a command is appended. */
-async function renderBattle(start: Entries, players = [ALICE, BOB]) {
+/** Renders the battle page, as Alice unless told otherwise; `show` swaps in the battle as the service answers once a command is appended. */
+async function renderBattle(start: Entries, { players = [ALICE, BOB], viewer = ALICE, packsLoaded = true } = {}) {
   const names = NAMES.filter(({ id }) => players.includes(id))
   const battle = (entries: Entries) => ({
-    view: battleView({ token: 'test' }, names, reduceBattle(players, log(...entries)), ALICE, null, { missions: [mission, mission] }),
+    view: battleView({ token: 'test' }, names, reduceBattle(players, log(...entries)), viewer, null, { missions: [mission, mission] }),
     clock: battleClock(players, log(...entries)),
   })
   const sent: Command[] = []
@@ -112,13 +114,14 @@ async function renderBattle(start: Entries, players = [ALICE, BOB]) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   client.setQueryData(deploymentsQuery().queryKey, [before, after])
   client.setQueryData(terrainReferencesQuery(battleMatchupIds(first.view)).queryKey, { layouts: [layout], templates: [] })
-  client.setQueryData(gameReferencesQuery().queryKey, {
+  const references = {
     dispositions: [{ id: 'reconnaissance', name: 'Reconnaissance', text: null }],
     packs: [pack],
     detachmentPacks: [],
     secondaries: deck,
     deployments: [],
-  } as never)
+  }
+  if (packsLoaded) client.setQueryData(gameReferencesQuery().queryKey, references as never)
   let setShown: (shown: typeof first) => void = () => {}
   function Page() {
     const [shown, set] = useState(first)
@@ -232,9 +235,25 @@ it('deals both sides’ missions only by the press that asks for it, whatever wa
   ])
 })
 
+it('leaves starting with open places to the player who opened the battle', async () => {
+  const waiting: Entries = [[ALICE, { ...configure, places: [2, 1], playerCount: 3, teamBattle: true }]]
+  const { button, settles, page } = await renderBattle(waiting, { viewer: BOB })
+  await settles(() => expect(page()).toContain('Whoever opened the battle fills the open places, then it can start.'))
+  expect(button('Start battle')?.disabled).toBe(true)
+})
+
+it('never says a battle plays no mission pack, nor offers only that, while the packs load', async () => {
+  const { open, settles, page } = await renderBattle([[ALICE, configure]], { players: [ALICE], packsLoaded: false })
+  const row = () => document.querySelector('[data-setup-row="pack"]')?.textContent
+  await settles(() => expect(row()).toContain('Loading…'))
+  await open('pack')
+  await settles(() => expect(page()).toContain('Loading the mission packs…'))
+  expect(page()).not.toContain('You score by hand: enter VP and CP')
+})
+
 it('says when a press on the opponent’s card fails', async () => {
   service.playBothSides.mockRejectedValue(new Error('Nobody else can join.'))
-  const { press, button, settles } = await renderBattle([[ALICE, configure]], [ALICE])
+  const { press, button, settles } = await renderBattle([[ALICE, configure]], { players: [ALICE] })
   await settles(() => expect(button('Track here')).toBeDefined())
   await press('Track here')
   await settles(() => expect(document.querySelector('[data-sonner-toast]')?.textContent).toContain('Nobody else can join'))

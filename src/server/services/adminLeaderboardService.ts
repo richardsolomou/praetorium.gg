@@ -17,9 +17,6 @@ const CARDS_PER_READ = 500
 
 /** What administrators see of the battles behind the leaderboard, and what they keep off it. Callers check the administrator. */
 export class AdminLeaderboardService {
-  /** The checks as last worked out, until the standings revision says a result, a rating or an exclusion changed. */
-  private held: { revision: string; read: ReturnType<AdminLeaderboardService['readChecks']> } | null = null
-
   constructor(
     private readonly repository: RepositoryPort,
     private readonly standingsRefresh: StandingsRefresh,
@@ -33,19 +30,10 @@ export class AdminLeaderboardService {
 
   /** One page of the battles that count for the leaderboard and look unusual, the most suspicious first. */
   async checks(page: number): Promise<{ checks: AdminCheckedBattle[]; total: number }> {
-    const revision = await this.standingsRefresh.refresh()
-    // Kept here too, as a failed read lets go of the held one while the reviews are still loading.
-    let checks = this.held
-    if (checks?.revision !== revision) {
-      const entry = { revision, read: this.readChecks() }
-      this.held = checks = entry
-      entry.read.catch(() => {
-        if (this.held === entry) this.held = null
-      })
-    }
-    // Read apart from the held checks, as judging a battle changes no rating.
-    const judged = new Map((await this.repository.leaderboardReviews()).map((review) => [review.battleId, review.reasons]))
-    const found = (await checks.read).filter(({ battleId, hints }) => newlyUnusual(hints, judged.get(battleId)))
+    await this.standingsRefresh.refresh()
+    const [checks, reviews] = await Promise.all([this.readChecks(), this.repository.leaderboardReviews()])
+    const judged = new Map(reviews.map((review) => [review.battleId, review.reasons]))
+    const found = checks.filter(({ battleId, hints }) => newlyUnusual(hints, judged.get(battleId)))
     const shown = found.slice(page * LEADERBOARD_CHECKS_PAGE_SIZE, (page + 1) * LEADERBOARD_CHECKS_PAGE_SIZE)
     const cards = await this.repository.battleCardsByIds(shown.map((check) => check.battleId))
     const battles = new Map((await this.adminBattles(cards)).map((battle, at) => [cards[at]!.battle.id, battle]))

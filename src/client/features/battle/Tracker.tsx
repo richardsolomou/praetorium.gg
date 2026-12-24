@@ -305,8 +305,11 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
   // gets its own, since one reused while it is leaving the screen would leave with it.
   // A dialog that sent the command says so itself, beside the choice it refused.
   const saidInDialog = useRouterState({ select: (state) => SAID_IN_DIALOG.test(state.location.hash) })
+  const readInDialog = useRef<CommandProblem | null>(null)
   useEffect(() => {
-    if (!problem || saidInDialog) return
+    // Once its dialog has said it, closing the dialog doesn't say it again.
+    if (saidInDialog) readInDialog.current = problem
+    if (!problem || problem === readInDialog.current) return
     const shown = toast.error(problem.text)
     return () => void toast.dismiss(shown)
   }, [problem, saidInDialog])
@@ -818,7 +821,7 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
                       <div className="flex items-start gap-2">
                         <dl className="grid flex-1 grid-cols-2 gap-x-3 gap-y-2 text-xs">
                           {view.settings.manual ? null : <Fact label="Mission" value={home?.mission?.name ?? 'Matched play'} />}
-                          <Fact label="Mission pack" value={missionPack?.name ?? setup.patrol?.name ?? 'None'} />
+                          <Fact label="Mission pack" value={setup.packName} />
                           {view.settings.manual && !deployment ? null : <BattlefieldFact view={view} deployment={deployment} objectives />}
                           {view.settings.manual && !view.attackerId ? null : (
                             <Fact

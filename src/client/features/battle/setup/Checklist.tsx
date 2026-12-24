@@ -276,7 +276,7 @@ function DefaultRows({ setup }: { setup: BattleSetup }) {
         id="pack"
         done
         title="Mission pack"
-        value={pack?.name ?? 'None. Scored by hand'}
+        value={settings.missionPackId === null ? 'None. Scored by hand' : setup.packName}
         {...change(
           'pack',
           setup.standing.maySetMissionPack && !(view.sealedEventToken && pack && (setup.references?.packs.length ?? 0) < 2),

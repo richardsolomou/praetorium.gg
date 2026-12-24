@@ -56,6 +56,25 @@ it('records a run of presses as one change once it stands still', async () => {
   await act(async () => root.unmount())
 })
 
+it('records the points still being counted as the app is put away', async () => {
+  const { sent, press, root } = await renderScore()
+  await press('More primary VP for Alice')
+  const visible = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+  await act(async () => void document.dispatchEvent(new Event('visibilitychange')))
+  const counted = [{ kind: 'score', category: 'primary', delta: 1, playerId: ALICE }]
+  expect(sent).toEqual(counted)
+  // Closing for good follows it, with nothing left to record.
+  await act(async () => void window.dispatchEvent(new Event('pagehide')))
+  expect(sent).toEqual(counted)
+  visible.mockRestore()
+
+  // A reload tells no page it was hidden first.
+  await press('More primary VP for Alice')
+  await act(async () => void window.dispatchEvent(new Event('beforeunload')))
+  expect(sent).toEqual([...counted, ...counted])
+  await act(async () => root.unmount())
+})
+
 it('records the points counted before the press that ends the phase', async () => {
   const { sent, press, root } = await renderScore()
   await press('More secondary VP for Alice')

@@ -120,7 +120,7 @@ function Offer({ setup, item, sides }: { setup: BattleSetup; item: SetupItem; si
           <Button className="h-11 flex-1" disabled={setup.busy} onClick={deal}>
             Deal mission cards
           </Button>
-        ) : owed && !settlesHere ? (
+        ) : owed && (!settlesHere || setup.retryRules) ? (
           <Button className="h-11 flex-1" onClick={() => setup.openDialog(setup.packProblem ? 'pack' : 'missions')}>
             Settle it now
           </Button>
