@@ -429,6 +429,9 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     await store.saveRoster({ ...input(variant, null, 4), name: 'Renamed' })
     expect((await store.rosterSummariesByUser(userId)).find((row) => row.id === variant)?.baseRosterId).toBe(base)
     expect((await store.rosterGroupByUser(userId, base)).map((row) => row.id)).toEqual([base, variant, nested])
+    expect(await store.rosterGroupByUser('other', base)).toEqual([])
+    expect((await store.rostersByIds(userId, [nested, base, randomUUID()])).map((row) => row.id)).toEqual([nested, base])
+    expect(await store.rostersByIds('other', [base])).toEqual([])
   })
 
   it('hands a variant group to its oldest remaining list when its base splits off', async () => {

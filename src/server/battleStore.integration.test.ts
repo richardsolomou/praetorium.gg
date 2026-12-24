@@ -138,8 +138,12 @@ describe.skipIf(!process.env.DATABASE_URL)('battle store', () => {
 
   it('reads a battle log for discovery only while the public feed still shows the battle played', async () => {
     const operator = new ProductOperator(fresh.database)
-    const read = async (battleId: string, viewerId: string | null = null) =>
-      (await operator.playedBattlesForOperator([battleId], viewerId)).length
+    const read = async (battleId: string, viewerId: string | null = null) => {
+      const logs = await operator.playedBattlesForOperator([battleId], viewerId)
+      // Told from the stored summary alone, the answer is the same.
+      expect(await operator.playedRevisionsForOperator([battleId], viewerId)).toEqual(logs.map(({ revision }) => ({ battleId, revision })))
+      return logs.length
+    }
     const reopened = await conceded(operator)
     expect(await read(reopened.battleId)).toBe(1)
     await reopen(operator, reopened)
