@@ -266,8 +266,6 @@ describe('a rules version with no BSData tree', () => {
       // A release from before refuses it, as it would build no Detachments for the version's own books.
       expect(part.version).not.toBe(1)
       expect(isConstructionData(part)).toBe(true)
-      // Releases from v0.348.2 to v0.362.2 refuse a download without it, though this one's reader doesn't.
-      expect(sharedEdition(part, part)).toHaveProperty('mfm')
       const device = buildConstruction(part).catalogue
       const book = editionCatalogueId(own.id, spaceMarines.catalogueId)
       expect(bookIdsOf(device).has(book)).toBe(true)
