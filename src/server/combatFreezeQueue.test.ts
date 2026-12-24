@@ -22,6 +22,26 @@ it('freezes one battle at a time, never queues the same one twice while it waits
   expect(freeze).toHaveBeenCalledTimes(3)
 })
 
+it('finishes what waits when the server is told to stop, and stops waiting at the deadline', async () => {
+  const frozen: string[] = []
+  const queue = combatFreezeQueue(async (battleId) => {
+    if (battleId === 'stuck') await new Promise(() => {})
+    await Promise.resolve()
+    frozen.push(battleId)
+  })
+  queue('first')
+  queue('second')
+  await queue.shutdown(1_000)
+  expect(frozen).toEqual(['first', 'second'])
+
+  vi.useFakeTimers()
+  queue('stuck')
+  const stopped = queue.shutdown(1_000)
+  await vi.advanceTimersByTimeAsync(1_000)
+  await expect(stopped).resolves.toBeUndefined()
+  vi.useRealTimers()
+})
+
 it('queues every pending freeze by its own key, a page at a time after the last key of the page before', async () => {
   const rows = Array.from({ length: SWEEP_PAGE + 1 }, (_, index) => {
     const battleId = `battle-${String(Math.floor(index / 2)).padStart(4, '0')}`
