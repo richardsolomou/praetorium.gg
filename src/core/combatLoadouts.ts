@@ -480,8 +480,16 @@ class SearchLimit extends Error {
  */
 type Scored = { loadout: OptimizedLoadout; inputs: [CombatInput[], CombatAfterLosses[]]; ordered?: () => Scored['inputs'] }
 
-/** Outcomes one search's calls share, each kept by everything it was calculated from, so a caller of many small calls repeats none. */
-export const loadoutMemo = () => ({ results: new RecentlyUsed<string, CombatResult>(2_000), openings: combatOpenings() })
+/** The outcomes one call keeps, as many as it may work out (`SearchLimit`). */
+const MAX_OUTCOMES = 20_000
+/**
+ * Outcomes a search's calls share, each kept by everything it was calculated from, so a caller of many small calls repeats
+ * few. Such a caller keeps `outcomes` of them, as it holds them between calls.
+ */
+export const loadoutMemo = (outcomes = MAX_OUTCOMES) => ({
+  results: new RecentlyUsed<string, CombatResult>(outcomes),
+  openings: combatOpenings(),
+})
 
 export function optimizeLoadout(
   space: LoadoutCandidates,
@@ -489,6 +497,8 @@ export function optimizeLoadout(
   mode: LoadoutOptimizationMode = 'combined',
   maxWork?: number,
   { results, openings } = loadoutMemo(),
+  /** Whether the best is calculated again as the simulator fields it; a caller that ranks many calls' bests needs none of them so. */
+  reported = true,
 ): LoadoutOptimization {
   if (mode === 'combined' && requested.sequenceError) throw new Error(requested.sequenceError)
   // A combined search reads each rule as the sequence applies it, so a once-per-battle save holds in its phase alone.
@@ -515,8 +525,8 @@ export function optimizeLoadout(
   // calculated in each phase's best attack order as the simulator then fields it. It keeps the outcome it won by, so a
   // caller comparing the best of several chunks picks what one chunk holding them all would.
   const { wipe, meanKills, meanDamage } = best.loadout.result
-  const reported = calculate(...(best.ordered?.() ?? best.inputs), true)
-  return { best: { ...best.loadout, result: reported, ranking: { wipe, meanKills, meanDamage } }, skipped, reason }
+  const outcome = reported ? calculate(...(best.ordered?.() ?? best.inputs), true) : best.loadout.result
+  return { best: { ...best.loadout, result: outcome, ranking: { wipe, meanKills, meanDamage } }, skipped, reason }
 
   function calculate(inputs: CombatInput[], meleeAfterLosses: CombatAfterLosses[], uncapped: boolean) {
     return mode === 'combined'
@@ -590,7 +600,7 @@ export function optimizeLoadout(
       let result = results.get(key)
       if (!result) {
         retainedBytes += key.length * 2
-        if (retainedBytes > 32 * 1024 * 1024) throw new SearchLimit()
+        if (results.size >= MAX_OUTCOMES || retainedBytes > 32 * 1024 * 1024) throw new SearchLimit()
         result = calculate(inputs, meleeAfterLosses, false)
         results.set(key, result)
       }

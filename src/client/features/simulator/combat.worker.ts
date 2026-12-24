@@ -5,13 +5,15 @@ import type { LoadoutOdds, LoadoutOddsRequest } from './useLoadoutOdds'
 import type { OptimizeLoadoutRequest, OptimizeLoadoutAnswer } from './useLoadoutOptimizer'
 
 // One search asks this worker about many loadouts, one message each.
-const memo = loadoutMemo()
+const memo = loadoutMemo(2_000)
 
 self.onmessage = (event: MessageEvent<CombatRequest | LoadoutOddsRequest | OptimizeLoadoutRequest>) => {
   const { data } = event
   if ('kind' in data && data.kind === 'optimize') {
     try {
-      self.postMessage({ optimized: optimizeLoadout(data.space, data.scoring, data.mode, undefined, memo) } satisfies OptimizeLoadoutAnswer)
+      self.postMessage({
+        optimized: optimizeLoadout(data.space, data.scoring, data.mode, undefined, memo, data.reported),
+      } satisfies OptimizeLoadoutAnswer)
     } catch (error) {
       self.postMessage({ error: error instanceof Error ? error.message : 'Optimization failed.' } satisfies OptimizeLoadoutAnswer)
     }

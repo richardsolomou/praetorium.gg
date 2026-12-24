@@ -1125,15 +1125,15 @@ function poolSteps(
   return total
 }
 
+/** How many of a pool's dice show one face, which few chances and counts ever ask for. */
+const diceShares = new RecentlyUsed<string, Weights>(1_000)
+
 /**
  * Saves resolved from the lowest roll to the highest against whichever group is current (05.04).
  *
  * `start` is keyed by the ordinary and critical saves still to roll. Each face takes its share of
  * them in turn, ordinary saves before critical ones, so a group change mid-pool uses the right save.
  */
-/** How many of a pool's dice show one face, which few chances and counts ever ask for. */
-const diceShares = new RecentlyUsed<string, Weights>(1_000)
-
 function allocateSaves(
   start: Map<number, State>,
   weapon: CombatWeapon,
@@ -1406,7 +1406,8 @@ function resolveCombat(
   }
   // The steps of a breakdown are counted as each weapon resolves, so one is never resumed.
   const resumed = breakdown ? undefined : openings
-  let opening = resumed ? JSON.stringify([models, { ...input, weapons: [] }]) : ''
+  // The re-rolls still unspent number the states, and a weapon yet to resolve can add one (`unmodifiedSix`).
+  let opening = resumed ? JSON.stringify([models, space.counts, { ...input, weapons: [] }]) : ''
   for (const weapon of input.weapons) {
     if (resumed) {
       opening += JSON.stringify(weapon)
