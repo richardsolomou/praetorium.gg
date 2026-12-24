@@ -229,12 +229,14 @@ it("shares a default version's records with the combined reference and keeps onl
 it('reads the startup reference once, though another read asks for it part way through', () => {
   withEditions(true)
   const runtime = readCatalogueRuntime(directory, output)
+  const reads = vi.spyOn(fs, 'readFileSync')
   const steps = runtime.startupSteps()
-  // Past the point where it looks for a copy already parsed, so a read of its own would leave two.
   steps.next()
-  steps.next()
-  const own = runtime.read('version-1.canonical').datasheets[0]!
-  expect(completeSteps(steps).canonical.datasheets.some((sheet) => sheet === own)).toBe(true)
+  runtime.read('version-1.canonical')
+  completeSteps(steps)
+  const files = reads.mock.calls.map(([file]) => path.basename(String(file)))
+  reads.mockRestore()
+  expect(files.filter((file) => file === 'startup.json')).toHaveLength(1)
 })
 
 it("builds the corpus from an older version's full records and reads them from its own runtime reference", () => {
