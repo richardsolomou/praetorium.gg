@@ -129,7 +129,7 @@ describe('pressing a pick made of parts', () => {
 
   it('completes the Deed alone, never the Quality picked after it', () => {
     const uses = [use(RULE, 'First Deed', at(1), { rolled: false }), use(RULE, 'First Quality', at(1), { rolled: true })]
-    expect(armyChoiceCompletion(uses, RULE, limits[0]!.selection!.parts![0])).toEqual({
+    expect(armyChoiceCompletion(uses, RULE, limits[0]!.selection.parts![0])).toEqual({
       option: 'First Deed',
       corrects: { round: 1, option: 'First Deed', completes: true },
       rolled: false,
