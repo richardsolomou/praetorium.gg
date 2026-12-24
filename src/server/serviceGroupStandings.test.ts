@@ -61,6 +61,13 @@ it('rates the battles chosen for the group', async () => {
   expect(await rows(fixture())).toEqual([ALICE, BOB])
 })
 
+it('leaves a battle an administrator keeps off the leaderboard out of the group’s ratings and form', async () => {
+  const repository = repositoryFor()
+  repository.leaderboardExclusions.mockResolvedValue([{ kind: 'battle', subjectId: 'battle', excludedBy: null, excludedAt: 0 }])
+  const standings = await serviceOf(repository).groupResultsService.groupStandings('group', ALICE)
+  expect([standings!.table.rows, standings!.summary.form]).toEqual([[], {}])
+})
+
 it('counts the battles of the group’s games', async () => {
   expect(await rows(fixture({ counted: lock('game', 'game') }))).toEqual([ALICE, BOB])
 })

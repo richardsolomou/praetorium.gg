@@ -1,3 +1,4 @@
+import { eq, sql } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { battleDigest } from '../core/battleDigest'
 import { reduceBattle, type Command } from '../core/battle'
@@ -10,6 +11,8 @@ import { playedBattle } from './standingsRefresh'
 import { battleSummary, type BattleFaction } from '../shared/battleSummary'
 import { freshDatabase } from '../db/testDatabase'
 import { user } from '../db/authSchema'
+import { battleImports, derivedState } from '../db/schema'
+import { workspaceScreen } from '../shared/workspaceBattle'
 import { PraetoriumService } from './service'
 import { ProductOperator } from './productOperator'
 import { ProductRepository, type BattleHistory } from './productRepository'
@@ -190,6 +193,15 @@ describe.skipIf(!process.env.DATABASE_URL)('standings', () => {
     })
     expect(tables(await service.standingsService.standings())).toEqual(before)
     expect((await service.screen('entered-token', null)) as unknown).toMatchObject({ view: { offLeaderboard: true } })
+
+    // An earlier release stored that result without saying so, and rated it; this one reads every log again.
+    await fresh.database.execute(sql`update battle_results set result = (result::jsonb - 'reported')::text`)
+    await fresh.database.update(derivedState).set({ version: '2', ratings: '1:', versionsAt: 0n }).where(eq(derivedState.name, 'standings'))
+    expect(tables(await service.standingsService.standings())).toEqual(before)
+
+    // Brought over from another tracker, it would never have counted, so its page has nothing to say.
+    await fresh.database.insert(battleImports).values({ battleId: 'entered', key: 'import' })
+    expect((await service.screen('entered-token', null)) as unknown).not.toHaveProperty('view.offLeaderboard')
   })
 
   it('counts finished battles for the saved list fielded, or the one of its name before battles named it', async () => {
@@ -301,6 +313,7 @@ describe.skipIf(!process.env.DATABASE_URL)('standings', () => {
     await conceded('three', CAROL, ALICE, NOW - 2_000)
     await standingsService.standings()
     await admin.rankPlayer(DAVE, false, ALICE)
+    expect((await service.screen('two-token', null)) as unknown).toMatchObject({ view: { offLeaderboard: true } })
     await conceded('four', DAVE, BOB, NOW - 1_000)
     // Rating without a player is the same sum as rating without a practice opponent.
     expect(tables(await standingsService.standings())).toEqual(replayed(await replay([DAVE])))
@@ -315,7 +328,7 @@ describe.skipIf(!process.env.DATABASE_URL)('standings', () => {
     const { adminLeaderboardService: admin } = service
     const { checks, total } = await admin.checks(0)
     expect(total).toBe(5)
-    expect(checks[0]!.battle.token).toBe('rout-5-token')
+    expect(checks[0]!.battle).toMatchObject({ token: 'rout-5-token', players: [{ id: ALICE }, { id: BOB }] })
     expect(checks[0]!.hints.map((hint) => hint.kind)).toEqual(['short-game', 'one-sided', 'quick-climb'])
     // Judged fine for one of its reasons, a battle is listed again for the others; judged fine for all, it leaves the list.
     await admin.reviewBattle('rout-5-token', ['short-game'], DAVE)
@@ -328,6 +341,51 @@ describe.skipIf(!process.env.DATABASE_URL)('standings', () => {
     await admin.rankPlayer(ALICE, false, DAVE)
     expect(await admin.checks(0)).toEqual({ checks: [], total: 0 })
     expect((await admin.exclusions()).players.map((player) => player.id)).toEqual([ALICE])
+  })
+
+  it('gives a device the leaderboard line for a battle kept off, and never that an administrator decided it', async () => {
+    const { service, conceded } = product()
+    await conceded('one', ALICE, BOB, NOW)
+    await service.adminLeaderboardService.rankBattle('one-token', false, DAVE)
+    const { workspace } = await service.battleWorkspace('one-token', BOB)
+    const { workspace: answered } = await service.submitWithWorkspace('one-token', BOB, workspace.serverSeq, {
+      kind: 'add-note',
+      text: 'gg',
+    })
+    for (const held of [workspace, answered!]) {
+      expect(held).toMatchObject({ offLeaderboard: true })
+      expect(held).not.toHaveProperty('keptOff')
+      expect(workspaceScreen(held, BOB, undefined).view.offLeaderboard).toBe(true)
+    }
+    // A battle with a seat the table plays never counted, so it never says it.
+    const played = { ...workspace, players: workspace.players.map((player) => ({ ...player, automated: player.id === ALICE })) }
+    expect(workspaceScreen(played, BOB, undefined).view.offLeaderboard).toBeUndefined()
+  })
+
+  it('forgets what was decided about a battle or player once deleted, and who decided it once they are', async () => {
+    const { service, operator, conceded } = product()
+    const { adminLeaderboardService: admin } = service
+    await conceded('one', ALICE, BOB, NOW - 1_000)
+    await conceded('two', ALICE, BOB, NOW)
+    for (const token of ['one-token', 'two-token']) {
+      await admin.rankBattle(token, false, DAVE)
+      await admin.reviewBattle(token, ['short-game'], DAVE)
+    }
+    await admin.rankPlayer(CAROL, false, DAVE)
+    await service.deleteBattleAsAdmin('one-token')
+    await operator.deleteUserData(CAROL)
+    await operator.deleteUserData(DAVE)
+    expect(await operator.leaderboardExclusions()).toEqual([{ kind: 'battle', subjectId: 'two', excludedBy: null, excludedAt: NOW }])
+    expect(await operator.leaderboardReviews()).toEqual([{ battleId: 'two', reasons: ['short-game'], reviewedBy: null, reviewedAt: NOW }])
+  })
+
+  it('gives no medal for a battle kept off the leaderboard', async () => {
+    const { service, conceded } = product()
+    await conceded('one', ALICE, BOB, NOW)
+    await service.adminLeaderboardService.rankBattle('one-token', false, DAVE)
+    expect((await service.standingsService.playerAchievements(ALICE)).earned).not.toHaveProperty('first-blood')
+    await service.adminLeaderboardService.rankBattle('one-token', true, DAVE)
+    expect((await service.standingsService.playerAchievements(ALICE)).earned).toHaveProperty('first-blood')
   })
 
   it('announces a medal earned in a battle', async () => {
