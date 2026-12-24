@@ -1,4 +1,4 @@
-import * as server from '../../server/functions'
+import * as server from './sharedReads'
 import { queryResource } from '../../contracts/localState'
 import { favouriteFactionsKey, favouriteDetachmentsKey, favouriteDatasheetsKey, onboardingKey } from '../queries/queryKeys'
 import { localOwner, localClient, localDocument, hasLocalChanges, rememberDocument } from './localRuntime'

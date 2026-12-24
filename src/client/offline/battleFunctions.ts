@@ -8,7 +8,7 @@ import { buildSealedEventBattle, openPairing } from '../../shared/sealedEventBat
 import { battleSummary } from '../../shared/battleSummary'
 import { battleDigest } from '../../core/battleDigest'
 import type { BattleView } from '../../core/battleView'
-import * as server from '../../server/functions'
+import * as server from './sharedReads'
 import { battleWorkspace } from '../../server/functions/offline'
 import type { BattleWorkspace } from '../../contracts/battleWorkspace'
 import { holdsBattleWork, type LocalOperation, type LocalState } from '../../contracts/localState'

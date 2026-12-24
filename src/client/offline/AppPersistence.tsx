@@ -3,6 +3,7 @@ import { afterInitialScreen } from './background'
 import { useEffect } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { APP_SNAPSHOT_QUERIES } from '../../contracts/appSnapshot'
+import type { SavedCopyRead } from '../../contracts/savedCopies'
 import { captureAppSnapshot, deviceDocuments, restoreAppSnapshot } from './appSnapshot'
 import { APP_ACCOUNT_EVENT, clearSavedApp, readAppSnapshot, writeAppSnapshot } from './appStorage'
 import {
@@ -32,6 +33,7 @@ import {
   opponentsQuery,
 } from '../queries'
 import { refreshBattleFeed } from './refreshBattleFeed'
+import { copied } from './copying'
 import { prepareBattles } from './prepareBattles'
 import { prepareRosters } from './prepareRosters'
 import { prepareSealedEvents } from './prepareSealedEvents'
@@ -127,36 +129,41 @@ export function AppPersistence() {
         await client.invalidateQueries({ predicate: (query) => refreshesSavedQuery(query, startedAt) })
         if (!active || (client.getQueryData<{ id: string } | null>(meKey())?.id ?? null) !== (me?.id ?? null)) return
         const stillSignedInAs = (id: string) => active && client.getQueryData<{ id: string }>(meKey())?.id === id
+        // The page's own work goes first: each batch below waits until the browser has nothing else to do.
+        const idle = () => new Promise<void>((resolve) => void afterInitialScreen(router, resolve, 0, null))
+        await idle()
+        if (me ? !stillSignedInAs(me.id) : !active) return
+        const copy = <T,>(read: SavedCopyRead, work: () => Promise<T>) => copied(read, undefined, work)
         await Promise.allSettled([
-          refreshBattleFeed(client, publicBattlesQuery()),
+          copy('publicBattles', () => refreshBattleFeed(client, publicBattlesQuery())),
           ...(me
             ? [
-                refreshBattleFeed(client, battlesQuery()).then((feed) =>
-                  prepareBattles(client, battlesFrom(feed).slice(0, ROSTER_LIBRARY_BATCH_SIZE), () => stillSignedInAs(me.id)),
+                copy('myBattles', () => refreshBattleFeed(client, battlesQuery())).then((feed) =>
+                  prepareBattles(client, battlesFrom(feed).slice(0, ROSTER_LIBRARY_BATCH_SIZE), () => stillSignedInAs(me.id), idle),
                 ),
-                refreshBattleFeed(client, friendBattlesQuery()),
-                client.query({ ...homeRostersQuery(), staleTime: Infinity }),
-                client
-                  .query({ ...sealedEventsQuery(), staleTime: Infinity })
-                  .then((sealedEvents) => prepareSealedEvents(client, sealedEvents, me.id, () => stillSignedInAs(me.id))),
-                client.query({ ...collectionQuery(), staleTime: Infinity }),
-                client.query({ ...collectionCountsQuery(), staleTime: Infinity }),
-                client.query({ ...collectionProgressQuery(), staleTime: Infinity }),
-                client.query({ ...collectionWishesQuery(), staleTime: Infinity }),
-                client.query({ ...collectionCountsAsQuery(), staleTime: Infinity }),
-                client.query({ ...playerDefaultsQuery(), staleTime: Infinity }),
-                client.query({ ...rosterTagsQuery(), staleTime: Infinity }),
-                client.query({ ...opponentsQuery(), staleTime: Infinity }),
-                client.query({ ...friendshipsQuery(), staleTime: Infinity }),
-                client.query({ ...onboardingQuery(), staleTime: Infinity }),
-                client.query({ ...favouriteFactionsQuery(), staleTime: Infinity }),
-                client.query({ ...favouriteDetachmentsQuery(), staleTime: Infinity }),
-                client.query({ ...favouriteDatasheetsQuery(), staleTime: Infinity }),
-                client.query({ ...recentMatchupsQuery(), staleTime: Infinity }),
-                client.query({ ...abilityRemindersQuery(), staleTime: Infinity }),
-                client.query({ ...savedRosterSummariesQuery(), staleTime: Infinity }).then(async (summaries) => {
-                  await prepareRosters(client, summaries, () => stillSignedInAs(me.id))
-                }),
+                copy('friendBattles', () => refreshBattleFeed(client, friendBattlesQuery())),
+                copy('homeRosters', () => client.query({ ...homeRostersQuery(), staleTime: Infinity })),
+                copy('listSealedEvents', () => client.query({ ...sealedEventsQuery(), staleTime: Infinity })).then((sealedEvents) =>
+                  prepareSealedEvents(client, sealedEvents, me.id, () => stillSignedInAs(me.id), idle),
+                ),
+                copy('collection', () => client.query({ ...collectionQuery(), staleTime: Infinity })),
+                copy('collectionCounts', () => client.query({ ...collectionCountsQuery(), staleTime: Infinity })),
+                copy('collectionProgress', () => client.query({ ...collectionProgressQuery(), staleTime: Infinity })),
+                copy('collectionWishes', () => client.query({ ...collectionWishesQuery(), staleTime: Infinity })),
+                copy('collectionCountsAs', () => client.query({ ...collectionCountsAsQuery(), staleTime: Infinity })),
+                copy('playerDefaults', () => client.query({ ...playerDefaultsQuery(), staleTime: Infinity })),
+                copy('rosterTags', () => client.query({ ...rosterTagsQuery(), staleTime: Infinity })),
+                copy('opponents', () => client.query({ ...opponentsQuery(), staleTime: Infinity })),
+                copy('friendships', () => client.query({ ...friendshipsQuery(), staleTime: Infinity })),
+                copy('onboardingProgress', () => client.query({ ...onboardingQuery(), staleTime: Infinity })),
+                copy('favouriteFactions', () => client.query({ ...favouriteFactionsQuery(), staleTime: Infinity })),
+                copy('favouriteDetachments', () => client.query({ ...favouriteDetachmentsQuery(), staleTime: Infinity })),
+                copy('favouriteDatasheets', () => client.query({ ...favouriteDatasheetsQuery(), staleTime: Infinity })),
+                copy('recentMatchups', () => client.query({ ...recentMatchupsQuery(), staleTime: Infinity })),
+                copy('abilityReminders', () => client.query({ ...abilityRemindersQuery(), staleTime: Infinity })),
+                copy('savedRosterSummaries', () => client.query({ ...savedRosterSummariesQuery(), staleTime: Infinity })).then(
+                  (summaries) => prepareRosters(client, summaries, () => stillSignedInAs(me.id), idle),
+                ),
               ]
             : [client.query({ ...standingsQuery(), staleTime: Infinity })]),
         ])

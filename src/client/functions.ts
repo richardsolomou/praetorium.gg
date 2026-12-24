@@ -3,7 +3,7 @@ import { localClient, localOwner } from './offline/localRuntime'
 import { cachedRead, cachedPage, filteredPage, isOffline } from './offline/reads'
 import { battleFilterActive, matchesBattle, type BattleFilter } from '../core/battleFilter'
 import type { BattlesCursor } from '../contracts/battles'
-import * as server from '../server/functions'
+import * as server from './offline/sharedReads'
 import { referenceRead } from './offline/runtime'
 import {
   catalogueChangesKey,

@@ -11,7 +11,7 @@ import { currentRosterIds } from '../../core/retiredCatalogueIds'
 import { convertedSetup } from '../../core/rosterSetup'
 import { datasheetSchema, picksSchema, saveRosterSchema, type PriceInput } from '../../contracts/schemas'
 import { withHeldVs } from '../../core/savedPicks'
-import * as server from '../../server/functions'
+import * as server from './sharedReads'
 import { syncRoster } from '../../server/functions/offline'
 import { builtConstruction, hasLocalConstruction, localConstruction } from './construction'
 import {
