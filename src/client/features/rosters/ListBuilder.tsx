@@ -586,10 +586,9 @@ export function ListBuilder({
     },
     [selectUnit, startCustomising, selected, showing, preview],
   )
-  // Removing a customisation asks first, wherever it was asked from; from the pane's header, focus then goes to Done,
-  // since the button that asked goes with the customisation.
-  const [removingCustom, setRemovingCustom] = useState<{ key: number; takenIn: number; fromPane: boolean } | null>(null)
-  const removedCustom = useRef(false)
+  // The unit's menu asks before removing a customisation. Asked while that unit is open in customise mode, the mode and
+  // the pane stay, showing it as printed, and focus goes back to the menu's button.
+  const [removingCustom, setRemovingCustom] = useState<{ key: number; takenIn: number } | null>(null)
   // A list taken in afresh numbers its units anew, so the key asked about may since name another unit.
   const removingAt = removingCustom && removingCustom.takenIn === takenIn ? picks.findIndex((pick) => pick.key === removingCustom.key) : -1
   const reportUnit = useCallback(
@@ -1144,7 +1143,7 @@ export function ListBuilder({
             onCustomise={customise}
             onRemoveCustom={(index) => {
               const key = picks[index]?.key
-              if (key !== undefined) setRemovingCustom({ key, takenIn, fromPane: false })
+              if (key !== undefined) setRemovingCustom({ key, takenIn })
             }}
             onAttach={attach}
             onEmbark={embark}
@@ -1188,19 +1187,20 @@ export function ListBuilder({
                       onEdit={toEdit}
                       custom={frozenSelected ? Boolean(frozenSelected.custom) : shownCustom(selectedPick ?? undefined)}
                       customisation={
-                        selected !== null && !frozen
-                          ? {
-                              custom: selectedPick?.custom,
-                              onChange: customising ? (custom) => edit.customise(selected, custom) : undefined,
-                            }
-                          : undefined
+                        selected === null
+                          ? undefined
+                          : frozen
+                            ? // A frozen list's picks keep each customisation whole, so its cost reads as customised too.
+                              { custom: selectedPick?.custom }
+                            : {
+                                custom: selectedPick?.custom,
+                                // A price kept from before a failed one may cost the unit at other models or wargear, so its
+                                // points take no typed total until the list is priced again.
+                                onChange: customising && !priceOutOfDate ? (custom) => edit.customise(selected, custom) : undefined,
+                                settled: !pricePending,
+                              }
                       }
                       onDone={customising && !preview ? doneCustomising : undefined}
-                      onRemoveCustom={
-                        customising && selectedPick
-                          ? () => setRemovingCustom({ key: selectedPick.key, takenIn, fromPane: true })
-                          : undefined
-                      }
                     />
                   </>
                 )
@@ -1322,14 +1322,8 @@ export function ListBuilder({
           open={removingAt >= 0 && building && !frozen}
           onClose={() => setRemovingCustom(null)}
           onConfirm={() => {
-            removedCustom.current = Boolean(removingCustom?.fromPane)
             edit.customise(removingAt, undefined)
             setRemovingCustom(null)
-          }}
-          finalFocus={() => {
-            if (!removedCustom.current) return true
-            removedCustom.current = false
-            return document.querySelector<HTMLElement>('[data-pane] [data-customise-done]') ?? true
           }}
         />
         {account.prompt}

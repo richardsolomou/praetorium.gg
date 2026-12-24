@@ -1,5 +1,5 @@
 import { Plus, Trash2 } from 'lucide-react'
-import { type ComponentProps, type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -60,15 +60,22 @@ export function UnitPoints({
   printed,
   custom,
   onChange,
+  settled = true,
 }: {
   /** What the unit costs, as priced. */
   points: number
   /** What it costs without its customisation's points, as priced (`printedPoints`). */
   printed: number
   custom?: CustomUnit
-  /** Given while customise mode is on. */
+  /** Given while customise mode is on and the list's price is its own, not an earlier one kept when pricing failed. */
   onChange?: (custom: CustomUnit) => void
+  /**
+   * Whether the list's latest edit is priced. Until it is, `printed` can be from before a change of models or wargear, so
+   * the stepper waits to open; once open, its own steps reprice nothing it reads.
+   */
+  settled?: boolean
 }) {
+  const [open, setOpen] = useState(false)
   const changed = Boolean(custom?.points)
   const figure = 'figure ml-auto pl-3 text-2xl leading-none'
   if (!onChange)
@@ -81,13 +88,13 @@ export function UnitPoints({
   // From the customisation itself, so a step shows at once rather than once the list is priced again.
   const total = Math.max(0, printed + (custom?.points ?? 0))
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={(next) => setOpen(next && !open ? settled : next)}>
       <PopoverTrigger
         render={
           <button
             type="button"
             aria-label={`Change points, ${total}`}
-            className={`${figure} -my-1 rounded-sm py-1 pr-1 outline-none hover:bg-raised focus-visible:ring-2 focus-visible:ring-primary aria-expanded:bg-raised ${changed ? 'bg-custom/10 text-custom' : 'text-bone'}`}
+            className={`${figure} -my-1 -mr-1 rounded-sm py-1 pr-1 outline-none hover:bg-raised focus-visible:ring-2 focus-visible:ring-primary aria-expanded:bg-raised ${changed ? 'bg-custom/10 text-custom' : 'text-bone'}`}
           />
         }
       >
@@ -264,17 +271,7 @@ export function useWrittenAbilities(written: { custom: CustomUnit; onChange?: (c
 }
 
 /** Asks before putting a unit back as its datasheet prints it, from wherever the player chose to. */
-export function RemoveCustomisation({
-  open,
-  onClose,
-  onConfirm,
-  finalFocus,
-}: {
-  open: boolean
-  onClose: () => void
-  onConfirm: () => void
-  finalFocus?: ComponentProps<typeof ConfirmDialog>['finalFocus']
-}) {
+export function RemoveCustomisation({ open, onClose, onConfirm }: { open: boolean; onClose: () => void; onConfirm: () => void }) {
   return (
     <ConfirmDialog
       open={open}
@@ -285,7 +282,6 @@ export function RemoveCustomisation({
       destructive
       onClose={onClose}
       onConfirm={onConfirm}
-      finalFocus={finalFocus}
     />
   )
 }

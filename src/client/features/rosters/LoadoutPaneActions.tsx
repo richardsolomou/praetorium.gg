@@ -52,7 +52,6 @@ export function LoadoutPaneActions({
   custom = false,
   customisation,
   onDone,
-  onRemoveCustom,
 }: {
   preview: { entryId: string } | null
   building: boolean
@@ -72,14 +71,12 @@ export function LoadoutPaneActions({
   /** The selected unit is customised for narrative play. */
   custom?: boolean
   /** The selected unit's customisation, whose points its cost shows, and while customising changes (`onChange`). */
-  customisation?: { custom?: CustomUnit; onChange?: (custom: CustomUnit) => void }
+  customisation?: { custom?: CustomUnit; onChange?: (custom: CustomUnit) => void; settled?: boolean }
   /**
    * Turns customise mode off, keeping every change: given while it is on, here in the header so it stays in reach from
    * the statline at the top of a tall pane.
    */
   onDone?: () => void
-  /** Asks to put a customised unit back as its datasheet prints it, offered beside Done. */
-  onRemoveCustom?: () => void
 }) {
   // The pencil leaves with Read, so the stepper Edit draws in its place takes the focus.
   const stepper = useRef<HTMLSpanElement>(null)
@@ -95,15 +92,38 @@ export function LoadoutPaneActions({
     pickBases && unit && pickBases.entryId === unit.entryId && pickBases.pick === selected && pickBases.models === models
       ? pickBases.needs
       : null
+  // A fielded unit keeps only its total, so what it printed at is the total less the customisation's points, unless that
+  // total was held at 0, below which the printed cost can't be told; that one reads plainly, its Custom tag aside.
+  const frozenCustom =
+    frozenUnit && (frozenUnit.points > 0 || (customisation?.custom?.points ?? 0) >= 0) ? customisation?.custom : undefined
   const points = preview ? null : frozenUnit ? (
-    <UnitPoints points={frozenUnit.points} printed={frozenUnit.points} />
+    <UnitPoints points={frozenUnit.points} printed={frozenUnit.points - (frozenCustom?.points ?? 0)} custom={frozenCustom} />
   ) : unit ? (
     <UnitPoints
       points={unit.points}
       printed={unit.printedPoints ?? unit.points}
       custom={customisation?.custom}
       onChange={customisation?.onChange}
+      settled={customisation?.settled}
     />
+  ) : null
+  // Done, or the Custom tag outside the mode, follows the model count a step further off than the row's gap, so it reads
+  // apart from the count, and turning the mode on or off swaps one for the other in place.
+  const mark = preview ? null : onDone ? (
+    <Button
+      variant="outline"
+      size="sm"
+      // As tall as the model stepper's buttons beside it, so the row's controls share their top and bottom.
+      className="ml-1 h-6 px-2"
+      onClick={(event) => {
+        focusAfterCustomising(event.currentTarget)
+        onDone()
+      }}
+    >
+      Done
+    </Button>
+  ) : custom ? (
+    <CustomTag className="ml-1" />
   ) : null
   return (
     <>
@@ -164,44 +184,19 @@ export function LoadoutPaneActions({
               ) : null}
             </span>
           )}
+          {mark}
         </span>
       ) : frozenUnit ? (
         // The list as fought, before the price behind it has said anything.
         <span className="flex shrink-0 flex-wrap items-center justify-start gap-x-3 gap-y-1.5">
           <span className="text-sm text-dim">{countLabel(frozenUnit.models, 'model')}</span>
-        </span>
-      ) : null}
-      {!preview && onDone ? (
-        // Done and the removal sit with the points at the row's end, clear of the model count, so a cost that changes with
-        // the model count moves nothing beside the stepper.
-        <span className="ml-auto inline-flex items-center gap-1.5">
-          {custom && onRemoveCustom ? (
-            <Button variant="ghost" size="sm" className="h-6 px-2 text-discarded hover:text-discarded" onClick={onRemoveCustom}>
-              Remove all
-            </Button>
-          ) : null}
-          <Button
-            variant="outline"
-            size="sm"
-            // As tall as the model stepper's buttons beside it, so the row's controls share their top and bottom.
-            className="h-6 px-2"
-            data-customise-done
-            onClick={(event) => {
-              focusAfterCustomising(event.currentTarget)
-              onDone()
-            }}
-          >
-            Done
-          </Button>
-          {points}
+          {mark}
         </span>
       ) : (
-        <>
-          {!preview && custom ? <CustomTag /> : null}
-          {/* Last and pushed to the row's end, so a cost that changes with the model count moves nothing beside it. */}
-          {points}
-        </>
+        // Before the unit is priced, Done stays in reach on its own.
+        mark
       )}
+      {points}
     </>
   )
 }
