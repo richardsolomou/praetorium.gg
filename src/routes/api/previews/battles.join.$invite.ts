@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { battleInvitePreview } from '../../../client/linkPreview'
 import { app } from '../../../server/app'
-import { previewResponse } from '../../../server/previewImage'
+import { previewResponse } from '../../../server/previewResponse'
 import { battleInviteSchema } from '../../../contracts/schemas'
 
 export const Route = createFileRoute('/api/previews/battles/join/$invite')({

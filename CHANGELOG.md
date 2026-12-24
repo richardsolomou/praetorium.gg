@@ -1,5 +1,48 @@
 # praetorium
 
+## 0.363.2 (2026-12-24)
+
+### Patch Changes
+
+- 9d2e749: [events] The tournaments list, tournament results and your friends' revealed lists load several times faster, and tournament pages a little faster.
+- 753ff17: [rosters] An imported roster opens sooner after you save it.
+- cff54bb: [app] Your notifications and the groups list load faster.
+- 799cda7: [app] Pages no longer pause for up to a second while the picture of a shared link is being drawn.
+- 2620793: [rosters] Your rosters are there as soon as the page opens, instead of placeholders that fill in seconds later on a phone.
+- 01de381: [rosters] A tournament list opened from a link shows its units as soon as the page opens.
+
+## 0.363.1 (2026-12-24)
+
+### Patch Changes
+
+- 46fb724: [app] Checking for new medals after you save a roster or update your collection is several times faster.
+- f5227e5: [simulator] Optimizing a loadout finishes much sooner and finds the same loadout.
+- 77a04e2: [simulator] A matchup shows its result sooner when you pick a unit, change its size or set a modifier.
+
+## 0.363.0 (2026-12-24)
+
+### Minor Changes
+
+- e971ff7: [battles] With a chess clock set, the scoreboard now says how many minutes you are behind pace, and your time left turns amber for the last 10 minutes and red once you are over time.
+
+## 0.362.11 (2026-12-24)
+
+### Patch Changes
+
+- 8efc291: [simulator] Abilities that only issue Orders, gain tokens or dice, or give a unit a status are no longer listed as not calculated.
+
+## 0.362.10 (2026-12-24)
+
+### Patch Changes
+
+- 3999674: [app] When the check before signing in with Apple, Google, Discord or GitHub takes too long, the app now asks you to try again instead of saying this copy can't sign in.
+
+## 0.362.9 (2026-12-24)
+
+### Patch Changes
+
+- 9c27051: [battles] **Don't forget**, **Watch out for** and a roster's phase sheet now say when an ability holds if a rule gives it only for a time, such as Lone Operative for Lion El'Jonson.
+
 ## 0.362.8 (2026-12-24)
 
 ### Patch Changes
