@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.362.3 (2026-12-24)
+
+### Patch Changes
+
+- 69e37e6: [battles] **Deployment** starts afresh when you bring your list again, and is no longer done once you pick a unit back up.
+- 08d4a9c: [battles] A tap that couldn't be recorded no longer stays on the screen as if it had been.
+
 ## 0.362.2 (2026-12-24)
 
 ### Patch Changes
