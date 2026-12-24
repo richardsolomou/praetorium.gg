@@ -34,10 +34,13 @@ export function pressedFacet(facet: Facet | undefined, pressed: string): Facet {
 export function MostTaken({
   dimensions,
   value,
+  onPressStart,
   onChange,
 }: {
   dimensions: readonly FilterDimension[]
   value: Readonly<Record<string, Facet | undefined>>
+  /** What a press will choose, said as the finger or button goes down, tens of milliseconds before it does. */
+  onPressStart?: (key: string, facet: Facet) => void
   onChange: (key: string, facet: Facet) => void
 }) {
   // What a line showed as a name in it was pressed, so none moves out from under the pointer. It holds for the choices that
@@ -91,32 +94,39 @@ export function MostTaken({
           <span aria-hidden className="shrink-0">
             {title}
           </span>
-          {options.map(({ option, taken, pressed }) => (
-            <button
-              key={option.value}
-              type="button"
-              aria-pressed={key === 'faction' ? undefined : pressed}
-              aria-label={pressed ? option.label : `${option.label}, taken by ${taken}${taken.endsWith('%') ? ' of lists' : ''}`}
-              onClick={() => {
-                const next = key === 'faction' ? { in: [option.value], out: [] } : pressedFacet(value[key], option.value)
-                setHeld((current) => ({ ...current, [key]: { chosen: next.in.join(), names: options.map((shown) => shown.option.value) } }))
-                onChange(key, next)
-              }}
-              className="group flex h-9 shrink-0 items-center gap-1 sm:h-6"
-            >
-              {option.faction ? <FactionMark faction={option.faction} size="sm" /> : null}
-              <span
-                className={
-                  pressed
-                    ? 'font-semibold text-parchment'
-                    : 'text-bone underline decoration-runner-hi underline-offset-4 group-hover:text-info'
-                }
+          {options.map(({ option, taken, pressed }) => {
+            const choosing = () => (key === 'faction' ? { in: [option.value], out: [] } : pressedFacet(value[key], option.value))
+            return (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={key === 'faction' ? undefined : pressed}
+                aria-label={pressed ? option.label : `${option.label}, taken by ${taken}${taken.endsWith('%') ? ' of lists' : ''}`}
+                onPointerDown={() => onPressStart?.(key, choosing())}
+                onClick={() => {
+                  const next = choosing()
+                  setHeld((current) => ({
+                    ...current,
+                    [key]: { chosen: next.in.join(), names: options.map((shown) => shown.option.value) },
+                  }))
+                  onChange(key, next)
+                }}
+                className="group flex h-9 shrink-0 items-center gap-1 sm:h-6"
               >
-                {option.label}
-              </span>
-              {pressed ? <X className="size-3.5 text-parchment" aria-hidden /> : <span className="readout">{taken}</span>}
-            </button>
-          ))}
+                {option.faction ? <FactionMark faction={option.faction} size="sm" /> : null}
+                <span
+                  className={
+                    pressed
+                      ? 'font-semibold text-parchment'
+                      : 'text-bone underline decoration-runner-hi underline-offset-4 group-hover:text-info'
+                  }
+                >
+                  {option.label}
+                </span>
+                {pressed ? <X className="size-3.5 text-parchment" aria-hidden /> : <span className="readout">{taken}</span>}
+              </button>
+            )
+          })}
         </fieldset>
       ))}
     </div>

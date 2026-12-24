@@ -253,6 +253,7 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
             dimensions={first?.lines ? countedUnder(first.lines) : choices}
             // Each press adds to what is chosen now, while the lines stay those of the faction they were counted for.
             value={{ ...facets, faction: counted.faction }}
+            onPressStart={(key, facet) => prepare(withFacet(key, facet))}
             onChange={chooseFacet}
           />
         </div>

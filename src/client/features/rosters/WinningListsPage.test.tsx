@@ -177,6 +177,25 @@ it.each(['the server', 'this device'])('keeps both of two names pressed before t
   await settled(() => expect(asked.at(-1)).toEqual(['gretchin', 'warboss']))
 })
 
+it('has a name’s lists ready by the time its press is let go, and chooses nothing before', async () => {
+  device.holds = true
+  const asked: string[][] = []
+  server.answer = ({ unit }) => {
+    if (!unit) return withUnits
+    asked.push(unit.in)
+    return first([list('Two', 'orks')], 25)
+  }
+  await open()
+  await settled(() => expect(container.querySelector('[data-most-taken]')?.textContent).toContain('Gretchin'))
+  const name = [...container.querySelectorAll('[data-most-taken] button')].find((button) => button.textContent?.includes('Gretchin'))!
+  await act(async () => name.dispatchEvent(new Event('pointerdown', { bubbles: true })))
+  await settled(() => expect(asked).toEqual([['gretchin']]))
+  expect(shown()).toEqual(['One'])
+  await press('Gretchin')
+  await settled(() => expect(shown()).toEqual(['Two']))
+  expect(asked).toHaveLength(1)
+})
+
 it('keeps both of two names picked in a filter’s own list while this device holds the lists', async () => {
   device.holds = true
   const asked: (string[] | undefined)[] = []
