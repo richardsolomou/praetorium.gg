@@ -312,9 +312,14 @@ const prepareRecentPickers = (current: () => boolean) =>
     .then((picker) => picker.prepareRecentPickers(current))
     .catch((error: unknown) => reportServerFailure({ event: 'recent_pickers_warm_failed', error }, 'warn'))
 
-/** Starts `work` once a warm-up's `reads` are done and the server is ready; neither waits for it. */
-export const onceReady = (reads: Promise<unknown>, ready: () => Promise<void>, work: () => Promise<unknown>) =>
-  void Promise.all([reads, ready()]).then(work)
+/**
+ * What a warm-up waits for, its `reads` alone: `work` starts once the server is ready, and nothing waits for it. A start
+ * is ready only after its reads; a server already serving is ready at once.
+ */
+export function onceReady(reads: Promise<unknown>, ready: () => Promise<void>, work: () => Promise<unknown>) {
+  void ready().then(work)
+  return reads
+}
 
 const prepareReference = () =>
   import('./referenceApi')
@@ -564,8 +569,7 @@ export function app(): App {
             timed.time('played armies', warmPlayedArmies),
             timed.time('winning lists', () => instance.winningLists.prepare()),
           ]).then(() => timed.time('discover counts', warmDiscoverCounts))
-          onceReady(reads, startup.ready, () => trackWork('recent_pickers', () => prepareRecentPickers(current)))
-          return reads
+          return onceReady(reads, startup.ready, () => trackWork('recent_pickers', () => prepareRecentPickers(current)))
         }),
       ),
     )
