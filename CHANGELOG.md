@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.358.1 (2026-12-24)
+
+### Patch Changes
+
+- feedcad: [reference] Rules summaries and datasheets follow VS Data's newest releases: [rules-mfm-1-7-v1.4.1](https://github.com/richardsolomou/vs-data/releases/tag/rules-mfm-1-7-v1.4.1).
+
 ## 0.358.0 (2026-12-24)
 
 ### Minor Changes
