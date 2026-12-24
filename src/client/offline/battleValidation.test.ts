@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   gladiusTaskForce,
   intercessorSquad,
@@ -42,10 +42,17 @@ const mocks = vi.hoisted(() => ({
   send: vi.fn(),
   settle: vi.fn(),
   holds: vi.fn(),
+  changesOff: vi.fn(),
   engine: undefined as SyncEngine | undefined,
 }))
 vi.mock('../../server/functions', () => ({ submit: mocks.submit, openBattle: mocks.open }))
 vi.mock('../../server/functions/offline', () => ({ battleWorkspace: mocks.workspace }))
+vi.mock('./confirmedBattles', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./confirmedBattles')>()
+  const battleSince: typeof actual.battleSince = (request, history) =>
+    mocks.changesOff() ? undefined : actual.battleSince(request, history)
+  return { ...actual, battleSince }
+})
 vi.mock('./construction', () => ({
   localConstruction: async () => (mocks.building(), mocks.construction()),
   builtConstruction: () => mocks.built(),
@@ -338,19 +345,46 @@ it('saves the history returned with a connected command without downloading it a
   })
 })
 
-it('downloads a saved battle’s history while its screen loads', async () => {
-  prepare(80)
-  vi.stubGlobal('window', {})
-  vi.stubGlobal('navigator', { onLine: true })
-  let answer = (_screen: unknown) => {}
-  mocks.open.mockReturnValue(new Promise((resolve) => (answer = resolve)))
-  mocks.workspace.mockResolvedValue({ workspace, screen: { kind: 'battle', view: { viewerId: 'alice', seq: 0 } } })
-  const opened = openBattle({ data: { token: 'battle' } })
-  await vi.waitFor(() => expect(mocks.open).toHaveBeenCalled())
-  const downloadedFirst = mocks.workspace.mock.calls.length
-  answer({ kind: 'battle', view: { viewerId: 'alice', seq: 0 } })
-  await opened
-  expect(downloadedFirst).toBe(1)
+describe('a saved battle opened from the service', () => {
+  const screen = { kind: 'battle', view: { viewerId: 'alice', seq: 0 } }
+  beforeEach(() => {
+    prepare(80)
+    vi.stubGlobal('window', {})
+    vi.stubGlobal('navigator', { onLine: true })
+    mocks.workspace.mockResolvedValue({ workspace, screen })
+  })
+  const read = () => ({ asked: mocks.open.mock.calls[0]?.[0].data.since, downloads: mocks.workspace.mock.calls.length })
+
+  it('brings its history in the same read', async () => {
+    mocks.open.mockResolvedValue({ ...screen, marks: { v: 1, parts: '' }, workspace })
+    expect(await openBattle({ data: { token: 'battle' } })).toEqual(screen)
+    expect({ ...read(), saved: mocks.remember.mock.calls }).toEqual({
+      asked: { v: 1, log: true },
+      downloads: 0,
+      saved: [[workspace, 'alice']],
+    })
+  })
+
+  it('downloads its history once the screen from a service that sends none says it is this player’s', async () => {
+    mocks.open.mockResolvedValue(screen)
+    expect(await openBattle({ data: { token: 'battle' } })).toEqual(screen)
+    expect({ ...read(), saved: mocks.remember.mock.calls }).toEqual({
+      asked: { v: 1, log: true },
+      downloads: 1,
+      saved: [[workspace, 'alice']],
+    })
+  })
+
+  it('downloads its history while its screen loads where changes are switched off', async () => {
+    mocks.changesOff.mockReturnValue(true)
+    let answer = (_screen: unknown) => {}
+    mocks.open.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const opened = openBattle({ data: { token: 'battle' } })
+    await vi.waitFor(() => expect(mocks.open).toHaveBeenCalled())
+    expect(read()).toEqual({ asked: undefined, downloads: 1 })
+    answer(screen)
+    expect(await opened).toEqual(screen)
+  })
 })
 
 it('does not show an automatic server advance when its offline history cannot download', async () => {
