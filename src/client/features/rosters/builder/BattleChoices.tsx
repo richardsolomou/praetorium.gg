@@ -55,6 +55,7 @@ function useCombatantDatasheet({
   pickIndex,
   inactivePicks,
   fielded,
+  frozenFrom,
 }: {
   enabled: boolean
   catalogueId: string
@@ -64,15 +65,19 @@ function useCombatantDatasheet({
   pickIndex: number | null
   inactivePicks: readonly number[]
   fielded: Fielded
+  frozenFrom: FrozenFrom | undefined
 }) {
   return useQuery({
-    ...combatantDatasheetQuery(catalogueId, entryId ?? '', detachmentIds, picks, pickIndex ?? 0, inactivePicks, fielded),
+    ...combatantDatasheetQuery(catalogueId, entryId ?? '', detachmentIds, picks, pickIndex ?? 0, inactivePicks, fielded, frozenFrom),
     enabled: enabled && Boolean(entryId) && pickIndex !== null && picks[pickIndex]?.entryId === entryId,
     // A wargear change refetches the same unit; keeping its last choices stops the rows above the wargear collapsing meanwhile.
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey[2] === entryId && previousQuery?.queryKey[5] === pickIndex ? previous : undefined,
   }).data
 }
+
+/** The battle whose frozen copy of the army a datasheet's choices are read from, where its rules version has left the snapshot. */
+export type FrozenFrom = { token: string; playerId: string; rosterSeq: number }
 
 /**
  * A battle a list's picks are kept in, with the list as it was fielded, the places of its units destroyed now, and the
@@ -141,6 +146,7 @@ export function useBattleChoices({
   battle,
   pickIndex,
   fielded,
+  frozenFrom,
 }: {
   /** Whose picks these are, as a list or an army in a battle; none turns the choices off. */
   scope: string | undefined
@@ -157,13 +163,14 @@ export function useBattleChoices({
   battle?: ChoiceBattle
   pickIndex: number | null
   fielded: Fielded
+  frozenFrom?: FrozenFrom
 }) {
   const enabled = scope !== undefined
   const stored = useBattleChoicePicks(scope)
   // A destroyed unit's rules, as a nearby unit's aura, no longer reach this one, so they offer no choice; the unit's own
   // place stays read, so a destroyed unit still shows its own.
   const inactivePicks = (battle?.fallen ?? []).filter((index) => index !== pickIndex)
-  const data = useCombatantDatasheet({ enabled, catalogueId, entryId, detachmentIds, picks, pickIndex, inactivePicks, fielded })
+  const data = useCombatantDatasheet({ enabled, catalogueId, entryId, detachmentIds, picks, pickIndex, inactivePicks, fielded, frozenFrom })
   const choices = useMemo(() => (enabled && data ? battleChoices(data.rules, data.battleChoiceAllowances) : []), [enabled, data])
   const lineUp = (battle?.fielded ?? picks).map((pick) => pick.entryId).join(',')
   const units = stored.picks.lineUp === lineUp ? stored.picks.units : {}

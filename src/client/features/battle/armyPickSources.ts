@@ -41,6 +41,24 @@ export function useArmyPickSources(
 }
 
 /**
+ * The pick each battle unit was fielded from, read without pricing the list, as where its rules version has left the
+ * snapshot and only its frozen copy reads: setup's units follow the list's picks in order, so each takes the next pick
+ * naming its datasheet, and one naming none matches no pick.
+ */
+export function fieldedPlacement(
+  units: readonly Pick<UnitState, 'entryId'>[],
+  picks: readonly { entryId: string }[],
+): { key: number; entryId: string }[] {
+  let next = 0
+  return units.map(({ entryId }) => {
+    const at = entryId ? picks.findIndex((pick, index) => index >= next && pick.entryId === entryId) : -1
+    if (at < 0) return { key: -1, entryId: '' }
+    next = at + 1
+    return { key: at, entryId: entryId! }
+  })
+}
+
+/**
  * The army's units as the battle stands, each attached unit once (`unitChoiceKeys`), with the picks and keywords its
  * standing members' combatants give, and every unit's pick for a friendly unit it selects, a destroyed one's marked so.
  * A battle unit reads the combatant of the pick priced at its place, and none where they differ.

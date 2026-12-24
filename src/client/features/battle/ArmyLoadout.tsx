@@ -6,9 +6,10 @@ import type { Army } from '../../sides'
 import { combatantDatasheetQuery, setupPriceQuery } from '../../queries'
 import { Loadout } from '../rosters/builder/Loadout'
 import { CustomUnitSection } from '../rosters/builder/CustomUnit'
-import type { ChoiceBattle, UnitChoiceRead } from '../rosters/builder/BattleChoices'
+import { BattleChoices, type ChoiceBattle, type FrozenFrom, type UnitChoiceRead, useBattleChoices } from '../rosters/builder/BattleChoices'
 import { type HeldChoicePick, unitChoiceKeys, unitPickClock } from '../../../core/unitChoicePicks'
-import { useArmyPickSources } from './armyPickSources'
+import { fieldedPlacement, useArmyPickSources } from './armyPickSources'
+import { storedBattleToken } from '../../../contracts/battles'
 import { unitName } from './choiceUnits'
 import { sampleChoiceScope } from '../rosters/builder/battleChoicePicks'
 import { isSampleSeat } from '../../../contracts/battles'
@@ -61,10 +62,17 @@ export function ArmyLoadout({
   // Priced as fielded, so each battle unit keeps the priced unit it was frozen from.
   const { data: priced, error, isPending } = useQuery(setupPriceQuery({ ...built, detachmentIds, fielded }, picks))
   const selected = priced?.units[army.units.findIndex((candidate) => candidate.key === unit.key)]
-  const standing = standingLoadoutPicks(picks, army.units, priced?.units ?? [])
-  const unitChoices = useUnitChoices(army, unit, standing, priced?.units, battle, token, recordChoice)
+  const matches = selected?.entryId === unit.entryId
+  const failed = Boolean(error) && !(error instanceof RetiredRulesVersion)
+  const unpriced = Boolean(error) || (!isPending && (!priced || !matches))
+  // Where no datasheet prices the list, as once its rules version has left the snapshot, the unit's choices are read from
+  // the battle's frozen copy of the army, each unit placed by the list's order, so its own picks still record and show.
+  const frozenFrom = unpriced && !failed && battle && token ? frozenRead(army, token) : undefined
+  const placed = frozenFrom ? fieldedPlacement(army.units, picks) : priced?.units
+  const standing = standingLoadoutPicks(picks, army.units, placed ?? [])
+  const unitChoices = useUnitChoices(army, unit, standing, placed, battle, token, recordChoice, frozenFrom)
   const choiceBattle = {
-    ...loadoutPicksBattle(picks, army.units, priced?.units ?? [], army.roster!.fieldedAt ?? 0),
+    ...loadoutPicksBattle(picks, army.units, placed ?? [], army.roster!.fieldedAt ?? 0),
     // In a battle the army's army-wide pick is its latest use the battle recorded, never the list's.
     armyUses: {
       uses: army.choiceUses,
@@ -73,7 +81,6 @@ export function ArmyLoadout({
       unit: unitChoices,
     },
   }
-  const matches = selected?.entryId === unit.entryId
   const scoutsFor = useMemo(
     () =>
       scoutingPassengers(attachedUnitList(army.units), unit).map(({ host, joined }) =>
@@ -90,7 +97,12 @@ export function ArmyLoadout({
   const detachmentRules = useDetachmentRules(rulesBook, faction?.detachments, detachmentIds)
   const ruleOwners = useMemo(() => detachmentRuleOwners(rulesBook, faction), [rulesBook, faction])
   const pane = useRef<HTMLDivElement>(null)
-  const failed = Boolean(error) && !(error instanceof RetiredRulesVersion)
+  // The list's key, so a pick reads the same here, on its roster page and in the builder.
+  const choiceScope = isSampleSeat(army.playerId)
+    ? sampleChoiceScope(army.playerId)
+    : army.rosterId
+      ? `roster:${army.rosterId}`
+      : `battle:${army.playerId}:${army.roster!.fieldedAt}`
   // The datasheet can arrive after the press, so the row is waited for rather than looked for once.
   useEffect(() => {
     const root = pane.current
@@ -108,8 +120,21 @@ export function ArmyLoadout({
 
   return (
     <div ref={pane} data-army-loadout className="min-w-0 bg-sunken">
-      {error || (!isPending && (!priced || !matches)) ? (
-        <FieldedUnit unit={unit} reason={failed ? 'failed' : 'retired'} />
+      {unpriced ? (
+        <>
+          <FieldedUnit unit={unit} reason={failed ? 'failed' : 'retired'} />
+          {frozenFrom ? (
+            <FrozenChoices
+              army={army}
+              unit={unit}
+              placed={placed ?? []}
+              standing={standing}
+              choiceBattle={choiceBattle}
+              scope={choiceScope}
+              frozenFrom={frozenFrom}
+            />
+          ) : null}
+        </>
       ) : (
         <div className="min-w-0">
           <Loadout
@@ -129,14 +154,7 @@ export function ArmyLoadout({
             showOptions={false}
             fielded={fielded}
             {...(frozen ? { detachmentRuleOwners: ruleOwners } : {})}
-            // The list's key, so a pick reads the same here, on its roster page and in the builder.
-            battleChoices={
-              isSampleSeat(army.playerId)
-                ? sampleChoiceScope(army.playerId)
-                : army.rosterId
-                  ? `roster:${army.rosterId}`
-                  : `battle:${army.playerId}:${army.roster!.fieldedAt}`
-            }
+            battleChoices={choiceScope}
             standing={standingWargear(unit, seek?.line)}
             slotLabels={false}
             unavailable={<FieldedUnit unit={unit} />}
@@ -172,6 +190,64 @@ export function ArmyLoadout({
 
 const ignoreEdit = () => undefined
 
+/** The battle's frozen copy of the army, as its side panel reads it, or none for an army fielded before battles kept one. */
+function frozenRead(army: Army, token: string): FrozenFrom | undefined {
+  const stored = storedBattleToken(token)
+  return stored && army.rosterSeq ? { token: stored, playerId: army.playerId, rosterSeq: army.rosterSeq } : undefined
+}
+
+/**
+ * The unit's choices in battle where no datasheet shows it, read from the battle's frozen copy of the army (`frozenFrom`):
+ * the army's picks it holds and its own beside them, recorded, shown and taken back as on its datasheet. A Stratagem's pick
+ * isn't offered, as the frozen copy keeps none.
+ */
+function FrozenChoices({
+  army,
+  unit,
+  placed,
+  standing,
+  choiceBattle,
+  scope,
+  frozenFrom,
+}: {
+  army: Army
+  unit: UnitState
+  placed: readonly { key: number; entryId: string }[]
+  standing: readonly RosterPick[]
+  choiceBattle: ChoiceBattle
+  scope: string
+  frozenFrom: FrozenFrom
+}) {
+  const built = army.roster!.built!
+  const pick = placed[army.units.findIndex((candidate) => candidate.key === unit.key)]
+  const battle = useBattleChoices({
+    scope,
+    catalogueId: built.catalogueId,
+    entryId: unit.entryId,
+    detachmentIds: built.detachmentIds ?? [],
+    picks: standing,
+    battle: choiceBattle,
+    pickIndex: pick && pick.entryId === unit.entryId ? pick.key : null,
+    fielded: { at: army.roster!.fieldedAt },
+    frozenFrom,
+  })
+  if (!battle.choices.length) return null
+  return (
+    <div className="px-3 pb-3">
+      <BattleChoices
+        choices={battle.choices}
+        chosen={battle.chosen}
+        onChoose={battle.choose}
+        locked={battle.locked}
+        unitPicks={battle.unitPicks}
+        {...(battle.openUnitPick ? { onUnitPress: battle.pressUnit, onOpenUnitPick: battle.openUnitPick } : {})}
+        rules={battle.keywordRules([])}
+        owners={{ abilities: [], catalogueId: built.catalogueId }}
+      />
+    </div>
+  )
+}
+
 /** The battle a unit's picks are read against: its moment, its seats, and whose turn it ended in (`unitPickClock`). */
 type UnitPickBattle = Parameters<typeof unitPickClock>[0]
 
@@ -191,6 +267,7 @@ function useUnitChoices(
   battle: UnitPickBattle | undefined,
   token: string | undefined,
   record: ((rule: string, change: ChoiceUseChange & { rolled?: true }, unitKey?: string) => void) | undefined,
+  frozenFrom: FrozenFrom | undefined,
 ): UnitChoiceRead {
   const built = army.roster!.built!
   const priced = placed ?? []
@@ -214,6 +291,7 @@ function useUnitChoices(
         pickIndex,
         fallen.filter((index) => index !== pickIndex),
         { at: army.roster!.fieldedAt },
+        frozenFrom,
       ),
       enabled: asked[at],
     })),
