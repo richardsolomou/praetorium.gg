@@ -79,7 +79,7 @@ export function usePhaseSheet(roster: ReadRoster) {
   const abilities = units.flatMap(({ placed, untimed }) => [...placed.map(({ line }) => line.ability), ...untimed])
   const summaryOf = useVsDataSummaries(
     catalogueId,
-    abilities.map((ability) => ability.vsDataId),
+    [...abilities, ...detachmentRules].map(({ vsDataId }) => vsDataId),
   )
   // Rules that share a name are one entry only where their summaries say the same.
   const ruleKey = ({ vsDataId, words }: SheetRule) => {
@@ -87,7 +87,7 @@ export function usePhaseSheet(roster: ReadRoster) {
     const summary = vsDataId ? summaryOf(vsDataId) : null
     return summary ? JSON.stringify(summary) : (vsDataId ?? '')
   }
-  const summariesRead = abilities.every(({ vsDataId }) => !vsDataId || summaryOf(vsDataId) !== undefined)
+  const summariesRead = [...abilities, ...detachmentRules].every(({ vsDataId }) => !vsDataId || summaryOf(vsDataId) !== undefined)
   const detachmentOf = new Map(
     details.flatMap(({ data: detail }, at) =>
       (detail?.stratagems ?? []).map((stratagem) => [currentStratagemId(stratagem.id), detachments[at]!.name] as const),
