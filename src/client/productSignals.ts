@@ -75,6 +75,8 @@ const queryFamilies = {
     'sealed-event-roster',
     'sealed-event-roster-sharing',
     'sealed-event-battles',
+    'sealed-event-battle-options',
+    'friend-sealed-event-rosters',
     'opponents',
     'achievement-news',
     // A deleted sealed event or group takes its notices with it.

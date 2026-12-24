@@ -1182,6 +1182,12 @@ export async function insertGroupMember(ctx: Context, groupId: string, userId: s
   })
 }
 
+/**
+ * Tells a player who came into a group or went out of it that the events they may find changed, which the group's own signal
+ * does not: a private group's games are listed to its members alone.
+ */
+const touchMembership = (ctx: Context, userId: string) => touchProduct(ctx, userId, 'groups', 'sealed-events')
+
 export async function groupCommandIn(tx: Context, args: unknown[]) {
   const [payload] = z.tuple([textArg]).parse(args)
   const input = decodePayload(groupCommandInput, payload, 'Invalid group command')
@@ -1212,6 +1218,7 @@ export async function groupCommandIn(tx: Context, args: unknown[]) {
     const status = group.admission === 'automatic' ? 'accepted' : 'pending'
     await insertGroupMember(tx, group.id, input.userId, status, input.now)
     await touchGroup(tx, group.id)
+    if (status === 'accepted') await touchMembership(tx, input.userId)
     const organizerIds =
       status === 'pending' ? members.filter((member) => isGroupOrganizer(group, members, member.userId)).map((member) => member.userId) : []
     return { status, organizerIds }
@@ -1220,6 +1227,7 @@ export async function groupCommandIn(tx: Context, args: unknown[]) {
     if (input.userId === group.ownerId) return 'owner'
     if (!(await tx.db.groupMembers.key.find(memberKey(input.userId)))) return 'missing'
     await touchGroup(tx, group.id)
+    await touchMembership(tx, input.userId)
     await tx.db.groupMembers.key.delete(memberKey(input.userId))
     await leaveLeague(tx, group.id, input.userId)
     await leaveHiddenListGames(tx, group, input.userId)
@@ -1266,6 +1274,7 @@ export async function groupCommandIn(tx: Context, args: unknown[]) {
     }
     await touchGroup(tx, group.id)
     const admittedIds = admitted.map((member) => member.userId)
+    for (const userId of admittedIds) await touchMembership(tx, userId)
     await resolveGroupRequests(tx, group, admittedIds)
     return { admitted: admittedIds }
   }
@@ -1279,7 +1288,7 @@ export async function groupCommandIn(tx: Context, args: unknown[]) {
     if (input.accept) await tx.db.groupMembers.key.update({ ...row, status: 'accepted' })
     else await tx.db.groupMembers.key.delete(row.key)
     await touchGroup(tx, group.id)
-    await touchProduct(tx, input.userId, 'groups')
+    await touchMembership(tx, input.userId)
     await resolveGroupRequests(tx, group, [input.userId])
     return input.accept ? 'accepted' : 'rejected'
   }
@@ -1289,6 +1298,7 @@ export async function groupCommandIn(tx: Context, args: unknown[]) {
     // Only the owner removes an admin, so admins cannot remove each other.
     if (input.userId === group.ownerId || (row.role === 'admin' && !owner)) return 'forbidden'
     await touchGroup(tx, group.id)
+    await touchMembership(tx, input.userId)
     await tx.db.groupMembers.key.delete(row.key)
     await leaveLeague(tx, group.id, input.userId)
     await leaveHiddenListGames(tx, group, input.userId)

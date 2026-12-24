@@ -41,6 +41,15 @@ describe('roster pick schema', () => {
     expect(commandSchema.parse(JSON.parse(JSON.stringify(command)))).toEqual(command)
   })
 
+  it('reads an army waiving a rule only a later version knows, without that waiver', () => {
+    const built = { catalogueId: 'marines', revision: 'revision', limit: 2000, detachment: null, disposition: null, units: [] }
+    const command = {
+      kind: 'attach-roster',
+      roster: { name: 'Army', text: 'Army', built: { ...built, waivedRules: ['later-rule', 'warlord'] } },
+    }
+    expect(commandSchema.parse(command)).toMatchObject({ roster: { built: { waivedRules: ['warlord'] } } })
+  })
+
   it('keeps the transport a frozen unit starts in', () => {
     const command = {
       kind: 'attach-roster',

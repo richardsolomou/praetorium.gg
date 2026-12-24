@@ -1,5 +1,29 @@
 # praetorium
 
+## 0.364.2 (2026-12-24)
+
+### Patch Changes
+
+- b2bf565: [events] A group's games and leagues now read the same way on every screen.
+
+## 0.364.1 (2026-12-24)
+
+### Patch Changes
+
+- 7ec23f6: [rosters] Going back from an opened list to Tournament lists or Discover returns you to the row you were on.
+
+## 0.364.0 (2026-12-24)
+
+### Minor Changes
+
+- 2a199f8: [rosters] Untick **List rules** in Format restrictions to play a list that breaks its army's rules, such as one with a Support unit and no unit to attach it to.
+
+## 0.363.14 (2026-12-24)
+
+### Patch Changes
+
+- 90a4474: [battles] An action in a battle just after the site was updated no longer takes up to a second to land.
+
 ## 0.363.13 (2026-12-24)
 
 ### Patch Changes
