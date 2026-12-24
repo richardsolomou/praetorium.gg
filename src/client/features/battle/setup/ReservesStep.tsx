@@ -63,7 +63,7 @@ export function ReservesStep({ view, sides, send, problem, sentFrom, onSent }: P
           If an army rule lets you redeploy a unit after the first-turn roll, record that move here. It does not count towards the limit.
         </SetupNote>
       ) : null}
-      <div className="grid items-start gap-6 md:grid-cols-2">
+      <div className={`grid items-start gap-6 ${sides.length > 1 ? 'md:grid-cols-2' : ''}`}>
         {sides.map((side) => (
           <ReserveSide key={side.index} side={side} moves={moves} />
         ))}

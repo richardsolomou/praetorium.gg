@@ -8,7 +8,7 @@ import { isKotcLimit } from '../../../../core/battle'
 import { groupBy } from '../../../../core/collections'
 import type { BattleView } from '../../../../core/battleView'
 import { deploymentsQuery, terrainReferencesQuery } from '../../../queries'
-import { battleMatchupIds, battlefieldLayout, savedMatchupIds } from '../battlefieldLayout'
+import { battleMatchupIds } from '../battlefieldLayout'
 import { CHOSEN, SelectRandom } from './chrome'
 import { Dialog } from '../../../components/Dialog'
 import { Problem } from '../../../components/Problem'
@@ -245,47 +245,6 @@ export function useUpdatedBattlefield(view: BattleView) {
   if (view.battlefieldFixed || !view.deploymentId) return null
   const terrain = references?.layouts.find((layout) => sameMissionId(layout.id, view.settings.terrainLayoutId))
   return terrain?.deploymentId && !sameMissionId(terrain.deploymentId, view.deploymentId) ? terrain : null
-}
-
-/**
- * Whether the Battlefield step still holds Start battle back: nothing chosen where a battlefield is required, or a chosen
- * layout a revision moved to another deployment. A battle without lists may skip the step, but not on a stale pair,
- * which beginning refuses.
- */
-export const battlefieldOwed = (view: BattleView, updated: boolean, optional: boolean) => (view.deploymentId ? updated : !optional)
-
-/** The chosen battlefield's name, which enlarges it with its measurements while the step is collapsed. */
-export function ChosenBattlefield({ view }: { view: BattleView }) {
-  const [open, setOpen] = useState(false)
-  const { data: deployments } = useQuery(deploymentsQuery())
-  const layoutId = view.settings.terrainLayoutId
-  const offered = battleMatchupIds(view)
-  const { data: references } = useQuery(terrainReferencesQuery(savedMatchupIds(layoutId, offered)))
-  const deployment = deployments?.find((pattern) => sameMissionId(pattern.id, view.deploymentId))
-  // A layout on offer shows as it is now, as the cards below do; any other is only what the battle was saved on.
-  const terrain =
-    references?.layouts.find((layout) => offered.includes(layout.matchupId) && sameMissionId(layout.id, layoutId)) ??
-    battlefieldLayout(layoutId, deployment, references?.layouts)
-  if (!deployment) return <span className="text-dim">No layout yet</span>
-  if (!terrain?.geometry) return <span className="font-semibold">{deployment.name}</span>
-  return (
-    <>
-      <button
-        type="button"
-        aria-label={`Enlarge ${deployment.name} battlefield`}
-        className="inline-flex cursor-pointer items-center gap-1.5 font-semibold underline decoration-dotted underline-offset-4 hover:text-bone"
-        onClick={() => setOpen(true)}
-      >
-        {deployment.name}
-        <Maximize2 className="size-3.5 shrink-0 text-dim" aria-hidden />
-      </button>
-      <BattlefieldDialog
-        option={open ? { terrain, deployment } : undefined}
-        templates={references?.templates ?? []}
-        onClose={() => setOpen(false)}
-      />
-    </>
-  )
 }
 
 /** The three layout cards at their final geometry, while the pack is still being read. */

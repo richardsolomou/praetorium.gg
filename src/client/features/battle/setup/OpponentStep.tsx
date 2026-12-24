@@ -1,7 +1,7 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { PlayerTint } from '../battleColours'
 import { Link } from '@tanstack/react-router'
-import { Bell, Check, ChevronRight, QrCode } from 'lucide-react'
+import { Bell, Check, ChevronRight, type LucideIcon, QrCode, Smartphone, UserRoundPlus } from 'lucide-react'
 import { posthog } from 'posthog-js'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -9,7 +9,6 @@ import { Label } from '@/components/ui/label'
 import type { BattleView } from '../../../../core/battleView'
 import { isPracticeSeat } from '../../../../core/newBattle'
 import { battleInvitePath } from '../../../../core/notifications'
-import { Choice } from '../../../components/Choice'
 import { ConfirmDialog } from '../../../components/ConfirmDialog'
 import { PlayerAvatar } from '../../../components/PlayerAvatar'
 import { Problem } from '../../../components/Problem'
@@ -33,13 +32,12 @@ import { cn } from '@/lib/utils'
 import { tint } from '../battleTints'
 import { OUTLINE_TAG } from '../../../components/rosterSetup'
 
-type Way = 'link' | 'friend' | 'both'
 type Draft = NonNullable<ReturnType<typeof useDraft>['data']>
 
 /** The draft state of a battle, read again whenever `table` changes; invalidating the battle's key reaches every version. */
-export const useDraft = (token: string, table = '') => {
+export const useDraft = (token: string, table = '', enabled = true) => {
   const query = battleDraftQuery(token)
-  return useQuery({ ...query, queryKey: [...query.queryKey, table] })
+  return useQuery({ ...query, queryKey: [...query.queryKey, table], enabled })
 }
 
 /** Reads the table and its draft state again after someone joins or leaves. */
@@ -82,74 +80,96 @@ export function usePlayEverySide(token: string) {
   })
 }
 
+/** The ways an open place gets filled, on the opponent's card and in the dialog its row opens. */
+export type Way = 'link' | 'friend' | 'both'
+
+const WAYS = {
+  link: { icon: QrCode, name: 'Share a link', detail: 'They scan a QR code or open the link, sign in and join' },
+  friend: { icon: UserRoundPlus, name: 'Invite a friend', detail: 'They get a notification and join from it' },
+  both: { icon: Smartphone, name: 'Track on this device', detail: 'You record both sides. It stays off the leaderboard' },
+} as const satisfies Record<Way, { icon: LucideIcon; name: string; detail: string }>
+
+/** The friends who aren't at the table yet, whom an open place may be offered to. */
+export function useInvitable(view: BattleView, enabled = true) {
+  const { data: friends = [] } = useQuery({ ...opponentsQuery(), enabled })
+  return friends.filter((friend) => !view.players.some((player) => player.id === friend.id))
+}
+
 /**
  * Who else is at the table and how the open places get filled: a link anyone signs in through, a friend's
- * notification, or the viewer playing the other side themselves.
+ * notification, or the viewer playing the other side themselves. It asks which first, unless `asked` already says.
  */
 export function OpponentStep({
   view,
   open,
   draft,
   both,
+  asked = null,
 }: {
   view: BattleView
   open: number
   draft: Draft | undefined
   both: ReturnType<typeof usePlayEverySide>
+  asked?: Way | null
 }) {
   const queryClient = useQueryClient()
   const token = view.token
   const refresh = () => refreshTable(queryClient, token)
-  const { data: friends = [] } = useQuery(opponentsQuery())
-  const people = friends.filter((friend) => !view.players.some((player) => player.id === friend.id))
+  const people = useInvitable(view)
   const share = useShareBattle(token)
   const stop = useMutation({ mutationFn: () => stopSharingBattle({ data: { token } }), onSuccess: refresh })
   const playingAll = playsEverySide(view)
   const invite = draft?.invite ?? null
-  const [chosenWay, setWay] = useState<Way | null>(null)
-  // A battle started from a friend opens on the invite already sent.
+  const [chosenWay, setWay] = useState<Way | 'none' | null>(null)
   const others = view.players.filter((player) => !player.isViewer)
   const removable = view.viewerId === view.creatorId
   // Playing both sides takes every open place, so it is offered only before anyone else has joined.
   const alone = view.players.length === 1 && open > 0
-  const ways = [
-    { value: 'link' as const, name: 'Share a link', detail: 'A QR code or link. They sign in and join.' },
-    ...(people.length ? [{ value: 'friend' as const, name: 'Invite a friend', detail: 'They get a notification and join from it.' }] : []),
-    ...(alone
-      ? [
-          {
-            value: 'both' as const,
-            name: 'Track on this device',
-            // A team battle needs a list for every army, so only a duel's armies can be fielded from their faction alone.
-            detail: view.settings.teamBattle
-              ? 'No other accounts needed. You record every side and choose every army from here.'
-              : 'No other accounts needed. You record every side from here, with saved lists or just faction and detachment.',
-          },
-        ]
-      : []),
-  ]
-  // A way the table no longer offers falls back to the link, and so does playing both sides once it is undone.
-  const offered = chosenWay && ways.some((option) => option.value === chosenWay) && (chosenWay !== 'both' || both.isPending || both.error)
-  const way = offered ? chosenWay : invite?.invited.length && people.length ? 'friend' : 'link'
+  const ways: Way[] = ['link', ...(people.length ? (['friend'] as const) : []), ...(alone ? (['both'] as const) : [])]
+  // A battle started from a friend, or already shared, opens on the invite that is out.
+  const sent = invite?.invited.length && people.length ? 'friend' : invite ? 'link' : null
+  const wanted = chosenWay === 'none' ? null : (chosenWay ?? asked ?? sent)
+  // A way the table no longer offers goes back to the list.
+  const way = wanted && ways.includes(wanted) ? wanted : null
+  const choose = (next: Way) => {
+    setWay(next)
+    if (next === 'link' && !invite) share.mutate()
+    if (next === 'both') both.mutate(undefined, { onSuccess: () => posthog.capture('battle_both_sides_played') })
+  }
   if (playingAll) return <PlayingEverySide view={view} pending={both.isPending} error={both.error} onStopped={refresh} />
   return (
     <div className="space-y-4">
       {others.length ? <Joined view={view} removable={removable} onRemoved={refresh} /> : null}
-      {open ? (
+      {open && !way ? (
+        // Inside a dialog's body the rows run to its edges on a phone, their text on the gutter.
+        <ul className="phone-bleed divide-y divide-edge border-y border-edge max-sm:first:border-t-0">
+          {ways.map((candidate) => {
+            const { icon: Icon, name, detail } = WAYS[candidate]
+            return (
+              <li key={candidate}>
+                <button
+                  type="button"
+                  className="flex min-h-16 w-full items-center gap-3 bleed-px-0 py-2.5 text-left hover:bg-raised disabled:opacity-60"
+                  disabled={both.isPending}
+                  onClick={() => choose(candidate)}
+                >
+                  <Icon className="size-5 shrink-0 text-dim" aria-hidden />
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-semibold text-bone">{name}</span>
+                    <span className="block text-xs text-dim">
+                      {candidate === 'both' && view.settings.teamBattle
+                        ? 'You record every side and choose every army. It stays off the leaderboard'
+                        : detail}
+                    </span>
+                  </span>
+                  <ChevronRight className="size-4 shrink-0 text-parchment" aria-hidden />
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      ) : open && way ? (
         <>
-          {ways.length > 1 ? (
-            <Choice
-              label="How they join"
-              value={way}
-              options={ways}
-              columns={ways.length === 3 ? 3 : 2}
-              disabled={both.isPending}
-              onChange={(chosen) => {
-                setWay(chosen)
-                if (chosen === 'both') both.mutate(undefined, { onSuccess: () => posthog.capture('battle_both_sides_played') })
-              }}
-            />
-          ) : null}
           {way === 'friend' ? (
             <InviteFriend token={token} people={people} invited={invite?.invited ?? []} onInvited={refresh} />
           ) : way === 'both' ? (
@@ -166,6 +186,11 @@ export function OpponentStep({
             </Button>
           )}
           {share.error ? <Problem error={share.error} /> : stop.error ? <Problem error={stop.error} /> : null}
+          {ways.length > 1 && !both.isPending ? (
+            <Button variant="outline" size="sm" onClick={() => setWay('none')}>
+              Add them another way
+            </Button>
+          ) : null}
         </>
       ) : null}
     </div>

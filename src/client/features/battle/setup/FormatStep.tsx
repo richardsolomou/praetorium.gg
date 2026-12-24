@@ -1,17 +1,9 @@
-import { useQuery } from '@tanstack/react-query'
-import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { battleSizeOptionLabel, GAME_SIZES, isKotcLimit } from '../../../../core/battle'
-import type { BattleView } from '../../../../core/battleView'
 import { Choice } from '../../../components/Choice'
-import { ClockLimitChoice, clockLimitLabel } from '../../../components/ClockLimitChoice'
 import { SearchableSelect, type SearchableGroup } from '../../../components/SearchableSelect'
-import { gameReferencesQuery } from '../../../queries'
-import type { SendCommand } from '../useCommand'
-import { BATTLE_SIZE_CONTROL, CHOOSABLE, CHOSEN } from './chrome'
-import { GroupChoice } from './GroupChoice'
-import type { Configure } from './sections'
 import { patrolPlayable } from './patrol'
+import type { BattleSetup } from './useBattleSetup'
 
 /** Every matched-play size, named and priced, for the one control that asks for it; King of the Colosseum is a duel. */
 const sizeOptions = (teamBattle: boolean): SearchableGroup[] => [
@@ -59,24 +51,12 @@ export function BattleSizeSelect({
   )
 }
 
-/** How the battle is tracked, its size, mission pack, chess clock and group, which the whole table shares. */
-export function FormatStep({
-  view,
-  send,
-  configure,
-  busy,
-  sizeFixed,
-}: {
-  view: BattleView
-  send: SendCommand
-  configure: Configure
-  busy: boolean
-  /** Set by a sealed event or by the rosters, so the size has no control. */
-  sizeFixed: boolean
-}) {
-  const { data: references } = useQuery(gameReferencesQuery())
-  const manual = view.settings.manual === true
-  const team = view.settings.teamBattle
+/** What plays no mission pack: the table enters its own VP and CP. */
+const NO_PACK = 'none'
+
+/** The mission pack the battle plays, or none, which leaves the table to score by hand. */
+export function PackChoice({ setup, onChosen }: { setup: BattleSetup; onChosen: () => void }) {
+  const { view, references } = setup
   // A pack whose sides pick their primaries by Detachment, as Combat Patrol, is a duel's alone; one already chosen stays
   // listed so the table can see it and choose another.
   const packs = [
@@ -84,89 +64,68 @@ export function FormatStep({
     ...(references?.detachmentPacks ?? []).filter((pack) => patrolPlayable(view.settings) || pack.id === view.settings.missionPackId),
   ]
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
-      {view.sealedEventToken ? null : (
-        <div className="sm:col-span-2">
-          <Choice
-            label="How you track it"
-            value={manual ? 'manual' : 'guided'}
-            options={[
-              {
-                value: 'guided',
-                name: 'Guided',
-                count: 'Recommended',
-                detail:
-                  'Draws your mission cards, asks what you scored each turn and keeps your CP. The result, replay and stats go in your record.',
-              },
-              {
-                value: 'manual',
-                name: 'Manual',
-                detail: 'A scoreboard. You enter scores and CP from your own cards, with no prompts or caps.',
-              },
-            ]}
-            columns={2}
-            disabled={busy}
-            onChange={(tracking) => {
-              if ((tracking === 'manual') !== manual)
-                configure(
-                  tracking === 'manual'
-                    ? { manual: true, missionPackId: null, twistId: null, terrainLayoutId: null }
-                    : { manual: false, missionPackId: references?.packs[0]?.id ?? null },
-                )
-            }}
-          />
-        </div>
-      )}
-      {sizeFixed ? null : (
-        <BattleSizeSelect
-          id={BATTLE_SIZE_CONTROL}
-          limit={view.settings.limit}
-          teamBattle={team}
-          onChange={(limit) => configure({ limit })}
-          labelClassName="text-sm font-medium text-dim"
-          className="mt-1 h-11"
-        />
-      )}
-      {packs.length > 1 && !manual ? (
-        <fieldset>
-          <legend className="text-sm font-medium text-dim">Mission pack</legend>
-          <div className="mt-1 grid gap-2">
-            {packs.map((pack) => (
-              <Button
-                key={pack.id}
-                variant="outline"
-                aria-pressed={view.settings.missionPackId === pack.id}
-                className={`h-auto min-h-11 justify-start px-3 py-2 text-left text-sm font-medium ${
-                  view.settings.missionPackId === pack.id ? CHOSEN : CHOOSABLE
-                }`}
-                onClick={() => configure({ missionPackId: pack.id, twistId: null })}
-              >
-                {pack.name}
-              </Button>
-            ))}
-          </div>
-        </fieldset>
+    <Choice
+      label="Mission pack"
+      value={view.settings.missionPackId ?? NO_PACK}
+      columns={1}
+      disabled={setup.busy}
+      options={[
+        ...packs.map((pack) => ({
+          value: pack.id,
+          name: pack.name,
+          detail: 'Deals your mission cards, asks what you scored and keeps your CP.',
+        })),
+        // An event's battle plays its event's pack, and a group's table counts battles with missions alone.
+        ...(view.sealedEventToken || view.groupId
+          ? []
+          : [{ value: NO_PACK, name: 'None', detail: 'You score by hand: enter VP and CP from your own cards.' }]),
+      ]}
+      onChange={(value) => {
+        const missionPackId = value === NO_PACK ? null : value
+        if (missionPackId !== view.settings.missionPackId)
+          setup.configure({
+            missionPackId,
+            twistId: null,
+            twistPrimaryId: null,
+            ...(missionPackId === null ? { terrainLayoutId: null } : {}),
+          })
+        onChosen()
+      }}
+    />
+  )
+}
+
+/** Stands for the size the armies set themselves. */
+const FROM_ARMIES = 'armies'
+
+/** The battle size: the one the armies set, or one the table names, which every list then has to fit. */
+export function SizeChoice({ setup, onChosen }: { setup: BattleSetup; onChosen: () => void }) {
+  const { settings } = setup.view
+  const inPlay = !setup.settingUp
+  return (
+    <>
+      <Choice
+        label="Battle size"
+        value={settings.sizeFromRosters ? FROM_ARMIES : String(settings.limit)}
+        columns={1}
+        disabled={setup.busy}
+        options={[
+          ...(inPlay && !settings.sizeFromRosters
+            ? []
+            : [{ value: FROM_ARMIES, name: 'Set by the armies', detail: 'The bigger side’s lists decide it.' }]),
+          ...GAME_SIZES.filter((size) => !settings.teamBattle || !isKotcLimit(size.limit)).map((size) => ({
+            value: String(size.limit),
+            name: battleSizeOptionLabel(size),
+          })),
+        ]}
+        onChange={(value) => {
+          setup.configure({ limit: value === FROM_ARMIES ? null : Number(value) })
+          onChosen()
+        }}
+      />
+      {setup.settingUp ? (
+        <p className="text-xs text-dim">A list that doesn’t fit the size you name leaves the table, and you choose another.</p>
       ) : null}
-      <div className="sm:col-span-2">
-        {view.clockFixed && view.settings.clockLimitMinutes ? (
-          <div data-clock-fixed>
-            <p className="text-sm font-medium text-dim">Chess clock</p>
-            <p className="mt-1 font-semibold text-bone">{clockLimitLabel(view.settings.clockLimitMinutes)}</p>
-            <p className="text-sm text-dim">The organizer set this chess clock.</p>
-          </div>
-        ) : (
-          <ClockLimitChoice
-            value={view.settings.clockLimitMinutes ?? null}
-            none={{ name: 'No limit', detail: 'Times each turn' }}
-            disabled={busy}
-            onChange={(clockLimitMinutes) => configure({ clockLimitMinutes })}
-          />
-        )}
-      </div>
-      {/* A refereed game keeps the group it was set up for. */}
-      {view.sealedEventToken || manual || view.referee ? null : (
-        <GroupChoice view={view} send={send} disabled={busy} className="sm:col-span-2" />
-      )}
-    </div>
+    </>
   )
 }

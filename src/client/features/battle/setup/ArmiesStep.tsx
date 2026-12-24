@@ -1,8 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
-import { Crown, Pencil, TriangleAlert } from 'lucide-react'
+import { Pencil, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { Button } from '@/components/ui/button'
 import { buttonClass } from '../../../components/buttonClass'
 import {
   AlertDialog,
@@ -13,13 +12,12 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { fitsBattleSize, pointsBudgetOf, type Command } from '../../../../core/battle'
+import { fitsBattleSize, pointsBudgetOf } from '../../../../core/battle'
 import { type BattleView } from '../../../../core/battleView'
 import { errorMessage } from '../../../queryClient'
 import { playerRostersQuery, rostersLentToMeQuery, savedRosterSummariesQuery, type QueryData } from '../../../queries'
-import { type Army, type Side, sideName } from '../../../sides'
+import type { Side } from '../../../sides'
 import { rosterWaivers, WaiverConfirmDialog } from '../../../components/FormatWaivers'
-import { CHOOSABLE, CHOSEN } from './chrome'
 import type { RosterAttachment } from '../useCommand'
 import { RosterChooser } from './RosterChooser'
 import { useHistoryDialog } from '../../../useHistoryDialog'
@@ -33,12 +31,7 @@ type Props = {
   problem: string | null
 }
 
-/** Whether this reader picks the list for an army this device plays, outside a sealed event. */
-export function canChooseFor(view: BattleView, army: Army) {
-  return !view.sealedEventToken && army.played
-}
-
-/** Choosing the list for an army, opened from its card in the face-off by `useHistoryDialog('choose-roster')`. */
+/** Choosing the list for an army, opened from its card or its row on the checklist by `useHistoryDialog('choose-roster')`. */
 export function ArmyChooser({ view, sides, attachRoster, pending, problem }: Props) {
   /** The army the chooser is picking for, your own or one the table plays, by player id. */
   const [choosingId, , closeChooser] = useHistoryDialog('choose-roster')
@@ -146,24 +139,5 @@ export function ArmyChooser({ view, sides, attachRoster, pending, problem }: Pro
         </AlertDialogContent>
       </AlertDialog>
     </>
-  )
-}
-
-export function WarlordToggle({ side, army, send }: { side: Side; army: Army; send: (command: Command) => void }) {
-  const unit = army.units.find((candidate) => candidate.warlord)?.name ?? 'Warlord'
-  const leads = side.warlord === army.playerId
-  return (
-    <Button
-      variant="outline"
-      size="xs"
-      aria-pressed={leads}
-      aria-label={`Make ${army.playerName}’s ${unit} the Warlord for ${sideName(side)}`}
-      title={leads ? 'This Warlord leads the side' : 'Lead the side with this Warlord'}
-      className={`gap-1 ${leads ? CHOSEN : CHOOSABLE}`}
-      onClick={() => send({ kind: 'set-side-warlord', side: side.index, playerId: army.playerId })}
-    >
-      <Crown className={`size-3 ${leads ? 'fill-current' : ''}`} aria-hidden />
-      {unit}
-    </Button>
   )
 }

@@ -2,7 +2,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Navigate } from '@tanstack/react-router'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { FullPageState, PageLoading } from '../../components/PageState'
-import { Setup } from './setup/Setup'
 import { Spectator } from './Spectator'
 import { Tracker } from './Tracker'
 import { AfterBattle, AfterBattleSharing } from './AfterBattle'
@@ -48,9 +47,6 @@ function WatchedBattle({
   screen: Extract<Awaited<ReturnType<typeof openBattle>>, { kind: 'spectator' }>
 }) {
   useLiveBattle(token)
-  // Until it begins there is no score or turn to follow, only the table's answers.
-  if (screen.view.status === 'setup')
-    return <Setup view={screen.view} mission={screen.missions.find((entry) => entry.mission)?.mission ?? null} missions={screen.missions} />
   return <Spectator view={screen.view} clock={screen.clock} missions={screen.missions} report={screen.report} timeline={screen.timeline} />
 }
 
@@ -69,26 +65,24 @@ function SeatedBattle({ token, screen }: { token: string; screen: Extract<Awaite
   const previousStatus = useRef(status)
   // Only a battle that ends while the player watches asks how tracking went; reopening an old one does not.
   const [sawEnd, setSawEnd] = useState(false)
-  // Setup and the tracker share a URL, so the scroll that reached Start battle would carry into the first turn.
+  // The first turn opens on the same page, so the scroll that reached Start battle would carry into it.
   useLayoutEffect(() => {
     if (previousStatus.current === 'setup' && status !== 'setup') window.scrollTo(0, 0)
     if (previousStatus.current !== 'finished' && status === 'finished') setSawEnd(true)
     previousStatus.current = status
   }, [status])
   if (screen.view.status === 'finished') return <FinishedBattle screen={screen} sawEnd={sawEnd} />
-  if (screen.view.status === 'setup')
-    return (
-      <Setup
-        view={screen.view}
-        mission={screen.mission}
-        missions={screen.missions}
-        send={send}
-        attachRoster={attachRoster}
-        pending={pending}
-        problem={problem?.text ?? null}
-      />
-    )
-  return <Tracker view={screen.view} clock={screen.clock} missions={screen.missions} send={send} pending={pending} problem={problem} />
+  return (
+    <Tracker
+      view={screen.view}
+      clock={screen.clock}
+      missions={screen.missions}
+      send={send}
+      attachRoster={attachRoster}
+      pending={pending}
+      problem={problem}
+    />
+  )
 }
 
 /** A seated player's game against nobody but practice opponents. */

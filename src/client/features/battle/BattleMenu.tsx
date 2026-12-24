@@ -13,6 +13,8 @@ import { DropdownMenuCheckboxItem, DropdownMenuItem, MenuSection } from '../../c
 type Ending = 'finish-early' | 'concede' | 'delete'
 
 type Props = {
+  /** Whether the battle has begun: before that there is no clock to pause and nothing to end. */
+  begun: boolean
   canDelete: boolean
   pending: boolean
   actionRemindersEnabled: boolean
@@ -39,6 +41,7 @@ type Props = {
  * them is undone by pressing the same button again.
  */
 export function BattleMenu({
+  begun,
   canDelete,
   pending,
   actionRemindersEnabled,
@@ -97,12 +100,14 @@ export function BattleMenu({
               </DropdownMenuItem>
             </MenuSection>
           ) : null}
-          <MenuSection label="Clock">
-            <DropdownMenuItem onClick={() => onTimerPausedChange(!timerPaused)}>
-              {timerPaused ? <Play /> : <Pause />}
-              {timerPaused ? 'Resume timer' : 'Pause timer'}
-            </DropdownMenuItem>
-          </MenuSection>
+          {begun ? (
+            <MenuSection label="Clock">
+              <DropdownMenuItem onClick={() => onTimerPausedChange(!timerPaused)}>
+                {timerPaused ? <Play /> : <Pause />}
+                {timerPaused ? 'Resume timer' : 'Pause timer'}
+              </DropdownMenuItem>
+            </MenuSection>
+          ) : null}
           {onActionRemindersChange ? (
             <MenuSection label="This device">
               <DropdownMenuCheckboxItem checked={actionRemindersEnabled} onCheckedChange={onActionRemindersChange}>
@@ -117,14 +122,14 @@ export function BattleMenu({
               </DropdownMenuItem>
             </MenuSection>
           ) : null}
-          {isPractice || eligiblePlayers.length || canDelete ? (
-            <MenuSection label="End battle">
-              {isPractice ? (
+          {(begun && (isPractice || eligiblePlayers.length)) || canDelete ? (
+            <MenuSection label={begun ? 'End battle' : 'Battle'}>
+              {begun && isPractice ? (
                 <DropdownMenuItem variant="destructive" onClick={() => setConfirming('finish-early')}>
                   <Flag /> {endings['finish-early'].label}
                 </DropdownMenuItem>
               ) : null}
-              {eligiblePlayers.length ? (
+              {begun && eligiblePlayers.length ? (
                 <DropdownMenuItem
                   variant="destructive"
                   onClick={() => {
@@ -148,7 +153,7 @@ export function BattleMenu({
         <ConfirmDialog
           title={`${ending.label}?`}
           description={ending.description}
-          cancel="Keep playing"
+          cancel={begun ? 'Keep playing' : 'Keep it'}
           confirm={ending.label}
           destructive
           disabled={pending || (confirming === 'concede' && !selectedPlayer)}

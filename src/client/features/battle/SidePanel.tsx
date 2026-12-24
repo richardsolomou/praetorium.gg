@@ -20,6 +20,8 @@ import { ManualScore } from './ManualScore'
 import { PANEL_BAND } from './panelBand'
 import { PhaseReminders } from './PhaseReminders'
 import { ArmyChoiceUses } from './ArmyChoiceUses'
+import { ArmySetup, LeaveSeat, OpenPlaces, SideFooter } from './setup/ArmySetup'
+import { useSetup } from './setup/useBattleSetup'
 
 type Props = {
   view: BattleView
@@ -63,6 +65,10 @@ export const SidePanel = memo(function SidePanel({
   className = '',
 }: Props) {
   const colours = tint(side.index)
+  const setup = useSetup()
+  const settingUp = view.status === 'setup'
+  // A part shows once the battle knows it, so an army still to come leaves no empty cards behind it.
+  const missionsKnown = !settingUp || Boolean(side.primaryCard)
   const cards = {
     view,
     side,
@@ -84,7 +90,7 @@ export const SidePanel = memo(function SidePanel({
         <span className="text-xs">CP</span>
       </p>
       {/* Only the people playing a side gain its command points, so the other side's panel just shows the count. */}
-      {side.played ? (
+      {side.played && !settingUp ? (
         <GainCp
           side={side}
           pending={pending}
@@ -145,11 +151,14 @@ export const SidePanel = memo(function SidePanel({
        * only place the players are written and the scoreboard is left to the score.
        */}
       <div className="space-y-2">
-        {side.armies.map((army) => (
+        {side.armies.map((army, at) => (
           <div key={army.playerId} className="min-w-0">
             <h2 className={`flex min-w-0 items-baseline gap-2 font-display text-xl leading-tight font-bold ${colours.text}`}>
               <PlayerName army={army} />
               <PlayerRatingChange view={view} playerId={army.playerId} />
+              {setup?.settingUp && !setup.readOnly ? (
+                <LeaveSeat setup={setup} side={side} army={army} last={at === side.armies.length - 1} />
+              ) : null}
             </h2>
             <ArmyIdentity army={army} className="mt-0.5" />
             {/*
@@ -170,11 +179,18 @@ export const SidePanel = memo(function SidePanel({
               send={send}
               choiceRound={view.status === 'playing' ? view.round : 0}
             />
+            {setup ? <ArmySetup setup={setup} side={side} army={army} /> : null}
           </div>
         ))}
       </div>
+      {setup ? (
+        <>
+          <OpenPlaces setup={setup} side={side.index} />
+          <SideFooter setup={setup} side={side.index} />
+        </>
+      ) : null}
 
-      {view.settings.manual ? (
+      {!missionsKnown ? null : view.settings.manual ? (
         <>
           <ManualScore side={side} actionable pending={pending} send={send} />
           {reminders}

@@ -15,7 +15,7 @@ import { replayBattleBatch } from '../../functions'
 import { deploymentFor } from '../../battleSummary'
 import { replayPreloadBatches } from '../../replayPrefetch'
 import { missionCardsByKey } from './missionDeck'
-import { battleGroupsQuery, battleReplayKey, deploymentsQuery, gameReferencesQuery, replayAtQuery } from '../../queries'
+import { battleGroupsQuery, battleReplayKey, deploymentsQuery, gameReferencesQuery, meQuery, replayAtQuery } from '../../queries'
 import { formatName, sides, takesPart, type Side, type SideMission } from '../../sides'
 import { ArmyIdentity } from './ArmyIdentity'
 import { PlayerName } from './PlayerName'
@@ -37,6 +37,10 @@ import { SpectatorInvite } from './SpectatorInvite'
 import { chunks } from '../../../core/collections'
 import { useWatchBattle } from './useWatchBattle'
 import { usePatrolPack } from './setup/patrol'
+import { ArmySetup, EmptySide, OpenPlaces, SideFooter } from './setup/ArmySetup'
+import { SetupChecklist } from './setup/Checklist'
+import { type BattleSetup, useBattleSetup } from './setup/useBattleSetup'
+import { MapCard } from './MapCard'
 
 type Props = {
   view: BattleView
@@ -120,6 +124,9 @@ export function Spectator({
   const report = frame?.report ?? currentReport
   const [combatSelection, setCombatSelection] = useState<BattleCombatSelection | null>(null)
   const table = useMemo(() => sides(view, missions), [missions, view])
+  const setup = useBattleSetup({ view, table })
+  const { settingUp } = setup
+  const { data: me } = useQuery(meQuery())
   const { data: deployments } = useQuery(deploymentsQuery())
   const { data: references } = useQuery(gameReferencesQuery())
   const deployment = deploymentFor(view.deploymentId, deployments)
@@ -159,11 +166,20 @@ export function Spectator({
               key={side.index}
               view={view}
               side={side}
+              setup={settingUp ? setup : null}
               onSimulate={setCombatSelection}
               referenceFor={referenceFor}
               className={side.index === 0 ? 'lg:col-start-1' : 'lg:col-start-3 lg:row-start-1'}
             />
           ))}
+
+          {settingUp
+            ? [0, 1]
+                .filter((index) => !table.some((side) => side.index === index))
+                .map((side) => (
+                  <EmptySide key={side} setup={setup} side={side} className={side ? 'lg:col-start-3 lg:row-start-1' : 'lg:col-start-1'} />
+                ))
+            : null}
 
           <section className="min-w-0 space-y-5 lg:col-start-2 lg:row-start-1 lg:border-x lg:border-edge lg:px-5">
             {view.sealedEventToken || view.groupId ? (
@@ -181,44 +197,73 @@ export function Spectator({
                 {view.groupId ? <GroupLink token={view.token} /> : null}
               </div>
             ) : null}
-            <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
-              {view.settings.manual ? (
-                <Fact label="Tracking" value="Manual" />
-              ) : (
-                <>
-                  <Fact label="Mission pack" value={missionPack?.name ?? patrol?.name ?? 'Not chosen'} />
-                  <BattlefieldFact view={view} deployment={deployment} />
-                  <Fact label="Attacker" value={view.players.find((player) => player.id === view.attackerId)?.name ?? 'Not chosen'} />
-                </>
-              )}
-              <Fact label="Battle size" value={battleSizeText(view) ?? 'Not set'} />
-              {view.referee ? <Fact label="Referee" value={view.referee.name} /> : null}
-            </dl>
-            {view.settings.manual ? <p className="text-xs text-dim">{MANUAL_TRACKING_LIMITS}</p> : null}
+            {settingUp ? (
+              <>
+                <p className="text-sm text-dim">
+                  The players are still setting up. Their choices show here, and the battle opens on this page once they start.
+                  {me ? null : (
+                    <>
+                      {' '}
+                      <Link to="/sign-in" search={{ next: `/battles/${view.token}` }} rel="nofollow" className="text-info hover:text-bone">
+                        Sign in to play
+                      </Link>
+                    </>
+                  )}
+                </p>
+                {view.referee ? <p className="text-sm text-dim">Refereed by {view.referee.name}</p> : null}
+                <SetupChecklist setup={setup} />
+                <MapCard view={view} />
+              </>
+            ) : (
+              <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+                {view.settings.manual ? (
+                  <Fact label="Mission pack" value={missionPack?.name ?? 'None'} />
+                ) : (
+                  <>
+                    <Fact label="Mission pack" value={missionPack?.name ?? patrol?.name ?? 'Not chosen'} />
+                    <BattlefieldFact view={view} deployment={deployment} />
+                    <Fact label="Attacker" value={view.players.find((player) => player.id === view.attackerId)?.name ?? 'Not chosen'} />
+                  </>
+                )}
+                <Fact label="Battle size" value={battleSizeText(view) ?? 'Not set'} />
+                {view.referee ? <Fact label="Referee" value={view.referee.name} /> : null}
+              </dl>
+            )}
+            {view.settings.manual && !settingUp ? (
+              <p className="text-xs text-dim">
+                {view.settings.missionsLater && missionPack
+                  ? 'Scored by hand until both armies are in and the mission cards are dealt.'
+                  : MANUAL_TRACKING_LIMITS}
+              </p>
+            ) : null}
             {currentView.status === 'finished' ? null : (
               <SpectatorInvite view={currentView} className="phone-bleed border-t border-edge bleed-px-0 pt-3" />
             )}
-            <div className="phone-bleed border-t border-edge bleed-px-0 pt-4">
-              <BattleEvents token={view.token} players={reportPlayers(view.players)} sides={table} entries={report} clock={clock} />
-            </div>
+            {settingUp ? null : (
+              <div className="phone-bleed border-t border-edge bleed-px-0 pt-4">
+                <BattleEvents token={view.token} players={reportPlayers(view.players)} sides={table} entries={report} clock={clock} />
+              </div>
+            )}
           </section>
         </div>
       </main>
       {/* The latest event is not pinned, so a live battle keeps following new events until someone scrubs back. */}
-      <ReplayTimeline
-        points={timeline}
-        index={selectedIndex}
-        onSelect={(next) => {
-          const historical = next !== timeline.at(-1)?.seq
-          if (historical && !replayUsed.current) {
-            replayUsed.current = true
-            posthog.capture('battle_replay_used', { status: currentView.status })
-          }
-          setSelectedSeq(historical ? next : null)
-        }}
-        loading={replay.isFetching}
-        error={replay.isError || replay.data?.kind === 'unavailable'}
-      />
+      {currentView.status === 'setup' ? null : (
+        <ReplayTimeline
+          points={timeline}
+          index={selectedIndex}
+          onSelect={(next) => {
+            const historical = next !== timeline.at(-1)?.seq
+            if (historical && !replayUsed.current) {
+              replayUsed.current = true
+              posthog.capture('battle_replay_used', { status: currentView.status })
+            }
+            setSelectedSeq(historical ? next : null)
+          }}
+          loading={replay.isFetching}
+          error={replay.isError || replay.data?.kind === 'unavailable'}
+        />
+      )}
     </>
   )
 }
@@ -327,12 +372,15 @@ function ReplayTimeline({
 function SpectatorSide({
   view,
   side,
+  setup,
   referenceFor,
   onSimulate,
   className,
 }: {
   view: BattleView
   side: Side
+  /** Present while the battle is being set up, when a side reads what it has rather than what it scored. */
+  setup: BattleSetup | null
   referenceFor: (key: string) => ReferenceCard | undefined
   className: string
   onSimulate: (selection: BattleCombatSelection) => void
@@ -373,10 +421,17 @@ function SpectatorSide({
               pending={false}
               send={ignoreCommand}
             />
+            {setup ? <ArmySetup setup={setup} side={side} army={army} /> : null}
           </div>
         ))}
       </div>
-      {view.settings.manual ? (
+      {setup ? (
+        <>
+          <OpenPlaces setup={setup} side={side.index} />
+          <SideFooter setup={setup} side={side.index} />
+          <PrimaryMission {...cardProps} />
+        </>
+      ) : view.settings.manual ? (
         <ManualScore side={side} actionable={false} pending={false} send={ignoreCommand} />
       ) : (
         <>

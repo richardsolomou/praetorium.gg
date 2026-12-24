@@ -61,6 +61,7 @@ export function PrimaryMission({ view, side, pending, send, referenceFor, guides
           />
           <Total total={side.primary} cap={guides.primary} stat="primary" small />
         </div>
+        <EnteredByHand points={side.captain.handScored?.primary} />
         <MissionSelectionRecords records={side.captain.missionSelections ?? []} cardKey={side.primaryCard.key} />
         <MissionChoices
           view={view}
@@ -157,6 +158,7 @@ export function SecondaryMissions({ view, side, pending, send, referenceFor, gui
         </p>
         <Total total={side.secondary} cap={guides.secondary} stat="secondary" small />
       </div>
+      <EnteredByHand points={side.captain.handScored?.secondary} className={PANEL_INSET} />
       {visible.length ? null : <p className={cn('py-1 text-xs text-dim', PANEL_INSET)}>No active missions.</p>}
       {/* A discarded card stays in the list, struck through, so the hand reads as it was played. */}
       <ul className={cn('divide-y divide-edge border-b border-edge', visible.length ? '' : 'hidden')}>
@@ -279,6 +281,16 @@ function ScoredRounds({ rounds }: { rounds: { round: number; points: number }[] 
 }
 
 /** A running total against the ceiling it plays to, or with its unit when nothing caps it. */
+/** Points a total holds from before its battle dealt missions, which no card scored. */
+function EnteredByHand({ points, className }: { points: number | undefined; className?: string }) {
+  if (!points) return null
+  return (
+    <p data-hand-scored className={cn('text-xs text-dim', className)}>
+      Includes {points} VP entered by hand before the cards were dealt
+    </p>
+  )
+}
+
 function Total({ total, cap, stat, small = false }: { total: number; cap?: number | null; stat: string; small?: boolean }) {
   return (
     <span className={cn('figure readout shrink-0 text-bone', small ? 'text-lg' : 'text-2xl')}>
