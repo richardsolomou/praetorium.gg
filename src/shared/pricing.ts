@@ -446,7 +446,7 @@ function savedDatasheetName(
  */
 const unbuiltNameOf = (
   loaded: LoadedCatalogue,
-  data: PriceInput,
+  data: Pick<PriceInput, 'catalogueId'>,
   names: ImportNames['datasheetNames'] | undefined,
   saved: PriceInput['units'][number],
 ) => servedFrozenPick(saved)?.name ?? savedDatasheetName(loaded, names, data.catalogueId, saved.entryId, saved.rulesVersion)
