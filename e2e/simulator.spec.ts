@@ -1457,6 +1457,8 @@ test('defender can add a squad to a standalone Captain', async ({ page }) => {
     await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click()
   })
   await chooseOption(page, 'Defender add attached unit', 'Intercessor Squad')
+  // The squad takes the Captain's row as it loads, so a press queued on the disabled button there would land on the squad's.
+  await expect(defender.getByLabel('Defender Captain loadout', { exact: true })).toBeEnabled()
   await defender.getByRole('button', { name: 'Remove defender Captain', exact: true }).click()
   await expect(defender.locator('[data-combat-member]')).toHaveCount(1)
   await expect(defender.getByRole('button', { name: 'Remove defender Intercessor Squad', exact: true })).toBeDisabled()
