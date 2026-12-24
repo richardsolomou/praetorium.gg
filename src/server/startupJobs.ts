@@ -18,14 +18,14 @@ export function startupJobs(
   pause: (ms: number) => Promise<unknown> = (ms) => delay(ms, undefined, { ref: false }),
 ) {
   let last: Promise<unknown> | undefined
-  return (name: string, work: () => unknown) => {
+  return (name: string, work: () => unknown, severity: 'warn' | 'error' = 'error') => {
     const before = last
     const start = async () => {
       if (before) {
         await before
         await pause(PAUSE_MS)
       }
-      const failed = (error: unknown) => reportServerFailure({ event: `${name}_failed`, error }, 'warn')
+      const failed = (error: unknown) => reportServerFailure({ event: `${name}_failed`, error }, severity)
       try {
         // Before the job's own time starts: a start can take minutes to be ready, and jobs let go by the limit meanwhile
         // would all begin together once it is.

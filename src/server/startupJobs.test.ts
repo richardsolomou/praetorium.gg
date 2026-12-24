@@ -18,7 +18,7 @@ function pauses() {
 }
 
 it('starts the first job at once when the server is ready, then one at a time, past a failure', async () => {
-  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  vi.spyOn(console, 'error').mockImplementation(() => {})
   let answer!: () => void
   const { pause, end } = pauses()
   const atStart = startupJobs(() => new Promise<void>((resolve) => (answer = resolve)), pause)
@@ -42,7 +42,7 @@ it('starts the first job at once when the server is ready, then one at a time, p
   await vi.waitFor(() => expect(started).toEqual(['ratings', 'failing']))
   await end(2_000)
   await vi.waitFor(() => expect(started).toEqual(['ratings', 'failing', 'prices']))
-  expect(console.warn).toHaveBeenCalledWith(expect.objectContaining({ event: 'failing_failed' }))
+  expect(console.error).toHaveBeenCalledWith(expect.objectContaining({ event: 'failing_failed' }))
   finish()
 })
 
