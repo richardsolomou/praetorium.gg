@@ -420,7 +420,7 @@ function SpectatorSide({
               key={army.playerId}
               army={army}
               token={view.token}
-              round={view.round}
+              battle={view}
               actionable={false}
               pending={false}
               send={ignoreCommand}

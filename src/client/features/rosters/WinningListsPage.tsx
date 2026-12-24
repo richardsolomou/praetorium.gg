@@ -4,7 +4,7 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { Copy, ExternalLink, Trophy } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { facetMatches, facetText, periodBounds, withinPeriod } from '../../../core/listFilter'
+import { type Facet, facetActive, facetMatches, facetText, periodBounds, withinPeriod } from '../../../core/listFilter'
 import { editionFamilyId, listFamilyId } from '../../../core/catalogueEdition'
 import { groupBy } from '../../../core/collections'
 import { routeSlug } from '../../../core/slug'
@@ -49,9 +49,18 @@ import { RosterViews } from './RosterViews'
 import { TournamentListSources } from './TournamentListSources'
 import { openWinningImport } from './winningListImport'
 import { WINNING_FACETS, type DiscoverSearch, type WinningSearch } from './rosterSearch'
-import { winningListCounts, winningListFilters, winningListMatches, type WinningListFacts } from './winningListCounts'
+import {
+  listsOffering,
+  winningListCounts,
+  winningListFilters,
+  winningListMatches,
+  winningListTotals,
+  type WinningListFacts,
+} from './winningListCounts'
 import { NO_MATCHES_BESIDE_FILTERS } from './RosterFilters'
 import { SaveListToggle } from './SaveListToggle'
+import { MostTaken, narrowing } from './MostTaken'
+import { sharesByFaction, showsShares, tournamentShares } from './tournamentShares'
 
 export type WinningList = NonNullable<QueryData<typeof winningListsQuery>['lists']>[number]
 
@@ -89,10 +98,11 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
   const slugsOfFamily = groupBy(factions, (faction) => editionFamilyId(faction.id))
   const filters = winningListFilters(facets, new Set(factions.map((faction) => faction.slug)))
   const read = (lists ?? []).map((list) => {
-    const faction = factions.find((entry) => entry.id === list.catalogueId)
+    // By its own book, else its family's where the index leaves that rules version out.
+    const faction = factions.find((entry) => entry.id === list.catalogueId) ?? factions.find((entry) => entry.id === listFamilyId(list))
     const detachments = list.detachmentIds.flatMap((id) => {
-      const name = faction?.detachments.find((entry) => entry.id === id)?.name
-      return name ? [{ name, slug: routeSlug(name) }] : []
+      const found = faction?.detachments.find((entry) => entry.id === id)
+      return found ? [{ name: found.name, slug: routeSlug(found.name), page: found.referenceRoute }] : []
     })
     const facts: WinningListFacts = {
       faction: (slugsOfFamily.get(listFamilyId(list)) ?? []).map((entry) => entry.slug),
@@ -125,6 +135,21 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
           .includes(query)),
   )
   const shown = searched.filter(({ facts }) => winningListMatches(facts, filters))
+  // Which factions offer each Detachment, so one shared by several chapters is read among all of theirs.
+  const offeredBy = new Map<string, Set<string>>()
+  for (const { slug, detachments } of families)
+    for (const { name } of detachments) offeredBy.set(routeSlug(name), (offeredBy.get(routeSlug(name)) ?? new Set()).add(slug))
+  /** The faction a Detachment or unit belongs to or, where several do, the book they share a heading with. */
+  const emblemOf = (every: ReadonlySet<string> | undefined) => {
+    // Within one faction every choice would wear the same emblem, which tells none apart.
+    if (facets.faction?.in.length === 1) return undefined
+    // Among the factions chosen it wears theirs, where one alone offers it.
+    const own = [...(every ?? [])].filter((slug) => facets.faction?.in.includes(slug))
+    const offering = own.length ? new Set(own) : every
+    const shelves = factionGroups.filter(({ items }) => items.some(({ value }) => offering?.has(value)))
+    if (offering?.size === 1) return shelves[0]?.items.find(({ value }) => offering.has(value))?.faction
+    return shelves.length === 1 ? shelves[0]!.items.find(({ label }) => label === shelves[0]!.label)?.faction : undefined
+  }
   // A detachment's choices follow the factions chosen, and one several chapters share is one choice.
   const detachmentChoices = [
     ...new Map(
@@ -133,8 +158,15 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
         .flatMap(({ detachments }) => detachments.map((detachment) => [detachment.slug, detachment.name] as const)),
     ),
   ]
-    .map(([value, label]) => ({ value, label }))
+    .map(([value, label]) => ({ value, label, faction: emblemOf(offeredBy.get(value)) }))
     .toSorted((left, right) => left.label.localeCompare(right.label))
+  // Whose lists take each unit, so one a single faction fields wears its emblem and an ally of several armies wears none.
+  const fieldedBy = new Map<string, Set<string>>()
+  for (const { list, faction } of read) {
+    const slug = families.find(({ family }) => family === listFamilyId(list))?.slug
+    if (!slug || !faction) continue
+    for (const { id } of list.datasheets) fieldedBy.set(id, (fieldedBy.get(id) ?? new Set()).add(slug))
+  }
   // Units follow the factions chosen too, so the choices are what those lists field, once each, and an ID a link chose.
   const chosenUnits = new Set([...(facets.unit?.in ?? []), ...(facets.unit?.out ?? [])])
   const unitChoices = [
@@ -150,7 +182,7 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
         ),
     ),
   ]
-    .map(([value, label]) => ({ value, label }))
+    .map(([value, label]) => ({ value, label, faction: emblemOf(fieldedBy.get(value)) }))
     .toSorted((left, right) => left.label.localeCompare(right.label))
   const dimensions: FilterDimension[] = [
     { key: 'faction', label: 'Faction', groups: factionGroups, pinned: true },
@@ -172,19 +204,31 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
     },
   ]
   // Counted once every list is checked and the factions are in, so a list still arriving never makes a choice nought.
-  const counts =
-    lists && !checking && factionIndex.isSuccess
-      ? winningListCounts(
-          searched.map(({ facts }) => facts),
-          filters,
-        )
-      : undefined
-  const counted = dimensions.map((dimension) =>
-    countedDimension(dimension, counts?.[dimension.key as (typeof WINNING_FACETS)[number]], NO_MATCHES_BESIDE_FILTERS),
-  )
+  const countable = lists && !checking && factionIndex.isSuccess ? searched.map(({ facts }) => facts) : undefined
+  const countedUnder = (asked: typeof filters) => {
+    const counts = countable && winningListCounts(countable, asked)
+    const totals = countable && winningListTotals(countable, asked)
+    return dimensions.map((dimension) => {
+      const key = dimension.key as (typeof WINNING_FACETS)[number]
+      return countedDimension(
+        dimension,
+        counts?.[key],
+        NO_MATCHES_BESIDE_FILTERS,
+        showsShares(key, facets.faction)
+          ? tournamentShares(totals?.[key])
+          : // Choosing one Detachment changes what the others are counted among, so then only the numbers are said.
+            key === 'detachment' && countable && !facetActive(filters.detachment)
+            ? sharesByFaction(listsOffering(countable, filters, offeredBy))
+            : undefined,
+      )
+    })
+  }
+  const counted = countedUnder(filters)
+  const lineFilters = narrowing(filters)
   const active = Object.values(search).some(Boolean)
   const choose = (next: WinningSearch) =>
     void navigate({ to: '/rosters', search: { view: 'tournament-lists', ...next }, replace: true, resetScroll: false })
+  const chooseFacet = (key: string, facet: Facet | undefined) => choose({ ...search, [key]: facetText(facet) })
 
   const create = useNewRoster()
   const draft = useClientValue(peekGuestDraft, null)
@@ -211,25 +255,28 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
         <RosterViews view="tournament-lists" />
       </PageHeader>
       <PageContent className="space-y-6">
-        <FilterBar
-          scope="rosters:winning"
-          onboarding="discover-filters"
-          label="List"
-          query={search.q ?? ''}
-          onQuery={(next) => choose({ ...search, q: next.trim() || undefined })}
-          placeholder="Search lists, events, units…"
-          maxQueryLength={ROSTER_SEARCH_MAX_LENGTH}
-          dimensions={counted}
-          value={facets}
-          onChange={(key, facet) => choose({ ...search, [key]: facetText(facet) })}
-          period={{
-            label: 'Played',
-            value: periodSearch(search),
-            onChange: (next) => choose({ ...search, period: undefined, from: undefined, to: undefined, ...next }),
-          }}
-          onClear={() => choose({})}
-          summary={active && lists ? countLabel(shown.length, 'list') : null}
-        />
+        <div className="space-y-2">
+          <FilterBar
+            scope="rosters:winning"
+            onboarding="discover-filters"
+            label="List"
+            query={search.q ?? ''}
+            onQuery={(next) => choose({ ...search, q: next.trim() || undefined })}
+            placeholder="Search lists, events, units…"
+            maxQueryLength={ROSTER_SEARCH_MAX_LENGTH}
+            dimensions={counted}
+            value={facets}
+            onChange={chooseFacet}
+            period={{
+              label: 'Played',
+              value: periodSearch(search),
+              onChange: (next) => choose({ ...search, period: undefined, from: undefined, to: undefined, ...next }),
+            }}
+            onClear={() => choose({})}
+            summary={active && lists ? countLabel(shown.length, 'list') : null}
+          />
+          <MostTaken dimensions={lineFilters === filters ? counted : countedUnder(lineFilters)} value={facets} onChange={chooseFacet} />
+        </div>
         {open.isError ? <Problem>Could not open that list: {errorMessage(open.error)}</Problem> : null}
         {create.saveError ? <Problem>{create.saveError}</Problem> : null}
         <section data-onboarding="discover-results">

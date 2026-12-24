@@ -5,7 +5,7 @@ export function refuse(code: RefusalCode, message: string): Refusal {
   return { code, message }
 }
 
-export function sameSide(state: BattleState, left: PlayerId | null, right: PlayerId): boolean {
+export function sameSide(state: { players: readonly { id: PlayerId; side: number }[] }, left: PlayerId | null, right: PlayerId): boolean {
   const leftSide = state.players.find((player) => player.id === left)?.side
   return leftSide !== undefined && leftSide === state.players.find((player) => player.id === right)?.side
 }

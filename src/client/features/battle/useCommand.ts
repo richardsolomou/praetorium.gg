@@ -33,6 +33,14 @@ export type SendCommand = (
     /** The screen worked out on this device now shows the command, ahead of the service's answer. */
     shown?: () => void
     complete?: (appended: boolean) => void
+    /**
+     * For a later step of a write sent as several commands, as Correct's swap: the part of the screen the step relies on.
+     * The step goes only to the history the step ahead of it answered with; when the other seat wrote first and the newer
+     * screen reads the same here, it is sent again there as a new command, which the service checks afresh.
+     */
+    holds?: (view: BattleView) => string
+    /** What the player is told when the command doesn't land, as which steps ahead of it were saved. */
+    failed?: string
   },
 ) => void
 /** Why a command failed, a new object each time, so the same reason twice in a row is said twice. */
@@ -43,6 +51,10 @@ type QueuedCommand = {
   background?: boolean
   onlyAt?: number
   complete?: (appended: boolean) => void
+  holds?: (view: BattleView) => string
+  failed?: string
+  /** How many times a stale later step was sent again (`holds`). */
+  tries?: number
   /** The operation ID a press made while another waited on its answer was saved on the device under (`saveWaitingPress`). */
   saved?: Promise<string | null>
 }
@@ -61,6 +73,9 @@ const MOMENTS = new Set<string>(['score', 'score-secondary', 'score-settlement',
 
 type Answer = Awaited<ReturnType<typeof submit>>
 type BattleScreen = Extract<NonNullable<Answer['screen']>, { kind: 'battle' }>
+type BattleView = BattleScreen['view']
+/** How many times a later step is sent again after the other seat wrote first, so a busy table can't keep it looping. */
+const STEP_RETRIES = 2
 
 const SETUP_CHANGED = 'That choice didn’t save. Choose it again.'
 
@@ -186,6 +201,8 @@ async function sendQueued({
   unshown?: RefObject<Set<QueuedCommand>>
 }) {
   draining.current = true
+  // The service's newest answer in this run, the history a later step was worked out against (`holds`).
+  let answered: BattleView | undefined
   try {
     while (queued.current.length) {
       const item = queued.current.shift()
@@ -195,11 +212,19 @@ async function sendQueued({
         // Only a press saved while it waited yields first: any other is sent in this tick, so a command queued right after
         // it, as an effect queues one, finds it ahead (`saveWaitingPress`).
         const operationId = item.saved ? ((await item.saved.catch(() => null)) ?? undefined) : undefined
+        const expected = item.holds && answered ? item.holds(answered) : undefined
+        if (expected !== undefined) item.onlyAt = answered!.seq
         const expectedSeq = item.onlyAt ?? seen.current
         const answer = await submit({ data: { token, expectedSeq, command: item.command, operationId } })
         const { result, screen } = answer
-        const problem = explain(answer, item, queued.current)
-        if (!item.background || result.outcome === 'refused') setProblem(problem)
+        const again =
+          result.outcome === 'stale' &&
+          expected !== undefined &&
+          screen?.kind === 'battle' &&
+          (item.tries ?? 0) < STEP_RETRIES &&
+          item.holds!(screen.view) === expected
+        const problem = again || result.outcome === 'appended' ? null : (item.failed ?? explain(answer, item, queued.current))
+        if (!again && (!item.background || result.outcome === 'refused')) setProblem(problem)
         // A realtime refetch that landed while this command was in flight can hold a newer screen than its answer, and so can
         // the predictions of commands queued behind it, unless this one failed and they are about to be dropped.
         const shown = queryClient.setQueryData(battleQuery(token).queryKey, (held) =>
@@ -215,6 +240,14 @@ async function sendQueued({
         if (shown?.kind === 'battle' && screen?.kind === 'battle' && shown.view.seq === screen.view.seq) predictions.delete(shown)
         if (projection?.current && screen?.kind === 'battle') projection.current.confirmed = screen
         if (screen?.kind === 'battle') seen.current = Math.max(seen.current, screen.view.seq)
+        if (screen?.kind === 'battle') answered = screen.view
+        if (again) {
+          // Its saved copy was taken back with the stale answer (`submit`), so it goes again under a new operation ID.
+          item.saved = undefined
+          item.tries = (item.tries ?? 0) + 1
+          queued.current.unshift(item)
+          continue
+        }
         // Before the snapshot write yields, so the screen and anything shown ahead of it change in one render.
         item.complete?.(result.outcome === 'appended')
         void queryClient.invalidateQueries({ queryKey: reportKey(token) })
@@ -385,6 +418,8 @@ export function useCommand(token: string, seq: number) {
         background: options?.background,
         onlyAt: options?.onlyAt,
         complete: options?.complete,
+        holds: options?.holds,
+        failed: options?.failed,
       }
       // A command queued behind one still waiting on its answer is saved on the device now, against the history that one
       // leaves, rather than only when its turn to send comes.

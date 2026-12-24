@@ -1411,3 +1411,63 @@ it('takes as many single re-rolls as a unit’s rules stack, as five from two ru
   scenario.options.singleRerolls = ['hit', 'hit', 'wound', 'wound', 'damage']
   expect(combatSchema.safeParse(scenario).success).toBe(true)
 })
+
+describe('what each weapon’s attacks come to', () => {
+  const breakdown = (scenario: CombatInput) => calculateCombat(scenario, undefined, { breakdown: true }).breakdown!
+  const steps = (weapon: CombatInput['weapons'][number], more: Partial<typeof weapon>) => ({ ...weapon, ...more })
+
+  it('is the mean of each step, with the extra hits and wounds its abilities give', () => {
+    // Of six 3+ attacks, three hit, one is a critical that hits twice and wounds once by Lethal Hits. The four other hits
+    // wound on a 4+, and a third of those wounds are Devastating; a 3+ save stops two thirds of the rest.
+    const scenario = input()
+    Object.assign(scenario.target.groups[0]!, { models: 20, save: 3 })
+    Object.assign(scenario.weapons[0]!, {
+      count: 6,
+      sustained: 1,
+      lethal: true,
+      devastating: true,
+      damage: { dice: 0, sides: 6, bonus: 1 },
+    })
+    const [weapon] = breakdown(scenario).weapons
+    expect(weapon!.attacks).toBeCloseTo(6, 9)
+    expect(weapon!.hits).toBeCloseTo(5, 9)
+    expect(weapon!.wounds).toBeCloseTo(1 + 4 / 2, 9)
+    expect(weapon!.unsaved).toBeCloseTo(4 / 6 + (1 + 4 / 3) / 3, 9)
+    expect(weapon!.damage).toBeCloseTo(weapon!.unsaved, 9)
+  })
+
+  it('counts a later weapon only while the target stands, and no damage past its last wound', () => {
+    // Two automatic hits wound a lone one-wound model on a 2+: it survives both 1 time in 36.
+    const scenario = input()
+    Object.assign(scenario.target.groups[0]!, { models: 1, wounds: 1 })
+    const gun = steps(scenario.weapons[0]!, { count: 2, strength: 8, torrent: true })
+    scenario.weapons = [gun, gun]
+    const [first, second] = breakdown(scenario).weapons
+    expect(first!.unsaved).toBeCloseTo(5 / 3, 9)
+    expect(first!.damage).toBeCloseTo(35 / 36, 9)
+    expect(second!.attacks).toBeCloseTo(2 / 36, 9)
+    expect(second!.damage).toBeCloseTo(35 / 36 ** 2, 9)
+  })
+
+  it('adds up to the headline with mixed saves, a re-roll and mortal wounds, and names each weapon by its place', () => {
+    const scenario = input()
+    const [gun] = scenario.weapons
+    scenario.target.groups = [
+      { models: 2, toughness: 4, save: 3, invulnerable: null, wounds: 2 },
+      { models: 1, toughness: 5, save: 2, invulnerable: 4, wounds: 4 },
+    ]
+    scenario.weapons = [
+      steps(gun!, { count: 9, range: 12 }),
+      steps(gun!, { count: 10, ap: -1, damage: { dice: 0, sides: 6, bonus: 1 } }),
+      steps(gun!, { count: 3, strength: 8, ap: -3, devastating: true, damage: { dice: 1, sides: 6, bonus: 0 } }),
+    ]
+    Object.assign(scenario.options, { distance: 18, commandReroll: 'wound' })
+    scenario.mortalWounds = [{ timing: 'after', rolls: 2, outcomes: [{ min: 4, max: 6, damage: { dice: 1, sides: 3, bonus: 0 } }] }]
+    const result = calculateCombat(scenario, undefined, { breakdown: true })
+    const { weapons, mortalWounds } = result.breakdown!
+    expect(weapons.map(({ weapon }) => weapon)).toEqual([1, 2])
+    expect(mortalWounds).toBeGreaterThan(0)
+    expect(weapons.reduce((total, { damage }) => total + damage, mortalWounds)).toBeCloseTo(result.meanDamage, 9)
+    expect(result.damage).toEqual(calculateCombat(scenario).damage)
+  })
+})

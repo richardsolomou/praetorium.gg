@@ -58,7 +58,7 @@ A tournament or hidden-list game seals a list with a custom unit only where its 
 
 ## Unit actions
 
-Open a card's menu, or right-click it, for **Duplicate unit**, **Customise unit**, **Save loadout** and **Delete unit**.
+Open a card's menu, or right-click it, for **Duplicate unit**, **Customise unit**, **Save loadout** and **Delete unit**. After you delete a unit, press **Undo** in the message to put it back where it was, with its loadout and anything attached to it.
 
 **Save loadout** keeps the model count, wargear and custom name, up to 100 per account. It appears beneath its datasheet in the picker for any roster of the same army. Enhancements, upgrades, Warlord and attachments aren't kept.
 
