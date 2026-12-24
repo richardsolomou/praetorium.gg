@@ -13,10 +13,15 @@ import {
 import type { ArmyChoiceUse, Command } from '../../../core/battle'
 import { type BattleChoice, battleChipLabels, savedBattleChoice } from '../../../core/battleChoices'
 import { pressedClass } from '../../components/pressedClass'
+import { armyPickCorrectable, CorrectArmyPick } from './CorrectArmyPick'
 import type { Army } from '../../sides'
+import type { SendCommand } from './useCommand'
 
 /** The fields of a `use-army-choice` for the army that a row sends. */
 export type ArmyPickFields = Omit<Extract<Command, { kind: 'use-army-choice' }>, 'kind' | 'rule' | 'unitKey' | 'playerId'>
+/** What a later step of a pick sent as several commands relies on, and what the player is told if it doesn't land. */
+export type PickStep = Pick<NonNullable<Parameters<SendCommand>[1]>, 'holds' | 'failed'>
+export type SendPick = (fields: ArmyPickFields, step?: PickStep) => void
 
 const rounds = (marks: readonly number[]) => marks.map((round) => `R${round}`).join(' ')
 const and = (items: readonly string[]) => (items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}` : (items[0] ?? ''))
@@ -43,7 +48,7 @@ export function ArmyPickRow({
   /** Whether this device can't record now: it doesn't play the army, or a command is on its way. */
   disabled: boolean
   groupLabel: string
-  onSend: (fields: ArmyPickFields) => void
+  onSend: SendPick
   className?: string
   /** The row as it always was, for a rule its list froze no limits for. */
   unlimited: ReactNode
@@ -207,6 +212,11 @@ export function ArmyPickRow({
         Completed
       </Button>
     ) : null
+  // Correct is the player's own: the opponent and spectators read the row only.
+  const correct = (place: string) =>
+    disabled || !armyPickCorrectable(army, choice, battle, clock) ? null : (
+      <CorrectArmyPick army={army} choice={choice} battle={battle} clock={clock} onSend={onSend} className={place} />
+    )
   const lines = (texts: readonly string[]) =>
     texts.map((text) => (
       <p key={text} className="text-xs text-dim">
@@ -226,18 +236,21 @@ export function ArmyPickRow({
           </fieldset>
           <span className="text-xs text-dim">{selection.lasts === 'until-completed' ? 'Until completed' : 'All battle'}</span>
           {completed('ml-auto')}
+          {correct(completion ? '' : 'ml-auto')}
         </div>
         {lines(overNote)}
       </div>
     )
   }
 
-  const action = completed('ml-auto shrink-0')
+  const done = completed('ml-auto shrink-0')
+  const fix = correct(done ? 'shrink-0' : 'ml-auto shrink-0')
   const foot =
-    notes.length || action ? (
+    notes.length || done || fix ? (
       <div className="flex items-start gap-2">
         <div className="flex min-w-0 flex-col gap-1">{lines(notes)}</div>
-        {action}
+        {done}
+        {fix}
       </div>
     ) : null
 

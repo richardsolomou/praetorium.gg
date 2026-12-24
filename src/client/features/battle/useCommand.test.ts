@@ -203,6 +203,55 @@ describe('a write that holds only for the screen it was worked out from', () => 
   })
 })
 
+describe('a later step of a correction the other seat wrote ahead of', () => {
+  const answer = (outcome: string, seq: number, picks: string) => ({
+    result: { outcome, seq },
+    screen: { kind: 'battle', view: { seq, status: 'playing', picks } },
+  })
+  const first = { command: { kind: 'use-army-choice' } as never, basedOn: 4 }
+  const later = (complete = vi.fn()) => ({
+    ...first,
+    holds: ((view: { picks: string }) => view.picks) as never,
+    failed: 'Only part of that correction was saved.',
+    saved: Promise.resolve('saved-behind'),
+    complete,
+  })
+  const sent = () => submit.mock.calls.map(([{ data }]) => [data.expectedSeq, data.operationId])
+
+  it('is sent again as a new command at the newer history when the army’s picks read the same there', async () => {
+    writeAppSnapshot.mockResolvedValue(undefined)
+    submit
+      .mockClear()
+      .mockResolvedValueOnce(answer('appended', 5, 'swapping'))
+      .mockResolvedValueOnce(answer('stale', 6, 'swapping'))
+      .mockResolvedValueOnce(answer('appended', 7, 'swapped'))
+    const setProblem = vi.fn()
+    const complete = vi.fn()
+    await drain({ seen: { current: 4 }, setProblem, queued: { current: [first, later(complete)] } })
+    expect(sent()).toEqual([
+      [4, undefined],
+      [5, 'saved-behind'],
+      [6, undefined],
+    ])
+    expect(complete).toHaveBeenCalledExactlyOnceWith(true)
+    expect(setProblem).toHaveBeenLastCalledWith(null)
+  })
+
+  it('stops, saying what was saved, when the other seat changed the army’s picks', async () => {
+    writeAppSnapshot.mockResolvedValue(undefined)
+    submit
+      .mockClear()
+      .mockResolvedValueOnce(answer('appended', 5, 'swapping'))
+      .mockResolvedValueOnce(answer('stale', 6, 'changed'))
+    const setProblem = vi.fn()
+    const behind = vi.fn()
+    await drain({ seen: { current: 4 }, setProblem, queued: { current: [first, later(), later(behind)] } })
+    expect(sent()).toHaveLength(2)
+    expect(behind).toHaveBeenCalledExactlyOnceWith(false)
+    expect(setProblem).toHaveBeenLastCalledWith('Only part of that correction was saved.')
+  })
+})
+
 describe('a command queued in the same tick as the one ahead of it', () => {
   it('finds that one already sending, so it is saved on the device behind it', () => {
     submit.mockClear().mockReturnValueOnce(new Promise(() => {}))

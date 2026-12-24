@@ -28,7 +28,7 @@ import type { SendCommand } from './useCommand'
 import { fallenPicks } from './ArmyLoadout'
 import { type ChoiceUnits, choiceUnitsOf, shownChoiceLines, unitName } from './choiceUnits'
 import { PANEL_BAND, PANEL_INSET } from './panelBand'
-import { type ArmyPickFields, ArmyPickRow } from './ArmyPickRow'
+import { type ArmyPickFields, ArmyPickRow, type PickStep } from './ArmyPickRow'
 
 /**
  * The army-wide picks whose option the army uses round by round, as Combat Doctrines, read across every unit it fielded:
@@ -103,8 +103,9 @@ const optionLabel = (name: string, rounds: readonly number[]) =>
   rounds.length ? `${name}, used in round${rounds.length > 1 ? 's' : ''} ${rounds.join(', ')}` : name
 
 /** Records a change to a rule's uses for the army, or with `unitKey` for one unit this round. */
-const recorder = (army: Army, send: SendCommand) => (rule: string, change: ChoiceUseChange | ArmyPickFields, unitKey?: string) =>
-  send({ kind: 'use-army-choice', rule, ...change, ...(unitKey === undefined ? {} : { unitKey }), playerId: army.playerId })
+const recorder =
+  (army: Army, send: SendCommand) => (rule: string, change: ChoiceUseChange | ArmyPickFields, unitKey?: string, step?: PickStep) =>
+    send({ kind: 'use-army-choice', rule, ...change, ...(unitKey === undefined ? {} : { unitKey }), playerId: army.playerId }, step)
 
 /**
  * One rule's options, each marked with the rounds it was used in; those used this round read pressed. Pressing another
@@ -245,7 +246,7 @@ export function ArmyChoiceUses({ army, token, battle, actionable, pending, send,
                   battle={battle}
                   disabled={!actionable || pending}
                   groupLabel={`${rule} for ${named ? `${army.playerName}'s army` : 'the army'}`}
-                  onSend={(fields) => record(rule, fields)}
+                  onSend={(fields, step) => record(rule, fields, undefined, step)}
                   unlimited={
                     <ArmyChoiceUseChips
                       choice={choice}
@@ -315,7 +316,7 @@ export function ReminderChoiceUses({ army, token, battle, rule, actionable, pend
       disabled={!actionable || pending}
       groupLabel={`${rule} for the army`}
       className="mt-3"
-      onSend={(fields) => record(rule, fields)}
+      onSend={(fields, step) => record(rule, fields, undefined, step)}
       unlimited={
         <ArmyChoiceUseChips
           choice={choice}
