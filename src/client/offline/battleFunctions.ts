@@ -43,6 +43,7 @@ import { cachedRead, cachedPage, filteredPage } from './reads'
 import { referenceRestored } from './runtime'
 import {
   type AnsweredBattle,
+  answersFor,
   type BattleScreen,
   battleRequest,
   battleSince,
@@ -106,9 +107,10 @@ async function readBattle(
     }
     let whole = wholeAnswer(request, answered, 'refetch')
     if (!whole) return 'mismatched'
-    const seated = seatable && whole.screen.kind === 'battle' && whole.screen.view.viewerId === owner
-    if (seated && !whole.workspace) whole = await (download ?? battleWorkspace({ ...args, data: { token } }))
+    if (seatable && answersFor(whole, owner) && !whole.workspace) whole = await (download ?? battleWorkspace({ ...args, data: { token } }))
     const newest = newestAnswer(request, whole)
+    // Each read is answered for whoever is signed in as it lands, which another tab can have changed.
+    const seated = seatable && answersFor(whole, owner)
     return { screen: newest.screen, workspace: seated ? (newest.workspace ?? whole.workspace) : undefined }
   }
   const answer = await read()
@@ -489,20 +491,25 @@ async function submitSaved(
       await saving
       await settleSend(engine, resource, operationId, false)
     }
-    if (!answer.changes && (answer.screen?.kind !== 'battle' || answer.screen.view.viewerId !== ownerId)) {
-      forgetBattleAnswers(args.data.token)
+    if (!answer.changes && !answer.screen) {
       await settle()
-      return { result, screen: answer.screen ?? null }
+      return { result, screen: null }
     }
     const whole = wholeAnswer(request, answer, asked)
     // Changes that don't add up are read again whole before anything is decided from them. A result this device worked out
     // stays on the screen meanwhile, and so does the next press's.
     const read = whole ?? (await readBattle({ data: { token: args.data.token } }, ownerId, 'saved'))
-    if (!read || read === 'unavailable' || read.screen.kind !== 'battle') {
+    const complete =
+      read && read !== 'unavailable' && answersFor(read, ownerId) && !read.workspace
+        ? await battleWorkspace({ data: { token: args.data.token } })
+        : read
+    // Another tab can have changed who is signed in, so the answer is another player's. It holds what only they may see, so
+    // it is shown, as any answer is until this page reads who is signed in, and never saved with this account's work.
+    if (!complete || complete === 'unavailable' || !answersFor(complete, ownerId)) {
+      forgetBattleAnswers(args.data.token)
       await settle()
-      return { result, screen: read === 'unavailable' ? { kind: 'unavailable' } : (read?.screen ?? null) }
+      return { result, screen: complete === 'unavailable' ? { kind: 'unavailable' } : (complete?.screen ?? null) }
     }
-    const complete = read.workspace ? read : await battleWorkspace({ data: { token: args.data.token } })
     // A refetch that started before the command can have landed first with another seat's later one.
     const { screen, workspace: fresh = complete.workspace! } = whole ? newestAnswer(request, { ...whole, ...complete }) : complete
     await settle(fresh)

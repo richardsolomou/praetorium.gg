@@ -43,6 +43,7 @@ const mocks = vi.hoisted(() => ({
   settle: vi.fn(),
   holds: vi.fn(),
   changesOff: vi.fn(),
+  joined: vi.fn(),
   engine: undefined as SyncEngine | undefined,
 }))
 vi.mock('../../server/functions', () => ({ submit: mocks.submit, openBattle: mocks.open }))
@@ -51,7 +52,12 @@ vi.mock('./confirmedBattles', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./confirmedBattles')>()
   const battleSince: typeof actual.battleSince = (request, history) =>
     mocks.changesOff() ? undefined : actual.battleSince(request, history)
-  return { ...actual, battleSince }
+  // Joining changes is `confirmedBattles.test.ts`'s; a test here can say what they join to, or null when they don't add up.
+  const wholeAnswer: typeof actual.wholeAnswer = (request, answer, asked) => {
+    const joined = answer.changes ? mocks.joined() : undefined
+    return joined === undefined ? actual.wholeAnswer(request, answer, asked) : joined
+  }
+  return { ...actual, battleSince, wholeAnswer }
 })
 vi.mock('./construction', () => ({
   localConstruction: async () => (mocks.building(), mocks.construction()),
@@ -747,6 +753,7 @@ it('reads the battle whole, once, before it says what a press came to when the c
   vi.stubGlobal('window', {})
   vi.stubGlobal('navigator', { onLine: true })
   const fresh = { ...workspace, log: log([ALICE, { kind: 'set-attacker', attackerId: BOB }]), serverSeq: 1 }
+  mocks.joined.mockReturnValue(null)
   const screen = { kind: 'battle', view: { viewerId: 'alice', seq: 1 } }
   mocks.submit.mockResolvedValue({
     result: { outcome: 'stale', seq: 1 },
@@ -755,6 +762,39 @@ it('reads the battle whole, once, before it says what a press came to when the c
   mocks.open.mockResolvedValue({ ...screen, workspace: fresh })
   expect(await submit(input)).toEqual({ result: { outcome: 'stale', seq: 1 }, screen })
   expect({ read: mocks.open.mock.calls.length, saved: mocks.remember.mock.calls }).toEqual({ read: 1, saved: [[fresh, 'alice']] })
+})
+
+describe('a command answered after another tab signed in as another player of the battle', () => {
+  const theirs = { ...workspace, log: log([BOB, { kind: 'set-attacker', attackerId: BOB }]), serverSeq: 1 }
+  const screen = (viewerId: string, seq: number) => ({ kind: 'battle', view: { viewerId, seq } })
+  const press = () => submit({ data: { token: 'battle', expectedSeq: 0, command: { kind: 'set-attacker', attackerId: BOB } } })
+  beforeEach(() => {
+    prepare(80)
+    vi.stubGlobal('window', {})
+    vi.stubGlobal('navigator', { onLine: true })
+  })
+
+  it('saves none of what changed for them with this account’s work', async () => {
+    mocks.joined.mockReturnValue({ screen: screen('bob', 1), workspace: theirs, held: null })
+    mocks.submit.mockResolvedValue({ result: { outcome: 'appended', seq: 1 }, changes: { v: 1, parts: {}, digest: '' } })
+    expect((await press()).screen).toEqual(screen('bob', 1))
+    expect(mocks.remember).not.toHaveBeenCalled()
+  })
+
+  it('saves none of the whole battle read after changes that don’t add up', async () => {
+    mocks.joined.mockReturnValue(null)
+    mocks.submit.mockResolvedValue({ result: { outcome: 'appended', seq: 1 }, changes: { v: 1, parts: {}, digest: '' } })
+    mocks.open.mockResolvedValue({ ...screen('bob', 1), workspace: theirs })
+    expect((await press()).screen).toEqual(screen('bob', 1))
+    expect(mocks.remember).not.toHaveBeenCalled()
+  })
+
+  it('saves no history downloaded for them after a screen that was this player’s', async () => {
+    mocks.submit.mockResolvedValue({ result: { outcome: 'appended', seq: 1 }, screen: screen('alice', 1) })
+    mocks.workspace.mockResolvedValue({ workspace: theirs, screen: screen('bob', 1) })
+    await press()
+    expect(mocks.remember).not.toHaveBeenCalled()
+  })
 })
 
 it('blames the lost connection rather than an earlier conflict the connected battle never waited on', async () => {

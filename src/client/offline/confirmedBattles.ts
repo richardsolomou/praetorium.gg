@@ -83,12 +83,20 @@ export function wholeAnswer({ token, base }: BattleRequest, answer: AnsweredBatt
   return null
 }
 
+/** Whether `answer` is a seat's own, for `owner`: one for anyone else holds what this account may not see. */
+export const answersFor = ({ screen }: Pick<BattleAnswer, 'screen'>, owner: string | null) =>
+  screen.kind === 'battle' && screen.view.viewerId === owner
+
 /**
  * The newer of `answer` and the newest one before it. The command queue and a refetch can both be asking, and either can
  * land first. A lower sequence is older; at the same one, as when a player joins or an army is rewritten in place, so is
- * the answer whose request started first.
+ * the answer whose request started first. A seat's answer for another account than the one that asked is never kept.
  */
 export function newestAnswer({ token, owner, order }: BattleRequest, answer: BattleAnswer): BattleAnswer {
+  if (answer.screen.kind === 'battle' && !answersFor(answer, owner)) {
+    confirmed.delete(token)
+    return answer
+  }
   const held = confirmed.get(token)
   if (held?.owner === owner) {
     const ahead = held.screen.view.seq - answer.screen.view.seq
