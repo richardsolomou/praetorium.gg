@@ -268,6 +268,20 @@ const WHOLE_UNIT = new Set(Object.keys(CORE_SLOTS).filter((slug) => slug !== 'fi
 /** A core ability without the value it takes, as Scouts 6" does. */
 const coreSlug = (name: string) => routeSlug(name.replace(/\s+\d.*$/, ''))
 
+/**
+ * When an ability holds, where a rule grants it for a time alone, as while an option is chosen. A core ability every model
+ * needs holds for the unit only while it holds for each member, however another has it.
+ */
+function grantedWhen(ability: Datasheet['abilities'][number], members: readonly Member[]) {
+  const core = ability.kind === 'core' ? coreSlug(ability.name) : ''
+  if (!WHOLE_UNIT.has(core)) return ability.condition
+  const needed = members.flatMap(({ selected }) => {
+    const held = selected.abilities.filter((other) => coreSlug(other.name) === core).map(({ condition }) => condition)
+    return held.every((condition) => condition !== undefined) ? [held.join(' or ')] : []
+  })
+  return [...new Set(needed)].join(' and ') || undefined
+}
+
 /** An ability's own words: what its rule does, and its name in each other phase it is used in, as one picked before it acts. */
 function abilityLines(
   ability: Datasheet['abilities'][number],
@@ -285,16 +299,21 @@ function abilityLines(
   const owned = fights.length > 0 && fights.every((slot) => slot.turn !== 'either')
   // A menu is picked from at its own time, not in each phase a pick reaches.
   const effects = rules.flatMap(({ lines, menu }) => (menu && timed.length ? [] : lines))
-  const does = effects.flatMap((placed) =>
-    owned && placed.slot.phase === 'fight' ? fights.map((slot) => ({ ...placed, slot })) : [placed],
-  )
+  const condition = grantedWhen(ability, members)
+  const does = effects
+    .flatMap((placed) => (owned && placed.slot.phase === 'fight' ? fights.map((slot) => ({ ...placed, slot })) : [placed]))
+    .map(({ slot, line }) => ({ slot, line: condition && !line.condition && !line.conditional ? { ...line, condition } : line }))
   const always = CORE_SLOTS[core]
   const used = [...(always ? [always.slot] : []), ...timed].filter((slot) => !does.some((placed) => sameSlot(placed.slot, slot)))
+  const when = condition ? { condition } : {}
   return [
     ...does,
-    ...used.map((slot): Placed => ({ slot, line: { role: always?.role ?? 'ability', text: subject.name, ability: subject } })),
+    ...used.map((slot): Placed => ({ slot, line: { role: always?.role ?? 'ability', text: subject.name, ...when, ability: subject } })),
   ]
 }
+
+const saysSame = (one: Placed, other: Placed) =>
+  sameSlot(one.slot, other.slot) && one.line.role === other.line.role && one.line.text === other.line.text
 
 /** Whether a line gives the whole unit, whatever else holds, what another line does whenever that one acts. */
 const alwaysGives = ({ slot, line }: Placed, other: Placed) =>
@@ -303,13 +322,13 @@ const alwaysGives = ({ slot, line }: Placed, other: Placed) =>
   !line.bearer &&
   !slot.round &&
   !slot.firstRoundOnly &&
-  slot.phase === other.slot.phase &&
   (slot.turn === 'either' || slot.turn === other.slot.turn) &&
-  line.role === other.line.role &&
-  line.text === other.line.text
+  saysSame({ slot, line }, other)
 
 /** A name without the use limit the datasheet prints after it, as "Finest Hour (Once per battle, per unit)". */
 const shortName = (name: string) => name.replace(/\s*\(once per [^)]*\)$/i, '')
+/** A granted ability's name without the star the catalogue marks a condition with, which its line gives in words. */
+const unstarred = ({ name, condition }: Datasheet['abilities'][number]) => (condition ? name.replace(/\*$/, '') : name)
 const RULE_SCOPES = new Set<CombatRule['scope']>(['unit', 'attached', 'detachment'])
 const ofArmy = (kind: string) => kind === 'faction' || kind === 'detachment'
 
@@ -347,7 +366,8 @@ export function phaseUnits(rows: readonly PhaseUnitRow[], projections: readonly 
     const projection = projections[read++]
     if (!projection) return []
     const own: Placed[] = []
-    const ofCore = new Set<Placed>()
+    /** Each core ability's lines, with the rules that grant it, by name. */
+    const ofCore = new Map<Placed, readonly string[]>()
     const untimed: PhaseAbility[] = []
     const attached = projection.companions.length > 0
     // An Attached unit can hold one rule on several members, as a leader's: it shows once, by the first to hold it.
@@ -370,11 +390,16 @@ export function phaseUnits(rows: readonly PhaseUnitRow[], projections: readonly 
         if (ability.weaponRule || !holds(ability.name)) continue
         const ownRules = rules.filter((rule) => (rule.vsDataId && rule.vsDataId === ability.vsDataId) || routeSlug(rule.name) === slug)
         for (const rule of ownRules) matched.add(rule)
-        if (shown.has(slug)) continue
-        shown.add(slug)
-        const of = subject(ability.name, {
+        // One can be granted twice, each for its own time, or for good by one rule alone. `grantedWhen` reads every copy of
+        // one the whole unit needs.
+        const ofItsOwn = ability.kind === 'core' && !WHOLE_UNIT.has(coreSlug(ability.name))
+        const once = ofItsOwn && ability.condition ? `${slug}:${ability.condition}` : slug
+        if (shown.has(once)) continue
+        shown.add(once)
+        const vsDataId = ability.vsDataId ?? (ability.condition ? ability.grantRecord : undefined)
+        const of = subject(unstarred(ability), {
           ...(ability.kind === 'core' || ability.kind === 'faction' ? {} : { abilityId: ability.id }),
-          ...(ability.vsDataId ? { vsDataId: ability.vsDataId } : {}),
+          ...(vsDataId ? { vsDataId } : {}),
           ...(ability.kind === 'faction' ? { armyRule: true as const } : {}),
         })
         const placed = abilityLines(
@@ -384,7 +409,7 @@ export function phaseUnits(rows: readonly PhaseUnitRow[], projections: readonly 
           members,
         )
         ;(ofArmy(ability.kind) ? army : own).push(...placed)
-        if (ability.kind === 'core') for (const each of placed) ofCore.add(each)
+        if (ability.kind === 'core') for (const each of placed) ofCore.set(each, ability.source?.split(', ') ?? [])
         if (!placed.length && !settledBefore(ability)) (ofArmy(ability.kind) ? armyUntimed : untimed).push(of)
       }
       // Rules the unit holds that none of its abilities names, as a Detachment's or its leader's.
@@ -404,7 +429,13 @@ export function phaseUnits(rows: readonly PhaseUnitRow[], projections: readonly 
     }
     // A core ability another of the unit's rules grants, as Braziers of Judgement does Stealth, is said by that rule alone.
     const granting = own.filter((placed) => !ofCore.has(placed))
-    const said = own.filter((placed) => !ofCore.has(placed) || !granting.some((other) => alwaysGives(other, placed)))
+    const said = own.filter((placed) => {
+      const grantedBy = ofCore.get(placed)
+      return (
+        !grantedBy ||
+        !granting.some((other) => alwaysGives(other, placed) || (saysSame(other, placed) && grantedBy.includes(other.line.ability.name)))
+      )
+    })
     return [{ key, name, placed: said, untimed }]
   })
   return [{ key: null, name: 'Army rules', placed: army, untimed: armyUntimed }, ...units]
@@ -534,21 +565,28 @@ export function phaseReminders(units: readonly PhaseUnit[], now: Reading): UnitR
   ].map((same) => ({ ...same[0]!, count: same.length }))
 }
 
-export type Reaction = { line: PhaseLine; phase: Phase | 'any'; units: readonly string[] }
+export type Reaction = Reminder & { phase: Phase | 'any'; units: readonly string[] }
 
 /** The abilities an army uses in the other player's turn that are still to come: all of them as its own turn ends, and what is left within that turn. */
 export function reactionsToCome(units: readonly PhaseUnit[], now: Moment): Reaction[] {
   if (now.ownTurn && now.phase !== 'end') return []
-  const found = new Map<string, { line: PhaseLine; phase: Phase | 'any'; units: Set<string> }>()
-  for (const { name, placed } of units)
-    for (const { slot, line } of placed) {
-      if (slot.turn !== 'opponent-turn' || line.role !== 'ability' || !inRound(slot, now)) continue
-      if (!now.ownTurn && (slot.phase === 'any' || PHASES.indexOf(slot.phase) <= PHASES.indexOf(now.phase))) continue
-      const key = `${slot.phase}:${line.text}`
-      const kept = found.get(key) ?? { line, phase: slot.phase, units: new Set<string>() }
-      kept.units.add(name)
-      found.set(key, kept)
-    }
+  const found = new Map<string, Reminder & { phase: Phase | 'any'; units: Set<string> }>()
+  for (const { name, placed } of units) {
+    const toCome = placed.filter(
+      ({ slot, line }) =>
+        slot.turn === 'opponent-turn' &&
+        line.role === 'ability' &&
+        inRound(slot, now) &&
+        (now.ownTurn || (slot.phase !== 'any' && PHASES.indexOf(slot.phase) > PHASES.indexOf(now.phase))),
+    )
+    for (const [phase, same] of groupBy(toCome, ({ slot }) => slot.phase))
+      for (const { line, conditions } of remindersIn(same.map((each) => each.line))) {
+        const key = JSON.stringify([phase, line.text, conditions])
+        const kept = found.get(key) ?? { line, conditions, phase, units: new Set<string>() }
+        kept.units.add(name)
+        found.set(key, kept)
+      }
+  }
   const order = ({ phase }: { phase: Phase | 'any' }) => (phase === 'any' ? -1 : PHASES.indexOf(phase))
   return [...found.values()].map((each) => ({ ...each, units: [...each.units] })).toSorted((left, right) => order(left) - order(right))
 }

@@ -8,7 +8,6 @@ import display700Extended from '@fontsource/sofia-sans-semi-condensed/files/sofi
 import heading700 from '@fontsource/barlow/files/barlow-latin-700-normal.woff?inline'
 import heading700Extended from '@fontsource/barlow/files/barlow-latin-ext-700-normal.woff?inline'
 import { PREVIEW_SIZE, type PreviewCard, type PreviewFaction, type PreviewScreen, SITE } from '../contracts/linkPreview'
-import { notFound } from './notFound'
 import {
   clip,
   COLOR,
@@ -25,10 +24,6 @@ import {
   visible,
 } from './previewParts'
 import { Phone } from './previewScreens'
-
-/** Renders at once, and renders waiting behind them, before a request is turned away. */
-const RENDERS_AT_ONCE = 2
-const RENDERS_WAITING = 16
 
 const bytes = (dataUrl: string) => Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64')
 
@@ -67,57 +62,6 @@ export async function renderPreview(card: PreviewCard) {
   } finally {
     image.free()
     renderer.free()
-  }
-}
-
-let running = 0
-const waiting: (() => void)[] = []
-
-/** Hands a finished render's slot straight to the next one waiting, so a new arrival cannot slip in between. */
-function release() {
-  const next = waiting.shift()
-  if (next) next()
-  else running -= 1
-}
-
-/**
- * Whether a render may start, waiting for a slot while all of them are busy.
- *
- * Rendering is CPU work on the request thread, and a crawler unfurling a busy channel
- * can ask for many at once, so the work is bounded rather than left to pile up.
- */
-async function slot() {
-  if (running < RENDERS_AT_ONCE) {
-    running += 1
-    return true
-  }
-  if (waiting.length >= RENDERS_WAITING) return false
-  await new Promise<void>((resolve) => waiting.push(resolve))
-  return true
-}
-
-/**
- * The response for one preview image.
- *
- * `load` answers null for anything a reader without an account may not see, which is
- * the same 404 as a link to nothing: a preview never says more than the page would.
- * Revocable player content uses a zero max age so every request rechecks publication.
- */
-export async function previewResponse(load: () => Promise<{ card: PreviewCard; maxAge: number } | null>) {
-  if (!(await slot())) return new Response('Busy', { status: 503, headers: { 'Cache-Control': 'no-store', 'Retry-After': '5' } })
-  try {
-    const found = await load()
-    if (!found) return notFound()
-    const png = await renderPreview(found.card)
-    return new Response(png, {
-      headers: {
-        'Cache-Control': found.maxAge === 0 ? 'no-store' : `public, max-age=${found.maxAge}`,
-        'Content-Type': 'image/png',
-        'Content-Length': String(png.byteLength),
-      },
-    })
-  } finally {
-    release()
   }
 }
 

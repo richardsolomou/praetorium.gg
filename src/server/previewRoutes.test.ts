@@ -55,7 +55,7 @@ vi.mock('../shared/detachmentReference', () => ({
     slug === 'awakened-dynasty' ? { name: 'Awakened Dynasty' } : null,
 }))
 vi.mock('./rosterPrices', () => ({ cachedRosterPrice: async () => null }))
-vi.mock('./previewImage', () => ({
+vi.mock('./previewResponse', () => ({
   previewResponse: async (load: () => Promise<unknown>) => {
     const found = await load()
     return found ? Response.json(found) : new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } })

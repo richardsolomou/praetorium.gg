@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import type { VsDataUnits } from './vsData'
-import { abilitySummaryIn, datasheetAbilitySummary, unitsInBook } from './vsDataAbilities'
+import { abilityParts, abilitySummaryIn, datasheetAbilitySummary, unitsInBook } from './vsDataAbilities'
+import { VS_DATA_INDEX, vsDataPart } from './vsDataParts'
 
 const said = (text: string) => ({ blocks: [{ paragraph: [{ text }] }], questions: [] })
 const grinder = said('Soul Grinder Scuttling Walker')
@@ -82,3 +83,23 @@ it('reads an ability by the VS Data id an alert keys it by, where no alias names
 
 it('reads no record for a VS Data id its frozen alias withholds', () =>
   expect(datasheetAbilitySummary({ ...necrons, aliases: { [`blades-entry/${upgrade}`]: '' } }, 'blades-entry', upgrade)).toBeNull())
+
+it('reads each ability from the parts it names as from the whole, one another faction holds included', () => {
+  const index = vsDataPart(units, VS_DATA_INDEX)
+  const fromParts = (subject: string, id?: string, name?: string) => {
+    const parts = abilityParts(index, subject, id).map((part) => vsDataPart(units, part).abilities)
+    return datasheetAbilitySummary({ ...index, abilities: Object.assign({}, ...parts) }, subject, id, name)
+  }
+  const asked: [string, string?, string?][] = [
+    ['karanak-entry', 'walker-profile'],
+    ['grinder-entry', 'walker-profile'],
+    ['grinder-entry', undefined, 'Shadow of Chaos'],
+    ['karanak-entry', 'chaos-space-marines.sorcerer-in-terminator-armour.warptime'],
+    ['@chaos-daemons', undefined, 'Shadow of Chaos'],
+    ['no-entry', 'no-profile', 'Transport'],
+  ]
+  expect(asked.map((rule) => fromParts(...rule))).toEqual(
+    asked.map(([subject, id, name]) => datasheetAbilitySummary(units, subject, id, name)),
+  )
+  expect(fromParts('karanak-entry', 'walker-profile')).toBe(onager)
+})

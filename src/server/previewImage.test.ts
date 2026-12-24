@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { PreviewCard } from '../contracts/linkPreview'
-import { previewResponse, previewSvg, renderPreview } from './previewImage'
+import { previewSvg, renderPreview } from './previewImage'
+import { previewResponse } from './previewResponse'
 
 const icon = `data:image/svg+xml;base64,${btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M0 0h24v24H0z"/></svg>')}`
 
