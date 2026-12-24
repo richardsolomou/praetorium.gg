@@ -267,6 +267,18 @@ describe('changing over from hand scoring to dealt missions', () => {
     ])
   })
 
+  it('leaves a battle set to manual tracking for good', () => {
+    const manual = configure({ missionPackId: null, manual: true })
+    const state = played([[ALICE, manual], ...armies, [ALICE, begin()]])
+    expect([state.settings.manual, state.settings.missionsLater, view(state).setup!.maySetMissionPack]).toEqual([true, undefined, false])
+    expect([code(state, configure()), code(state, deal())]).toEqual(['battle-started', 'manual-tracking'])
+  })
+
+  it('takes no secondary points off a card once dealt, as the next card scored would drop them', () => {
+    const state = played([...open, ...armies, ...dealing])
+    expect([code(state, score('secondary', 3)), code(state, score('primary', 3))]).toEqual(['score-by-name', null])
+  })
+
   it('locks setup again, except a battlefield and Attacker never recorded, once each', () => {
     const attacker: Command = { kind: 'set-attacker', attackerId: BOB }
     const battlefield: Command = { kind: 'set-battlefield', patternId: 'pattern', terrainLayoutId: 'layout' }

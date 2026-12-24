@@ -44,7 +44,6 @@ import {
   type PlayerId,
   undrawnSecondaries,
   openPlaces,
-  missionsOpen,
   setupOpen,
   pointsBudgetOf,
   pointsSpent,
@@ -860,7 +859,7 @@ export class PraetoriumService {
 
   /** The one place a command's answer is built, with the history it was drawn from for the device's copy. */
   private async answer(args: SubmitArgs) {
-    const [, userId, , , rules] = args
+    const [, userId, , command, rules] = args
     const { result, previous, history, application, listed, refereeName } = await this.append(...args)
     const { screen } = this.seatedScreen(history, userId, rules, refereeName)
     const answer: SubmitAnswer = {
@@ -870,7 +869,7 @@ export class PraetoriumService {
       ...application,
       ...finishing(result, previous, screen),
       ...(listed ? { filled: listed } : {}),
-      ...dealing(result, previous, screen),
+      ...dealing(result, command),
     }
     return { answer, history, refereeName }
   }
@@ -1081,8 +1080,6 @@ function finishing(result: SubmitResult, previous: BattleHistory, screen: Seated
   return foldHistory(previous).status === 'finished' ? {} : { finished: screen.view.result.reason }
 }
 
-/** Whether an appended command turned a battle scored by hand into one that deals its missions, read from the folds on either side of it. */
-function dealing(result: SubmitResult, previous: BattleHistory, screen: SeatedScreen): { dealt?: true } {
-  if (result.outcome !== 'appended' || !screen.view.setup?.dealtFrom) return {}
-  return missionsOpen(foldHistory(previous)) ? { dealt: true } : {}
-}
+/** Whether an appended command turned a battle scored by hand into one that deals its missions, which only a `set-prep` with `deals` does. */
+const dealing = (result: SubmitResult, command: Command): { dealt?: true } =>
+  result.outcome === 'appended' && command.kind === 'set-prep' && command.deals ? { dealt: true } : {}
