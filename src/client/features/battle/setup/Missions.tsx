@@ -10,6 +10,7 @@ import { SetupSidePanel, useDispositionNames } from './chrome'
 import { PickPrimary, SecondariesChoice } from './Prep'
 import { SideDispositionChoice } from './SideDispositionChoice'
 import { TwistChoice } from './TwistChoice'
+import { RULES_FAILED } from './setupItems'
 import type { BattleSetup } from './useBattleSetup'
 
 /**
@@ -36,6 +37,13 @@ export function Missions({ setup, onRead }: { setup: BattleSetup; onRead: (detai
     <>
       {setup.packProblem ? (
         <p className="text-sm text-discarded">{setup.packProblem}.</p>
+      ) : setup.retryRules ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="min-w-0 flex-1 text-sm text-discarded">{RULES_FAILED}.</p>
+          <Button variant="outline" size="sm" onClick={setup.retryRules}>
+            Try again
+          </Button>
+        </div>
       ) : standing.problem ? (
         <p className="text-sm text-discarded">{asSentence(standing.problem.message)}</p>
       ) : null}

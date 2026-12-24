@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { posthog } from 'posthog-js'
 import { createContext, useContext, useEffect } from 'react'
+import { toast } from 'sonner'
 import {
   allowsFactionOnly,
   armyPointsFor,
@@ -19,10 +20,12 @@ import { sameMissionId } from '../../../../core/legacyIds'
 import { isPracticeSeat } from '../../../../core/newBattle'
 import { removeBattlePlayer } from '../../../functions'
 import { battleCommandsSettled } from '../../../pendingWrites'
+import { errorMessage } from '../../../queryClient'
 import { battleQuery, gameReferencesQuery } from '../../../queries'
 import { type Army, type Side, sideName, unitless } from '../../../sides'
 import { useStoredValue, writeStoredValue } from '../../../storedValue'
 import { useHistoryDialog } from '../../../useHistoryDialog'
+import { useArmyRules } from '../sideRules'
 import { choiceStands, type SendCommand } from '../useCommand'
 import { useUpdatedBattlefield } from './Battlefield'
 import { refreshTable, playsEverySide, useDraft, useInvitePlayersInstead, usePlayEverySide, useShareBattle } from './OpponentStep'
@@ -84,6 +87,11 @@ export function useBattleSetup({
     patrol && !patrolPlayable(settings)
       ? `${patrol.name} is played one army against one, outside King of the Colosseum. Choose another mission pack`
       : undefined
+  // Cards already recorded need nothing more from the rules.
+  const failedRules = useArmyRules(table.flatMap((side) => side.armies.map((army) => army.roster))).filter(
+    (result) => result.isError && !result.data,
+  )
+  const rulesFailed = active && standing.scoring !== 'dealt' && failedRules.length > 0
   const items = setupItems(view, table, {
     standing,
     battlefieldMoved,
@@ -91,6 +99,7 @@ export function useBattleSetup({
     primaryShared,
     handScoring,
     packProblem,
+    rulesFailed,
   })
 
   const open = openPlaces(view)
@@ -132,6 +141,8 @@ export function useBattleSetup({
   // Whoever plays every side holds an ally place they add too, and gives one up by leaving it before closing it.
   const playingAll = Boolean(settings.places) && playsEverySide(view)
   const refresh = () => refreshTable(queryClient, token)
+  // A press on a side's card or in the Format dialog has nowhere of its own to say it failed.
+  const said = { onError: (error: Error) => toast.error(errorMessage(error)) }
   const fill = usePlayEverySide(token)
   const share = useShareBattle(token)
   const giveBack = useInvitePlayersInstead(view, refresh)
@@ -154,6 +165,7 @@ export function useBattleSetup({
       await queryClient.invalidateQueries({ queryKey: battleQuery(token).queryKey })
       changePlaces?.(side, -1)
     },
+    ...said,
   })
   /** Until the battle starts its creator gives the places they play back to the link, or takes a joined player out. */
   const releasing = Boolean(settings.places) && Boolean(send) && settingUp && !view.sealedEventToken && view.viewerId === view.creatorId
@@ -249,6 +261,8 @@ export function useBattleSetup({
     pack,
     patrol,
     packProblem,
+    /** Loads the armies' rules again where they failed, which the missions wait on. */
+    retryRules: rulesFailed ? () => failedRules.forEach((result) => void result.refetch()) : undefined,
     twists,
     primaryShared,
     battlefieldMoved,
@@ -270,9 +284,8 @@ export function useBattleSetup({
       if (!draft?.invite) share.mutate()
       openDialog('opponent-link')
     },
-    trackHere: () => fill.mutate(undefined, { onSuccess: () => posthog.capture('battle_both_sides_played') }),
+    trackHere: () => fill.mutate(undefined, { ...said, onSuccess: () => posthog.capture('battle_both_sides_played') }),
     refresh,
-    problem: dropPlace.error ?? giveBack.error ?? fill.error ?? share.error,
     sideProblem,
     mayChoose: (army: Army) => choosable(army.playerId),
     mayChooseFactionOnly: (army: Army) =>
@@ -280,7 +293,9 @@ export function useBattleSetup({
     chooseRoster,
     chooseFactionOnly,
     addAlly: (side: number) =>
-      changePlaces && settings.places![side] === 1 ? () => changePlaces(side, 1, playingAll ? () => fill.mutate() : undefined) : undefined,
+      changePlaces && settings.places![side] === 1
+        ? () => changePlaces(side, 1, playingAll ? () => fill.mutate(undefined, said) : undefined)
+        : undefined,
     removePlace: (side: number) => {
       if (!changePlaces || settings.places![side] !== 2) return undefined
       if (open[side]) return () => changePlaces(side, -1)
@@ -290,7 +305,7 @@ export function useBattleSetup({
     // All of them go back together, so no table mixes played and invited places.
     inviteInstead: (side: number) =>
       releasing && view.players.some((player) => player.side === side && !player.isViewer && isPracticeSeat(player))
-        ? { label: played > 1 ? 'Invite players instead' : 'Invite a player instead', run: () => giveBack.mutate() }
+        ? { label: played > 1 ? 'Invite players instead' : 'Invite a player instead', run: () => giveBack.mutate(undefined, said) }
         : undefined,
     mayRemovePlayer: (playerId: string) => {
       const player = releasing ? view.players.find((candidate) => candidate.id === playerId) : undefined

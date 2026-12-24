@@ -90,6 +90,9 @@ export function setupStanding(view: SetupView, table: readonly Side[]): BattleSe
 /** Whether the table still scores by hand because its armies or missions aren't in, rather than because it plays no mission pack. */
 export const scoredByHandForNow = (view: Pick<BattleView, 'settings'>) => view.settings.missionsLater === true
 
+/** Said wherever the missions wait on an army's rules, which the Missions dialog loads again. */
+export const RULES_FAILED = 'The armies’ rules didn’t load, so the mission cards can’t be dealt yet'
+
 /** What a side has to settle before its missions can be dealt, as its row reads it. */
 function missionsOwed(standing: BattleSetupStanding, table: readonly Side[], picksPrimary: boolean, primaryShared: boolean) {
   const named = (index: number) => sideName(table.find((side) => side.index === index) ?? { armies: [] })
@@ -118,6 +121,7 @@ export function setupItems(
     primaryShared = false,
     handScoring = false,
     packProblem,
+    rulesFailed = false,
   }: {
     standing?: BattleSetupStanding
     /** The layout chosen has since moved to another deployment, so it has to be chosen again. */
@@ -130,6 +134,8 @@ export function setupItems(
     handScoring?: boolean
     /** Why the pack chosen can't be played by this table, as Combat Patrol by a team. */
     packProblem?: string
+    /** An army's rules didn't load, which hold the stratagems its cards are recorded with. */
+    rulesFailed?: boolean
   } = {},
 ): SetupItem[] {
   const settingUp = view.status === 'setup'
@@ -155,7 +161,12 @@ export function setupItems(
   const armed = standing.seats.every((seat) => seat.army === 'in')
   const packed = standing.missionPack === 'in'
   const matchup = battleMatchupIds(view).length > 0
-  const owed = armed ? (packProblem ?? missionsOwed(standing, table, picksPrimary, primaryShared) ?? standing.problem?.message) : undefined
+  const owed = armed
+    ? (packProblem ??
+      (rulesFailed ? RULES_FAILED : undefined) ??
+      missionsOwed(standing, table, picksPrimary, primaryShared) ??
+      standing.problem?.message)
+    : undefined
   // Before the first turn the cards are recorded as soon as nothing is owed; a battle under way asks before it deals them.
   const missions: SetupItem[] =
     armed && packed ? [{ id: 'missions', kind: 'missions', done: settingUp ? !owed : handScoring, ...(owed ? { owed } : {}) }] : []

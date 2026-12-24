@@ -43,10 +43,10 @@ export function useArmyRules(rosters: readonly (RosterView | null | undefined)[]
     combine: (results) =>
       results.map((result, at) => {
         const frozen = rosters[at]?.frozenRules
-        const { data, isLoading, isPending, isFetching } = result
+        const { data, isLoading, isPending, isFetching, isError, refetch } = result
         return frozen
-          ? { data: frozenDetachmentRules(frozen), isLoading: false, isPending: false, isFetching: false }
-          : { data, isLoading, isPending, isFetching }
+          ? { data: frozenDetachmentRules(frozen), isLoading: false, isPending: false, isFetching: false, isError: false, refetch }
+          : { data, isLoading, isPending, isFetching, isError, refetch }
       }),
   })
 }
