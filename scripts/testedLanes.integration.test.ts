@@ -131,7 +131,7 @@ it('finds nothing for a commit pushed straight to main', async () => {
   expect(await run('find')).toMatchObject({ failed: false, output: '' })
 })
 
-it.each(['.github/workflows/ci-unit.yml', '.github/actions/setup/action.yml', 'scripts/testedLanes.ts'])(
+it.each(['.github/workflows/ci-unit.yml', '.github/actions/setup/action.yml', 'scripts/lib/git.ts'])(
   'finds nothing for a merge that edits %s',
   async (file) => {
     git('reset', '--quiet', '--hard', base)
