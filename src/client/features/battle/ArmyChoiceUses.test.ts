@@ -253,7 +253,14 @@ const rowAfterFailedRefetch = () => {
     createElement(
       QueryClientProvider,
       { client: queryClient },
-      createElement(ArmyChoiceUses, { army, token: 'battle', round: 1, actionable: true, pending: false, send: () => {} }),
+      createElement(ArmyChoiceUses, {
+        army,
+        token: 'battle',
+        battle: { status: 'playing', round: 1, phase: 'command', activePlayerId: army.playerId, firstPlayerId: army.playerId, players: [] },
+        actionable: true,
+        pending: false,
+        send: () => {},
+      }),
     ),
   )
 }
