@@ -9,7 +9,7 @@ const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 const daemons = 'd265-877b-e03d-30ca'
 const bloodLegion = '21b4-7a36-fec6-b7ea'
 const chaosLord = 'ff82-62db-35d1-414a'
-const locked = { entryId: chaosLord, entryName: 'Chaos Lord', message: 'needs the Shadow Legion detachment' }
+const locked = { entryId: chaosLord, entryName: 'Chaos Lord', message: 'needs the Shadow Legion detachment', waivable: true }
 
 describe.skipIf(!holdsVsData(directory))('a Chaos Lord in a Chaos Daemons army outside Shadow Legion', () => {
   let loaded: LoadedCatalogue

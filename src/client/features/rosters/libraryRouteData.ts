@@ -12,7 +12,6 @@ import {
   savedRosterPageQuery,
   savedRosterSummariesQuery,
 } from '../../queries'
-import { SSR_STALE_TIME } from '../../queries/shared'
 import { FIRST_FRAME_LOCALE } from '../../useClientValue'
 
 /** How long the server waits, from the loader's start, for the library before leaving it to the browser. */
@@ -63,9 +62,7 @@ export async function loadLibrary(queryClient: QueryClient, sort: RosterSort) {
   // A player whose only roster is still on its way from their device would read that they have none.
   if (!rosters.length) return false
   queryClient.setQueryData(savedRosterSummariesQuery().queryKey, rosters)
-  // Already due another read, which the page makes as it opens: this device then puts its own copy over these, and that can
-  // be older (`projectLocalState`).
-  queryClient.setQueryData(rosterTagsQuery().queryKey, tags, { updatedAt: Date.now() - SSR_STALE_TIME })
+  queryClient.setQueryData(rosterTagsQuery().queryKey, tags)
   queryClient.setQueryData(factionIndexQuery().queryKey, factions)
   queryClient.setQueryData(gameReferencesQuery().queryKey, references)
   for (const [catalogueId, book] of unlisted ?? []) queryClient.setQueryData(factionQuery(catalogueId).queryKey, book)

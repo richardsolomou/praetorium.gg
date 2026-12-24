@@ -29,7 +29,7 @@ import { rosterLoadoutDatasheets, savedPickRead } from '../../shared/rosterReads
 import { rosterFaction } from '../../shared/rosterFaction'
 import { variantUnitName } from '../../shared/variantNames'
 import { listUnitCount } from '../../core/attachedUnits'
-import { rosterUseProblem } from '../../core/rosterLegality'
+import { rosterLegalityProblem } from '../../core/rosterLegality'
 import { loadSavedQuery, offlineData, referenceData } from './runtime'
 import { orderVariantGroup, variantName } from '../../core/rosterVariants'
 import type { LocalState } from '../../contracts/localState'
@@ -721,7 +721,7 @@ async function assessedRoster(roster: LocalRoster, owner: string, signal?: Abort
       }
       return {
         points: price?.points ?? null,
-        problem: price ? (rosterUseProblem(price, roster)?.kind ?? null) : null,
+        problem: price ? (rosterLegalityProblem(price, roster)?.kind ?? null) : null,
         label: roster.name || price?.label || '',
       }
     },

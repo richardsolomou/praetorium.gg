@@ -135,6 +135,24 @@ it('names the Detachment and points snapshot records a roster summary reads', as
   ])
 })
 
+it('tells an agent what a list playing without the list rules breaks, apart from what stops it being fielded', async () => {
+  const pick = vsFirstPickOf(vsCatalogue, gladiusList, intercessorSquad.entryId)!
+  const launchers = { ...pick, options: { ...pick.options, [intercessorSquad.wargearOption]: { [intercessorSquad.grenadeLauncher]: 3 } } }
+  const summary = async (waivedRules: string[]) => {
+    const list = {
+      ...roster([{ entryId: intercessorSquad.entryId, vs: launchers }]),
+      ...gladiusList,
+      detachmentIds: [...gladiusList.detachmentIds],
+    }
+    const answer = await tools().execute('check_roster', { roster: { ...list, waivedRules } })
+    return (answer.structuredContent as { summary: { problems: string[]; waivedProblems?: string[] } }).summary
+  }
+  const [held, waived] = await Promise.all([summary(['warlord']), summary(['warlord', 'list-rules'])])
+  expect(held.waivedProblems).toBeUndefined()
+  expect(held.problems.length).toBeGreaterThan(0)
+  expect({ problems: waived.problems, waived: waived.waivedProblems }).toEqual({ problems: [], waived: held.problems })
+})
+
 // A saved pick holding a model the data no longer has keeps its unit and asks the player to reselect its options; the
 // same ID in a pick the caller adds is the caller's to correct, so the answer names it and the IDs to use instead.
 it('names a stray VS Data ID only in a pick the caller adds', async () => {
