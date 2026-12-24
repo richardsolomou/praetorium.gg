@@ -414,14 +414,14 @@ it('keeps a battle history downloaded after a press was sent, dropping the press
 })
 it('reports a press as unsaved when storage drops sends, as an older phone shell does', async () => {
   const storage = memory()
-  const shell: LocalStateStorage = {
+  const shell = savingAtOnce({
     read: () => storage.read(),
     change: (update) =>
       storage.change((state) => {
         const { sending: _dropped, ...kept } = update(state)
         return kept
       }),
-  }
+  })
   expect(await engineFor(shell, async () => new Promise<never>(() => {})).send(operation('battle:one'), { log: [] })).toBe(false)
 })
 it('refuses a concurrent local battle append without replacing the saved history', async () => {
@@ -500,10 +500,10 @@ function olderShell(): LocalStateStorage {
     ...state,
     operations: state.operations.map(({ related: _related, ...kept }) => kept),
   })
-  return {
+  return savingAtOnce({
     read: async () => parsedByOlderShell(await saved.read()),
     change: (update) => saved.change((state) => update(parsedByOlderShell(state))),
-  }
+  })
 }
 
 it('holds a shelf count typed after a move an older mobile shell saved, until the refused move is discarded', async () => {

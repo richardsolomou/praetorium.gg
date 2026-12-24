@@ -71,7 +71,8 @@ describe('an answer that sends only what changed', () => {
   const drawn = (entries: LoggedCommand[]) => {
     const players = NAMES.map((player, side) => ({ ...player, side, automated: false }))
     const screen = workspaceScreen({ battle: { id: 'battle', token: 'token', createdAt: 0 }, players, log: entries }, ALICE, undefined)
-    return screen as unknown as BattleScreen
+    // Beside something no command changes, so no two of these screens differ by half and each is answered by parts.
+    return { ...screen, missions: [{ text: 'rules '.repeat(20_000) }] } as unknown as BattleScreen
   }
   const first = history()
   const second = history([ALICE, { kind: 'adjust-cp', delta: 1 }])
@@ -88,7 +89,7 @@ describe('an answer that sends only what changed', () => {
   /** What the service sends a page that holds `held` once the battle reads `now`. */
   const changed = (held: LoggedCommand[], now: LoggedCommand[]) => ({
     changes: {
-      ...screenChanges(drawn(now), full(held).marks.parts, 1).changes!,
+      ...screenChanges(drawn(now), full(held).marks.parts).changes!,
       log: { from: held.length, entries: now.slice(held.length), seq: now.length, count: now.length, digest: `digest ${now.length}` },
       copy: { ...copy, serverSeq: now.length },
     },

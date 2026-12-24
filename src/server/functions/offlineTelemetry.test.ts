@@ -3,6 +3,7 @@ import { saveRosterSchema } from '../../contracts/schemas'
 import { syncRoster } from './offline'
 import { emptyLocalState } from '../../contracts/localState'
 import { RETIRED_RULES_VERSION } from '../../core/catalogueEdition'
+import { savingAtOnce } from '../../client/offline/localState.fixtures'
 import { SyncEngine } from '../../client/offline/syncEngine'
 
 const mocks = vi.hoisted(() => ({
@@ -153,7 +154,7 @@ it('keeps an offline edit on a rules version the snapshot no longer holds for re
   data.roster.catalogueId = 'retired~cat'
   let state = emptyLocalState('actor')
   const engine = new SyncEngine(
-    { read: async () => state, change: async (update) => (state = update(state)) },
+    savingAtOnce({ read: async () => state, change: async (update) => (state = update(state)) }),
     async () => (await invoke({ data })) as { outcome: 'refused'; message: string },
     () => {},
   )
