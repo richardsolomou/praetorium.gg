@@ -25,31 +25,36 @@ export type LoadoutOdds = {
  * Scores the attacker's weapon options and profiles against the current target in a worker. An edit keeps
  * the last answer in place, marked as updating, so the loadout editor does not reflow while it is scored.
  * While the unit is `pending` (re-priced after a model count change) there is nothing to score yet, so the
- * last answer stays in place too.
+ * last answer stays in place too. An answer for another `matchupKey` is another unit's or another target's, and goes.
  */
 export function useLoadoutOdds({
   space,
   scoring,
   expected,
   pending = false,
+  matchupKey,
 }: {
   space: LoadoutSpace | null | undefined
   scoring: LoadoutScoring | null
   expected: CombatRequest
   pending?: boolean
+  matchupKey?: string
 }): LoadoutOdds | null {
   const request = useMemo(() => (space && scoring ? JSON.stringify({ space, scoring, expected }) : null), [space, scoring, expected])
   const [attempt, setAttempt] = useState(0)
-  const [found, setFound] = useState<{ request: string; attempt: number; odds: LoadoutOdds; error?: string } | null>(null)
+  const [found, setFound] = useState<{ matchupKey?: string; request: string; attempt: number; odds: LoadoutOdds; error?: string } | null>(
+    null,
+  )
   useEffect(() => {
     if (!request) return
     const controller = new AbortController()
     let worker: Worker | undefined
     const fail = (error: string) =>
       setFound((previous) => ({
+        matchupKey,
         request,
         attempt,
-        odds: previous?.odds ?? { estimates: new Map(), profiles: new Map() },
+        odds: (previous?.matchupKey === matchupKey ? previous?.odds : undefined) ?? { estimates: new Map(), profiles: new Map() },
         error,
       }))
     try {
@@ -64,7 +69,7 @@ export function useLoadoutOdds({
       signal: controller.signal,
     })
       .then(
-        (odds) => setFound({ request, attempt, odds }),
+        (odds) => setFound({ matchupKey, request, attempt, odds }),
         (error: unknown) => {
           if (controller.signal.aborted) return
           if (!(error instanceof WorkerFailure)) fail('The loadout comparison could not start. Try again.')
@@ -79,11 +84,12 @@ export function useLoadoutOdds({
       controller.abort()
       asking.terminate()
     }
-  }, [request, attempt])
-  if (!request) return pending && found?.odds ? { ...found.odds, updating: true } : null
+  }, [matchupKey, request, attempt])
+  const last = found?.matchupKey === matchupKey ? found?.odds : undefined
+  if (!request) return pending && last ? { ...last, updating: true } : null
   if (found?.request === request && found.attempt === attempt)
     return found.error
       ? { ...found.odds, updating: false, error: found.error, retry: () => setAttempt((current) => current + 1) }
       : found.odds
-  return found?.odds ? { ...found.odds, updating: true } : null
+  return last ? { ...last, updating: true } : null
 }
