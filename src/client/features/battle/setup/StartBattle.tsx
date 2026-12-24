@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -88,6 +88,11 @@ export function StartDialog({ setup }: { setup: BattleSetup }) {
   const [chosen, setChosen] = useState<number | null>(null)
   /** Whether the start is sent and not yet shown or refused. */
   const [sent, setSent] = useState(false)
+  /** Whether this question is the one still open, which the start's answer closes and no other. */
+  const asking = useRef(false)
+  useEffect(() => {
+    asking.current = setup.dialog === 'start'
+  }, [setup.dialog])
   const first = chosen ?? recorded
   const dealt = standing.scoring === 'dealt' && !openCount
   const viewerSide = table.find((side) => side.isViewer)?.index ?? 0
@@ -106,11 +111,11 @@ export function StartDialog({ setup }: { setup: BattleSetup }) {
       setSent(true)
       let shown = false
       const begun = () => {
-        // Once: the player may have opened another dialog between seeing it begin and the service's answer.
+        // Once, and only this question: the player may have opened another dialog before the start shows or is answered.
         if (shown) return
         shown = true
         setSent(false)
-        setup.closeDialog()
+        if (asking.current) setup.closeDialog()
       }
       send(
         {

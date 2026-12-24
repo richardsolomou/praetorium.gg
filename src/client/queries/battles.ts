@@ -6,6 +6,7 @@ import {
   type InfiniteData,
   type QueryClient,
 } from '@tanstack/react-query'
+import { isRetired } from '../battlePredictions'
 import {
   battleFeedCounts,
   battleRatingChanges,
@@ -231,7 +232,7 @@ export const replayAtQuery = (token: string, seq: number, enabled: boolean) =>
 export function newestBattleScreen<T>(oldData: T | undefined, newData: T): T {
   const oldSeq = battleSequence(oldData)
   const newSeq = battleSequence(newData)
-  if (oldData !== undefined && oldSeq !== null && newSeq !== null && oldSeq > newSeq) return oldData
+  if (oldData !== undefined && oldSeq !== null && newSeq !== null && oldSeq > newSeq && !isRetired(oldData as object)) return oldData
   return replaceEqualDeep(oldData, newData)
 }
 

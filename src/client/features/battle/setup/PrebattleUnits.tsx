@@ -102,7 +102,7 @@ export function DeployUnits({
   shown?: number
   storageKey: string
   /** Told as a unit is ticked off, or its tick taken back. */
-  onPlaced: () => void
+  onPlaced: (down: boolean) => void
 }) {
   const placed = new Set(parseStored(placedSchema, useStoredValue(storageKey)))
   const [shown, setShown] = useState<Shown>('all')
@@ -110,7 +110,7 @@ export function DeployUnits({
     const next = new Set(placed)
     if (!next.delete(id)) next.add(id)
     writeStoredValue(storageKey, next.size ? JSON.stringify([...next]) : null)
-    onPlaced()
+    onPlaced(next.has(id))
   }
   const show = (choice: Exclude<Shown, 'all'>) => setShown(shown === choice ? 'all' : choice)
 
