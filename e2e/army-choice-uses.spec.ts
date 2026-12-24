@@ -9,8 +9,8 @@ const OWN = /^Combat Doctrines: .+, this unit only$/
 const chip = (row: Locator, group: string, option: string) =>
   row.getByRole('group', { name: group, exact: true }).getByRole('button', { name: new RegExp(`^${option} Doctrine`) })
 
-/** Opens a unit's datasheet from the Space Marines' Units list, at its In battle picks. */
-async function inBattle(page: Page, roster: string, unit: string) {
+/** Opens a unit's datasheet from the Space Marines' Units list, and returns its In battle region. */
+async function datasheet(page: Page, roster: string, unit: string) {
   const army = page.locator('[data-army-roster]')
   await retryUntilVisible(army, () =>
     playerPanel(page, 0)
@@ -22,10 +22,8 @@ async function inBattle(page: Page, roster: string, unit: string) {
   await expect(select).toHaveAttribute('aria-pressed', 'true')
   return army.locator('[data-army-loadout]').getByRole('region', { name: 'In battle' })
 }
-
-/** The army's pick of Combat Doctrines on a unit's datasheet. */
-const datasheet = async (page: Page, roster: string, unit: string) =>
-  (await inBattle(page, roster, unit)).getByRole('group', { name: 'Combat Doctrines', exact: true })
+/** The army's row on a datasheet; a unit's own pick sits in a group of its own, named for the unit. */
+const armyRow = (sheet: Locator) => sheet.getByRole('group', { name: 'Combat Doctrines', exact: true })
 
 /**
  * Combat Doctrines is an army-wide pick a battle records round by round: the player's side panel records, replaces and
@@ -63,13 +61,11 @@ test('a player records each round of an army-wide pick and the opponent reads it
   await expect(devastator).toHaveAccessibleName('Devastator Doctrine, used in round 1')
 
   // The Captain's Strategic Acumen is picked on its datasheet, and its pick leaves the army's as it was.
-  const captain = await inBattle(alice, aliceRoster, 'Captain')
+  const captain = await datasheet(alice, aliceRoster, 'Captain')
   const assault = captain.getByRole('group', { name: OWN }).getByRole('button', { name: 'Assault Doctrine', exact: true })
   await assault.click()
   await expect(assault).toHaveAttribute('aria-pressed', 'true')
-  await expect(
-    captain.getByRole('group', { name: 'Combat Doctrines', exact: true }).getByRole('button', { name: 'Devastator Doctrine', exact: true }),
-  ).toHaveAttribute('aria-pressed', 'true')
+  await expect(armyRow(captain).getByRole('button', { name: 'Devastator Doctrine', exact: true })).toHaveAttribute('aria-pressed', 'true')
 
   // The opponent sees the same uses, with nothing to press.
   const read = playerPanel(bob, 0)
@@ -77,15 +73,15 @@ test('a player records each round of an army-wide pick and the opponent reads it
   await expect(theirs).toHaveAccessibleName('Devastator Doctrine, used in round 1')
   await expect(theirs).toHaveAttribute('aria-pressed', 'true')
   await expect(theirs).toBeDisabled()
-  const theirAcumen = (await inBattle(bob, aliceRoster, 'Captain')).getByRole('group', { name: OWN })
-  await expect(theirAcumen.getByRole('button', { name: 'Assault Doctrine', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await expect(theirAcumen.getByRole('button', { name: 'Assault Doctrine', exact: true })).toBeDisabled()
+  const theirCaptain = (await datasheet(bob, aliceRoster, 'Captain')).getByRole('group', { name: OWN })
+  await expect(theirCaptain.getByRole('button', { name: 'Assault Doctrine', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(theirCaptain.getByRole('button', { name: 'Assault Doctrine', exact: true })).toBeDisabled()
 
   // A datasheet shows the army's latest use, which only the army's player can change there.
   const own = await datasheet(alice, aliceRoster, 'Intercessor Squad')
-  await expect(own.getByRole('button', { name: 'Devastator Doctrine', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await expect(own.getByRole('button', { name: 'Tactical Doctrine', exact: true })).toBeEnabled()
+  await expect(armyRow(own).getByRole('button', { name: 'Devastator Doctrine', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(armyRow(own).getByRole('button', { name: 'Tactical Doctrine', exact: true })).toBeEnabled()
   const opponents = await datasheet(bob, aliceRoster, 'Intercessor Squad')
-  await expect(opponents.getByRole('button', { name: 'Devastator Doctrine', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await expect(opponents.getByRole('button', { name: 'Tactical Doctrine', exact: true })).toBeDisabled()
+  await expect(armyRow(opponents).getByRole('button', { name: 'Devastator Doctrine', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(armyRow(opponents).getByRole('button', { name: 'Tactical Doctrine', exact: true })).toBeDisabled()
 })
