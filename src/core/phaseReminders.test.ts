@@ -90,6 +90,20 @@ describe('what to remember of a unit', () => {
     expect(read(unitsOf([ability('Spores')], [spores]), 'shooting', false)).toEqual(['Benefit of Cover', 'Stealth (from over 12" away)'])
   })
 
+  it('says once the cover of a unit another of its rules gives Stealth', () => {
+    const cover = { role: 'defender' as const, phases: ['ranged' as const], options: { cover: true } }
+    const stealth = ability('Stealth', { kind: 'core' })
+    const ofStealth = rule('Stealth', [{ label: 'Active', effects: [cover] }])
+    const granted = (label: string) =>
+      unitsOf([stealth, ability('Braziers')], [ofStealth, rule('Braziers', [{ label, effects: [{ ...cover, ability: 'Stealth' }] }])])
+    const opened = (units: ReturnType<typeof unitsOf>) =>
+      phaseReminders(units, reading('shooting', false)).flatMap((unit) => unit.reminders.map(({ line }) => [line.text, line.ability.name]))
+    expect(opened(granted('Active'))).toEqual([['Benefit of Cover', 'Braziers']])
+    // Its own Stealth still holds where the other rule doesn't, and on a unit no other rule gives it.
+    expect(opened(granted('On an objective'))).toContainEqual(['Benefit of Cover', 'Stealth'])
+    expect(opened(unitsOf([stealth], [ofStealth]))).toEqual([['Benefit of Cover', 'Stealth']])
+  })
+
   it('says once who must lead a unit', () => {
     const led = ['Led by NECRONS CHARACTER', 'While leading a unit · Led by NECRONS CHARACTER'].map((label) => ({ label, effects: lance }))
     expect(read(unitsOf([ability('Protocols')], [rule('Protocols', led)]), 'fight')).toEqual(['Lance (led by NECRONS CHARACTER)'])

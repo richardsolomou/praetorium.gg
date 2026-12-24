@@ -142,7 +142,8 @@ function effectWords({ options, ...effect }: CombatRuleEffect) {
     mortalFeelNoPain ? `Feel No Pain ${mortalFeelNoPain}+ against mortal wounds` : '',
     damageReduction ? `−${damageReduction} Damage taken` : '',
     statWords(unitStat),
-    ability ?? '',
+    // Stealth is the cover it gives, so beside it the name says nothing more.
+    cover && ability === 'Stealth' ? '' : (ability ?? ''),
   ].filter(Boolean)
   const ofWeapon = weapon ? `${weapon[0]!.toUpperCase()}${weapon.slice(1)}` : ''
   const weapons = [ofWeapon, requiresWeaponKeyword ? `${requiresWeaponKeyword} weapons` : ''].filter(Boolean).join(', ')
@@ -283,6 +284,18 @@ function abilityLines(
   ]
 }
 
+/** Whether a line gives the whole unit, whatever else holds, what another line does whenever that one acts. */
+const alwaysGives = ({ slot, line }: Placed, other: Placed) =>
+  !line.condition &&
+  !line.conditional &&
+  !line.bearer &&
+  !slot.round &&
+  !slot.firstRoundOnly &&
+  slot.phase === other.slot.phase &&
+  (slot.turn === 'either' || slot.turn === other.slot.turn) &&
+  line.role === other.line.role &&
+  line.text === other.line.text
+
 /** A name without the use limit the datasheet prints after it, as "Finest Hour (Once per battle, per unit)". */
 const shortName = (name: string) => name.replace(/\s*\(once per [^)]*\)$/i, '')
 const RULE_SCOPES = new Set<CombatRule['scope']>(['unit', 'attached', 'detachment'])
@@ -322,6 +335,7 @@ export function phaseUnits(rows: readonly PhaseUnitRow[], projections: readonly 
     const projection = projections[read++]
     if (!projection) return []
     const own: Placed[] = []
+    const ofCore = new Set<Placed>()
     const untimed: PhaseAbility[] = []
     const attached = projection.companions.length > 0
     // An Attached unit can hold one rule on several members, as a leader's: it shows once, by the first to hold it.
@@ -358,6 +372,7 @@ export function phaseUnits(rows: readonly PhaseUnitRow[], projections: readonly 
           members,
         )
         ;(ofArmy(ability.kind) ? army : own).push(...placed)
+        if (ability.kind === 'core') for (const each of placed) ofCore.add(each)
         if (!placed.length && !settledBefore(ability)) (ofArmy(ability.kind) ? armyUntimed : untimed).push(of)
       }
       // Rules the unit holds that none of its abilities names, as a Detachment's or its leader's.
@@ -375,7 +390,10 @@ export function phaseUnits(rows: readonly PhaseUnitRow[], projections: readonly 
         ;(rule.scope === 'detachment' || armyRules.has(slug) ? army : own).push(...lines)
       }
     }
-    return [{ key, name, placed: own, untimed }]
+    // A core ability another of the unit's rules grants, as Braziers of Judgement does Stealth, is said by that rule alone.
+    const granting = own.filter((placed) => !ofCore.has(placed))
+    const said = own.filter((placed) => !ofCore.has(placed) || !granting.some((other) => alwaysGives(other, placed)))
+    return [{ key, name, placed: said, untimed }]
   })
   return [{ key: null, name: 'Army rules', placed: army, untimed: armyUntimed }, ...units]
 }
