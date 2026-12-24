@@ -6,8 +6,8 @@ import { battleFoldArgs } from '../../core/offlineBattle'
 import { type ScoringDraft, scoringDraftSchema } from '../../core/scoringDraft'
 import { BATTLE_DIGEST_VERSION, type BattleDigest } from '../../core/battleDigest'
 import type { BattleOrder } from '../../core/battleFilter'
+import { FIXTURE_GROUP_LOCKED } from '../../core/group'
 import { queuedOperation } from '../connectedOperation'
-import { FIXTURE_GROUP_LOCKED } from '../product/procedures/core'
 import { feedCursor, type ProductBase } from './client'
 
 const battleSnapshot = z.object({

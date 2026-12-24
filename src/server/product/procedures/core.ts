@@ -381,7 +381,6 @@ export async function touchGroup(ctx: Context, groupId: string) {
 }
 
 export const GROUP_MEMBERS_ONLY = 'every player must be a member of the group'
-export const FIXTURE_GROUP_LOCKED = 'a league game counts for its league’s group'
 export const SWISS_RESULT_LOCKED = 'a later round is paired on this result, so only the organizer can reopen it'
 
 /** A Swiss table's round, the latest round paired in its event, and who runs that event, or null for any other battle. */

@@ -13,6 +13,7 @@ import { currentRosterIds } from '../../../core/retiredCatalogueIds'
 import type { RosterPick } from '../../../core/roster'
 import { scoringMoment } from '../../../core/scoringDraft'
 import { commandSchema, frozenArmyRulesSchema, frozenCombatSchema, type FrozenCombat } from '../../../core/commands'
+import { FIXTURE_GROUP_LOCKED } from '../../../core/group'
 import { swissResultLocked } from '../../../core/swiss'
 import { isGuestSeat } from '../../../core/newBattle'
 import { externalPlayerKey, IMPORT_SOURCES, type ImportSource } from '../../../core/importSources'
@@ -40,7 +41,6 @@ import {
   dropScoringDrafts,
   externalRevisionScope,
   externalUserRevisionScope,
-  FIXTURE_GROUP_LOCKED,
   GROUP_MEMBERS_ONLY,
   movesFixture,
   hasScoringDrafts,
