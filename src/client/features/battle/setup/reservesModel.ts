@@ -1,5 +1,5 @@
 import { attachedUnitList, attachedUnitName, type AttachedUnit } from '../../../../core/attachedUnits'
-import { transportLabel } from '../../../../core/battle'
+import { isSecondHalf, transportLabel } from '../../../../core/battle'
 import { nicknamedUnit } from '../../../../core/unitNotes'
 import type { Army } from '../../../sides'
 import { shelvesOf } from '../../../unitGroups'
@@ -10,10 +10,13 @@ import { shelvesOf } from '../../../unitGroups'
  * A character and the unit he joined arrive together, so they are one row, kept on the
  * shelf the joined unit sits on. Which section it belongs in is decided by what the
  * whole unit can do rather than by the character's own datasheet, because deep strike
- * asks that every model in the unit has the ability.
+ * asks that every model in the unit has the ability. The second half of a split unit follows its first.
  */
 export function reserveSections(units: Army['units']) {
-  const attached = attachedUnitList(units)
+  const listed = attachedUnitList(units)
+  const attached = listed.flatMap((unit) =>
+    isSecondHalf(unit.host) ? [] : [unit, ...listed.filter(({ host }) => isSecondHalf(host) && host.splitFrom!.key === unit.host.key)],
+  )
   const ordered = shelvesOf(attached, (unit) => unit.host.group).flatMap((shelf) => shelf.units)
   const deepStrike = ordered.filter((unit) => unit.formationOptions.includes('deep-strike'))
   const strategicReserves = ordered.filter((unit) => !unit.formationOptions.includes('deep-strike'))
