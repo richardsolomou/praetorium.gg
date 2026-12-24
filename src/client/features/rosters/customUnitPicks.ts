@@ -20,16 +20,15 @@ export function savedCustom(custom: CustomUnit | undefined): CustomUnit | undefi
 export const CUSTOM_POINTS_MAX = 1000
 
 /**
- * The points a player typed, or null while the entry is no whole number the stored schema takes, such as nothing yet, a
- * lone minus sign or a decimal: such an entry saves nothing, and leaving the field puts back the points saved.
+ * The total a player typed for a unit costing `printed` before its customisation, or null while the entry is no total the
+ * stored schema takes, such as nothing yet, a minus sign, a decimal or more than 1000 points from `printed`: such an entry
+ * saves nothing, and leaving the field puts back the total saved. A unit never costs less than 0.
  */
-export function typedPoints(text: string): number | null {
+export function typedTotal(text: string, printed: number): number | null {
   const trimmed = text.trim()
-  if (!/^[+-]?\d+$/.test(trimmed)) return null
-  const points = Number(trimmed)
-  if (Math.abs(points) > CUSTOM_POINTS_MAX) return null
-  // A typed "-0" is no points, as the stored list keeps it.
-  return points === 0 ? 0 : points
+  if (!/^\+?\d+$/.test(trimmed)) return null
+  const total = Number(trimmed)
+  return Math.abs(total - printed) > CUSTOM_POINTS_MAX ? null : total
 }
 
 /** Whether a pick shows as a custom unit, reading it as a save would send it. */

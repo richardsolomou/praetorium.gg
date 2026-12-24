@@ -81,7 +81,7 @@ import { advanceOnboarding, ONBOARDING_FOCUS_EVENT, type OnboardingFocus } from 
 import { conversionPick, useConversionRow } from './RosterConversionChanges'
 import { carrierChecks, CarrierCheckStrip } from './carrierCheck'
 import { rosterCards, RosterUnitShelves } from './RosterUnitShelves'
-import { CustomUnitSection, useCustomiseMode } from './builder/CustomUnit'
+import { RemoveCustomisation, useCustomiseMode } from './builder/CustomUnit'
 import { shownCustom } from './customUnitPicks'
 import { paneCustomStats } from './customUnitEdits'
 import { LoadoutPaneActions, LoadoutPaneTools } from './LoadoutPaneActions'
@@ -566,29 +566,51 @@ export function ListBuilder({
     [setPreview, setSelected, setShowing],
   )
   /**
-   * The unit's menu turns customise mode on and opens its pane at the controls. The mode is the open pane's, never the
+   * The unit's menu turns customise mode on and opens its pane, at its top. The mode is the open pane's, never the
    * unit's: turning it on writes nothing, and a customised unit opens again as its readers see it. Read, a frozen list or
    * a list taken in afresh ends it too. Further controls for the customisation hang on `customising`, never on
    * `pick.custom`, which a customised unit keeps outside the mode.
    */
   const {
     customising,
-    revealing: revealingCustom,
     start: startCustomising,
     done: doneCustomising,
-    revealed: customRevealed,
   } = useCustomiseMode(
     building && !frozen && showing === 'loadout' && preview === null && selected !== null ? picks[selected]?.key : undefined,
     takenIn,
   )
+  // The pane keeps its scroll from unit to unit, so the browser holds a section in place as the next unit's datasheet
+  // replaces the last. The menu's Customise on a unit the pane isn't showing draws the pane afresh instead, at its top,
+  // where the statline it changes first sits.
+  const [paneDrawn, setPaneDrawn] = useState(0)
+  // Read from a ref so the menu's handlers keep one identity as the selection moves, and the unit cards they reach
+  // aren't drawn again on every selection.
+  const pane = useRef({ selected, showing, preview, takenIn })
+  useLayoutEffect(() => {
+    pane.current = { selected, showing, preview, takenIn }
+  }, [selected, showing, preview, takenIn])
   const customise = useCallback(
     (index: number) => {
       const key = selection.current.picks[index]?.key
       if (key === undefined) return
+      const { selected: open, showing: view, preview: previewing } = pane.current
+      if (index !== open || view !== 'loadout' || previewing !== null) setPaneDrawn((drawn) => drawn + 1)
       selectUnit(index)
       startCustomising(key)
     },
     [selectUnit, startCustomising],
+  )
+  // The unit's menu asks before removing a customisation. Asked while that unit is open in customise mode, the mode and
+  // the pane stay, showing it as printed, and focus goes back to the menu's button.
+  const [removingCustom, setRemovingCustom] = useState<{ key: number; takenIn: number } | null>(null)
+  // A list taken in afresh numbers its units anew, so the key asked about may since name another unit.
+  const removingAt = removingCustom && removingCustom.takenIn === takenIn ? picks.findIndex((pick) => pick.key === removingCustom.key) : -1
+  const removeCustom = useCallback(
+    (index: number) => {
+      const key = selection.current.picks[index]?.key
+      if (key !== undefined) setRemovingCustom({ key, takenIn: pane.current.takenIn })
+    },
+    [setRemovingCustom],
   )
   const reportUnit = useCallback(
     (index: number) => {
@@ -803,6 +825,7 @@ export function ListBuilder({
     </Problem>
   ) : (
     <Loadout
+      key={paneDrawn}
       rosterEditor
       battleChoices={`roster:${savedId || draftId}`}
       catalogueId={loadoutCatalogueId}
@@ -828,21 +851,6 @@ export function ListBuilder({
           ? paneCustomStats(selectedPick?.custom, customising ? (custom) => edit.customise(selected, custom) : undefined)
           : undefined
       }
-      custom={
-        selected !== null && selectedPick && (customising || selectedPick.custom) ? (
-          <CustomUnitSection
-            key={selectedPick.key}
-            // A battle's frozen list keeps each unit's customisation whole, so its readers see the abilities too.
-            custom={selectedPick.custom ?? {}}
-            customising={customising}
-            onChange={(custom) => edit.customise(selected, custom)}
-            // Done sits in the pane's header, in reach from the statline at the top of a tall pane.
-            onRemove={() => edit.customise(selected, undefined)}
-            reveal={revealingCustom}
-            onRevealed={customRevealed}
-          />
-        ) : undefined
-      }
       footer={optimisticUnit ? <UnitPhoto entryId={optimisticUnit.entryId} name={optimisticUnit.name} /> : undefined}
       reference={
         <DatasheetPanel
@@ -861,6 +869,12 @@ export function ListBuilder({
           detachmentRuleOwners={ruleOwners}
           fielded={fielding}
           scoutsFor={selectedScoutsFor}
+          written={
+            selected !== null && selectedPick && (customising || selectedPick.custom)
+              ? // A battle's frozen list keeps each unit's customisation whole, so its readers see the abilities too.
+                { custom: selectedPick.custom ?? {}, onChange: customising ? (custom) => edit.customise(selected, custom) : undefined }
+              : undefined
+          }
         />
       }
     />
@@ -1188,6 +1202,7 @@ export function ListBuilder({
             onDetach={detach}
             onReport={reportUnit}
             onCustomise={customise}
+            onRemoveCustom={removeCustom}
             onAttach={attach}
             onEmbark={embark}
             onChooseUnit={openPicker}
@@ -1201,6 +1216,7 @@ export function ListBuilder({
               variant="loadout"
               open={variantsShown || (showing === 'loadout' && Boolean(selected !== null || preview))}
               threeColumn={editable}
+              customising={!variantsShown && customising && !preview}
               title={variantsShown ? 'Variants' : (preview?.name ?? frozenSelected?.name ?? selectedUnit?.name ?? 'Unit')}
               ariaLabel={variantsShown ? 'Variants' : preview ? 'Datasheet' : 'Loadout'}
               backLabel={
@@ -1229,6 +1245,20 @@ export function ListBuilder({
                       edit={edit}
                       onEdit={toEdit}
                       custom={frozenSelected ? Boolean(frozenSelected.custom) : shownCustom(selectedPick ?? undefined)}
+                      customisation={
+                        selected === null
+                          ? undefined
+                          : frozen
+                            ? // A frozen list's picks keep each customisation whole, so its cost reads as customised too.
+                              { custom: selectedPick?.custom }
+                            : {
+                                custom: selectedPick?.custom,
+                                // A price kept from before a failed one may cost the unit at other models or wargear, so its
+                                // points take no typed total until the list is priced again.
+                                onChange: customising && !priceOutOfDate ? (custom) => edit.customise(selected, custom) : undefined,
+                                settled: !pricePending,
+                              }
+                      }
                       onDone={customising && !preview ? doneCustomising : undefined}
                     />
                   </>
@@ -1347,6 +1377,14 @@ export function ListBuilder({
         <RosterShareDialog open={sharing} onClose={() => setSharing(false)} {...rosterShare} />
         <RosterExportDialog exported={actions.exportText} onClose={actions.closeExport} />
         <RosterExchangeDialog exchange={actions.exchangeCode} onClose={actions.closeExchange} />
+        <RemoveCustomisation
+          open={removingAt >= 0 && building && !frozen}
+          onClose={() => setRemovingCustom(null)}
+          onConfirm={() => {
+            edit.customise(removingAt, undefined)
+            setRemovingCustom(null)
+          }}
+        />
         {account.prompt}
         {savedId && (editable || locked) && !guest ? (
           <>

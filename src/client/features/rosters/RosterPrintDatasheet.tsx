@@ -111,10 +111,13 @@ export function RosterPrintDatasheet({
   sheet,
   catalogueId,
   summaryOf,
+  written,
 }: {
   sheet: Datasheet
   catalogueId: string
   summaryOf: PrintedSummaryOf
+  /** The abilities the player wrote for the unit, printed after its own, named as customised. */
+  written?: readonly { name: string; description: string }[]
 }) {
   const owner = datasheetUnit(catalogueId, sheet.id)
   const { unit, ranged, melee } = datasheetProfilesByKind(sheet)
@@ -153,7 +156,7 @@ export function RosterPrintDatasheet({
           <WeaponRows label="Melee" weapons={melee} />
         </table>
       ) : null}
-      {own.length || shared.length || extras.length ? (
+      {own.length || written?.length || shared.length || extras.length ? (
         <dl className="pack-abilities">
           {own.map((ability) => (
             <div key={ability.id}>
@@ -164,6 +167,14 @@ export function RosterPrintDatasheet({
               <dd>
                 <OwnAbilityRule ability={ability} catalogueId={catalogueId} owner={owner} summaryOf={summaryOf} />
               </dd>
+            </div>
+          ))}
+          {written?.map((ability, at) => (
+            // The player names abilities freely, so two can share a name.
+            // oxlint-disable-next-line react/no-array-index-key
+            <div key={`written:${at}`} className="ph-no-capture" data-print-custom-ability>
+              <dt>{ability.name} (Custom)</dt>
+              <dd className="whitespace-pre-line">{ability.description}</dd>
             </div>
           ))}
           {extras.flatMap((section) =>
