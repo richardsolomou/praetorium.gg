@@ -40,9 +40,9 @@ it.skipIf(!holdsVsData(source))(
           [unit, other],
           [another, unit],
         ]
-        expect(loadoutListRead(after!, 1)).toEqual(loadoutListRead(before!, 0))
+        expect(loadoutListRead(after, 1)).toEqual(loadoutListRead(before, 0))
         compared += 1
-        if (JSON.stringify(read(after!)) !== JSON.stringify(read(before!))) changed.push(`${unit.entryId} in ${detachment}`)
+        if (JSON.stringify(read(after)) !== JSON.stringify(read(before))) changed.push(`${unit.entryId} in ${detachment}`)
       })
     }
     expect(changed).toEqual([])
