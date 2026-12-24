@@ -252,10 +252,11 @@ async function sendQueued({
         // the predictions of commands queued behind it, unless this one failed and they are about to be dropped. With none
         // queued, no prediction outlives the answer.
         const shown = queryClient.setQueryData(battleQuery(token).queryKey, (held) =>
-          held?.kind === 'battle' &&
-          screen?.kind === 'battle' &&
-          held.view.seq > screen.view.seq &&
-          (!predictions.has(held) || (result.outcome === 'appended' && queued.current.length > 0))
+          answer.unread ||
+          (held?.kind === 'battle' &&
+            screen?.kind === 'battle' &&
+            held.view.seq > screen.view.seq &&
+            (!predictions.has(held) || (result.outcome === 'appended' && queued.current.length > 0)))
             ? held
             : screen,
         )
@@ -264,6 +265,11 @@ async function sendQueued({
         if (shown?.kind === 'battle' && screen?.kind === 'battle' && shown.view.seq === screen.view.seq) predictions.delete(shown)
         if (projection?.current && screen?.kind === 'battle') projection.current.confirmed = screen
         if (screen?.kind === 'battle') seen.current = Math.max(seen.current, screen.view.seq)
+        if (answer.unread && result.outcome === 'appended') {
+          // The commands behind it follow it, and the screen catches up with the first read that gets through.
+          seen.current = Math.max(seen.current, result.seq)
+          void queryClient.invalidateQueries({ queryKey: battleQuery(token).queryKey })
+        }
         if (own) answered = { seq: own.seq, view: own }
         else if (own === null && result.outcome !== 'refused') answered = { seq: result.seq, view: null }
         if (again) {

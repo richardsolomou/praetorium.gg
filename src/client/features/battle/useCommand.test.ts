@@ -336,6 +336,26 @@ describe('a command shown before the service answers', () => {
     expect(confirmedSeq(client.getQueryData(['battle', 'battle'])!)).toBe(5)
   })
 
+  it('keeps a landed command’s result, and sends the next one, when the battle after it could not be read', async () => {
+    const { client, projection } = await predicted(5, 6)
+    submit
+      .mockClear()
+      .mockResolvedValueOnce({ result: { outcome: 'appended', seq: 5 }, screen: null, own: null, unread: true })
+      .mockReturnValueOnce(new Promise(() => {}))
+    const setProblem = vi.fn()
+    void drain({
+      queryClient: client,
+      seen: { current: 4 },
+      queued: { current: [1, 2].map(() => ({ command: { kind: 'advance' } as never, basedOn: 4 })) },
+      projection,
+      setProblem,
+    })
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(2))
+    expect(submit.mock.lastCall?.[0].data.expectedSeq).toBe(5)
+    expect(client.getQueryData(['battle', 'battle'])).toEqual(screen(6))
+    expect(setProblem.mock.calls).toEqual([[null]])
+  })
+
   it('returns to the service’s screen when it refuses the command', async () => {
     const { client, projection } = await predicted(5)
     submit.mockResolvedValueOnce({ result: { outcome: 'refused', reason: 'No.' }, screen: screen(4) })

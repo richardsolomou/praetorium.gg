@@ -246,6 +246,8 @@ type Submitted = {
    * be read. A later step of the same write goes only to this history (`useCommand`).
    */
   own?: BattleView | null
+  /** The command landed, but the battle it left could not be read, so whatever the page shows stays until it can be. */
+  unread?: true
 }
 
 export async function submit(args: Parameters<typeof server.submit>[0]): Promise<Submitted> {
@@ -522,7 +524,17 @@ async function submitSaved(
     const whole = wholeAnswer(request, answer, asked)
     // Changes that don't add up are read again whole before anything is decided from them. A result this device worked out
     // stays on the screen meanwhile, and so does the next press's.
-    const read = whole ?? (await readBattle({ data: { token: args.data.token } }, ownerId, 'saved'))
+    const read =
+      whole ??
+      (await readBattle({ data: { token: args.data.token } }, ownerId, 'saved').catch((error: unknown) => {
+        // A press the service took is never told to a player as failed for want of the battle after it.
+        if (landed) return 'unread' as const
+        throw error
+      }))
+    if (read === 'unread') {
+      await settle()
+      return { result, screen: null, own: null, unread: true }
+    }
     const complete =
       read && read !== 'unavailable' && answersFor(read, ownerId) && !read.workspace
         ? await battleWorkspace({ data: { token: args.data.token } })

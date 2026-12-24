@@ -835,6 +835,23 @@ describe('a command answered after another tab signed in as another player of th
   })
 })
 
+it.each([
+  ['says a press landed', 'appended'],
+  ['fails a press that did not land', 'stale'],
+])('%s when the connection drops as the battle after it is read again', async (_, outcome) => {
+  const input = settlement()
+  vi.stubGlobal('window', {})
+  vi.stubGlobal('navigator', { onLine: true })
+  mocks.joined.mockReturnValue(null)
+  mocks.document.mockResolvedValue(null)
+  mocks.submit.mockResolvedValue({ result: { outcome, seq: 1 }, changes: { v: 1, parts: {}, digest: '' } })
+  mocks.open.mockRejectedValue(new TypeError('Failed to fetch'))
+  const pressed = submit(input)
+  if (outcome === 'stale') await expect(pressed).rejects.toThrow('Failed to fetch')
+  else expect(await pressed).toEqual({ result: { outcome, seq: 1 }, screen: null, own: null, unread: true })
+  expect(mocks.queue).not.toHaveBeenCalled()
+})
+
 it('shows a refetch that landed first at a later sequence, beside the history the command itself left', async () => {
   prepare(80)
   vi.stubGlobal('window', {})
