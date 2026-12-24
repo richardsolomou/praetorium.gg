@@ -3,9 +3,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
+import type { AppSnapshot } from '../../contracts/appSnapshot'
 import { emptyLocalState, queryResource, type LocalState } from '../../contracts/localState'
 import { loadOfflineFallbacks, projectLocalState } from '../functions'
-import { collectionCountsKey, collectionKey, meKey } from '../queries/queryKeys'
+import { collectionCountsKey, collectionKey, groupKey, meKey, sealedEventKey, sealedEventRosterKey } from '../queries/queryKeys'
 import { AppPersistence } from './AppPersistence'
 import { APP_ACCOUNT_EVENT } from './appStorage'
 import { configureLocalRuntime, stopLocalRuntime } from './localRuntime'
@@ -15,6 +16,8 @@ const mocks = vi.hoisted(() => ({
   cookie: 'alice' as string | null,
   /** Every read the service was asked for, beside who is signed in. */
   asked: [] as string[],
+  /** The screens this device last saved, by the name each key starts with. */
+  screens: [] as unknown[],
   stores: new Map<string, LocalState>(),
   startRefresh: () => {},
   /** What waits for the page to be idle, which it is only when a test says so; a hidden tab never is. */
@@ -38,9 +41,11 @@ vi.mock('../../server/functions', () => {
     friendBattles: feed,
     friendships: () => [],
     homeRosters: () => ({ count: 0, rosters: [] }),
+    listGroups: () => [],
     listSealedEvents: () => [],
     myBattles: feed,
     onboardingProgress: () => ({ completedTasks: [] }),
+    openGroup: () => ({ visibility: 'private', members: [], games: [] }),
     opponents: () => [],
     playerDefaults: () => ({}),
     publicBattles: feed,
@@ -78,7 +83,9 @@ vi.mock('./localStorage', async () => {
 vi.mock('./appStorage', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   readAppSnapshot: async () => null,
-  writeAppSnapshot: async () => {},
+  writeAppSnapshot: async (snapshot: AppSnapshot | null) => {
+    mocks.screens = snapshot?.queries.map(({ key }) => key[0]) ?? []
+  },
   clearSavedApp: async () => {},
 }))
 vi.mock('@tanstack/react-router', async (importOriginal) => ({ ...(await importOriginal<object>()), useRouter: () => ({}) }))
@@ -146,6 +153,19 @@ it('asks for nothing for the offline copy until the page is idle, then fills it'
     early: [],
     kept: { 'alice unit': 1 },
   })
+})
+
+it('leaves the screens of a group its player is no longer in out of the offline copy', async () => {
+  client.setQueryData(groupKey('left'), { games: [{ token: 'game' }] })
+  client.setQueryData(sealedEventKey('game'), { group: { token: 'left' } })
+  client.setQueryData(sealedEventRosterKey('game', 'game', 'rival'), {})
+  await settle()
+  const groupScreens = () => mocks.screens.filter((screen) => /^(group|sealed-event)(-roster)?$/.test(String(screen)))
+  const before = groupScreens()
+  await idle()
+  await settle()
+  expect({ before: before.length, after: groupScreens() }).toEqual({ before: 3, after: [] })
+  expect(mocks.screens).toContain('collection')
 })
 
 /** Another tab changes the account while this hidden one still waits to refresh, then the player comes back to this one. */

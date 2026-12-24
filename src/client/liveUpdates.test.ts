@@ -182,6 +182,12 @@ async function joinWith(history: (channel: string, options: Since) => unknown, m
   return [['friendships'], ['public-battles'], ['collection']].map(refetched)
 }
 
+it('checks the saved groups when a connection can’t say what it missed', async () => {
+  mocks.dropClosedGroups.mockClear()
+  await openProduct()
+  expect(mocks.dropClosedGroups).toHaveBeenCalledOnce()
+})
+
 it.each([
   ['a change to the player’s groups that moves their events', { scopes: ['groups', 'sealed-events'] }, 1],
   ['a change to their tournaments', { scopes: ['sealed-events', 'onboarding'] }, 0],

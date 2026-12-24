@@ -1,5 +1,5 @@
 import { QueryClient, QueryObserver, type QueryKey } from '@tanstack/react-query'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   groupBattlesKey,
   groupKey,
@@ -8,13 +8,21 @@ import {
   sealedEventBattlesKey,
   sealedEventKey,
   sealedEventResultsKey,
+  meKey,
   sealedEventRosterKey,
 } from '../queries/queryKeys'
 import { dropClosedGroups } from './groupCopies'
 
-const mocks = vi.hoisted(() => ({ listGroups: vi.fn(), listSealedEvents: vi.fn(async () => []) }))
-vi.mock('../functions', () => ({ listGroups: mocks.listGroups, listSealedEvents: mocks.listSealedEvents }))
+const mocks = vi.hoisted(() => ({ listGroups: vi.fn(), listSealedEvents: vi.fn(async () => []), openGroup: vi.fn() }))
+vi.mock('../functions', () => mocks)
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+beforeEach(() => {
+  client.setQueryData(meKey(), { id: 'me' })
+  // How each group the list leaves out answers when it is asked for itself; one that is gone answers nothing.
+  mocks.openGroup.mockImplementation(async ({ data: { token } }: { data: { token: string } }) =>
+    token === 'gone' ? null : { visibility: token === 'unlisted' ? 'public' : 'private', members: [], games: [] },
+  )
+})
 afterEach(() => {
   client.clear()
   vi.clearAllMocks()
@@ -42,13 +50,8 @@ const save = (entries: Iterable<[QueryKey, unknown]>) => {
 const kept = (keys: Iterable<QueryKey>) => [...keys].filter((key) => client.getQueryData(key) !== undefined)
 
 it('keeps the saved screens of the groups a player may open, and of their games, and no others', async () => {
-  const groups = ['mine', 'public', 'left', 'waiting', 'gone']
-  mocks.listGroups.mockResolvedValue([
-    line('mine', 'private', 'accepted'),
-    line('public', 'public'),
-    line('left', 'private'),
-    line('waiting', 'private', 'pending'),
-  ])
+  const groups = ['mine', 'public', 'unlisted', 'left', 'waiting', 'gone']
+  mocks.listGroups.mockResolvedValue([line('mine', 'private', 'accepted'), line('public', 'public'), line('waiting', 'private', 'pending')])
   for (const group of groups) save(screens(group))
   const cup = new Map<QueryKey, unknown>([
     [sealedEventKey('cup'), { group: null }],
@@ -67,6 +70,7 @@ it('keeps the saved screens of the groups a player may open, and of their games,
   expect(groups.map((group) => [group, kept(screens(group).keys()).length])).toEqual([
     ['mine', all],
     ['public', all],
+    ['unlisted', all],
     ['left', 0],
     ['waiting', 0],
     ['gone', 0],
