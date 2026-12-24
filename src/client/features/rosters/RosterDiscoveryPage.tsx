@@ -44,7 +44,7 @@ import { factionSelectGroups } from './builder/factions'
 import { CreateRoster } from './CreateRoster'
 import { DiscoverSortMenu, NO_MATCHES_BESIDE_FILTERS, RosterSortMenu, ROSTER_ASSESSMENT_DIMENSIONS } from './RosterFilters'
 import { factionFamilies } from './factionFamilies'
-import { countedDimension, FilterBar, type FilterDimension } from '../../components/FilterBar'
+import { countedDimension, FilterBar, type FilterDimension, updatingClass } from '../../components/FilterBar'
 import { NoFilterMatches } from '../../components/NoFilterMatches'
 import { facetsOf, periodSearch } from '../../searchParams'
 import { countLabel } from '../../text'
@@ -407,6 +407,12 @@ export function RosterDiscoveryPage({
     shown.map((entry) => entry.roster.catalogueId),
   )
   const total = result.data?.pages[0]?.total ?? null
+  // Only feeds these filters read can be updating; one they leave out keeps its last results until it is read again.
+  const updating = (
+    discover
+      ? [sources.community && result, sources.played && playedResult, sources.tournament && tournament, trending && trendingRows]
+      : [played ? playedResult : result]
+  ).some((query) => query && query.isPlaceholderData)
   const listed = played ? 'played armies' : view === 'friends' ? "friends' public rosters" : 'public rosters'
 
   const queryClient = useQueryClient()
@@ -509,22 +515,8 @@ export function RosterDiscoveryPage({
                   />
                 )
               }
-              summary={
-                // Only feeds these filters read can be updating; one they leave out keeps its last results until it is read again.
-                (discover
-                  ? [
-                      sources.community && result,
-                      sources.played && playedResult,
-                      sources.tournament && tournament,
-                      trending && trendingRows,
-                    ]
-                  : [played ? playedResult : result]
-                ).some((query) => query && query.isPlaceholderData)
-                  ? 'Updating…'
-                  : !discover && !played && active > 0 && total !== null
-                    ? countLabel(total, 'roster')
-                    : null
-              }
+              updating={updating}
+              summary={!discover && !played && active > 0 && total !== null ? countLabel(total, 'roster') : null}
             />
             <MostTaken dimensions={counted} value={facets} onChange={chooseFacet} />
           </div>
@@ -533,140 +525,142 @@ export function RosterDiscoveryPage({
         {copyPlayed.isError ? <Problem>Could not copy that army: {errorMessage(copyPlayed.error)}</Problem> : null}
         {create.saveError ? <Problem>{create.saveError}</Problem> : null}
 
-        {saved ? (
-          <SavedLists
-            signedIn={Boolean(me)}
-            path={path}
-            factions={factions}
-            dispositionName={(id) => references?.dispositions.find((disposition) => disposition.id === id)?.name}
-            duplicating={duplicate.isPending ? duplicate.variables : null}
-            copying={copyPlayed.isPending ? copyPlayed.variables : null}
-            onDuplicate={(entry) => duplicate.mutate(entry)}
-            onCopy={(army) => copyPlayed.mutate(army)}
-          />
-        ) : discover ? (
-          <DiscoverResults
-            search={address}
-            factions={factions}
-            dispositionName={(id) => references?.dispositions.find((disposition) => disposition.id === id)?.name}
-            community={result}
-            battles={playedResult}
-            tournament={tournament}
-            ranked={trendingRows}
-            duplicating={duplicate.isPending ? duplicate.variables : null}
-            copying={copyPlayed.isPending ? copyPlayed.variables : null}
-            onDuplicate={(entry) => (another ? another() : duplicate.mutate(entry))}
-            onCopy={(army) => (another ? another() : copyPlayed.mutate(army))}
-            beforeImport={another}
-          />
-        ) : played ? (
-          <PlayedArmies
-            result={playedResult}
-            factions={factions}
-            filtered={active > 0}
-            copying={copyPlayed.isPending ? copyPlayed.variables : null}
-            onCopy={(army) => (another ? another() : copyPlayed.mutate(army))}
-          />
-        ) : (
-          <section>
-            <SectionHeading
-              title={view === 'friends' ? "Friends' public rosters" : 'Public rosters'}
-              count={total ?? undefined}
-              className="mb-1"
+        <div className={updatingClass(updating)}>
+          {saved ? (
+            <SavedLists
+              signedIn={Boolean(me)}
+              path={path}
+              factions={factions}
+              dispositionName={(id) => references?.dispositions.find((disposition) => disposition.id === id)?.name}
+              duplicating={duplicate.isPending ? duplicate.variables : null}
+              copying={copyPlayed.isPending ? copyPlayed.variables : null}
+              onDuplicate={(entry) => duplicate.mutate(entry)}
+              onCopy={(army) => copyPlayed.mutate(army)}
             />
-            <p className="text-xs text-dim">
-              {view === 'friends'
-                ? 'Rosters your friends made public, to open or duplicate as your own.'
-                : 'Rosters players made public, to open or duplicate as your own.'}
-            </p>
-            <div className="mt-3 space-y-3">
-              {signedOutFriends ? (
-                <PageState
-                  headingLevel={2}
-                  title="See what your friends are building"
-                  explanation="With a free account, your friends' public rosters appear here, ready to open or duplicate."
-                  icon={Users}
-                  action={
-                    <div className="flex flex-wrap justify-center gap-2">
-                      <Link to="/sign-in" search={{ next: path, join: true }} className={buttonClass()}>
-                        Create an account
-                      </Link>
-                      <Link to="/sign-in" search={{ next: path }} className={buttonClass({ variant: 'ghost' })}>
-                        I already have an account
-                      </Link>
-                    </div>
-                  }
-                />
-              ) : result.isError && !shown.length ? (
-                <PageState
-                  headingLevel={2}
-                  title="Could not load rosters"
-                  explanation={`The ${listed} could not be loaded. Try again.`}
-                  action={
-                    <Button variant="outline" onClick={() => void result.refetch()} disabled={result.isFetching}>
-                      Try again
-                    </Button>
-                  }
-                />
-              ) : result.isPending ? (
-                <div aria-busy="true" className={BLED_ROWS}>
-                  <output className="sr-only">Loading {listed}…</output>
-                  <DiscoveredRosterSkeleton />
-                </div>
-              ) : shown.length || result.hasNextPage ? (
-                <>
-                  {shown.length ? null : <NoFilterMatches>None of the rosters searched so far match.</NoFilterMatches>}
-                  {shown.length ? (
-                    <div className={BLED_ROWS}>
-                      {shown.map((entry) => (
-                        <DiscoveredRoster
-                          key={entry.roster.id}
-                          entry={entry}
-                          faction={shownFactions.factionOf(entry.roster.catalogueId)}
-                          duplicating={duplicate.isPending && duplicate.variables?.roster.id === entry.roster.id}
-                          onDuplicate={another ?? (() => duplicate.mutate(entry))}
-                          disabled={duplicate.isPending}
-                        />
-                      ))}
-                    </div>
-                  ) : null}
-                  {result.hasNextPage ? (
-                    <Button variant="outline" disabled={result.isFetchingNextPage} onClick={() => void result.fetchNextPage()}>
-                      {result.isFetchingNextPage ? 'Loading…' : 'Show more rosters'}
-                    </Button>
-                  ) : null}
-                </>
-              ) : active ? (
-                <NoFilterMatches>No {listed} match these filters</NoFilterMatches>
-              ) : view === 'friends' ? (
-                <div data-friends-empty>
+          ) : discover ? (
+            <DiscoverResults
+              search={address}
+              factions={factions}
+              dispositionName={(id) => references?.dispositions.find((disposition) => disposition.id === id)?.name}
+              community={result}
+              battles={playedResult}
+              tournament={tournament}
+              ranked={trendingRows}
+              duplicating={duplicate.isPending ? duplicate.variables : null}
+              copying={copyPlayed.isPending ? copyPlayed.variables : null}
+              onDuplicate={(entry) => (another ? another() : duplicate.mutate(entry))}
+              onCopy={(army) => (another ? another() : copyPlayed.mutate(army))}
+              beforeImport={another}
+            />
+          ) : played ? (
+            <PlayedArmies
+              result={playedResult}
+              factions={factions}
+              filtered={active > 0}
+              copying={copyPlayed.isPending ? copyPlayed.variables : null}
+              onCopy={(army) => (another ? another() : copyPlayed.mutate(army))}
+            />
+          ) : (
+            <section>
+              <SectionHeading
+                title={view === 'friends' ? "Friends' public rosters" : 'Public rosters'}
+                count={total ?? undefined}
+                className="mb-1"
+              />
+              <p className="text-xs text-dim">
+                {view === 'friends'
+                  ? 'Rosters your friends made public, to open or duplicate as your own.'
+                  : 'Rosters players made public, to open or duplicate as your own.'}
+              </p>
+              <div className="mt-3 space-y-3">
+                {signedOutFriends ? (
                   <PageState
                     headingLevel={2}
-                    title="No friends' rosters yet."
-                    explanation="Rosters your friends make public appear here."
+                    title="See what your friends are building"
+                    explanation="With a free account, your friends' public rosters appear here, ready to open or duplicate."
                     icon={Users}
                     action={
-                      <Link to="/friends" className={buttonClass({ variant: 'outline' })}>
-                        <Users /> Your friends
-                      </Link>
+                      <div className="flex flex-wrap justify-center gap-2">
+                        <Link to="/sign-in" search={{ next: path, join: true }} className={buttonClass()}>
+                          Create an account
+                        </Link>
+                        <Link to="/sign-in" search={{ next: path }} className={buttonClass({ variant: 'ghost' })}>
+                          I already have an account
+                        </Link>
+                      </div>
                     }
                   />
-                </div>
-              ) : (
-                <PageState
-                  headingLevel={2}
-                  title={me ? 'No other public rosters yet.' : 'No public rosters yet.'}
-                  explanation={
-                    me
-                      ? "Other players' public rosters appear here; your own are under Mine."
-                      : 'Players list a roster here by choosing Public in its roster setup.'
-                  }
-                  icon={ScrollText}
-                />
-              )}
-            </div>
-          </section>
-        )}
+                ) : result.isError && !shown.length ? (
+                  <PageState
+                    headingLevel={2}
+                    title="Could not load rosters"
+                    explanation={`The ${listed} could not be loaded. Try again.`}
+                    action={
+                      <Button variant="outline" onClick={() => void result.refetch()} disabled={result.isFetching}>
+                        Try again
+                      </Button>
+                    }
+                  />
+                ) : result.isPending ? (
+                  <div aria-busy="true" className={BLED_ROWS}>
+                    <output className="sr-only">Loading {listed}…</output>
+                    <DiscoveredRosterSkeleton />
+                  </div>
+                ) : shown.length || result.hasNextPage ? (
+                  <>
+                    {shown.length ? null : <NoFilterMatches>None of the rosters searched so far match.</NoFilterMatches>}
+                    {shown.length ? (
+                      <div className={BLED_ROWS}>
+                        {shown.map((entry) => (
+                          <DiscoveredRoster
+                            key={entry.roster.id}
+                            entry={entry}
+                            faction={shownFactions.factionOf(entry.roster.catalogueId)}
+                            duplicating={duplicate.isPending && duplicate.variables?.roster.id === entry.roster.id}
+                            onDuplicate={another ?? (() => duplicate.mutate(entry))}
+                            disabled={duplicate.isPending}
+                          />
+                        ))}
+                      </div>
+                    ) : null}
+                    {result.hasNextPage ? (
+                      <Button variant="outline" disabled={result.isFetchingNextPage} onClick={() => void result.fetchNextPage()}>
+                        {result.isFetchingNextPage ? 'Loading…' : 'Show more rosters'}
+                      </Button>
+                    ) : null}
+                  </>
+                ) : active ? (
+                  <NoFilterMatches>No {listed} match these filters</NoFilterMatches>
+                ) : view === 'friends' ? (
+                  <div data-friends-empty>
+                    <PageState
+                      headingLevel={2}
+                      title="No friends' rosters yet."
+                      explanation="Rosters your friends make public appear here."
+                      icon={Users}
+                      action={
+                        <Link to="/friends" className={buttonClass({ variant: 'outline' })}>
+                          <Users /> Your friends
+                        </Link>
+                      }
+                    />
+                  </div>
+                ) : (
+                  <PageState
+                    headingLevel={2}
+                    title={me ? 'No other public rosters yet.' : 'No public rosters yet.'}
+                    explanation={
+                      me
+                        ? "Other players' public rosters appear here; your own are under Mine."
+                        : 'Players list a roster here by choosing Public in its roster setup.'
+                    }
+                    icon={ScrollText}
+                  />
+                )}
+              </div>
+            </section>
+          )}
+        </div>
       </PageContent>
       {account.prompt}
       <UnitLikeDialog

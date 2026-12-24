@@ -171,6 +171,7 @@ export function FilterBar({
   onClear,
   sort,
   summary,
+  updating = false,
   onboarding,
 }: {
   /** Which list's preferences these are; different tabs offer different filters. */
@@ -189,6 +190,8 @@ export function FilterBar({
   onClear: () => void
   sort?: ReactNode
   summary?: ReactNode
+  /** The list still shows what it held before the last change. Only announced: a word in the row would push the list down. */
+  updating?: boolean
   /** The guide step that points at these filters, where a page has one. */
   onboarding?: OnboardingTarget
 }) {
@@ -271,9 +274,13 @@ export function FilterBar({
         ) : null}
         {summary ? <span className="readout ml-auto text-xs text-dim">{summary}</span> : null}
       </div>
+      <output className="sr-only">{updating ? 'Updating…' : ''}</output>
     </fieldset>
   )
 }
+
+/** A list dimmed while `updating`, after a moment, so an answer that comes at once never flickers. */
+export const updatingClass = (updating: boolean) => cn('transition-opacity duration-150', updating && 'opacity-60 delay-200')
 
 /** Holds each keystroke here, so typing never re-reads the list or rewrites the address per letter. */
 function SettledSearch({

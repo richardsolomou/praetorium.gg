@@ -81,7 +81,8 @@ export const CombatResults = memo(function CombatResults({
         <section aria-label="Combined estimate" aria-busy={updating && !failed} className="px-3 pt-2.5 sm:px-4">
           <div className="flex items-baseline justify-between gap-2">
             <h2 className="eyebrow">Shooting + melee{attackers ? ` · ${attackers.length} units` : ''}</h2>
-            {selected && updating && !failed ? <output className="text-xs text-dim">Updating…</output> : null}
+            {/* Announced alone: the figures already grey while they are worked out, and a word beside them moved the bar. */}
+            {selected && updating && !failed ? <output className="sr-only">Updating…</output> : null}
           </div>
           <div
             data-result-numbers
