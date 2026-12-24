@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.364.1 (2026-12-24)
+
+### Patch Changes
+
+- 7ec23f6: [rosters] Going back from an opened list to Tournament lists or Discover returns you to the row you were on.
+
 ## 0.364.0 (2026-12-24)
 
 ### Minor Changes
