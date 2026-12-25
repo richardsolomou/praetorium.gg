@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createMemoryHistory, createRootRouteWithContext, createRouter, RouterProvider } from '@tanstack/react-router'
+import { createMemoryHistory, createRootRouteWithContext, createRoute, createRouter, RouterProvider } from '@tanstack/react-router'
 import { act } from 'react'
-import { hydrateRoot, type Root } from 'react-dom/client'
+import { createRoot, hydrateRoot, type Root } from 'react-dom/client'
 import { renderToString } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import type { winningList } from '../../functions'
+import { meQuery } from '../../queries'
 import { Route } from '../../../routes/rosters.winning.$listId'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -31,10 +32,26 @@ const found: Awaited<ReturnType<typeof winningList>> = {
     event: { name: 'Grand Tournament', url: null, date: '2026-11-01', rounds: 5, players: null, source: '40kstats' },
   },
   units: [{ entryId: 'necron-warriors', models: 10 }],
+  draft: {
+    name: 'Imported list',
+    catalogueId: 'necrons',
+    detachmentIds: [],
+    disposition: null,
+    borrowedDetachmentId: 'awakened-dynasty',
+    limit: 2000,
+    pointsBudget: 1950,
+    picks: [{ entryId: 'necron-warriors', models: 10 }],
+    waivedRules: [],
+    optionalRules: ['borrowed-disposition'],
+    prep: null,
+    visibility: 'private',
+    source: 'roster-file',
+  },
   price: null,
   text: 'Grand Tournament winner (90 points)\n\nNecrons\nStrike Force (2000 points)\n\nBATTLELINE\n\nNecron Warriors (90 points)\n  • 10x Necron Warrior',
 }
 
+const saved = vi.hoisted(() => vi.fn(async (_roster: { data: object }) => ({ id: 'the-copy', updatedAt: 1 })))
 // The server: the list as the winning-list read returns it; the faction behind the builder never needs to arrive.
 vi.mock('../../functions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../functions')>()),
@@ -43,12 +60,15 @@ vi.mock('../../functions', async (importOriginal) => ({
     return found
   },
   faction: () => new Promise(() => {}),
+  saveRoster: saved,
+  playerDefaults: async () => ({ battleSize: 1000, rosterVisibility: 'unlisted' }),
+  recordDiscoveryCopy: async () => null,
 }))
 // The header is what differs between server and browser; the builder under it reads a whole faction.
 vi.mock('./ListBuilder', () => ({ ListBuilder: () => null }))
 
 /** The page as one side draws it: the server never sees history state, and the browser keeps it across a reload. */
-async function winningListPage(historyState?: Record<string, unknown>) {
+async function winningListPage(historyState?: Record<string, unknown>, me: { id: string; name: string } | null = null) {
   const history = createMemoryHistory({ initialEntries: [PATH] })
   if (historyState) history.replace(PATH, historyState)
   const rootRoute = createRootRouteWithContext<{ queryClient: QueryClient }>()()
@@ -57,8 +77,11 @@ async function winningListPage(historyState?: Record<string, unknown>) {
     path: '/rosters/winning/$listId',
     getParentRoute: () => rootRoute,
   } as never)
+  // Where a copy opens; the builder itself is not under test.
+  const copyRoute = createRoute({ getParentRoute: () => rootRoute, path: '/rosters/$id', component: () => <p>The copy</p> })
   const queryClient = new QueryClient()
-  const router = createRouter({ routeTree: rootRoute.addChildren([listRoute]), history, context: { queryClient } })
+  queryClient.setQueryData(meQuery().queryKey, me as never)
+  const router = createRouter({ routeTree: rootRoute.addChildren([listRoute, copyRoute]), history, context: { queryClient } })
   await router.load()
   return (
     <QueryClientProvider client={queryClient}>
@@ -100,5 +123,26 @@ it.each([
     await act(async () => root?.unmount())
     container.remove()
     logged.mockRestore()
+  }
+})
+
+it('duplicates a tournament list straight into the player’s rosters, with everything the import read, and opens the copy', async () => {
+  const container = document.createElement('div')
+  document.body.append(container)
+  const page = await winningListPage(undefined, { id: 'player', name: 'Player' })
+  const root = createRoot(container)
+  try {
+    await act(async () => root.render(page))
+    await act(async () => [...container.querySelectorAll('button')].find((button) => button.textContent?.includes('Duplicate'))!.click())
+    await vi.waitFor(async () => {
+      await act(async () => {})
+      expect(container.textContent).toContain('The copy')
+    })
+    expect(saved.mock.calls.map(([{ data }]) => data)).toEqual([
+      { ...found.draft, name: 'Copy of Grand Tournament winner', visibility: 'unlisted', tournamentListId: LIST },
+    ])
+  } finally {
+    await act(async () => root.unmount())
+    container.remove()
   }
 })

@@ -28,7 +28,7 @@ export function SaveListToggle({ list, name }: { list: DiscoverList; name: strin
       disabled={unknown || pendingKey === key}
       onClick={() => toggle(list)}
     >
-      <Bookmark className={on ? 'fill-parchment text-parchment' : undefined} /> {on ? 'Saved' : 'Save'}
+      <Bookmark className={on ? 'fill-saved text-saved' : undefined} /> {on ? 'Saved' : 'Save'}
     </Button>
   )
 }
