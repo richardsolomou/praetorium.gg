@@ -980,7 +980,8 @@ it('leaves out a rule that only changes enemy units outside attacks, and lists o
     state: 'PINNED',
   }
   const picked = { units: 'selected', withinInches: 12, visible: true, when: { phase: 'movement', turn: 'own' }, lasts: 'turn' }
-  const changes = [pinned, { ...picked, changes: { detectionRange: 3 } }, { units: 'engaged', changes: { objectiveControlDivisor: 2 } }]
+  const changes = [pinned, { ...picked, changes: { move: -2 } }, { units: 'engaged', changes: { objectiveControlDivisor: 2 } }]
+  const revealed = [{ ...picked, changes: { detectionRange: 3 } }]
   const fallBack = {
     kind: 'fall-back',
     to: 'enemy',
@@ -1010,7 +1011,10 @@ it('leaves out a rule that only changes enemy units outside attacks, and lists o
     [true, false],
     [true, false],
   ])
-  expect([{ extraAttacks: [stays, answers] }, { targeting }, { enemyChanges: changes, targeting }].map(read)).toEqual([
+  expect(
+    [{ extraAttacks: [stays, answers] }, { targeting }, { enemyChanges: changes, targeting }, { enemyChanges: revealed }].map(read),
+  ).toEqual([
+    [false, true],
     [false, true],
     [false, true],
     [false, true],

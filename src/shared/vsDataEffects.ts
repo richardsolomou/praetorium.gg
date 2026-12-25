@@ -1837,6 +1837,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
   const weaponUpgrade = blockOf(blocks, 'weaponUpgrade')
   const restores = blockOf(blocks, 'restores')
   const coreStratagems = blockOf(blocks, 'coreStratagems')
+  const enemyChanges = blockOf(blocks, 'enemyChanges')
   const overwatchHits = overwatchHitsOf(coreStratagems ?? [])
   // A rule's own reminder says when a player acts on it; the moves and Battle-shock tests it states say so where it has none.
   const implied = uniqueBy(
@@ -1979,10 +1980,13 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
     ...(restores ? { modelReturns: true } : {}),
     ...(coreStratagems ? { coreStratagemChanges: true } : {}),
     ...(blockOf(blocks, 'orders') || blockOf(blocks, 'resources') || blockOf(blocks, 'statuses') ? { armyState: true } : {}),
-    ...(blockOf(blocks, 'enemyChanges') || blockOf(blocks, 'movement')?.some((entry) => entry.kind === 'fall-back')
-      ? { enemyChanges: true }
+    ...(enemyChanges || blockOf(blocks, 'movement')?.some((entry) => entry.kind === 'fall-back') ? { enemyChanges: true } : {}),
+    // A detection range decides who can be targeted, the rule's own unit (`targeting`) and an enemy unit alike.
+    ...(blockOf(blocks, 'extraAttacks') ||
+    blockOf(blocks, 'targeting') ||
+    enemyChanges?.some(({ changes: given }) => given.detectionRange !== undefined)
+      ? { uncalculated: true }
       : {}),
-    ...(blockOf(blocks, 'extraAttacks') || blockOf(blocks, 'targeting') ? { uncalculated: true } : {}),
     ...(overwatchHits.length ? { overwatchHits } : {}),
     ...(reminder
       ? {

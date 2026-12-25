@@ -208,8 +208,9 @@ export type TextFacts = {
    */
   enemyChanges?: true
   /**
-   * Set where VS Data's `extraAttacks` or `targeting` gives the rule's unit attacks out of its turn, or limits who can
-   * target it: a fight can turn on either, and the simulator calculates neither, so the rule stays listed.
+   * Set where VS Data gives the rule's unit attacks out of its turn (`extraAttacks`), or changes who can be targeted
+   * (`targeting`, an enemy unit's detection range): a fight can turn on either, and the simulator calculates neither, so
+   * the rule stays listed. It is in neither of the sets `actsOutsideCombat` reads for that reason.
    */
   uncalculated?: true
   /** The unmodified Hit rolls the rule has its unit's Fire Overwatch attacks hit on, in place of Snap Shooting's 6. */
