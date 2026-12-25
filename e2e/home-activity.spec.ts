@@ -310,7 +310,7 @@ test('orders the signed-in home page from the player outwards', async ({ browser
     // The record arrives in the server's HTML, not after hydration.
     await expect.poll(async () => (await (await host.request.get('/')).text()).includes('data-home-record')).toBe(true)
     await host.goto('/')
-    const idleHistory = host.locator('[data-battle-shelf="Latest battles"]')
+    const idleHistory = host.locator('[data-battle-shelf="Your results"]')
     await expect(idleHistory.locator(`a[href="${new URL(played).pathname}"]`)).toHaveCount(1)
     // A shelf in the DOM has no box until it is laid out, so measure once both are on screen.
     await expect(idleHistory).toBeVisible()
@@ -331,8 +331,8 @@ test('orders the signed-in home page from the player outwards', async ({ browser
 
     await host.goto('/')
     await expect(host.getByRole('heading', { name: `Welcome back, ${hostName}` })).toBeVisible()
-    const rubrics = host.locator('main').getByText(/^(In progress|Latest battles)$/)
-    await expect(rubrics).toHaveText(['In progress', 'Latest battles'])
+    const rubrics = host.locator('main').getByText(/^(In progress|Your results)$/)
+    await expect(rubrics).toHaveText(['In progress', 'Your results'])
 
     await expect(host.locator('[data-home-rosters]').getByRole('link', { name: /Host list/ })).toHaveCount(1)
     await expect(host.locator('[data-home-rosters]').getByRole('link', { name: 'Data updates' })).toHaveCount(0)
@@ -340,7 +340,7 @@ test('orders the signed-in home page from the player outwards', async ({ browser
     await expect(host.getByRole('contentinfo').getByRole('link', { name: /^What's new/ })).toHaveCount(1)
 
     const yours = host.locator('[data-battle-shelf="Your games"]')
-    const history = host.locator('[data-battle-shelf="Latest battles"]')
+    const history = host.locator('[data-battle-shelf="Your results"]')
     await expect(yours.locator(`a[href="${new URL(going).pathname}"]`)).toHaveCount(1)
     await expect(yours.locator(`a[href="${new URL(played).pathname}"]`)).toHaveCount(0)
     await expect(history.locator(`a[href="${new URL(played).pathname}"]`)).toHaveCount(1)

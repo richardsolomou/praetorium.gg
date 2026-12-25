@@ -7,7 +7,7 @@ import type { OnboardingProgress } from '../../../core/onboarding'
 import type { Standing } from '../../../core/standings'
 import { AppCard, HomeAppCredits } from './HomeApps'
 import { PublicTables } from './HomeFeed'
-import { HomeBattles, latestBattles } from './HomeBattles'
+import { HomeResults, HomeWatched, watchedBattles } from './HomeBattles'
 import { HomeGetStarted } from './HomeGetStarted'
 import { type HomeGroup, HomeGroups, type HomeTournament } from './HomeGroups'
 import { HomeHero } from './HomeHero'
@@ -92,11 +92,11 @@ export function HomeView({
     const battled = onboarding?.completedTasks.includes('battle') ?? false
     // Whether HomeInProgress has anything to show, so an empty lead doesn't open a gap above the results.
     const inProgress = going.length + rostersDue.length + leagueGames.length + stale + friendRequests > 0
-    const latest = latestBattles(finished, friends, open)
+    const watched = watchedBattles(mine, friends, open)
     // Setup asks for an army first, so a player with neither a list nor a game is offered the list, by Get started.
     const startable = rosterCount > 0 || mine.length > 0 ? newBattle : null
     // New battle sits on the first battles section the page shows, or beside Build a roster when it shows neither.
-    const newBattleOn = inProgress ? 'in-progress' : latest.length ? 'latest' : 'rosters'
+    const newBattleOn = inProgress ? 'in-progress' : finished.length ? 'results' : watched.length ? 'watched' : 'rosters'
     const buildRoster = (
       <Link to="/rosters/new" className={buttonClass({ variant: 'outline', size: 'sm' })}>
         Build a roster
@@ -159,8 +159,11 @@ export function HomeView({
               </>
             }
             rest={
-              latest.length ? (
-                <HomeBattles battles={latest} viewerId={me.id} action={newBattleOn === 'latest' ? startable : undefined} />
+              finished.length || watched.length ? (
+                <>
+                  <HomeResults battles={finished} viewerId={me.id} action={newBattleOn === 'results' ? startable : undefined} />
+                  <HomeWatched battles={watched} viewerId={me.id} action={newBattleOn === 'watched' ? startable : undefined} />
+                </>
               ) : null
             }
           />
