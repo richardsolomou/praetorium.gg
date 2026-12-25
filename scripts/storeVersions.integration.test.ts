@@ -90,7 +90,7 @@ function storeVersions(platform: string, answers: { status?: number; versions?: 
             googleKey: google.publicKey.export(spki),
           }),
         ),
-        APP_STORE_CONNECT_KEY_PATH: file('key.p8', apple.privateKey.export(pem).toString()),
+        APP_STORE_CONNECT_KEY_PATH: file('key.p8', apple.privateKey.export(pem)),
         APP_STORE_CONNECT_KEY_ID: 'key-id',
         APP_STORE_CONNECT_ISSUER_ID: 'issuer',
         GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: JSON.stringify({ client_email: 'robot@example.com', private_key: google.privateKey.export(pem) }),
@@ -153,6 +153,25 @@ test('reports a refused Google Play read by its address and status alone', () =>
   expect(run.stderr).not.toContain('robot@example.com')
 })
 
+type Step = { id?: string; if?: string; run?: string; with?: { kind?: string; pending?: string }; env?: Record<string, string> }
+const yaml = (file: string) => parse(readFileSync(path.join(repository, file), 'utf8')) as unknown
+const deliverySteps = (yaml('.github/workflows/mobile.yml') as { jobs: { deliver: { steps: Step[] } } }).jobs.deliver.steps
+
+test('a delivery syncs only an editable listing and leaves a pending receipt for a locked one', () => {
+  const { steps } = (yaml('.github/actions/record-mobile-delivery/action.yml') as { runs: { steps: Step[] } }).runs
+  expect({
+    reads: deliverySteps.find(({ id }) => id === 'store')?.run,
+    syncs: deliverySteps.find(({ run }) => run?.includes('metadata:push'))?.if,
+    pending: deliverySteps.find((step) => step.with?.kind === 'metadata')?.with?.pending,
+    passedOn: steps[0]?.env?.MOBILE_PENDING,
+  }).toEqual({
+    reads: 'pnpm exec tsx scripts/storeVersions.ts ios',
+    syncs: "steps.store.outputs.listing == 'editable'",
+    pending: "${{ steps.store.outputs.listing == 'locked' }}",
+    passedOn: '${{ inputs.pending }}',
+  })
+})
+
 /** What `eas metadata:push` 23.2.0 printed in delivery runs, with its exit code 0. */
 const refused = `✖ Failed updating localized version for en-GB
 
@@ -167,10 +186,7 @@ test.each([
   ['fails when the store refused a field although EAS exits 0', refused, 1],
   ['passes when EAS confirms the sync', synced, 0],
 ])('the listing sync %s', (_, output, status) => {
-  const workflow = parse(readFileSync(path.join(repository, '.github/workflows/mobile.yml'), 'utf8')) as {
-    jobs: { deliver: { steps: { run?: string }[] } }
-  }
-  const sync = workflow.jobs.deliver.steps.find(({ run }) => run?.includes('metadata:push'))?.run ?? 'exit 25'
+  const sync = deliverySteps.find(({ run }) => run?.includes('metadata:push'))?.run ?? 'exit 25'
   writeFileSync(path.join(root, 'pnpm'), '#!/bin/sh\nprintf "%s\\n" "$EAS_OUTPUT"\n', { mode: 0o755 })
   writeFileSync(path.join(root, 'jq'), '#!/bin/sh\necho "{}"\n', { mode: 0o755 })
   const result = spawnSync('bash', ['-e', '-c', sync], {
