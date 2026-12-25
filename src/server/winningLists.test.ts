@@ -149,7 +149,7 @@ function serveSites(id: string, listhammerPage: () => Response) {
     }
     if (requested.host === 'miniheadquarters.com') return new Response('<html></html>')
     if (requested.host === 'listhammer.info') {
-      pages.push(requested.pathname)
+      pages.push(requested.pathname + requested.search)
       return listhammerPage()
     }
     return new Response('Roster text')
@@ -190,14 +190,34 @@ it('publishes the lists for a server to pull, which then leaves Listhammer alone
     },
   }
   const [publisher, server] = await Promise.all(['a', 'b'].map((name) => fs.mkdtemp(path.join(os.tmpdir(), `winning-lists-${name}-`))))
-  const sites = serveSites('79bd96d67c746de718c92002c798f0ce', () => new Response(factionPage([])))
+  const today = new Date().toISOString().slice(0, 10)
+  const full = Array.from({ length: 25 }, (_, index) => ({
+    eventId: 'aB1BPLPfmcjU',
+    eventUid: 'a7ed08176ce69032fb',
+    eventName: 'GT',
+    startDate: today,
+    numberOfRounds: 3,
+    numberOfPlayers: 16,
+    listId: `list-${index}`,
+    listText: `Roster ${index}`,
+    wins: 3,
+    losses: 0,
+    draws: 0,
+  }))
+  const sites = serveSites(
+    '79bd96d67c746de718c92002c798f0ce',
+    () => new Response(factionPage(full, { detachmentNames: ['Gladius'], dispositionNames: [] })),
+  )
   try {
     await refreshWinningLists(publisher!, objects, { publish: true })
     const read = sites.pages.length
     await refreshWinningLists(server!, objects)
-    expect(read).toBeGreaterThan(0)
+    expect(sites.pages.some((page) => page.includes('detachment=Gladius'))).toBe(true)
     expect(sites.pages).toHaveLength(read)
+    // The publisher always reads the newest pages, and a server with no copy to pull reads those alone.
     await refreshWinningLists(publisher!, objects, { publish: true })
+    expect(sites.pages).toHaveLength(1.5 * read)
+    await refreshWinningLists(await fs.mkdtemp(path.join(os.tmpdir(), 'winning-lists-c-')))
     expect(sites.pages).toHaveLength(2 * read)
     const index = await fs.readFile(path.join(server!, 'tournament-events.json'), 'utf8')
     expect(index).toBe(await fs.readFile(path.join(publisher!, 'tournament-events.json'), 'utf8'))
