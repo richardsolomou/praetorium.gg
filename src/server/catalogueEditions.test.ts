@@ -151,35 +151,27 @@ it('refuses exact support reads from unregistered codexes', () => {
 
 it.each(['codex~child', 'chapter'])('compiles only the advertised factions for rules version %s', (id) => {
   const loaded = versions(['child'], true)
-  mocks.compile.mockImplementation((catalogue) => ({
-    datasheets: catalogue.factions.map((faction: { id: string; name: string }) => ({
-      id: faction.id,
-      catalogueId: faction.id,
-      faction: faction.name,
-    })),
-    detachments: [],
-    issues: [],
-  }))
+  mocks.compile.mockImplementation(compiledFactions)
   expect(loaded.canonicalFor(id)!.datasheets.map((sheet) => sheet.catalogueId)).toEqual(['codex~child'])
 })
 
 it('compiles an exact support faction on demand after preparing the advertised rules', () => {
   const loaded = versions(['child'])
-  mocks.compile.mockImplementation((catalogue) => ({
-    datasheets: catalogue.factions.map((faction: { id: string; name: string }) => ({
-      id: faction.id,
-      catalogueId: faction.id,
-      faction: faction.name,
-    })),
-    detachments: [],
-    issues: [],
-  }))
+  mocks.compile.mockImplementation(compiledFactions)
   loaded.canonicalFor('codex~child')
   expect(loaded.canonicalFor('codex~parent')!.datasheets.map((sheet) => sheet.catalogueId)).toEqual(['codex~parent'])
 })
 
-const compiledFactions = (catalogue: { factions: { id: string; name: string }[] }) => ({
-  datasheets: catalogue.factions.map((faction) => ({ id: faction.id, catalogueId: faction.id, faction: faction.name })),
+/** A compile that writes one sheet for each of the catalogue's books it is told to write. */
+const compiledFactions = (
+  catalogue: { factions: { id: string; name: string }[] },
+  _rules: unknown,
+  _directory: string,
+  compiled: (catalogueId: string) => boolean,
+) => ({
+  datasheets: catalogue.factions
+    .filter((faction) => compiled(faction.id))
+    .map((faction) => ({ id: faction.id, catalogueId: faction.id, faction: faction.name })),
   detachments: [],
   issues: [],
 })
@@ -187,9 +179,9 @@ const compiledFactions = (catalogue: { factions: { id: string; name: string }[] 
 it('serves other requests while compiling an exact support faction', async () => {
   const loaded = versions(['child'])
   const order: string[] = []
-  mocks.compile.mockImplementation((catalogue) => {
+  mocks.compile.mockImplementation((...args: Parameters<typeof compiledFactions>) => {
     order.push('compiled')
-    return compiledFactions(catalogue)
+    return compiledFactions(...args)
   })
   setImmediate(() => order.push('other request'))
   await loaded.canonicalForRequest('codex~parent')
@@ -215,9 +207,9 @@ it('compiles a support faction again after its compile failed', async () => {
 it('keeps no support faction compile from a version that unloaded during it', () => {
   vi.useFakeTimers()
   const loaded = versions(['child'], false, null, { capacity: 2, idleMs: 1_000 })
-  mocks.compile.mockImplementation((catalogue) => {
+  mocks.compile.mockImplementation((...args: Parameters<typeof compiledFactions>) => {
     vi.advanceTimersByTime(2_000)
-    return compiledFactions(catalogue)
+    return compiledFactions(...args)
   })
   loaded.canonicalFor('codex~parent')
   vi.useRealTimers()
@@ -506,11 +498,7 @@ it('does not duplicate named base datasheets in the combined reference', () => {
 
 it('retains exact root canonical reads after removing its selectable duplicate', () => {
   const loaded = namedBase()
-  mocks.compile.mockImplementation((catalogue) => ({
-    datasheets: catalogue.factions.map((faction: { id: string }) => ({ catalogueId: faction.id })),
-    detachments: [],
-    issues: [],
-  }))
+  mocks.compile.mockImplementation(compiledFactions)
   expect(loaded.canonicalFor('parent')?.datasheets.map(({ catalogueId }) => catalogueId)).toEqual(['parent'])
 })
 

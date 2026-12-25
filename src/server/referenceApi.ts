@@ -99,9 +99,12 @@ export async function activeReferenceCorpus(catalogueId?: string) {
     if (instance.sync().status !== 'ready') return null
     const { catalogueGeneration, catalogue, rules, canonicalCatalogue, fullCanonicalCatalogue, versionReference } = instance
     const { catalogueFor, rulesFor, canonicalCatalogueFor } = instance
-    const edition = catalogueId && catalogueEditionId(catalogueId) ? catalogueId : null
-    const [factions, summaries, editionReads] = await Promise.all([
-      instance.factionsFor().then((found) => found?.factions),
+    const factions = (await instance.factionsFor())?.factions
+    // The shared reference holds every current faction's pages in full, those served under a rules version's IDs too, as Space
+    // Marines', beside the armies they ally; only another rules version is read from its own.
+    const current = catalogueId !== undefined && currentFactionIdsOf(factions ?? []).has(catalogueId)
+    const edition = catalogueId && !current && catalogueEditionId(catalogueId) ? catalogueId : null
+    const [summaries, editionReads] = await Promise.all([
       instance.vsDataSummaries(),
       edition ? Promise.all([catalogueFor(edition), rulesFor(edition), canonicalCatalogueFor(edition)]) : null,
     ])

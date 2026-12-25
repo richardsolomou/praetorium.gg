@@ -12,14 +12,15 @@ const { reads } = vi.hoisted(() => ({
     canonicalCatalogue: vi.fn(),
     catalogueFor: vi.fn(),
     rulesFor: async () => null,
-    factionsFor: async () => null,
+    factionsFor: vi.fn(),
     canonicalCatalogueFor: vi.fn(),
     vsDataSummaries: async () => null,
   },
 }))
 vi.mock('./app', () => ({ app: () => reads }))
 
-import { referenceDatasheetResponse, referenceDetachmentResponse } from './referenceApi'
+import { referenceDatasheetHome, referenceDatasheetResponse, referenceDetachmentResponse } from './referenceApi'
+import { vsOnlyCatalogue } from './vsOnly.fixtures'
 
 const loaded = shelfOf(
   {
@@ -43,6 +44,7 @@ loaded.edition = {
 } satisfies CatalogueEdition
 const scoped = compileCanonicalCatalogue(loaded, { definitions: 'edition' })
 const advertised = { ...scoped, datasheets: scoped.datasheets.filter((sheet) => sheet.catalogueId === 'codex~child') }
+reads.factionsFor.mockResolvedValue(null)
 reads.catalogue.mockReturnValue(loaded)
 reads.canonicalCatalogue.mockReturnValue(advertised)
 reads.catalogueFor.mockImplementation(async (id: string) => (loaded.factions.some((faction) => faction.id === id) ? loaded : null))
@@ -80,3 +82,33 @@ it.each([referenceDatasheetResponse, referenceDetachmentResponse])(
     }
   },
 )
+
+// The current rules serve Space Marines under a rules version's ID and the armies they ally under plain ones, and only the
+// shared reference holds the pages of both.
+it('leads a current faction served under a rules version’s ID to the page another current army prints', async () => {
+  const [squad] = compileCanonicalCatalogue(vsOnlyCatalogue(), {}).datasheets
+  const ally = {
+    ...squad!,
+    catalogueId: 'agents',
+    faction: 'Agents',
+    slug: 'assassin',
+    referenceRoute: { catalogueId: 'agents', slug: 'assassin' },
+  }
+  const faction = (id: string) => ({
+    id,
+    slug: id,
+    displayName: id,
+    isDefault: true,
+    detachments: [],
+    referenceDetachmentIds: [],
+    armyRules: [],
+  })
+  reads.factionsFor.mockResolvedValue({ factions: [faction('codex~child'), faction('agents')] })
+  reads.canonicalCatalogue.mockReturnValue({ ...advertised, datasheets: [...advertised.datasheets, ally] })
+  try {
+    expect(await referenceDatasheetHome('codex~child', 'assassin')).toBe('/factions/agents/datasheets/assassin')
+  } finally {
+    reads.factionsFor.mockResolvedValue(null)
+    reads.canonicalCatalogue.mockReturnValue(advertised)
+  }
+})

@@ -5,7 +5,8 @@ import { factionsFor } from '../shared/factionReferences'
 import { isReferenceDatasheet } from '../shared/catalogueIndex'
 import { unitIdsIn } from '../shared/cataloguePicker'
 import type { LoadedRules } from '../shared/rules'
-import { gladiusTaskForce, spaceMarines, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
+import { editionCatalogueId } from '../core/catalogueEdition'
+import { gladiusTaskForce, spaceMarines, VS_ONLY_RULES_VERSION, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
 
 const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
 /** The Blood Angels book a saved list holds, a chapter that takes the Space Marines' Detachments. */
@@ -124,5 +125,10 @@ describe('the faction and Detachment pages of a rules version read from VS Data 
     expect(withEnhancementBearers(loaded, detachment).enhancements).toEqual([
       { vsDataId: armour, bearer: 'a CHARACTER that is not an EPIC HERO' },
     ])
+    // The catalogue that serves the current rules holds a book under its plain ID, whose Detachments name it by the version's.
+    const served = { ...loaded, servedEdition: { id: VS_ONLY_RULES_VERSION, name: 'MFM 1.7' } }
+    const versioned = { ...detachment, catalogueId: editionCatalogueId(VS_ONLY_RULES_VERSION, spaceMarines.catalogueId) }
+    expect(withEnhancementBearers(served, versioned).enhancements[0]).toHaveProperty('bearer')
+    expect(withEnhancementBearers(loaded, versioned)).toBe(versioned)
   })
 })

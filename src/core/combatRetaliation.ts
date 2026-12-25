@@ -25,6 +25,8 @@ export type CombatRetaliation = {
   when: 'after-attacker' | 'with-unit'
   /** How many of the defender's models the rule holds for: losing none of them is what counts as nothing. */
   models: number
+  /** The player switched the rule on (`ActiveCombatRule.switchedOn`), so it is answered for even where it does nothing. */
+  switchedOn?: true
   /**
    * What the attackers lose, over every outcome of the attack: one that destroys no model the rule holds for counts as
    * losing nothing, as the attack's own averages count one that does no damage.
@@ -150,13 +152,14 @@ export function combatRetaliations(
       .map((input) => calculateCombat(input, maxWork))
       .reduce((best, result) => (result.meanDamage > best.meanDamage ? result : best))
   }
-  const rules = new Map<string, { name: string; effect: CombatRuleEffect }>()
+  const rules = new Map<string, { name: string; effect: CombatRuleEffect; on: { switchedOn?: true } }>()
   for (const { rules: held } of members)
     for (const rule of held)
       rule.effects.forEach((effect, at) => {
-        if (fightsBack(effect) && effect.phases.includes(phase)) rules.set(`${rule.name}\0${at}`, { name: rule.name, effect })
+        if (fightsBack(effect) && effect.phases.includes(phase))
+          rules.set(`${rule.name}\0${at}`, { name: rule.name, effect, on: rule.switchedOn ? { switchedOn: true } : {} })
       })
-  return [...rules.values()].map(({ name, effect }): CombatRetaliation | RefusedRetaliation => {
+  return [...rules.values()].map(({ name, effect, on }): CombatRetaliation | RefusedRetaliation => {
     const holds = members.map(
       ({ unit: member, rules: held }) =>
         reaches(effect, member) &&
@@ -187,7 +190,7 @@ export function combatRetaliations(
           mortalWounds: Array.from({ length: own }, () => ({ ...ability, withAttacks: true as const })),
         })
         const parts = [...fallen].map(([own, weight]) => ({ weight, result: calculateCombat(rolled(own), maxWork) }))
-        return { rule: name, when: 'after-attacker', models: covered, result: parts.length ? mixed(parts) : NOTHING }
+        return { rule: name, when: 'after-attacker', models: covered, ...on, result: parts.length ? mixed(parts) : NOTHING }
       }
       const { min, when } = effect.afterDestroyed!
       const chance = rollChance(min)
@@ -208,14 +211,14 @@ export function combatRetaliations(
           else standing.set(key, { models, weight })
         }
       }
-      if (!standing.size) return { rule: name, when, models: covered, result: NOTHING }
+      if (!standing.size) return { rule: name, when, models: covered, ...on, result: NOTHING }
       const parts: { weight: number; result: CombatResult }[] = []
       for (const { models, weight } of standing.values()) {
         const result = strike(models)
         if (typeof result === 'string') return { rule: name, error: result }
         parts.push({ weight, result })
       }
-      return { rule: name, when, models: covered, result: mixed(parts) }
+      return { rule: name, when, models: covered, ...on, result: mixed(parts) }
     } catch (error) {
       return { rule: name, error: error instanceof Error ? error.message : 'The simulation failed.' }
     }
