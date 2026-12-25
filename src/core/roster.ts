@@ -59,8 +59,7 @@ export type RosterPick = {
   rulesVersion?: string
   /**
    * The pick as the BSData catalogue last built it, for one VS Data can't take over: what a reader shows and prices once
-   * it can no longer build the pick (`servedFrozenPick`, `src/core/frozenPicks.ts`). Only `scripts/freezeSavedPicks.ts`
-   * writes it.
+   * it can no longer build the pick (`servedFrozenPick`, `src/core/frozenPicks.ts`).
    */
   frozen?: FrozenPick
 }

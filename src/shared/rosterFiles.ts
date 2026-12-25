@@ -1,7 +1,7 @@
 import { groupBy, remember } from '../core/collections'
 import { version } from '../../package.json'
 import { type Attachment, type HostRole } from '../core/attach'
-import { vsDecidesUnitHost } from './vsAttachmentView'
+import { vsLetsJoin } from './vsAttachmentView'
 import { attachmentRows } from '../core/attachmentRows'
 import { fromBattleBaseText, isPraetoriumFamilyText } from '../core/battlebase'
 import { detachmentNameVariants } from '../core/detachmentName'
@@ -723,11 +723,6 @@ type Spellings = {
 }
 
 /**
- * Where each unit of a group that does not say which is its bodyguard goes: to the one other unit it can join, or of
- * several, the one that joins nothing itself, as an Ogryn Bodyguard joins its Command Squad while the squad leads its
- * regiment's troops. A unit that can join none joins the group's one bodyguard, and legality then judges it.
- */
-/**
  * The largest set of `links` that `admitted` accepts together, the earliest links first among sets of one size, so an
  * import keeps the same links each time. A group larger than any list fields is judged whole, then link by link.
  */
@@ -749,13 +744,6 @@ export function largestAdmitted<T>(links: readonly T[], admitted: (chosen: reado
     if (found) return found
   }
   return []
-}
-
-/** Each unit's one host in a group, where it has one (`groupHostCandidates`). */
-export function groupHosts<T>(members: readonly T[], joins: (member: T, host: T) => boolean): Map<T, T> {
-  return new Map(
-    [...groupHostCandidates(members, joins)].flatMap(([member, hosts]) => (hosts.length === 1 ? [[member, hosts[0]!] as const] : [])),
-  )
 }
 
 /**
@@ -1123,7 +1111,7 @@ function importTextRoster(
   const joins = (member: { entryId: string }, host: { entryId: string }) => {
     const joiner = loaded.vs?.saved.unit(faction.id, member.entryId)
     const bodyguardUnit = loaded.vs?.saved.unit(faction.id, host.entryId)
-    return Boolean(loaded.vs && joiner && bodyguardUnit && vsDecidesUnitHost(loaded.vs.definitions, joiner, bodyguardUnit))
+    return Boolean(loaded.vs && joiner && bodyguardUnit && vsLetsJoin(loaded.vs.definitions, joiner, bodyguardUnit))
   }
   // The links pricing refuses among those `linked` makes, in the whole list as imported so far, each unit with the loadout
   // it came in with, as a Leader's own wargear gives or takes away hosts (`withWargear`, `withoutWargear`). Each refusal is

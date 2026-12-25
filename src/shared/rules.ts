@@ -1,8 +1,5 @@
 import type { ImportNames } from './importNames'
-import { canonicalDetachmentName } from '../core/detachmentName'
 import type { Stratagem } from '../core/battle'
-import { routeSlug } from '../core/slug'
-import { type ConstructionDetachment, datacardsFactionKeys } from './datacards'
 import { type DetachmentPack, type Mission, missionForIn, type MissionCard } from './rulesCards'
 import type { DetachmentReference, DetachmentRulesDetail } from '../contracts/factions'
 import type { MissionTwist } from '../contracts/missions'
@@ -12,7 +9,6 @@ export type LoadedRules = {
   /** Every name a faction answers to, against the one its rules are filed under. */
   factionKeys: Map<string, string>
   /** Each child faction against the parent whose shared construction cards it may use. */
-  factionParents: Map<string, string>
   /** Faction slug then detachment slug, so a chosen detachment maps straight to its six. */
   byDetachment: Map<string, Map<string, Stratagem[]>>
   /**
@@ -78,20 +74,6 @@ export type BattleReadRules = Pick<
  */
 export const rulesFaction = (rules: Pick<LoadedRules, 'factionKeys'> | null | undefined, factionSlug: string) =>
   rules?.factionKeys?.get(factionSlug) ?? factionSlug
-export function hasDetachmentSemantics(
-  rules: Pick<LoadedRules, 'byDetachment' | 'factionKeys' | 'factionParents'>,
-  candidate: Pick<ConstructionDetachment, 'faction' | 'name'>,
-) {
-  const id = routeSlug(canonicalDetachmentName(candidate.name))
-  const candidateFactions = new Set(
-    [...datacardsFactionKeys(candidate.faction)].map((faction) => rules.factionKeys.get(faction) ?? faction),
-  )
-  const owners = new Set([
-    ...candidateFactions,
-    ...[...rules.factionParents].flatMap(([child, parent]) => (candidateFactions.has(parent) ? [child] : [])),
-  ])
-  return [...owners].some((owner) => rules.byDetachment.get(owner)?.has(id))
-}
 /** The primary an army plays, derived from its disposition and the one opposing it. */
 export function missionFor(
   rules: BattleMissionRules,

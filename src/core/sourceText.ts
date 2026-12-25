@@ -3,9 +3,9 @@
  * from VS Data alone can still hold.
  *
  * A token names the source file a string came from, how it was shown, and the SHA-256 of the exact string that file
- * held. No source file is read any more, so a token never becomes words again: it is matched to a recorded fact by its
- * hash (`textKey`), or dropped.
+ * held. No source file is read any more, so a token never becomes words again.
  */
+
 /**
  * How a string is shown, applied to the whole source string a token names: `item3` is the
  * fourth bullet of a source's own HTML list, `rest` what that list leaves around it,
@@ -27,35 +27,11 @@ export const textToken = ({ file, transform, hash }: TextToken) => `${OPEN}${fil
 
 export const hasTextTokens = (text: string) => text.includes(OPEN)
 
+/** The text with every token removed, for surfaces that publish facts only. */
+export const withoutText = (text: string) => text.replaceAll(TOKEN, '').trim()
+
 /** A text's words where it names no source's words by token, else null: a browser never holds a token's words. */
 export const ownWords = (text: string) => (hasTextTokens(text) ? null : text)
-
-export function textTokensIn(text: string): TextToken[] {
-  return [...text.matchAll(TOKEN)].map(([, file, transform, hash]) => ({ file: file!, transform: transform as TextTransform, hash: hash! }))
-}
-
-/**
- * The text with every token swapped for what `lookup` finds, or for `missing` where it
- * finds nothing — the reader has not loaded that file, or the file holds no such string.
- */
-export function resolvedText(text: string, lookup: (token: TextToken) => string | null, missing: (token: TextToken) => string) {
-  if (!hasTextTokens(text)) return text
-  return text.replaceAll(TOKEN, (_, file: string, transform: TextTransform, hash: string) => {
-    const token = { file, transform, hash }
-    return lookup(token) ?? missing(token)
-  })
-}
-
-/** A token's identity without its file: one string copied into two files is one text, wherever it is read from. */
-export const textKey = (token: Pick<TextToken, 'transform' | 'hash'>) => `${token.transform}:${token.hash}`
-
-/** The text with every token removed, for surfaces that publish facts only. */
-export const withoutText = (text: string) =>
-  resolvedText(
-    text,
-    () => null,
-    () => '',
-  ).trim()
 
 /**
  * The text with every token removed, for agents and reference pages that cannot load the words:

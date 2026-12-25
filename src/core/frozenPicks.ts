@@ -5,11 +5,10 @@ import type { RosterPick } from './roster'
 import { canonicalJson } from './text'
 
 /**
- * A saved pick as the BSData catalogue last built it, kept on the stored pick by `scripts/freezeSavedPicks.ts` before the
- * catalogue goes, for a pick VS Data can't take over (`scripts/translateSavedPicks.ts`): what it is called, costs, fields
- * and carries, what the list's checks said of it, and what the simulator read of it. A reader takes it only where it can
- * no longer build the pick and the pick still holds what it was built from (`servedFrozenPick`), and reads the pick as
- * one to reselect. Nothing but that script writes one: a save keeps it as stored, and an edit leaves it stale.
+ * A saved pick as the BSData catalogue last built it, kept on the stored pick for one VS Data can't take over: what it is
+ * called, costs, fields and carries, what the list's checks said of it, and what the simulator read of it. A reader takes
+ * it only where it can no longer build the pick and the pick still holds what it was built from (`servedFrozenPick`), and
+ * reads the pick as one to reselect. Nothing writes a new one: a save keeps it as stored, and an edit leaves it stale.
  */
 export type FrozenPick = z.infer<typeof frozenPickSchema>
 

@@ -82,7 +82,7 @@ export function vsUnitOptions(definitions: VsDataDefinitions, picked: VsRosterUn
     const carriers = data.carrier ? (counts.get(data.carrier) ?? 0) : total
     const chosen = picked.options?.[option.id] ?? {}
     const opens = armyOpens(data, army)
-    const scaled = optionBounds(data, total, carriers)
+    const scaled = optionBounds(option, total, carriers)
     const bounds = opens === true ? scaled : { min: 0, max: opens === false ? 0 : scaled.max }
     const caps = (data.caps ?? []).map((cap) => {
       const sized = cap.bySize?.find((row) => row.size === total)

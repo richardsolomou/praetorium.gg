@@ -78,7 +78,7 @@ export function vsAttachmentsOf(
     }
     if (read.bothRoles) return capacity ? { targets: [], named: [], ...host } : null
     const targets = named(read.hosts)
-    // A condition no list can meet here is left out, and its hosts with it, so the catalogue's reading of them stands.
+    // A condition no list can meet here is left out, and its hosts with it, as it names none this list can field.
     const conditional = read.conditional.flatMap((entry) => {
       const condition_ = condition(
         { ...entry, ...(entry.units.length ? { units: entry.units } : {}) },
@@ -115,15 +115,11 @@ export function vsAttachmentsOf(
     if (!read) continue
     if (!resolved.has(unit)) resolved.set(unit, attachmentOf(read))
     const found = resolved.get(unit)
-    const refused = named(read.refused)
     const hostUnits = withHostUnits ? hostUnitsOf(read, namesOf) : undefined
     if (found)
       attachments[entryId] = {
         ...found,
         ...(hostUnits ? { hostUnits } : {}),
-        ...(read.complete ? {} : { catalogueHosts: true as const }),
-        ...(refused.length ? { refused } : {}),
-        ...(read.unraised ? { catalogueRaises: true as const } : {}),
       }
   }
   return attachments
@@ -136,19 +132,6 @@ function hostUnitsOf(read: VsUnitAttachment, namesOf: (unit: string) => string[]
   for (const unit of new Set(units))
     for (const name of namesOf(unit)) byName[normalizedName(name)] = [...new Set([...(byName[normalizedName(name)] ?? []), unit])]
   return Object.keys(byName).length ? byName : undefined
-}
-
-/** The names of the datasheets VS Data defines a unit for in one rules version, whose bodyguard limits it decides. */
-export function vsAttachmentHosts(
-  definitions: VsDataDefinitions,
-  units: Readonly<Record<string, string>>,
-  edition: string | null,
-  nameOf: (entryId: string) => string | undefined,
-): string[] {
-  const names = [...datasheetUnits(units, edition)].flatMap(([entryId, unit]) =>
-    fielded(definitions, unit) ? (nameOf(entryId) ?? []) : [],
-  )
-  return [...new Set(names)].sort()
 }
 
 /** What each transport carries in one rules version, from VS Data's records; one whose capacity has no printed shape stays with its printed rule. */

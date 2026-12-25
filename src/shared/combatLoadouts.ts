@@ -1,7 +1,6 @@
 import { canonicalJson } from '../core/text'
 import { toBase64 } from '../core/base64'
 import { type LoadoutBatch, type LoadoutCandidate, type LoadoutOption, type LoadoutSpace } from '../core/combatLoadouts'
-import { type Selection } from '../core/roster'
 import { type BuiltUnit, type RosterPick, type VsPick } from '../core/roster'
 import { isUnitCompositionChoice, type UnitChoice, VS_ALLEGIANCE, VS_MODELS, vsWithSpread } from '../core/unitChoices'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
@@ -14,7 +13,7 @@ import { foughtCombatant, rosterProjectionCache } from './rosterCombatRules'
 import type { LoadedRules } from './rules'
 import { nextTask } from './nextTask'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
-import { vsCarriersFiring, vsDataFiring } from './vsCarrierProfiles'
+import { vsDataFiring } from './vsCarrierProfiles'
 import { pickBookOf, VS_ONLY_ENTRY } from './vsDataPoints'
 import { withCustomLines } from './customLines'
 
@@ -114,10 +113,7 @@ export function combatLoadoutSpace(loaded: LoadedCatalogue, request: LoadoutRequ
   const linesEntry = `${VS_ONLY_ENTRY}${base.vs.unit.unit}`
   // A custom unit's weapons fire on its changed stats in every loadout (`withCustomLines`).
   const lines = withCustomLines(loaded.vsProfiles, pick.custom)
-  const firingOf = (built: BuiltUnit) => {
-    const fielded = vsCarriersFiring(built.vs.carriers, [], [])
-    return vsDataFiring(lines, data.catalogueId, linesEntry, fielded, [], true) ?? { weapons: [], carriers: fielded }
-  }
+  const firingOf = (built: BuiltUnit) => vsDataFiring(lines, data.catalogueId, linesEntry, built.vs.carriers)
   const weapons = firingOf(base).weapons
   const carriersOf = (built: BuiltUnit) => firingOf(built).carriers
   const carriers = carriersOf(base)
@@ -523,16 +519,6 @@ export function loadoutStates(choices: UnitChoice[], vs = false) {
  */
 async function digest(value: string) {
   return toBase64(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))))
-}
-
-/**
- * A selection without the zero-count entries a build keeps when it trims an over-filled request; they hold no models
- * or equipment, so a loadout reached that way is the same state as one requested exactly.
- */
-export function withoutEmptyEntries(selection: Selection): Selection {
-  return selection.selections
-    ? { ...selection, selections: selection.selections.filter((child) => child.count !== 0).map(withoutEmptyEntries) }
-    : selection
 }
 
 function loadoutRequestKey(pick: RosterPick) {

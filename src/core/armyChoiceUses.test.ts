@@ -1,14 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { type Command, reduceBattle, validate } from './battle'
-import {
-  armyPickShown,
-  armyWideChoices,
-  choiceUsesAcross,
-  choiceUsesOf,
-  choiceUseUnits,
-  datasheetChoiceChange,
-  recordsArmyUses,
-} from './armyChoiceUses'
+import { armyPickShown, armyWideChoices, choiceUsesAcross, choiceUsesOf, datasheetChoiceChange, recordsArmyUses } from './armyChoiceUses'
 import type { BattleChoice } from './battleChoices'
 import type { CombatRule } from './combatRules'
 import { ALICE, BOB, CAROL, PLAYERS, builtRoster, log, roster, turns } from './battle.fixtures'
@@ -70,7 +62,7 @@ describe('an army-wide pick used during the battle', () => {
       [ALICE, use('Assault Doctrine', { unitKey: 'u0' })],
       [ALICE, builtRoster('Ultramarines', ['Intercessors', 'Captain'])],
     )
-    expect([doctrinesPick(state), choiceUseUnits(state.players[0]!.choiceUses, 'Combat Doctrines'), uses(corrected)]).toEqual([
+    expect([doctrinesPick(state), state.players[0]!.choiceUses.flatMap((each) => each.unitKey ?? []), uses(corrected)]).toEqual([
       ['Devastator Doctrine'],
       ['u0'],
       [['Devastator Doctrine', 1, undefined]],

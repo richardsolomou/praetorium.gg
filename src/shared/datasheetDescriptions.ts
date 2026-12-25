@@ -1,5 +1,6 @@
 import { remember } from '../core/collections'
-import { readText, type TextFacts } from '../core/textFacts'
+import { hasTextTokens } from '../core/sourceText'
+import type { TextFacts } from '../core/textFacts'
 import { suggestReminderTimings, suggestReminderWhileDestroyed, type ReminderSuggestion } from '../core/reminders'
 import { routeSlug } from '../core/slug'
 import { ruleReferenceMatches, splitWeaponKeywords } from '../core/ruleReference'
@@ -37,14 +38,12 @@ function upgradeNamesOf(loaded: LoadedCatalogue, catalogueId: string, loadedRule
 }
 
 /**
- * When an alert for a rule suggests the rule acts: as its VS Data record's facts say, an empty list included, else as its
- * text's recorded facts say, else, for words the app states itself, as those words read. Undefined where none of them
- * suggests anything. The alert editor reads only this, never a rule's words.
+ * When an alert for a rule suggests the rule acts: as its VS Data record's facts say, an empty list included, else, for
+ * words the app states itself, as those words read. Undefined where neither suggests anything. The alert editor reads only this, never a rule's words.
  */
 export function reminderSuggestionOf(description: string | null, vsFacts?: TextFacts): ReminderSuggestion | undefined {
   if (vsFacts?.reminder) return vsFacts.reminder
-  if (description === null) return undefined
-  return readText<ReminderSuggestion | undefined>(description, undefined, ownWordsReminder, (found) => found.reminder)
+  return description === null || hasTextTokens(description) ? undefined : ownWordsReminder(description)
 }
 
 function ownWordsReminder(words: string): ReminderSuggestion | undefined {

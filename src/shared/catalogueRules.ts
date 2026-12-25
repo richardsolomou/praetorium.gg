@@ -1,6 +1,6 @@
-import { normalizeRuleReference, ruleReferenceKeys } from '../core/ruleReference'
+import { bracketedRuleReferences, normalizeRuleReference, ruleReferenceKeys } from '../core/ruleReference'
 import type { LoadedCatalogue } from './catalogueIndex'
-import { referencesIn } from './textFacts'
+import { withoutText } from '../core/sourceText'
 import { remember } from '../core/collections'
 import { keywordRecordKey } from '../core/datasheet'
 import type { TextFacts } from '../core/textFacts'
@@ -16,7 +16,21 @@ export type NamedRuleText = { name: string; description: string; vsDataId?: stri
  * for a text whose words it does not hold, so the record names its rules instead.
  */
 export function rulesReferencedIn(loaded: RuleSource, texts: readonly (string | null)[], records: readonly (TextFacts | undefined)[] = []) {
-  return rulesNamed(loaded, [...referencesIn(texts), ...records.flatMap((facts) => facts?.references ?? [])])
+  return rulesNamed(loaded, [
+    ...texts.flatMap((text) => (text ? referencedRuleNames(withoutText(text)) : [])),
+    ...records.flatMap((facts) => facts?.references ?? []),
+  ])
+}
+
+/** The rule names a text marks out: in bold, between carets, or in brackets. */
+function referencedRuleNames(text: string): string[] {
+  return [
+    ...[...text.matchAll(/\*\*(.*?)\*\*|\^\^(.*?)\^\^/g)].flatMap((match) => {
+      const name = (match[1] ?? match[2] ?? '').replaceAll(/\*\*|\^\^/g, '')
+      return name ? [name] : []
+    }),
+    ...bracketedRuleReferences(text).filter((name): name is string => Boolean(name)),
+  ]
 }
 
 /** A rule a glossary can name, in the order it was found, with the VS Data record it is where only one has its name. */

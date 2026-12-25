@@ -1,4 +1,19 @@
+import type { Cost, Detachment, Enhancement, Unit } from 'vs-data/points'
+import type {
+  AllegianceData,
+  BattleSizeData,
+  CoreAbility,
+  DetachmentData,
+  FactionData,
+  FactsEnhancementData,
+  ModelData,
+  OptionData,
+  UnitData,
+  WargearData,
+} from 'vs-data/roster'
 import { z } from 'zod'
+
+export type { Bounds, CoreAbility, Counts, FactsEnhancementData as EnhancementData, OptionGroup, Per } from 'vs-data/roster'
 
 /** One kind's records in a construction file, by ID. */
 export const vsDataRecordsSchema = z.record(z.string(), z.object({ name: z.string(), data: z.record(z.string(), z.unknown()) }))
@@ -21,164 +36,19 @@ export const vsDataConstructionSchema = z.object({
 })
 export type VsDataConstruction = z.infer<typeof vsDataConstructionSchema>
 
-// The shapes below mirror VS Data's definitions.v2.schema.json and points.v1.schema.json, which the release's own
-// verification has checked by the time a construction file is written.
+// The release's own verification has checked every shape below by the time a construction file is written.
 
-/** How many of each wargear ID. */
-export type Counts = Record<string, number>
-/** Holds for a roster of `faction`, with `detachment`, whose units name `warlord`; `allegiance` only for the unit that took it. */
-/** `allegiance` and `wargear` hold only in a unit's conditional keywords, for a unit that took that allegiance or carries that wargear. */
-export type When = { faction?: string; detachment?: string; warlord?: string; allegiance?: string; wargear?: string }
-type RosterBounds = { min?: number; max?: number }
-/**
- * At most `max` units with all `keywords`, or matching any one of `anyOf`, and with `exclusive` units that all fit one
- * alternative; `keywords` then lists every keyword the alternatives name (VS Data's `UnitLimit`).
- */
-export type UnitLimit = RosterBounds & {
-  keywords: string[]
-  anyOf?: string[][]
-  exclusive?: true
-  detachments?: (RosterBounds & { detachment: string })[]
-}
-export type AllyLimit = { keywords: string[]; battleSize: string; max: number; free?: { keywords: string[]; per: string[] }[] }
-export type Ally = {
-  units: string[]
-  detachments?: string[]
-  points?: { battleSize: string; max: number }[]
-  limits?: AllyLimit[]
-  oneLimit?: true
-  enhancements?: true
-}
-/**
- * `excludedDetachments` are its parent's Detachments its rosters may not take. With `withoutDetachments`, its rosters take
- * none, their Warlord is one of its `warlords`, and `dispositions` are their force dispositions.
- */
-export type FactionData = {
-  /** Its army rules, by VS Data id, which the release files under the faction's id. */
-  armyRules?: string[]
-  unitLimits?: UnitLimit[]
-  parent?: string
-  excludedUnits?: string[]
-  excludedDetachments?: string[]
-  withoutDetachments?: { warlords: string[]; dispositions?: string[] }
-  allies?: Ally[]
-}
-export type BattleSizeData = { points: number; detachmentPoints?: number; enhancements?: number; duplicates?: number }
-export type DetachmentData = {
-  faction: string
+/** A Detachment, with what `writeVsDataConstruction` links it to. */
+type LinkedDetachmentData = DetachmentData & {
   /** Its detachment rules, by VS Data id, where the release links them. */
   rules?: string[]
-  enhancements?: string[]
-  /** Its Stratagems, by VS Data id. */
-  stratagems?: string[]
-  dispositions?: string[]
-  excludedUnits?: string[]
-  warlords?: string[]
-  requiredWarlords?: string[]
-  group?: string
-  allegianceLimits?: (RosterBounds & { allegiances: string[] })[]
-  /** While the roster holds it, a unit holding every one of `keywords` takes only this Detachment's Enhancements. */
-  exclusiveEnhancements?: { keywords: string[] }
 }
-export type AllegianceOffer = { choices: string[]; required?: true; detachment?: string; requires?: Record<string, string> }
-export type Limit = { battleSize: string; perRoster: number; when?: When }
-export type Bounds = { min: number; max: number }
-type SizeBounds = Bounds & { size: number }
-type SizeMaximum = { size: number; max: number }
-type ModelCountBounds = Bounds & { bySize?: SizeBounds[] }
-/** Scales a bound by each carrier model, or by every `models` models in the unit; absent means once per unit. */
-export type Per = 'carrier' | { models: number }
-export type OptionGroup = {
-  options: { option: string; choices?: string[]; weight?: number }[]
-  min?: number
-  max: number
-  carrier?: string
-  per?: Per
-  bySize?: SizeMaximum[]
-}
-/**
- * A core ability a datasheet gives its unit, or only its `models`, with the value it takes: the Feel No Pain roll, the
- * Scouts distance, a printed Lone Operative distance, the Deadly Demise mortal wounds and the Damaged wounds.
- */
-export type CoreAbility = { models?: string[] } & (
-  | { ability: 'deep-strike' | 'fights-first' | 'hover' | 'infiltrators' | 'leader' | 'stealth' | 'super-heavy-walker' | 'support' }
-  | { ability: 'feel-no-pain'; threshold: number }
-  | { ability: 'scouts'; inches: number }
-  | { ability: 'lone-operative'; inches?: number }
-  | { ability: 'deadly-demise'; mortalWounds: number | string }
-  | { ability: 'damaged'; wounds: number }
-)
-export type UnitData = {
-  faction: string
+/** A unit, with what `writeVsDataConstruction` links it to. */
+type LinkedUnitData = UnitData & {
   /** Its datasheet's own unit abilities, by VS Data id, where the release links them. */
   abilities?: string[]
   /** The army rules its datasheet prints, by VS Data id, where the release links them (vs-data#359). */
   armyRules?: string[]
-  keywords: string[]
-  /** Those of `keywords` the datasheet prints as faction keywords. */
-  factionKeywords?: string[]
-  /** Keywords the unit holds where `when` holds, in place of those of its own `keywords` named in `replaces`. */
-  conditionalKeywords?: { keywords: string[]; replaces?: string[]; when: When }[]
-  sizes: number[]
-  compositions?: Record<string, Bounds>[]
-  modelGroups?: (ModelCountBounds & { models: string[] })[]
-  optionGroups?: OptionGroup[]
-  /** Each lists `uniform` options of different carriers that take one choice together, or none of them takes one. */
-  uniformOptions?: string[][]
-  perRoster?: number
-  limits?: Limit[]
-  legends?: true
-  /** A Crucible copy, which matched-play lists leave out as they do Legends; a roster holds `CRUCIBLE_UNITS_PER_ROSTER` at most. */
-  crucible?: true
-  /** Whether the release's copy of the datasheet takes exactly the loadouts its source does; `false` where it leaves some out. */
-  exact?: boolean
-  enhancements?: false
-  allegiances?: AllegianceOffer[]
-  wargear?: Counts
-  defaults?: Record<string, Counts>
-  defaultModels?: Record<string, number>
-  /** The datasheet's core abilities; `[]` where it prints none, and absent where VS Data could not read them. */
-  coreAbilities?: CoreAbility[]
-  /** Every wargear any of its models can carry with a weapon profile, in the order its datasheet prints them (v0.1.19). */
-  weapons?: string[]
-}
-/** `keywords` are those the model has beyond its unit's, as when a squad's leader is a Character. */
-/**
- * `warlord: false` keeps the model from the Warlord role unless a Detachment's or the faction's `warlords` grants it;
- * `warlord: 'required'` makes it the Warlord whenever it is in the army.
- */
-export type ModelData = ModelCountBounds & { unit: string; wargear: Counts; keywords?: string[]; warlord?: false | 'required' }
-export type OptionRequirement = { option: string; choices: string[] }
-/**
- * Holds in a roster whose `faction`, the army the unit is taken in, is one of `factions`, or none of `excludedFactions`
- * (VS Data's `docs/roster-definitions.md`): an option it closes is not offered, takes nothing, and has no minimum.
- */
-export type ArmyRequirement = { factions: string[] } | { excludedFactions: string[] }
-export type Requirement = OptionRequirement | ArmyRequirement
-export type OptionData = {
-  unit: string
-  carrier?: string
-  choose: Bounds
-  per?: Per
-  bySize?: SizeBounds[]
-  uniform?: true
-  substitutes?: string[]
-  replaces?: Counts
-  choices: string[]
-  caps?: { choices: string[]; max: number; per?: Per; bySize?: SizeMaximum[] }[]
-  requires?: Requirement | Requirement[]
-  /** The place on the model, or the role in the squad, every choice of the option fills, as Sponsons or Special weapons. */
-  slotLabel?: string
-}
-/**
- * A piece of wargear, or a bundle of the wargear in `includes`; `rules` are the unit abilities a unit gains while it
- * carries it, its record's own and every ability naming it as the wargear it is the rule of.
- */
-export type WargearData = {
-  includes?: Counts
-  rules?: string[]
-  /** Its weapon profiles, in the order its datasheet prints its modes (v0.1.19). */
-  profiles?: string[]
 }
 
 // The profile shapes mirror VS Data's profiles.v1.schema.json: a field a gap names is left out, never guessed.
@@ -282,27 +152,6 @@ export type TransportCapacity = {
   modelSpace?: { models: string[]; size: number }[]
 }
 export type TransportProfileData = { unit: string; capacity?: TransportCapacity; firingDeck?: number; gaps?: Gap[] }
-/**
- * Who may take an Enhancement, from its rule facts (VS Data's `docs/rule-facts.md`): a bearer matching one of `anyOf`
- * and none of `excludedKeywords`, carrying `requiredWargear`, a CHARACTER unless `nonCharacters`, not an EPIC HERO unless
- * `epicHeroes`, and not the Warlord when `notWarlord`.
- */
-export type EnhancementData = {
-  detachment: string
-  type: 'model' | 'unit' | 'upgrade'
-  perRoster?: number
-  outsideLimit?: true
-  /** The Detachment gives it to each unit its eligibility admits, which takes no other choice to hold it. */
-  automatic?: true
-  eligibility: {
-    anyOf: { keywords?: string[]; factionKeywords?: string[]; unit?: { id: string } }[]
-    excludedKeywords?: string[]
-    requiredWargear?: string[]
-    epicHeroes?: true
-    nonCharacters?: true
-    notWarlord?: true
-  }
-}
 
 type PlainBase =
   | 'hull'
@@ -367,13 +216,13 @@ export type PatrolRuleData = {
 type DataOf = {
   faction: FactionData
   'battle-size': BattleSizeData
-  detachment: DetachmentData
-  enhancement: EnhancementData
-  unit: UnitData
+  detachment: LinkedDetachmentData
+  enhancement: FactsEnhancementData
+  unit: LinkedUnitData
   model: ModelData
   'roster-option': OptionData
   wargear: WargearData
-  allegiance: Record<string, never>
+  allegiance: AllegianceData
   'unit-profile': UnitProfileData
   'weapon-profile': WeaponProfileData
   attachment: AttachmentData
@@ -383,23 +232,15 @@ type DataOf = {
 export type DefinitionKind = keyof DataOf
 export type Definition<K extends DefinitionKind = DefinitionKind> = { id: string; name: string; data: DataOf[K] }
 
-type OrUnresolved<T> = T | { unresolved: string }
 /** A cost row; `mix` gives the count of each model, by model ID, of a row priced by the models it holds. */
-export type PointsCost = { models: number; composition?: string; mix?: Readonly<Record<string, number>>; points: OrUnresolved<number> }
-export type PointsUnit = {
-  id: string
-  name: string
-  legends?: true
-  tiers: { copies: { from: number; to?: number }; costs: PointsCost[] }[]
-  /** `option`, a roster option of the unit, limits the price to the copies its selections add. */
-  wargear?: { item: string; option?: string; points: OrUnresolved<number> }[]
-}
+export type PointsCost = Cost
+/** What prices read of a VS Data points snapshot. */
 export type PointsSnapshot = {
   id: string
   factions: {
     id: string
-    detachments: { id: string; dp: OrUnresolved<number>; enhancements: { id: string; upgrade?: true; points: OrUnresolved<number> }[] }[]
-    units: PointsUnit[]
+    detachments: (Pick<Detachment, 'id' | 'dp'> & { enhancements: Omit<Enhancement, 'name'>[] })[]
+    units: Unit[]
   }[]
 }
 

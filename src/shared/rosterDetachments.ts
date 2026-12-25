@@ -1,4 +1,4 @@
-import type { EvaluationError, Selection } from '../core/roster'
+import type { Selection } from '../core/roster'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { vsDataBook } from './vsDataLegality'
 import { offeredDetachmentIds } from './vsDataOffers'
@@ -57,10 +57,6 @@ export function rosterDetachments(loaded: LoadedCatalogue, catalogueId: string, 
   )
   return { chosen, selections }
 }
-
-/** A profile-backed roster can hold several detachments: the points budget limits them, not the wrapper's single-selection constraint. */
-export const isDetachmentWrapperLimit = (error: EvaluationError, chosen: number) =>
-  chosen > 1 && error.entryName.toLowerCase().includes('detachment') && error.limit?.max === 1
 
 /**
  * Each Detachment's partners that share its VS Data group, such as a second Space Marine Tacticus task force or Necron

@@ -2,9 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { fieldedWoundsOf, type GrantedCharacteristics, modelLinesOf, toughnessOf, withGrantedCharacteristics } from './catalogue'
 import { datasheetFixture } from '../core/datasheet.fixtures'
 import { MODEL_LINES_MAX } from '../core/commands'
-import { vsPickFacts } from './vsDataLegality'
-import { factsKey } from '../core/textFacts'
-import { textToken } from '../core/sourceText'
 
 const unitProfile = (name: string, wounds: string) => ({ id: name, name, type: 'Unit', values: [{ name: 'W', value: wounds }] })
 const rifle = { id: 'rifle', name: 'Rifle', type: 'Ranged Weapons', values: [{ name: 'A', value: '2' }] }
@@ -66,7 +63,7 @@ describe('the model lines a battle names casualties by', () => {
       { ...carrier('Trooper', 4), model: 'squad.trooper' },
       { ...carrier('Heavy Weapons Team', 1), model: 'squad.team' },
     ]
-    expect(modelLinesOf(team, [], 5, null, undefined, false, new Set(['squad.team']))).toEqual([
+    expect(modelLinesOf(team, [], 5, null, false, new Set(['squad.team']))).toEqual([
       { name: 'Trooper', models: 4, wargear: [] },
       { name: 'Heavy Weapons Team', models: 1, model: 'squad.team', wargear: [] },
     ])
@@ -85,36 +82,6 @@ describe('the model lines a battle names casualties by', () => {
     expect(modelLinesOf(kinds(MODEL_LINES_MAX), [], MODEL_LINES_MAX, null)).toHaveLength(MODEL_LINES_MAX)
     expect(modelLinesOf(kinds(MODEL_LINES_MAX + 1), [], MODEL_LINES_MAX + 1, null)).toBeUndefined()
   })
-
-  // Such a piece splits its bearer off into a line of its own, unless the unit rather than a model has it.
-  describe('of a unit that takes a piece of wargear no weapon names', () => {
-    const troopers = [carrier('Trooper', 5)]
-    const wargear = [{ name: 'Signal drone', count: 1 }]
-
-    it('are nothing where the card says the unit has it', () => {
-      const sheet = datasheetFixture({ wargearOptions: ['This unit can have 1 Signal drone.'] })
-      expect(modelLinesOf(troopers, wargear, 5, sheet)).toBeUndefined()
-    })
-
-    // Without a semicolon, the "and" of one choice's name reads like the "and" between two choices.
-    it('are nothing where the unit takes up to 2 of one choice with "and" in its name', () => {
-      const bundle = [{ name: 'Holy fire and Plasma gun', count: 1 }]
-      const sheet = datasheetFixture({ wargearOptions: ['The unit can take up to 2 of Holy fire and Plasma gun.'] })
-      expect(modelLinesOf(troopers, bundle, 5, sheet)).toBeUndefined()
-    })
-
-    // A VS pick reads a card only by the VS Data records its IDs join, which hold no wargear a unit has, never by the
-    // facts recorded for the card's words; a catalogue pick keeps reading those until M3 migrates it.
-    it('read the card’s recorded words for a catalogue pick, but not for a VS pick', () => {
-      const words = textToken({ file: '0123abcd', transform: 'prose', hash: '0123456789abcdef' })
-      const sheet = datasheetFixture({ wargearOptions: [words] })
-      const textFacts = new Map([[factsKey(words), { unitHeldWargear: ['Signal drone'] }]])
-      expect({
-        catalogue: modelLinesOf(troopers, wargear, 5, sheet, textFacts),
-        vs: modelLinesOf(troopers, wargear, 5, sheet, vsPickFacts({}, sheet.id))?.length,
-      }).toEqual({ catalogue: undefined, vs: 2 })
-    })
-  })
 })
 
 describe('the characteristics wargear changes on a model', () => {
@@ -126,11 +93,10 @@ describe('the characteristics wargear changes on a model', () => {
     someBearers: [],
     ability: 'Storm Shield',
     piece: 'Storm shield',
-    displacedBy: [],
     ...more,
   })
 
-  // VS Data's bearers are its Terminator and Terminator Sergeant; the catalogue names the sergeant's line for the piece instead.
+  // VS Data's bearers are its Terminator and Terminator Sergeant; the line names the sergeant for the piece instead.
   describe('on a line VS Data names otherwise', () => {
     const shield = grant({
       source: 'Bulwark',
@@ -141,26 +107,26 @@ describe('the characteristics wargear changes on a model', () => {
 
     it('is the bearer’s where the line stands for a bearer and names the piece', () => {
       const line = { models: ['vs-sergeant'], values: {} }
-      expect(withGrantedCharacteristics(wounds('3'), [shield], 'Sergeant w/ Storm Shield', '', line)).toEqual(
+      expect(withGrantedCharacteristics(wounds('3'), [shield], 'Sergeant w/ Storm Shield', line)).toEqual(
         wounds('4', { baseValue: '3', modifiers: ['Bulwark'] }),
       )
-      expect(withGrantedCharacteristics(wounds('3'), [shield], 'Sergeant w/ Lightning Claws', '', line)).toEqual(wounds('3'))
-      expect(withGrantedCharacteristics(wounds('3'), [shield], 'Sergeant w/ Storm Shield', '', { ...line, models: ['vs-other'] })).toEqual(
+      expect(withGrantedCharacteristics(wounds('3'), [shield], 'Sergeant w/ Lightning Claws', line)).toEqual(wounds('3'))
+      expect(withGrantedCharacteristics(wounds('3'), [shield], 'Sergeant w/ Storm Shield', { ...line, models: ['vs-other'] })).toEqual(
         wounds('3'),
       )
     })
 
     it('stays as printed only where the line already prints its bearers’ value apart from VS Data’s', () => {
       const line = (value: string) => ({ models: ['vs-sergeant'], values: { wounds: value } })
-      expect(withGrantedCharacteristics(wounds('4'), [shield], 'Sergeant w/ Storm Shield', '', line('3'))).toEqual(wounds('4'))
-      expect(withGrantedCharacteristics(wounds('3'), [shield], 'Sergeant w/ Storm Shield', '', line('3'))).toEqual(
+      expect(withGrantedCharacteristics(wounds('4'), [shield], 'Sergeant w/ Storm Shield', line('3'))).toEqual(wounds('4'))
+      expect(withGrantedCharacteristics(wounds('3'), [shield], 'Sergeant w/ Storm Shield', line('3'))).toEqual(
         wounds('4', { baseValue: '3', modifiers: ['Bulwark'] }),
       )
     })
   })
 
-  // A Crucible Exalted Champion's catalogue line is "Exalted Champion (Crucible)"; VS Data's bearer is its Exalted Champion.
-  it('is the bearer’s on a line that alone stands for its bearers, whatever the catalogue names it', () => {
+  // A Crucible Exalted Champion's line is "Exalted Champion (Crucible)"; VS Data's bearer is its Exalted Champion.
+  it('is the bearer’s on a line that alone stands for its bearers, whatever it is named', () => {
     const armour = grant({
       source: 'Terminator',
       changes: [{ kind: 'wounds', set: 5, bearerOnly: true }],
@@ -168,14 +134,14 @@ describe('the characteristics wargear changes on a model', () => {
       bearerIds: ['vs-champion'],
     })
     const line = { models: ['vs-champion'], values: {}, alone: ['vs-champion'] }
-    expect(withGrantedCharacteristics(wounds('4'), [armour], 'Exalted Champion (Crucible)', '', line)).toEqual(
+    expect(withGrantedCharacteristics(wounds('4'), [armour], 'Exalted Champion (Crucible)', line)).toEqual(
       wounds('5', { baseValue: '4', modifiers: ['Terminator'] }),
     )
     expect(
-      withGrantedCharacteristics(wounds('4'), [armour], 'Exalted Champion (Crucible)', '', { models: ['vs-champion'], values: {} }),
+      withGrantedCharacteristics(wounds('4'), [armour], 'Exalted Champion (Crucible)', { models: ['vs-champion'], values: {} }),
     ).toEqual(wounds('4'))
     expect(
-      withGrantedCharacteristics(wounds('4'), [armour], 'Exalted Champion (Crucible)', '', {
+      withGrantedCharacteristics(wounds('4'), [armour], 'Exalted Champion (Crucible)', {
         models: ['vs-champion', 'vs-other'],
         values: {},
         alone: ['vs-champion', 'vs-other'],
@@ -194,14 +160,14 @@ describe('the characteristics wargear changes on a model', () => {
       bearerIds: ['vs-terminator'],
     })
     const line = { models: ['vs-terminator'], values: {}, alone: [] }
-    expect(withGrantedCharacteristics(wounds('4'), [halo], 'Terminator w/ Storm Shield', '', line)).toEqual(wounds('4'))
+    expect(withGrantedCharacteristics(wounds('4'), [halo], 'Terminator w/ Storm Shield', line)).toEqual(wounds('4'))
     const apart = { models: ['vs-terminator'], values: { wounds: '3' }, alone: ['vs-terminator'] }
-    expect(withGrantedCharacteristics(wounds('4'), [halo], 'Terminator (Relic)', '', apart)).toEqual(wounds('4'))
+    expect(withGrantedCharacteristics(wounds('4'), [halo], 'Terminator (Relic)', apart)).toEqual(wounds('4'))
   })
 
-  it('stays as printed where the catalogue already credits the piece, in whatever case it writes it', () => {
+  it('stays as printed where the piece is already credited, in whatever case it is written', () => {
     const values = wounds('4', { baseValue: '3', modifiers: ['Banner', 'STORM SHIELD'] })
-    expect(withGrantedCharacteristics(values, [grant({})], 'Terminator', '')).toEqual(values)
+    expect(withGrantedCharacteristics(values, [grant({})], 'Terminator')).toEqual(values)
   })
 
   it('sets a value before adding to it, whatever order the wargear comes in', () => {
@@ -211,19 +177,17 @@ describe('the characteristics wargear changes on a model', () => {
       piece('Icon', [{ kind: 'wounds', add: 1 }]),
       piece('Relic', [{ kind: 'wounds', set: 5 }]),
     ]
-    expect(withGrantedCharacteristics(wounds('3'), wargear, 'Terminator', '')).toEqual(
+    expect(withGrantedCharacteristics(wounds('3'), wargear, 'Terminator')).toEqual(
       wounds('7', { baseValue: '3', modifiers: ['Relic', 'Banner', 'Icon'] }),
     )
   })
 
   it('credits nothing to a change that leaves the value as it is', () => {
-    expect(withGrantedCharacteristics(wounds('3'), [grant({ changes: [{ kind: 'wounds', set: 3 }] })], 'Terminator', '')).toEqual(
-      wounds('3'),
-    )
+    expect(withGrantedCharacteristics(wounds('3'), [grant({ changes: [{ kind: 'wounds', set: 3 }] })], 'Terminator')).toEqual(wounds('3'))
   })
 
   it('leaves a characteristic that prints no number as printed', () => {
     const values = [{ name: 'M', value: '-' }]
-    expect(withGrantedCharacteristics(values, [grant({ changes: [{ kind: 'movement', add: 2 }] })], 'Bastion', '')).toEqual(values)
+    expect(withGrantedCharacteristics(values, [grant({ changes: [{ kind: 'movement', add: 2 }] })], 'Bastion')).toEqual(values)
   })
 })

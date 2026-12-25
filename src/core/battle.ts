@@ -3274,7 +3274,6 @@ function fewestCpSince(state: BattleState, player: PlayerState, moment: BattleMo
   }, player.cp)
 }
 
-/** A gain beyond the side's own Command phase, which the rules cap at one a battle round. */
 /** A hand is worth reviewing only while discarding can still gain the round's CP, or a card must go for its lost beacon. */
 function tacticalHandToReview(state: BattleState, player: PlayerState) {
   if (player.secondaryMode !== 'tactical') return false
@@ -3283,6 +3282,7 @@ function tacticalHandToReview(state: BattleState, player: PlayerState) {
   return state.settings.manual === true || !bonusCpRefusal(player, state.round, 1) || active.some((card) => beaconLost(player, card.key))
 }
 
+/** A gain beyond the side's own Command phase, which the rules cap at one a battle round. */
 function bonusCpRefusal(player: PlayerState, round: number, delta: number): Refusal | null {
   return (player.bonusCpByRound[round - 1] ?? 0) + delta > 1
     ? refuse('cp-gain-limit', 'a side can gain at most 1 additional command point per battle round')

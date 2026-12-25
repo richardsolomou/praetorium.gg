@@ -14,16 +14,16 @@ import type { VsRosterData } from './vsDataLegality'
 export type VsShell = Record<string, Record<string, Record<string, [string, string][]>>>
 
 /**
- * The roster definitions as the server loads them for a rules version, with the allegiance each
- * catalogue datasheet that stands for one god holds (`units.json`'s `allegiances`) and, for the current rules version,
- * the shell its options map gives.
- */
-/**
  * An entry's groups the options map reads whole: each slotted group's slots, a VS Data option each, in the map's order,
  * and each set group's rows.
  */
 export type VsGroups = { slots?: Record<string, readonly LegacySlot[]>; sets?: Record<string, readonly LegacySet[]> }
 
+/**
+ * The roster definitions as the server loads them for a rules version, with the allegiance each
+ * catalogue datasheet that stands for one god holds (`units.json`'s `allegiances`) and, for the current rules version,
+ * the shell its options map gives.
+ */
 export type VsRosterWithShell = VsRosterData & {
   shell?: VsShell
   /** The entries the options map leaves some catalogue choice unmatched for, whose shell holds once `vsShellDecisions` keeps it. */

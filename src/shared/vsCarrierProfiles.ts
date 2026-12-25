@@ -5,82 +5,13 @@ import { datasheetCharacteristicKind } from '../core/datasheetStructure'
 import { normalizeCombatKeyword } from '../core/combatKeywords'
 import { vsAbilityId, vsBearerLineId, vsHeldCopies } from '../core/vsDataBuild'
 import { changesByCopies } from '../core/vsDataRoster'
-import { normalizedName, normalizedNameVariants } from '../core/name'
-import { groupBy } from '../core/collections'
+import { normalizedName } from '../core/name'
+import { countBy } from '../core/collections'
 import { plainQuotes } from '../core/text'
-import { splitWeaponKeywords } from '../core/ruleReference'
 import { printedKeyword } from '../core/printedKeyword'
-import { namesWeaponLine, type VsProfilesIndex, type VsStatValues, vsUnitOf, vsWeaponValues, type WeaponLine } from './vsDataProfiles'
-import { vsSpelledKey, vsWeaponKey } from './wargearSpellings'
+import { type VsProfilesIndex, type VsStatValues, vsUnitOf, vsWeaponValues, type WeaponLine } from './vsDataProfiles'
 import { type GrantedCharacteristics, withGrantedCharacteristics } from './catalogue'
 import { vsRecordFactsOf, type VsRosterData } from './vsDataLegality'
-import { inBook } from './vsDataPoints'
-
-/**
- * VS Data's carriers with each weapon naming the datasheet profiles it fires. A datasheet can print a weapon once for each
- * kind of model, so a weapon fires the profiles the catalogue's own carrier of its model fires under that name; else every
- * profile of its name, in VS Data's spelling; else those any catalogue carrier fires under it, as a Librarian's Force
- * Weapon is several profiles named otherwise.
- */
-export function vsCarriersFiring(
-  carriers: readonly CombatCarrier[],
-  profiles: readonly Datasheet['profiles'][number][],
-  catalogue: readonly CombatCarrier[],
-): CombatCarrier[] {
-  const vsKeys = new Set(carriers.flatMap((carrier) => carrier.weapons.map((weapon) => vsWeaponKey(weapon.name))))
-  const spelled = (name: string) => vsSpelledKey(name, vsKeys)
-  const holders = catalogue.map((carrier) => ({
-    model: normalizedName(carrier.name),
-    fired: carrier.weapons.flatMap((weapon) => (weapon.profileIds ? [{ key: spelled(weapon.name), ids: weapon.profileIds }] : [])),
-  }))
-  const fired = holders.flatMap((carrier) => carrier.fired)
-  const claimed = new Set(carriers.flatMap((carrier) => normalizedNameVariants(carrier.name)))
-  return carriers.map((carrier) => {
-    // A model may be named in the singular by one source and the plural by the other, as Aggressor and Aggressors.
-    const models = normalizedNameVariants(carrier.name)
-    // Or otherwise outright, as BSData's "Voidscarred w/ pistol and sword" is VS Data's "Corsair Voidscarred": its weapons
-    // then keep the order of the carrier no VS Data model is named for that holds the most of them.
-    const keys = carrier.weapons.map((weapon) => vsWeaponKey(weapon.name))
-    const shared = (entries: (typeof holders)[number]['fired']) => keys.filter((key) => entries.some((entry) => entry.key === key)).length
-    const ownCarriers = holders.filter((candidate) => models.includes(candidate.model))
-    // A model the catalogue names, even with no profiles to order by, keeps the datasheet's order rather than borrow one.
-    const standIn = ownCarriers.length
-      ? undefined
-      : holders
-          .filter((candidate) => !claimed.has(candidate.model) && shared(candidate.fired) > 0)
-          .reduce<(typeof holders)[number] | undefined>(
-            (best, candidate) => (best && shared(best.fired) >= shared(candidate.fired) ? best : candidate),
-            undefined,
-          )
-    // A model fights with its first weapon unless the player picks another, so its weapons keep the order the catalogue's
-    // carrier of that model holds them in, then the datasheet's.
-    const own = ownCarriers.flatMap((candidate) => candidate.fired)
-    // The stand-in is only a guess at the model, so it orders the weapons by name and gives them none of its profiles: two
-    // models it is the best guess for may hold different copies of a weapon.
-    const order = standIn ? standIn.fired : own
-    const at = (weapon: CombatCarrier['weapons'][number]) => {
-      const key = vsWeaponKey(weapon.name)
-      const held = standIn
-        ? order.findIndex((entry) => entry.key === key)
-        : own.findIndex((entry) => entry.ids.some((id) => weapon.profileIds?.includes(id)))
-      const printed = profiles.findIndex((profile) => weapon.profileIds?.includes(profile.id))
-      return held >= 0 ? held : order.length + (printed < 0 ? profiles.length : printed)
-    }
-    return {
-      ...carrier,
-      weapons: carrier.weapons
-        .map((weapon) => {
-          if (weapon.profileIds) return weapon
-          const key = vsWeaponKey(weapon.name)
-          const named = [...new Set(profiles.filter((profile) => spelled(profile.name) === key).map((profile) => profile.id))]
-          const profileIds =
-            own.find((entry) => entry.key === key)?.ids ?? (named.length ? named : fired.find((entry) => entry.key === key)?.ids)
-          return profileIds ? { ...weapon, profileIds } : weapon
-        })
-        .toSorted((left, right) => at(left) - at(right)),
-    }
-  })
-}
 
 const LABELS = {
   range: 'Range',
@@ -92,220 +23,71 @@ const LABELS = {
   damage: 'D',
   keywords: 'Keywords',
 } as const satisfies Partial<Record<keyof VsStatValues, string>>
-const labelled = (kind: string): kind is keyof typeof LABELS => Object.hasOwn(LABELS, kind)
-
-type Profile = Datasheet['profiles'][number]
-
-// A characteristic no roll makes, as a Torrent weapon's skill, is printed `-` by some catalogue profiles and `N/A` by
-// others, and keywords in any case and order.
-const valueKey = (value: string) => (value.trim() === '-' ? 'n/a' : value.trim().toLowerCase())
-const keywordsKey = (value: string) => JSON.stringify(splitWeaponKeywords(value.toLowerCase()).toSorted())
-const characteristic = (profile: Profile, kind: keyof VsStatValues) =>
-  profile.values.find((entry) => datasheetCharacteristicKind(entry.name) === kind)
-const printsValues = (line: WeaponLine, profile: Profile) =>
-  line.melee === (profile.type === 'Melee Weapons') &&
-  profile.values.every(({ name, value, baseValue }) => {
-    const kind = datasheetCharacteristicKind(name)
-    const own = line.values[kind]
-    const key = kind === 'keywords' ? keywordsKey : valueKey
-    return !own || key(own) === key(baseValue ?? value)
-  })
-/** The catalogue profile a VS Data line stands for: the first naming it, else the first printing its values. */
-const printedAs = (printed: readonly Profile[], line: WeaponLine) =>
-  printed.find((profile) => namesWeaponLine(line, profile)) ?? printed.find((profile) => printsValues(line, profile))
 
 /**
- * Datasheet profiles without those of a weapon printed under one name more than once, as a Sorcerous Champion's
- * Combi-bolter is with each option's values, that no VS Data line of the wargear its carriers hold prints the values of.
- * The unit's lines are read even where battles keep to the printed datasheet (`battleFromDatasheet`), since they only
- * choose among its profiles here. A weapon no line tells apart keeps every profile.
+ * A VS Data weapon line as a datasheet prints it, its skill the one its phase uses, and the targets it is limited to named
+ * as the datasheet names a Hunter profile's, which `hunterTargets` reads: VS Data's "Melta Rifle - Hunter" against MONSTER
+ * and VEHICLE prints as "Melta Rifle HUNTER:Monster/Vehicle".
  */
-export function vsLineProfiles(
-  index: VsProfilesIndex | undefined,
-  catalogueId: string,
-  entryId: string,
-  profiles: readonly Profile[],
-  carriers: readonly CombatCarrier[],
-) {
-  const unit = inBook(index?.units, catalogueId, entryId)
-  const held = new Set(carriers.flatMap((carrier) => carrier.weapons.flatMap((weapon) => weapon.wargear ?? [])))
-  const lines = ((unit ? index?.lines[unit]?.weapons : undefined) ?? []).filter((line) => line.wargear && held.has(line.wargear))
-  const named = groupBy(profiles, (profile) => `${profile.type}:${vsWeaponKey(profile.name)}`)
-  const dropped = new Set(
-    [...named.values()].flatMap((alike) => {
-      if (alike.length < 2) return []
-      const printed = alike.filter((profile) => lines.some((line) => namesWeaponLine(line, profile) && printsValues(line, profile)))
-      // A line printing no keywords stands for a profile with none, which `printsValues` lets any keywords match: the
-      // Living Ancestor's Autoch-pattern bolter without Pistol beside the one with it.
-      const sameKeywords = (profile: Profile) => {
-        const keywords = characteristic(profile, 'keywords')
-        return lines.some(
-          (line) =>
-            namesWeaponLine(line, profile) &&
-            keywordsKey(line.values.keywords ?? '') === keywordsKey(keywords?.baseValue ?? keywords?.value ?? ''),
-        )
-      }
-      const exact = printed.filter(sameKeywords)
-      const kept = exact.length ? exact : printed
-      return kept.length ? alike.filter((profile) => !kept.includes(profile)) : []
-    }),
-  )
-  return profiles.filter((profile) => !dropped.has(profile))
-}
-
-/**
- * A characteristic as VS Data prints it, changed as the catalogue changes it on the profile the line stands for: the
- * catalogue applies a unit's abilities to its weapons, as Corvus Blackstar's to Ignores Cover, where VS Data prints the
- * weapon alone. A value VS Data prints otherwise than the catalogue's base is VS Data's.
- */
-function modified(kind: keyof VsStatValues, value: string, catalogue: Profile['values'][number] | undefined) {
-  if (catalogue?.baseValue === undefined || catalogue.baseValue === catalogue.value) return { value }
-  const sources = catalogue.modifiers ? { modifiers: catalogue.modifiers } : {}
-  if (kind !== 'keywords')
-    return valueKey(catalogue.baseValue) === valueKey(value) ? { value: catalogue.value, baseValue: value, ...sources } : { value }
-  const held = (list: string) => new Set(splitWeaponKeywords(list).map((keyword) => keyword.toLowerCase()))
-  const base = held(catalogue.baseValue)
-  const own = held(value)
-  const added = splitWeaponKeywords(catalogue.value).filter(
-    (keyword) => !base.has(keyword.toLowerCase()) && !own.has(keyword.toLowerCase()),
-  )
-  return added.length ? { value: [value, ...added].filter(Boolean).join(', '), baseValue: value, ...sources } : { value }
-}
-
-/**
- * A VS Data weapon profile with the changes the catalogue makes to `catalogue`, the profile it stands for, as `profileOf`
- * makes them: a VS pick fighting on VS Data's lines alone takes them from the datasheet the catalogue prints of it.
- */
-export function withCatalogueChanges(profile: Profile, catalogue: Profile): Profile {
-  return {
-    ...profile,
-    values: profile.values.map((entry) => {
-      const kind: string = datasheetCharacteristicKind(entry.name)
-      if (!labelled(kind)) return entry
-      return { name: entry.name, ...modified(kind, entry.baseValue ?? entry.value, characteristic(catalogue, kind)) }
-    }),
-  }
-}
-
-/**
- * A VS Data weapon profile as a datasheet prints one, its skill the one its phase uses, with the catalogue's changes, and
- * the targets it is limited to named as the datasheet names a Hunter profile's, which `hunterTargets` reads: VS Data's
- * "Melta Rifle - Hunter" against MONSTER and VEHICLE prints as "Melta Rifle HUNTER:Monster/Vehicle".
- */
-const profileOf = (line: WeaponLine, catalogue: Profile | undefined): Profile => ({
+export const vsWeaponLineProfile = (line: WeaponLine): Datasheet['profiles'][number] => ({
   id: line.id,
   name: line.onlyAgainst
     ? `${line.name.replace(/\s+-\s+hunter$/i, '')} HUNTER:${line.onlyAgainst.map(printedKeyword).join('/')}`
     : line.name,
   type: line.melee ? 'Melee Weapons' : 'Ranged Weapons',
   values: (Object.keys(LABELS) as (keyof typeof LABELS)[]).flatMap((kind) => {
-    // A weapon VS Data prints without keywords can still be given some.
-    const value = line.values[kind] ?? (kind === 'keywords' ? '' : undefined)
-    if (value === undefined || kind === (line.melee ? 'ballistic-skill' : 'weapon-skill')) return []
-    const written = modified(kind, value, catalogue && characteristic(catalogue, kind))
-    return written.value ? [{ name: LABELS[kind], ...written }] : []
+    const value = line.values[kind]
+    return value && kind !== (line.melee ? 'ballistic-skill' : 'weapon-skill') ? [{ name: LABELS[kind], value }] : []
   }),
   ...(line.keywordRecords ? { keywordRecords: line.keywordRecords } : {}),
 })
 
-/** A VS Data weapon line as a datasheet prints it (`profileOf`), with no catalogue profile beside it to change it. */
-export const vsWeaponLineProfile = (line: WeaponLine): Profile => profileOf(line, undefined)
-
 /** The weapon a VS Data record gives a model (`givenWeapon`), as a datasheet prints it, under the profile ID `id`. */
-export const vsGivenWeaponProfile = (
-  id: string,
-  { weapon, profile }: NonNullable<TextFacts['givenWeapon']>,
-  glossary: readonly string[],
-): Profile =>
-  profileOf({ keys: [], melee: profile.range === 'melee', values: vsWeaponValues(profile, glossary), id, name: weapon }, undefined)
+export const vsGivenWeaponProfile = (id: string, { weapon, profile }: NonNullable<TextFacts['givenWeapon']>, glossary: readonly string[]) =>
+  vsWeaponLineProfile({ keys: [], melee: profile.range === 'melee', values: vsWeaponValues(profile, glossary), id, name: weapon })
+
+/** The weapon lines VS Data prints for a datasheet, in its order. */
+function weaponLinesOf(index: VsProfilesIndex | undefined, catalogueId: string, entryId: string) {
+  const unit = vsUnitOf(index, catalogueId, entryId)
+  return (unit ? index?.lines[unit]?.weapons : undefined) ?? []
+}
+
+/** Carriers with each weapon firing the lines of the wargear it is, in the order of `lines`. */
+const firingLines = (carriers: readonly CombatCarrier[], lines: readonly WeaponLine[]): CombatCarrier[] =>
+  carriers.map((carrier) => ({
+    ...carrier,
+    weapons: carrier.weapons.map(({ profileIds: _replaced, ...weapon }) => {
+      const profileIds = lines.filter((line) => line.wargear && weapon.wargear?.includes(line.wargear)).map((line) => line.id)
+      return profileIds.length ? { ...weapon, profileIds } : weapon
+    }),
+  }))
 
 /**
- * A VS pick's weapons as VS Data prints them, with each carried weapon firing the VS Data profiles of the wargear it is,
- * in the order `catalogueFiring` (`vsCarriersFiring`) keeps; null where VS Data prints no weapon profiles for the
- * datasheet, or a weapon the catalogue fires has none or one it cannot read, which leaves the unit to the catalogue's
- * profiles. A pick that fights on VS Data `alone`, with no catalogue profiles to leave it to, fires none it cannot read.
+ * A VS pick's weapons as VS Data prints them, with each carried weapon firing the lines of the wargear it is. A line a
+ * fight cannot read is left out: a Hunter mode VS Data gives no targets for, as the Indomitors' Melta Rifle's, and two of
+ * one wargear's lines in a phase named alike and limited to the same targets, as a Deathwing chainfist's standard and
+ * Hunter modes both named "Chainfist".
  */
 export function vsDataFiring(
   index: VsProfilesIndex | undefined,
   catalogueId: string,
   entryId: string,
-  catalogueFiring: readonly CombatCarrier[],
-  catalogueProfiles: readonly Datasheet['profiles'][number][],
-  alone = false,
-): { weapons: Datasheet['profiles']; carriers: CombatCarrier[] } | null {
-  const unit = vsUnitOf(index, catalogueId, entryId)
-  const lines = unit ? index?.lines[unit]?.weapons : undefined
-  if (!lines?.length) return null
-  const byId = new Map(catalogueProfiles.map((profile) => [profile.id, profile]))
-  // Weapons attack in the order the datasheet prints them, and a weapon fires its first mode unless the player picks
-  // another, so both keep the catalogue's order of the profiles the lines stand for, then VS Data's.
-  const inOrderOf = (printed: readonly Profile[], among: readonly WeaponLine[]) => {
-    const at = (line: WeaponLine) => {
-      const found = printed.indexOf(printedAs(printed, line)!)
-      return found < 0 ? printed.length : found
-    }
-    return among.toSorted((left, right) => at(left) - at(right))
-  }
-  // A line stands for the profiles its own weapons fire in the catalogue before any other the datasheet prints.
-  const standsFor = new Map<string, Profile[]>()
-  const fires = (weapon: CombatCarrier['weapons'][number]) => {
-    const printed = (weapon.profileIds ?? []).flatMap((id) => byId.get(id) ?? [])
-    const own = lines.filter((line) => line.wargear && weapon.wargear?.includes(line.wargear))
-    for (const line of own) {
-      const found = printedAs(printed, line)
-      if (found) standsFor.set(line.id, [...(standsFor.get(line.id) ?? []), found])
-    }
-    return inOrderOf(printed, own).map((line) => line.id)
-  }
-  const firing = catalogueFiring.map((carrier) => carrier.weapons.map(fires))
-  // A Hunter mode VS Data names without the targets it is limited to is unreadable here.
-  // Two of one wargear's profiles in a phase VS Data names alike, limited to the same targets, as a Deathwing chainfist's
-  // standard and Hunter profiles both named "Chainfist", cannot be told apart either.
+  carriers: readonly CombatCarrier[],
+): { weapons: Datasheet['profiles']; carriers: CombatCarrier[] } {
+  const lines = weaponLinesOf(index, catalogueId, entryId)
   const alike = (line: WeaponLine) =>
     JSON.stringify([line.wargear, line.melee, normalizedName(line.name), line.onlyAgainst?.toSorted() ?? []])
-  const named = new Map<string, number>()
-  for (const line of lines) named.set(alike(line), (named.get(alike(line)) ?? 0) + 1)
-  const unreadable = new Set(
-    lines
-      .filter((line) => (/ - hunter$/i.test(line.name) && !line.onlyAgainst) || (line.wargear && named.get(alike(line))! > 1))
-      .map((line) => line.id),
+  const named = countBy(lines.map(alike))
+  const readable = lines.filter(
+    (line) => (line.onlyAgainst || !/ - hunter$/i.test(line.name)) && (!line.wargear || named.get(alike(line)) === 1),
   )
-  // A Hunter mode VS Data gives no targets for, as the Indomitors' Melta Rifle's, is left out rather than fired at all.
-  if (alone) for (const weapons of firing) weapons.forEach((ids, step) => (weapons[step] = ids.filter((id) => !unreadable.has(id))))
-  // Models the catalogue prints the weapon differently for, as a Stormboy's Slugga with Lethal Hits beside the Nob's
-  // without, cannot share VS Data's one line, so the unit keeps the catalogue's profiles.
-  const printing = (profile: Profile) => JSON.stringify(profile.values.map(({ name, value }) => [name, value]))
-  const split = [...standsFor.values()].some((profiles) => new Set(profiles.map(printing)).size > 1)
-  const unread =
-    split ||
-    catalogueFiring.some((carrier, at) =>
-      carrier.weapons.some(
-        (weapon, step) => (weapon.profileIds?.length && !firing[at]![step]!.length) || firing[at]![step]!.some((id) => unreadable.has(id)),
-      ),
-    )
-  if (unread) return null
-  const carriers = catalogueFiring.map((carrier, at) => ({
-    ...carrier,
-    weapons: carrier.weapons.map(({ profileIds: _catalogue, ...weapon }, step) => {
-      const profileIds = firing[at]![step]!
-      return profileIds.length ? { ...weapon, profileIds } : weapon
-    }),
-  }))
-  return {
-    weapons: inOrderOf(
-      catalogueProfiles,
-      lines.filter((line) => !alone || !unreadable.has(line.id)),
-    ).map((line) => profileOf(line, standsFor.get(line.id)?.[0] ?? printedAs(catalogueProfiles, line))),
-    carriers,
-  }
+  return { weapons: readable.map(vsWeaponLineProfile), carriers: firingLines(carriers, readable) }
 }
 
 /**
- * A VS pick's weapons as the list builder shows them where no catalogue profile stands beside VS Data's: every weapon
- * line VS Data prints for the unit, in its order, and its carriers with each weapon holding the lines of the wargear it
- * is, which count it. Unlike `vsDataFiring`, which fights with one mode and so leaves a unit with a weapon whose modes it
- * cannot tell apart to the catalogue's profiles, listing a weapon asks for no mode, so each weapon holds every line of
- * its wargear and no other weapon is lost. Null where VS Data prints no weapon lines for the unit.
+ * A VS pick's weapons as the list builder shows them: every weapon line VS Data prints for the unit, in its order, and its
+ * carriers with each weapon holding the lines of the wargear it is, which count it. Listing a weapon asks for no mode, so
+ * it keeps the lines `vsDataFiring` leaves out. Null where VS Data prints no weapon lines for the unit.
  */
 export function vsWeaponLines(
   index: VsProfilesIndex | undefined,
@@ -313,25 +95,13 @@ export function vsWeaponLines(
   entryId: string,
   carriers: readonly CombatCarrier[],
 ): { weapons: Datasheet['profiles']; carriers: CombatCarrier[] } | null {
-  const unit = vsUnitOf(index, catalogueId, entryId)
-  const lines = unit ? index?.lines[unit]?.weapons : undefined
-  if (!lines?.length) return null
-  return {
-    weapons: lines.map(vsWeaponLineProfile),
-    carriers: carriers.map((carrier) => ({
-      ...carrier,
-      weapons: carrier.weapons.map(({ profileIds: _catalogue, ...weapon }) => {
-        const profileIds = lines.filter((line) => line.wargear && weapon.wargear?.includes(line.wargear)).map((line) => line.id)
-        return profileIds.length ? { ...weapon, profileIds } : weapon
-      }),
-    })),
-  }
+  const lines = weaponLinesOf(index, catalogueId, entryId)
+  return lines.length ? { weapons: lines.map(vsWeaponLineProfile), carriers: firingLines(carriers, lines) } : null
 }
 
 /**
  * VS Data's carriers, each holding an ability its datasheet prints a bearer line for standing on that line rather than on
- * its model's: the one the sheet adds (`vsBearerLineId`), else the catalogue's own for the piece that brings it
- * (`vsPrintedBearerLines`). The line prints the change the ability makes, which the simulator then reads from it.
+ * its model's (`vsBearerLineId`). The line prints the change the ability makes, which the simulator then reads from it.
  *
  * A model no line is named for stands on a line the sheet splits from one several models share, as the Bullgryn's is
  * its Bone 'ead's too: on the line split off for a piece it bears, as many of it as it carries, else on the one line
@@ -342,8 +112,7 @@ export function vsWeaponLines(
 export function vsCarriersOnBearerLines(
   carriers: readonly CombatCarrier[],
   profiles: readonly Datasheet['profiles'][number][],
-  printed: ReadonlyMap<string, ReadonlySet<string>>,
-) {
+): CombatCarrier[] {
   const lines = profiles.filter((profile) => profile.type === 'Unit')
   const byId = new Set(lines.map((line) => line.id))
   // The line a bearer line splits from, by the ID it extends (`vsBearerLineId`), whether or not the sheet still prints it.
@@ -354,12 +123,12 @@ export function vsCarriersOnBearerLines(
   const bases = [...new Set(lines.flatMap((line) => splitFrom(line) ?? []))]
   return carriers.map((carrier) => {
     if (carrier.modelProfileIds) return carrier
-    const held = Object.entries(carrier.abilities ?? {}).flatMap(([ability, count]) => (count > 0 ? [ability] : []))
-    // Each held as the line split off for its bearers holds it, with the copies they carry (`vsHeldCopies`).
-    const borne = held.map((ability) => vsHeldCopies(ability, carrier.copies?.[ability]))
+    // Each ability held as the line split off for its bearers holds it, with the copies they carry (`vsHeldCopies`).
+    const borne = Object.entries(carrier.abilities ?? {}).flatMap(([ability, count]) =>
+      count > 0 ? [vsHeldCopies(ability, carrier.copies?.[ability])] : [],
+    )
     const own = lines.filter((line) => normalizeCombatKeyword(line.name) === normalizeCombatKeyword(carrier.name))
-    const added = lines.find((line) => own.some((model) => borne.some((ability) => line.id === vsBearerLineId(model.id, ability))))
-    const bearer = added ?? lines.find((line) => held.some((ability) => printed.get(ability)?.has(line.id)))
+    const bearer = lines.find((line) => own.some((model) => borne.some((ability) => line.id === vsBearerLineId(model.id, ability))))
     if (bearer) return { ...carrier, modelProfileIds: [bearer.id] }
     if (own.length || bases.length !== 1) return carrier
     const from = bases[0]!
@@ -402,13 +171,6 @@ export function vsCarriersOnShownLines(carriers: readonly CombatCarrier[], profi
     return line ? { ...carrier, modelProfileIds: [line] } : carrier
   })
 }
-
-/**
- * A VS pick's sheet recording the catalogue's own lines for the bearers of its pieces (`vsPrintedBearerLines`) as its
- * `bearerLines`, so the simulator knows by ID which lines already print what each piece's ability changes.
- */
-export const withBearerLines = <Sheet extends Datasheet>(sheet: Sheet, printed: ReadonlyMap<string, ReadonlySet<string>>): Sheet =>
-  printed.size ? { ...sheet, bearerLines: Object.fromEntries([...printed].map(([ability, lines]) => [ability, [...lines]])) } : sheet
 
 /** The characteristics a VS Data stat line prints, by the names a datasheet's Unit profile gives them. */
 const UNIT_NAMES = { movement: 'M', toughness: 'T', save: 'Sv', wounds: 'W', leadership: 'LD', 'objective-control': 'OC' } as const
@@ -471,9 +233,8 @@ export function vsDefenderLines(
       someBearers: [],
       ability: grant.ability,
       piece: grant.source,
-      displacedBy: [],
     }))
-    return withGrantedCharacteristics(values, granting, line.name, '')
+    return withGrantedCharacteristics(values, granting, line.name)
   }
   const profiles = new Map(lines.map((line) => [lineId(line), { id: lineId(line), name: line.name, type: 'Unit', values: granted(line) }]))
   const standing = placed.map(({ carrier, line }) => {

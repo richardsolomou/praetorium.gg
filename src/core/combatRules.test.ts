@@ -14,11 +14,12 @@ import {
   combatRuleRecipient,
   combatRuleDefault,
   combatRuleDefences,
-  combatRuleEligible,
   combatRuleNotCalculated,
   combatRuleOptions,
   combatRuleProfiles,
   combatRuleRoles,
+  combatRuleTarget,
+  combatTargetAdmits,
   combatRuleWeapons,
   withModelAttacks,
   type ActiveCombatRule,
@@ -38,6 +39,7 @@ const rule = (description: string, extra: Partial<CombatRule> = {}): CombatRule 
   models: 1,
   ...extra,
 })
+const combatRuleEligible = (description: string, keywords: readonly string[]) => combatTargetAdmits(combatRuleTarget(description), keywords)
 const rangedAttack = { role: 'attacker' as const, phases: ['ranged' as const] }
 
 const weapons = (): Datasheet =>

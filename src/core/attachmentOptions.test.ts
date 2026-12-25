@@ -24,11 +24,6 @@ describe('new units that could join a roster unit', () => {
     expect(newJoiners([support], [{ key: 7 }], [host], 0).map((unit) => unit.id)).toEqual(['support'])
   })
 
-  it('omits support that needs a leader the unit lacks', () => {
-    const support = { ...leader, attachment: { kind: 'support' as const, targets: ['Bodyguard'], requiresLeader: true as const } }
-    expect(newJoiners([support], [{ key: 7 }], [host], 0)).toEqual([])
-  })
-
   it('offers nothing once the only leader slot is full and the unit takes no support', () => {
     expect(newJoiners([leader], [{ key: 7 }, { key: 8, attachedTo: 7 }], [host, leader], 0)).toEqual([])
   })
@@ -78,11 +73,6 @@ describe('new units a roster character could join', () => {
     expect(newHosts([bodyguard], [{ key: 7, attachedTo: 8 }, { key: 8 }], [leader, host], 0)).toEqual([])
   })
 
-  it('omits a new bodyguard for support that needs a leader it would lack', () => {
-    const support = { ...leader, attachment: { kind: 'support' as const, targets: ['Bodyguard'], requiresLeader: true as const } }
-    expect(newHosts([bodyguard], [{ key: 7 }], [support], 0)).toEqual([])
-  })
-
   it('offers nothing to a unit without attachment rules', () => {
     expect(newHosts([bodyguard], [{ key: 7 }], [host], 0)).toEqual([])
   })
@@ -119,21 +109,22 @@ describe('whether an attach menu is offered', () => {
 
 describe('the rules a menu shares with the list errors', () => {
   const scions = { name: 'Tempestus Scions', attachment: null, keywords: ['Battleline', 'Infantry'] }
-  const captain = { name: 'Captain', attachment: { kind: 'leader' as const, targets: ['Bodyguard'] } }
-  const commander = { name: 'Commander', attachment: { kind: 'leader' as const, targets: [], keywords: ['battleline'] } }
+  const commander = {
+    name: 'Commander',
+    attachment: { kind: 'leader' as const, targets: [], holding: [{ keywords: ['battleline'] }] },
+  }
 
   it('offers a host the joiner admits by a keyword it holds in the list', () => {
     expect(joinableUnits([{ key: 1 }, { key: 2 }], [commander, scions], 0)).toEqual([{ key: 2, name: 'Tempestus Scions' }])
   })
 
-  it('offers nothing to a datasheet that allows no attachments', () => {
-    expect(joinableUnits([{ key: 1 }, { key: 2 }], [{ ...captain, unattachable: true }, host], 0)).toEqual([])
-  })
-
-  it('wants a Leader that may lead the host before a Support unit needing one', () => {
-    const stranger = { name: 'Stranger', attachment: { kind: 'leader' as const, targets: ['Elsewhere'] } }
-    const servitor = { name: 'Servitor', attachment: { kind: 'support' as const, targets: ['Bodyguard'], requiresLeader: true as const } }
-    expect(attachmentOptions([{ key: 1 }, { key: 2, attachedTo: 1 }, { key: 3 }], [host, stranger, servitor], 2)[0]?.reason).toBe(
+  it('wants the character a joining unit needs before it joins its host', () => {
+    const thralls = {
+      name: 'Cryptothralls',
+      attachment: { kind: 'support' as const, targets: [], joins: [{ targets: ['Bodyguard'], ledBy: ['CRYPTEK'] }] },
+    }
+    const captain = { ...leader, keywords: ['Character'] }
+    expect(attachmentOptions([{ key: 1 }, { key: 2, attachedTo: 1 }, { key: 3 }], [host, captain, thralls], 2)[0]?.reason).toBe(
       'Requires an attached Leader.',
     )
   })

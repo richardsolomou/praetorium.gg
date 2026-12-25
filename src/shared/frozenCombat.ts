@@ -20,11 +20,8 @@ type FieldedRoster = { catalogueId: string; detachmentIds: string[]; picks: Rost
 /** A group past this many members, or a list past this many projections, is not frozen, which bounds the work fielding does. */
 const MOST_GROUP_MEMBERS = 4
 const MOST_PROJECTIONS = 1_000
-/**
- * How far a freeze may go: its list's units, how long it may take, and whether a unit with no projection freezes as none
- * (`unavailable`) rather than refusing the list.
- */
-export type FreezeLimits = { picks: number; ms: number; unavailable?: true; stopping?: AbortSignal }
+/** How far a freeze may go: its list's units and how long it may take. */
+export type FreezeLimits = { picks: number; ms: number; stopping?: AbortSignal }
 /**
  * Fielding's limits, an occasional click: a list past 30 units is not frozen, since its first projection reads every other
  * unit's abilities in one step no deadline can cut short, about a second at this size, and more past it; and fielding
@@ -33,12 +30,6 @@ export type FreezeLimits = { picks: number; ms: number; unavailable?: true; stop
 export const FIELDING_FREEZE: FreezeLimits = { picks: 30, ms: 2_000 }
 /** The background freeze's limits, after the list is fielded and off the click (`combatFreezeQueue`): no unit cap, and a minute. */
 export const BACKGROUND_FREEZE: FreezeLimits = { picks: Infinity, ms: 60_000 }
-/**
- * The backfill's limits (`combatFreezeBackfill`): the background freeze's, with a unit no catalogue builds today, as a
- * retired datasheet, frozen as none, since the backfill checks each unit's read against today's, which has none either.
- */
-export const BACKFILL_FREEZE: FreezeLimits = { ...BACKGROUND_FREEZE, unavailable: true }
-
 /** Why a list takes no freeze, which fielding logs and fields the list without one. */
 export class FreezeRefused extends Error {}
 
@@ -86,19 +77,6 @@ const combatOnly = (combatant: FrozenCombatant): FrozenCombatant => ({
   attachmentReplacements: {},
 })
 
-/**
- * A unit of the simulator's catalogue read as a freeze of it keeps it: without the weapon ability rules its sheet explains
- * and the sheet fields combat never reads. A backfill compares a freeze's read against it (`combatFreezeBackfill`).
- */
-export function asFrozenRead({
-  weaponAbilityRules: _rules,
-  ...combatant
-}: Omit<FrozenCombatant, 'battleChoiceAllowances'> & { weaponAbilityRules?: unknown }) {
-  // The catalogue read carries no battle choice allowances, which only a single datasheet's read adds; `combatOnly` keeps
-  // what it is given of them, so the read stays without.
-  return combatOnly(combatant as FrozenCombatant) as Omit<FrozenCombatant, 'battleChoiceAllowances'>
-}
-
 // Rules, abilities and weapon lines recur across a list's units and their groups' variants, so any object or array
 // whose JSON passes this many characters is stored once in the table and referenced by its index. Each entry and unit is
 // kept as its JSON text, which every reader of a command serializes as it is.
@@ -114,9 +92,9 @@ const isReference = (value: unknown): value is { [REFERENCE]: number } =>
  * other units bring is marked with the picks that bring it, so a read leaves it out once they fall. `decorate` adds what
  * the server joins to a projection, as VS Data's saves.
  *
- * A freeze is whole or none: it throws `FreezeRefused` for a unit it cannot project, unless `limits.unavailable` freezes
- * that unit as none, for a group with a member that could not be loaded, a group or list too large to project every set of, a list past `limits.picks` units, and as soon as it passes `FROZEN_ARMY_BYTES` or takes longer than
- * `limits.ms`, so fielding never waits on a projection it would refuse.
+ * A freeze is whole or none: it throws `FreezeRefused` for a unit it cannot project, for a group with a member that could
+ * not be loaded, a group or list too large to project every set of, a list past `limits.picks` units, and as soon as it
+ * passes `FROZEN_ARMY_BYTES` or takes longer than `limits.ms`, so fielding never waits on a projection it would refuse.
  */
 export function frozenCombatIn(...args: Parameters<typeof frozenCombatSteps>): FrozenCombat {
   const steps = frozenCombatSteps(...args)
@@ -195,7 +173,6 @@ function* frozenCombatSteps(
   // A list's selections are built once for each way the battle can cut its attachments, which most sets share.
   const preparedByCut = new Map<string, ReturnType<typeof rosterDatasheetSelections>>()
   const units: FrozenCombat['units'] = {}
-  const unavailable: string[] = []
   for (const members of groups)
     for (let set = 1; set < 1 << members.length; set++) {
       const standing = members.filter((_, at) => set & (1 << at))
@@ -217,10 +194,6 @@ function* frozenCombatSteps(
           cache,
           sourcePicks: true,
         })
-        if (!projected && limits.unavailable) {
-          unavailable.push(unitKey(pickIndex, standing))
-          continue
-        }
         if (!projected) throw new FreezeRefused(`pick ${pickIndex} has no projection`)
         if (projected.attachmentErrors.some((error) => 'unloaded' in error && error.unloaded))
           throw new FreezeRefused(`pick ${pickIndex} has a member that could not be loaded`)
@@ -230,7 +203,7 @@ function* frozenCombatSteps(
         units[unitKey(pickIndex, standing)] = unit
       }
     }
-  const frozen = { table, units, ...(unavailable.length ? { unavailable } : {}) }
+  const frozen = { table, units }
   const total = frozenCombatBytes(frozen)
   if (total > FROZEN_ARMY_BYTES) throw new FreezeRefused(`the freeze takes ${total} bytes`)
   // Kept only while the budget and the deadline allow: a squad left out reads the catalogue once it is split, where refusing

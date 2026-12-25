@@ -117,8 +117,3 @@ export function datasheetChoiceChange(choice: BattleChoice, used: readonly strin
   const pressed = options.findLast((option) => !shown.includes(option)) ?? shown.find((option) => !options.includes(option))
   return pressed === undefined ? null : pressedChoiceChange(choice, used, pressed)
 }
-
-/** The units a rule was used for on their own, in the order their first use was recorded. */
-export const choiceUseUnits = (uses: readonly ArmyChoiceUse[], rule: string): string[] => [
-  ...new Set(uses.flatMap((use) => (use.rule === rule && use.unitKey !== undefined ? [use.unitKey] : []))),
-]

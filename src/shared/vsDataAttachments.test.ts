@@ -24,8 +24,6 @@ const links = linksOf(
         'test.rhino': unit('Rhino'),
         'test.sorcerer': unit('Sorcerer'),
         'test.judiciar': unit('Judiciar'),
-        'test.chaplain': unit('Chaplain'),
-        'test.commissar': unit('Commissar'),
       },
       attachment: {
         'test.lord': record('Lord', {
@@ -38,16 +36,6 @@ const links = linksOf(
           conditional: [{ role: 'leads', units: ['test.chosen'], when: { faction: 'test' } }],
         }),
         'test.judiciar': record('Judiciar', { unit: 'test.judiciar', leads: ['test.chosen'], supports: ['test.raiders'] }),
-        'test.chaplain': record('Chaplain', {
-          unit: 'test.chaplain',
-          leads: ['test.chosen'],
-          gaps: [{ field: 'leads', reason: 'no-target' }],
-        }),
-        'test.commissar': record('Commissar', {
-          unit: 'test.commissar',
-          leads: ['test.chosen'],
-          gaps: [{ field: 'withAnotherLeader', reason: 'no-target' }],
-        }),
       },
       'transport-profile': {
         'test.rhino': record('Rhino', {
@@ -65,8 +53,6 @@ const links = linksOf(
       rhino: 'test.rhino',
       sorcerer: 'test.sorcerer',
       judiciar: 'test.judiciar',
-      chaplain: 'test.chaplain',
-      commissar: 'test.commissar',
     },
     detachments: { zealots: 'test.zealots' },
   },
@@ -83,20 +69,12 @@ describe('VS Data attachments joined to the catalogue', () => {
     expect(links.attachments.lord?.conditional?.[0]?.requires).toEqual([['zealots']])
   })
 
-  it('leaves the catalogue a host only a condition no list can meet names', () => {
+  it('reads no record from a condition no list can meet alone', () => {
     expect(links.attachments.sorcerer).toBeUndefined()
   })
 
-  it('leaves the catalogue a record that both leads and supports', () => {
+  it('reads no record that both leads and supports', () => {
     expect(links.attachments.judiciar).toBeUndefined()
-  })
-
-  it("keeps the catalogue's other hosts for a role VS Data could not type every host of", () => {
-    expect(links.attachments.chaplain?.catalogueHosts).toBe(true)
-  })
-
-  it("keeps the catalogue's second Leaders for a joiner VS Data could not type who it leads beside", () => {
-    expect(links.attachments.commissar?.catalogueRaises).toBe(true)
   })
 
   it('reads a transport capacity as a printed rule is read', () => {

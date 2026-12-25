@@ -196,7 +196,7 @@ describe('combat profiles', () => {
     data.abilities = [{ id: 'fnp', name, kind: 'core', description: null }]
     expect(combatTarget(data, 5).target?.feelNoPain).toBe(4)
   })
-  it("reads VS Data's typed Feel No Pain roll from the row `withVsCoreValues` writes over the printed one", () => {
+  it("reads VS Data's typed Feel No Pain roll over the one its name prints", () => {
     const data = sheet()
     // The name prints a different roll, so only the typed value can give 5.
     data.abilities = [

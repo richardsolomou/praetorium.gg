@@ -420,14 +420,14 @@ export const TURN_LABELS: Record<TurnScope, string> = {
   either: 'Either turn',
 }
 
-/**
- * When a stratagem can be used, as "Shooting, Fight phase · Your turn · Once per battle", or by each phase's own turn
- * as "Shooting phase, opponent’s turn or Fight phase, either turn · Once per phase".
- */
 /** The phases a Stratagem is used in, each with its own turn, such as "Shooting phase, opponent’s turn or Fight phase, either turn". */
 export const stratagemWindowsLabel = (windows: readonly StratagemWindow[]) =>
   windows.map(({ phase, turn }) => `${phaseName(phase)} phase, ${TURN_LABELS[turn].toLocaleLowerCase()}`).join(' or ')
 
+/**
+ * When a stratagem can be used, as "Shooting, Fight phase · Your turn · Once per battle", or by each phase's own turn
+ * as "Shooting phase, opponent’s turn or Fight phase, either turn · Once per phase".
+ */
 export const stratagemTiming = (stratagem: Pick<Stratagem, 'phases' | 'turn' | 'limit' | 'windows'>) => [
   ...(stratagem.windows
     ? [stratagemWindowsLabel(stratagem.windows)]

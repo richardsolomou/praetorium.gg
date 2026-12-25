@@ -10,9 +10,6 @@ import { sameWargear } from './wargearNames'
 /** `path` is empty for a unit whose size no selection changes, as every VS Data pick's is. */
 export type UnitSize = { min: number; max: number; models: number; path: string[]; options?: number[] }
 
-/** Whether a player can change how many models this unit fields through its size selection. */
-export const isResizable = (size: UnitSize) => size.path.length > 0 && size.max > size.min
-
 /** Beyond this a list is a scroll rather than a choice, and some data states no upper bound at all. */
 const LISTED_MODEL_COUNTS = 30
 

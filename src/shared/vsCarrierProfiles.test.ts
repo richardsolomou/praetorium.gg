@@ -8,141 +8,9 @@ import { datasheetFixture } from '../core/datasheet.fixtures'
 import { vsBearerLineId, vsBuiltUnit, vsHeldCopies } from '../core/vsDataBuild'
 import { vsDataDefinitions } from '../core/vsDataConstruction'
 import { vsAbilityBearers } from '../core/vsDataRoster'
-import {
-  onVsLines,
-  vsCarriersFiring,
-  vsCarriersOnBearerLines,
-  vsDataFiring,
-  vsDefenderLines,
-  vsGivenWeaponProfile,
-  withBearerLines,
-} from './vsCarrierProfiles'
+import { onVsLines, vsCarriersOnBearerLines, vsDataFiring, vsDefenderLines, vsGivenWeaponProfile } from './vsCarrierProfiles'
 import type { VsProfilesIndex } from './vsDataProfiles'
 import { vsOnlyCarriers } from './vsOnlySheet'
-
-const profile = (id: string, name: string) => ({ id, name, type: 'Melee Weapons', values: [] })
-const carrying = (...names: string[]): CombatCarrier[] => [{ name: 'Model', models: 1, weapons: names.map((name) => ({ name, count: 1 })) }]
-const fires = (carriers: CombatCarrier[], profiles: ReturnType<typeof profile>[], catalogue: CombatCarrier[] = []) =>
-  vsCarriersFiring(carriers, profiles, catalogue)[0]!.weapons.map((weapon) => weapon.profileIds)
-
-it('fires a weapon VS Data spells otherwise through the reviewed spellings', () => {
-  expect(fires(carrying('Twin Power Fists'), [profile('fist', 'Twin power fist')])).toEqual([['fist']])
-})
-
-it('fires a weapon whose name only one source prints with a leading article', () => {
-  expect(fires(carrying('The Staff of Ulthamar and witchblade'), [profile('staff', 'Staff of Ulthamar and witchblade')])).toEqual([
-    ['staff'],
-  ])
-})
-
-it('fires a weapon no profile is named for as the catalogue carrier of that name does', () => {
-  const catalogue = [{ name: 'Librarian', models: 1, weapons: [{ name: 'Force weapon', count: 1, profileIds: ['sword'] }] }]
-  expect(fires(carrying('Force Weapon'), [profile('sword', 'Force sword')], catalogue)).toEqual([['sword']])
-})
-
-it('keeps a model fighting with the weapon the datasheet prints first where the catalogue holds none', () => {
-  const weapons = vsCarriersFiring(carrying('Second', 'First'), [profile('first', 'First'), profile('second', 'Second')], [])[0]!.weapons
-  expect(weapons.map((weapon) => weapon.name)).toEqual(['First', 'Second'])
-})
-
-it('fires the copy of a weapon the catalogue gives its own model', () => {
-  const catalogue = [{ name: 'Model', models: 1, weapons: [{ name: 'Blade', count: 1, profileIds: ['superior'] }] }]
-  expect(fires(carrying('Blade'), [profile('trooper', 'Blade'), profile('superior', 'Blade')], catalogue)).toEqual([['superior']])
-})
-
-it('finds the catalogue carrier of a model one source names in the plural', () => {
-  const catalogue = [{ name: 'Models', models: 2, weapons: [{ name: 'Blade', count: 2, profileIds: ['trooper'] }] }]
-  expect(fires(carrying('Blade'), [profile('trooper', 'Blade'), profile('superior', 'Blade')], catalogue)).toEqual([['trooper']])
-})
-
-it('orders the weapons of a model each source names otherwise as the catalogue carrier holding them does', () => {
-  const vs = [
-    {
-      name: 'Leader',
-      models: 1,
-      weapons: [
-        { name: 'Sword', count: 1 },
-        { name: 'Fists', count: 1 },
-      ],
-    },
-    {
-      name: 'Trooper',
-      models: 4,
-      weapons: [
-        { name: 'Fists', count: 4 },
-        { name: 'Sword', count: 4 },
-      ],
-    },
-  ]
-  const held = (...names: string[]) => names.map((name) => ({ name, count: 1, profileIds: [name.toLowerCase()] }))
-  // The leader's carrier shares as many weapons, so only the name it is claimed by keeps the trooper from it.
-  const catalogue = [
-    { name: 'Leader', models: 1, weapons: held('Fists', 'Sword') },
-    { name: 'Trooper w/ sword', models: 4, weapons: held('Sword', 'Fists') },
-  ]
-  const weapons = vsCarriersFiring(vs, [profile('fists', 'Fists'), profile('sword', 'Sword')], catalogue).map((carrier) =>
-    carrier.weapons.map((weapon) => weapon.name),
-  )
-  expect(weapons).toEqual([
-    ['Fists', 'Sword'],
-    ['Sword', 'Fists'],
-  ])
-})
-
-it('keeps the datasheet order for a model the catalogue names but holds no profiles for', () => {
-  const catalogue = [
-    { name: 'Model', models: 1, weapons: [{ name: 'First', count: 1 }] },
-    { name: 'Other', models: 1, weapons: ['Second', 'First'].map((name) => ({ name, count: 1, profileIds: [name.toLowerCase()] })) },
-  ]
-  const weapons = vsCarriersFiring(carrying('Second', 'First'), [profile('first', 'First'), profile('second', 'Second')], catalogue)[0]!
-    .weapons
-  expect(weapons.map((weapon) => weapon.name)).toEqual(['First', 'Second'])
-})
-
-it('takes only the order, not the profiles, of the catalogue carrier standing in for a model named otherwise', () => {
-  const vs = [
-    { name: 'Trooper', models: 4, weapons: ['Fists', 'Blade'].map((name) => ({ name, count: 4 })) },
-    { name: 'Sergeant', models: 1, weapons: ['Pistol', 'Blade'].map((name) => ({ name, count: 1 })) },
-  ]
-  // Each stand-in holds its own copy of the Blade, which neither model takes, as a guess may pick the wrong one.
-  const catalogue = [
-    {
-      name: 'Trooper w/ blade',
-      models: 4,
-      weapons: [
-        { name: 'Blade', count: 4, profileIds: ['trooper-blade'] },
-        { name: 'Fists', count: 4, profileIds: ['fists'] },
-      ],
-    },
-    {
-      name: 'Sergeant w/ blade',
-      models: 1,
-      weapons: [
-        { name: 'Blade', count: 1, profileIds: ['sergeant-blade'] },
-        { name: 'Pistol', count: 1, profileIds: ['pistol'] },
-      ],
-    },
-  ]
-  const printed = [
-    profile('fists', 'Fists'),
-    profile('pistol', 'Pistol'),
-    profile('trooper-blade', 'Blade'),
-    profile('sergeant-blade', 'Blade'),
-  ]
-  const weapons = vsCarriersFiring(vs, printed, catalogue).map((carrier) =>
-    carrier.weapons.map((weapon) => [weapon.name, weapon.profileIds]),
-  )
-  expect(weapons).toEqual([
-    [
-      ['Blade', ['trooper-blade', 'sergeant-blade']],
-      ['Fists', ['fists']],
-    ],
-    [
-      ['Blade', ['trooper-blade', 'sergeant-blade']],
-      ['Pistol', ['pistol']],
-    ],
-  ])
-})
 
 const blade = {
   id: 'vs-blade',
@@ -152,104 +20,39 @@ const blade = {
   wargear: 'vs-wargear',
   values: { keywords: 'Lethal Hits' },
 }
-const index: VsProfilesIndex = { units: { entry: 'unit' }, lines: { unit: { models: [], unit: [], weapons: [blade] } } }
-const printed = (id: string, keywords: string, baseValue?: string) => ({
-  id,
-  name: 'Blade',
-  type: 'Melee Weapons',
-  values: [{ name: 'Keywords', value: keywords, ...(baseValue === undefined ? {} : { baseValue, modifiers: ['Ability'] }) }],
+const weaponsIndex = (...weapons: VsProfilesIndex['lines'][string]['weapons']): VsProfilesIndex => ({
+  units: { entry: 'unit' },
+  lines: { unit: { models: [], unit: [], weapons } },
 })
-const holding = (...ids: string[]): CombatCarrier[] =>
-  ids.map((id) => ({ name: id, models: 1, weapons: [{ name: 'Blade', count: 1, profileIds: [id], wargear: ['vs-wargear'] }] }))
-
-it('gives a VS Data weapon what the catalogue adds to the profile it stands for', () => {
-  const fired = vsDataFiring(index, 'book', 'entry', holding('trooper'), [printed('trooper', 'Lethal Hits, Lance', 'Lethal Hits')])
-  expect(fired?.weapons[0]?.values).toEqual([
-    { name: 'Keywords', value: 'Lethal Hits, Lance', baseValue: 'Lethal Hits', modifiers: ['Ability'] },
-  ])
-})
+const armed: CombatCarrier[] = [{ name: 'Trooper', models: 1, weapons: [{ name: 'Blade', count: 1, wargear: ['vs-wargear'] }] }]
+const fire = (...weapons: Parameters<typeof weaponsIndex>) => vsDataFiring(weaponsIndex(...weapons), 'book', 'entry', armed)
 
 it('keeps the keyword records a VS Data weapon line reads on the profile it fires', () => {
-  const variant: VsProfilesIndex = {
-    ...index,
-    lines: { unit: { models: [], unit: [], weapons: [{ ...blade, keywordRecords: { CONVERSION: 'conversion-12-without-success' } }] } },
-  }
-  const fired = vsDataFiring(variant, 'book', 'entry', holding('trooper'), [printed('trooper', 'Lethal Hits')])
-  expect(fired?.weapons[0]?.keywordRecords).toEqual({ CONVERSION: 'conversion-12-without-success' })
-})
-
-it('leaves a unit to the catalogue where its models print one VS Data weapon differently', () => {
-  const profiles = [printed('trooper', 'Lethal Hits'), printed('leader', '')]
-  expect(vsDataFiring(index, 'book', 'entry', holding('trooper', 'leader'), profiles)).toBeNull()
+  const fired = fire({ ...blade, keywordRecords: { CONVERSION: 'conversion-12-without-success' } })
+  expect(fired.weapons[0]?.keywordRecords).toEqual({ CONVERSION: 'conversion-12-without-success' })
 })
 
 it('fires a Hunter mode VS Data limits to some targets against those targets alone', () => {
-  const hunter = {
-    ...blade,
-    id: 'vs-hunter',
-    name: '➤ Blade - Hunter',
-    values: { keywords: 'Devastating Wounds' },
-    onlyAgainst: ['MONSTER', 'VEHICLE'],
-  }
-  const modes: VsProfilesIndex = { units: { entry: 'unit' }, lines: { unit: { models: [], unit: [], weapons: [blade, hunter] } } }
-  const carriers = [
-    { name: 'trooper', models: 1, weapons: [{ name: 'Blade', count: 1, profileIds: ['trooper', 'hunt'], wargear: ['vs-wargear'] }] },
-  ]
-  const huntingProfile = { ...printed('hunt', 'Devastating Wounds'), name: '➤ Blade - Hunter (Hunter: MONSTER/VEHICLE)' }
-  const fired = vsDataFiring(modes, 'book', 'entry', carriers, [printed('trooper', 'Lethal Hits'), huntingProfile])
+  const fired = fire(blade, { ...blade, id: 'vs-hunter', name: '➤ Blade - Hunter', onlyAgainst: ['MONSTER', 'VEHICLE'] })
   // Named as the datasheet names a Hunter profile, its targets as it prints them; combat reads them in any case.
-  expect(fired?.weapons.map((weapon) => hunterTargets(weapon.name))).toEqual([null, ['Monster', 'Vehicle']])
+  expect(fired.weapons.map((weapon) => hunterTargets(weapon.name))).toEqual([null, ['Monster', 'Vehicle']])
 })
 
-it('leaves out a Hunter mode VS Data names no targets for when the pick fights on VS Data alone', () => {
-  const hunter = { ...blade, id: 'vs-hunter', name: '➤ Blade - Hunter', values: { keywords: 'Devastating Wounds' } }
-  const modes: VsProfilesIndex = { units: { entry: 'unit' }, lines: { unit: { models: [], unit: [], weapons: [blade, hunter] } } }
-  const carriers = [
-    { name: 'trooper', models: 1, weapons: [{ name: 'Blade', count: 1, profileIds: ['trooper', 'hunt'], wargear: ['vs-wargear'] }] },
-  ]
-  const profiles = [printed('trooper', 'Lethal Hits'), { ...printed('hunt', 'Devastating Wounds'), name: '➤ Blade - Hunter' }]
-  expect(vsDataFiring(modes, 'book', 'entry', carriers, profiles)).toBeNull()
-  const alone = vsDataFiring(modes, 'book', 'entry', carriers, profiles, true)
-  expect(alone?.weapons.map((weapon) => weapon.name)).toEqual(['Blade'])
-  expect(alone?.carriers[0]?.weapons[0]?.profileIds).toEqual(['vs-blade'])
+it('leaves out a Hunter mode VS Data names no targets for', () => {
+  const fired = fire(blade, { ...blade, id: 'vs-hunter', name: '➤ Blade - Hunter' })
+  expect([fired.weapons.map((weapon) => weapon.id), fired.carriers[0]?.weapons[0]?.profileIds]).toEqual([['vs-blade'], ['vs-blade']])
 })
 
 describe('a weapon whose VS Data profiles in a phase share a name, as a Deathwing chainfist’s', () => {
-  const fist = (id: string, extra: object = {}) => ({
-    id,
-    name: 'Chainfist',
-    melee: true,
-    keys: ['chainfist', 'chainfistmelee'],
-    wargear: 'vs-fist',
-    values: {},
-    ...extra,
+  it('fires neither where nothing tells them apart', () => {
+    const fired = fire(blade, { ...blade, id: 'vs-other' })
+    expect([fired.weapons, fired.carriers[0]?.weapons]).toEqual([[], armed[0]!.weapons])
   })
-  const catalogueFist = (id: string, name: string) => ({ id, name, type: 'Melee Weapons', values: [] })
-  const printedFists = [catalogueFist('std', '➤ Chainfist - Standard'), catalogueFist('hunt', '➤ Chainfist - Hunter: Monster/Vehicle')]
-  const carriers = [
-    { name: 'Terminator', models: 1, weapons: [{ name: 'Chainfist', count: 1, profileIds: ['std', 'hunt'], wargear: ['vs-fist'] }] },
-  ]
-  const firedFrom = (weapons: ReturnType<typeof fist>[]) =>
-    (
-      vsDataFiring(
-        { units: { entry: 'unit' }, lines: { unit: { models: [], unit: [], weapons } } },
-        'book',
-        'entry',
-        carriers,
-        printedFists,
-      )?.weapons ?? printedFists
-    ).map((weapon) => [weapon.name, hunterTargets(weapon.name)])
 
-  it('fires the catalogue’s profiles, its Hunter mode limited to its targets', () =>
-    expect(firedFrom([fist('vs-standard'), fist('vs-hunter')])).toEqual([
-      ['➤ Chainfist - Standard', null],
-      ['➤ Chainfist - Hunter: Monster/Vehicle', ['Monster', 'Vehicle']],
-    ]))
-
-  it('fires VS Data’s profiles where VS Data limits one of them to its targets', () =>
-    expect(firedFrom([fist('vs-standard'), fist('vs-hunter', { onlyAgainst: ['MONSTER', 'VEHICLE'] })])).toEqual([
-      ['Chainfist', null],
-      ['Chainfist HUNTER:Monster/Vehicle', ['Monster', 'Vehicle']],
+  it('fires both where VS Data limits one of them to its targets', () =>
+    expect(fire(blade, { ...blade, id: 'vs-other', onlyAgainst: ['MONSTER', 'VEHICLE'] }).weapons.map(({ name }) => name)).toEqual([
+      'Blade',
+      'Blade HUNTER:Monster/Vehicle',
     ]))
 })
 
@@ -520,7 +323,7 @@ describe('a VS pick whose wargear changes the characteristics of some of a line�
   ]
   const defender = (profiles: Datasheet['profiles']): CombatMember => {
     const sheet = datasheetFixture({ id: 'team', name: 'Team', slug: 'team', keywords: ['Battlesuit'], profiles })
-    return { sheet, models: 3, carriers: vsCarriersOnBearerLines(carriers, profiles, new Map()), rules: [drone] }
+    return { sheet, models: 3, carriers: vsCarriersOnBearerLines(carriers, profiles), rules: [drone] }
   }
   const groups = (member: CombatMember) =>
     combatUnitTarget(member, 'ranged').target?.groups.map(({ models, toughness, save, wounds }) => ({ models, toughness, save, wounds }))
@@ -537,19 +340,6 @@ describe('a VS pick whose wargear changes the characteristics of some of a line�
       { models: 1, toughness: 5, save: 3, wounds: 5 },
     ]))
 
-  it('stands its bearer on the catalogue’s line for the piece, found by its id', () => {
-    const profiles = [plain[0]!, line('drone-line', 'Shas’ui with drone', stats('5')), plain[1]!]
-    const catalogueLines = new Map([['vs:drone', new Set(['drone-line'])]])
-    const sheet = withBearerLines(
-      datasheetFixture({ id: 'team', name: 'Team', slug: 'team', keywords: ['Battlesuit'], profiles }),
-      catalogueLines,
-    )
-    expect(groups({ sheet, models: 3, carriers: vsCarriersOnBearerLines(carriers, profiles, catalogueLines), rules: [drone] })).toEqual([
-      { models: 2, toughness: 5, save: 3, wounds: 4 },
-      { models: 1, toughness: 5, save: 3, wounds: 5 },
-    ])
-  })
-
   it('stands a model its build gave none of the piece on the fewest copies’ line where its line’s models each bear some', () => {
     // The sheet prints no "Suits" line: its Shas'ui bear one drone each and its Shas'vre two, though the build stacked the
     // Shas'ui's both on one of them.
@@ -564,7 +354,6 @@ describe('a VS pick whose wargear changes the characteristics of some of a line�
         { name: 'Broadside Shas’vre', models: 1, weapons: [], abilities: { 'vs:drone': 1 }, copies: { 'vs:drone': 2 } },
       ],
       profiles,
-      new Map(),
     )
     expect(placed.map((carrier) => carrier.modelProfileIds)).toEqual([[profiles[0]!.id], [profiles[0]!.id], [profiles[1]!.id]])
   })
@@ -591,7 +380,7 @@ describe('a VS pick whose wargear changes the characteristics of some of a line�
     ]
     const placed = vsOnlyCarriers(
       [unitLine('suits', ['ui', 'vre']), unitLine('pilot', ['gunner'])],
-      vsCarriersOnBearerLines(twoLines, profiles, new Map()),
+      vsCarriersOnBearerLines(twoLines, profiles),
       profiles,
     )
     expect(placed.map(({ modelProfileIds, keywords }) => [modelProfileIds, keywords])).toEqual([

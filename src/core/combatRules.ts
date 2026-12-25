@@ -479,10 +479,6 @@ export function combatDamageStateSelections(
 
 const weaponKey = (value: string) => combatTextKey(value).replace(/^the /, '')
 
-/** False only when the source's explicit keyword restriction rules the unit out. */
-export const combatRuleEligible = (description: string, keywords: readonly string[], recipient?: string) =>
-  combatTargetAdmits(combatRuleTarget(description, recipient), keywords)
-
 /**
  * The keywords a rule's words restrict it to: alternatives of keyword terms, and terms that rule a unit out.
  * Null where the words name no restriction.
@@ -1472,10 +1468,6 @@ export const combatRuleSacrifices = (rules: readonly ActiveCombatRule[], phase: 
     .flatMap((rule) => rule.effects)
     .filter((effect) => effect.role === 'attacker' && effect.phases.includes(phase) && matchesEffectTarget(effect, targetKeywords))
     .reduce((total, effect) => total + (effect.mortalWounds?.sacrifice ?? 0), 0)
-
-export function combatRuleMortals(...args: Parameters<typeof combatRuleMortalSources>) {
-  return combatRuleMortalSources(...args).map(({ ability }) => ability)
-}
 
 /**
  * Each separate mortal wound ability the rules give an attack. A per-model one, or one rolled for attacking the target,

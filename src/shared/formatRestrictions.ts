@@ -75,16 +75,4 @@ export function kotcViolations(
   return errors
 }
 
-/**
- * Whether a limit was broken by the catalogue building a unit rather than by a
- * player. Only ever true inside a unit the catalogue composes itself, and only for
- * a limit being exceeded: anything else is still the player's to answer for.
- */
-export function isCatalogueSelfContradiction(
-  error: Pick<EvaluationError, 'entryId' | 'limit'>,
-  composedByCatalogue: ReadonlyMap<string, string>,
-) {
-  return composedByCatalogue.has(error.entryId) && error.limit !== undefined
-}
-
 const hasKeyword = (unit: KotcUnit, keyword: string) => unit.keywords.some((candidate) => candidate.trim().toLocaleLowerCase() === keyword)

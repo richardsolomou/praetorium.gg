@@ -24,9 +24,6 @@ const vsUnitRecordOf = (loaded: VsLoaded, catalogueId: string, entryId: string) 
   return unit ? loaded.vs?.definitions.get('unit', unit) : undefined
 }
 
-export const isNonMatchedPlayIn = (loaded: VsLoaded, catalogueId: string, entryId: string) =>
-  nonMatchedPlayKindIn(loaded, catalogueId, entryId) !== null
-
 const listPriceCache = new WeakMap<LoadedCatalogue, Map<string, number | null>>()
 
 /** `priceOf` outside any roster, which a book's datasheet pages and its lists without a battle size or detachment all show. */

@@ -35,7 +35,7 @@ export const rosterCombatants = (...input: Parameters<typeof rosterCombatantStep
 
 /**
  * The simulator's catalogue read of a list's units with VS Data's saves joined, as a battle's army reads them where the
- * battle froze none (`battleCombatants`), and as a backfilled freeze must read them alike (`combatFreezeBackfill`).
+ * battle froze none (`battleCombatants`).
  */
 export function* servedRosterCombatantSteps(
   catalogue: LoadedCatalogue,
@@ -46,6 +46,3 @@ export function* servedRosterCombatantSteps(
   const combatants = yield* rosterCombatantSteps(catalogue, rules, input)
   return combatants.map((combatant) => combatant && withVsDataSaves(combatant, units))
 }
-
-export const servedRosterCombatants = (...input: Parameters<typeof servedRosterCombatantSteps>) =>
-  completeSteps(servedRosterCombatantSteps(...input))

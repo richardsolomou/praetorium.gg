@@ -1,6 +1,7 @@
 import type { ArmyChoiceUse, BattleMoment, PlayerId } from './battle'
 import { PHASES, type Phase } from './battlePhases'
 import type { ChoicePart, ChoiceSelection } from './battleChoices'
+import { uniqueBy } from './collections'
 import { foldedText } from './text'
 
 /** Spent options of a rule the army may pick again, `count` times between them, as a Detachment's rule gives them. */
@@ -50,16 +51,7 @@ const momentOf = ({ round, phase, turn }: Timed): BattleMoment => ({ round, phas
 /** Option names as the panel and VS Data both print them, compared without case or typographic quotes. */
 const key = (name: string) => foldedText(name).replaceAll(/\s+/g, ' ').trim()
 export const sameOption = (left: string, right: string) => key(left) === key(right)
-// Folds each name once, as a rule at its most uses runs this for each use against the ones before it.
-const unique = (names: readonly string[]) => {
-  const seen = new Set<string>()
-  return names.filter((name) => {
-    const folded = key(name)
-    if (seen.has(folded)) return false
-    seen.add(folded)
-    return true
-  })
-}
+const unique = (names: readonly string[]) => uniqueBy(names, key)
 
 /** A rule's frozen limits, by its name, from what a list froze. */
 export const choiceLimitOf = (limits: readonly FrozenChoiceLimit[] | undefined, rule: string) =>

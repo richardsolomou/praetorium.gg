@@ -13,15 +13,11 @@ import { describedOrder, type RosterAbility, type RosterFileDescription, rosterX
 
 /**
  * A list as the BattleScribe `.ros` XML that New Recruit writes and Yellowscribe reads into Tabletop Simulator: each
- * unit built as a VS Data pick from VS Data (`vsDataUnitXml`). A unit VS Data doesn't build is left out, and
- * `battleScribeRosterFile` names it.
+ * unit built as a VS Data pick from VS Data (`vsDataUnitXml`). A unit VS Data doesn't build is left out, and named.
  *
  * Ability descriptions stay text tokens, so the file carries no rules text; the browser swaps each for its VS Data
- * summary before saving it, by the record `battleScribeRosterFile` names for it at the same place in the file's order.
+ * summary before saving it, by the record `descriptions` names for it at the same place in the file's order.
  */
-export const battleScribeRoster = (...args: Parameters<typeof battleScribeRosterFile>) => battleScribeRosterFile(...args).xml
-
-/** `battleScribeRoster`'s XML, with the record each description in it stands for, in the order the file writes them. */
 export function battleScribeRosterFile(
   data: { name: string; catalogueId: string; detachmentIds: string[]; units: RosterPick[] },
   loaded: LoadedCatalogue,

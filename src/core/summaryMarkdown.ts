@@ -29,13 +29,6 @@ export function summaryBlocks(markdown: string): SummaryBlock[] {
     })
 }
 
-/** The words a summary says, without its markup: what is compared with a source's wording. */
-export function summaryText(markdown: string) {
-  return summaryBlocks(markdown)
-    .map((block) => ('paragraph' in block ? [block.paragraph] : block.items).map((runs) => runs.map((run) => run.text).join('')).join('\n'))
-    .join('\n\n')
-}
-
 /** A paragraph of a summary written as plain text with offset spans, the form VS Data used before its Markdown. */
 export function spannedParagraph(
   text: string,

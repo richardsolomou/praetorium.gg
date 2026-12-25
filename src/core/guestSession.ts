@@ -1,12 +1,5 @@
 import type { BattleState } from './battle'
 
-/** How long a device that joined a guest seat may act for it, before the host has to share a new link. */
-export const GUEST_SESSION_MS = 30 * 24 * 60 * 60 * 1000
-
-export function guestSessionCurrent(joinedAt: number, now: number) {
-  return joinedAt <= now && now - joinedAt < GUEST_SESSION_MS
-}
-
 /**
  * Why a signed-in player may not take over the guest seat they played, or null.
  *
@@ -16,11 +9,6 @@ export function guestClaimRefusal(state: Pick<BattleState, 'status'>, seatIds: r
   if (seatIds.includes(claimantId)) return 'you already have a seat in this battle'
   if (state.status !== 'finished') return 'finish the battle before adding it to your record'
   return null
-}
-
-/** The realtime session subject of the device holding a guest seat, so a token outlives neither the device's hold nor its session. */
-export function guestDeviceSubject(deviceHash: string) {
-  return `guest-device:${deviceHash}`
 }
 
 /**

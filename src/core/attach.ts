@@ -8,11 +8,6 @@ import { matchesKeywordSelector } from './keywords'
 export type Attachment = {
   kind: 'leader' | 'support'
   targets: string[]
-  /** Keyword phrases the text names, which a list's own rules can hand to other units. */
-  keywords?: string[]
-  requiresLeader?: true
-  /** The other role the ability takes depending on the army, as Cato Sicarius leads unless the army includes Marneus Calgar. */
-  swap?: AttachmentSwap
   /** Hosts taken only in some armies, which {@link inArmy} settles. */
   conditional?: AttachmentCondition[]
   /** Keyword sets a host holding every keyword of, and none it excludes, is admitted, which settled conditions give. */
@@ -53,7 +48,7 @@ export type AttachmentJoin = { targets?: string[]; keywords?: string[]; anyHost?
 
 /**
  * Who a datasheet may join by its VS Data attachment record, each host named as the catalogue names its datasheets. VS
- * Data decides every host, in any role or army: the catalogue's own reading adds only the hosts `catalogueHosts` keeps.
+ * Data decides every host, in any role or army.
  */
 export type VsAttachment = {
   /** The role of `targets`, absent where the record names hosts only in some armies. */
@@ -65,15 +60,6 @@ export type VsAttachment = {
   joins?: AttachmentJoin[]
   /** As a bodyguard, the attachments it takes beyond the core one leader and one support unit. */
   capacity?: VsCapacity
-  /**
-   * The catalogue's hosts VS Data does not name stay: all of them where its record is incomplete, or these, which the unit's
-   * own selection unlocks.
-   */
-  catalogueHosts?: true | string[]
-  /** Hosts ruled from the datasheet that VS Data refuses even where `catalogueHosts` keeps the catalogue's others. */
-  refused?: string[]
-  /** The catalogue's second-Leader raises naming it stay, as VS Data's record could not type who it leads beside. */
-  catalogueRaises?: true
   /** The VS Data units each host name stands for (`Attachment.hostUnits`), where a book's index reads them. */
   hostUnits?: Record<string, string[]>
 }
@@ -112,15 +98,8 @@ export type AttachmentCondition = {
   withoutWargear?: string[]
 }
 
-/** `kind` while the army does (`present`) or does not hold a unit with entry or keyword `id`. */
-export type AttachmentSwap = { kind: Attachment['kind']; id: string; present: boolean }
 export type AttachmentLimits = Record<Attachment['kind'], number> & {
   categories: Record<string, { name: string; maximum: number }>
-  /**
-   * A higher limit while every unit in `when` is attached, as a Noxious Blightbringer lets Poxwalkers take a second Leader
-   * and the Visarch beside Yvraine lets a Ynnari unit take both. A limit raised several ways has a raise for each.
-   */
-  raises?: { kind: Attachment['kind']; maximum: number; when: string[] }[]
   /** More of a kind once the unit fields this many models, as twenty Kroot Carnivores take a second Leader. */
   growths?: { kind: Attachment['kind']; models: number; more: number }[]
   /** No two of its attached units the same datasheet. */
@@ -250,7 +229,6 @@ function vsReading(vsData: VsAttachment | undefined): Attachment | null {
  */
 export type AttachmentClaim = {
   names: string[]
-  requiresLeader?: true
   replaces?: true
   bearerKeywords?: string[]
   kind?: Attachment['kind']
@@ -277,7 +255,6 @@ export function admitsHost(attachment: Attachment, hostName: string, hostKeyword
   return (
     named(attachment.targets) ||
     (attachment.roles ?? []).some((role) => named(role.targets)) ||
-    (attachment.keywords ?? []).some((phrase) => phrase.split(' ').every((word) => held.has(word))) ||
     (attachment.holding ?? []).some((set) => holds(set.keywords, set.excluded)) ||
     (attachment.joins ?? []).some((join) => join.anyHost || named(join.targets) || holds(join.keywords)) ||
     // A host whose keywords are not known is not refused for a keyword it may hold.
@@ -337,8 +314,6 @@ export type AttachmentParty = {
   attachmentCategories?: readonly string[]
   /** The unit's keyword names in this list. */
   keywords?: readonly string[]
-  /** A maximum of zero on `associations`: the datasheet joins nothing. */
-  unattachable?: true
   /** The VS Data unit it is, as its list's book names it, which a host name standing for other units doesn't admit. */
   vsUnit?: string
 }
@@ -346,7 +321,6 @@ export type AttachmentParty = {
 export type AttachmentRefusal<T> =
   | { rule: 'host' }
   | { rule: 'leaderless' }
-  | { rule: 'unattachable' }
   | { rule: 'full'; limit: number; holder: T }
   | { rule: 'category'; name: string; maximum: number }
   | { rule: 'exclusive'; holder: T }
@@ -428,7 +402,7 @@ function joinRefusals<T extends AttachmentParty>(
  * The attach menus and the list's errors both ask this, so a menu never offers a
  * pairing the list then calls illegal. A full host or category ends the judgement,
  * since the joiner is then not counted among the host's occupants. A Leader may be
- * listed after the Support unit that needs it, so `companions` is everything attached.
+ * listed after the unit that joins only a host it leads, so `companions` is everything attached.
  */
 export function attachmentRefusals<T extends AttachmentParty>(
   joiner: AttachmentParty & { attachment: Attachment },
@@ -440,29 +414,11 @@ export function attachmentRefusals<T extends AttachmentParty>(
   // A unit that joins another as part of it takes no place among its leader and support units, unless a rule it holds
   // names its role there, which keeps that role's limit.
   const role = roleOn(attachment, host)
-  if (role === 'joins')
-    return [
-      ...joinRefusals<T>(attachment.joins!, joiner, host, occupants, companions),
-      ...(joiner.unattachable ? [{ rule: 'unattachable' as const }] : []),
-    ]
+  if (role === 'joins') return joinRefusals<T>(attachment.joins!, joiner, host, occupants, companions)
   const refusals: AttachmentRefusal<T>[] = []
   if (!admitsHost(attachment, host.name, host.keywords, host.vsUnit)) refusals.push({ rule: 'host' })
-  if (
-    attachment.requiresLeader &&
-    !companions.some(
-      (other) => roleOfParty(other, host) === 'leader' && admitsHost(other.attachment!, host.name, host.keywords, host.vsUnit),
-    )
-  ) {
-    refusals.push({ rule: 'leaderless' })
-  }
-  if (joiner.unattachable) refusals.push({ rule: 'unattachable' })
   const limits = host.attachmentLimits ?? { leader: 1, support: 1, categories: {} }
   const same = occupants.filter((other) => roleOfParty(other, host) === role)
-  // A raise counts everything attached, as a Warlock Conclave the official app lists after both the Leaders it makes room for.
-  const named = new Set([joiner, ...occupants, ...companions].flatMap((party) => party.attachmentCategories ?? []))
-  const raised = (limits.raises ?? []).filter(
-    (raise) => raise.kind === role && raise.maximum > limits[role] && raise.when.every((key) => named.has(key)),
-  )
   // A second leader that may lead beside the first, or that the first may lead beside, makes room for both.
   const partner = role === 'leader' && same.length === 1 ? same[0]! : undefined
   const beside =
@@ -470,9 +426,8 @@ export function attachmentRefusals<T extends AttachmentParty>(
     limits.leader < 2 &&
     !sameText(partner.name, joiner.name) &&
     (leadsBeside(attachment, host, partner) || leadsBeside(partner.attachment, host, joiner))
-  const allowed = Math.max(limits[role], ...raised.map((raise) => raise.maximum), beside ? 2 : 0)
-  // A datasheet that raises the limit says two of the same Leader still cannot share a unit, which the data does not record.
-  const twin = raised.length || limits.distinct ? same.find((other) => sameText(other.name, joiner.name)) : undefined
+  const allowed = Math.max(limits[role], beside ? 2 : 0)
+  const twin = limits.distinct ? same.find((other) => sameText(other.name, joiner.name)) : undefined
   if (twin) return [...refusals, { rule: 'full', limit: 1, holder: twin }]
   if (same.length >= allowed) return [...refusals, { rule: 'full', limit: allowed, holder: same[0]! }]
   const fullCategory = (joiner.attachmentCategories ?? []).flatMap((category) => {
@@ -583,8 +538,8 @@ function linkErrors(
 
 /**
  * The place a list's unit takes in `host` in its army, as the list's check reads it (`listAttachmentErrors`, `roleOn`): its
- * record's role, or the other where the army swaps it, as Cato Sicarius supports Victrix Honour Guard beside Marneus
- * Calgar, or where a rule it holds names its role there; none where it attaches to none. A unit whose keywords are not
+ * record's role, or the other where the army's conditions give it, as Cato Sicarius supports Victrix Honour Guard beside
+ * Marneus Calgar, or where a rule it holds names its role there; none where it attaches to none. A unit whose keywords are not
  * given is not refused a role for them.
  */
 export function attachmentRoleInArmy(
@@ -604,13 +559,9 @@ function errorMessage(refusal: AttachmentRefusal<{ name: string }>, role: HostRo
     case 'host':
       return role === 'joins' ? `cannot join ${hostName}` : `cannot be attached to ${hostName}`
     case 'leaderless':
-      return role === 'joins'
-        ? `cannot join ${hostName} without the character it needs`
-        : `cannot support ${hostName} without an attached Leader`
+      return `cannot join ${hostName} without the character it needs`
     case 'exclusive':
       return `cannot join ${hostName}, which ${refusal.holder.name} has already joined`
-    case 'unattachable':
-      return 'allows no attachments'
     case 'category':
       return `cannot be attached to ${hostName}, which already has ${refusal.maximum} ${refusal.name}`
     case 'full': {
@@ -628,7 +579,7 @@ function errorMessage(refusal: AttachmentRefusal<{ name: string }>, role: HostRo
 }
 
 /**
- * The ids an army's units answer to, and its Detachments, which an attachment's swap and conditions ask about: each unit
+ * The ids an army's units answer to, and its Detachments, which an attachment's conditions ask about: each unit
  * by the ID its list holds it by, which VS Data's conditions name, as Cato Sicarius supports beside Marneus Calgar.
  */
 export function armyIds(entryIds: readonly string[], detachmentIds: readonly string[] = []): Set<string> {
@@ -636,9 +587,9 @@ export function armyIds(entryIds: readonly string[], detachmentIds: readonly str
 }
 
 /**
- * The attachment as this army has it, its swap and conditions settled. `army` holds the army's entry, keyword and
- * Detachment ids; `keywords` are the unit's own, which a condition both units must share asks about; `carried` the names
- * of the wargear this copy carries, which a condition on its own wargear asks about.
+ * The attachment as this army has it, its conditions settled. `army` holds the army's entry and Detachment ids;
+ * `keywords` are the unit's own, which a condition both units must share asks about; `carried` the names of the wargear
+ * this copy carries, which a condition on its own wargear asks about.
  */
 export function inArmy<T extends Attachment | null>(
   attachment: T,
@@ -646,9 +597,8 @@ export function inArmy<T extends Attachment | null>(
   keywords?: readonly string[],
   carried?: readonly string[],
 ): T {
-  if (!attachment?.swap && !attachment?.conditional) return attachment
-  const { swap, conditional = [], ...rest } = attachment
-  const swapped = swap && army.has(swap.id) === swap.present ? swap.kind : rest.kind
+  if (!attachment?.conditional) return attachment
+  const { conditional = [], ...rest } = attachment
   // A unit whose keywords or wargear are not known is not refused for a keyword or wargear it may hold.
   const held = keywords && new Set(keywords.map(heldKeyword))
   const carrying = carried && new Set(carried.map(normalizedName))
@@ -664,9 +614,7 @@ export function inArmy<T extends Attachment | null>(
   // A unit that joins only under conditions takes the role of those that hold, as Cato Sicarius supports Victrix Honour
   // Guard beside Marneus Calgar and leads them without him.
   const kind =
-    !rest.targets.length && !rest.keywords?.length && !holding.some((condition) => condition.kind === swapped)
-      ? (holding[0]?.kind ?? swapped)
-      : swapped
+    !rest.targets.length && !holding.some((condition) => condition.kind === rest.kind) ? (holding[0]?.kind ?? rest.kind) : rest.kind
   const own = holding.filter((condition) => condition.kind === kind)
   const targets = uniqueNormalizedNames([
     ...rest.targets,

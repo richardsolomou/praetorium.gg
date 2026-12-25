@@ -160,11 +160,6 @@ export function unplacedChoiceReason(
   )
 }
 
-export const WARLORD_REASON = 'this datasheet has no Warlord option'
-
-/** An option the datasheet offers that the imported unit still holds none of, such as a heavy weapon whose model is not in the squad. */
-export const DROPPED_REASON = 'no model in the imported unit carries it'
-
 export function squadSizeReason(size: UnitSize): string {
   if (size.options?.length) return `this datasheet fields ${size.options.join(' or ')} models`
   if (size.min === size.max) return `this datasheet fields ${countLabel(size.min, 'model')}`
@@ -208,15 +203,6 @@ function vsEnhancementNames(reach: ImportReach, detachmentId: string): ReadonlyM
     }
     return names
   })
-}
-
-/** The catalogue option of the list's Detachments' Enhancement the official app names so, if any is. */
-export function vsEnhancementOption(stated: string, reach: ImportReach, detachmentIds: readonly string[]) {
-  const wanted = cardName(stated)
-  if (!wanted) return undefined
-  for (const detachment of detachmentIds)
-    for (const [option, name] of vsEnhancementNames(reach, detachment)) if (cardName(name) === wanted) return option
-  return undefined
 }
 
 /** Which detachment of this faction has an enhancement by that name, as the official app or BSData spells it, if any does. */

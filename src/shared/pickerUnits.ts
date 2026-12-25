@@ -14,7 +14,7 @@ import { attachmentIndexFor } from './vsBookAttachments'
 
 const attachmentCache = new WeakMap<
   LoadedCatalogue,
-  Map<string, Pick<PickerUnit, 'attachment' | 'attachmentLimits' | 'attachmentCategories' | 'unattachable' | 'vsUnit'>>
+  Map<string, Pick<PickerUnit, 'attachment' | 'attachmentLimits' | 'attachmentCategories' | 'vsUnit'>>
 >()
 
 function pickerAttachments(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {

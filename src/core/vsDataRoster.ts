@@ -1,35 +1,31 @@
+import type { PointsRef } from 'vs-data/points'
 import {
   armyOpens,
   carried,
   type CheckOptions,
   checkRoster,
   checkUnit,
+  CRUCIBLE_UNITS_PER_ROSTER,
   grantingDetachments,
+  holds,
+  modelBounds,
   modelCounts,
+  optionBounds,
+  optionRequirements,
   type Problem,
   type ProblemCode,
+  requirements,
   type RosterDefinitions,
+  unitKeywords,
 } from 'vs-data/roster'
 import { cachedIn } from './collections'
 import { matchesKeywordSelector } from './keywords'
-import type {
-  Bounds,
-  Definition,
-  EnhancementData,
-  OptionData,
-  OptionRequirement,
-  Per,
-  PointsCost,
-  Requirement,
-  UnitData,
-  VsDataDefinitions,
-  When,
-} from './vsDataConstruction'
+import type { Definition, EnhancementData, PointsCost, VsDataDefinitions } from './vsDataConstruction'
 import type { CharacteristicChange } from './textFacts'
-import { circumstance, costRowFor, pointsAt, type PointsRef, unitCostRows } from './vsDataPoints'
+import { circumstance, costRowFor, pointsAt, unitCostRows } from './vsDataPoints'
 
-// VS Data's own readers of a saved unit, which the picker and pricing share with `checkVsRoster`.
-export { armyOpens, carried, modelCounts }
+// VS Data's own readers of a unit and its options, which the picker and pricing share with `checkVsRoster`.
+export { armyOpens, carried, CRUCIBLE_UNITS_PER_ROSTER, modelBounds, modelCounts, optionBounds, optionRequirements, requirements }
 
 /**
  * A list in VS Data catalogue IDs (VS Data's `docs/roster-definitions.md`, "Saved rosters"): model counts by model ID,
@@ -84,49 +80,6 @@ export type VsRosterPrice = {
   points: number
   detachmentPoints: number
   unpriced: string[]
-}
-
-export const requirements = (option: OptionData): Requirement[] => (option.requires === undefined ? [] : [option.requires].flat())
-/** An option's requirements on the unit's other options. */
-export const optionRequirements = (option: OptionData): OptionRequirement[] =>
-  requirements(option).filter((requirement): requirement is OptionRequirement => 'option' in requirement)
-
-export const modelBounds = (model: Bounds & { bySize?: (Bounds & { size: number })[] }, size: number): Bounds =>
-  model.bySize?.find((bounds) => bounds.size === size) ?? model
-
-/** How many times a bound scaled by `per` applies in a unit of `total` models, `carriers` of which can take the option. */
-const blocks = (per: Per | undefined, total: number, carriers: number) =>
-  carriers === 0 ? 0 : per === 'carrier' ? carriers : per ? Math.floor(total / per.models) : 1
-
-/** How many wargear selections an option takes in a unit of `total` models, `carriers` of which can take it. */
-export function optionBounds(option: OptionData, total: number, carriers: number): Bounds {
-  const sized = option.bySize?.find(({ size }) => size === total)
-  if (sized && carriers > 0) return { min: sized.min, max: sized.max }
-  const n = blocks(option.per, total, carriers)
-  return { min: option.choose.min * n, max: option.choose.max * n }
-}
-
-function holds(when: When | undefined, roster: VsRoster, allegiance?: string, held?: ReadonlyMap<string, number>): boolean {
-  if (!when) return true
-  return (
-    (when.allegiance === undefined || when.allegiance === allegiance) &&
-    (when.wargear === undefined || (held?.get(when.wargear) ?? 0) > 0) &&
-    (when.faction === undefined || when.faction === roster.faction) &&
-    (when.detachment === undefined || grantingDetachments(roster).includes(when.detachment)) &&
-    (when.warlord === undefined || roster.units.some((unit) => unit.warlord === when.warlord))
-  )
-}
-
-/**
- * A unit's keywords in this roster: its own, less those a conditional keyword whose condition holds replaces, and every
- * such conditional keyword, given the allegiance it took and the wargear it carries.
- */
-function unitKeywords(unit: UnitData, roster: VsRoster, allegiance?: string, held?: ReadonlyMap<string, number>): string[] {
-  const applying = (unit.conditionalKeywords ?? []).filter((conditional) => holds(conditional.when, roster, allegiance, held))
-  const replaced = new Set(applying.flatMap((conditional) => conditional.replaces ?? []))
-  return [
-    ...new Set([...unit.keywords.filter((keyword) => !replaced.has(keyword)), ...applying.flatMap((conditional) => conditional.keywords)]),
-  ]
 }
 
 /**
@@ -534,12 +487,6 @@ export function checkVsUnit(
 ) {
   for (const { code, message } of checkUnit(definitions, picked, army)) add(code, message)
 }
-
-/**
- * How many units of Crucible datasheets (`crucible: true`) a roster holds together, whichever datasheets they are, as VS
- * Data's `CRUCIBLE_UNITS_PER_ROSTER` (vs-data#309). No keyword or per-unit limit can state it: the datasheets share none.
- */
-export const CRUCIBLE_UNITS_PER_ROSTER = 3
 
 type CountedUnit = { unit: string; keywords: readonly string[] }
 const countedUnits = new WeakMap<VsDataDefinitions, WeakMap<VsRoster, CountedUnit[]>>()

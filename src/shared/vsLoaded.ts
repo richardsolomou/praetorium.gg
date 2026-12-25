@@ -13,7 +13,7 @@ export type VsLoaded = {
   vsRoster?: VsRosterData
   /** Another rules version's roster definitions and points, which a pick saved in it is read in where this one's lack it. */
   vsRosterIn?: (rulesVersion: string) => VsRosterData | null
-  /** The rules version's VS Data stat lines, which datasheets print in place of the catalogue's (`vsStatLinesOf`). */
+  /** The rules version's VS Data stat lines, which datasheets print (`vsOnlyLines`). */
   vsProfiles?: VsProfilesIndex
   /** The rules version's weapon and core abilities by name, from its VS Data release: the keywords whose rule is VS Data's. */
   keywords?: readonly string[]

@@ -31,7 +31,6 @@ const spanSchema = z.object({
   bold: z.literal(true).optional(),
   target: refSchema.optional(),
 })
-export type VsDataSpan = z.infer<typeof spanSchema>
 
 const phaseSchema = z.enum(['command', 'movement', 'shooting', 'charge', 'fight'])
 const turnSchema = z.enum(['own', 'opponent', 'any'])
@@ -279,7 +278,6 @@ export const vsDataBaseSizeSchema = z.union([
 ])
 export type VsDataBaseSize = z.infer<typeof vsDataBaseSizeSchema>
 export type VsDataSingleBase = z.infer<typeof singleBaseSchema>
-export type VsDataEquippedBase = z.infer<typeof equippedBaseSchema>
 
 /** Caps on some of an allowance's passengers: up to `limit` models matching any of `selectors`. */
 const vsDataTransportCapsSchema = z.array(z.object({ limit: z.number().int(), selectors: z.array(z.string()) }))
@@ -571,9 +569,9 @@ export function vsDataIndex(entries: Readonly<Record<string, readonly string[]>>
 /**
  * The record, by `kind:id`, each BSData rule, profile or entry is in a rules version: by `<datasheet>/<id>` where one
  * profile several datasheets carry is a different record on each, from the frozen map, else by VS Data's `bsdata.*`
- * alias of it, whose dots stand for the id's dashes.
+ * alias of it, whose dots stand for the id's dashes. `bySheet` holds a pair frozen as having no record as null, which the
+ * id's alias must not stand in for.
  */
-/** `bySheet` holds a pair frozen as having no record as null, which the id's alias must not stand in for. */
 export type BsdataRecords = { byId: Readonly<Record<string, string>>; bySheet: Readonly<Record<string, string | null>> }
 
 /**

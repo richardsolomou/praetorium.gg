@@ -29,7 +29,7 @@ const perModel = (carrier: CombatCarrier) =>
 export function modelLineDrafts(
   carriers: readonly CombatCarrier[],
   wargear: readonly { name: string; count: number }[],
-  /** The `wargearKey`s of what the unit has rather than a model (`unitHeldWargearIn`, `unitTakenWargearIn`), which split off no bearer. */
+  /** The `wargearKey`s of what the unit has rather than a model, which split off no bearer. */
   unitHeld: ReadonlySet<string> = new Set(),
 ): ModelLineDraft[] {
   const lines = sameCarriers(carriers)
@@ -45,10 +45,9 @@ export function modelLineDrafts(
 export function modelKindLines(
   carriers: readonly CombatCarrier[],
   wargear: readonly { name: string; count: number }[],
-  unitHeld: ReadonlySet<string>,
 ): { name: string; models: number; wargear: { name: string; count: number }[] }[] {
   const lines = sameCarriers(carriers)
-  const kinds = lines.length === 1 ? bearersApart(lines[0]!, carriers, wargear, unitHeld, false) : lines
+  const kinds = lines.length === 1 ? bearersApart(lines[0]!, carriers, wargear, new Set(), false) : lines
   // A "w/" name can outlive the swap of the piece it names, so a mark adds only a piece no model carries as a weapon
   // (a vox-caster), and never more of it than the unit's wargear holds beyond what the lines already carry.
   const carried = new Set(
@@ -105,41 +104,6 @@ function sameCarriers(carriers: readonly CombatCarrier[]): ModelLineDraft[] {
     }
   })
   return drafts.map(({ key: _key, ...draft }) => draft)
-}
-
-/**
- * The wargear a card says the unit has, as "this unit can have 1 Plasmacyte", rather than a model it equips: no model is
- * its bearer, unlike "1 model can be equipped with 1 Chaos icon".
- */
-export function unitHeldWargearIn(words: string): string[] {
-  return [...words.matchAll(/\bthis unit can have (?:\d+|an?|one) ([^.,;]+?)\s*(?:[.,;]|$)/gi)].map((match) => match[1]!.trim())
-}
-
-/**
- * The wargear VS Data's option lines (`vsOptionLines`) give the unit rather than a model: an option with no carrier is
- * said of the unit, as "For every 3 models, the unit can take Plasmacyte" or "The unit can take up to 2 of Tome-skull".
- */
-export function unitTakenWargearIn(
-  line: string,
-  /** The wargear the unit holds, whose names tell a single choice from several where the words alone can't. */
-  held: readonly string[],
-): string[] {
-  const taken = /\bthe unit (?:can take|takes) (up to \d+ of )?(.+?)(?:\.(?:\s|$)|$)/i.exec(line)
-  // A swap's piece goes to the model that gives up the other, as one model's would, so the unit holds none of it.
-  if (!taken || / in place of /i.test(taken[2]!)) return []
-  // A single choice needs no semicolon, so "up to 2 of Holy fire and Plasma gun" reads as two choices unless the unit
-  // holds a piece by the whole name.
-  const whole = taken[2]!.replace(/^\d+×\s*/, '').trim()
-  if (held.some((name) => wargearKey(name) === wargearKey(whole))) return [whole]
-  // `optionTakenBy` lists choices as "A, B or C", or "up to 2 of A, B and C" where the unit takes several; semicolons set
-  // them apart where a choice holds an "and" of its own, as "Holy fire and Plasma gun". A choice's own commas sit in
-  // brackets, as "Drakolithe (Once per battle, per token)".
-  const last = taken[1] ? 'and' : 'or'
-  const apart = taken[2]!.includes(';') ? `;\\s*(?:${last}\\s+)?` : `,\\s*|\\s+${last}\\s+`
-  return taken[2]!
-    .split(new RegExp(`(?:${apart})(?![^(]*\\))`))
-    .map((choice) => choice.replace(/^\d+×\s*/, '').trim())
-    .filter(Boolean)
 }
 
 function bearersApart(

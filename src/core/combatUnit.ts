@@ -153,11 +153,6 @@ export function combatUnitDefences(unit: CombatMember) {
   return { ...ranged, target: { ...ranged.target, feelNoPain } }
 }
 
-/**
- * A member's defending effects that reach only some of its models, as a wargear's bearer's or some models' by keyword:
- * each marks the carriers it reaches, a carrier only some of whose models hold it splits in two, an effect reaching every
- * model is one of the unit's and one reaching none is left out.
- */
 /** The defences an allocation group holds for itself; an effect limited to some models changing others stays the unit's. */
 const GROUP_DEFENCES = [
   'invulnerable',
@@ -173,6 +168,11 @@ const GROUP_DEFENCES = [
   'damageDivisor',
 ] as const satisfies readonly (keyof CombatRuleEffect)[]
 
+/**
+ * A member's defending effects that reach only some of its models, as a wargear's bearer's or some models' by keyword:
+ * each marks the carriers it reaches, a carrier only some of whose models hold it splits in two, an effect reaching every
+ * model is one of the unit's and one reaching none is left out.
+ */
 function limitedDefences(member: CombatMember) {
   const marks = new Map<string, string>()
   const effects = new Map<CombatRuleEffect, string>()

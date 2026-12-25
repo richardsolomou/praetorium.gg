@@ -330,11 +330,6 @@ export function disembarkPassengers(units: UnitState[], transport: UnitState): v
   }
 }
 
-/** What is left of a unit, in wounds, which is the one number both halves fold to. */
-export function unitWoundsLeft(unit: UnitState): number | null {
-  return unit.wounds ? unit.alive * unit.wounds - unit.damage : null
-}
-
 type CasualtyCommand = Extract<Command, { kind: 'set-unit' | 'wound-unit' | 'damage-unit' }>
 type Standing = { alive: number; damage: number }
 

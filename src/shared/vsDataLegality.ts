@@ -8,16 +8,15 @@ import {
   type VsRoster,
   type VsRosterUnit,
 } from '../core/vsDataRoster'
-import { grantedOutright, type TextFacts, type TextFactsByKey, type VsRecordFacts } from '../core/textFacts'
-import { combatFactsIn } from './textFacts'
-import { heldRecordCombat } from './vsDataEffects'
+import { grantedOutright, type TextFacts, type VsRecordFacts } from '../core/textFacts'
 import { vsDataRecordOfBsdata, type BsdataRecords } from './vsData'
 import { hasWarlordToggle, type UnitChoice, type UnitToggle } from '../core/unitChoices'
 import { remember } from '../core/collections'
 import { completeSteps, type Steps } from './steps'
 import { migratedDatasheetIds } from '../core/retiredCatalogueIds'
 import type { VsAttachment } from '../core/attach'
-import { vsAttachmentHosts, vsAttachmentsIndex } from './vsDataAttachments'
+import { vsAttachmentsIndex } from './vsDataAttachments'
+import { same } from './vsDataModelNames'
 import { bookKey, bookOfKey, datasheetOf, idsIn, inBook, retiredUnitKeys, VS_ONLY_ENTRY, type VsDataIds } from './vsDataPoints'
 
 /**
@@ -40,8 +39,6 @@ export type VsRosterData = {
   retiredEnhancements?: string[]
   /** Who each datasheet may join in this rules version, from VS Data's attachment records, so every rules version's lists are judged by their own. */
   attachments: Record<string, VsAttachment>
-  /** The datasheets VS Data defines a unit for there, whose bodyguard limits it decides. */
-  attachmentHosts: string[]
   /** What each rule record of this rules version does, by record key (`vsRecordFactsOf`). */
   facts?: VsRecordFacts
   abilities?: VsAbilityLinks
@@ -104,7 +101,7 @@ export const vsRecordFactsOf = (loaded: { vsRoster?: VsRosterData }, key: VsRule
 /**
  * What the VS Data rule record a catalogue rule or profile is does, by its own ID on the datasheet `sheet` holding it
  * (`vsDataRecordOfBsdata`), never by its words, which another datasheet can print for a record that reads differently, as
- * Damaged brackets do. Undefined where it is no record VS Data has read, which leaves it to its words' facts. The server
+ * Damaged brackets do. Undefined where it is no record VS Data has read. The server
  * and a device read the same records, as both hold the rules version's `VsRosterData`.
  */
 export function vsHeldRuleFactsOf(loaded: { vsRoster?: VsRosterData }, holder: string, sheet: string): TextFacts | undefined {
@@ -114,19 +111,8 @@ export function vsHeldRuleFactsOf(loaded: { vsRoster?: VsRosterData }, holder: s
 }
 
 /**
- * The text facts a VS pick on the datasheet `sheet` reads: only those of the record a rule or profile's own ID joins
- * (`vsHeldRuleFactsOf`), never a text token's, whose facts come from the words the catalogue or the cards print. A text
- * no record holds says nothing on a VS pick. A catalogue pick keeps reading `index.textFacts`, and so its words, until
- * the stored-pick migration (M3) turns saved catalogue picks into VS picks.
- */
-export const vsPickFacts = (loaded: { vsRoster?: VsRosterData }, sheet: string): TextFactsByKey => ({
-  get: (key) => (key.startsWith('@') ? vsHeldRuleFactsOf(loaded, key.slice(1), sheet) : undefined),
-})
-
-/**
  * The facts of the VS Data record an ability row is: by its VS Data id, else by the record its catalogue profile is on the
- * datasheet `sheet` (`vsHeldRuleFactsOf`), never by its words. Undefined where it is no record VS Data has read, which
- * leaves the row to its words' facts.
+ * datasheet `sheet` (`vsHeldRuleFactsOf`), never by its words. Undefined where it is no record VS Data has read.
  */
 export const abilityRecordFacts = (
   loaded: { vsRoster?: VsRosterData },
@@ -134,19 +120,6 @@ export const abilityRecordFacts = (
   sheet: string,
 ): TextFacts | undefined =>
   ability.vsDataId ? vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`) : vsHeldRuleFactsOf(loaded, ability.id, sheet)
-
-/**
- * The combat of a rule the rules know by its VS Data record (`key`), as a Detachment card or an Enhancement option, read
- * as a datasheet's rule is (`heldRecordCombat`): its own record's combat block, else only the roles its words read, listed
- * as not calculated, never the calculation of another record its words join. A record the rules version's facts hold no
- * entry for states no combat block. A rule known by no record, or in a rules version holding no facts to check its record
- * against, as the retired Custodes codex, reads its words.
- */
-export function vsRuleCombatOf(loaded: { vsRoster?: VsRosterData }, key: VsRuleKey | undefined, text: string) {
-  const facts = loaded.vsRoster?.facts
-  return heldRecordCombat(key && facts ? (facts[key] ?? NO_COMBAT_BLOCK) : undefined, combatFactsIn(text, undefined))
-}
-const NO_COMBAT_BLOCK: TextFacts = {}
 
 export function vsRosterData(
   construction: VsDataConstruction,
@@ -200,7 +173,6 @@ export function* vsRosterDataSteps(
     enhancements: Object.fromEntries(idsIn(ids.enhancements, edition)),
     ...(edition === null && ids.retiredEnhancements ? { retiredEnhancements: Object.keys(ids.retiredEnhancements) } : {}),
     attachments,
-    attachmentHosts: vsAttachmentHosts(definitions, ids.units, edition, nameOf),
   }
 }
 
@@ -244,31 +216,6 @@ function vsDataPlacement(data: VsRosterData | undefined, list: { catalogueId: st
   // A list with a Detachment VS Data does not file under its faction stays with the catalogue's checks.
   if (!without && detachments.some((id) => !id || !own.has(definitions.get('detachment', id)?.data.faction))) return null
   return { ...placed, detachments }
-}
-
-/**
- * The list's units (by `CheckedUnit.key`) that VS Data's checker counts towards an ally points limit at the list's battle
- * size: each joins the first ally entry offering it under one of the list's Detachments, as `checkVsRoster` reads it.
- */
-export function vsDataAllyLimited(
-  data: VsRosterData | undefined,
-  list: { catalogueId: string; detachmentIds: readonly string[]; limit: number },
-  units: readonly Pick<CheckedUnit, 'key' | 'entryId' | 'name' | 'vs'>[],
-): Set<number> {
-  const placed = vsDataPlacement(data, list)
-  if (!data || !placed) return new Set()
-  const { definitions, detachments } = placed
-  const battleSize = definitions.all('battle-size').find((size) => size.data.points === list.limit)?.id
-  const allies = placed.record?.allies ?? []
-  return new Set(
-    units.flatMap((unit) => {
-      const id = unit.vs?.unit ?? vsDataChecks(data, list.catalogueId, unit)
-      const entry = allies.find(
-        (ally) => ally.units.includes(id ?? '') && (!ally.detachments || ally.detachments.some((d) => detachments.includes(d))),
-      )
-      return entry?.points?.some((row) => row.battleSize === battleSize) ? [unit.key] : []
-    }),
-  )
 }
 
 /**
@@ -493,14 +440,6 @@ export const SAVED_CHOICE_UNAVAILABLE = 'a saved choice is no longer available; 
 
 /** What a list is told of a unit its army may not take, in VS Data's checker's words. */
 export const ARMY_REFUSAL = 'cannot be taken by this army'
-
-/** Names compared by their letters and digits alone, without the "upgrade" BSData adds to some (Character upgrade). */
-const same = (name: string) =>
-  name
-    .normalize('NFKD')
-    .toLowerCase()
-    .replace(/\bupgrade$/, '')
-    .replace(/[^a-z0-9]/g, '')
 
 /**
  * A problem in a player's words; null for what the catalogue's checks or the format rules already say. `detachmentsOnly`

@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { combatRuleAppliesTo, combatRuleChoices, combatRuleDefault, combatRuleMortals, type CombatRule } from './combatRules'
+import { combatRuleAppliesTo, combatRuleChoices, combatRuleDefault, combatRuleMortalSources, type CombatRule } from './combatRules'
+
+const combatRuleMortals = (...args: Parameters<typeof combatRuleMortalSources>) =>
+  combatRuleMortalSources(...args).map(({ ability }) => ability)
 
 const rule = (description: string, extra: Partial<CombatRule> = {}): CombatRule => ({
   id: 'ability',

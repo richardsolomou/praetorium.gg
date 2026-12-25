@@ -12,7 +12,7 @@ export type VsHostCondition = ConditionalAttachment & { units: string[] }
  */
 export type VsUnitAttachment = {
   unit: string
-  /** The role its record names, where it names one; a record that both leads and supports leaves both to the catalogue. */
+  /** The role its record names, where it names one; a record that both leads and supports names neither. */
   role?: 'leads' | 'supports'
   bothRoles?: true
   hosts: string[]
@@ -22,52 +22,10 @@ export type VsUnitAttachment = {
   capacity?: AttachmentData['capacity']
   /** Whether the record lists every host: false for a unit with no roster definition yet, or a gap where it names hosts. */
   complete: boolean
-  /** Hosts ruled out from the datasheet that the catalogue's reading never adds back (`RULED_REFUSALS`). */
-  refused: string[]
-  /** Whether the record has a gap where it names who the unit leads beside another leader. */
-  unraised: boolean
 }
 
 /** The fields of an attachment record that name its hosts, which a gap in leaves the list incomplete. */
 const HOST_FIELDS = new Set(['leads', 'supports', 'conditional', 'joins'])
-
-const CODEX_DEATHWATCH_SQUADS = [
-  'deathwatch.deathwatch-terminator-squad',
-  'deathwatch.fortis-kill-team',
-  'deathwatch.indomitor-kill-team',
-  'deathwatch.spectrus-kill-team',
-]
-
-/**
- * Hosts ruled from the datasheet that the catalogue's reading never adds back, though the joiner's record has a gap where
- * it names hosts, each with its reason.
- */
-export const RULED_REFUSALS: Readonly<Record<string, { hosts: readonly string[]; reason: string }>> = {
-  'space-marines.champion-of-the-chapter': {
-    hosts: ['black-templars.chaplain-grimaldus'],
-    reason: 'Chaplain Grimaldus is a CHARACTER, which no Leader joins',
-  },
-  'space-marines.librarius-adept': {
-    hosts: ['black-templars.chaplain-grimaldus'],
-    reason: 'Chaplain Grimaldus is a CHARACTER, which no Leader joins',
-  },
-  'chaos-space-marines.exalted-champion-2': {
-    hosts: ['drukhari.raider'],
-    reason: 'the Raiders the Champion leads are no Drukhari Raider',
-  },
-  'chaos-space-marines.sorcerous-champion': {
-    hosts: ['drukhari.raider'],
-    reason: 'the Raiders the Champion leads are no Drukhari Raider',
-  },
-  'imperial-agents.inquisitor-eisenhorn': {
-    hosts: CODEX_DEATHWATCH_SQUADS,
-    reason: "the Inquisitors join the Imperial Agents' Legends Deathwatch squads, not the codex ones",
-  },
-  'imperial-agents.inquisitor-in-terminator-armour': {
-    hosts: CODEX_DEATHWATCH_SQUADS,
-    reason: "the Inquisitors join the Imperial Agents' Legends Deathwatch squads, not the codex ones",
-  },
-}
 
 const views = new WeakMap<VsDataDefinitions, (unit: string) => VsUnitAttachment | undefined>()
 
@@ -104,11 +62,7 @@ export function vsAttachmentView(definitions: VsDataDefinitions): (unit: string)
     const base = {
       unit: data.unit,
       ...(data.capacity ? { capacity: data.capacity } : {}),
-      // A joiner VS Data has no roster definition of yet, as a copied Crucible datasheet, or whose record has a gap where it
-      // names hosts, keeps the catalogue's hosts too; a record with no such gap lists every host.
       complete: Boolean(definitions.get('unit', data.unit)) && !record.gaps?.some((gap) => HOST_FIELDS.has(gap.field)),
-      refused: [...(RULED_REFUSALS[data.unit]?.hosts ?? [])],
-      unraised: Boolean(record.gaps?.some((gap) => gap.field === 'withAnotherLeader')),
     }
     if (data.joins?.length) {
       const joins = data.joins.map((join): VsJoining => {
@@ -124,7 +78,7 @@ export function vsAttachmentView(definitions: VsDataDefinitions): (unit: string)
       })
       return { ...base, hosts: [], conditional: [], joins, besideAnother: [] }
     }
-    // An attachment takes one role in an army, so a record that leads some units and supports others stays the catalogue's.
+    // An attachment takes one role in an army, so a record that leads some units and supports others names no hosts.
     if (data.leads?.length && data.supports?.length) return { ...base, bothRoles: true, hosts: [], conditional: [], besideAnother: [] }
     const role = data.leads?.length ? 'leads' : data.supports?.length ? 'supports' : undefined
     return {
@@ -132,8 +86,7 @@ export function vsAttachmentView(definitions: VsDataDefinitions): (unit: string)
       ...(role ? { role } : {}),
       hosts: role ? [...data[role]!, ...instead(data[role]!, role)] : [],
       conditional: (data.conditional ?? []).map((entry) => {
-        // A host taken by its keywords is named too, as the catalogue may not give it those keywords, and brings the
-        // bodyguards that stand in for it, as named hosts do.
+        // A host taken by its keywords is named too, and brings the bodyguards that stand in for it, as named hosts do.
         const holders = entry.keywords ? holdingKeywords(entry.keywords, entry.excludedKeywords).filter((unit) => unit !== data.unit) : []
         const stoodIn = [...(entry.units ?? []), ...holders]
         return { ...entry, units: [...stoodIn, ...instead(stoodIn, entry.role)] }
@@ -158,31 +111,20 @@ export function vsAttachmentView(definitions: VsDataDefinitions): (unit: string)
 }
 
 /**
- * Whether a unit's record says who it joins, so VS Data alone decides its hosts: it lists every host, takes one role, and
- * names some host. A record with gaps where it names hosts, one that both leads and supports, or one that names none,
- * as a stand-in's or a capacity alone, leaves them to the catalogue's reading.
+ * Whether VS Data lets the unit `joiner` join the unit `host` in some roster. Only a record that lists every host says so,
+ * never one with a gap where it names hosts or one that both leads and supports, whose role in an army it doesn't say. A
+ * host taken by keyword is judged by its own keywords and its models', as the view reads them.
  */
-export const listsEveryHost = (attachment: VsUnitAttachment) =>
-  attachment.complete && !attachment.bothRoles && Boolean(attachment.joins || attachment.hosts.length || attachment.conditional.length)
-
-/**
- * Whether VS Data lets the unit `joiner` join the unit `host` in some roster: true or false where VS Data decides, undefined
- * where the catalogue's reading stands, as for a joiner with no record, a host VS Data neither fields nor names, a record
- * that does not list every host, one that both leads and supports, whose role in an army it doesn't say, or one that names
- * no host, as a stand-in's (where only its ruled refusals decide). These are the records the served index leaves to the
- * catalogue. A host taken by keyword is judged by its own keywords and its models', as the view reads them.
- */
-export function vsDecidesUnitHost(definitions: VsDataDefinitions, joiner: string, host: string): boolean | undefined {
+export function vsLetsJoin(definitions: VsDataDefinitions, joiner: string, host: string): boolean {
   const attachment = vsAttachmentView(definitions)(joiner)
-  if (!attachment) return undefined
-  if (!listsEveryHost(attachment)) return attachment.refused.includes(host) ? false : undefined
-  const fielded = !definitions.unavailable.has(host) && Boolean(definitions.get('unit', host))
-  const named =
+  if (!attachment?.complete || attachment.bothRoles) return false
+  const joins = attachment.joins ?? []
+  return (
     attachment.hosts.includes(host) ||
     attachment.conditional.some((entry) => entry.units.includes(host)) ||
-    (attachment.joins ?? []).some((join) => join.units.includes(host))
-  if (!fielded && !named) return undefined
-  return named || (attachment.joins ?? []).some((join) => join.anyHost)
+    joins.some((join) => join.units.includes(host)) ||
+    (joins.some((join) => join.anyHost) && !definitions.unavailable.has(host) && Boolean(definitions.get('unit', host)))
+  )
 }
 
 type StandIn = { unit: string; role?: 'leads' | 'supports'; keywords?: string[]; excludedKeywords?: string[] }

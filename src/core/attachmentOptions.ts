@@ -23,8 +23,7 @@ export function occupantsByHost(picks: readonly AttachmentPick[], units: Units) 
   return occupants
 }
 
-const asJoiner = (unit: AttachmentParty | undefined) =>
-  unit?.attachment && !unit.unattachable ? { ...unit, attachment: unit.attachment } : null
+const asJoiner = (unit: AttachmentParty | undefined) => (unit?.attachment ? { ...unit, attachment: unit.attachment } : null)
 
 /** Why `joiner` cannot join `host` now, null when it can, or undefined when it may never join it. */
 function joinReason(

@@ -1,20 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { GUEST_SESSION_MS, claimedLog, guestClaimRefusal, guestSessionCurrent } from './guestSession'
+import { claimedLog, guestClaimRefusal } from './guestSession'
 import { type LoggedCommand, reduceBattle } from './battle'
-
-describe('guest sessions', () => {
-  it('keeps a device that joined within the session window', () => {
-    expect(guestSessionCurrent(1_000, 1_000 + GUEST_SESSION_MS - 1)).toBe(true)
-  })
-
-  it('ends a device session once the window has passed', () => {
-    expect(guestSessionCurrent(1_000, 1_000 + GUEST_SESSION_MS)).toBe(false)
-  })
-
-  it('does not trust a session that joined in the future', () => {
-    expect(guestSessionCurrent(2_000, 1_000)).toBe(false)
-  })
-})
 
 describe('claiming a guest seat', () => {
   const seats = ['host', 'guest:battle:0']

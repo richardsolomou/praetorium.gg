@@ -51,14 +51,11 @@ it('admits a host whose condition the army or the unit meets through any one of 
 describe('an attachment settled in its army', () => {
   const cultists = { kind: 'support' as const, targets: ['Cultist Mob'] }
 
-  it('keeps its own role where it names hosts or keywords of its own, whatever role the conditions that hold give', () => {
-    expect([
-      inArmy({ kind: 'leader' as const, targets: ['Chosen'], conditional: [cultists] }, new Set()),
-      inArmy({ kind: 'leader' as const, targets: [], keywords: ['BATTLELINE'], conditional: [cultists] }, new Set()),
-    ]).toEqual([
-      { kind: 'leader', targets: ['Chosen'] },
-      { kind: 'leader', targets: [], keywords: ['BATTLELINE'] },
-    ])
+  it('keeps its own role where it names hosts of its own, whatever role the conditions that hold give', () => {
+    expect(inArmy({ kind: 'leader' as const, targets: ['Chosen'], conditional: [cultists] }, new Set())).toEqual({
+      kind: 'leader',
+      targets: ['Chosen'],
+    })
   })
 
   it("keeps its own role where it names no hosts and a condition of that role holds, taking only that condition's hosts", () => {
@@ -139,14 +136,6 @@ describe('why a unit may not join a host, as the attach menus ask', () => {
     attachment: { kind: 'support' as const, targets: [], joins: joins.length ? joins : [{ anyHost: true as const }] },
   })
   const warriors = { name: 'Necron Warriors', attachment: null }
-
-  it("raises only its own role's limit, and refuses two of the same Leader only where a raise makes the room", () => {
-    const warboss = leader('Warboss')
-    expect([
-      attachmentRefusals(leader('Big Mek'), boyz({ raises: [{ kind: 'support', maximum: 2, when: [] }] }), [warboss]),
-      attachmentRefusals(leader('Warboss'), boyz({ leader: 2, raises: [{ kind: 'leader', maximum: 2, when: [] }] }), [warboss]),
-    ]).toEqual([[{ rule: 'full', limit: 1, holder: warboss }], []])
-  })
 
   it('leads beside the other Leader its record names, by any name or keyword it gives, on any bodyguard it names', () => {
     const mek = (beside: object) => leader('Big Mek', undefined, { besideAnother: [{ targets: ['Gretchin', 'Boyz'], ...beside }] })
@@ -229,13 +218,5 @@ describe('why a unit may not join a host, as the attach menus ask', () => {
         [crawlers],
       ),
     ]).toEqual([[{ rule: 'exclusive', holder: crawlers }], [{ rule: 'exclusive', holder: crawlers }], []])
-  })
-
-  it('refuses a joining unit whose datasheet allows no attachments, beside a host none of its joins names', () => {
-    const gretchin = { ...joining('Gretchin', ['Gretchin'], { targets: ['Boyz'] }), unattachable: true as const }
-    expect([attachmentRefusals(gretchin, boyz(), []), attachmentRefusals(gretchin, warriors, [])]).toEqual([
-      [{ rule: 'unattachable' }],
-      [{ rule: 'host' }, { rule: 'unattachable' }],
-    ])
   })
 })

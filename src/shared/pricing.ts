@@ -86,9 +86,7 @@ import {
   vsDataWithoutDetachments,
   SAVED_CHOICE_UNAVAILABLE,
   vsPickErrors,
-  vsPickFacts,
   vsRecordFactsOf,
-  vsRuleCombatOf,
 } from './vsDataLegality'
 import { vsCoreAbilitiesOf } from './vsDataCoreAbilities'
 import { vsOnlyLines, vsOnlySheet } from './vsOnlySheet'
@@ -382,15 +380,14 @@ const vsUnitsOf = (data: PriceInput, picked: readonly { key: number; vs?: BuiltU
   return data.units.map((pick, key) => ({ entryId: pick.entryId, vs: byKey.get(key)?.vs }))
 }
 
-/**
- * A VS pick's Enhancement as the list shows it, where the catalogue's tree holds none: one of a Detachment the list does
- * not take still costs its points, so it is named, and VS Data's checker refuses it.
- */
 /** The VS Data a VS pick reads: its saved rules version's where it is read there, else the list's. */
 const vsDefinitionsIn = (loaded: LoadedCatalogue, vs: NonNullable<BuiltUnit['vs']>) =>
   vsDefinitionsOf((vs.rulesVersion && savedVersionOf(loaded, vs.rulesVersion)) || loaded)
 
-/** A VS pick's Enhancement or Upgrade, as VS Data names the one it takes. */
+/**
+ * A VS pick's Enhancement or Upgrade, as VS Data names the one it takes. One of a Detachment the list does not take still
+ * costs its points, so it is named, and VS Data's checker refuses it.
+ */
 function vsSpecials(
   loaded: LoadedCatalogue,
   vs: NonNullable<BuiltUnit['vs']>,
@@ -1241,21 +1238,14 @@ function calculatePointsRoster(
                   }
                 : vsDataEnhancement(option.id)
               const detachment = filed?.detachment ?? enhancementDetachment(option.name)
-              // An option known by its VS Data record reads its combat through that record, never another its words join; one
-              // without words, as any whose words only a card printed, reads its combat and reminder from its record alone.
-              const facts = filed && description === null ? vsRecordFactsOf(loaded, `ability:${filed.vsDataId}`) : undefined
-              const combat =
-                description === null ? facts?.combat : vsRuleCombatOf(loaded, filed ? `ability:${filed.vsDataId}` : undefined, description)
-              // Words hold no recorded facts, so only a record's suggest a reminder.
+              const facts = filed && vsRecordFactsOf(loaded, `ability:${filed.vsDataId}`)
+              // An option with words leaves out its record's null combat block, and suggests no reminder.
+              const combat = description === null ? facts?.combat : (facts?.combat ?? undefined)
               const reminder = description === null ? facts?.reminder : undefined
               return {
                 ...option,
                 description,
-                keywordRules: rulesReferencedIn(
-                  loaded,
-                  [description],
-                  [description ? undefined : filed && vsRecordFactsOf(loaded, `ability:${filed.vsDataId}`)],
-                ),
+                keywordRules: rulesReferencedIn(loaded, [description], [description ? undefined : facts]),
                 ...(detachment ? { detachment } : {}),
                 ...(filed ? { vsDataId: filed.vsDataId, ...savedIds(filed.vsDataId) } : {}),
                 // A device that holds no words judges the option in combat and suggests its reminder from these.
@@ -1307,14 +1297,11 @@ function calculatePointsRoster(
       const wargear = unit.vs.wargear
       const held = allegiance ? [...wargear, { name: allegiance, count: 1 }] : wargear
       const carriers = unit.vs.carriers
-      // A VS pick reads no facts recorded for the words its card prints (`vsPickFacts`): no record says a unit rather than a
-      // model holds a piece of wargear, so its tokenized options name none.
-      const unitFacts = vsPickFacts(loaded, unit.entryId)
       const { modelLines, wounds } = remember(builtModelLines, unit.source, () => {
         const definitions = vsDefinitionsOf(loaded)
         const sized = definitions ? transportSizedModels(definitions) : undefined
         const linesOn = (sheet: Datasheet | null, fielded: readonly CombatCarrier[] = carriers, named = false) =>
-          modelLinesOf(fielded, held, unit.size.models, sheet, unitFacts, named, sized)
+          modelLinesOf(fielded, held, unit.size.models, sheet, named, sized)
         // A VS pick's models stand on VS Data's own lines, as the simulator defends them (`onVsLines`), on the sheet VS
         // Data's records make (`vsOnlySheet`).
         // A custom unit's stand on its changed stats (`withCustomLines`). It is a built unit of its own: the built unit
@@ -1348,7 +1335,7 @@ function calculatePointsRoster(
         return { modelLines: linesOn(null), ...(customLines?.length ? { wounds: vsLinesWounds(customLines) } : {}) }
       })
       // Read without the VS pick's allegiance, which the list writes on its own.
-      const kindLines = mode === 'export' ? modelKindLinesOf(carriers, wargear, unit.size.models, null, unitFacts) : undefined
+      const kindLines = mode === 'export' ? modelKindLinesOf(carriers, wargear, unit.size.models) : undefined
       return {
         key: unit.key,
         entryId: unit.entryId,

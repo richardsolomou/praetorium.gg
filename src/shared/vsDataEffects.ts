@@ -1586,22 +1586,6 @@ export function recordedPhases(combat: CombatFacts): CombatPhase[] {
   return COMBAT_PHASES.filter((phase) => reached.has(phase))
 }
 
-/**
- * A rule's combat by its own VS Data record (`own`), where that record states a combat block; else what its words' record
- * reads (`read`). Words two records print alike join one of them, so a rule whose own record states no combat block keeps
- * only the roles they read, listed as not calculated, never the other record's calculation.
- */
-export function heldRecordCombat(own: TextFacts | undefined, read: CombatFacts | null | undefined): CombatFacts | null | undefined {
-  if (own?.combat) return own.combat
-  if (!own || !read) return read
-  // A calculated reading may leave its roles to its choices' effects, which name them.
-  const rolesOf = ({ roles, compiled, legacy }: CombatReading) =>
-    roles.length
-      ? roles
-      : [...new Set([...(compiled?.choices ?? []), ...legacy].flatMap((choice) => choice.effects.map((effect) => effect.role)))]
-  return { ...read, leaves: read.leaves.map((leaf) => ({ compiled: null, legacy: [], legacyDefault: 0, roles: rolesOf(leaf) })) }
-}
-
 /** Placements where a rule applies unless a condition says otherwise: its own unit's, its leader's and a Detachment's. */
 const APPLIES = new Set(['unit', 'attached', 'detachment'])
 
@@ -2323,7 +2307,6 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
       ? {
           attachment: {
             names: attachment.units,
-            ...(attachment.requiresLeader ? { requiresLeader: true } : {}),
             ...(attachment.replaces ? { replaces: true } : {}),
             ...(attachment.bearerKeywords ? { bearerKeywords: attachment.bearerKeywords } : {}),
             ...(attachment.role ? { kind: attachment.role === 'supports' ? ('support' as const) : ('leader' as const) } : {}),
@@ -2454,7 +2437,7 @@ const isUnresolvedBlock = (value: unknown) => Boolean(value) && typeof value ===
 
 /**
  * Whether a VS Data record's own facts place its rule wholly outside combat, so the simulator leaves it out rather than
- * list it as not calculated. A record stating no combat block is no proof the rule takes no part (`heldRecordCombat`),
+ * list it as not calculated. A record stating no combat block is no proof the rule takes no part,
  * and its facts read `combat: null` as one VS Data never read for combat does; one VS Data marks as taking none
  * (`noCombat`, its own `combat: null`), or whose every effect is of a kind no fight reads, is. Any other fact, and any kind
  * this set does not know, keeps the rule listed as not calculated.
