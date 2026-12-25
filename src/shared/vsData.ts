@@ -81,7 +81,17 @@ const windowSchema = z.union([
   }),
   z.object({ at: z.literal('turn-end'), turn: turnSchema, rounds: roundsSchema.optional(), orBattleEnd: z.literal(true).optional() }),
   z.object({ at: z.literal('battle-end') }),
+  // Scored the moment its criterion is met, as Combat Patrol's Cult Ritual is when a Ritual manifests.
+  z.object({ at: z.literal('when-met'), rounds: roundsSchema.optional() }),
 ])
+const WINDOW_MOMENTS = new Set<unknown>(windowSchema.options.map((option) => option.shape.at.value))
+/**
+ * A moment a later VS Data names and this reader does not know, read as one not typed yet, so the pack still loads and
+ * only that payout goes unasked. A known moment stated wrong is still refused.
+ */
+const unknownWindowSchema = z
+  .looseObject({ at: z.string().refine((at) => !WINDOW_MOMENTS.has(at)) })
+  .transform(({ at }) => ({ unresolved: `scored at a moment this reader does not know: ${at}` }))
 const modeSchema = z.enum(['fixed', 'tactical'])
 const awardSchema = z.object({
   id: z.string(),
@@ -91,7 +101,7 @@ const awardSchema = z.object({
   modes: z.array(modeSchema).optional(),
   exclusive: z.string().optional(),
   criterion: orUnresolved(z.object({ summary: z.string() })),
-  windows: z.array(orUnresolved(windowSchema)),
+  windows: z.array(z.union([windowSchema, unresolvedSchema, unknownWindowSchema])),
 })
 const capSchema = orUnresolved(z.object({ perRound: z.number().int().optional(), perBattle: z.number().int().optional() }))
 const memberSchema = z.object({ id: z.string(), name: z.string(), aliases: z.array(z.string()).default([]) })
