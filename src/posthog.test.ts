@@ -149,6 +149,12 @@ it('identifies a native WebView without capturing bridge contents', () => {
   expect(browserEventContext(event())?.properties).toEqual({ feature: 'rosters', surface: 'native' })
 })
 
+it('names the app update a native page runs in', () => {
+  const update = { app_update: '01a2ae11-4191-761d-a6a9-e6028daf57d2', app_update_at: '2026-12-25T16:38:00.000Z' }
+  vi.stubGlobal('window', { location: { pathname: '/rosters' }, PraetoriumNative: { bridgeVersion: 3, update } })
+  expect(browserEventContext(event())?.properties).toEqual({ feature: 'rosters', surface: 'native', ...update })
+})
+
 it('leaves server rendering alone', () => {
   expect(browserEventContext(event())).toEqual(event())
 })

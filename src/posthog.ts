@@ -1,6 +1,6 @@
 import { posthog, type BeforeSendFn, type CaptureLogOptions, type PostHogConfig, type Properties } from 'posthog-js'
 import { version } from '../package.json'
-import { nativeBridgeVersion } from './client/nativeBridge'
+import { nativeAppUpdate, nativeBridgeVersion } from './client/nativeBridge'
 
 const FEATURES = {
   '': 'home',
@@ -97,6 +97,7 @@ export const browserEventContext: BeforeSendFn = (event) => {
       feature: telemetryFeature(pathname),
       ...(pageKind ? { page_kind: pageKind } : {}),
       surface: nativeBridgeVersion() === undefined ? 'web' : 'native',
+      ...nativeAppUpdate(),
     },
   }
 }
