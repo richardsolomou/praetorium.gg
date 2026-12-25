@@ -1323,10 +1323,12 @@ it('gives a Stratagem its target’s units where all it does is done by or to th
     units([move], scouts, { combat: { unresolved: 'Not read.' } }),
     units([move], scouts, { targeting: { unresolved: 'Not read.' } }),
     units([move], { unresolved: 'Not typed.' }),
+    units([move], { oneOf: [{ unresolved: 'Not typed.' }, scouts] }),
   ]).toEqual([
     { allowed: [['phobos']], excluded: ['monster'] },
     { allowed: [['phobos'], ['wyches']], excluded: [] },
     { allowed: [], excluded: [] },
+    undefined,
     undefined,
     undefined,
     undefined,

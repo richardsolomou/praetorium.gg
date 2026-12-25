@@ -1997,7 +1997,8 @@ const targetUnitsSchema = z.object({
 })
 const stratagemTargetSchema = z.union([
   z.object({ oneOf: z.array(targetUnitsSchema).min(1) }),
-  targetUnitsSchema.transform((target) => ({ oneOf: [target] })),
+  // A choice of targets one of which can't be read is refused, never taken as a target naming no keyword.
+  targetUnitsSchema.extend({ oneOf: z.undefined().optional() }).transform(({ oneOf: _none, ...target }) => ({ oneOf: [target] })),
 ])
 /**
  * The units a Stratagem can be used on, as compaction carries its typed target beside its effects: every keyword of one
