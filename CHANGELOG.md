@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.366.4 (2026-12-25)
+
+### Patch Changes
+
+- f6fc597: [rosters] Scrolling quickly to the end of a long list of rosters no longer leaves it stuck for a few seconds before more load.
+
 ## 0.366.3 (2026-12-25)
 
 ### Patch Changes
