@@ -196,6 +196,28 @@ it('has a name’s lists ready by the time its press is let go, and chooses noth
   expect(asked).toHaveLength(1)
 })
 
+it('has the lists of a choice in a filter’s own list ready by the time its press is let go, and chooses nothing before', async () => {
+  device.holds = true
+  const asked: string[][] = []
+  server.answer = ({ unit }) => {
+    if (!unit) return withUnits
+    asked.push(unit.in)
+    return first([list('Two', 'orks')], 25)
+  }
+  await open()
+  await settled(() => expect(container.querySelector('[data-filter="unit"] button')).not.toBeNull())
+  await act(async () => container.querySelector<HTMLElement>('[data-filter="unit"] button')!.click())
+  const row = [...document.querySelectorAll<HTMLElement>('[data-slot="popover-content"] li button')].find((button) =>
+    button.textContent?.includes('Gretchin'),
+  )!
+  await act(async () => row.dispatchEvent(new Event('pointerdown', { bubbles: true })))
+  await settled(() => expect(asked).toEqual([['gretchin']]))
+  expect(shown()).toEqual(['One'])
+  await act(async () => row.click())
+  await settled(() => expect(shown()).toEqual(['Two']))
+  expect(asked).toHaveLength(1)
+})
+
 it('keeps both of two names picked in a filter’s own list while this device holds the lists', async () => {
   device.holds = true
   const asked: (string[] | undefined)[] = []
