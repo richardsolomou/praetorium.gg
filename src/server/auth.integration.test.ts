@@ -1614,7 +1614,7 @@ it('tells a shell from before the verified one to update, and answers no start i
       body: JSON.stringify(legacy),
     }),
   )
-  // A start the server kept just before the cutover finds no way back to the custom scheme either.
+  // A start the server kept just before the cutover gets no answer either, only the page that says to update.
   const state = randomBytes(24).toString('base64url')
   await (
     await auth.$context
@@ -1626,11 +1626,11 @@ it('tells a shell from before the verified one to update, and answers no start i
   const callback = await auth.handler(
     new Request(`https://praetorium.gg/api/auth/callback/github?state=${encodeURIComponent(state)}&code=github-test-code`),
   )
-  expect([
-    started.status,
-    ((await started.json()) as { message?: string }).message,
-    new URL(callback.headers.get('location') ?? '/', 'https://praetorium.gg').pathname.startsWith('/native-auth'),
-  ]).toEqual([403, 'Update the app to sign in with a provider', false])
+  expect([started.status, ((await started.json()) as { message?: string }).message, callback.headers.get('location')]).toEqual([
+    403,
+    'Update the app to sign in with a provider',
+    'https://praetorium.gg/native-auth',
+  ])
 })
 
 it('collects no answer kept before the cutover, which carries no https return code', async () => {

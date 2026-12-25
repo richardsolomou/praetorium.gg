@@ -7,8 +7,8 @@ export const NATIVE_AUTH_ERROR_QUERY = '__native_auth_error'
 
 /**
  * Where a verified sign-in returns to the shell: an https page on this site that only the real app can receive, through
- * the iOS authentication session's https callback (with the `webcredentials` association) or an Android Auth Tab. It
- * carries nothing worth collecting; the shell collects with the exchange the start gave it and its own verifier.
+ * the iOS authentication session's https callback (with the `webcredentials` association) or an Android Auth Tab. The code
+ * it carries collects nothing alone: the shell also needs the exchange the start gave it and its own verifier.
  */
 export const NATIVE_AUTH_RETURN_PATH = '/native-auth/return'
 

@@ -111,8 +111,8 @@ const verifiedStartBody = asked.extend({
 const providerSecrets = { codeVerifier: z.string(), idTokenNonce: z.string().optional() }
 /**
  * A start the app proved it sent, whose answer waits under the exchange the start returned to the app and goes back only
- * through the verified https return. A custom-scheme start kept from before the cutover no longer parses, so the site's
- * own state check refuses its callback.
+ * through the verified https return. A custom-scheme start kept from before the cutover no longer parses, so its callback
+ * only lands on the page that asks the player to update.
  */
 const startedSchema = asked.extend({
   ...providerSecrets,
@@ -314,13 +314,14 @@ async function answerShell(context: GenericEndpointContext, state: string, optio
   try {
     const stored = await internal.consumeVerificationValue(startedIdentifier(state))
     clear = Boolean(stored)
-    const started = stored && stored.expiresAt > new Date() ? startedSchema.safeParse(JSON.parse(stored.value)).data : undefined
-    if (!started) {
+    if (!stored || stored.expiresAt <= new Date()) {
       const answer = await repeatedAnswer(context, key, options)
       clear ||= Boolean(answer)
       return answer
     }
-    const answer = await answerStarted(context, started, options)
+    const started = startedSchema.safeParse(JSON.parse(stored.value)).data
+    // Only a custom-scheme start kept from before the cutover doesn't parse: its shell gets no answer, but a way on.
+    const answer = started ? await answerStarted(context, started, options) : new URL('/native-auth', context.context.baseURL).toString()
     if (key) {
       const expiresAt = new Date(Date.now() + ANSWER_MINUTES * 60 * 1000)
       await keep(async () => {
