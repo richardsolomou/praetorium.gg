@@ -79,27 +79,39 @@ async function openPage() {
   }
 }
 
-it('starts a Combat Patrol with the patrol chosen, and offers only factions that have one', async () => {
+it('starts a points list from its faction alone, once', async () => {
+  start.mockClear()
+  const { press, close } = await openPage()
+  try {
+    await press('Build Knights')
+    // The page is leaving for the builder, so a second press starts nothing.
+    await press('Build Orks')
+    expect(start.mock.calls).toEqual([[{ catalogueId: 'knights', detachmentIds: [], limit: 2000 }]])
+  } finally {
+    await close()
+  }
+})
+
+it.each([
+  ['its only patrol', ['Build Orks'], { catalogueId: 'orks', detachmentIds: ['combat-patrol:ardmob'], limit: 0 }],
+  [
+    'the patrol chosen of several',
+    ['Build Custodes', 'Select wing'],
+    { catalogueId: 'custodes', detachmentIds: ['combat-patrol:wing'], limit: 0 },
+  ],
+])('starts a Combat Patrol with %s, from the factions that have one', async (_case, presses, started) => {
+  start.mockClear()
   const { labelled, press, close } = await openPage()
   try {
-    // A points list needs only its faction; its size is what the page was opened at.
-    await press('Build Knights')
-    expect(start).toHaveBeenLastCalledWith({ catalogueId: 'knights', detachmentIds: [], limit: 2000 })
-
     await press('Battle size: Strike Force')
     await vi.waitFor(() => expect(labelled('Combat Patrol')).not.toBeNull())
     await press('Combat Patrol')
     expect(labelled('Build Knights')).toBeNull()
-
-    // A faction's only patrol is its choice already.
-    await press('Build Orks')
-    expect(start).toHaveBeenLastCalledWith({ catalogueId: 'orks', detachmentIds: ['combat-patrol:ardmob'], limit: 0 })
-
-    // One of several is the player's to choose.
-    await press('Build Custodes')
-    expect(start).toHaveBeenCalledTimes(2)
-    await press('Select wing')
-    expect(start).toHaveBeenLastCalledWith({ catalogueId: 'custodes', detachmentIds: ['combat-patrol:wing'], limit: 0 })
+    for (const label of presses) {
+      expect(start).not.toHaveBeenCalled()
+      await press(label)
+    }
+    expect(start.mock.calls).toEqual([[started]])
   } finally {
     await close()
   }
