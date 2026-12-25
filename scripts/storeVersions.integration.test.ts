@@ -166,6 +166,7 @@ test('reports a refused Google Play read by its address and status alone', () =>
   const run = storeVersions('android', { status: 403 })
   expect([run.status, run.summary]).toEqual([1, ''])
   expect(run.stderr).toContain('https://oauth2.googleapis.com/token answered HTTP 403')
+  expect(run.stderr).not.toContain('quota')
   expect(run.stderr).not.toContain('robot@example.com')
 })
 

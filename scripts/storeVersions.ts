@@ -98,7 +98,7 @@ const playReleases = z.object({
 })
 
 /**
- * The releases on every Play track, read without opening an edit, which would end one that is open. A track that cannot
+ * The releases on each of those Play tracks, read without opening an edit, which would end one that is open. A track that cannot
  * be read says so in its row and fails the step, so it never hides the others.
  */
 async function androidReleases() {
