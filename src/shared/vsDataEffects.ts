@@ -1988,20 +1988,28 @@ const detailConditionsSchema = z.object({
     .optional()
     .catch(undefined),
 })
-/** The player's own units one target names. One it can't read is refused, never taken as a target naming no keyword. */
-const targetUnitsSchema = z.object({
-  unresolved: z.undefined().optional(),
-  oneOf: z.undefined().optional(),
+/**
+ * The player's own units one target names. Closed as the blocks are: one with a field it doesn't know, which may let in
+ * units the keywords leave out, is refused whole rather than read as the units the rest names. The fields after the
+ * keywords narrow which of those units, or when, which the player checks.
+ */
+const targetUnitsSchema = z.strictObject({
   side: z.literal('friendly').optional(),
   keywords: selectors.optional(),
   anyOf: z
-    .array(z.object({ keywords: selectors }))
+    .array(z.strictObject({ keywords: selectors }))
     .min(1)
     .optional(),
   excludedKeywords: selectors.optional(),
+  entity: z.enum(['unit', 'model']).optional(),
+  count: z.int().min(1).optional(),
+  upTo: z.literal(true).optional(),
+  triggering: z.literal(true).optional(),
+  conditions: z.array(z.string().min(1)).min(1).optional(),
+  more: z.literal(true).optional(),
 })
 const stratagemTargetSchema = z.union([
-  z.object({ oneOf: z.array(targetUnitsSchema).min(1) }),
+  z.strictObject({ oneOf: z.array(targetUnitsSchema).min(1) }),
   targetUnitsSchema.transform((target) => ({ oneOf: [target] })),
 ])
 /**

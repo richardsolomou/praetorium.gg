@@ -15,7 +15,7 @@ If a unit on either side has no points, the figure that needs them is left out.
 
 With a **Command Re-roll** chosen, the bar also shows how much it changes each figure compared with not using it.
 
-Some units fight back once destroyed: a model stays to make its attacks, or its destroyer suffers mortal wounds. For these the bar shows **Fights back if destroyed in melee**, with what the attackers lose on average to each rule. A Stratagem that lets destroyed models fight counts once you turn it on for the defender, on the roll it gives that unit. The average counts every fight, so one where no such model falls counts as 0. It is for melee alone and assumes the destroyed models haven't fought yet. With several attackers it's left out.
+Some units fight back once destroyed: a model stays to make its attacks, or its destroyer suffers mortal wounds. For these the bar shows **Fights back if destroyed in melee**, with what the attackers lose on average to each rule. A Stratagem that lets destroyed models fight counts once you turn it on for the defender, on the roll it gives that unit. Its line shows even when the attackers lose next to nothing, and says why when the answer can't be worked out, such as models that carry different weapons. The average counts every fight, so one where no such model falls counts as 0. It is for melee alone and assumes the destroyed models haven't fought yet. With several attackers it's left out.
 
 ## Compare phases
 

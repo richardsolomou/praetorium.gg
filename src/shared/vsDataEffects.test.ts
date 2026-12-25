@@ -1317,7 +1317,7 @@ it('gives a Stratagem its target’s units where all it does is done by or to th
   expect([
     units([move]),
     units([move], { oneOf: [scouts, { keywords: ['WYCHES'] }] }),
-    units([move], { count: 1 }),
+    units([move], { count: 1, entity: 'unit', side: 'friendly', upTo: true, conditions: ['unengaged'], more: true }),
     units([{ ...move, move: 'embark' }]),
     units([{ ...move, to: 'friendly', withinInches: 6 }]),
     units([move], scouts, { combat: { unresolved: 'Not read.' } }),
@@ -1336,7 +1336,12 @@ it('gives a Stratagem its target’s units where all it does is done by or to th
   const heals = { entries: [{ kind: 'model', wounds: 1, to: 'friendly', when: { phase: 'command', turn: 'own' } }] }
   expect(units([move], scouts, { heals })).toBeUndefined()
   // A target the reader can't read is never one that names no keyword, which any unit answers.
-  const unread = [{ oneOf: [{ unresolved: 'Not typed.' }, scouts] }, { oneOf: [{ oneOf: [scouts] }, scouts] }, { anyOf: [] }]
+  const unread = [
+    { oneOf: [{ unresolved: 'Not typed.' }, scouts] },
+    { oneOf: [{ oneOf: [scouts] }, scouts] },
+    { anyOf: [] },
+    { ...scouts, orKeywords: ['WYCHES'] },
+  ]
   const enemies = [{ side: 'enemy', ...scouts }, { oneOf: [scouts, { side: 'enemy', keywords: ['WYCHES'] }] }]
   const read = [...unread, ...enemies].filter((target) => units([move], target))
   expect(read).toEqual([])

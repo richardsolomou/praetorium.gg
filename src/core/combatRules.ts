@@ -264,6 +264,8 @@ export type ActiveCombatRule = {
   heldBy?: string
   /** The rule is one of the unit's own abilities, a change of which the catalogue may credit to the unit's name (`combatRuleProfiles`). */
   own?: true
+  /** The player switched on a rule that lets destroyed models answer their attackers, so it is always answered for. */
+  switchedOn?: true
   effects: CombatRuleEffect[]
   /**
    * The one phase of a shoot-then-fight sequence the rule's choice holds in, where it lasts a phase, and the effects it
@@ -326,6 +328,7 @@ export function activeCombatRules(rules: readonly CombatRule[], choices: Readonl
                   appliedAs: rule.appliedAs,
                   heldBy: rule.heldBy,
                   ...((rule.own ?? rule.scope === 'unit') ? { own: true as const } : {}),
+                  ...(effects.some(fightsBack) && !combatRuleDefault(rule) ? { switchedOn: true as const } : {}),
                   effects,
                   ...(usedIn ? { usedIn } : {}),
                 },

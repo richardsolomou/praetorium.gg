@@ -190,11 +190,12 @@ describe('the rules of a unit', () => {
     })
     const fight = async (attacker: Side, defender: Side) => {
       const answer = (await simulateCombat({ attacker, defender })).structuredContent as {
-        defender: Record<'rules' | 'notCalculated', { name: string }[]>
+        defender: Record<'rules' | 'notCalculated', { name: string; why?: string }[]>
         melee: { status: string; fightsBack?: object[] }
       }
       const listed = (['rules', 'notCalculated'] as const).filter((key) => answer.defender[key].some((rule) => rule.name === 'Last Stand'))
-      return { status: answer.melee.status, fightsBack: answer.melee.fightsBack, listed }
+      const why = answer.defender.notCalculated.find((rule) => rule.name === 'Last Stand')?.why
+      return { status: answer.melee.status, fightsBack: answer.melee.fightsBack, listed, ...(why ? { why } : {}) }
     }
     // Five attacks destroy a model a sixth of the time each, and each model destroyed does the same back.
     const figures = { attackerExpectedWoundsLost: expect.closeTo(10 / 36, 3), attackerExpectedModelsDestroyed: expect.closeTo(5 / 36, 3) }
@@ -204,7 +205,12 @@ describe('the rules of a unit', () => {
       meleeRefused: await fight(sergeantWith(powerFist), squad),
     }).toEqual({
       answered: { status: 'estimated', fightsBack: [{ rule: 'Last Stand', when: 'after-attacker', ...figures }], listed: ['rules'] },
-      refused: { status: 'estimated', fightsBack: undefined, listed: ['notCalculated'] },
+      refused: {
+        status: 'estimated',
+        fightsBack: undefined,
+        listed: ['notCalculated'],
+        why: 'Its models carry different weapons, so which ones fell is unknown.',
+      },
       meleeRefused: { status: 'refused', fightsBack: undefined, listed: ['notCalculated'] },
     })
   })
