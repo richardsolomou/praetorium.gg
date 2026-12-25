@@ -52,8 +52,9 @@ if (values.send && !pinnedTranslations) throw new Error('Sending takes only the 
 const translationOf = savedPickTranslations(JSON.parse(translationBytes.toString('utf8')))
 const started = Date.now()
 const directory = path.resolve(positionals[0] ?? 'catalogue-data')
-const baseEdition = readCatalogueComposition(directory)?.editions.find((entry) => entry.base)?.edition.id
-if (!baseEdition) throw new Error(`${directory} has no current rules version`)
+const base = readCatalogueComposition(directory)?.editions.find((entry) => entry.base)
+if (!base) throw new Error(`${directory} has no current rules version`)
+const baseEdition = base.edition.id
 const definitionsOf = vsDefinitionsIn(directory)
 const editions = snapshotEditions(directory)
 const price = (list: StoredList) => {

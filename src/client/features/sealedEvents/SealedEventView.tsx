@@ -27,7 +27,7 @@ import {
 import { createSealedEventBattle, joinSealedEvent, submitSealedEventRoster } from '../../functions'
 import { rosterWaivers, WaiverConfirmDialog } from '../../components/FormatWaivers'
 import { entrantLabels } from '../../playerLabels'
-import { battlesFrom, sealedEventBattlesQuery, sealedEventResultsQuery } from '../../queries'
+import { battlesFrom, type QueryData, sealedEventBattlesQuery, sealedEventResultsQuery } from '../../queries'
 import { TournamentBattles } from './TournamentBattles'
 import type { BattleListSearch, BattlesSearch } from '../battles/battleSearch'
 import type { BattleOrder } from '../../../core/battleFilter'

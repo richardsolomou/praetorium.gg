@@ -26,7 +26,7 @@ export function baseVersionFile(file: string, script: string) {
     rulesVersion,
     definitions: vsDataDefinitions(vsDataConstructionSchema.parse(JSON.parse(fs.readFileSync(constructionFile, 'utf8')))),
     held: JSON.parse(text) as unknown,
-    save(content: unknown) {
+    save: (content: unknown) => {
       const written = `${JSON.stringify(content, null, 2)}\n`
       if (values.write) fs.writeFileSync(target, written)
       else if (text !== written) {

@@ -498,8 +498,8 @@ function PointsListBuilder({
     [catalogueId, positioned, preview],
   )
   const [savingLoadout, setSavingLoadout] = useState<{ index: number; whole: boolean } | null>(null)
-  const openSaveLoadout = useCallback((index: number) => setSavingLoadout({ index, whole: false }), [])
-  const openSaveAttachedUnit = useCallback((index: number) => setSavingLoadout({ index, whole: true }), [])
+  const openSaveLoadout = useCallback((index: number) => setSavingLoadout({ index, whole: false }), [setSavingLoadout])
+  const openSaveAttachedUnit = useCallback((index: number) => setSavingLoadout({ index, whole: true }), [setSavingLoadout])
   const { ask: askAccount } = account
   const askForLoadoutAccount = useCallback(() => askAccount('loadout'), [askAccount])
   const detach = useCallback((index: number) => join(index, undefined), [join])

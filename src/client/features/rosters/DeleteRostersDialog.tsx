@@ -11,9 +11,11 @@ import {
 import { countLabel } from '../../text'
 import type { SavedRoster } from './rosterLibrary'
 
+const NO_ROSTERS: readonly SavedRoster[] = []
+
 /** Offers to archive instead whichever of the rosters are not archived already. */
 export function DeleteRostersDialog({
-  rosters = [],
+  rosters = NO_ROSTERS,
   guest,
   onClose,
   onDelete,

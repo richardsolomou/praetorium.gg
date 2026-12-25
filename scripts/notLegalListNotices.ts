@@ -61,7 +61,7 @@ try {
       `${legalBefore.size} lists recorded legal, ${counts.compared} still active, ${counts.savedSince} saved since, ` +
         `${counts.unpriced} not priced, ${counts.stillLegal} still legal, ${counts.toReselect} with units to reselect, ` +
         `${counts.repriced} repriced, ${counts.lists} not legal to tell of, ${counts.owners} owners, ${counts.alreadyTold} already told, ` +
-        `${sending.due(counts)}`,
+        sending.due(counts),
     )
     sending.finish(counts, run.pushes)
   }

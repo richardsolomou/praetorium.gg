@@ -122,6 +122,7 @@ export function useReminderQueue(view: BattleView, active: Side | undefined, ref
     at: ReminderDismissalContext & Pick<SeenMoment, 'turn'>,
     confirm: Pick<ReminderPrompt, 'confirmLabel' | 'advanceAfterDismissal'>,
   ) => {
+    if (at.phase === 'end') return false
     const moment: ReminderTiming = { moment: 'phase-end', phase: at.phase, turn: at.turn }
     const reminders = remindersAt([moment], at)
     if (reminders.length) enqueue({ reminders, moment: reminderTimingLabel(moment), context: contextOf(at), ...confirm })
@@ -174,7 +175,7 @@ export function useReminderQueue(view: BattleView, active: Side | undefined, ref
       for (const passed of previous ? passedMoments(previous, now) : []) {
         const started = previous && sameSeenMoment(passed, previous) ? null : startPrompt(passed, NO_REMINDERS)
         if (started) enqueue(started)
-        if (passed.phase !== 'end') enqueuePhaseEnd(passed, { confirmLabel: 'Dismiss' })
+        enqueuePhaseEnd(passed, { confirmLabel: 'Dismiss' })
       }
     }
   }
