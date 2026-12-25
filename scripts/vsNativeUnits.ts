@@ -36,10 +36,15 @@ const constructionFile = path.join(directory, 'summaries', `${base.summaries ?? 
 if (!fs.existsSync(constructionFile)) throw new Error(`${constructionFile} is missing; sync or materialize the catalogue first`)
 const definitions = vsDataDefinitions(vsDataConstructionSchema.parse(JSON.parse(fs.readFileSync(constructionFile, 'utf8'))))
 
+// Listed before the release that marks them exact is pinned, since a pin's branch may change only the pin: VS Data v1.6.0
+// completes this one. Every other listed unit a release marks not exact still fails the check.
+const LISTED_AHEAD = new Set(['tau-empire.crisis-battlesuits'])
+
 const offered = new Set(
   definitions
     .all('unit')
-    .filter((unit) => !definitions.unavailable.has(unit.id) && definitions.modelsOf(unit.id).length > 0 && unit.data.exact !== false)
+    .filter((unit) => !definitions.unavailable.has(unit.id) && definitions.modelsOf(unit.id).length > 0)
+    .filter((unit) => unit.data.exact !== false || LISTED_AHEAD.has(unit.id))
     .map((unit) => unit.id),
 )
 

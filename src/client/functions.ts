@@ -251,7 +251,6 @@ export const playerBattles = (args: Parameters<typeof server.playerBattles>[0]) 
         args.data.userId,
       )
     : cachedPage(playerBattlesKey(args.data.userId), args.data.before, () => server.playerBattles(args))
-export const winningLists = () => server.winningLists()
 export const winningList = (args: Parameters<typeof server.winningList>[0]) => server.winningList(args)
 export const topFourUnitCounts = (args: Parameters<typeof server.topFourUnitCounts>[0]) => server.topFourUnitCounts(args)
 export const tournamentListComparison = (args: Parameters<typeof server.tournamentListComparison>[0]) =>
