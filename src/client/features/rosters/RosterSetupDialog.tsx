@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { reviewRosterSetup, verifySetupReview, type RosterSetupReview as SetupReview } from './rosterSetupReview'
-import { SetupConsequences } from './SetupConsequences'
-import { dispositionChoice, withOfferedDisposition } from './setupChanges'
+import { reviewRosterSetup, type RosterSetupReview as SetupReview } from './rosterSetupReview'
+import { SetupReviewDialog } from './SetupReviewDialog'
+import { dispositionChoice, withOfferedDisposition, withOptionalRule } from './setupChanges'
 import { rulesVersionChoices } from './rulesVersionChoices'
 import { type RosterDraft, rosterSetupOf } from './rosterDraft'
 import { errorMessage } from '../../queryClient'
@@ -26,7 +26,6 @@ import {
   optionalRules,
   pickedOptionalRules,
   type OptionalRuleId,
-  plays,
   pointsBudgetError,
   ROSTER_NAME_MAX_LENGTH,
 } from '../../../core/battle'
@@ -114,7 +113,6 @@ type Props = {
   /** A conversion of a saved roster can leave it as it was and save the result as a variant instead. */
   canKeepOriginal?: boolean
   pending?: boolean
-  saveError?: string
   /** A visitor's list, which stays private until an account saves it, so its access is shown but not chosen. */
   guest?: boolean
 }
@@ -140,7 +138,6 @@ export function RosterSetupDialog({
   onSave,
   reviewSource,
   pending = false,
-  saveError,
   guest = false,
   canKeepOriginal = false,
 }: Props) {
@@ -152,13 +149,6 @@ export function RosterSetupDialog({
   // Changing the rules version can leave the original as it was, from either the setup or the out-of-date notice.
   const offerKeepOriginal = canKeepOriginal && draft.catalogueId !== (sourceCatalogueId ?? value.catalogueId)
   const reviewing = useMutation({ mutationFn: (setup: RosterSetup) => reviewRosterSetup(reviewSource!, setup), onSuccess: setReview })
-  const confirming = useMutation({
-    mutationFn: async () => {
-      if (!review) return
-      await verifySetupReview(review)
-      await onSave(rosterSetupOf(review.candidate), review, { keepOriginal: offerKeepOriginal && keepOriginal })
-    },
-  })
   const [editingOptionalRules, setEditingOptionalRules] = useState(false)
   const { data: loadedFaction } = useQuery({
     ...factionQuery(draft.catalogueId),
@@ -472,63 +462,66 @@ export function RosterSetupDialog({
   )
   const actions = (
     <>
-      {saveError || reviewing.isError || confirming.isError ? (
-        <Problem className="mr-auto self-center">
-          Could not save roster: {saveError ?? errorMessage(reviewing.error ?? confirming.error)}
-        </Problem>
-      ) : null}
-      <Button variant="outline" disabled={confirming.isPending} onClick={() => onOpenChange(false)}>
+      {reviewing.isError ? <Problem className="mr-auto self-center">Could not save roster: {errorMessage(reviewing.error)}</Problem> : null}
+      <Button variant="outline" onClick={() => onOpenChange(false)}>
         Cancel
       </Button>
-      {review ? (
-        <Button
-          variant="outline"
-          disabled={confirming.isPending}
-          onClick={() => {
-            setReview(null)
-            confirming.reset()
-            reviewing.reset()
-          }}
-        >
-          Back
-        </Button>
-      ) : null}
       <Button
         className="sm:min-w-40"
-        disabled={pending || reviewing.isPending || confirming.isPending || (!review && incomplete)}
+        disabled={pending || reviewing.isPending || incomplete}
         onClick={() => {
-          if (review) confirming.mutate()
-          else {
-            const setup = {
-              ...draft,
-              name: draft.name.trim(),
-              disposition: patrolSize ? null : selectedDisposition,
-              ...(patrol ? { detachmentIds: [patrol.id] } : {}),
-            }
-            if (reviewSource) reviewing.mutate(setup)
-            else void onSave(setup)
+          const setup = {
+            ...draft,
+            name: draft.name.trim(),
+            disposition: patrolSize ? null : selectedDisposition,
+            ...(patrol ? { detachmentIds: [patrol.id] } : {}),
           }
+          if (reviewSource) reviewing.mutate(setup)
+          else void onSave(setup)
         }}
       >
-        {review
-          ? confirming.isPending
-            ? 'Saving…'
-            : 'Confirm changes'
-          : reviewing.isPending
-            ? 'Reviewing…'
-            : loadingFaction
-              ? 'Loading faction…'
-              : pending
-                ? 'Saving…'
-                : mode === 'convert'
-                  ? 'Convert roster'
-                  : reviewSource
-                    ? 'Review changes'
-                    : 'Save changes'}
+        {reviewing.isPending
+          ? 'Reviewing…'
+          : loadingFaction
+            ? 'Loading faction…'
+            : pending
+              ? 'Saving…'
+              : mode === 'convert'
+                ? 'Convert roster'
+                : reviewSource
+                  ? 'Review changes'
+                  : 'Save changes'}
       </Button>
     </>
   )
 
+  if (open && review)
+    return (
+      <SetupReviewDialog
+        review={review}
+        guest={guest}
+        onBack={() => {
+          setReview(null)
+          reviewing.reset()
+        }}
+        onCancel={() => onOpenChange(false)}
+        onConfirm={(confirmed) =>
+          onSave(rosterSetupOf(confirmed.candidate), confirmed, { keepOriginal: offerKeepOriginal && keepOriginal })
+        }
+      >
+        {offerKeepOriginal ? (
+          <label htmlFor={keepOriginalId} className="mt-5 flex items-start justify-between gap-3 border-t border-edge pt-4">
+            <span>
+              <span className="block text-sm font-semibold">Keep the original</span>
+              <span className="block text-xs text-dim">
+                Leave this roster on its current rules and save the converted roster as a variant.
+              </span>
+            </span>
+            <Switch id={keepOriginalId} checked={keepOriginal} onCheckedChange={setKeepOriginal} />
+          </label>
+        ) : null}
+      </SetupReviewDialog>
+    )
   return (
     <>
       <OptionalRulesDialog
@@ -536,47 +529,19 @@ export function RosterSetupDialog({
         onOpenChange={setEditingOptionalRules}
         offered={offeredOptionalRules}
         picked={draft.optionalRules}
-        onTogglePicked={(rule) => {
-          const on = plays(draft.optionalRules, rule.id)
-          changeDraft({
-            ...draft,
-            optionalRules: on ? draft.optionalRules.filter((id) => id !== rule.id) : [...draft.optionalRules, rule.id],
-            // Dropping a rule drops what it bought, so a list cannot keep playing a
-            // disposition it is no longer paying for.
-            ...(on && rule.id === 'kotc-borrowed-disposition' ? { borrowedDetachmentId: null, disposition: null } : {}),
-          })
-        }}
+        onTogglePicked={(rule) => changeDraft({ ...draft, ...withOptionalRule(draft, rule.id) })}
         borrowable={borrowable}
         borrowedDetachmentId={draft.borrowedDetachmentId}
         borrowedError={borrowedError}
         onChooseBorrowed={(detachmentId) => changeDraft({ ...draft, borrowedDetachmentId: detachmentId, disposition: null })}
       />
-      <Dialog open={open} onOpenChange={(next) => !confirming.isPending && onOpenChange(next)}>
+      <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent size="md">
           <DialogHeader>
-            <DialogTitle className="text-2xl">{review ? 'Review roster changes' : title}</DialogTitle>
-            <DialogDescription>{review ? 'Check the changes before saving.' : description}</DialogDescription>
+            <DialogTitle className="text-2xl">{title}</DialogTitle>
+            <DialogDescription>{description}</DialogDescription>
           </DialogHeader>
-          <DialogBody>
-            {review ? (
-              <>
-                <SetupConsequences review={review} guest={guest} />
-                {offerKeepOriginal ? (
-                  <label htmlFor={keepOriginalId} className="mt-5 flex items-start justify-between gap-3 border-t border-edge pt-4">
-                    <span>
-                      <span className="block text-sm font-semibold">Keep the original</span>
-                      <span className="block text-xs text-dim">
-                        Leave this roster on its current rules and save the converted roster as a variant.
-                      </span>
-                    </span>
-                    <Switch id={keepOriginalId} checked={keepOriginal} disabled={confirming.isPending} onCheckedChange={setKeepOriginal} />
-                  </label>
-                ) : null}
-              </>
-            ) : (
-              fields
-            )}
-          </DialogBody>
+          <DialogBody>{fields}</DialogBody>
           <DialogFooter className="flex-row flex-wrap items-center justify-end">{actions}</DialogFooter>
         </DialogContent>
       </Dialog>

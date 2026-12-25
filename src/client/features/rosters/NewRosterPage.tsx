@@ -3,9 +3,8 @@ import { Link } from '@tanstack/react-router'
 import { posthog } from 'posthog-js'
 import { useEffect, useEffectEvent, useState } from 'react'
 import { battleSizeName } from '../../../core/battle'
-import { groupBy } from '../../../core/collections'
 import { COMBAT_PATROL, PATROL_LIMIT } from '../../../core/combatPatrol'
-import { byShelfOrder, factionShelfName } from '../../../shared/factionNames'
+import { shelve } from './builder/factions'
 import { buttonClass } from '../../components/buttonClass'
 import { FactionMark } from '../../components/FactionMark'
 import { FullPageState, PageState } from '../../components/PageState'
@@ -18,7 +17,7 @@ import { matchesSearch } from '../../text'
 import { useClientValue } from '../../useClientValue'
 import { advanceOnboarding } from '../onboarding/onboarding'
 import { GuideHelp } from '../onboarding/GuideHelp'
-import { EMPTY_SETUP, GUEST_PATH, peekGuestDraft } from './guestDraft'
+import { EMPTY_SETUP, GUEST_PATH, type GuestDraft, peekGuestDraft, readGuestDraft } from './guestDraft'
 import { useNewRoster } from './newRoster'
 import { PatrolField } from './PatrolField'
 import { BattleSizeRows, SetupPicker } from './RosterSetupBar'
@@ -33,7 +32,9 @@ export function NewRosterPage({ limit: asked, reference }: { limit?: number; ref
   const { data: me } = useQuery(meQuery())
   const { data: index } = useQuery(factionIndexQuery())
   const { data: defaults } = useQuery({ ...playerDefaultsQuery(), enabled: Boolean(me) })
-  const device = useClientValue(peekGuestDraft, null)
+  // Another tab can keep a visitor's one roster while this page is open, so a choice looks again before it would replace it.
+  const [found, setFound] = useState<GuestDraft | null>(null)
+  const device = useClientValue(peekGuestDraft, null) ?? found
   const create = useNewRoster(reference, { replace: true })
   const { favourites } = useFavouriteFactions()
   const [query, setQuery] = useState('')
@@ -43,7 +44,10 @@ export function NewRosterPage({ limit: asked, reference }: { limit?: number; ref
   const [choosingSize, setChoosingSize] = useState(false)
   // A faction with several Combat Patrols, whose patrol is still to choose.
   const [patrolFaction, setPatrolFaction] = useState<RosterSetupFactionOption | null>(null)
-  const started = useEffectEvent(() => void posthog.capture('roster_creation_started', reference ? { reference } : undefined))
+  const started = useEffectEvent(() => {
+    // A visitor already keeping their one roster is offered nothing to start.
+    if (me || !peekGuestDraft()) posthog.capture('roster_creation_started', reference ? { reference } : undefined)
+  })
   useEffect(() => started(), [])
 
   if (!me && device && !leaving)
@@ -71,17 +75,16 @@ export function NewRosterPage({ limit: asked, reference }: { limit?: number; ref
   const offered = index.factions.filter((faction) => faction.isDefault && (!patrols || faction.patrols?.length))
   const matching = offered.filter((faction) => matchesSearch(`${faction.displayName} ${faction.name}`, query))
   const favouriteFactions = matching.filter((faction) => favourites.has(faction.id))
-  const shelves = [...groupBy(matching, (faction) => factionShelfName(faction.name))]
-    .toSorted(([left], [right]) => left.localeCompare(right))
-    .map(
-      ([title, factions]) => [title, factions.toSorted((left, right) => byShelfOrder(title)(left.displayName, right.displayName))] as const,
-    )
+  const shelves = shelve(matching)
   const start = (faction: RosterSetupFactionOption, detachmentIds: string[] = []) => {
-    advanceOnboarding('roster', 'roster-faction', 'roster-detachment')
+    const kept = me ? null : readGuestDraft()
+    if (kept) return setFound(kept)
     setLeaving(true)
+    advanceOnboarding('roster', 'roster-faction', 'roster-detachment')
     // The size is sent only when chosen here, so a player's own default still applies where it has not loaded yet.
     create.start({ catalogueId: faction.id, detachmentIds, ...(chosenSize === undefined ? {} : { limit: chosenSize }) })
   }
+  const busy = leaving && !create.saveError
   const choose = (faction: RosterSetupFactionOption) => {
     if (!patrols) start(faction)
     else if (faction.patrols?.length === 1) start(faction, [faction.patrols[0]!.id])
@@ -89,7 +92,7 @@ export function NewRosterPage({ limit: asked, reference }: { limit?: number; ref
   }
 
   return (
-    <main className="flex min-h-0 w-full min-w-0 flex-1 flex-col" aria-busy={create.pending}>
+    <main className="flex min-h-0 w-full min-w-0 flex-1 flex-col" aria-busy={busy}>
       <header className="masthead-bleed relative border-b border-edge bg-void px-4 pt-3 pb-2.5 [--band:var(--color-void)]">
         <div className="flex items-center gap-2">
           <h1 className="min-w-0 flex-1 font-display text-[1.4375rem] leading-9 font-bold md:text-2xl">New roster</h1>
@@ -141,11 +144,9 @@ export function NewRosterPage({ limit: asked, reference }: { limit?: number; ref
               label="Find a faction"
               clearLabel="Empty the faction filter"
             />
-            {favouriteFactions.length ? (
-              <Shelf title="Favourites" factions={favouriteFactions} busy={create.pending} onChoose={choose} />
-            ) : null}
-            {shelves.map(([title, factions]) => (
-              <Shelf key={title} title={title} factions={factions} busy={create.pending} onChoose={choose} />
+            {favouriteFactions.length ? <Shelf title="Favourites" factions={favouriteFactions} busy={busy} onChoose={choose} /> : null}
+            {shelves.map(({ heading, factions }) => (
+              <Shelf key={heading} title={heading} factions={factions} busy={busy} onChoose={choose} />
             ))}
             {matching.length ? null : (
               <PageState

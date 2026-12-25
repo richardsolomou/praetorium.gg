@@ -2,7 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { BookOpen, ChevronDown } from 'lucide-react'
 import { posthog } from 'posthog-js'
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Drawer, DrawerContent, DrawerTitle, DrawerTrigger } from '@/components/ui/drawer'
@@ -20,7 +20,6 @@ import {
   listSizeLabel,
   optionalRules,
   pickedOptionalRules,
-  plays,
   pointsBudgetError,
 } from '../../../core/battle'
 import { COMBAT_PATROL, PATROL_LIMIT } from '../../../core/combatPatrol'
@@ -41,7 +40,15 @@ import { OptionalRulesDialog } from './OptionalRulesDialog'
 import type { RosterDraft } from './rosterDraft'
 import type { RosterSetup, RosterSetupFaction, RosterSetupFactionOption } from './RosterSetupDialog'
 import { reviewRosterSetup, type RosterSetupReview } from './rosterSetupReview'
-import { atBattleSize, detachmentsProblem, dispositionChoice, savesWithoutReview, withOfferedDisposition } from './setupChanges'
+import {
+  atBattleSize,
+  detachmentsProblem,
+  dispositionChoice,
+  pickedSetup,
+  savesWithoutReview,
+  withOfferedDisposition,
+  withOptionalRule,
+} from './setupChanges'
 import { SetupReviewDialog } from './SetupReviewDialog'
 
 /** The picker a player has open on the bar, with the setup it would save. */
@@ -84,13 +91,22 @@ export function RosterSetupBar({
 }) {
   const [review, setReview] = useState<RosterSetupReview | null>(null)
   const [choosingRules, setChoosingRules] = useState(false)
+
+  // Units changed after a setup change may hold what it gave them, so the way back is offered only until then.
+  const picks = JSON.stringify(draft.picks)
+  const undoablePicks = useRef<string | null>(null)
+  useEffect(() => {
+    if (undoablePicks.current === null || undoablePicks.current === picks) return
+    undoablePicks.current = null
+    toast.dismiss(UNDO_TOAST)
+  }, [picks])
   useEffect(() => () => void toast.dismiss(UNDO_TOAST), [])
 
   const save = (next: RosterSetup) => {
     onOpen(null)
     if (next.detachmentIds.length) advanceOnboarding('roster', 'roster-detachment', 'roster-size')
     if (next.limit !== setup.limit) advanceOnboarding('roster', 'roster-size', 'roster-picker')
-    onSave(next)
+    onSave(pickedSetup(next))
     // Only a list without units changes faction unreviewed, and units it takes next would not survive the way back.
     if (next.catalogueId !== setup.catalogueId) return
     const message =
@@ -99,20 +115,31 @@ export function RosterSetupBar({
         : next.pointsBudget !== setup.pointsBudget
           ? 'Points limit changed'
           : 'Detachments changed'
-    const { detachmentIds, disposition, limit, pointsBudget, borrowedDetachmentId } = setup
-    undoToast(
-      UNDO_TOAST,
-      message,
-      'Undo the setup change',
-      () => onSave({ detachmentIds, disposition, limit, pointsBudget, borrowedDetachmentId }),
-      // At the top it would lie over the bar, and the choice a player makes next.
-      'bottom-center',
-    )
+    const previous = pickedSetup(setup)
+    undoablePicks.current = JSON.stringify(latest.current.picks)
+    // At the top it would lie over the bar, and the choice a player makes next.
+    undoToast(UNDO_TOAST, message, 'Undo the setup change', () => onSave(previous), 'bottom-center')
   }
-  const checking = useMutation({
-    mutationFn: (next: RosterSetup) => reviewRosterSetup(draft, next),
-    onSuccess: (checked, next) => (savesWithoutReview(checked) ? save(next) : setReview(checked)),
-  })
+  // A unit can still be added while a change is checked, so a check answers only for the units it read.
+  const latest = useRef(draft)
+  useEffect(() => {
+    latest.current = draft
+  }, [draft, latest])
+  const checking = useMutation({ mutationFn: (next: RosterSetup) => reviewRosterSetup(latest.current, next) })
+  const run = (next: RosterSetup) =>
+    checking.mutate(next, {
+      onSuccess: (checked) => {
+        if (JSON.stringify(checked.source.picks) !== JSON.stringify(latest.current.picks)) run(next)
+        else if (savesWithoutReview(checked)) save(next)
+        else setReview(checked)
+      },
+    })
+  /** Saves a change to the setup as it is now, or opens its review. Leaving the page or choosing again meanwhile drops it. */
+  const check = (chosen: RosterSetup) => {
+    const next = { ...setup, ...pickedSetup(chosen) }
+    if (JSON.stringify(pickedSetup(next)) === JSON.stringify(pickedSetup(setup))) return show(null)
+    run(next)
+  }
   const show = (next: SetupPartDraft | null) => {
     checking.reset()
     // The way back would lie over the picker, and undo beneath what is being chosen in it.
@@ -148,8 +175,8 @@ export function RosterSetupBar({
   const chooseSize = (limit: number) => {
     const next = atBattleSize(setup, limit)
     if (limit === setup.limit) show(null)
-    else if (detachmentsProblem(faction, next)) show({ part: 'detachments', setup: next })
-    else checking.mutate(withOfferedDisposition(faction, next))
+    else if (next.detachmentIds.length && detachmentsProblem(faction, next)) show({ part: 'detachments', setup: next })
+    else check(withOfferedDisposition(faction, next))
   }
 
   return (
@@ -207,7 +234,7 @@ export function RosterSetupBar({
             problem={problem}
             onChange={(next) => show({ part: 'detachments', setup: next })}
             onCancel={() => show(null)}
-            onDone={(next) => checking.mutate(next)}
+            onDone={check}
           />
         ) : null}
       </SetupPicker>
@@ -267,12 +294,7 @@ export function RosterSetupBar({
           <p className="rubric">Battle size</p>
           <BattleSizeRows limit={setup.limit} sizes={faction.battleSizes} busy={busy} onChoose={chooseSize} />
           {allowsPointsBudget(setup.limit) ? (
-            <PointsLimit
-              key={setup.pointsBudget}
-              setup={setup}
-              busy={busy}
-              onSet={(pointsBudget) => checking.mutate({ ...setup, pointsBudget })}
-            />
+            <PointsLimit key={setup.pointsBudget} setup={setup} busy={busy} onSet={(pointsBudget) => check({ ...setup, pointsBudget })} />
           ) : null}
           {offeredRules.length ? (
             <button
@@ -304,14 +326,7 @@ export function RosterSetupBar({
         onOpenChange={setChoosingRules}
         offered={offeredRules}
         picked={setup.optionalRules}
-        onTogglePicked={(rule) => {
-          const on = plays(setup.optionalRules, rule.id)
-          onSave({
-            optionalRules: on ? setup.optionalRules.filter((id) => id !== rule.id) : [...setup.optionalRules, rule.id],
-            // Dropping a rule drops what it bought, so a list cannot keep playing a disposition it no longer pays for.
-            ...(on && rule.id === 'kotc-borrowed-disposition' ? { borrowedDetachmentId: null, disposition: null } : {}),
-          })
-        }}
+        onTogglePicked={(rule) => onSave(withOptionalRule(setup, rule.id))}
         borrowable={borrowable}
         borrowedDetachmentId={setup.borrowedDetachmentId}
         borrowedError={borrowedError}

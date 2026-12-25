@@ -36,7 +36,8 @@ it('says when detachments no longer fit a battle size, rather than dropping one'
   expect(detachmentsProblem(faction, { ...setup, detachmentIds: [] })).toBe('Choose a detachment.')
 })
 
-const price = { points: 1500, detachmentError: null, borrowedError: null, errors: [], unhandled: [] }
+const tyrant = { key: 0, enhancements: ['Flow'], upgrades: [], choices: [{ key: 'relic', chosen: 'flow' }] }
+const price = { points: 1500, detachmentError: null, borrowedError: null, errors: [], unhandled: [], units: [tyrant] }
 const review = (change: { picks?: object[]; limit?: number; after?: object; before?: object }) => {
   const source = { limit: 2000, pointsBudget: null, waivedRules: [], picks: [{ entryId: 'tyrant', choices: { relic: 'flow' } }] }
   return {
@@ -52,8 +53,10 @@ it.each([
   ['nothing changes for the units', review({}), true],
   ['a problem the list already had stays', review({ before: illegal, after: illegal }), true],
   ['a unit loses a choice', review({ picks: [{ entryId: 'tyrant', choices: {} }] }), false],
+  ['a unit loses an Enhancement its detachment gave it', review({ after: { units: [{ ...tyrant, enhancements: [] }] } }), false],
   ['a unit becomes illegal', review({ after: illegal }), false],
   ['the list goes over its points', review({ limit: 1000 }), false],
+  ['a list already over goes further over', review({ limit: 1000, before: { points: 2005 }, after: { points: 2005 } }), false],
 ])('saves at once only when a change costs the list nothing: %s', (_case, checked, saves) => {
   expect(savesWithoutReview(checked)).toBe(saves)
 })

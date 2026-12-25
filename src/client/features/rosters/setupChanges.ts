@@ -6,6 +6,7 @@ import {
   detachmentLimit,
   enforces,
   isKotcLimit,
+  type OptionalRuleId,
   plays,
   pointsBudgetOf,
 } from '../../../core/battle'
@@ -68,6 +69,25 @@ export const atBattleSize = (setup: RosterSetup, limit: number): RosterSetup => 
   borrowedDetachmentId: isKotcLimit(limit) ? setup.borrowedDetachmentId : null,
 })
 
+/** What the bar's pickers change. A save carries nothing else, so it can never write back an access or a rule set elsewhere meanwhile. */
+export const pickedSetup = ({ catalogueId, detachmentIds, disposition, limit, pointsBudget, borrowedDetachmentId }: RosterSetup) => ({
+  catalogueId,
+  detachmentIds,
+  disposition,
+  limit,
+  pointsBudget,
+  borrowedDetachmentId,
+})
+
+/** The optional rules with one switched. Dropping a rule drops what it bought, so a list keeps no disposition it no longer pays for. */
+export function withOptionalRule(setup: RosterSetup, rule: OptionalRuleId): Partial<RosterSetup> {
+  const on = plays(setup.optionalRules, rule)
+  return {
+    optionalRules: on ? setup.optionalRules.filter((id) => id !== rule) : [...setup.optionalRules, rule],
+    ...(on && rule === 'kotc-borrowed-disposition' ? { borrowedDetachmentId: null, disposition: null } : {}),
+  }
+}
+
 /** Why a setup's detachments can't be saved as they are, or null when they can. */
 export function detachmentsProblem(faction: RosterSetupFaction, setup: RosterSetup): string | null {
   if (faction.withoutDetachments) return setup.detachmentIds.length ? `${faction.displayName} armies take no detachment.` : null
@@ -79,19 +99,31 @@ export function detachmentsProblem(faction: RosterSetupFaction, setup: RosterSet
   return pointsError
 }
 
+const carried = (unit: RosterSetupReview['before']['units'][number]) => [
+  ...unit.enhancements,
+  ...unit.upgrades,
+  ...unit.choices.flatMap((choice) => (choice.chosen ? [`${choice.key}=${choice.chosen}`] : [])),
+]
+
 /**
  * Whether a change can save without its player reading a review first: every unit keeps its choices, and nothing is
  * illegal, over budget or unchecked that was not before.
  */
 export function savesWithoutReview({ source, candidate, before, after }: RosterSetupReview) {
+  if (!source.picks.length) return true
   if (JSON.stringify(source.picks) !== JSON.stringify(candidate.picks)) return false
+  // A detachment can give a unit an Enhancement of its own, which no pick holds.
+  const held = new Map(after.units.map((unit) => [unit.key, new Set(carried(unit))]))
+  if (!before.units.every((unit) => carried(unit).every((item) => held.get(unit.key)?.has(item)))) return false
   const problems = (draft: typeof source, price: typeof before) => [
-    ...(price.points > pointsBudgetOf(draft) && enforces(draft.waivedRules, 'points-limit') ? ['over budget'] : []),
     ...(price.detachmentError ? [price.detachmentError] : []),
     ...(price.borrowedError ? [price.borrowedError] : []),
     ...blockingErrors(price.errors, draft.waivedRules).map((error) => `${error.entryName}: ${error.message}`),
     ...price.unhandled,
   ]
+  // Going further over the points is a new problem, though the list was over already.
+  const overrun = (draft: typeof source, price: typeof before) => Math.max(price.points - pointsBudgetOf(draft), 0)
+  if (enforces(candidate.waivedRules, 'points-limit') && overrun(candidate, after) > overrun(source, before)) return false
   const known = new Set(problems(source, before))
   return problems(candidate, after).every((problem) => known.has(problem))
 }

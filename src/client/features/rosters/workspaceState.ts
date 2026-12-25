@@ -7,9 +7,6 @@ const STATE_PREFIX = 'praetorium.workspace-state:'
 /** The setup a player has open and not yet saved. */
 export const SETUP_STATE = 'roster-setup'
 
-/** The picker open on a roster's setup bar, with what is chosen in it. */
-export const SETUP_PART_STATE = 'roster-setup-part'
-
 /** The stored text, unparsed, for rendering through `useSyncExternalStore`, which needs a value that compares equal. */
 export const readStoredWorkspaceState = (path: string, name: string) => readSessionValue(`${STATE_PREFIX}${path}:${name}`)
 

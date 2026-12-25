@@ -1,7 +1,19 @@
 import { downloadOfflineAppAtOnce, waitForOfflineApp } from './offline'
 import { expect, type Locator, test, type Page } from './test'
-import { retryUntilVisible, savedArmy, waitForRosterSave, desktopContext, pressBattleSize, setupReview } from './account'
-import { expectNoHorizontalOverflow } from './builder.harness'
+import {
+  retryUntilVisible,
+  savedArmy,
+  waitForRosterSave,
+  desktopContext,
+  pressBattleSize,
+  setupReview,
+  buildFaction,
+  chooseOption,
+  confirmSetupReview,
+  pressDetachments,
+  renameRoster,
+} from './account'
+import { add, expectNoHorizontalOverflow } from './builder.harness'
 import { screenshot } from './screenshots'
 
 async function reviewedArmy(page: Page) {
@@ -114,6 +126,37 @@ test('a change that costs the list nothing saves at once, and Undo puts it back'
     detachmentId: source.detachmentId,
     picks: source.picks,
   })
+})
+
+test('a review refuses a roster changed elsewhere since, and keeps that change', async ({ page, context }) => {
+  await page.setViewportSize(desktopContext.viewport)
+  const { id, operator, source } = await reviewedArmy(page)
+  await pressDetachments(page, 'Skyshroud Spearhead')
+  const review = setupReview(page)
+  await expect(review).toContainText('Removed choices: Mark of the Nekrosor')
+  const second = await context.newPage()
+  await second.goto(`/rosters/${id}`)
+  await renameRoster(second, 'Concurrent edit')
+  await review.getByRole('button', { name: 'Confirm changes' }).click()
+  await expect(review.getByRole('alert')).toContainText('changed after your review')
+  const kept = (await operator.roster(id))!
+  expect({ name: kept.name, detachmentId: kept.detachmentId }).toEqual({ name: 'Concurrent edit', detachmentId: source.detachmentId })
+})
+
+test('a new roster takes its battle size before its detachments, and changing its faction later removes its units', async ({ page }) => {
+  await page.setViewportSize(desktopContext.viewport)
+  await page.goto('/rosters/new')
+  await buildFaction(page, 'Necrons')
+  await pressBattleSize(page, /^Incursion/)
+  await expect(page.getByRole('button', { name: 'Battle size: Incursion', exact: true })).toBeVisible()
+  await pressDetachments(page, 'Cryptek Conclave')
+  await add(page, 'Immortals')
+  await chooseOption(page, 'Faction', 'Orks')
+  await expect(page.getByRole('dialog', { name: 'Detachments', exact: true })).toContainText('removes 1 unit from this list')
+  await pressDetachments(page, 'War Horde')
+  await confirmSetupReview(page)
+  await expect(page.getByRole('combobox', { name: 'Faction' })).toContainText('Orks')
+  await expect(page.locator('[data-unit]')).toHaveCount(0)
 })
 
 test('reviewed setup survives an offline reload and reconnects with the same selected units', async ({ page, context }) => {

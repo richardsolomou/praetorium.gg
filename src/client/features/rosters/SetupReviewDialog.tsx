@@ -1,4 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { Problem } from '../../components/Problem'
@@ -6,19 +7,22 @@ import { errorMessage } from '../../queryClient'
 import { type RosterSetupReview, verifySetupReview } from './rosterSetupReview'
 import { SetupConsequences } from './SetupConsequences'
 
-/** What a change made from the roster's bar does to its units, read before it saves. */
+/** What a setup change does to the list's units, read before it saves. */
 export function SetupReviewDialog({
   review,
   guest,
   onBack,
   onCancel,
   onConfirm,
+  children,
 }: {
   review: RosterSetupReview
   guest: boolean
   onBack: () => void
   onCancel: () => void
-  onConfirm: (review: RosterSetupReview) => Promise<void>
+  onConfirm: (review: RosterSetupReview) => void | Promise<void>
+  /** What else the player settles as they confirm. */
+  children?: ReactNode
 }) {
   const confirming = useMutation({
     mutationFn: async () => {
@@ -35,6 +39,7 @@ export function SetupReviewDialog({
         </DialogHeader>
         <DialogBody>
           <SetupConsequences review={review} guest={guest} />
+          {children}
         </DialogBody>
         <DialogFooter className="flex-row flex-wrap items-center justify-end">
           {confirming.isError ? (

@@ -11,7 +11,7 @@ import { convertAsVariantOf } from './rosterLibrary'
 import type { RosterSetupReview } from './rosterSetupReview'
 import { RosterSetupBar, type SetupPartDraft } from './RosterSetupBar'
 import { RosterSetupDialog, type RosterSetup } from './RosterSetupDialog'
-import { SETUP_PART_STATE, SETUP_STATE, useWorkspaceState } from './workspaceState'
+import { SETUP_STATE, useWorkspaceState } from './workspaceState'
 
 type SetupDialogProps = Parameters<typeof RosterSetupDialog>[0]
 
@@ -59,7 +59,7 @@ export function useRosterSetupEditor({
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [setupDraft, setSetupDraft] = useWorkspaceState<RosterSetup>(workspacePath, SETUP_STATE)
-  const [part, setPart] = useWorkspaceState<SetupPartDraft>(workspacePath, SETUP_PART_STATE)
+  const [part, setPart] = useState<SetupPartDraft | null>(null)
   const [setupMode, setSetupMode] = useState<'edit' | 'convert'>('edit')
   const editingSetup = setupDraft !== null
   const { catalogueId } = setup
@@ -129,7 +129,7 @@ export function useRosterSetupEditor({
         guest={Boolean(guest)}
         open={part}
         onOpen={setPart}
-        onSave={({ name: _name, ...change }) => {
+        onSave={(change) => {
           setSetup((current) => ({ ...current, ...change }))
           if (change.catalogueId && change.catalogueId !== catalogueId) onFactionChanged()
         }}

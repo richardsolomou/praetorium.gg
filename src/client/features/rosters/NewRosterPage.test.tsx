@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act } from 'react'
+import { act, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
 import type { OfferedPatrol } from '../../../core/combatPatrol'
@@ -36,6 +36,17 @@ const factions = [
 ]
 
 const start = vi.fn()
+const kept = vi.hoisted(() => ({ draft: null as { id: string } | null }))
+vi.mock('./guestDraft', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./guestDraft')>()),
+  // The page read its device before another tab kept a roster there.
+  peekGuestDraft: () => null,
+  readGuestDraft: () => kept.draft,
+}))
+vi.mock('@tanstack/react-router', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tanstack/react-router')>()),
+  Link: ({ children }: { children: ReactNode }) => <a href="/">{children}</a>,
+}))
 vi.mock('./newRoster', () => ({ useNewRoster: () => ({ start, pending: false, saveError: undefined }) }))
 vi.mock('../../functions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../functions')>()),
@@ -43,7 +54,7 @@ vi.mock('../../functions', async (importOriginal) => ({
 }))
 vi.mock('../onboarding/GuideHelp', () => ({ GuideHelp: () => null }))
 
-it('starts a Combat Patrol with the patrol chosen, and offers only factions that have one', async () => {
+async function openPage() {
   const container = document.body.appendChild(document.createElement('div'))
   const root = createRoot(container)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
@@ -57,7 +68,19 @@ it('starts a Combat Patrol with the patrol chosen, and offers only factions that
     ),
   )
   const labelled = (label: string) => document.querySelector<HTMLElement>(`[aria-label="${label}"]`)
-  const press = (label: string) => act(async () => labelled(label)!.click())
+  return {
+    labelled,
+    press: (label: string) => act(async () => labelled(label)!.click()),
+    close: async () => {
+      await act(async () => root.unmount())
+      client.clear()
+      container.remove()
+    },
+  }
+}
+
+it('starts a Combat Patrol with the patrol chosen, and offers only factions that have one', async () => {
+  const { labelled, press, close } = await openPage()
   try {
     // A points list needs only its faction; its size is what the page was opened at.
     await press('Build Knights')
@@ -78,8 +101,20 @@ it('starts a Combat Patrol with the patrol chosen, and offers only factions that
     await press('Select wing')
     expect(start).toHaveBeenLastCalledWith({ catalogueId: 'custodes', detachmentIds: ['combat-patrol:wing'], limit: 0 })
   } finally {
-    await act(async () => root.unmount())
-    client.clear()
-    container.remove()
+    await close()
+  }
+})
+
+it('keeps the roster another tab made, rather than replacing it', async () => {
+  start.mockClear()
+  kept.draft = { id: 'built-elsewhere' }
+  const { press, close } = await openPage()
+  try {
+    await press('Build Orks')
+    expect(start).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain('This device keeps one roster')
+  } finally {
+    kept.draft = null
+    await close()
   }
 })

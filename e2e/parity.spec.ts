@@ -35,7 +35,6 @@ test('a private roster can be shared, indexed only while public, and made privat
     'true',
   )
   await chooseRosterDefault(page, 'Private')
-  await page.setViewportSize({ width: 390, height: 900 })
   await page.setViewportSize({ width: 1440, height: 900 })
   await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Shareable roster' })
   const rosterShareDialog = await openRosterShare(page)
