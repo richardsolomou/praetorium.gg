@@ -171,7 +171,7 @@ test('the old discovery address keeps its filters in Discover', async ({ page })
 })
 
 test('Discover names what a faction takes from the sources chosen, and the public list does not', async ({ page }) => {
-  // The seeded battles field this Detachment, and no test publishes an Orks list.
+  // The seeded battles field this Detachment, and no test's public Orks list spends enough points for Discover to show it.
   await page.goto('/rosters?view=discover&faction=orks')
   const taken = page.getByRole('group', { name: 'Most taken Detachments' }).getByRole('button', { name: /^Taktikal Brigade/ })
   await expect(taken).toHaveAccessibleName(/, taken by \d+(%| lists?)/, { timeout: 60_000 })
