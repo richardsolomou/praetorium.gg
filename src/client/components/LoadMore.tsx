@@ -28,7 +28,8 @@ export function LoadMore({
 export function useLoadNear(element: Element | null, loading: boolean, onLoad: () => void) {
   useEffect(() => {
     if (!element || loading) return
-    const observer = new IntersectionObserver(([entry]) => entry?.isIntersecting && onLoad(), { rootMargin: '400px' })
+    // Moving out of reach and back within one frame comes as two entries, and only the last says where it is now.
+    const observer = new IntersectionObserver((entries) => entries.at(-1)?.isIntersecting && onLoad(), { rootMargin: '400px' })
     observer.observe(element)
     return () => observer.disconnect()
   }, [element, loading, onLoad])
