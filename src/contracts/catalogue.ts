@@ -231,6 +231,7 @@ export type CanonicalCatalogue = {
     | 89
     | 90
     | 91
+    | 92
   revisions: Record<string, string>
   datasheets: CanonicalDatasheet[]
   detachments: CanonicalDetachment[]

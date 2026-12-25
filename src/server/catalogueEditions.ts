@@ -286,11 +286,7 @@ export function catalogueEditionLoaders(
         return ready
       }
       return compile(`base:${catalogueId}`, function* () {
-        const result = yield* canonicalCatalogueFromSnapshotSteps(
-          { ...loaded, factions: loaded.factions.filter((faction) => faction.id === catalogueId) },
-          baseRules(),
-          directory,
-        )
+        const result = yield* canonicalCatalogueFromSnapshotSteps(loaded, baseRules(), directory, (bookId) => bookId === catalogueId)
         baseCanonical.set(catalogueId, result)
         return result
       })
@@ -309,14 +305,10 @@ export function catalogueEditionLoaders(
     if (!selected) return null
     return compile(key, function* () {
       const compiled = yield* canonicalCatalogueFromSnapshotSteps(
-        {
-          ...selected.catalogue,
-          factions: selected.catalogue.factions.filter((faction) =>
-            advertised.has(catalogueId) ? advertised.has(faction.id) : faction.id === catalogueId,
-          ),
-        },
+        selected.catalogue,
         selected.rules,
         editionDirectory(directory, configured(edition.id)!),
+        (bookId) => (advertised.has(catalogueId) ? advertised.has(bookId) : bookId === catalogueId),
       )
       const label = (faction: string) => `${faction} · ${editionLabel(edition)}`
       const result = {
