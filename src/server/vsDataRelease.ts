@@ -218,7 +218,7 @@ export function retiredVsDataLine(directory: string, editions: readonly { id: st
 
 /** A Stratagem record's typed facts, or none for any other record; the limit is read only from versioned facts. */
 function stratagemOf(
-  { kind, id, data }: Pick<z.infer<typeof recordSchema>, 'kind' | 'id' | 'data'>,
+  { kind, id, data }: z.infer<typeof refSchema> & { data: Omit<z.infer<typeof recordSchema>['data'], 'summary'> },
   identity: readonly { kind: string; id: string; name?: string }[],
 ): VsDataStratagem[] {
   const stratagem = typedStratagemSchema.safeParse(data.stratagem)
@@ -764,6 +764,10 @@ function vsDataConstructionOf(release: OpenRelease): VsDataConstruction {
   return construction
 }
 
+/** What a rule's record says beyond its words, which are not read here, as VS Data can hold a summary back. */
+const patrolRuleRecordSchema = z.object({
+  data: recordSchema.shape.data.pick({ ruleType: true, cp: true, detachment: true, stratagem: true, facts: true }),
+})
 const patrolRuleRefs = z.array(z.object({ kind: z.enum(['ability', 'patrol-rule']), id: z.string() }))
 
 /**
@@ -777,8 +781,8 @@ function patrolRuleReader(release: OpenRelease) {
   const named = (refs: unknown): PatrolRuleData[] =>
     patrolRuleRefs.parse(refs).map((ref) => {
       const file = paths.get(vsDataKey(ref))
-      const record = file === undefined ? undefined : z.object({ data: recordSchema.shape.data.partial() }).parse(release.read(file))
-      const [stratagem] = record ? stratagemOf({ ...ref, data: { summary: '', ...record.data } }, release.identity.entries) : []
+      const record = file === undefined ? undefined : patrolRuleRecordSchema.parse(release.read(file))
+      const [stratagem] = record ? stratagemOf({ ...ref, data: record.data }, release.identity.entries) : []
       return {
         ...ref,
         name: release.nameOf(ref.kind, ref.id),

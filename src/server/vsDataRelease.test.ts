@@ -1927,7 +1927,7 @@ it('gives a Combat Patrol’s rules their names, types and Stratagem timing, and
       units: [{ id: `${id}.lord`, name: 'Lord', warlord: true, models: [], abilities: [ref('patrol-rule', `${id}.stride`)] }],
       enhancements: [],
       stratagems: ['Advance'],
-      rules: [ref('ability', shared.id), ref('patrol-rule', `${id}.advance`)],
+      rules: [ref('ability', shared.id), ref('patrol-rule', `${id}.ward`), ref('patrol-rule', `${id}.advance`)],
     },
   }
   const detachment = { kind: 'detachment', id, name: 'Test Guard', aliases: [], category: 'rosters', data: { faction: 'necrons' } }
@@ -1937,7 +1937,9 @@ it('gives a Combat Patrol’s rules their names, types and Stratagem timing, and
     detachment: { kind: 'detachment', id },
     stratagem: { phases: ['movement'], turn: 'own' },
   })
-  writeFiles(directory, vsDataReleaseFiles([detachment, patrol, shared, rule('Stride', { ruleType: 'unit-ability' }), advance]))
+  // One VS Data holds back keeps its name, and stops no release.
+  const ward = rule('Ward', { ruleType: 'enhancement', summary: { unresolved: 'Repeated the official wording.' } })
+  writeFiles(directory, vsDataReleaseFiles([detachment, patrol, shared, rule('Stride', { ruleType: 'unit-ability' }), ward, advance]))
   const file = `${directory}.json`
   writeVsDataConstruction(directory, `${directory}.construction.json`)
   const construction = vsDataConstructionSchema.parse(JSON.parse(fs.readFileSync(`${directory}.construction.json`, 'utf8')))
@@ -1945,6 +1947,7 @@ it('gives a Combat Patrol’s rules their names, types and Stratagem timing, and
     units: [{ abilities: [{ kind: 'patrol-rule', id: `${id}.stride`, name: 'Stride', ruleType: 'unit-ability' }] }],
     rules: [
       { kind: 'ability', id: shared.id, name: 'Protocols', ruleType: 'army-rule' },
+      { kind: 'patrol-rule', id: `${id}.ward`, name: 'Ward', ruleType: 'enhancement' },
       { kind: 'patrol-rule', id: `${id}.advance`, name: 'Advance', stratagem: { cp: 1, phases: ['movement'], turn: 'own' } },
     ],
   })

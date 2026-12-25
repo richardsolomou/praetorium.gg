@@ -230,6 +230,22 @@ it('serves a retired record’s key the summary of the record replacing it, neve
   }).toEqual({ retired: 'Another rule.', active: 'Pick one of your units.' })
 })
 
+// Every list of a faction reads `unitsIn`, so a patrol's rules in it would grow pages that show none.
+it('serves a Combat Patrol’s own rules apart from the rules every list reads', () => {
+  const rule = {
+    kind: 'patrol-rule',
+    id: 'necrons.guard.advance',
+    category: 'combat-patrols',
+    summary: 'Advance as one.',
+    data: { ruleType: 'army-rule' },
+  }
+  const summaries = snapshot([{ update: 'MFM 1.7', summary: 'Pick one of your units.' }], [rule])!
+  expect([Object.keys(summaries.patrolRulesIn(null)), Object.keys(summaries.unitsIn(null).abilities)]).toEqual([
+    ['patrol-rule:necrons.guard.advance'],
+    ['necrons.test.focused-fire'],
+  ])
+})
+
 it('serves summaries by record key with the official source and citations they name, and null for one it lacks', () => {
   const summaries = snapshot([{ update: 'MFM 1.7', summary: 'Pick one of your units.', data: { provisional: true } }])
   const served = summaries!.summariesByKey(null, ['ability:necrons.test.focused-fire', 'ability:necrons.test.missing'])
