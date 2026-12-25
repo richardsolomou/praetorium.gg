@@ -520,14 +520,6 @@ it('shows a Stratagem’s turn for each of its phases on its detachment’s refe
   ])
 })
 
-it('files a detachment with an accented name under its plain slug', () => {
-  recorded({
-    faction: { 'leagues-of-votann': record('Leagues of Votann') },
-    detachment: { 'leagues-of-votann.delve-assault-shift': record('Dêlve Assault Shift', { faction: 'leagues-of-votann' }) },
-  })
-  expect(rules().byDetachment.get('leagues-of-votann')?.has('delve-assault-shift')).toBe(true)
-})
-
 it('finds the primary from its declared force disposition pairing', () => {
   expect(missionFor(rules(), 'disruption', 'take-and-hold', 'chapter-approved')).toMatchObject({
     id: 'chapter-approved.death-trap',

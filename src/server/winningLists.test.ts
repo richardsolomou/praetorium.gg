@@ -289,11 +289,11 @@ it('ranks datasheets by how many lists field them and sizes by how often they ar
 it('shows a list placed at two events once, at the newer one', async () => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'winning-lists-'))
   const id = '79bd96d67c746de718c92002c798f0ce'
-  const finish = (eventId: string, date: string, record: string) => ({
+  const finish = (eventId: string, date: string, result: string) => ({
     eventId,
     name: eventId,
     date,
-    players: [{ record, list: id }],
+    players: [{ record: result, list: id }],
     source: '40kstats',
   })
   const { id: _, record: __, event: ___, ...verdict } = list(id, 'x', [])

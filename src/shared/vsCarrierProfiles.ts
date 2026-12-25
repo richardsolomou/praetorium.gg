@@ -77,7 +77,7 @@ export function vsDataFiring(
   const lines = weaponLinesOf(index, catalogueId, entryId)
   const alike = (line: WeaponLine) =>
     JSON.stringify([line.wargear, line.melee, normalizedName(line.name), line.onlyAgainst?.toSorted() ?? []])
-  const named = countBy(lines.map(alike))
+  const named = countBy(lines, alike)
   const readable = lines.filter(
     (line) => (line.onlyAgainst || !/ - hunter$/i.test(line.name)) && (!line.wargear || named.get(alike(line)) === 1),
   )
