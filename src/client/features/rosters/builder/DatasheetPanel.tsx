@@ -27,6 +27,7 @@ import { InvulnerableSaves, shownSaves } from '../../../components/InvulnerableS
 import { useTransportCapacity } from '../../../components/TransportCapacity'
 import { ProfileRules } from '../ProfileRules'
 import { ReminderButton, type ReminderControls } from '../ReminderButton'
+import { ChipRow } from '../../../components/ChipRow'
 import { Problem } from '../../../components/Problem'
 import { abilityRecordKey } from '../../../../core/datasheet'
 import { formatList } from '../../../../core/text'
@@ -35,18 +36,6 @@ import type { DetachmentRule } from './useDetachmentRules'
 import { abilityRemoval, printedAbilities } from './AbilityChip'
 import { StaleChanges } from './CustomStats'
 import { useWrittenAbilities } from './CustomUnit'
-
-const ROW_LABEL = 'eyebrow mr-1'
-
-/** A row of chips led by its label, as a printed datasheet lists CORE: and FACTION: abilities and its keywords. */
-function ChipRow({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex flex-wrap items-center gap-1">
-      <h3 className={ROW_LABEL}>{label}</h3>
-      {children}
-    </div>
-  )
-}
 
 type Props = {
   catalogueId: string
@@ -196,7 +185,7 @@ export function DatasheetPanel({
         written={written}
         keywords={
           sheet.keywords.length ? (
-            <UnitKeywords key="keywords" className="min-w-0" sheet={sheet} heading={<h3 className={ROW_LABEL}>Keywords:</h3>} />
+            <UnitKeywords key="keywords" className="min-w-0" sheet={sheet} heading={<h3 className="eyebrow mr-1">Keywords:</h3>} />
           ) : null
         }
       />

@@ -93,6 +93,58 @@ const merged = <T extends Fielded>(whole: T, part: Partial<Fielded> = {}): T => 
 
 const piecesOf = (option: { name: string; pieces?: readonly string[] }) => option.pieces ?? [option.name]
 
+/** Gives a member the wargear and Enhancements of a loadout through the edits its own controls make. */
+function replay(edit: ReturnType<typeof pickEditor>, index: number, member: PricedUnit, fielded: Fielded) {
+  const options = member.choices.flatMap((choice) => choice.options.map((option) => ({ choice, option })))
+  for (const [key, count] of Object.entries(fielded.wargear)) {
+    const found = options.find(({ choice, option }) => !choice.kind && piecesOf(option).some((piece) => wargearKey(piece) === key))
+    if (!found) continue
+    const { choice, option } = found
+    if (choice.room > 1) edit.spread(index, choice.key, (counts) => ({ ...counts, [option.id]: Math.min(count, choice.room) }))
+    else edit.choose(index, choice.key, option.id)
+  }
+  for (const slug of fielded.enhancements) {
+    const found = options.find(({ choice, option }) => choice.kind && routeSlug(option.name) === slug)
+    if (found) edit.choose(index, found.choice.key, found.option.id)
+  }
+}
+
+/** What the search asks for, each part of which the player can let go or ask for again. */
+function AskedParts({ name, parts }: { name: string | undefined; parts: readonly Part[] }) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 text-xs">
+      <span className="text-dim">Searching for</span>
+      <span className="chip">{name}</span>
+      {parts.map((part) =>
+        part.asked ? (
+          <span key={part.id} className="chip inline-flex items-center gap-1">
+            {part.label}
+            <button
+              type="button"
+              aria-label={`Don't ask for ${part.label}`}
+              onClick={() => part.ask(false)}
+              className="text-faint hover:text-bone"
+            >
+              <X className="size-3.5" aria-hidden />
+            </button>
+          </span>
+        ) : (
+          <button
+            key={part.id}
+            type="button"
+            onClick={() => part.ask(true)}
+            className="chip inline-flex items-center gap-1 border-dashed text-dim hover:text-bone"
+          >
+            <Plus className="size-3.5" aria-hidden />
+            {part.label}
+          </button>
+        ),
+      )}
+      {parts.some((part) => part.asked) ? null : <span className="text-dim">any loadout</span>}
+    </div>
+  )
+}
+
 function UnitLikeBuilder({
   books,
   offered,
@@ -142,7 +194,7 @@ function UnitLikeBuilder({
   // added after it take the refreshed defaults (`firstOf`).
   useStartOver(
     () => {
-      resetPicks(startable ? [{ entryId: base, catalogueId, ...(firstPicks.has(base) ? { vs: firstPicks.get(base)! } : {}) }] : [])
+      resetPicks(startable ? [firstOf(base)] : [])
       startingPicks.startOver(startable ? [base] : [])
       restart()
     },
@@ -232,21 +284,6 @@ function UnitLikeBuilder({
   }))
   const memberOptions = memberGroups.reduce((total, group) => total + group.items.length, 0)
 
-  /** Goes through the edits its own controls make. */
-  const replay = (index: number, member: PricedUnit, fielded: Fielded) => {
-    const options = member.choices.flatMap((choice) => choice.options.map((option) => ({ choice, option })))
-    for (const [key, count] of Object.entries(fielded.wargear)) {
-      const found = options.find(({ choice, option }) => !choice.kind && piecesOf(option).some((piece) => wargearKey(piece) === key))
-      if (!found) continue
-      const { choice, option } = found
-      if (choice.room > 1) edit.spread(index, choice.key, (counts) => ({ ...counts, [option.id]: Math.min(count, choice.room) }))
-      else edit.choose(index, choice.key, option.id)
-    }
-    for (const slug of fielded.enhancements) {
-      const found = options.find(({ choice, option }) => choice.kind && routeSlug(option.name) === slug)
-      if (found) edit.choose(index, found.choice.key, found.option.id)
-    }
-  }
   const settled = !price.isFetching
   // Each step waits for the price of the last; listing every value it reads would re-run it just the same.
   // oxlint-disable-next-line react-hooks/exhaustive-deps
@@ -263,7 +300,7 @@ function UnitLikeBuilder({
       return
     }
     if (!restoring.applied) {
-      replay(0, unit, restoring)
+      replay(edit, 0, unit, restoring)
       if (restoring.copies !== undefined) {
         setCopies(restoring.copies)
         setCopiesAsked(true)
@@ -282,7 +319,7 @@ function UnitLikeBuilder({
       setRestoring({ ...restoring, partner: { ...restoring.partner, models: undefined } })
       return
     }
-    replay(1, partnerUnit, restoring.partner)
+    replay(edit, 1, partnerUnit, restoring.partner)
     setRestoring(null)
   })
 
@@ -516,36 +553,7 @@ function UnitLikeBuilder({
         </div>
       </DialogBody>
       <DialogFooter className="flex-col items-stretch gap-2 border-t border-edge px-4 py-3 sm:flex-col">
-        <div className="flex flex-wrap items-center gap-1.5 text-xs">
-          <span className="text-dim">Searching for</span>
-          <span className="chip">{chosen?.name}</span>
-          {parts.map((part) =>
-            part.asked ? (
-              <span key={part.id} className="chip inline-flex items-center gap-1">
-                {part.label}
-                <button
-                  type="button"
-                  aria-label={`Don't ask for ${part.label}`}
-                  onClick={() => part.ask(false)}
-                  className="text-faint hover:text-bone"
-                >
-                  <X className="size-3.5" aria-hidden />
-                </button>
-              </span>
-            ) : (
-              <button
-                key={part.id}
-                type="button"
-                onClick={() => part.ask(true)}
-                className="chip inline-flex items-center gap-1 border-dashed text-dim hover:text-bone"
-              >
-                <Plus className="size-3.5" aria-hidden />
-                {part.label}
-              </button>
-            ),
-          )}
-          {kept.length ? null : <span className="text-dim">any loadout</span>}
-        </div>
+        <AskedParts name={chosen?.name} parts={parts} />
         <div className="flex justify-end gap-2">
           <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
           <Button

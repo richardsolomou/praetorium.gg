@@ -1,11 +1,11 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { CompactLoadout } from './builder/compactLoadout'
-import { useNavigate, useRouterState } from '@tanstack/react-router'
+import { useRouterState } from '@tanstack/react-router'
 import { ArrowLeft, SlidersHorizontal } from 'lucide-react'
 import { posthog } from 'posthog-js'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { attachedUnitCount, attachmentHost } from '../../../core/attachedUnits'
+import { attachedUnitCount } from '../../../core/attachedUnits'
 import type { BuiltRoster, FormatRuleId, Secondary, Stratagem } from '../../../core/battle'
 import { blockingErrors } from '../../../core/rosterLegality'
 import { enforces, type OptionalRuleId, ROSTER_NAME_MAX_LENGTH, waivedFormatRules } from '../../../core/battle'
@@ -13,21 +13,19 @@ import type { RosterPick } from '../../../core/roster'
 import { useAbilityReminders } from './useAbilityReminders'
 import type { OlderCopy, RosterSource, RosterVisibility } from '../../../core/savedRoster'
 import type { Datasheet } from '../../../contracts/catalogue'
-import { rosterMatchup, type SimulatorRosterSource } from '../../../contracts/simulatorState'
+import type { SimulatorRosterSource } from '../../../contracts/simulatorState'
 import { factionIndexQuery, factionQuery, type Fielded, meQuery, setupPriceQuery, unitsQuery } from '../../queries'
 import { errorMessage } from '../../queryClient'
 import { readStoredValue, useStoredValue, writeStoredValue } from '../../storedValue'
 import { DatasheetPanel } from './builder/DatasheetPanel'
-import { changedDraftSpreadCounts, changedDraftVsCounts, withDraftSpreadCounts } from './builder/loadoutModel'
-import { Picker, type PickerFilter } from './builder/Picker'
+import { Picker } from './builder/Picker'
 import { shownKind } from './builder/pickerRows'
-import { NON_MATCHED_PLAY_KINDS } from '../../../core/name'
-import { keepHiddenDatasheetSources, useHiddenDatasheetSources } from '../../datasheetSources'
+import { usePickerFilters } from './usePickerFilters'
 import { SaveLoadoutDialog } from './builder/SaveLoadoutDialog'
 import { Pane } from './builder/Pane'
 import { useRosterPanes } from './builder/useRosterPanes'
 import { detachmentRuleOwners, useDetachmentRules } from './builder/useDetachmentRules'
-import { canAddCopy, draftModelKinds, draftModels, heldCopies, unitLimitMessage, usePicks } from './builder/usePicks'
+import { canAddCopy, draftModels, heldCopies, unitLimitMessage, usePicks } from './builder/usePicks'
 import type { RosterSetup, RosterSetupFaction } from './RosterSetupDialog'
 import { RosterExportDialog } from './RosterExportDialog'
 import { RosterExchangeDialog } from './RosterExchangeDialog'
@@ -59,12 +57,12 @@ import { PhaseSheetDialog } from './PhaseSheetDialog'
 import { PhaseSheetPrint } from './PhaseSheetPrint'
 import { RosterStatsDialog } from './RosterStatsDialog'
 import type { ReadRoster } from './useRosterReading'
-import { RosterSimulator, usePreloadedSimulator } from './RosterSimulator'
+import { useRosterCombat } from './useRosterCombat'
 import { rosterDrops } from '../../../core/rosterStats'
-import { fieldedPicks, type CombatRoster } from '../simulator/useCombatant'
+import { fieldedPicks } from '../simulator/useCombatant'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { useAccountPrompt } from './AccountPrompt'
-import { toggled, withMember } from '../../../core/collections'
+import { withMember } from '../../../core/collections'
 import { usePrintWhenReady } from './usePrintWhenReady'
 import { factionDisposition } from '../../components/rosterSetup'
 import { pointsOver } from './builder/PointsChip'
@@ -83,7 +81,8 @@ import { advanceOnboarding, ONBOARDING_FOCUS_EVENT, type OnboardingFocus } from 
 import { conversionPick, useConversionRow } from './RosterConversionChanges'
 import { carrierChecks, CarrierCheckStrip } from './carrierCheck'
 import { rosterCards, RosterUnitShelves } from './RosterUnitShelves'
-import { RemoveCustomisation, useCustomiseMode } from './builder/CustomUnit'
+import { draftedUnit } from './draftedUnit'
+import { useUnitCustomising } from './useUnitCustomising'
 import { shownCustom } from './customUnitPicks'
 import { LoadoutPaneActions, LoadoutPaneTools } from './LoadoutPaneActions'
 import type { PickBases } from './builder/BaseSizes'
@@ -169,7 +168,7 @@ const leaveRead = () => writeStoredValue(READ_ONLY_PREFERENCE, 'false')
 
 /** Leaves Read for Edit, and says so, when the player adds a unit to a list they are reading. */
 function switchToEditToAdd(unitName: string) {
-  writeStoredValue(READ_ONLY_PREFERENCE, 'false')
+  leaveRead()
   announceSwitchToEdit(unitName)
 }
 
@@ -177,7 +176,6 @@ function announceSwitchToEdit(unitName: string) {
   toast(`Switched to Edit to add ${unitName}`, { id: 'switched-to-edit', duration: 3000 })
 }
 
-/** Prices and legality come from the server, because the catalogue is 90MB. */
 /** A Combat Patrol is a fixed force, read on a screen of its own; every other list is built here. */
 export function ListBuilder(props: Props) {
   return isPatrolList(props.initial) && !props.frozen ? <PatrolRoster {...props} /> : <PointsListBuilder {...props} />
@@ -203,7 +201,6 @@ function PointsListBuilder({
   guest,
   requested,
 }: Props) {
-  const navigate = useNavigate()
   const path = useRouterState({ select: (state) => state.location.href.split('#', 1)[0] ?? state.location.pathname })
   const discoverySource = useRouterState({ select: (state) => state.location.state.discoverySource })
   const { data: me } = useQuery(meQuery())
@@ -224,10 +221,6 @@ function PointsListBuilder({
   const [savedPrep, setSavedPrep] = useState(prep)
   const previewLimitId = useId()
   const abilityAlerts = useAbilityReminders(Boolean(guest))
-  const [combatRoster, setCombatRoster] = useState<CombatRoster | null>(null)
-  const closeCombat = useCallback(() => setCombatRoster(null), [])
-  usePreloadedSimulator()
-  const [compareTargets, setCompareTargets] = useState(false)
   const [reference, setReference] = useState<{ entryId: string; route: Datasheet['referenceRoute'] | undefined } | null>(null)
   const [lending, setLending] = useState(false)
   const [planning, setPlanning] = useState(false)
@@ -263,12 +256,7 @@ function PointsListBuilder({
     return () => window.removeEventListener(ONBOARDING_FOCUS_EVENT, reveal)
   }, [closeAllPanes, showing, wideWorkspace])
   const [pickerQuery, setPickerQuery] = useState('')
-  const [localPickerFilters, setLocalPickerFilters] = useState<Set<PickerFilter>>(new Set())
-  const hiddenSources = useHiddenDatasheetSources()
-  const pickerFilters = useMemo(
-    () => new Set<PickerFilter>([...localPickerFilters, ...NON_MATCHED_PLAY_KINDS.filter((kind) => !hiddenSources.has(kind))]),
-    [localPickerFilters, hiddenSources],
-  )
+  const { hiddenSources, pickerFilters, togglePickerFilter } = usePickerFilters()
   const factionRead = useQuery({
     ...factionQuery(catalogueId),
     enabled: Boolean(catalogueId) && initialFaction?.id !== catalogueId,
@@ -305,13 +293,6 @@ function PointsListBuilder({
   const toggleWaivedRule = useCallback(
     (rule: FormatRuleId) => setSetup((current) => ({ ...current, waivedRules: withMember(current.waivedRules, rule) })),
     [],
-  )
-  const togglePickerFilter = useCallback(
-    (filter: PickerFilter) => {
-      if (filter === 'legends' || filter === 'crucible') keepHiddenDatasheetSources(toggled(hiddenSources, filter))
-      else setLocalPickerFilters((current) => toggled(current, filter))
-    },
-    [hiddenSources],
   )
 
   const listName = name.trim()
@@ -383,6 +364,7 @@ function PointsListBuilder({
     preparePrint()
   }, [deviceCopyTakenIn, frozenReference, preparePrint, printReady])
   usePrintWhenReady(printReady && frozenReference)
+  const { openCombat, simulator } = useRosterCombat({ setup, name: shownName, positioned, annotated, savedId, simulatorSource })
   const actions = useRosterActions({
     savedId,
     fielded,
@@ -440,7 +422,7 @@ function PointsListBuilder({
   const onRequestedAdd = useCallback(
     (entryId: string) => {
       if (!editable || readStoredValue(READ_ONLY_PREFERENCE) !== 'true') return
-      writeStoredValue(READ_ONLY_PREFERENCE, 'false')
+      leaveRead()
       switchedToAdd.current = entryId
     },
     [editable],
@@ -516,8 +498,8 @@ function PointsListBuilder({
     [catalogueId, positioned, preview],
   )
   const [savingLoadout, setSavingLoadout] = useState<{ index: number; whole: boolean } | null>(null)
-  const openSaveLoadout = useCallback((index: number) => setSavingLoadout({ index, whole: false }), [setSavingLoadout])
-  const openSaveAttachedUnit = useCallback((index: number) => setSavingLoadout({ index, whole: true }), [setSavingLoadout])
+  const openSaveLoadout = useCallback((index: number) => setSavingLoadout({ index, whole: false }), [])
+  const openSaveAttachedUnit = useCallback((index: number) => setSavingLoadout({ index, whole: true }), [])
   const { ask: askAccount } = account
   const askForLoadoutAccount = useCallback(() => askAccount('loadout'), [askAccount])
   const detach = useCallback((index: number) => join(index, undefined), [join])
@@ -548,47 +530,14 @@ function PointsListBuilder({
     },
     [setPreview, setSelected, setShowing],
   )
-  /**
-   * Customise mode is the open pane's, never the unit's, so anything drawn for it hangs on `customising` and not on
-   * `pick.custom`, which a customised unit keeps outside the mode.
-   */
-  const {
-    customising,
-    start: startCustomising,
-    done: doneCustomising,
-  } = useCustomiseMode(
-    building && !frozen && showing === 'loadout' && preview === null && selected !== null ? picks[selected]?.key : undefined,
+  const { customising, doneCustomising, paneDrawn, customise, removeCustom, removeDialog } = useUnitCustomising({
+    picks,
     takenIn,
-  )
-  // The pane keeps its scroll from unit to unit, so Customise on a unit it isn't showing draws it afresh, at the statline it changes first.
-  const [paneDrawn, setPaneDrawn] = useState(0)
-  // Read from a ref so the menu's handlers keep one identity as the selection moves, and the unit cards aren't redrawn.
-  const pane = useRef({ selected, showing, preview, takenIn })
-  useLayoutEffect(() => {
-    pane.current = { selected, showing, preview, takenIn }
-  }, [selected, showing, preview, takenIn])
-  const customise = useCallback(
-    (index: number) => {
-      const key = selection.current.picks[index]?.key
-      if (key === undefined) return
-      const { selected: open, showing: view, preview: previewing } = pane.current
-      if (index !== open || view !== 'loadout' || previewing !== null) setPaneDrawn((drawn) => drawn + 1)
-      selectUnit(index)
-      startCustomising(key)
-    },
-    [selectUnit, startCustomising],
-  )
-  // Asked while that unit is open in customise mode, the mode and the pane stay, showing it as printed.
-  const [removingCustom, setRemovingCustom] = useState<{ key: number; takenIn: number } | null>(null)
-  // A list taken in afresh numbers its units anew, so the key asked about may since name another unit.
-  const removingAt = removingCustom && removingCustom.takenIn === takenIn ? picks.findIndex((pick) => pick.key === removingCustom.key) : -1
-  const removeCustom = useCallback(
-    (index: number) => {
-      const key = selection.current.picks[index]?.key
-      if (key !== undefined) setRemovingCustom({ key, takenIn: pane.current.takenIn })
-    },
-    [setRemovingCustom],
-  )
+    open: showing === 'loadout' && preview === null ? selected : null,
+    enabled: building && !frozen,
+    onSelect: selectUnit,
+    onRemove: (index) => edit.customise(index, undefined),
+  })
   const reportUnit = useCallback(
     (index: number) => {
       const { picks: currentPicks, units: currentUnits, faction: rosterFaction, factions: books } = selection.current
@@ -696,31 +645,7 @@ function PointsListBuilder({
   const optimisticUnit = useMemo(
     () =>
       selectedUnit && selectedPick
-        ? {
-            ...selectedUnit,
-            size: { ...selectedUnit.size, models: selectedModels ?? selectedUnit.size.models },
-            // A VS pick's model cards are drawn from its draft too, so wargear a press replaces leaves them at once.
-            models: (pricePending && draftModelKinds(selectedPick, selectedUnit)) || selectedUnit.models,
-            // Pending counts build on the draft; the evaluated allocation wins once
-            // it arrives because changing one group can rebalance another.
-            choices: withDraftSpreadCounts(
-              selectedUnit.choices.map((choice) => ({
-                ...choice,
-                chosen: Object.hasOwn(selectedPick.choices ?? {}, choice.key) ? (selectedPick.choices?.[choice.key] ?? '') : choice.chosen,
-              })),
-              !pricePending
-                ? undefined
-                : selectedPick.vs && selectedUnit.vs
-                  ? changedDraftVsCounts(selectedPick.vs, evaluatedPick?.vs)
-                  : changedDraftSpreadCounts(selectedPick.spreads, evaluatedPick?.spreads),
-            ),
-            toggles: selectedUnit.toggles.map((toggle) => ({
-              ...toggle,
-              selected: Object.hasOwn(selectedPick.toggles ?? {}, toggle.key)
-                ? Boolean(selectedPick.toggles?.[toggle.key])
-                : toggle.selected,
-            })),
-          }
+        ? draftedUnit(selectedUnit, selectedPick, { models: selectedModels, evaluated: evaluatedPick, repricing: pricePending })
         : selectedUnit,
     [evaluatedPick, pricePending, selectedModels, selectedPick, selectedUnit],
   )
@@ -923,22 +848,9 @@ function PointsListBuilder({
     variantCompare.setPanelShown(true)
   }
 
-  const openCombat = (pickIndex: number, compare: boolean) => {
-    if (simulatorSource && !compare) {
-      const host = attachmentHost(positioned, pickIndex)
-      const { attachedTo: _attachedTo, note: _note, ...pick } = positioned[host]!
-      void navigate({ to: '/simulator', search: { s: rosterMatchup(catalogueId, pick, simulatorSource, host) } })
-      return
-    }
-    setCompareTargets(compare)
-    setCombatRoster({
-      ...setup,
-      // With a custom unit's abilities, which the simulator fields (`fieldedPicks`).
-      picks: fieldedPicks(positioned, annotated),
-      pickIndex,
-      // A fielded list is simulated as its battle froze it, never through the saved roster, which may since have changed or gone private.
-      ...(simulatorSource || savedId ? { saved: { source: simulatorSource ?? { id: savedId }, name: shownName || 'Roster' } } : {}),
-    })
+  const recordedUnit = (pick: number) => {
+    const at = conversionPick(picks, pick, takenIn)
+    return at === undefined ? undefined : units.find((unit) => unit.key === at)
   }
 
   return (
@@ -964,14 +876,7 @@ function PointsListBuilder({
                 ? units.reduce((count, unit) => count + unit.size.models, 0)
                 : undefined
           }
-          detachments={
-            frozen
-              ? frozen.detachments
-              : detachmentIds.flatMap((id) => {
-                  const detachment = faction?.detachments.find((candidate) => candidate.id === id)
-                  return detachment ? [{ id, name: detachment.name }] : []
-                })
-          }
+          detachments={frozen ? frozen.detachments : readRoster.detachments}
           disposition={frozen ? disposition : priced?.disposition}
           dispositions={frozen ? undefined : priced?.dispositions}
           actions={
@@ -1036,15 +941,11 @@ function PointsListBuilder({
             savedAt={conversionRow}
             conversion={{
               unitName: (pick) => {
-                const at = conversionPick(picks, pick, takenIn)
-                const unit = at === undefined ? undefined : units.find((candidate) => candidate.key === at)
+                const unit = recordedUnit(pick)
                 // A unit the price could only name by its entry ID has no name to show.
                 return unit && !unit.unnamed ? unit.name : undefined
               },
-              hasCard: (pick) => {
-                const at = conversionPick(picks, pick, takenIn)
-                return at !== undefined && units.some((unit) => unit.key === at)
-              },
+              hasCard: (pick) => recordedUnit(pick) !== undefined,
               dispositionName: (id) => factionDisposition(faction, id)?.name,
               retiredName: (entryId) => priced?.errors.find((error) => error.entryId === entryId)?.entryName,
               playing: priced ? { disposition: priced.disposition, choices: priced.dispositions } : undefined,
@@ -1338,19 +1239,10 @@ function PointsListBuilder({
         <RosterShareDialog open={sharing} onClose={() => setSharing(false)} {...rosterShare} />
         <RosterExportDialog exported={actions.exportText} onClose={actions.closeExport} />
         <RosterExchangeDialog exchange={actions.exchangeCode} onClose={actions.closeExchange} />
-        <RemoveCustomisation
-          open={removingAt >= 0 && building && !frozen}
-          onClose={() => setRemovingCustom(null)}
-          onConfirm={() => {
-            edit.customise(removingAt, undefined)
-            setRemovingCustom(null)
-          }}
-        />
+        {removeDialog}
         {account.prompt}
         {savedId && (editable || locked) && !guest ? (
-          <>
-            <RosterLoanDialog rosterId={savedId} open={lending} onClose={() => setLending(false)} />
-          </>
+          <RosterLoanDialog rosterId={savedId} open={lending} onClose={() => setLending(false)} />
         ) : null}
         {ownsSaved ? (
           <ConfirmDialog
@@ -1377,7 +1269,7 @@ function PointsListBuilder({
             onClose={() => setSavingLoadout(null)}
           />
         ) : null}
-        {combatRoster ? <RosterSimulator roster={combatRoster} startWithRosters={compareTargets} onClose={closeCombat} /> : null}
+        {simulator}
         {planning ? (
           <PlanDeploymentDialog
             // A placeholder price stands for picks by datasheet alone, so the planner waits for the real one rather than

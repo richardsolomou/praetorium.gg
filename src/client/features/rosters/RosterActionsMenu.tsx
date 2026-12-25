@@ -212,13 +212,6 @@ export function RosterActionsMenu({
     </>
   ) : null
 
-  // One trigger for both menus, so the guide finds the same control on a list the reader can edit and one they can't.
-  const actionsTrigger = (
-    <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Roster actions" data-onboarding="roster-actions" />}>
-      <EllipsisVertical />
-    </DropdownMenuTrigger>
-  )
-
   const canTrack = ownsSaved || guest
   const playSection =
     testTargets || planItem || canTrack ? (
@@ -240,10 +233,46 @@ export function RosterActionsMenu({
       </MenuSection>
     ) : null
 
-  return editable ? (
+  // The reader's own saved list. A visitor is offered the same, so they find out what signing up adds.
+  const own = editable ? Boolean(savedId) && !guest : locked
+  const offered = own || (editable && guest)
+  const lendItem = offered ? (
+    <DropdownMenuItem onClick={own ? onLend : () => onAsk('lend')}>
+      <HandHelping /> Lend to a friend
+    </DropdownMenuItem>
+  ) : null
+  const busy = editable && saving
+  const copyItems = offered ? (
     <>
-      {variantMenu}
-      {fixed ? null : (
+      <DropdownMenuItem
+        disabled={own && (busy || createVariant.isPending)}
+        onClick={() => (own ? createVariant.mutate(savedId) : onAsk('variant'))}
+      >
+        <GitBranchPlus /> Create variant
+      </DropdownMenuItem>
+      {splitItem}
+      <DropdownMenuItem
+        disabled={own && (busy || duplicateRoster.isPending)}
+        onClick={() => (own ? duplicateRoster.mutate() : onAsk('another-roster'))}
+      >
+        <Copy /> Duplicate
+      </DropdownMenuItem>
+    </>
+  ) : editable ? null : (
+    <DropdownMenuItem
+      disabled={duplicateRoster.isPending || !hasUnits}
+      onClick={() => (!signedIn && peekGuestDraft() ? onAsk('another-roster') : duplicateRoster.mutate())}
+    >
+      <Copy /> {signedIn ? 'Duplicate to my rosters' : 'Duplicate to this device'}
+    </DropdownMenuItem>
+  )
+
+  return (
+    <>
+      {editable || locked ? variantMenu : null}
+      {!editable ? (
+        saveToggle
+      ) : fixed ? null : (
         <Tooltip>
           <TooltipTrigger
             render={
@@ -277,78 +306,29 @@ export function RosterActionsMenu({
         </Tooltip>
       )}
       <DropdownMenu>
-        {actionsTrigger}
+        {/* One trigger for either menu, so the guide finds the same control on a list the reader can edit and one they can't. */}
+        <DropdownMenuTrigger
+          render={<Button variant="ghost" size="icon-sm" aria-label="Roster actions" data-onboarding="roster-actions" />}
+        >
+          <EllipsisVertical />
+        </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-max">
           {playSection}
-          <MenuSection label="Edit">
-            <DropdownMenuItem onClick={chosen('roster_setup_opened', onSetup)}>
-              <Pencil /> Edit roster setup
-            </DropdownMenuItem>
-            {savedId && !guest ? (
-              <DropdownMenuItem disabled={saving || lockRoster.isPending} onClick={() => lockRoster.mutate(true)}>
-                <Lock /> Lock roster
+          {editable ? (
+            <MenuSection label="Edit">
+              <DropdownMenuItem onClick={chosen('roster_setup_opened', onSetup)}>
+                <Pencil /> Edit roster setup
               </DropdownMenuItem>
-            ) : guest ? (
-              <DropdownMenuItem onClick={() => onAsk('lock')}>
-                <Lock /> Lock roster
-              </DropdownMenuItem>
-            ) : null}
-          </MenuSection>
-          <MenuSection label="Share">
-            {shareItem}
-            {exportItem}
-            {savedId && !guest ? (
-              <DropdownMenuItem onClick={onLend}>
-                <HandHelping /> Lend to a friend
-              </DropdownMenuItem>
-            ) : guest ? (
-              <DropdownMenuItem onClick={() => onAsk('lend')}>
-                <HandHelping /> Lend to a friend
-              </DropdownMenuItem>
-            ) : null}
-          </MenuSection>
-          {savedId || guest ? (
-            <>
-              <MenuSection label="Copy">
-                {savedId && !guest ? (
-                  <>
-                    <DropdownMenuItem disabled={saving || createVariant.isPending} onClick={() => createVariant.mutate(savedId)}>
-                      <GitBranchPlus /> Create variant
-                    </DropdownMenuItem>
-                    {splitItem}
-                    <DropdownMenuItem disabled={saving || duplicateRoster.isPending} onClick={() => duplicateRoster.mutate()}>
-                      <Copy /> Duplicate
-                    </DropdownMenuItem>
-                  </>
-                ) : (
-                  // Offered as an account offers them, so a visitor finds out what signing up adds.
-                  <>
-                    <DropdownMenuItem onClick={() => onAsk('variant')}>
-                      <GitBranchPlus /> Create variant
-                    </DropdownMenuItem>
-                    {splitItem}
-                    <DropdownMenuItem onClick={() => onAsk('another-roster')}>
-                      <Copy /> Duplicate
-                    </DropdownMenuItem>
-                  </>
-                )}
-              </MenuSection>
-            </>
-          ) : null}
-          {displaySection}
-          {manageSection}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </>
-  ) : (
-    <>
-      {locked ? variantMenu : null}
-      {saveToggle}
-      <DropdownMenu>
-        {actionsTrigger}
-        <DropdownMenuContent align="end" className="w-max">
-          {playSection}
-          {locked ? (
+              {offered ? (
+                <DropdownMenuItem
+                  disabled={own && (saving || lockRoster.isPending)}
+                  onClick={() => (own ? lockRoster.mutate(true) : onAsk('lock'))}
+                >
+                  <Lock /> Lock roster
+                </DropdownMenuItem>
+              ) : null}
+            </MenuSection>
+          ) : locked ? (
             <MenuSection label="Edit">
               <DropdownMenuItem disabled={lockRoster.isPending} onClick={() => lockRoster.mutate(false)}>
                 <LockOpen /> Unlock roster
@@ -358,36 +338,9 @@ export function RosterActionsMenu({
           <MenuSection label="Share">
             {shareItem}
             {exportItem}
-            {locked ? (
-              <DropdownMenuItem onClick={onLend}>
-                <HandHelping /> Lend to a friend
-              </DropdownMenuItem>
-            ) : null}
+            {lendItem}
           </MenuSection>
-          <MenuSection label="Copy">
-            {locked ? (
-              <>
-                <DropdownMenuItem disabled={createVariant.isPending} onClick={() => createVariant.mutate(savedId)}>
-                  <GitBranchPlus /> Create variant
-                </DropdownMenuItem>
-                {splitItem}
-                <DropdownMenuItem disabled={duplicateRoster.isPending} onClick={() => duplicateRoster.mutate()}>
-                  <Copy /> Duplicate
-                </DropdownMenuItem>
-              </>
-            ) : signedIn ? (
-              <DropdownMenuItem disabled={duplicateRoster.isPending || !hasUnits} onClick={() => duplicateRoster.mutate()}>
-                <Copy /> Duplicate to my rosters
-              </DropdownMenuItem>
-            ) : (
-              <DropdownMenuItem
-                disabled={duplicateRoster.isPending || !hasUnits}
-                onClick={() => (peekGuestDraft() ? onAsk('another-roster') : duplicateRoster.mutate())}
-              >
-                <Copy /> Duplicate to this device
-              </DropdownMenuItem>
-            )}
-          </MenuSection>
+          {copyItems ? <MenuSection label="Copy">{copyItems}</MenuSection> : null}
           {displaySection}
           {manageSection}
         </DropdownMenuContent>

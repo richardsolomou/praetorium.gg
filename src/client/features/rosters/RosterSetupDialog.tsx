@@ -429,33 +429,11 @@ export function RosterSetupDialog({
       ) : null}
 
       {dispositions.length && !patrolSize ? (
-        <fieldset>
-          <legend className="rubric">Force disposition</legend>
-          <p className="mt-1 text-xs text-dim">
-            {dispositions.length > 1
-              ? 'Your detachments offer these. You choose one before each battle, or when you seal the list for an event. Pick one now to have it chosen already.'
-              : 'Your Force disposition helps decide your primary mission in battle.'}
-          </p>
-          <div className="phone-bleed mt-2 grid border-t border-edge sm:grid-cols-2 sm:gap-x-4">
-            {dispositions.map((entry) => {
-              const chosen = selectedDisposition === entry.id
-              return (
-                <button
-                  key={entry.id}
-                  type="button"
-                  onClick={() => {
-                    if (dispositions.length > 1) changeDraft({ ...draft, disposition: chosen ? null : entry.id })
-                  }}
-                  aria-pressed={chosen}
-                  className={`flex min-h-12 items-center gap-3 border-b border-edge bleed-px-2 text-left transition-colors ${chosen ? 'bg-parchment/6' : 'hover:bg-raised'}`}
-                >
-                  <ChoiceMark chosen={chosen} />
-                  <span className={dispositionTag(entry.id)}>{entry.name}</span>
-                </button>
-              )
-            })}
-          </div>
-        </fieldset>
+        <DispositionField
+          dispositions={dispositions}
+          selected={selectedDisposition}
+          onChoose={(disposition) => changeDraft({ ...draft, disposition })}
+        />
       ) : null}
 
       {/* A new roster is named from its army until the builder's List name renames it. */}
@@ -479,32 +457,12 @@ export function RosterSetupDialog({
 
       {/* A visitor's draft stays on their device, and signing up gives it the account's default access. */}
       {guest ? null : (
-        <div>
-          <Label className="eyebrow block" htmlFor="setup-visibility">
-            Access
-          </Label>
-          <Select
-            disabled={mode === 'convert'}
-            value={draft.visibility}
-            onValueChange={(visibility: RosterVisibility | null) => changeDraft({ ...draft, visibility: visibility ?? 'private' })}
-          >
-            <SelectTrigger id="setup-visibility" aria-describedby="setup-visibility-reach" className="mt-1 h-11 w-full">
-              <SelectValue>
-                {(visibility: unknown) => VISIBILITY_NAME[visibility as RosterVisibility] ?? VISIBILITY_NAME.private}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {ROSTER_VISIBILITIES.map((visibility) => (
-                <SelectItem key={visibility} value={visibility}>
-                  {visibilityDetail(visibility, patrolSize)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <p id="setup-visibility-reach" className="mt-1.5 text-xs text-dim">
-            {visibilityReach(draft.visibility, patrolSize)}
-          </p>
-        </div>
+        <AccessField
+          value={draft.visibility}
+          patrol={patrolSize}
+          disabled={mode === 'convert'}
+          onChange={(visibility) => changeDraft({ ...draft, visibility })}
+        />
       )}
     </div>
   )
@@ -622,5 +580,80 @@ export function RosterSetupDialog({
         </DialogContent>
       </Dialog>
     </>
+  )
+}
+
+function DispositionField({
+  dispositions,
+  selected,
+  onChoose,
+}: {
+  dispositions: readonly { id: string; name: string }[]
+  selected: string | null
+  onChoose: (id: string | null) => void
+}) {
+  return (
+    <fieldset>
+      <legend className="rubric">Force disposition</legend>
+      <p className="mt-1 text-xs text-dim">
+        {dispositions.length > 1
+          ? 'Your detachments offer these. You choose one before each battle, or when you seal the list for an event. Pick one now to have it chosen already.'
+          : 'Your Force disposition helps decide your primary mission in battle.'}
+      </p>
+      <div className="phone-bleed mt-2 grid border-t border-edge sm:grid-cols-2 sm:gap-x-4">
+        {dispositions.map((entry) => {
+          const chosen = selected === entry.id
+          return (
+            <button
+              key={entry.id}
+              type="button"
+              onClick={() => {
+                if (dispositions.length > 1) onChoose(chosen ? null : entry.id)
+              }}
+              aria-pressed={chosen}
+              className={`flex min-h-12 items-center gap-3 border-b border-edge bleed-px-2 text-left transition-colors ${chosen ? 'bg-parchment/6' : 'hover:bg-raised'}`}
+            >
+              <ChoiceMark chosen={chosen} />
+              <span className={dispositionTag(entry.id)}>{entry.name}</span>
+            </button>
+          )
+        })}
+      </div>
+    </fieldset>
+  )
+}
+
+function AccessField({
+  value,
+  patrol,
+  disabled,
+  onChange,
+}: {
+  value: RosterVisibility
+  patrol: boolean
+  disabled: boolean
+  onChange: (visibility: RosterVisibility) => void
+}) {
+  return (
+    <div>
+      <Label className="eyebrow block" htmlFor="setup-visibility">
+        Access
+      </Label>
+      <Select disabled={disabled} value={value} onValueChange={(visibility: RosterVisibility | null) => onChange(visibility ?? 'private')}>
+        <SelectTrigger id="setup-visibility" aria-describedby="setup-visibility-reach" className="mt-1 h-11 w-full">
+          <SelectValue>{(visibility: unknown) => VISIBILITY_NAME[visibility as RosterVisibility] ?? VISIBILITY_NAME.private}</SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          {ROSTER_VISIBILITIES.map((visibility) => (
+            <SelectItem key={visibility} value={visibility}>
+              {visibilityDetail(visibility, patrol)}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <p id="setup-visibility-reach" className="mt-1.5 text-xs text-dim">
+        {visibilityReach(value, patrol)}
+      </p>
+    </div>
   )
 }

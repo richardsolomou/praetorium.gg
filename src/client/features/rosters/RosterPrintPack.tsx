@@ -1,6 +1,6 @@
 import { currentStratagemId } from '../../../core/legacyStratagemIds'
-import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Button } from '@/components/ui/button'
+import { type QueryClient, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { PrintPreparing, PrintScreen } from './PrintScreen'
 import { attachedUnitList } from '../../../core/attachedUnits'
 import { attachmentLabels } from '../../../core/attachmentRows'
 import { catalogueEditionId, rulesVersionLabel } from '../../../core/catalogueEdition'
@@ -71,111 +71,9 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
     queryKey: ['roster-print-pack', input],
     retry: false,
     gcTime: 0,
-    queryFn: async ({ signal }) => {
-      const picks = normalisePicks(input.picks)
-      const faction = await client.query({ ...factionQuery(input.catalogueId), staleTime: 0 })
-      if (!faction) throw new Error('The army reference is unavailable.')
-      // An ability only BSData prints finds its summary through its unit, so the pack also waits for the units of each
-      // book the list takes any from.
-      const books = new Set([input.catalogueId, ...input.picks.flatMap((pick) => (pick.catalogueId ? [pick.catalogueId] : []))])
-      for (const edition of new Set([...books].map(catalogueEditionId))) await client.query(ruleUnitsQuery(edition))
-      const selected = input.detachmentIds.map((id) => faction.detachments.find((detachment) => detachment.id === id))
-      if (selected.some((detachment) => !detachment)) throw new Error('A selected detachment reference is unavailable.')
-      const detachments = []
-      for (const detachment of selected) {
-        signal.throwIfAborted()
-        // The same read as the builder's, so the pack prints the Detachment the list shows, offline too.
-        const detail = await client.query({
-          ...listDetachmentQuery(input.catalogueId, faction.detachments, detachment!.id),
-          staleTime: 0,
-        })
-        if (!detail) throw new Error('A selected detachment reference is unavailable.')
-        detachments.push({
-          ...detail,
-          id: detachment!.id,
-          owner: detachmentRulesOwner(input.catalogueId, faction.slug, detachment!.slug, detail.vsDataId),
-        })
-      }
-      const cards = await client.query({
-        ...detachmentRulesQuery(
-          input.catalogueId,
-          input.price.detachments.map((detachment) => detachment.name),
-        ),
-        staleTime: 0,
-      })
-      if (!cards) throw new Error('The stratagem reference is unavailable.')
-      const units = []
-      for (const chunk of chunks(input.price.units, 3)) {
-        signal.throwIfAborted()
-        const batch = await Promise.all(
-          chunk.map(async (unit) => {
-            const pick = input.picks[unit.key]
-            const sheets = await client.query({
-              ...loadoutDatasheetsQuery(
-                pick?.catalogueId ?? input.catalogueId,
-                unit.entryId,
-                input.detachmentIds,
-                picks,
-                unit.key,
-                undefined,
-                false,
-                input.catalogueId,
-              ),
-              staleTime: 0,
-            })
-            if (!sheets?.selected || !sheets.available) throw new Error(`The reference for ${unit.name} is unavailable.`)
-            const catalogueId = pick?.catalogueId ?? input.catalogueId
-            return { ...unit, catalogueId, attachedTo: pick?.attachedTo, sheets, specials: printSpecials(unit) }
-          }),
-        )
-        units.push(...batch)
-      }
-      if (units.length !== input.picks.length)
-        throw new Error('Some roster selections could not be built. Review the roster before printing.')
-      const groups = attachedUnitList(units)
-      const embarks = new Map<number, { name: string; key: number; number: number }>()
-      if (input.picks.some((pick) => pick.embarkedIn !== undefined)) {
-        const details = await client.query({
-          ...unitBattleDetailsQuery(
-            input.catalogueId,
-            picks.map((pick) => pick.entryId),
-          ),
-          staleTime: 0,
-        })
-        if (!details?.length) throw new Error('Starting transports could not be checked.')
-        const fielded = startingEmbarks(fieldedUnits(frozenUnits(input.picks, input.price.units, details)))
-        const keys = new Map(fielded.map((unit, at) => [unit.key, input.price.units[at]!.key]))
-        const printed = new Map(groups.map(({ host }, at) => [host.key, { name: host.name, key: host.key, number: at + 1 }]))
-        for (const unit of fielded) {
-          if (!unit.embarkedIn) continue
-          const unitKey = keys.get(unit.key)
-          const transportKey = keys.get(unit.embarkedIn)
-          if (unitKey === undefined || transportKey === undefined) continue
-          const transport = printed.get(transportKey)
-          if (transport) embarks.set(unitKey, transport)
-        }
-      }
-      signal.throwIfAborted()
-      const checked = await client.query({
-        ...priceQuery(
-          input.catalogueId,
-          input.detachmentIds,
-          input.price.disposition ?? null,
-          input.limit,
-          picks,
-          input.waivedRules,
-          input.borrowedDetachmentId,
-          input.optionalRules,
-        ),
-        staleTime: 0,
-      })
-      if (!checked || checked.revision !== input.price.revision || checked.points !== input.price.points)
-        throw new Error('The army data changed while preparing the pack. Return to the roster and print again.')
-      return { faction, detachments, cards, groups: groups.map((group) => ({ ...group, transport: embarks.get(group.host.key) })) }
-    },
+    queryFn: ({ signal }) => preparePack(client, input, signal),
   })
 
-  type Pack = NonNullable<typeof data>
   // Whether VS Data has a weapon or core ability by `kind:id`, which joins the keywords and core abilities the pack prints.
   const abilities = useQuery(ruleAbilitySummariesQuery())
   const has = (key: string) => Boolean(abilities.data?.[key])
@@ -192,64 +90,20 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
   )
   // Each renders the summary read here (`drawn.summaryOf`), not one asked for on its own, so the pack prints only once
   // the very answers it shows are in.
-  const drawnRules = (pack: Pack): SourcedRule[] => [
-    ...pack.groups.flatMap(({ host, joined }) =>
-      [host, ...joined].flatMap(({ catalogueId, sheets, specials }) => [
-        ...datasheetPrintedRules(catalogueId, sheets.selected!),
-        ...specials.flatMap(({ name, option }) =>
-          option?.description && !option.vsDataId ? [specialRule(pack, name, option.description, option.detachment)] : [],
-        ),
-      ]),
-    ),
-    ...pack.detachments.flatMap((detachment) =>
-      detachment.rules.flatMap((rule) => (rule.description && !rule.vsDataId ? [detachmentRule(detachment, rule, rule.description)] : [])),
-    ),
-  ]
   const drawn = usePrintedSummaries(data ? drawnRules(data) : [])
-  // And every rule it prints by VS Data id, in the rules version of the book it is read in.
-  const printedRecords = (pack: Pack) => [
-    ...pack.groups.flatMap(({ host, joined }) =>
-      [host, ...joined].flatMap(({ catalogueId, sheets, specials }) => [
-        ...sheets.selected!.abilities.flatMap((ability) =>
-          ability.kind !== 'core' && ability.kind !== 'faction' && !ability.description && ability.vsDataId
-            ? [{ catalogueId, id: ability.vsDataId }]
-            : [],
-        ),
-        ...specials.flatMap(({ option }) => (option?.vsDataId ? [{ catalogueId: input.catalogueId, id: option.vsDataId }] : [])),
-      ]),
-    ),
-    ...pack.detachments.flatMap((detachment) =>
-      detachment.rules.flatMap((rule) => (rule.vsDataId ? [{ catalogueId: input.catalogueId, id: rule.vsDataId }] : [])),
-    ),
-    ...pack.faction.armyRules.flatMap((rule) => (rule.vsDataId ? [{ catalogueId: input.catalogueId, id: rule.vsDataId }] : [])),
-    ...[...pack.cards.core, ...pack.cards.stratagems].map((stratagem) => ({
-      catalogueId: input.catalogueId,
-      id: currentStratagemId(stratagem.key),
-    })),
-    ...appendix.flatMap((rule) => ('vsDataId' in rule ? [{ catalogueId: rule.catalogueId, id: rule.vsDataId }] : [])),
-  ]
-
-  const recordsSettled = useVsRecordsSettled(data ? printedRecords(data) : [])
+  const recordsSettled = useVsRecordsSettled(data ? printedRecords(data, input.catalogueId, appendix) : [])
   const settled = shown.settled && drawn.settled && recordsSettled && !abilities.isPending
   usePrintWhenReady(Boolean(data) && settled)
 
   if (!data)
     return (
-      <div className="space-y-3 p-4" data-print-hide>
-        <p role={isError ? 'alert' : 'status'}>
-          {isError
-            ? 'The complete battle reference pack could not be prepared. Retry or return to your roster.'
-            : 'Preparing battle reference pack…'}
-        </p>
-        {isError ? (
-          <Button variant="outline" onClick={() => void refetch()}>
-            Retry
-          </Button>
-        ) : null}
-        <Button variant="outline" onClick={onClose}>
-          Return to roster
-        </Button>
-      </div>
+      <PrintPreparing
+        failed={isError}
+        problem="The complete battle reference pack could not be prepared. Retry or return to your roster."
+        preparing="Preparing battle reference pack…"
+        onRetry={() => void refetch()}
+        onClose={onClose}
+      />
     )
 
   const stratagems = [...data.cards.core, ...data.cards.stratagems]
@@ -269,15 +123,7 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
       : []),
   ]
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto" data-roster-print-screen>
-      <div className="flex gap-2 p-3" data-print-hide>
-        <Button variant="outline" onClick={onClose}>
-          Return to roster
-        </Button>
-        <Button disabled={!settled} onClick={() => window.print()}>
-          Print battle reference pack
-        </Button>
-      </div>
+    <PrintScreen print="Print battle reference pack" ready={settled} onClose={onClose}>
       <div data-battle-reference-pack>
         <header className="pack-masthead">
           <p className="pack-kicker">Battle reference pack</p>
@@ -471,9 +317,153 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
         </div>
         <p>Rules summaries and prices from VS Data. Data sources: praetorium.gg/sources</p>
       </div>
-    </div>
+    </PrintScreen>
   )
 }
+
+type Pack = Awaited<ReturnType<typeof preparePack>>
+
+/** Reads everything the pack prints, failing where any of it is missing or has changed since the list was priced. */
+async function preparePack(client: QueryClient, input: RosterPrintInput, signal: AbortSignal) {
+  const picks = normalisePicks(input.picks)
+  const faction = await client.query({ ...factionQuery(input.catalogueId), staleTime: 0 })
+  if (!faction) throw new Error('The army reference is unavailable.')
+  // An ability only BSData prints finds its summary through its unit, so the pack also waits for the units of each
+  // book the list takes any from.
+  const books = new Set([input.catalogueId, ...input.picks.flatMap((pick) => (pick.catalogueId ? [pick.catalogueId] : []))])
+  for (const edition of new Set([...books].map(catalogueEditionId))) await client.query(ruleUnitsQuery(edition))
+  const selected = input.detachmentIds.map((id) => faction.detachments.find((detachment) => detachment.id === id))
+  if (selected.some((detachment) => !detachment)) throw new Error('A selected detachment reference is unavailable.')
+  const detachments = []
+  for (const detachment of selected) {
+    signal.throwIfAborted()
+    // The same read as the builder's, so the pack prints the Detachment the list shows, offline too.
+    const detail = await client.query({
+      ...listDetachmentQuery(input.catalogueId, faction.detachments, detachment!.id),
+      staleTime: 0,
+    })
+    if (!detail) throw new Error('A selected detachment reference is unavailable.')
+    detachments.push({
+      ...detail,
+      id: detachment!.id,
+      owner: detachmentRulesOwner(input.catalogueId, faction.slug, detachment!.slug, detail.vsDataId),
+    })
+  }
+  const cards = await client.query({
+    ...detachmentRulesQuery(
+      input.catalogueId,
+      input.price.detachments.map((detachment) => detachment.name),
+    ),
+    staleTime: 0,
+  })
+  if (!cards) throw new Error('The stratagem reference is unavailable.')
+  const units = []
+  // A full army's contextual reads are expensive, so at most three are in flight.
+  for (const chunk of chunks(input.price.units, 3)) {
+    signal.throwIfAborted()
+    const batch = await Promise.all(
+      chunk.map(async (unit) => {
+        const pick = input.picks[unit.key]
+        const sheets = await client.query({
+          ...loadoutDatasheetsQuery(
+            pick?.catalogueId ?? input.catalogueId,
+            unit.entryId,
+            input.detachmentIds,
+            picks,
+            unit.key,
+            undefined,
+            false,
+            input.catalogueId,
+          ),
+          staleTime: 0,
+        })
+        if (!sheets?.selected || !sheets.available) throw new Error(`The reference for ${unit.name} is unavailable.`)
+        const catalogueId = pick?.catalogueId ?? input.catalogueId
+        return { ...unit, catalogueId, attachedTo: pick?.attachedTo, sheets, specials: printSpecials(unit) }
+      }),
+    )
+    units.push(...batch)
+  }
+  if (units.length !== input.picks.length) throw new Error('Some roster selections could not be built. Review the roster before printing.')
+  const groups = attachedUnitList(units)
+  const embarks = new Map<number, { name: string; key: number; number: number }>()
+  if (input.picks.some((pick) => pick.embarkedIn !== undefined)) {
+    const details = await client.query({
+      ...unitBattleDetailsQuery(
+        input.catalogueId,
+        picks.map((pick) => pick.entryId),
+      ),
+      staleTime: 0,
+    })
+    if (!details?.length) throw new Error('Starting transports could not be checked.')
+    const fielded = startingEmbarks(fieldedUnits(frozenUnits(input.picks, input.price.units, details)))
+    const keys = new Map(fielded.map((unit, at) => [unit.key, input.price.units[at]!.key]))
+    const printed = new Map(groups.map(({ host }, at) => [host.key, { name: host.name, key: host.key, number: at + 1 }]))
+    for (const unit of fielded) {
+      if (!unit.embarkedIn) continue
+      const unitKey = keys.get(unit.key)
+      const transportKey = keys.get(unit.embarkedIn)
+      if (unitKey === undefined || transportKey === undefined) continue
+      const transport = printed.get(transportKey)
+      if (transport) embarks.set(unitKey, transport)
+    }
+  }
+  signal.throwIfAborted()
+  const checked = await client.query({
+    ...priceQuery(
+      input.catalogueId,
+      input.detachmentIds,
+      input.price.disposition ?? null,
+      input.limit,
+      picks,
+      input.waivedRules,
+      input.borrowedDetachmentId,
+      input.optionalRules,
+    ),
+    staleTime: 0,
+  })
+  if (!checked || checked.revision !== input.price.revision || checked.points !== input.price.points)
+    throw new Error('The army data changed while preparing the pack. Return to the roster and print again.')
+  return { faction, detachments, cards, groups: groups.map((group) => ({ ...group, transport: embarks.get(group.host.key) })) }
+}
+
+/** The rules the pack prints by their own words, each summary read before printing starts. */
+const drawnRules = (pack: Pack): SourcedRule[] => [
+  ...pack.groups.flatMap(({ host, joined }) =>
+    [host, ...joined].flatMap(({ catalogueId, sheets, specials }) => [
+      ...datasheetPrintedRules(catalogueId, sheets.selected!),
+      ...specials.flatMap(({ name, option }) =>
+        option?.description && !option.vsDataId ? [specialRule(pack, name, option.description, option.detachment)] : [],
+      ),
+    ]),
+  ),
+  ...pack.detachments.flatMap((detachment) =>
+    detachment.rules.flatMap((rule) => (rule.description && !rule.vsDataId ? [detachmentRule(detachment, rule, rule.description)] : [])),
+  ),
+]
+
+/** Every rule the pack prints by VS Data id, in the rules version of the book it is read in. */
+const printedRecords = (pack: Pack, listCatalogueId: string, appendix: readonly AppendixRule[]) => [
+  ...pack.groups.flatMap(({ host, joined }) =>
+    [host, ...joined].flatMap(({ catalogueId, sheets, specials }) => [
+      ...sheets.selected!.abilities.flatMap((ability) =>
+        ability.kind !== 'core' && ability.kind !== 'faction' && !ability.description && ability.vsDataId
+          ? [{ catalogueId, id: ability.vsDataId }]
+          : [],
+      ),
+      ...specials.flatMap(({ option }) => (option?.vsDataId ? [{ catalogueId: listCatalogueId, id: option.vsDataId }] : [])),
+    ]),
+  ),
+  ...pack.detachments.flatMap((detachment) =>
+    detachment.rules.flatMap((rule) => (rule.vsDataId ? [{ catalogueId: listCatalogueId, id: rule.vsDataId }] : [])),
+  ),
+  ...pack.faction.armyRules.flatMap((rule) => (rule.vsDataId ? [{ catalogueId: listCatalogueId, id: rule.vsDataId }] : [])),
+  ...[...pack.cards.core, ...pack.cards.stratagems].map((stratagem) => ({
+    catalogueId: listCatalogueId,
+    id: currentStratagemId(stratagem.key),
+  })),
+  ...appendix.flatMap((rule) => ('vsDataId' in rule ? [{ catalogueId: rule.catalogueId, id: rule.vsDataId }] : [])),
+]
 
 /** The priced names drop an upgrade's mark, so an option is joined by its own name, then by its slug, and each option to one name only. */
 function printSpecials(unit: Price['units'][number]) {

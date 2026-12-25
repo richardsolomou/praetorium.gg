@@ -633,27 +633,31 @@ function UnitActions({
   const saveLoadout = name ? `Save loadout for ${name}` : 'Save loadout'
   const report = name ? `Something wrong with ${name}?` : 'Something wrong?'
   const saving = Boolean(onSaveLoadout || onSaveAttachedUnit)
+  const saves = (
+    <>
+      {onSaveLoadout ? (
+        <Item onClick={onSaveLoadout}>
+          <BookmarkPlus /> <span className="min-w-0 wrap-anywhere">{saveLoadout}</span>
+        </Item>
+      ) : null}
+      {onSaveAttachedUnit ? (
+        <Item onClick={onSaveAttachedUnit}>
+          <Users /> Save attached unit
+        </Item>
+      ) : null}
+    </>
+  )
+  const reporting = onReport ? (
+    <Item onClick={onReport}>
+      <MessageSquareWarning /> <span className="min-w-0 wrap-anywhere">{report}</span>
+    </Item>
+  ) : null
   if (!editable)
     return (
       <>
-        {onSaveLoadout ? (
-          <Item onClick={onSaveLoadout}>
-            <BookmarkPlus /> <span className="min-w-0 wrap-anywhere">{saveLoadout}</span>
-          </Item>
-        ) : null}
-        {onSaveAttachedUnit ? (
-          <Item onClick={onSaveAttachedUnit}>
-            <Users /> Save attached unit
-          </Item>
-        ) : null}
-        {onReport ? (
-          <>
-            {saving ? <Separator /> : null}
-            <Item onClick={onReport}>
-              <MessageSquareWarning /> <span className="min-w-0 wrap-anywhere">{report}</span>
-            </Item>
-          </>
-        ) : null}
+        {saves}
+        {saving && onReport ? <Separator /> : null}
+        {reporting}
       </>
     )
   return (
@@ -686,16 +690,7 @@ function UnitActions({
         </Item>
       ) : null}
       {saving ? <Separator /> : null}
-      {onSaveLoadout ? (
-        <Item onClick={onSaveLoadout}>
-          <BookmarkPlus /> <span className="min-w-0 wrap-anywhere">{saveLoadout}</span>
-        </Item>
-      ) : null}
-      {onSaveAttachedUnit ? (
-        <Item onClick={onSaveAttachedUnit}>
-          <Users /> Save attached unit
-        </Item>
-      ) : null}
+      {saves}
       {onDetach ? (
         <>
           <Separator />
@@ -704,14 +699,8 @@ function UnitActions({
           </Item>
         </>
       ) : null}
-      {onReport ? (
-        <>
-          <Separator />
-          <Item onClick={onReport}>
-            <MessageSquareWarning /> <span className="min-w-0 wrap-anywhere">{report}</span>
-          </Item>
-        </>
-      ) : null}
+      {onReport ? <Separator /> : null}
+      {reporting}
       <Separator />
       <Item variant="destructive" onClick={onRemove}>
         <X /> <span className="min-w-0 wrap-anywhere">{name ? `Delete ${name}` : 'Delete unit'}</span>

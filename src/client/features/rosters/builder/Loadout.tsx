@@ -16,7 +16,7 @@ import { uniqueBy } from '../../../../core/collections'
 import { wargearKey } from '../../../../core/wargearNames'
 import { optionsWithSharedLimits } from '../../../../shared/vsDataUnitLines'
 import { useCompactLoadout } from './compactLoadout'
-import { datasheetLoad, factionQuery, type Fielded, loadoutDatasheetsQuery } from '../../../queries'
+import { datasheetLoad, factionQuery, type Fielded, loadoutDatasheetsQuery, type QueryData } from '../../../queries'
 import { useSettled } from '../../../useSettled'
 import {
   distinctUnitLines,
@@ -55,7 +55,7 @@ import {
   WargearRow,
 } from './LoadoutControls'
 import { ModelCard } from './ModelCard'
-import { vsPriceChange, vsTakesSpread, vsTakesSteps } from './usePicks'
+import { vsPriceChange, vsTakesSpread, vsTakesSteps, type WargearPress } from './usePicks'
 import { ChoiceCard } from './ChoiceCard'
 import { drawsCounted } from './loadoutChoices'
 import { DatasheetUnit, datasheetUnit, useVsDataUnit } from '../../../components/UnitFromVsData'
@@ -161,22 +161,7 @@ export function Loadout({
   detachmentRuleOwners: givenRuleOwners,
   onEdit,
 }: Props) {
-  const posthog = usePostHog()
-  const capturedAt = useRef(0)
-  // The first wargear choice Edit draws in the pencil's place takes the focus, once the choices of a unit still being
-  // priced are enabled; back in Read, it is dropped.
-  const wargear = useRef<HTMLDivElement>(null)
-  const focusWargear = useRef(false)
-  useEffect(() => {
-    if (!showOptions) focusWargear.current = false
-    if (!focusWargear.current || controlsDisabled) return
-    // A menu passes its enabled state to its trigger a render after the loadout's, so the focus looks a frame later.
-    const frame = requestAnimationFrame(() => {
-      focusWargear.current = false
-      wargear.current?.querySelector<HTMLElement>(WARGEAR_CONTROL)?.focus()
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [showOptions, controlsDisabled])
+  const { wargear, focusWargear } = useWargearFocus(showOptions, controlsDisabled)
   // Only once the player stops changing the list, so a held stepper asks once.
   const detachments = useSettled(detachmentIds)
   const { data: faction } = useQuery({ ...factionQuery(catalogueId), enabled: Boolean(catalogueId) && !givenRuleOwners })
@@ -230,20 +215,7 @@ export function Loadout({
     enabled: printedRequest.enabled && Boolean(customStats) && pickIndex !== null && settledPicks[pickIndex]?.entryId === unit?.entryId,
     placeholderData: (previous, previousQuery) => (forSameUnit(previousQuery) ? previous : undefined),
   })
-  useEffect(() => {
-    const measured = sheets && datasheetLoad(sheets)
-    if (!sheets || !measured || dataUpdatedAt <= capturedAt.current) return
-    capturedAt.current = dataUpdatedAt
-    const frame = requestAnimationFrame(() => {
-      posthog.capture('roster_datasheet_rendered', {
-        unit_count: picks.length,
-        request_duration_ms: Math.round(measured.request),
-        render_duration_ms: Math.round(performance.now() - measured.resolvedAt),
-        editable,
-      })
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [dataUpdatedAt, editable, picks.length, posthog, sheets])
+  useRenderTiming(sheets, dataUpdatedAt, picks.length, editable)
   const { sheet: battleSheet, ...battle } = useBattleChoices({
     scope: battleChoices,
     // The simulator reads a unit's choices from its list's Detachments and rules, so it asks with the list's book rather
@@ -323,30 +295,8 @@ export function Loadout({
   const profile = primaryUnitProfile(sheet, sheets?.carriers)
   const lines = distinctUnitLines(sheet)
 
-  const held = <Weapon extends WeaponProfileData>(profiles: readonly Weapon[]) =>
-    profiles.filter((weapon) => !standing?.half?.absent((piece) => profilesCarry([weapon], piece)))
   const read = showOptions ? null : viewedWeapons(unit, weapons, sheet.profiles, { slotLabels })
-  const half = standing?.half
-  const melee = read && half ? held(weaponTotals(read.melee.flatMap((group) => group.weapons))) : []
-  // A half lists its melee weapons together, each with its own count, since the kinds of model are the whole unit's, and
-  // asks for a choice only where a model of its own has one.
-  const viewed =
-    read && half
-      ? {
-          ...read,
-          ranged: held(read.ranged),
-          melee: [
-            {
-              key: 'unit',
-              name: '',
-              count: half.models,
-              weapons: melee,
-              slotOf: read.slotOf,
-              choose: read.melee.some((group) => group.choose) && (half.lines?.some((line) => lineChoosesMelee(line, melee)) ?? true),
-            },
-          ],
-        }
-      : read
+  const viewed = read && standing?.half ? viewedHalf(read, standing.half) : read
   const mark = standing && standingMark(standing)
   const { models, loose } = divide(unit)
   const cards = controlsOnly ? unit.models.filter((model) => model.rows.length || models.has(model)) : unit.models
@@ -356,25 +306,12 @@ export function Loadout({
   const visibleLoose = showOptions
     ? loose
     : loose.filter((choice) => choice.kind && choice.options.some((option) => option.count || choice.chosen === option.id))
-  const described = { weapons, abilities, rules }
   // Wargear the unit answers as a whole belongs with the loadout, while Enhancements, upgrades and an allegiance each
   // have their own section.
   const ordered = orderedChoices(visibleLoose, weapons)
   const wargearLoose = ordered.filter((choice) => !choice.kind && choice.key !== VS_ALLEGIANCE)
   const specialLoose = ordered.filter((choice) => choice.kind)
-  // An Enhancement the unit carries without choosing it reads as a chosen one, with nothing to change.
-  const fixed: LoadoutChoice[] = (unit.fixedEnhancements ?? []).map((enhancement) => ({
-    key: `fixed-enhancement:${enhancement.id}`,
-    name: 'Enhancement',
-    kind: 'enhancement',
-    chosen: enhancement.id,
-    optional: false,
-    carried: true,
-    room: 1,
-    uniform: false,
-    owner: null,
-    options: [{ ...enhancement, count: 1, min: 1, max: 1 }],
-  }))
+  const fixed = fixedEnhancements(unit)
   const specials = [...specialLoose, ...fixed]
   const allegiance = ordered.filter((choice) => !choice.kind && choice.key === VS_ALLEGIANCE)
   const hasLoadout = (unit.models.length ? cards.length > 0 : !controlsOnly) || wargearLoose.length > 0
@@ -482,7 +419,7 @@ export function Loadout({
                         label={`Choose ${unit.name} wargear`}
                         tooltip="Choose wargear in Edit"
                         onClick={() => {
-                          focusWargear.current = true
+                          focusWargear()
                           onEdit()
                         }}
                       />
@@ -503,53 +440,52 @@ export function Loadout({
                   <div className="space-y-6">
                     {unit.models.length ? (
                       <div className="space-y-6">
-                        {cards.map((model) =>
+                        {cards.map((model) => {
+                          const card = {
+                            model,
+                            choices: unit.choices,
+                            onChoose,
+                            onSpread,
+                            takesSpread: pick
+                              ? (updates: Parameters<typeof vsTakesSpread>[2]) => vsTakesSpread(pick, unit, updates)
+                              : undefined,
+                            priceChange: pick
+                              ? (presses: readonly WargearPress[], after?: readonly WargearPress[]) =>
+                                  vsPriceChange(pick, unit, presses, after)
+                              : undefined,
+                            editable,
+                            controlsDisabled,
+                            optionNote,
+                            improved: onCard?.model === model ? onCard.improved : undefined,
+                            weapons,
+                            abilities,
+                            rules,
+                          }
+                          // A datasheet can name two kinds of model the same, so what tells the cards apart is the models they hold.
+                          const key = model.members.map((member) => member.id).join('/')
                           // A catalogue pick keeps the card that counts each row, where a VS Data pick's cards read as its choices.
-                          editable && showOptions && !models.get(model) && drawsCounted(model, unit.choices) ? (
+                          return editable && showOptions && !models.get(model) && drawsCounted(model, unit.choices) ? (
                             <ChoiceCard
-                              key={model.members.map((member) => member.id).join('/')}
-                              model={model}
+                              key={key}
+                              {...card}
                               named={cards.length > 1}
-                              choices={unit.choices}
-                              weapons={weapons}
-                              abilities={abilities}
-                              rules={rules}
-                              onChoose={onChoose}
-                              onSpread={onSpread}
-                              takesSpread={pick ? (updates) => vsTakesSpread(pick, unit, updates) : undefined}
                               takesSteps={pick ? (steps) => vsTakesSteps(pick, unit, steps) : undefined}
-                              priceChange={pick ? (presses, after) => vsPriceChange(pick, unit, presses, after) : undefined}
-                              editable={editable}
-                              controlsDisabled={controlsDisabled}
-                              optionNote={optionNote}
                               rosterEditor={rosterEditor}
-                              improved={onCard?.model === model ? onCard.improved : undefined}
                             />
                           ) : (
                             <ModelCard
-                              // A datasheet can name two kinds of model the same, so what tells the cards apart is the models they hold.
-                              key={model.members.map((member) => member.id).join('/')}
-                              model={model}
+                              key={key}
+                              {...card}
                               models={unit.models}
                               unitOptions={unitOptions}
                               unitModels={unit.size.models}
-                              choices={unit.choices}
                               stands={models.get(model) ?? null}
-                              onChoose={onChoose}
-                              onSpread={onSpread}
-                              takesSpread={pick ? (updates) => vsTakesSpread(pick, unit, updates) : undefined}
-                              priceChange={pick ? (presses) => vsPriceChange(pick, unit, presses) : undefined}
-                              editable={editable}
-                              controlsDisabled={controlsDisabled}
                               showOptions={showOptions}
-                              optionNote={optionNote}
                               saved={saved}
                               standing={standing}
-                              improved={onCard?.model === model ? onCard.improved : undefined}
-                              {...described}
                             />
-                          ),
-                        )}
+                          )
+                        })}
                         {!controlsOnly && extraRanged.length + extraMelee.length > 0 ? (
                           <CarriedWeapons weapons={[...extraRanged, ...extraMelee]} abilities={abilities} rules={rules} />
                         ) : null}
@@ -602,6 +538,94 @@ export function Loadout({
     </DatasheetUnit.Provider>
   )
 }
+
+/**
+ * The first wargear choice Edit draws in the pencil's place takes the focus, once the choices of a unit still being
+ * priced are enabled; back in Read, it is dropped.
+ */
+function useWargearFocus(showOptions: boolean, disabled: boolean) {
+  const wargear = useRef<HTMLDivElement>(null)
+  const wanted = useRef(false)
+  useEffect(() => {
+    if (!showOptions) wanted.current = false
+    if (!wanted.current || disabled) return
+    // A menu passes its enabled state to its trigger a render after the loadout's, so the focus looks a frame later.
+    const frame = requestAnimationFrame(() => {
+      wanted.current = false
+      wargear.current?.querySelector<HTMLElement>(WARGEAR_CONTROL)?.focus()
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [showOptions, disabled])
+  return {
+    wargear,
+    focusWargear: () => {
+      wanted.current = true
+    },
+  }
+}
+
+function useRenderTiming(
+  sheets: QueryData<typeof loadoutDatasheetsQuery> | undefined,
+  updatedAt: number,
+  unitCount: number,
+  editable: boolean,
+) {
+  const posthog = usePostHog()
+  const capturedAt = useRef(0)
+  useEffect(() => {
+    const measured = sheets && datasheetLoad(sheets)
+    if (!sheets || !measured || updatedAt <= capturedAt.current) return
+    capturedAt.current = updatedAt
+    const frame = requestAnimationFrame(() => {
+      posthog.capture('roster_datasheet_rendered', {
+        unit_count: unitCount,
+        request_duration_ms: Math.round(measured.request),
+        render_duration_ms: Math.round(performance.now() - measured.resolvedAt),
+        editable,
+      })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [updatedAt, editable, unitCount, posthog, sheets])
+}
+
+/**
+ * A half lists its melee weapons together, each with its own count, since the kinds of model are the whole unit's, and
+ * asks for a choice only where a model of its own has one.
+ */
+function viewedHalf(read: ReturnType<typeof viewedWeapons>, half: NonNullable<StandingWargear['half']>) {
+  const held = <Weapon extends WeaponProfileData>(profiles: readonly Weapon[]) =>
+    profiles.filter((weapon) => !half.absent((piece) => profilesCarry([weapon], piece)))
+  const melee = held(weaponTotals(read.melee.flatMap((group) => group.weapons)))
+  return {
+    ...read,
+    ranged: held(read.ranged),
+    melee: [
+      {
+        key: 'unit',
+        name: '',
+        count: half.models,
+        weapons: melee,
+        slotOf: read.slotOf,
+        choose: read.melee.some((group) => group.choose) && (half.lines?.some((line) => lineChoosesMelee(line, melee)) ?? true),
+      },
+    ],
+  }
+}
+
+/** An Enhancement the unit carries without choosing it reads as a chosen one, with nothing to change. */
+const fixedEnhancements = (unit: LoadoutUnit): LoadoutChoice[] =>
+  (unit.fixedEnhancements ?? []).map((enhancement) => ({
+    key: `fixed-enhancement:${enhancement.id}`,
+    name: 'Enhancement',
+    kind: 'enhancement',
+    chosen: enhancement.id,
+    optional: false,
+    carried: true,
+    room: 1,
+    uniform: false,
+    owner: null,
+    options: [{ ...enhancement, count: 1, min: 1, max: 1 }],
+  }))
 
 type Stood = { choice: LoadoutUnit['choices'][number]; option: LoadoutUnit['choices'][number]['options'][number] }
 

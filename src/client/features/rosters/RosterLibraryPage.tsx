@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
 import { FileUp, ListChecks, Plus, ScrollText } from 'lucide-react'
-import { ManageTagsDialog, NewTagDialog, TagPicker, TagStrip, type TagScope, type TagTarget, useRosterTags } from './RosterTags'
+import { ManageTagsDialog, NewTagDialog, TagPicker, TagStrip, type TagScope, useRosterTags } from './RosterTags'
 import { useVariantDetach } from './useVariantDetach'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -12,16 +12,6 @@ import { NESTED_ROWS } from './builder/AttachedUnitBlock'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Skeleton } from '@/components/ui/skeleton'
 import { currentRulesFor } from '../../../core/currentRules'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
 import { CreateRoster } from './CreateRoster'
 import { buttonClass } from '../../components/buttonClass'
 import { useAccountPrompt } from './AccountPrompt'
@@ -61,7 +51,7 @@ import {
 import { ROSTER_VISIBILITIES } from '../../../core/savedRoster'
 import { VISIBILITY_NAME } from './visibility'
 import { COMBAT_PATROL, isPatrolList, listSizeKey, PATROL_SIZE_KEY } from '../../../core/combatPatrol'
-import { GAME_SIZES, battleSizeOptionLabel, pointsLabel } from '../../../core/battle'
+import { GAME_SIZES, battleSizeOptionLabel } from '../../../core/battle'
 import { countBy, toggled } from '../../../core/collections'
 import { tagKey } from '../../../core/rosterTags'
 import { matchesSearch } from '../../text'
@@ -74,7 +64,7 @@ import { RosterSelectionToolbar } from './RosterSelectionToolbar'
 import { type SavedRoster, useRosterActions } from './rosterLibrary'
 import { keepRosterGrouping, keepRosterSort, keptRosterGrouping, keptRosterSort } from './rosterSort'
 import { type RosterSort, sortRosters } from '../../../core/rosterSort'
-import { groupedEntries, groupsPage, type RosterGroup, type RosterGrouping } from '../../../core/rosterGrouping'
+import { groupedEntries, groupsPage, type RosterGrouping } from '../../../core/rosterGrouping'
 import { SETUP_STATE, useWorkspaceState } from './workspaceState'
 import { useFavouriteFactions } from '../../favouriteFactions'
 import { DisclosureChevron } from '../../components/DisclosureChevron'
@@ -93,7 +83,7 @@ import { LentRosterList } from './LentRosters'
 import { RosterViews } from './RosterViews'
 import { useDispositionNames } from '../battle/setup/chrome'
 import { useOrigin } from '../../useOrigin'
-import { ROSTER_BATCH_MAX, ROSTER_LIBRARY_BATCH_SIZE, type RosterBatchAction } from '../../../core/rosterLibrary'
+import { ROSTER_LIBRARY_BATCH_SIZE } from '../../../core/rosterLibrary'
 import { orderVariantGroup, renamedVariant, variantCards, variantGroups } from '../../../core/rosterVariants'
 import { memberLabel } from './variantCompare'
 import { useRosterPages } from './rosterPages'
@@ -102,6 +92,10 @@ import { Problem } from '../../components/Problem'
 import { countLabel } from '../../text'
 import { useLoadNear } from '../../components/LoadMore'
 import { LIBRARY_FACETS, type RosterLibrarySearch, UNTAGGED } from './rosterSearch'
+import { DeleteRostersDialog } from './DeleteRostersDialog'
+import { groupedBy } from './libraryGroups'
+import { useLibraryTagState } from './useLibraryTagState'
+import { useRosterSelection } from './useRosterSelection'
 import { libraryCounts, type LibraryCounts } from './libraryCounts'
 import { tallyOf } from '../../../core/facetCounts'
 
@@ -113,15 +107,13 @@ const PLAYED_GROUPS = ungrouped([
   { label: 'Played', value: 'played' },
   { label: 'Not played yet', value: 'unplayed' },
 ])
-/** A list played within this long counts as one the player is still playing. */
-const RECENT_PLAY_MS = 8 * 7 * 24 * 60 * 60 * 1_000
 const STATE_GROUPS = ungrouped([
   { label: 'Locked', value: 'locked' },
   { label: 'Variant of another list', value: 'variant' },
 ])
-/** An unsaved setup edit, kept per tab so a refresh does not lose it. */
 type FilterableFaction =
   QueryData<typeof factionIndexQuery> extends infer Index ? (Index extends { factions: (infer Faction)[] } ? Faction : never) : never
+/** An unsaved setup edit, kept per tab so a refresh does not lose it. */
 type EditingSession = { rosterId: string; draft: RosterSetup }
 
 const WORKSPACE_PATH = '/rosters/'
@@ -189,31 +181,7 @@ export function RosterLibraryPage({
     tagOwner,
     drawn && savedResult.data ? new Set(saved.map((roster) => roster.baseRosterId ?? roster.id)) : undefined,
   )
-  const [picking, setPicking] = useState<TagTarget | null>(null)
-  const [managingTags, setManagingTags] = useState(false)
-  const [namingTag, setNamingTag] = useState(false)
-  // When another account signs in, in any tab, an open picker or Manage tags closes rather than acting on its tags.
-  const [taggingFor, setTaggingFor] = useState(tagOwner)
-  const [droppedTag, setDroppedTag] = useState<RosterLibrarySearch['tag']>()
-  const leavingTagOwner = Boolean(taggingFor && taggingFor !== tagOwner)
-  if (taggingFor !== tagOwner) {
-    if (leavingTagOwner) setDroppedTag(address.tag)
-    setTaggingFor(tagOwner)
-    setPicking(null)
-    setManagingTags(false)
-    setNamingTag(false)
-  } else if (droppedTag !== undefined && address.tag !== droppedTag) {
-    setDroppedTag(undefined)
-  }
-  // Hide the previous account's tag before navigation updates the address. A tag link opened while signed out still works.
-  const hideTag = leavingTagOwner || (droppedTag !== undefined && address.tag === droppedTag)
-  const search = hideTag ? { ...address, tag: undefined } : address
-  const dropTagFilter = useEffectEvent((tag: RosterLibrarySearch['tag']) => {
-    if (address.tag === tag) void navigate({ to: '/rosters', search: { ...address, tag: undefined }, replace: true, resetScroll: false })
-  })
-  useEffect(() => {
-    if (droppedTag !== undefined) dropTagFilter(droppedTag)
-  }, [droppedTag])
+  const { search, picking, setPicking, managingTags, setManagingTags, namingTag, setNamingTag } = useLibraryTagState(address, tagOwner)
   const facets = facetsOf(search, LIBRARY_FACETS)
   const pageKey = JSON.stringify([search, selectedSort, selectedGrouping])
   const staging = useLightFirstPaint()
@@ -250,20 +218,25 @@ export function RosterLibraryPage({
       (!search.q || matchesSearch(`${rosterTitle(roster, faction)} ${faction?.displayName ?? ''}`, search.q))
     )
   }
+  const factsOf = (roster: SavedRoster) => {
+    const faction = factionOf(roster)
+    return {
+      tag: tagActions.filterValuesOf(roster),
+      limit: [listSizeKey(roster)],
+      faction: faction ? [faction.slug] : [],
+      detachment: roster.detachmentIds,
+      visibility: [roster.visibility],
+      disposition: roster.disposition ? [roster.disposition] : [],
+      updates: [...(olderRules(roster) ? ['older'] : []), ...(changedIds.has(roster.id) ? ['changed'] : [])],
+      state: [...(roster.locked ? ['locked'] : []), ...(roster.baseRosterId ? ['variant'] : [])],
+      played: playedFacts(roster),
+    }
+  }
   const candidates = sortRosters(
     saved.filter((roster) => {
-      const faction = factionOf(roster)
+      const facts = factsOf(roster)
       return (
-        facetMatches(facets.tag, tagActions.filterValuesOf(roster)) &&
-        facetMatches(facets.limit, [listSizeKey(roster)]) &&
-        facetMatches(facets.faction, faction ? [faction.slug] : []) &&
-        facetMatches(facets.detachment, roster.detachmentIds) &&
-        facetMatches(facets.visibility, [roster.visibility]) &&
-        facetMatches(facets.disposition, roster.disposition ? [roster.disposition] : []) &&
-        facetMatches(facets.updates, [...(olderRules(roster) ? ['older'] : []), ...(changedIds.has(roster.id) ? ['changed'] : [])]) &&
-        facetMatches(facets.state, [...(roster.locked ? ['locked'] : []), ...(roster.baseRosterId ? ['variant'] : [])]) &&
-        facetMatches(facets.played, playedFacts(roster)) &&
-        searched(roster)
+        LIBRARY_FACETS.every((key) => key === 'legality' || key === 'points' || facetMatches(facets[key], facts[key])) && searched(roster)
       )
     }),
     selectedSort,
@@ -314,30 +287,11 @@ export function RosterLibraryPage({
         ? { kind: 'tag', name: openTagName }
         : null
   const [archivedOpen, setArchivedOpen] = useState(false)
-  const groupOf = (roster: SavedRoster): RosterGroup => {
-    if (selectedGrouping === 'play') {
-      const entry = playsById.get(roster.id)
-      if (!entry?.plays) return { key: 'unplayed', label: 'Not played yet', rank: 1 }
-      if (now - entry.plays.lastPlayedAt <= RECENT_PLAY_MS) return { key: 'recent', label: 'Played in the last 8 weeks', rank: 2 }
-      return { key: 'earlier', label: 'Played before', rank: 3 }
-    }
-    if (selectedGrouping === 'size') {
-      if (isPatrolList(roster)) return { key: listSizeKey(roster), label: COMBAT_PATROL, rank: 0 }
-      const size = GAME_SIZES.find((entry) => entry.limit === roster.limit)
-      return { key: String(roster.limit), label: size ? battleSizeOptionLabel(size) : pointsLabel(roster.limit), rank: roster.limit }
-    }
-    const faction = factionOf(roster)
-    const factionName = faction?.displayName ?? 'Unknown faction'
-    if (selectedGrouping === 'faction') return { key: faction?.id ?? '', label: factionName, rank: faction ? 0 : 1 }
-    const detachments = roster.detachmentIds.flatMap((id) => faction?.detachments.find((entry) => entry.id === id)?.name ?? [])
-    return {
-      key: `${faction?.id ?? ''} ${roster.detachmentIds.join(' ')}`,
-      label: `${factionName} · ${detachments.join(' + ') || 'No detachment'}`,
-      rank: faction ? 0 : 1,
-    }
-  }
   // Variants stay beneath their base, so a whole variant set is shown under its base's group.
-  const runs = selectedGrouping === 'none' ? null : groupedEntries(variantGroups(active), groupOf, nameLocale)
+  const runs =
+    selectedGrouping === 'none'
+      ? null
+      : groupedEntries(variantGroups(active), groupedBy(selectedGrouping, { factionOf, playsById, now }), nameLocale)
   // Keyed with the grouping, so a group folded under one grouping stays open under the next.
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
   const isCollapsed = (key: string) => collapsed.has(`${selectedGrouping} ${key}`)
@@ -379,26 +333,18 @@ export function RosterLibraryPage({
   const counts = countsReady
     ? libraryCounts(
         saved.filter(searched).map((roster) => {
-          const faction = factionOf(roster)
+          const facts = factsOf(roster)
           const assessment = assessmentFacts(roster)
           return {
             id: roster.id,
             baseRosterId: roster.baseRosterId,
             facts: {
-              tag: tagActions.filterValuesOf(roster),
-              limit: [listSizeKey(roster)],
-              faction: available ? (faction ? [faction.slug] : []) : undefined,
-              detachment: roster.detachmentIds,
-              visibility: [roster.visibility],
-              disposition: roster.disposition ? [roster.disposition] : [],
+              ...facts,
+              faction: available ? facts.faction : undefined,
+              updates: available && (!me || changedResult.isSuccess) ? facts.updates : undefined,
+              played: !me || playsResult.isSuccess ? facts.played : undefined,
               legality: assessment?.legality,
               points: assessment?.points,
-              updates:
-                available && (!me || changedResult.isSuccess)
-                  ? [...(olderRules(roster) ? ['older'] : []), ...(changedIds.has(roster.id) ? ['changed'] : [])]
-                  : undefined,
-              state: [...(roster.locked ? ['locked'] : []), ...(roster.baseRosterId ? ['variant'] : [])],
-              played: !me || playsResult.isSuccess ? playedFacts(roster) : undefined,
             },
           }
         }),
@@ -467,30 +413,12 @@ export function RosterLibraryPage({
   const [session, setEditing] = useWorkspaceState<EditingSession>(WORKSPACE_PATH, SETUP_STATE)
   const editing = saved.find((roster) => roster.id === session?.rosterId) ?? null
   // Only a signed-in player's own rosters can be changed together; rosters a filter hides stay out of the action.
-  const [selecting, setSelecting] = useState(false)
-  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set())
-  const selected = libraryError ? [] : shown.filter((roster) => selectedIds.has(roster.id))
-  const stopSelecting = () => {
-    setSelecting(false)
-    setSelectedIds(new Set())
-    actions.batch.reset()
-  }
-  // Select all reaches only the rosters on screen, up to what one batch change accepts.
-  const selectable = [...visible, ...archivedVisible].slice(0, ROSTER_BATCH_MAX).map(({ roster }) => roster.id)
-  const changeSelected = (action: RosterBatchAction, ids: string[]) => actions.batch.mutate({ ids, action }, { onSuccess: stopSelecting })
-  const selectionOf = (roster: SavedRoster) =>
-    selecting
-      ? {
-          checked: selectedIds.has(roster.id),
-          disabled: actions.batch.isPending || (!selectedIds.has(roster.id) && selected.length >= ROSTER_BATCH_MAX),
-          onCheckedChange: (checked: boolean) => setSelectedIds((current) => toggled(current, roster.id, checked)),
-        }
-      : undefined
-  const canSelect = Boolean(me && !libraryPending && !libraryError && shown.length && !selecting)
-  const startSelecting = (roster: SavedRoster) => {
-    setSelectedIds(new Set([roster.id]))
-    setSelecting(true)
-  }
+  const canSelect = Boolean(me && !libraryPending && !libraryError && shown.length)
+  const selection = useRosterSelection({
+    shown: libraryError ? [] : shown,
+    onScreen: [...visible, ...archivedVisible].map(({ roster }) => roster.id),
+    batch: actions.batch,
+  })
 
   // A visitor's list lives on this device, so choosing who can open it asks them to sign up first.
   const libraryShare = (roster: SavedRoster, title: string): RosterShareChoices => ({
@@ -552,8 +480,8 @@ export function RosterLibraryPage({
         onStartBattle={() => startBattle.mutate({ rosterId: roster.id })}
         onDelete={() => setDeleting({ rosters: [roster], together: false })}
         onNeedsAccount={guest ? account.ask : undefined}
-        selection={selectionOf(roster)}
-        onSelect={canSelect ? () => startSelecting(roster) : undefined}
+        selection={selection.of(roster.id)}
+        onSelect={canSelect && !selection.active ? () => selection.start(roster.id) : undefined}
         onEditTags={
           guest
             ? undefined
@@ -599,27 +527,6 @@ export function RosterLibraryPage({
       row(head, 'card')
     )
   }
-
-  const deletingCount = deleting?.rosters.length ?? 0
-  const unarchived = guest ? [] : (deleting?.rosters.filter((roster) => !roster.archived) ?? [])
-  const archivable = unarchived.length > 0
-  const deleteAction = (
-    <AlertDialogAction
-      variant="destructive"
-      className={archivable ? 'sm:mr-auto' : undefined}
-      onClick={() => {
-        if (deleting?.together)
-          changeSelected(
-            'delete',
-            deleting.rosters.map((roster) => roster.id),
-          )
-        else if (deleting) actions.remove.mutate(deleting.rosters[0]!.id)
-        setDeleting(null)
-      }}
-    >
-      {deletingCount === 1 ? 'Delete roster' : `Delete ${countLabel(deletingCount, 'roster')}`}
-    </AlertDialogAction>
-  )
 
   return (
     <main className="w-full">
@@ -704,14 +611,9 @@ export function RosterLibraryPage({
               <span className="readout font-sans text-sm font-semibold text-faint">{libraryError ? '—' : listCount}</span>
             )}
             <span className="mr-auto" />
-            {canSelect ? (
+            {canSelect && !selection.active ? (
               // The negative margin keeps the header its text's height, so the button arriving with the rosters moves nothing below it.
-              <Button
-                variant="ghost"
-                size="sm"
-                className="-my-2 self-center tracking-normal normal-case"
-                onClick={() => setSelecting(true)}
-              >
+              <Button variant="ghost" size="sm" className="-my-2 self-center tracking-normal normal-case" onClick={() => selection.start()}>
                 <ListChecks /> Select
               </Button>
             ) : null}
@@ -727,21 +629,21 @@ export function RosterLibraryPage({
               {'\u00a0'}
             </div>
           ) : null}
-          {selecting ? (
+          {selection.active ? (
             <RosterSelectionToolbar
-              selected={selected}
+              selected={selection.selected}
               pending={actions.batch.isPending}
               error={actions.batch.error}
-              onChange={changeSelected}
-              onDelete={() => setDeleting({ rosters: selected, together: true })}
+              onChange={selection.change}
+              onDelete={() => setDeleting({ rosters: selection.selected, together: true })}
               onEditTags={() => {
-                const rosterIds = [...new Set(selected.map((roster) => roster.baseRosterId ?? roster.id))]
+                const rosterIds = [...new Set(selection.selected.map((roster) => roster.baseRosterId ?? roster.id))]
                 setPicking({ rosterIds, title: countLabel(rosterIds.length, 'roster') })
               }}
-              onSelectAll={(all) => setSelectedIds(new Set(all ? selectable : []))}
-              onDone={stopSelecting}
-              allSelected={selectable.length > 0 && selectable.every((id) => selectedIds.has(id))}
-              someSelected={selectable.some((id) => selectedIds.has(id))}
+              onSelectAll={selection.selectAll}
+              onDone={selection.stop}
+              allSelected={selection.allSelected}
+              someSelected={selection.someSelected}
             />
           ) : null}
           {/* Only areas that render take part in the gap, so an absent strip leaves no space behind. */}
@@ -833,28 +735,7 @@ export function RosterLibraryPage({
                   {archived.length ? 'Every roster here is archived. Archived rosters are listed below.' : 'No rosters match these filters'}
                 </NoFilterMatches>
               ) : (
-                <PageState
-                  headingLevel={2}
-                  title="No rosters yet"
-                  explanation="Build one from your faction's datasheets, or bring in a list you already made in another app."
-                  icon={ScrollText}
-                  action={
-                    <div className="grid w-full gap-4 sm:grid-cols-2">
-                      <div className="grid justify-items-center gap-2">
-                        <Link to="/rosters/new" className={buttonClass({ className: 'w-full' })}>
-                          <Plus /> Build a roster
-                        </Link>
-                        <p className="text-xs text-faint">Pick a faction, then add units</p>
-                      </div>
-                      <div className="grid justify-items-center gap-2">
-                        <Button variant="outline" className="w-full" onClick={() => importer.current?.show()}>
-                          <FileUp /> Import a list
-                        </Button>
-                        <p className="text-xs text-faint">Roster text, share links or exchange codes</p>
-                      </div>
-                    </div>
-                  }
-                />
+                <NoRostersYet onImport={() => importer.current?.show()} />
               )}
             </div>
           </div>
@@ -882,7 +763,7 @@ export function RosterLibraryPage({
           </Collapsible>
         ) : null}
         {/* Room under the last roster for the floating selection bar, so it never covers one. */}
-        {selecting ? <div aria-hidden className="h-16" /> : null}
+        {selection.active ? <div aria-hidden className="h-16" /> : null}
       </PageContent>
 
       <TagPicker key={`tag-picker:${tagOwner}`} target={picking} tags={tagActions} usage={tagUsage} onClose={() => setPicking(null)} />
@@ -919,47 +800,15 @@ export function RosterLibraryPage({
         }}
         onClose={() => setManagingTags(false)}
       />
-      <AlertDialog open={Boolean(deleting)} onOpenChange={(open) => !open && setDeleting(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              Delete {deletingCount === 1 ? deleting?.rosters[0]?.name : countLabel(deletingCount, 'roster')}?
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {guest
-                ? 'This removes the roster from this device for good. A copy you brought to a battle is kept there.'
-                : deletingCount === 1
-                  ? archivable
-                    ? 'Deleting removes the roster for good; archiving hides it until you unarchive it. Frozen copies in battles and tournaments are kept either way.'
-                    : 'This removes the saved roster for good. Frozen copies in battles and tournaments are kept.'
-                  : archivable
-                    ? 'Deleting removes these rosters for good; archiving hides them until you unarchive them. Frozen copies in battles and tournaments are kept either way.'
-                    : 'This removes these saved rosters for good. Frozen copies in battles and tournaments are kept.'}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            {archivable ? deleteAction : null}
-            <AlertDialogCancel>{deletingCount === 1 ? 'Keep roster' : 'Keep rosters'}</AlertDialogCancel>
-            {archivable ? (
-              <AlertDialogAction
-                onClick={() => {
-                  if (deleting?.together)
-                    changeSelected(
-                      'archive',
-                      unarchived.map((roster) => roster.id),
-                    )
-                  else actions.archive.mutate({ id: unarchived[0]!.id, archived: true })
-                  setDeleting(null)
-                }}
-              >
-                {deletingCount === 1 ? 'Archive roster' : `Archive ${countLabel(unarchived.length, 'roster')}`}
-              </AlertDialogAction>
-            ) : (
-              deleteAction
-            )}
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <DeleteRostersDialog
+        rosters={deleting?.rosters}
+        guest={Boolean(guest)}
+        onClose={() => setDeleting(null)}
+        onDelete={(ids) => (deleting?.together ? selection.change('delete', ids) : actions.remove.mutate(ids[0]!))}
+        onArchive={(ids) =>
+          deleting?.together ? selection.change('archive', ids) : actions.archive.mutate({ id: ids[0]!, archived: true })
+        }
+      />
 
       {editing ? (
         <RosterSetupDialog
@@ -1002,6 +851,33 @@ export function RosterLibraryPage({
       <RosterExportDialog exported={actions.exportText} onClose={actions.clearExport} />
       <RosterExchangeDialog exchange={actions.exchangeCode} onClose={actions.clearExchange} />
     </main>
+  )
+}
+
+function NoRostersYet({ onImport }: { onImport: () => void }) {
+  return (
+    <PageState
+      headingLevel={2}
+      title="No rosters yet"
+      explanation="Build one from your faction's datasheets, or bring in a list you already made in another app."
+      icon={ScrollText}
+      action={
+        <div className="grid w-full gap-4 sm:grid-cols-2">
+          <div className="grid justify-items-center gap-2">
+            <Link to="/rosters/new" className={buttonClass({ className: 'w-full' })}>
+              <Plus /> Build a roster
+            </Link>
+            <p className="text-xs text-faint">Pick a faction, then add units</p>
+          </div>
+          <div className="grid justify-items-center gap-2">
+            <Button variant="outline" className="w-full" onClick={onImport}>
+              <FileUp /> Import a list
+            </Button>
+            <p className="text-xs text-faint">Roster text, share links or exchange codes</p>
+          </div>
+        </div>
+      }
+    />
   )
 }
 

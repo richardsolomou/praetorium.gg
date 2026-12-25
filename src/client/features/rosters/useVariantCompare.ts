@@ -14,7 +14,7 @@ import type { RosterVariant } from './RosterVariantMenu'
 import { type Comparison, type RosterMarks, rosterMarks, withLiveList } from './variantCompare'
 
 /**
- * `offline` is before the group was read, `unbuilt` and the like mean a list the current army data can't build or price,
+ * `offline` is before the group was read, and the last three mean a list the current army data can't build or price,
  * so nothing can be marked.
  */
 export type CompareStatus = 'ready' | 'loading' | 'offline' | 'failed' | 'unbuildable' | 'unbuilt' | 'unpriced'

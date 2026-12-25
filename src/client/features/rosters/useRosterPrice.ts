@@ -8,6 +8,14 @@ import { type KeyedPick, unitsByPick } from './rosterPicks'
 
 const NO_UNITS = [] as const
 
+const byUnit = <Unit extends { id: string }, Value>(units: readonly Unit[] | undefined, of: (unit: Unit) => Value | undefined) =>
+  new Map(
+    units?.flatMap((unit) => {
+      const value = of(unit)
+      return value ? [[unit.id, value] as const] : []
+    }),
+  )
+
 /**
  * The answer also says how many of each datasheet the list may hold, and settles which unit is the Warlord once the
  * units it judged are known.
@@ -118,19 +126,12 @@ export function useRosterPrice({
       )
   }, [editable, picks, pricePending, priced, pricedAt, setPicks, settles])
 
-  const unitLimits = useMemo(
-    () => new Map(!priceFailed ? priced?.unitLimits?.map((unit) => [unit.id, unit.limit]) : []),
-    [priceFailed, priced?.unitLimits],
-  )
-  const limitUnlocks = useMemo(
-    () =>
-      new Map(!priceFailed ? priced?.unitLimits?.flatMap((unit) => (unit.unlockedBy ? [[unit.id, unit.unlockedBy] as const] : [])) : []),
-    [priceFailed, priced?.unitLimits],
-  )
-  const listedAs = useMemo(
-    () => new Map(!priceFailed ? priced?.unitLimits?.flatMap((unit) => (unit.listedAs ? [[unit.id, unit.listedAs] as const] : [])) : []),
-    [priceFailed, priced?.unitLimits],
-  )
+  const limits = priceFailed ? undefined : priced?.unitLimits
+  const unitLimits = useMemo(() => new Map(limits?.map((unit) => [unit.id, unit.limit])), [limits])
+  const limitUnlocks = useMemo(() => byUnit(limits, (unit) => unit.unlockedBy), [limits])
+  const listedAs = useMemo(() => byUnit(limits, (unit) => unit.listedAs), [limits])
+  // What each datasheet the builder fields by VS Data starts as when added.
+  const firstPicks = useMemo(() => byUnit(limits, (unit) => unit.vs), [limits])
   // Each price is a new answer, so a unit it leaves as it was keeps its object, and with it its card as drawn.
   const answered = priced?.units ?? NO_UNITS
   const [kept, setKept] = useState({ from: answered, units: answered })
@@ -139,11 +140,6 @@ export function useRosterPrice({
   /** The priced units by pick, with a gap at a pick the price could not build. */
   const pickUnits = useMemo(() => unitsByPick(units, picks.length), [units, picks.length])
 
-  // What each datasheet the builder fields by VS Data starts as when added.
-  const firstPicks = useMemo(
-    () => new Map(!priceFailed ? priced?.unitLimits?.flatMap((unit) => (unit.vs ? [[unit.id, unit.vs] as const] : [])) : []),
-    [priceFailed, priced?.unitLimits],
-  )
   return {
     priceRequest,
     priced,

@@ -4,7 +4,7 @@ import type { Datasheet } from '../../../../contracts/catalogue'
 import type { ModelLine } from '../../../../core/battle'
 import type { CombatFacts } from '../../../../core/combatReading'
 import type { VsPick } from '../../../../core/roster'
-import { VS_MODELS } from '../../../../core/unitChoices'
+import { type UnitChoice, VS_MODELS } from '../../../../core/unitChoices'
 import { upgradedFrom } from '../../../../core/upgradedWeapon'
 import type { ReminderSuggestion } from '../../../../core/reminders'
 import type { VsDataUnit } from '../../../../shared/vsData'
@@ -22,44 +22,12 @@ import {
 import { sameWargear, wargearBaseName, wargearKey } from '../../../../core/wargearNames'
 import { bsdataSpellings } from '../../../../shared/wargearSpellings'
 
-export type LoadoutChoice = {
-  key: string
-  name: string
-  chosen: string
-  optional: boolean
-  carried: boolean
-  room: number
-  least?: number
-  multiplePerModel?: true
-  ownSlot?: true
-  /** Its option replaces nothing, as VS Data's "wargear" options do: what it gives comes on top of what the model holds. */
-  addsOnly?: true
-  /** The other choices each model may answer only one of with this one, as a Tempestus Scion's swap and its add-ons. */
-  oneWith?: string[]
-  /** What the unit must take before this choice is offered, in its reference words: "Only for a unit that takes Flamer." */
-  prerequisites?: string[]
-  /** The place on the model, or the role in the squad, every option of the choice fills, as Sponsons. */
-  slotLabel?: string
-  replaces?: { name: string; count: number; points: number }[]
-  caps?: { choices: string[]; max: number; each: number; perModels?: number }[]
-  /** Limits on named wargear this choice shares with other choices, as a cyclone counting among heavy weapons. */
-  joint?: { choices: string[]; max: number }[]
-  /** The squad answers this once for all of it, however many models carry it. */
-  uniform: boolean
-  owner: { id: string; name: string; profile: string | null } | null
+/** A unit's choice with what the price adds to it for the builder: enhancements among them, and what each option brings. */
+export type LoadoutChoice = Omit<UnitChoice, 'options'> & {
   kind?: 'enhancement' | 'upgrade'
-  options: {
-    id: string
-    name: string
+  options: (Omit<UnitChoice['options'][number], 'profile'> & {
     pieces?: string[]
     pieceCounts?: { name: string; count: number }[]
-    points: number
-    count: number
-    min: number
-    max: number
-    default?: boolean
-    mutableMin?: boolean
-    wholeSquad?: true
     replacements?: { choiceKey: string; optionId: string }[]
     description?: string | null
     keywordRules?: Datasheet['keywordRules']
@@ -71,7 +39,7 @@ export type LoadoutChoice = {
     vsDataId?: string
     /** The IDs an alert saved before VS Data names it by (`savedEnhancementIds`). */
     mergedIds?: readonly string[]
-  }[]
+  })[]
 }
 
 export type LoadoutOption = LoadoutChoice['options'][number]

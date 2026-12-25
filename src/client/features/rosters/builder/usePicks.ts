@@ -79,6 +79,7 @@ type SizedUnit = {
 }
 
 const vsDefinitions = new WeakMap<VsUnitRecords, VsDataDefinitions>()
+const definitionsOf = (records: VsUnitRecords) => remember(vsDefinitions, records, () => vsUnitDefinitions(records))
 
 /** What VS Data's checker finds wrong with the unit may not grow, so a press its caps or groups do not allow changes nothing. */
 function vsEdited<T extends RosterPick>(
@@ -89,7 +90,7 @@ function vsEdited<T extends RosterPick>(
   allowed: (problem: VsProblem) => boolean = () => false,
 ): T {
   if (!pick.vs || !records) return pick
-  const definitions = remember(vsDefinitions, records, () => vsUnitDefinitions(records))
+  const definitions = definitionsOf(records)
   const unit: VsRosterUnit = { unit: records.unit.id, models: pick.vs.models, options: pick.vs.options }
   // The army the list is in opens or closes the unit's army-gated options, as the price that sent the records read it.
   const { army } = records
@@ -160,43 +161,41 @@ function vsSpread<T extends RosterPick>(
   )
 }
 
-/** Whether a VS Data pick takes changes to its groups' counts, each pressed in turn as `spread` presses it. */
-export function vsTakesSpread(
+/** Whether a VS Data pick takes each press in turn, refused as soon as one changes nothing. */
+function vsTakes<Press>(
   pick: RosterPick,
   unit: Pick<SizedUnit, 'choices' | 'vs'> | undefined,
-  updates: readonly (readonly [string, SpreadUpdate])[],
+  presses: readonly Press[],
+  made: (pick: RosterPick, press: Press) => RosterPick,
 ): boolean {
   if (!unit?.vs) return true
+  // A pick still read from the translation it was served is pressed as that translation, as `editedPick` presses it.
   let current: RosterPick = withHeldVs(pick)
   if (!current.vs) return true
-  for (const [key, update] of updates) {
-    const next = vsSpread(current, unit, key, update)
+  for (const press of presses) {
+    const next = made(current, press)
     if (next === current) return false
     current = next
   }
   return true
 }
 
+/** Whether a VS Data pick takes changes to its groups' counts, each pressed in turn as `spread` presses it. */
+export const vsTakesSpread = (
+  pick: RosterPick,
+  unit: Pick<SizedUnit, 'choices' | 'vs'> | undefined,
+  updates: readonly (readonly [string, SpreadUpdate])[],
+) => vsTakes(pick, unit, updates, (current, [key, update]) => vsSpread(current, unit, key, update))
+
 /**
  * A step the checker refuses would leave the swap half made, as a Captain putting down a pistol for a Relic Shield whose
  * other cap is still full.
  */
-export function vsTakesSteps(
+export const vsTakesSteps = (
   pick: RosterPick,
   unit: Pick<SizedUnit, 'choices' | 'vs'> | undefined,
   steps: readonly (readonly [string, string])[],
-): boolean {
-  if (!unit?.vs) return true
-  // A pick still read from the translation it was served is pressed as that translation, as `editedPick` presses it.
-  let current: RosterPick = withHeldVs(pick)
-  if (!current.vs) return true
-  for (const [key, optionId] of steps) {
-    const next = vsChosen(current, unit, key, optionId)
-    if (next === current) return false
-    current = next
-  }
-  return true
-}
+) => vsTakes(pick, unit, steps, (current, [key, optionId]) => vsChosen(current, unit, key, optionId))
 
 /** One press on a unit's wargear: a group's answer, as `choose` presses it, or a change to its counts, as `spread` does. */
 export type WargearPress = readonly [key: string, press: string | SpreadUpdate]
@@ -215,7 +214,7 @@ export function vsPriceChange(
   const held: RosterPick = withHeldVs(pick)
   if (!records?.points || !held.vs) return undefined
   if (!records.points.length) return 0
-  const definitions = remember(vsDefinitions, records, () => vsUnitDefinitions(records))
+  const definitions = definitionsOf(records)
   const pressed = (from: RosterPick | undefined, made: readonly WargearPress[]) => {
     let current = from
     for (const [key, press] of made) {
@@ -259,7 +258,7 @@ const editsVs = (pick: RosterPick, unit: Pick<SizedUnit, 'vs'> | undefined): pic
 export function draftModels(pick: RosterPick, unit: Pick<SizedUnit, 'vs'> | undefined): number | undefined {
   const records = unit?.vs
   if (!pick.vs || !records) return pick.models
-  const definitions = remember(vsDefinitions, records, () => vsUnitDefinitions(records))
+  const definitions = definitionsOf(records)
   return vsUnitSize(definitions, { unit: records.unit.id, models: pick.vs.models, options: pick.vs.options })
 }
 
@@ -267,7 +266,7 @@ export function draftModels(pick: RosterPick, unit: Pick<SizedUnit, 'vs'> | unde
 export function draftModelKinds(pick: RosterPick, unit: Pick<SizedUnit, 'vs'> | undefined) {
   const records = unit?.vs
   if (!pick.vs || !records) return undefined
-  const definitions = remember(vsDefinitions, records, () => vsUnitDefinitions(records))
+  const definitions = definitionsOf(records)
   return vsModelKinds(definitions, { unit: records.unit.id, models: pick.vs.models, options: pick.vs.options }, records.army)
 }
 
