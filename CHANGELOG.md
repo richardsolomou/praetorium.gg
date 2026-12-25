@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.373.2 (2026-12-25)
+
+### Patch Changes
+
+- 7b6425d: [reference] A unit your faction can only take as an ally opens on its own faction's page, instead of a second copy listed under yours.
+
 ## 0.373.1 (2026-12-25)
 
 ### Patch Changes
