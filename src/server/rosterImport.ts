@@ -1,3 +1,4 @@
+import { isPatrolList, PATROL_LIMIT } from '../core/combatPatrol'
 import { saveRosterSchema } from '../contracts/schemas'
 import { DEFAULT_GAME_LIMIT } from '../core/battle'
 import { listForgeShareCode } from '../core/listForge'
@@ -43,14 +44,15 @@ export async function importRosterInput(file: string) {
 /** The import as save_roster takes it, as the import dialog saves it; null when no faction matched. */
 export function importedRosterDraft(imported: Awaited<ReturnType<typeof importRosterInput>>['result']) {
   if (!imported.catalogueId || !imported.source) return null
-  const stated = 'limit' in imported && imported.limit ? imported.limit : null
+  const patrol = isPatrolList(imported)
+  const stated = !patrol && 'limit' in imported && imported.limit ? imported.limit : null
   return saveRosterSchema.parse({
     name: imported.name,
     catalogueId: imported.catalogueId,
     detachmentIds: imported.detachmentIds,
     disposition: 'disposition' in imported ? (imported.disposition ?? null) : null,
     borrowedDetachmentId: 'borrowedDetachmentId' in imported ? imported.borrowedDetachmentId : null,
-    limit: stated ?? DEFAULT_GAME_LIMIT,
+    limit: patrol ? PATROL_LIMIT : (stated ?? DEFAULT_GAME_LIMIT),
     pointsBudget: stated !== null && 'pointsBudget' in imported ? imported.pointsBudget : null,
     picks: imported.units,
     waivedRules: 'waivedRules' in imported ? imported.waivedRules : [],

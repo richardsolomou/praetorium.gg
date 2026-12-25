@@ -23,16 +23,6 @@ export function nativeSocialSignInOff(value: string | undefined): ReadonlySet<Na
   return new Set(PLATFORMS)
 }
 
-/**
- * The app a native sign-in request came from, by the user agent of its WebView or of the system browser it opened. Only
- * the two apps send these requests. Android's browser names Linux even when it asks for desktop sites, and no iOS user
- * agent does, so anything else is the iOS app, whose iPad browser presents as a Mac. Any app can send any user agent, so
- * this decides what the real apps are offered; only switching both off is a boundary.
- */
-export function nativePlatform(userAgent: string | null): NativePlatform {
-  return /\b(?:Android|Linux)\b/.test(userAgent ?? '') ? 'android' : 'ios'
-}
-
 /** Whether the native app's WebView sent this request, by the product token it adds to the user agent. */
 export function isNativeShellRequest(userAgent: string | null) {
   return (userAgent ?? '').includes(`${NATIVE_USER_AGENT_PRODUCT}/`)

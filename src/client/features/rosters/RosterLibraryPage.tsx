@@ -51,7 +51,7 @@ import { countedDimension, FilterBar, type FilterDimension } from '../../compone
 import { NoFilterMatches } from '../../components/NoFilterMatches'
 import { ungrouped } from '../../components/SearchableSelect'
 import { facetsOf, periodSearch } from '../../searchParams'
-import { useHydrated } from '../../useClientValue'
+import { useHydrated, useNameLocale } from '../../useClientValue'
 import { facetActive, facetMatches, facetText, periodBounds, withinPeriod, type Facet } from '../../../core/listFilter'
 import {
   matchesRosterAssessment,
@@ -61,6 +61,7 @@ import {
 } from '../../../core/rosterDiscovery'
 import { ROSTER_VISIBILITIES } from '../../../core/savedRoster'
 import { VISIBILITY_NAME } from './visibility'
+import { COMBAT_PATROL, isPatrolList, listSizeKey, PATROL_SIZE_KEY } from '../../../core/combatPatrol'
 import { GAME_SIZES, battleSizeOptionLabel, pointsLabel } from '../../../core/battle'
 import { countBy, toggled } from '../../../core/collections'
 import { tagKey } from '../../../core/rosterTags'
@@ -144,6 +145,7 @@ export function RosterLibraryPage({
   grouping = 'none',
   notices = NO_ROSTER_NOTICES,
   rows = DEFAULT_ROSTER_ROWS,
+  sent = false,
   starting,
   reference,
   importing,
@@ -156,6 +158,8 @@ export function RosterLibraryPage({
   notices?: RosterNotices
   /** How many rows the unfiltered library last showed, so its skeleton holds the list's height. */
   rows?: number
+  /** Whether the server sent the library with this page (`loadLibrary`), so the first frame draws it. */
+  sent?: boolean
   starting?: boolean
   reference?: MissionReference
   importing?: boolean
@@ -166,9 +170,11 @@ export function RosterLibraryPage({
   const [now] = useState(() => Date.now())
   const { data: me } = useQuery(meQuery())
   const guest = me ? null : (device?.guest ?? null)
-  // The server reads none of the library, the rules index or the tags, so the page hydrates as it drew them: loading.
-  // A saved copy restored before this page hydrates would otherwise draw different filters and rows than the server sent.
   const hydrated = useHydrated()
+  // Unless the server sent the library, the rules index and the tags, the page hydrates as it drew them: loading. A saved
+  // copy restored before this page hydrates would otherwise draw different filters and rows than the server sent.
+  const drawn = hydrated || sent
+  const nameLocale = useNameLocale()
   const savedResult = useQuery({ ...savedRosterSummariesQuery(), enabled: Boolean(me) })
   const availableResult = useQuery(factionIndexQuery())
   const lentResult = useQuery({ ...rostersLentToMeQuery(), enabled: Boolean(me) })
@@ -176,8 +182,8 @@ export function RosterLibraryPage({
   const nameDisposition = useDispositionNames()
   const guestRow = useGuestRosterRow(guest)
   const account = useAccountPrompt()
-  const saved = me ? ((hydrated ? savedResult.data : undefined) ?? []) : guest ? [guestRosterSummary(guest)] : []
-  const available = hydrated ? availableResult.data : undefined
+  const saved = me ? ((drawn ? savedResult.data : undefined) ?? []) : guest ? [guestRosterSummary(guest)] : []
+  const available = drawn ? availableResult.data : undefined
   const listFactions = useListFactions(
     available,
     saved.map((roster) => roster.catalogueId),
@@ -188,7 +194,7 @@ export function RosterLibraryPage({
   // Tags read only for the rosters the library holds, so one deleted here takes its tags with it.
   const tagActions = useRosterTags(
     tagOwner,
-    hydrated && savedResult.data ? new Set(saved.map((roster) => roster.baseRosterId ?? roster.id)) : undefined,
+    drawn && savedResult.data ? new Set(saved.map((roster) => roster.baseRosterId ?? roster.id)) : undefined,
   )
   const [picking, setPicking] = useState<TagTarget | null>(null)
   const [managingTags, setManagingTags] = useState(false)
@@ -257,7 +263,7 @@ export function RosterLibraryPage({
       const faction = factionOf(roster)
       return (
         facetMatches(facets.tag, tagActions.filterValuesOf(roster)) &&
-        facetMatches(facets.limit, [String(roster.limit)]) &&
+        facetMatches(facets.limit, [listSizeKey(roster)]) &&
         facetMatches(facets.faction, faction ? [faction.slug] : []) &&
         facetMatches(facets.detachment, roster.detachmentIds) &&
         facetMatches(facets.visibility, [roster.visibility]) &&
@@ -269,6 +275,7 @@ export function RosterLibraryPage({
       )
     }),
     selectedSort,
+    nameLocale,
   )
   const needsAssessment = rosterAssessmentFilterActive(facets)
   // Only lists this filter has to judge are priced beyond the ones on screen.
@@ -286,8 +293,8 @@ export function RosterLibraryPage({
     search.faction || search.q || search.updates || selectedGrouping === 'faction' || selectedGrouping === 'detachment',
   )
   const libraryPending =
-    (me ? !hydrated || savedResult.isPending || tagActions.pending : Boolean(device?.pending)) ||
-    (needsFactions && (!hydrated || availableResult.isPending || saved.some((roster) => listFactions.pending(roster.catalogueId)))) ||
+    (me ? !drawn || savedResult.isPending || tagActions.pending : Boolean(device?.pending)) ||
+    (needsFactions && (!drawn || availableResult.isPending || saved.some((roster) => listFactions.pending(roster.catalogueId)))) ||
     (needsChanged && changedResult.isPending) ||
     (needsPlays && playsResult.isPending) ||
     (needsAssessment && (guest ? guestRow.pending : assessed.results.some((result) => result.isPending)))
@@ -323,6 +330,7 @@ export function RosterLibraryPage({
       return { key: 'earlier', label: 'Played before', rank: 3 }
     }
     if (selectedGrouping === 'size') {
+      if (isPatrolList(roster)) return { key: listSizeKey(roster), label: COMBAT_PATROL, rank: 0 }
       const size = GAME_SIZES.find((entry) => entry.limit === roster.limit)
       return { key: String(roster.limit), label: size ? battleSizeOptionLabel(size) : pointsLabel(roster.limit), rank: roster.limit }
     }
@@ -337,7 +345,7 @@ export function RosterLibraryPage({
     }
   }
   // Variants stay beneath their base, so a whole variant set is shown under its base's group.
-  const runs = selectedGrouping === 'none' ? null : groupedEntries(variantGroups(active), groupOf)
+  const runs = selectedGrouping === 'none' ? null : groupedEntries(variantGroups(active), groupOf, nameLocale)
   // Keyed with the grouping, so a group folded under one grouping stays open under the next.
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
   const isCollapsed = (key: string) => collapsed.has(`${selectedGrouping} ${key}`)
@@ -369,7 +377,7 @@ export function RosterLibraryPage({
     : pages.byId
   // What each filter choice and tag chip would show, over every list the search and period keep, archived ones too. A
   // fact still loading leaves its counts unknown rather than nought, and none are counted until the library is in.
-  const countsReady = (me ? hydrated && savedResult.isSuccess && !tagActions.pending : !device?.pending) && Boolean(!search.q || available)
+  const countsReady = (me ? drawn && savedResult.isSuccess && !tagActions.pending : !device?.pending) && Boolean(!search.q || available)
   const assessmentFacts = (roster: SavedRoster) => {
     const entry = guest
       ? guestRow.pending || guestRow.failed
@@ -388,7 +396,7 @@ export function RosterLibraryPage({
             baseRosterId: roster.baseRosterId,
             facts: {
               tag: tagActions.filterValuesOf(roster),
-              limit: [String(roster.limit)],
+              limit: [listSizeKey(roster)],
               faction: available ? (faction ? [faction.slug] : []) : undefined,
               detachment: roster.detachmentIds,
               visibility: [roster.visibility],
@@ -499,6 +507,7 @@ export function RosterLibraryPage({
   const libraryShare = (roster: SavedRoster, title: string): RosterShareChoices => ({
     title,
     visibility: roster.visibility,
+    patrol: isPatrolList(roster),
     onVisibility: (visibility) => {
       if (guest) account.ask('share')
       else if (visibility !== roster.visibility) actions.access.mutate({ id: roster.id, visibility })
@@ -636,7 +645,7 @@ export function RosterLibraryPage({
             <RosterImport onImport={me ? undefined : keepImported} blocked={another} ref={importer} />
             <CreateRoster
               factionOptions={available?.factions ?? []}
-              limit={facets.limit?.in.length === 1 ? Number(facets.limit.in[0]) : undefined}
+              limit={facets.limit?.in.length === 1 ? Number(facets.limit.in[0]) || undefined : undefined}
               blocked={another}
               starting={starting}
               reference={reference}
@@ -673,6 +682,7 @@ export function RosterLibraryPage({
           factions={available?.factions ?? []}
           factionOf={factionOf}
           favourites={favourites}
+          drawn={drawn}
           onChange={(next) => void navigate({ to: '/rosters', search: next, replace: true, resetScroll: false })}
           sort={
             <>
@@ -1058,6 +1068,7 @@ function RosterLibraryFilters({
   factions,
   factionOf,
   favourites,
+  drawn,
   onChange,
   sort,
 }: {
@@ -1070,12 +1081,14 @@ function RosterLibraryFilters({
   /** The faction each list is filed under, which a list on a book the index leaves out reads from the server. */
   factionOf: (roster: SavedRoster) => FilterableFaction | undefined
   favourites: ReadonlySet<string>
+  /** Whether the page may show what it has read, which while hydrating is only what the server sent. */
+  drawn: boolean
   onChange: (next: RosterLibrarySearch) => void
   sort: ReactNode
 }) {
-  // Read only in the browser, like the page's lists, so a chosen disposition is named the same way the server drew it.
+  // Read as the page's lists are, so a chosen disposition is named the same way the server drew it.
   const { data: loaded } = useQuery(gameReferencesQuery())
-  const references = useHydrated() ? loaded : undefined
+  const references = drawn ? loaded : undefined
   // The choices are what the library holds, and each says how many lists it would leave beside the other filters.
   const held = new Set(rosters.flatMap((roster) => roster.disposition ?? []))
   // Each list under the faction it is filed under now, so one saved on an older book still finds its faction.
@@ -1090,7 +1103,10 @@ function RosterLibraryFilters({
       key: 'limit',
       label: 'Battle size',
       pinned: true,
-      groups: ungrouped(GAME_SIZES.map((size) => ({ label: battleSizeOptionLabel(size), value: String(size.limit) }))),
+      groups: ungrouped([
+        ...(rosters.some(isPatrolList) ? [{ label: COMBAT_PATROL, value: PATROL_SIZE_KEY }] : []),
+        ...GAME_SIZES.map((size) => ({ label: battleSizeOptionLabel(size), value: String(size.limit) })),
+      ]),
     },
     {
       key: 'visibility',

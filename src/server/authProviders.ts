@@ -2,7 +2,8 @@ import type { BetterAuthOptions } from 'better-auth'
 import { SOCIAL_PROVIDERS } from '../authConfig'
 import { appleCredentials } from './appleAuth'
 import { verifiedNativePlatforms } from './nativeAttestation'
-import { isNativeShellRequest, nativePlatform, nativeSocialSignInOff } from './nativeSocialSignIn'
+import { nativePlatform } from '../contracts/nativeBridge'
+import { isNativeShellRequest, nativeSocialSignInOff } from './nativeSocialSignIn'
 
 type AuthEnvironment = NodeJS.ProcessEnv
 

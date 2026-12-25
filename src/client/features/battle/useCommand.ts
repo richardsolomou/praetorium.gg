@@ -11,12 +11,12 @@ import { submit } from '../../functions'
 import { battleQuery, battlesKey, groupStandingsKeys, meQuery, reportKey } from '../../queries'
 import { errorMessage } from '../../queryClient'
 import { requestNativeHaptic } from '../../nativeBridge'
-import { captureAppSnapshot } from '../../offline/appSnapshot'
-import { writeAppSnapshot } from '../../offline/appStorage'
 import { isFetchNetworkFailure } from '../../networkErrors'
 import { battleCommandsPending, sendingBattleCommands } from '../../pendingWrites'
 import { forgetWaitingPress, predictedBattle, savedBattleAt, saveWaitingPress } from '../../offline/battleFunctions'
 import { asSentence, formatList } from '../../text'
+import { confirmedSeq, confirmPrediction, isPrediction, markPrediction, retirePrediction } from '../../battlePredictions'
+import { standingSplit } from './setup/reservesModel'
 
 /** An army the server builds before it is attached: a saved list it prices and freezes, or one from a faction alone. */
 export type RosterAttachment = Extract<z.infer<typeof submitSchema>['command'], { kind: 'attach-saved-roster' | 'attach-army-only' }>
@@ -58,18 +58,14 @@ type QueuedCommand = {
   byHand?: boolean
   /** How many times a stale later step was sent again (`holds`). */
   tries?: number
-  /** The operation ID a press made while another waited on its answer was saved on the device under (`saveWaitingPress`). */
-  saved?: Promise<string | null>
+  /** A press made while another waited on its answer, saved on the device under the operation ID it is sent with. */
+  saved?: ReturnType<typeof saveWaitingPress>
+  /** Answered or dropped, so whatever the screen shows by now already accounts for it. */
+  settled?: boolean
 }
-type Prediction = NonNullable<ReturnType<typeof predictedBattle>>
+type Prediction = NonNullable<Awaited<ReturnType<typeof predictedBattle>>>
 /** The newest screen worked out on this device as the cache holds it, and the service's screen to return to if a command throws. */
 type Projection = { battle: Prediction; shown: unknown; confirmed: unknown }
-
-/** Screens worked out on this device ahead of the service's answer, with the sequence the service last confirmed. */
-const predictions = new WeakMap<object, number>()
-
-/** The sequence the service last confirmed for `screen`, which commands are queued against while a prediction shows. */
-export const confirmedSeq = (screen: { view: { seq: number } }) => predictions.get(screen) ?? screen.view.seq
 
 /** Commands that change the result, felt as a success; every other one the player sends is a light tap. */
 const MOMENTS = new Set<string>(['score', 'score-secondary', 'score-settlement', 'acknowledge-scoring', 'begin-battle', 'end-battle'])
@@ -152,6 +148,12 @@ export function choiceStands(view: BattleScreen['view'], command: SubmittedComma
       const unit = acting()?.units.find((candidate) => candidate.key === command.unitKey)
       return unit?.formation === command.formation && unit.embarkedIn === command.transportKey
     }
+    case 'split-unit': {
+      const units = acting()?.units ?? []
+      const now = standingSplit(units, command.unitKey)
+      const said = (split: typeof now) => split && [split.transportKey, split.models, split.joined.toSorted(), split.keeps]
+      return units.some((unit) => unit.key === command.unitKey) && JSON.stringify(said(now)) === JSON.stringify(said(command.split))
+    }
     case 'set-prep': {
       const captain = acting()
       const keys = (cards: readonly { key: string }[]) => cards.map((card) => card.key).join()
@@ -186,8 +188,10 @@ export function afterFailedCommand<T extends Pick<QueuedCommand, 'basedOn' | 'ba
 
 /** Ends a queued command the page won't send, taking back the copy saved on the device while it waited. */
 function drop(item: QueuedCommand) {
+  item.settled = true
   item.complete?.(false)
-  void item.saved?.then((id) => (id ? forgetWaitingPress(id) : undefined)).catch(() => {})
+  const { saved } = item
+  if (saved) void saved.saving.then(() => forgetWaitingPress(saved.operationId)).catch(() => {})
 }
 
 /**
@@ -224,46 +228,53 @@ async function sendQueued({
   unshown?: RefObject<Set<QueuedCommand>>
 }) {
   draining.current = true
-  // The service's newest answer in this run, the history a later step was worked out against (`holds`).
-  let answered: BattleView | undefined
+  // The history the command before left, in the service's own answer to it, which a later step goes to (`holds`). A refetch can
+  // have shown a newer one meanwhile, with what the other seat wrote since.
+  let answered: { seq: number; view: BattleView | null } | undefined
   try {
     while (queued.current.length) {
       const item = queued.current.shift()
       if (!item) break
       seen.current = Math.max(seen.current, item.basedOn)
       try {
-        // Only a press saved while it waited yields first: any other is sent in this tick, so a command queued right after
-        // it, as an effect queues one, finds it ahead (`saveWaitingPress`).
-        const operationId = item.saved ? ((await item.saved.catch(() => null)) ?? undefined) : undefined
-        const expected = item.holds && answered ? item.holds(answered) : undefined
-        if (expected !== undefined) item.onlyAt = answered!.seq
+        // Sent in this tick, so a command queued right after it, as an effect queues one, finds it ahead (`saveWaitingPress`).
+        const expected = answered?.view ? item.holds?.(answered.view) : undefined
+        if (item.holds && answered) item.onlyAt = answered.seq
         const expectedSeq = item.onlyAt ?? seen.current
-        const answer = await submit({ data: { token, expectedSeq, command: item.command, operationId } })
+        const answer = await submit({ data: { token, expectedSeq, command: item.command, operationId: item.saved?.operationId } })
         const { result, screen } = answer
+        const own = answer.own === undefined && screen?.kind === 'battle' ? screen.view : answer.own
         const again =
-          result.outcome === 'stale' &&
-          expected !== undefined &&
-          screen?.kind === 'battle' &&
-          (item.tries ?? 0) < STEP_RETRIES &&
-          item.holds!(screen.view) === expected
+          result.outcome === 'stale' && expected !== undefined && own && (item.tries ?? 0) < STEP_RETRIES && item.holds!(own) === expected
         const problem = again || result.outcome === 'appended' ? null : (item.failed ?? explain(answer, item, queued.current))
         if (!again && (!item.background || result.outcome === 'refused')) setProblem(problem)
+        // Before the screen shows the answer, so a result still being worked out for this command never goes on top of it.
+        if (!again) item.settled = true
+        // Whether what a prediction shows is still on its way: this command, about to be sent again, or the ones behind it. A
+        // failed one takes those with it, except a background write, which no prediction shows and which drops nothing
+        // (`afterFailedCommand`).
+        const onTheWay = again || (queued.current.length > 0 && (result.outcome === 'appended' || Boolean(item.background)))
         // A realtime refetch that landed while this command was in flight can hold a newer screen than its answer, and so can
-        // the predictions of commands queued behind it, unless this one failed and they are about to be dropped.
-        const shown = queryClient.setQueryData(battleQuery(token).queryKey, (held) =>
-          held?.kind === 'battle' &&
-          screen?.kind === 'battle' &&
-          held.view.seq > screen.view.seq &&
-          (result.outcome === 'appended' || !predictions.has(held))
-            ? held
-            : screen,
-        )
+        // a prediction, which gives way once nothing it shows is on its way.
+        const key = battleQuery(token).queryKey
+        const held = queryClient.getQueryData(key)
+        const keepsHeld =
+          answer.unread ||
+          (held?.kind === 'battle' && screen?.kind === 'battle' && held.view.seq > screen.view.seq && (!isPrediction(held) || onTheWay))
+        if (held && !keepsHeld) retirePrediction(held)
+        const shown = keepsHeld ? held : queryClient.setQueryData(key, screen)
         // Structural sharing keeps a prediction the answer matches exactly, which would otherwise go on reporting the
         // sequence before this command, so a remounted page sends its next command stale.
-        if (shown?.kind === 'battle' && screen?.kind === 'battle' && shown.view.seq === screen.view.seq) predictions.delete(shown)
+        if (shown?.kind === 'battle' && screen?.kind === 'battle' && shown.view.seq === screen.view.seq) confirmPrediction(shown)
         if (projection?.current && screen?.kind === 'battle') projection.current.confirmed = screen
         if (screen?.kind === 'battle') seen.current = Math.max(seen.current, screen.view.seq)
-        if (screen?.kind === 'battle') answered = screen.view
+        if (answer.unread && result.outcome === 'appended') {
+          // The commands behind it follow it, and the screen catches up with the first read that gets through.
+          seen.current = Math.max(seen.current, result.seq)
+          void queryClient.invalidateQueries({ queryKey: battleQuery(token).queryKey })
+        }
+        if (own) answered = { seq: own.seq, view: own }
+        else if (own === null && result.outcome !== 'refused') answered = { seq: result.seq, view: null }
         if (again) {
           // Its saved copy was taken back with the stale answer (`submit`), so it goes again under a new operation ID.
           item.saved = undefined
@@ -271,14 +282,13 @@ async function sendQueued({
           queued.current.unshift(item)
           continue
         }
-        // Before the snapshot write yields, so the screen and anything shown ahead of it change in one render.
+        // In the same tick as the screen, so it and anything shown ahead of it change in one render.
         item.complete?.(result.outcome === 'appended')
         void queryClient.invalidateQueries({ queryKey: reportKey(token) })
         if (result.outcome === 'appended' && item.command.kind === 'end-battle') {
           void queryClient.invalidateQueries({ queryKey: battlesKey() })
           void queryClient.invalidateQueries({ queryKey: groupStandingsKeys() })
         }
-        await writeAppSnapshot(captureAppSnapshot(queryClient)).catch(() => {})
         if (!item.background) {
           if (result.outcome === 'appended') requestNativeHaptic(MOMENTS.has(item.command.kind) ? 'success' : 'light')
           else if (problem) requestNativeHaptic('warning')
@@ -301,8 +311,11 @@ async function sendQueued({
       } catch (error) {
         // Whatever was behind this one was written against a history that never happened.
         const confirmed = projection?.current?.confirmed
-        if (confirmed)
-          queryClient.setQueryData(battleQuery(token).queryKey, (held) => (held && predictions.has(held) ? confirmed : held) as never)
+        const held = queryClient.getQueryData(battleQuery(token).queryKey)
+        if (confirmed && held && isPrediction(held)) {
+          retirePrediction(held)
+          queryClient.setQueryData(battleQuery(token).queryKey, confirmed as never)
+        }
         drop(item)
         for (const candidate of queued.current) drop(candidate)
         const signedOut = isSignedOut(error)
@@ -342,22 +355,28 @@ async function sendQueued({
   }
 }
 
-/** Shows `command`'s result from the history on this device, on top of any result already shown ahead of the service. */
+/**
+ * Shows `command`'s result from the history on this device, on top of any result already shown ahead of the service. One
+ * `settled` meanwhile shows nothing: its turn can come after the service has answered it, as while the rules are still
+ * being read, and the screen then already holds it, or never will.
+ */
 export async function showPrediction(
   { token, queryClient, projection }: { token: string; queryClient: QueryClient; projection: RefObject<Projection | null> },
   command: Command,
+  settled: () => boolean = () => false,
 ) {
+  if (settled()) return false
   const key = battleQuery(token).queryKey
   const held = queryClient.getQueryData(key)
   if (held?.kind !== 'battle') return false
   const base = projection.current?.shown === held ? projection.current.battle : await savedBattleAt(token, held.view.seq)
-  const battle = base && predictedBattle(base, command)
+  const battle = base && (await predictedBattle(base, command))
   // The service answered meanwhile, so its screen stays.
-  if (!battle || queryClient.getQueryData(key) !== held) return false
-  const confirmed = predictions.has(held) ? projection.current?.confirmed : held
+  if (!battle || settled() || queryClient.getQueryData(key) !== held) return false
+  const confirmed = isPrediction(held) ? projection.current?.confirmed : held
   // The cache keeps its own copy of what it is given.
   const shown = queryClient.setQueryData(key, battle.screen)!
-  predictions.set(shown, confirmedSeq(held))
+  markPrediction(shown, confirmedSeq(held))
   projection.current = { battle, shown, confirmed }
   return true
 }
@@ -374,6 +393,9 @@ if (typeof window !== 'undefined') {
     event.returnValue = true
   })
 }
+
+/** How long a press's result may take to work out on this device before the controls say that it is on its way. */
+const WORKING_MS = 400
 
 /** How long the controls stay disabled after a press's result shows, so the second tap of a double tap lands on nothing. */
 export const DOUBLE_TAP_MS = 300
@@ -403,6 +425,9 @@ export function useCommand(token: string, seq: number) {
   /** The click that queued `unshown`, since one press may send several commands. */
   const press = useRef<Event | undefined>(undefined)
   const settled = useRef<number>(undefined)
+  /** Whether a press's result is slow to show, as while the rules are still being read, so the controls are disabled. */
+  const [working, setWorking] = useState(false)
+  const slow = useRef<number>(undefined)
   /** Whether the controls are disabled until the service answers, because the result could not show ahead of it. */
   const awaiting = useRef(false)
 
@@ -410,11 +435,19 @@ export function useCommand(token: string, seq: number) {
     seen.current = Math.max(seen.current, seq)
   }, [seq])
 
-  useEffect(() => () => window.clearTimeout(settled.current), [])
+  useEffect(
+    () => () => {
+      window.clearTimeout(settled.current)
+      window.clearTimeout(slow.current)
+    },
+    [],
+  )
 
   const settle = useCallback(() => {
     // The next screen puts a control under the same finger, so a double tap would act twice.
     setSettling(true)
+    setWorking(false)
+    window.clearTimeout(slow.current)
     window.clearTimeout(settled.current)
     settled.current = window.setTimeout(() => setSettling(false), DOUBLE_TAP_MS)
   }, [])
@@ -437,9 +470,15 @@ export function useCommand(token: string, seq: number) {
         return options?.complete?.(false)
       }
       const blocking = !options?.background && options?.blocking !== false
-      // The controls stay enabled until a result shows, so a second tap on them would act on a screen the first already changed.
+      // The controls stay enabled until a result shows, so a second tap on them would act on a screen the first already
+      // changed. It is refused where the player can see it: every control greys until the first tap's result shows.
       const event = lastClick
-      if (blocking && unshown.current.size && event !== press.current) return options?.complete?.(false)
+      if (blocking && unshown.current.size && event !== press.current) {
+        setWorking(true)
+        // The second tap of a double tap is no press of its own, so it isn't felt as one refused.
+        if (!event || !press.current || event.timeStamp - press.current.timeStamp > DOUBLE_TAP_MS) requestNativeHaptic('warning')
+        return options?.complete?.(false)
+      }
       const item: QueuedCommand = {
         command,
         basedOn: seq,
@@ -459,14 +498,16 @@ export function useCommand(token: string, seq: number) {
       if (blocking) {
         unshown.current.add(item)
         press.current = event
+        window.clearTimeout(slow.current)
+        slow.current = window.setTimeout(() => setWorking(unshown.current.size > 0), WORKING_MS)
       }
       if (!options?.background)
         predicting.current = predicting.current
-          .then(() => showPrediction({ token, queryClient, projection }, command))
+          .then(() => showPrediction({ token, queryClient, projection }, command, () => Boolean(item.settled)))
           .catch(() => false)
           .then((shown) => {
             if (shown) options?.shown?.()
-            if (!shown) {
+            if (!shown && !item.settled) {
               // Disabled controls take over from here; controls that ignore `pending` keep queueing their presses.
               if (!unshown.current.delete(item)) return
               awaiting.current = true
@@ -492,5 +533,5 @@ export function useCommand(token: string, seq: number) {
     [drain, seq, setProblem, token],
   )
 
-  return { send, attachRoster, problem, pending: pending || settling }
+  return { send, attachRoster, problem, pending: pending || settling || working }
 }

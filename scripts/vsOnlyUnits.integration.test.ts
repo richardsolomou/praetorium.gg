@@ -7,6 +7,9 @@ import { rosterFromRow, rosterRow } from '../src/server/rosterPersistence'
 import type { LoadedRules } from '../src/shared/rules'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
 import { vsUnitIdOf } from '../src/shared/vsDataBuild'
+import { vsDataBook } from '../src/shared/vsDataLegality'
+import { vsReferenceUnitsIn } from '../src/shared/vsDataOffers'
+import { unitCostRows } from '../src/core/vsDataPoints'
 import { rosterCombatants } from '../src/shared/rosterCombatants'
 import { combatUnitsFor } from '../src/shared/combatUnits'
 import { type RosterPick } from '../src/core/roster'
@@ -59,10 +62,10 @@ const vsOnlyLegends: Record<string, Record<string, LegendsPoints>> = {
 }
 
 /**
- * Legends units a hidden BSData datasheet stands for, by the datasheet's entry ID lists save them as, with the VS Data
- * unit each must read as (`catalogue/legacy-ids/units.json`). BSData hides them, so the picker doesn't offer them, but a
- * list holding one still reads it as VS Data's unit, builds it as a VS pick (`vsNativeUnits.json`) and prices it at VS
- * Data's points: in its own faction's book, and in a chapter's whose parent faction owns it, as the Ultramarines'.
+ * Legends units a datasheet BSData hid stands for, by the datasheet's entry ID lists save them as, with the VS Data unit
+ * each must read as (`catalogue/legacy-ids/units.json`). The picker offers them by that ID (`hiddenLegendsOf`), and a list
+ * holding one builds it as a VS pick (`vsNativeUnits.json`) at VS Data's points: in its own faction's book, and in a
+ * chapter's whose parent faction owns it, as the Ultramarines'.
  */
 const legacyLegends: Record<string, Record<string, readonly [unit: string, points: LegendsPoints]>> = {
   'Imperium - Adeptus Astartes - Ultramarines': {
@@ -130,16 +133,38 @@ describe.skipIf(!holdsVsData(directory))('a unit only VS Data defines', () => {
       return rosterFromRow({ ...storedRow, ...rosterRow(saved), printedDefaults: saved.printedDefaults === true })
     }
 
-    it.each(Object.entries(vsOnlyLegends))('offers each to a %s list as Legends at its VS Data points', (book, units) => {
+    it.each(savedLegends)('offers each to a %s list as Legends at its VS Data points', (book, units) => {
       const list = listOf(book)
       const offered = new Map(
         pickerUnitsFor(loaded, rules, list.catalogueId, '', 2000, [], list.detachmentIds).map((unit) => [unit.id, unit]),
       )
-      const shown = Object.keys(units).map((entryId) => {
+      const shown = units.map(({ entryId }) => {
         const shelved = offered.get(entryId)
         return [entryId, shelved?.nonMatchedPlay, shelved?.allied, shelved?.points]
       })
-      expect(shown).toEqual(Object.entries(units).map(([entryId, points]) => [entryId, 'legends', false, sizesOf(points)[0]]))
+      expect(shown).toEqual(units.map(({ entryId, points }) => [entryId, 'legends', false, sizesOf(points)[0]]))
+    })
+
+    // Read from VS Data's records rather than a list of units, so a pin that adds, drops or excludes one is held to it.
+    it('offers each one VS Data prices for a book’s own faction once, unless the book excludes it, and prints its page', () => {
+      const paged = new Set(loaded.factions.flatMap((book) => vsReferenceUnitsIn(loaded, book.id).map(({ unit }) => unit.id)))
+      const wrong = loaded.factions.flatMap((book) => {
+        const placed = vsDataBook(loaded.vsRoster, book.id)
+        if (!placed) return []
+        const { definitions, record, own } = placed
+        const rows = pickerUnitsFor(loaded, rules, book.id, '').flatMap((unit) =>
+          unit.listedAs ? [] : [vsUnitIdOf(loaded, book.id, unit.id)],
+        )
+        return definitions.all('unit').flatMap((unit) => {
+          const priced = unitCostRows(definitions.points, unit.data.faction, unit.id)?.length
+          const held = unit.data.legends && unit.data.exact !== false && own.has(unit.data.faction) && !definitions.unavailable.has(unit.id)
+          if (!held || !priced) return []
+          const wanted = record.excludedUnits?.includes(unit.id) ? 0 : 1
+          const count = rows.filter((id) => id === unit.id).length
+          return count === wanted && (!wanted || paged.has(unit.id)) ? [] : [`${book.name}: ${unit.id} ${count} of ${wanted}`]
+        })
+      })
+      expect(wrong).toEqual([])
     })
 
     // Each is saved alone, as the builder first adds it and at its second size, then stored and read back as a row is.

@@ -1,3 +1,5 @@
+import { offeredPatrol } from '../core/combatPatrol'
+import { combatPatrolsFor } from './combatPatrols'
 import { vsDataWithoutDetachments, vsRosterDefinitions } from './vsDataLegality'
 import { battleSizesOf } from './vsDataBuild'
 import type { BattleSize } from '../core/battleFormat'
@@ -80,6 +82,7 @@ function factionSummary(loaded: LoadedCatalogue, rules: LoadedRules | null | und
   const listed = unitIdsIn(loaded, faction.id, { factionCards: true, nonMatchedPlay: true })
   const listedAs = listedAsIn(loaded, faction.id)
   const datasheets = listed.filter((id) => isReferenceDatasheet(loaded, faction.id, id) && !listedAs.has(id)).length
+  const patrols = combatPatrolsFor(loaded, faction.id).map(offeredPatrol)
   return {
     summary: {
       id: faction.id,
@@ -99,6 +102,7 @@ function factionSummary(loaded: LoadedCatalogue, rules: LoadedRules | null | und
           ? (rules.factionIcons.get(slugId) ?? null)
           : `/api/faction-icons/${slugId}`
         : null,
+      ...(patrols.length ? { patrols } : {}),
       references: faction.references.map((reference) => ({
         ...reference,
         datasheets,

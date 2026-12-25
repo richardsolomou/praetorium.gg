@@ -1,6 +1,16 @@
-import { type ReactNode, useEffect, useRef } from 'react'
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { useWindowRows } from '../../components/useVirtualRows'
+
+/** A row's height before it is drawn, near what a wide screen shows; a phone's rows wrap to half as tall again. */
+const ROW_HEIGHT = 136
+
+/**
+ * The heights rows had when their list was last left, at one screen width. Back puts the page at the scroll it was left
+ * at, so a list opened again must be laid out as it was: with every row above the screen at `ROW_HEIGHT`, that scroll is
+ * several rows further down.
+ */
+const left = { width: 0, heights: new Map<string, number>() }
 
 export function VirtualRosterRows<T>({
   rows,
@@ -18,14 +28,23 @@ export function VirtualRosterRows<T>({
   onRestored?: () => void
 }) {
   const container = useRef<HTMLDivElement>(null)
+  const [heights] = useState(() => new Map(typeof window !== 'undefined' && left.width === window.innerWidth ? left.heights : []))
   const { items, totalSize, virtualizer } = useWindowRows({
     list: container,
     count: rows.length,
-    estimateSize: () => 136,
+    estimateSize: (index) => heights.get(rowKey(rows[index]!)) ?? ROW_HEIGHT,
     getItemKey: (index) => rowKey(rows[index]!),
     initialRect: { width: 1024, height: 900 },
     overscan: 6,
   })
+  useLayoutEffect(
+    () => () => {
+      if (left.width !== window.innerWidth) left.heights.clear()
+      left.width = window.innerWidth
+      for (const { key, size } of virtualizer.takeSnapshot()) left.heights.set(String(key), size)
+    },
+    [virtualizer],
+  )
   const margin = virtualizer.options.scrollMargin
   const before = Math.max(0, (items[0]?.start ?? margin) - margin)
   const after = Math.max(0, totalSize - ((items.at(-1)?.end ?? margin) - margin))

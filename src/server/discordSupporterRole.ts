@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { fetchWithRetry } from './fetch'
 
@@ -76,6 +77,26 @@ export type DiscordRoleStore = {
 
 type Request = (input: string, init: RequestInit) => Promise<Response>
 
+/**
+ * What one sync did, in counts alone. `granted` counts members it gave the role to for the first time, `kept` those it
+ * gave it to again, and `unreachable` supporters Discord does not know or who are not in the server. A sync stops at its
+ * first failure, so a failed one counts what it did before that.
+ */
+export type DiscordRoleSyncResult = {
+  outcome: 'completed' | 'failed'
+  granted: number
+  kept: number
+  removed: number
+  unreachable: number
+}
+
+/** One sync's event, tied to nobody. */
+export const discordRoleSyncEvent = (result: DiscordRoleSyncResult) => ({
+  distinctId: randomUUID(),
+  event: 'discord_supporter_role_synced',
+  properties: { ...result, $process_person_profile: false, $geoip_disable: true },
+})
+
 export type DiscordRoleSync = { configured: boolean; sync: () => Promise<void> }
 
 // Transient failures retry as everywhere else; a 429 comes back so the sync can wait as long as Discord asks.
@@ -100,7 +121,14 @@ export function discordSupporterRoleSync(
     request = discordFetch,
     now = Date.now,
     wait = (ms: number) => sleep(ms),
-  }: { request?: Request; now?: () => number; wait?: (ms: number) => Promise<unknown> } = {},
+    report = () => {},
+  }: {
+    request?: Request
+    now?: () => number
+    wait?: (ms: number) => Promise<unknown>
+    /** Told what each sync did, a failed one too. */
+    report?: (result: DiscordRoleSyncResult) => void
+  } = {},
 ): DiscordRoleSync {
   let running: Promise<void> | null = null
   let queued: Promise<void> | null = null
@@ -117,6 +145,16 @@ export function discordSupporterRoleSync(
     }
   }
   const once = async () => {
+    const done = { granted: 0, kept: 0, removed: 0, unreachable: 0 }
+    try {
+      await syncMembers(done)
+    } catch (error) {
+      report({ outcome: 'failed', ...done })
+      throw error
+    }
+    report({ outcome: 'completed', ...done })
+  }
+  const syncMembers = async (done: Omit<DiscordRoleSyncResult, 'outcome'>) => {
     const [supporters, granted] = await Promise.all([store.supporters(now()), store.granted()])
     const wanted = new Set(supporters)
     for (const grant of granted) {
@@ -128,16 +166,23 @@ export function discordSupporterRoleSync(
         if (!aboutOneMember(response.status, code)) throw new DiscordRoleError(response.status, code, 'removing')
       }
       await store.forgetGrant(grant)
+      done.removed++
     }
+    const holding = new Set(granted.map((grant) => grant.discordId))
     for (const discordId of wanted) {
       const response = await member(discordId, 'PUT')
       if (!response.ok) {
         const code = await errorCode(response)
         // No such account, or not in the server, so there is no member to give the role to yet.
-        if (aboutOneMember(response.status, code)) continue
+        if (aboutOneMember(response.status, code)) {
+          done.unreachable++
+          continue
+        }
         throw new DiscordRoleError(response.status, code, 'granting')
       }
       await store.recordGrant({ discordId, grantedAt: now() })
+      if (holding.has(discordId)) done.kept++
+      else done.granted++
     }
   }
   const sync = (): Promise<void> => {

@@ -9,22 +9,25 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
-import { findImportableRosters, importRoster, recordDiscoveryCopy, saveRoster } from '../../functions'
+import { findImportableRosters, importRoster, saveRoster } from '../../functions'
 import { factionQuery, invalidateSavedRosters, playerDefaultsQuery } from '../../queries'
 import { decodeImportLinkText, isRosterExchangeCode } from '../../../core/rosterExchange'
 import { isNewRecruitLink, newRecruitShareId } from '../../../core/newRecruit'
 import { isWarscribeLink } from '../../../core/warscribe'
+import { isPatrolList } from '../../../core/combatPatrol'
 import { isListhammerLink } from '../../../core/listhammer'
 import { LISTFORGE_SIMPLE_LOADOUT_NOTICE } from '../../../core/listForge'
 import { structuredRosterFile, type StructuredRosterFile } from '../../../core/structuredRosterFile'
 import { importedReportedPoints, importPointsMismatch, importRosterFormat, UNSUPPORTED_ARMY_TEXT } from '../../../shared/rosterFiles'
-import { battleSizeLabel, ROSTER_NAME_MAX_LENGTH } from '../../../core/battle'
+import { listSizeLabel, ROSTER_NAME_MAX_LENGTH } from '../../../core/battle'
 import { openFeedback } from '../feedback/support'
 import { Problem } from '../../components/Problem'
 import { Choice } from '../../components/Choice'
 import { toast } from 'sonner'
 import { countLabel } from '../../text'
 import { RosterAppImport } from './RosterAppImport'
+import { hasLocalChanges, localEngine } from '../../offline/localRuntime'
+import { prepareImported } from './prepareImported'
 import { reportImportFailure } from './importReport'
 
 import { importedSetup, isMatchedImport, type MatchedImport } from './importedSetup'
@@ -44,7 +47,7 @@ const LINK_SITES = new Map([
   ['miniheadquarters', 'Mini Headquarters'],
 ])
 
-type Submission = { file: string; link?: { name: string | null; site: string | null; winningId?: string } }
+type Submission = { file: string; link?: { name: string | null; site: string | null } }
 
 /** Counts a structured roster file without its contents, so demand for reading one is measured before it is built. */
 function refuseRosterFile(format: StructuredRosterFile, input: 'text' | 'file') {
@@ -107,7 +110,7 @@ export function RosterImport({
   blocked,
   ref,
 }: {
-  onImport?: (imported: MatchedImport, winningId?: string) => void
+  onImport?: (imported: MatchedImport) => void
   blocked?: () => void
   ref?: Ref<{ show: () => void }>
 }) {
@@ -122,7 +125,7 @@ export function RosterImport({
   const navigate = useNavigate()
   const queryClient = useQueryClient()
 
-  const saveImported = async (imported: MatchedImport, tournamentListId?: string) => {
+  const saveImported = async (imported: MatchedImport) => {
     const defaults = await queryClient.query({ ...playerDefaultsQuery(), staleTime: 'static' })
     const { id } = await saveRoster({
       data: {
@@ -131,30 +134,30 @@ export function RosterImport({
         prep: null,
         visibility: defaults.rosterVisibility,
         source: imported.source,
-        tournamentListId,
       },
     })
     return id
   }
   const keep = useMutation({
     onError: () => posthog.capture('roster_import_save_failed', { reason: 'request' }),
-    mutationFn: ({ imported, winningId }: { imported: MatchedImport; winningId?: string }) => saveImported(imported, winningId),
-    onSuccess: async (id, { imported, winningId }) => {
+    mutationFn: (imported: MatchedImport) => saveImported(imported),
+    onSuccess: async (id, imported) => {
       posthog.capture('roster_import_saved', {
         source: imported.source,
         pick_count: imported.units.length,
-        discovery_source: winningId ? 'tournament' : undefined,
       })
-      if (winningId) void recordDiscoveryCopy({ data: { source: 'tournament', id: winningId } }).catch(() => undefined)
       if (imported.unknown.length || imported.unplaced.length)
         posthog.capture('roster_import_shortfall_accepted', {
           missing_count: imported.unknown.length,
           unplaced_count: imported.unplaced.length,
         })
-      await invalidateSavedRosters(queryClient)
+      // The service taking the list refreshed every page that shows it. One this device still holds back opens at once, and
+      // the pages read it from here; a device that keeps no lists reads them before it opens.
+      if (!localEngine()) await invalidateSavedRosters(queryClient)
+      else if (await hasLocalChanges(`roster:${id}`)) void invalidateSavedRosters(queryClient)
       setOpen(false)
       setText('')
-      await navigate({ to: '/rosters/$id', params: { id }, state: winningId ? { discoverySource: 'tournament' } : {} })
+      await navigate({ to: '/rosters/$id', params: { id } })
       toast.success('Roster imported', { description: imported.name })
     },
   })
@@ -252,7 +255,12 @@ export function RosterImport({
   useEffect(() => {
     if (draftCatalogueId) void queryClient.query(factionQuery(draftCatalogueId)).catch(() => {})
   }, [draftCatalogueId, queryClient])
+  const reviewed = onImport || blocked ? null : (picked ?? bring.data ?? null)
+  useEffect(() => {
+    if (reviewed) void prepareImported(queryClient, reviewed).catch(() => {})
+  }, [reviewed, queryClient])
   const fromCode = !picked && bring.variables !== undefined && isRosterExchangeCode(bring.variables.file)
+  const patrol = isPatrolList(review)
   const matchedAll = Boolean(review) && !review?.unknown.length && !review?.unplaced.length
   // An exchange code keeps an entry the rules version cannot build, to replace, which is kept but never matched.
   const matchedEntries = review ? review.units.length - ('toReplace' in review ? (review.toReplace ?? 0) : 0) : 0
@@ -270,7 +278,6 @@ export function RosterImport({
 
   // A scanned QR code or another site's import link opens this page with the list in the fragment.
   const hash = useLocation({ select: (location) => location.hash })
-  const winningId = useLocation({ select: (location) => (location.state as { winningImportId?: string }).winningImportId })
   const { mutate: submit, reset: resetSubmit } = bring
   const consumed = useRef<string | null>(null)
   useEffect(() => {
@@ -281,7 +288,7 @@ export function RosterImport({
       to: '.',
       search: true,
       hash: '',
-      state: (state) => ({ ...state, winningImportId: undefined }),
+      state: true,
       replace: true,
       resetScroll: false,
     })
@@ -300,20 +307,19 @@ export function RosterImport({
         return
       }
       setRefusal(null)
-      submit({ file, link: { name: params.get('listname')?.trim().slice(0, ROSTER_NAME_MAX_LENGTH) || null, site, winningId } })
+      submit({ file, link: { name: params.get('listname')?.trim().slice(0, ROSTER_NAME_MAX_LENGTH) || null, site } })
     })
-  }, [hash, navigate, resetSubmit, submit, winningId])
+  }, [hash, navigate, resetSubmit, submit])
 
   const accept = (imported: MatchedImport) => {
     if (blocked) {
       setOpen(false)
       return blocked()
     }
-    if (!onImport) return keep.mutate({ imported, winningId: link?.winningId })
-    onImport(imported, link?.winningId)
+    if (!onImport) return keep.mutate(imported)
+    onImport(imported)
     posthog.capture('guest_roster_imported', {
       source: imported.source,
-      discovery_source: link?.winningId ? 'tournament' : undefined,
       pick_count: imported.units.length,
       missing_count: imported.unknown.length,
       unplaced_count: imported.unplaced.length,
@@ -377,9 +383,11 @@ export function RosterImport({
                             .join(' · ')}
                         </p>
                       ) : null}
-                      <p className={`text-xs ${matchedAll ? 'text-achieved' : 'text-dim'}`}>
-                        {matchedEntries} of {review.sourceUnitCount} matched {matchedEntries === 1 ? 'entry' : 'entries'}
-                      </p>
+                      {patrol ? null : (
+                        <p className={`text-xs ${matchedAll ? 'text-achieved' : 'text-dim'}`}>
+                          {matchedEntries} of {review.sourceUnitCount} matched {matchedEntries === 1 ? 'entry' : 'entries'}
+                        </p>
+                      )}
                     </div>
                     {matchedAll && !pointsDiffer ? (
                       <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-achieved/30 bg-achieved/10 text-achieved">
@@ -388,17 +396,19 @@ export function RosterImport({
                     ) : null}
                   </div>
                   <dl className="divide-y divide-edge border-t border-edge px-4">
-                    <ReviewRow label="Praetorium total" name="current">
-                      {review.currentPoints === null ? 'Points unavailable' : `${review.currentPoints} points`}
-                    </ReviewRow>
+                    {patrol ? null : (
+                      <ReviewRow label="Praetorium total" name="current">
+                        {review.currentPoints === null ? 'Points unavailable' : `${review.currentPoints} points`}
+                      </ReviewRow>
+                    )}
                     {reportedPoints !== null && reportedPoints !== review.currentPoints ? (
                       <ReviewRow label="Export total" name="reported" warn={pointsDiffer}>
                         {reportedPoints} points
                       </ReviewRow>
                     ) : null}
-                    {'limit' in review && review.limit ? (
+                    {'limit' in review && (review.limit || patrol) ? (
                       <ReviewRow label="Battle size" name="size">
-                        {battleSizeLabel(review.limit, review.pointsBudget)}
+                        {listSizeLabel({ ...review, limit: review.limit ?? 0 })}
                       </ReviewRow>
                     ) : null}
                   </dl>

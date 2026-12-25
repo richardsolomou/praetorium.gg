@@ -52,6 +52,8 @@ export type Army = {
   /** The saved list this army came from, when it came from one. */
   rosterId: string | null
   units: ViewPlayer['units']
+  /** Its split units whole, as fielded, by which a half's name, wargear and sizes are read. */
+  splitOriginals?: ViewPlayer['splitOriginals']
   /** How many units the army plays after attachments are formed. */
   unitCount: number
   painted: boolean
@@ -278,6 +280,7 @@ function toArmy(player: ViewPlayer, refereeing: boolean): Army {
     rosterSeq: player.rosterSeq,
     rosterId: player.roster?.id ?? null,
     units: player.units,
+    ...(player.splitOriginals ? { splitOriginals: player.splitOriginals } : {}),
     unitCount: player.unitCount,
     painted: player.painted,
     choiceUses: player.choiceUses ?? [],

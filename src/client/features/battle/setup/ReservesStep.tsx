@@ -1,5 +1,5 @@
 import { MapPin } from 'lucide-react'
-import { useId, useState } from 'react'
+import { type RefObject, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { attachedUnits, joinedWith, type AttachedUnit } from '../../../../core/attachedUnits'
@@ -8,6 +8,7 @@ import {
   canTransport,
   type Command,
   grantPickRefusal,
+  isFirstHalf,
   strategicReservePoints,
   strategicReserveSideTotals,
   transportAboard,
@@ -19,8 +20,10 @@ import type { BattleView } from '../../../../core/battleView'
 import { RuleText, SummaryById, SummaryByName } from '../../../components/RuleText'
 import { DatasheetUnit, datasheetUnit } from '../../../components/UnitFromVsData'
 import { type Army, NO_UNITS, type Side, unitless } from '../../../sides'
-import { formationLabel, SetupNote, SetupSidePanel } from './chrome'
+import { cn } from '@/lib/utils'
+import { formationLabel, offPhone, SetupNote, SetupSidePanel } from './chrome'
 import { reserveSections, reserveUnitLabel } from './reservesModel'
+import { halfModels, type SplitCommand, splitsOpen, SplitUnitPanel, transportsSplitting } from './SplitUnit'
 import { asSentence, countLabel } from '../../../text'
 import { Problem } from '../../../components/Problem'
 
@@ -35,22 +38,30 @@ type Props = {
   /** The unit row that sent the latest move, owned by the page so a move elsewhere clears it. */
   sentFrom: string | null
   onSent: (row: string) => void
-  /** The one army to show, whose allies still share its side's reserve points. */
-  only?: string
+  /** The side a phone shows, where a wide screen shows both. */
+  shown?: number
+  /** While another press is worked out, when one more would be ignored. */
+  busy: boolean
 }
 /** Everything a unit row needs to judge and send a move, and to say why one was refused. */
 type Moves = {
   view: BattleView
+  busy: boolean
   /** Sends a move, remembering which unit row it came from. */
-  move: (row: string, command: FormationCommand | PickCommand) => void
+  move: (row: string, command: FormationCommand | PickCommand | SplitCommand) => void
   /** The server's refusal of the latest move, for the row it came from. */
   refusalFor: (row: string) => string | null
+  /** The unit row redrawn under the other heading while its split button had the focus, which the button there takes back. */
+  refocusRef: RefObject<string | null>
 }
 
 /** Where every unit starts, with both sides’ units and formation controls always visible. */
-export function ReservesStep({ view, sides, send, problem, sentFrom, onSent, only }: Props) {
+export function ReservesStep({ view, sides, send, problem, sentFrom, onSent, shown, busy }: Props) {
+  const refocusRef = useRef<string | null>(null)
   const moves: Moves = {
     view,
+    busy,
+    refocusRef,
     move: (row, command) => {
       onSent(row)
       send(command)
@@ -67,27 +78,25 @@ export function ReservesStep({ view, sides, send, problem, sentFrom, onSent, onl
       ) : null}
       <div className={`grid items-start gap-6 ${sides.length > 1 ? 'md:grid-cols-2' : ''}`}>
         {sides.map((side) => (
-          <ReserveSide key={side.index} side={side} moves={moves} only={only} />
+          <ReserveSide key={side.index} side={side} moves={moves} className={offPhone(side, shown)} />
         ))}
       </div>
     </div>
   )
 }
 
-function ReserveSide({ side, moves, only }: { side: Side; moves: Moves; only?: string }) {
+function ReserveSide({ side, moves, className }: { side: Side; moves: Moves; className: string }) {
   const totals = side.armies.length > 1 ? strategicReserveSideTotals(side.armies) : null
   return (
-    <SetupSidePanel side={side} className="space-y-3">
+    <SetupSidePanel side={side} className={cn('space-y-3', className)}>
       {totals ? (
         <span className="block text-xs text-dim">
           {totals.points}/{totals.limit} reserve points shared
         </span>
       ) : null}
-      {side.armies
-        .filter((army) => !only || army.playerId === only)
-        .map((army) => (
-          <ArmySetup key={army.playerId} army={army} multiple={side.armies.length > 1} moves={moves} />
-        ))}
+      {side.armies.map((army) => (
+        <ArmySetup key={army.playerId} army={army} multiple={side.armies.length > 1} moves={moves} />
+      ))}
     </SetupSidePanel>
   )
 }
@@ -167,7 +176,30 @@ function UnitFormationRow({
   const reasonId = useId()
   const transportName = transportLabel(army.units, host.embarkedIn ?? '')
   const redeploying = redeploy && host.deployedAtRollOff === true && host.formation === 'battlefield'
+  const [splitting, setSplitting] = useState(false)
+  const halved = isFirstHalf(host)
+  const splittable = splitsOpen(moves.view) && (halved || transportsSplitting(army, host).length > 0)
+  // The button that splits the unit or changes its halves, which takes the focus back as the panel closes.
+  const opener = useRef<HTMLButtonElement>(null)
+  const closePanel = () => {
+    setSplitting(false)
+    opener.current?.focus()
+  }
+  const { refocusRef } = moves
+  // Without some of the units that joined it, a half can Deep Strike where the unit couldn't, so its row starts afresh there.
+  useLayoutEffect(() => {
+    const button = splittable ? opener.current : null
+    if (refocusRef.current === row) {
+      refocusRef.current = null
+      button?.focus()
+    }
+    return () => {
+      if (button && button === document.activeElement) refocusRef.current = row
+    }
+  }, [refocusRef, row, splittable])
   const offered = UNIT_FORMATIONS.filter((formation) => {
+    // The half in the transport that split its unit starts there until the unit is rejoined.
+    if (halved && moves.view.status === 'setup') return false
     if (formation === 'battlefield') return true
     // A unit that can Deep Strike starts on the battlefield or in deep strike. Strategic Reserves stays only for a
     // redeploy after the first-turn roll, which the rules count as a return to Strategic Reserves.
@@ -185,12 +217,13 @@ function UnitFormationRow({
   const refused = moves.refusalFor(row)
 
   return (
-    <div className="phone-bleed border-b border-edge bleed-px-0 pb-2">
+    <div data-reserve-unit={host.name} className="phone-bleed border-b border-edge bleed-px-0 pb-2">
       <div className="flex flex-wrap items-baseline justify-between gap-x-2 px-0.5">
         <span className="min-w-0">
           <span className="block text-sm font-semibold">{host.name}</span>
           {/* Named rather than counted, because which character is with them is the fact. */}
           {joined.length ? <span className="block text-3xs text-dim">{joinedWith(joined.map((character) => character.name))}</span> : null}
+          {host.splitFrom ? <span className="block text-3xs text-dim">{halfModels(host) ?? countLabel(host.models, 'model')}</span> : null}
         </span>
         {unit.prebattleRules.length ? (
           <span className="text-xs text-discarded">{unit.prebattleRules.map(formationLabel).join(' · ')}</span>
@@ -210,6 +243,32 @@ function UnitFormationRow({
             </span>
           </span>
           <span className="flex flex-wrap gap-1">
+            {splittable ? (
+              <Button
+                ref={opener}
+                variant="outline"
+                size="xs"
+                aria-expanded={splitting}
+                aria-label={halved ? `Change models in ${host.name}` : `Split ${host.name}`}
+                onClick={() => setSplitting(!splitting)}
+              >
+                {halved ? 'Change models' : 'Split unit'}
+              </Button>
+            ) : null}
+            {splittable && halved ? (
+              <Button
+                variant="outline"
+                size="xs"
+                disabled={moves.busy}
+                aria-label={`Rejoin ${host.name}`}
+                onClick={() => {
+                  closePanel()
+                  moves.move(row, { kind: 'split-unit', unitKey: host.key, split: null, playerId: army.playerId })
+                }}
+              >
+                Rejoin unit
+              </Button>
+            ) : null}
             {choices.map(({ formation, command, refusal }) => {
               const returning = redeploying && formation === 'strategic-reserves'
               return (
@@ -217,7 +276,7 @@ function UnitFormationRow({
                   key={formation}
                   variant="outline"
                   size="xs"
-                  disabled={refusal !== null}
+                  disabled={moves.busy || refusal !== null}
                   aria-describedby={refusal ? `${reasonId}-${reasons.indexOf(refusal)}` : undefined}
                   aria-label={`${returning ? 'Redeploy' : 'Start'} ${host.name} ${returning ? 'into' : 'in'} ${formationLabel(formation)}`}
                   onClick={() => moves.move(row, command)}
@@ -236,6 +295,19 @@ function UnitFormationRow({
           </p>
         ))}
       </div>
+      {splitting && splittable ? (
+        <SplitUnitPanel
+          view={moves.view}
+          army={army}
+          unit={host}
+          busy={moves.busy}
+          onCancel={closePanel}
+          onSave={(command) => {
+            closePanel()
+            moves.move(row, command)
+          }}
+        />
+      ) : null}
       <GrantPicks army={army} unit={unit} row={row} moves={moves} />
       {canTransport(host) ? <TransportBoarding army={army} transport={host} units={units} row={row} moves={moves} /> : null}
       {refused ? <Problem className="mt-1 px-0.5 text-xs">{refused}</Problem> : null}
@@ -276,7 +348,7 @@ function GrantPicks({ army, unit, row, moves }: { army: Army; unit: AttachedUnit
               variant={picked ? 'secondary' : 'outline'}
               size="xs"
               aria-pressed={picked}
-              disabled={reason !== null}
+              disabled={moves.busy || reason !== null}
               aria-describedby={reason || offer.limited ? `${reasonId}-${index}` : undefined}
               aria-label={`${picked ? 'Take back' : 'Pick'} ${unit.host.name} for ${offer.rule}`}
               onClick={() => moves.move(row, command)}
@@ -379,7 +451,7 @@ function TransportBoarding({
                       <Button
                         variant={embarked ? 'secondary' : 'outline'}
                         size="xs"
-                        disabled={refusal !== null}
+                        disabled={moves.busy || refusal !== null}
                         aria-describedby={refusal ? `${reasonId}-${unit.host.key}` : undefined}
                         aria-label={`${embarked ? 'Disembark' : 'Embark'} ${reserveUnitLabel(units, unit)} ${embarked ? 'from' : 'in'} ${name}`}
                         onClick={() => moves.move(row, command)}

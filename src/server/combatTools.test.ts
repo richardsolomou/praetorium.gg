@@ -4,19 +4,62 @@ import type { CanonicalCatalogue } from '../contracts/catalogue'
 import { combatUnitsFor } from '../shared/combatUnits'
 import type { ReferenceCorpus } from './referenceCorpus'
 import type { LoadedRules } from '../shared/rules'
+import { textFactsOfVsData } from '../shared/vsDataEffects'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
-import { intercessorSquad, joinedRecords, spaceMarines, squadProfileRecords, vsOnlyLoaded, vsOnlyProfiled } from './vsOnly.fixtures'
+import {
+  intercessorSquad,
+  joinedRecords,
+  spaceMarines,
+  squadProfileRecords,
+  squadRecordWith,
+  vsOnlyLoaded,
+  vsOnlyProfiled,
+} from './vsOnly.fixtures'
 
 // The Intercessor Squad on a rules version VS Data alone reads, in an army whose rule Vigil VS Data holds no record of yet.
 const vigil = `${spaceMarines.faction}.vigil`
+// Its destroyed models fight back (Last Stand), each with one attack that destroys a model a sixth of the time: 3+ to hit, 4+ to
+// wound, and a 4+ save against 2 Damage. The Sergeant's Power Fist has a keyword the simulator cannot calculate.
+const lastStand = `${intercessorSquad.unit}.last-stand`
+const [fists, powerFist] = [`${intercessorSquad.unit}.knives-and-fists`, `${intercessorSquad.unit}.power-fist`]
+const melee = (name: string, wargear: string, keywords: string[] = []) => ({
+  name,
+  data: {
+    formatVersion: 2,
+    unit: intercessorSquad.unit,
+    wargear,
+    range: 'melee',
+    attacks: 1,
+    skill: 3,
+    strength: 4,
+    armourPenetration: -1,
+    damage: 2,
+    keywords,
+  },
+})
 const released = vsOnlyLoaded(
   joinedRecords(squadProfileRecords, {
-    definitions: { faction: { [spaceMarines.faction]: { name: 'Adeptus Astartes', data: { formatVersion: 2, armyRules: [vigil] } } } },
+    definitions: {
+      faction: { [spaceMarines.faction]: { name: 'Adeptus Astartes', data: { formatVersion: 2, armyRules: [vigil] } } },
+      unit: { [intercessorSquad.unit]: squadRecordWith({ abilities: [lastStand] }) },
+      'weapon-profile': {
+        [fists]: melee('Knives and Fists', fists),
+        [powerFist]: melee('Power Fist', powerFist, ['UNREAD KEYWORD']),
+      },
+    },
   }),
 )
 const loaded = vsOnlyProfiled({
   ...released,
-  vsRoster: { ...released.vsRoster!, abilities: { records: { byId: {}, bySheet: {} }, names: { [vigil]: 'Vigil' } } },
+  vsRoster: {
+    ...released.vsRoster!,
+    facts: {
+      [`ability:${lastStand}`]: textFactsOfVsData({
+        extraAttacks: [{ kind: 'after-destroyed', attack: 'fight', to: 'unit', when: 'after-attacker', destroyedBy: 'melee' }],
+      }),
+    },
+    abilities: { records: { byId: {}, bySheet: {} }, names: { [vigil]: 'Vigil', [lastStand]: 'Last Stand' } },
+  },
 })
 // A rules version with nothing filed: the army's rules are VS Data's records alone.
 const rules: LoadedRules = {
@@ -117,6 +160,7 @@ beforeEach(() => {
   reference.corpus = corpus
 })
 
+type Side = Parameters<typeof simulateCombat>[0]['attacker']
 const squad = { faction: 'Space Marines', unit: 'Intercessor Squad' }
 
 it('refuses while reference data is unavailable', async () => {
@@ -134,6 +178,35 @@ describe('the rules of a unit', () => {
     const result = await simulateCombat({ attacker: squad, defender: squad })
     const { attacker } = result.structuredContent as { attacker: { notCalculated: { name: string; unrecorded?: true }[] } }
     expect(attacker.notCalculated.find((rule) => rule.name === 'Vigil')).toMatchObject({ unrecorded: true })
+  })
+
+  it('lists a rule that only fights back as calculated where the answer gives its figures alone, not in a melee it refuses', async () => {
+    const pick = vsFirstPickOf(loaded, list, intercessorSquad.entryId)!
+    /** The squad with its Sergeant's knives and fists swapped for `weapon`. */
+    const sergeantWith = (weapon: string) => ({
+      ...squad,
+      unit: intercessorSquad.entryId,
+      vs: { ...pick, options: { [`${intercessorSquad.unit}.intercessor-sergeant-knives-and-fists`]: { [weapon]: 1 } } },
+    })
+    const fight = async (attacker: Side, defender: Side) => {
+      const answer = (await simulateCombat({ attacker, defender })).structuredContent as {
+        defender: Record<'rules' | 'notCalculated', { name: string }[]>
+        melee: { status: string; fightsBack?: object[] }
+      }
+      const listed = (['rules', 'notCalculated'] as const).filter((key) => answer.defender[key].some((rule) => rule.name === 'Last Stand'))
+      return { status: answer.melee.status, fightsBack: answer.melee.fightsBack, listed }
+    }
+    // Five attacks destroy a model a sixth of the time each, and each model destroyed does the same back.
+    const figures = { attackerExpectedWoundsLost: expect.closeTo(10 / 36, 3), attackerExpectedModelsDestroyed: expect.closeTo(5 / 36, 3) }
+    expect({
+      answered: await fight(squad, squad),
+      refused: await fight(squad, sergeantWith(`${intercessorSquad.unit}.chainsword`)),
+      meleeRefused: await fight(sergeantWith(powerFist), squad),
+    }).toEqual({
+      answered: { status: 'estimated', fightsBack: [{ rule: 'Last Stand', when: 'after-attacker', ...figures }], listed: ['rules'] },
+      refused: { status: 'estimated', fightsBack: undefined, listed: ['notCalculated'] },
+      meleeRefused: { status: 'refused', fightsBack: undefined, listed: ['notCalculated'] },
+    })
   })
 })
 

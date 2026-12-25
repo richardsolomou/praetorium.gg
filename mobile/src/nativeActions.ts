@@ -2,7 +2,7 @@ import { parseSavedReference, type SavedReference } from './offlineReference'
 import { classifyNavigation } from './navigation'
 import { MAX_APP_SNAPSHOT_BYTES, parseAppSnapshot, type AppSnapshot } from '../../src/contracts/appSnapshot'
 import { scriptJson } from '../../src/contracts/embeddedReference'
-import { MAX_LOCAL_STATE_BYTES, parseLocalState, type LocalState } from '../../src/contracts/localState'
+import { MAX_LOCAL_STATE_BYTES, parseLocalState, parseUnmeasuredState, type LocalState } from '../../src/contracts/localState'
 
 import { HAPTICS, NATIVE_EVENTS, type Haptic, type NativeEvent } from '../../src/contracts/nativeBridge'
 import { NOTICE_ID, NOTICES_PER_USER } from '../../src/core/notificationConfig'
@@ -18,7 +18,16 @@ const MAX_PRINT_HTML_LENGTH = 2_000_000
 
 export type NativeActionRequest =
   | { kind: 'export-work'; id: string; state: LocalState }
-  | { kind: 'local-state'; owner: string; id: string; state?: LocalState | null; epoch?: string; expectedRevision?: number }
+  | {
+      kind: 'local-state'
+      owner: string
+      id: string
+      state?: LocalState | null
+      epoch?: string
+      expectedRevision?: number
+      /** The page takes a save's answer without the state it just sent. */
+      brief?: boolean
+    }
   | { kind: 'watch-battle'; snapshot: WatchBattle | null }
   | { kind: 'home-widget'; widget: HomeWidget | null }
   | { kind: 'app-snapshot'; id: string; snapshot: AppSnapshot | null }
@@ -32,6 +41,15 @@ export type NativeActionRequest =
   | { kind: 'push'; id: string; prompt: boolean }
   | { kind: 'notices'; readIds: string[]; unread: number }
   | { kind: 'share'; title?: string; url: string }
+
+/** Whether every document and field of the state was kept, not one newer than this shell: only the full answer shows that loss. */
+const keptWhole = (kept: LocalState, given: unknown) => {
+  const { documents, ...fields } = given as Record<string, unknown>
+  return (
+    Object.keys(fields).length + 1 === Object.keys(kept).length &&
+    Object.keys(documents as object).length === Object.keys(kept.documents).length
+  )
+}
 
 export function nativeAnswerScript(event: NativeEvent, detail: unknown) {
   return `window.dispatchEvent(new CustomEvent('${event}', { detail: ${scriptJson(detail)} })); true;`
@@ -54,7 +72,7 @@ export function parseNativeActionRequest(message: string): NativeActionRequest |
       message.length <= MAX_LOCAL_STATE_BYTES + 2048
     ) {
       if (!('state' in value)) return { kind: 'local-state', owner: value.owner, id: value.id }
-      const state = value.state === null ? null : parseLocalState(value.state)
+      const state = value.state === null ? null : parseUnmeasuredState(value.state)
       if (
         (state?.owner === value.owner || value.state === null) &&
         isRequestId(value.epoch) &&
@@ -68,6 +86,7 @@ export function parseNativeActionRequest(message: string): NativeActionRequest |
           state,
           epoch: value.epoch,
           expectedRevision: Number(value.expectedRevision),
+          brief: value.brief === true && state !== null && keptWhole(state, value.state),
         }
       return null
     }

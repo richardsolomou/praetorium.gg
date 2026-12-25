@@ -3,12 +3,14 @@ import { sealedEventRosterFixture } from './sealedEventRoster.fixtures'
 import { app } from './app'
 import { ability, bookOf } from './catalogue.fixtures'
 import { rosterUseError, rosterUseProblem } from '../core/rosterLegality'
+import type { FrozenCombat } from '../core/commands'
 import type { AbilityReminder } from '../core/reminders'
-import { fieldedSealedList, rosterForUse } from './rosterUsage'
+import { fieldedSealedList, freezeFieldedLater, rosterForUse } from './rosterUsage'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
 import {
   gladiusTaskForce,
   intercessorSquad,
+  ledSquadReleases,
   spaceMarines,
   squadCommandAlert,
   squadCommandRecords,
@@ -229,6 +231,86 @@ it('seals a list without its player’s alerts', async () => {
   lentFrom(null, { owner: [alert] })
   const { snapshot } = await rosterForUse('owner', 'roster', { sealing: true })
   expect(snapshot.reminders).toEqual([])
+})
+
+describe('the freeze that follows a fielded list’s answer', () => {
+  const { fielded, later } = ledSquadReleases()
+  const picks = [{ entryId: intercessorSquad.entryId, vs: vsFirstPickOf(fielded, list, intercessorSquad.entryId)! }]
+  const rules = { core: [], factionKeys: new Map(), detachmentReferences: new Map(), detachmentDetails: new Map() }
+
+  /**
+   * A server on `fielded` as `revision`, its own so no test holds another's, which `swap` moves to `later`, all its
+   * catalogue's reads at once, as a refresh does. `whileRulesLoad` runs as a list's rules load.
+   */
+  function server(revision: string, whileRulesLoad: (swap: () => void) => void = () => {}) {
+    const storeCombatFreeze = vi.fn<(battleId: string, seq: number, frozen: FrozenCombat) => Promise<string>>(async () => 'stored')
+    const deferCombatFreeze = vi.fn(async () => 'deferred')
+    const log: { seq: number; command: unknown }[] = []
+    const reads = (catalogue: typeof fielded) => ({
+      catalogueGeneration: {},
+      catalogueFor: async () => catalogue,
+      rulesFor: async (catalogueId: string) => {
+        whileRulesLoad(swap)
+        return catalogueId === list.catalogueId ? rules : null
+      },
+      vsDataSummaries: async () => null,
+    })
+    const instance = {
+      ...reads({ ...fielded, revision }),
+      repository: {
+        abilityRemindersByUser: async () => [],
+        pendingCombatFreezes: async () => [{ key: 'key', battleId: 'battle', rosterSeq: 1 }],
+        battlesByIds: async () => [{ log }],
+        storeCombatFreeze,
+        deferCombatFreeze,
+      },
+      service: { rosterService: { usableRoster: async () => ({ roster: { ...lentRoster, picks }, lentBy: null }) } },
+    }
+    const swap = () => void Object.assign(instance, reads(later))
+    vi.mocked(app).mockReturnValue(instance as never)
+    return {
+      storeCombatFreeze,
+      deferCombatFreeze,
+      swap,
+      field: async () => {
+        const { snapshot } = await rosterForUse('player', 'roster')
+        log.push({ seq: 1, command: { kind: 'attach-roster', roster: snapshot } })
+        return snapshot
+      },
+    }
+  }
+
+  it('reads the catalogue the list was fielded on, though another has replaced it since', async () => {
+    const { storeCombatFreeze, deferCombatFreeze, swap, field } = server('held')
+    expect(await field()).not.toHaveProperty('frozenCombat')
+    swap()
+    await freezeFieldedLater('battle', 1)
+    expect(deferCombatFreeze).not.toHaveBeenCalled()
+    const frozen = JSON.stringify(storeCombatFreeze.mock.calls[0]?.[2])
+    expect(frozen).toContain('Bolt Rifle')
+    expect(frozen).not.toContain('Bolt Rifle Mk II')
+  })
+
+  it('keeps nothing of a catalogue replaced while the list’s rules loaded, so no freeze mixes the two', async () => {
+    const { storeCombatFreeze, deferCombatFreeze, field } = server('replaced', (swap) => swap())
+    await field()
+    await freezeFieldedLater('battle', 1)
+    expect(storeCombatFreeze).not.toHaveBeenCalled()
+    expect(deferCombatFreeze).toHaveBeenCalledOnce()
+  })
+
+  it('rests between its steps for other requests, and not on a server told to stop', async () => {
+    const { storeCombatFreeze, field } = server('rests')
+    await field()
+    const timers = vi.spyOn(globalThis, 'setTimeout')
+    const rests = async (stopping?: AbortSignal) => {
+      timers.mockClear()
+      await freezeFieldedLater('battle', 1, stopping)
+      return new Set(timers.mock.calls.map(([, ms]) => (ms ?? 0) > 0))
+    }
+    expect([await rests(), await rests(AbortSignal.abort())]).toEqual([new Set([true]), new Set([false])])
+    expect(storeCombatFreeze).toHaveBeenCalledTimes(2)
+  })
 })
 
 it('fields alerts set after a list was sealed', async () => {
@@ -532,7 +614,7 @@ describe('the wounds a battle freezes for a VS pick', () => {
         },
       },
       catalogueFor: async () => shelf,
-      rulesFor: async () => ({ factionKeys: new Map(), detachmentReferences: new Map(), detachmentDetails: new Map() }),
+      rulesFor: async () => ({ core: [], factionKeys: new Map(), detachmentReferences: new Map(), detachmentDetails: new Map() }),
     } as never)
     return (await rosterForUse('owner', 'roster')).snapshot.built!.units
   }

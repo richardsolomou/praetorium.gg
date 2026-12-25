@@ -1,4 +1,5 @@
 import { DEFAULT_GAME_LIMIT } from '../../../core/battleFormat'
+import { startingPicks } from '../../../core/combatPatrol'
 import { GUEST_DRAFT_COOKIE } from '../../../contracts/rosterCookies'
 import { setRosterCookie } from './rosterCookie'
 import type { RosterDraft } from './rosterDraft'
@@ -58,7 +59,13 @@ export function guestDraftOf(draft: Omit<RosterDraft, 'id'>): GuestDraft {
   return { version: VERSION, id: crypto.randomUUID(), draft: { ...draft, visibility: 'private' }, updatedAt: Date.now() }
 }
 
-export const newGuestDraft = (setup: RosterSetup) => guestDraftOf({ ...setup, picks: [], prep: null, source: 'editable' })
+export const newGuestDraft = (setup: RosterSetup) =>
+  guestDraftOf({
+    ...setup,
+    picks: startingPicks(setup),
+    prep: null,
+    source: 'editable',
+  })
 
 /** The draft as the rosters page lists a saved one: private, and never locked, archived or a variant. */
 export function guestRosterSummary(guest: GuestDraft) {

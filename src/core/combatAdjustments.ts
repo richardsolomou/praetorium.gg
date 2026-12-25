@@ -34,7 +34,7 @@ const targetAdjustmentSchema = z.object({
 export type TargetAdjustment = z.infer<typeof targetAdjustmentSchema>
 
 // Snap Shooting is a rule's to give, as the Fire Overwatch Stratagem does, never a modifier.
-const attackAdjustmentSchema = combatSchema.shape.options.omit({ phase: true, snapShooting: true }).partial()
+const attackAdjustmentSchema = combatSchema.shape.options.omit({ phase: true, snapShooting: true, targetableWithin: true }).partial()
 type AttackAdjustment = z.infer<typeof attackAdjustmentSchema>
 
 /** Situational extras layered over the datasheet and its rules; each combines the way the game combines two sources. */

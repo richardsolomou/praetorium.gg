@@ -86,7 +86,9 @@ export function useSupportTickets() {
   const available = useSupportAvailable()
   const enabled = Boolean(available)
   const query = useInfiniteQuery(supportTicketsQuery(enabled))
-  return { available, enabled, ...query, tickets: query.data ? ticketsFrom(query.data) : undefined, count: query.data?.pages[0]?.count }
+  // Not enabled while hydrating, when the shell's own read can already have answered for a page the server drew without it.
+  const data = enabled ? query.data : undefined
+  return { available, enabled, ...query, tickets: data ? ticketsFrom(data) : undefined, count: data?.pages[0]?.count }
 }
 
 /** How many of the team's replies the player has not read yet, across the conversations loaded so far. */

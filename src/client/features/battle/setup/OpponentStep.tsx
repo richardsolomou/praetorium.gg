@@ -3,7 +3,7 @@ import { PlayerTint } from '../battleColours'
 import { Link } from '@tanstack/react-router'
 import { Bell, Check, ChevronRight, type LucideIcon, QrCode, Smartphone, UserRoundPlus } from 'lucide-react'
 import { posthog } from 'posthog-js'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import type { BattleView } from '../../../../core/battleView'
@@ -105,12 +105,15 @@ export function OpponentStep({
   draft,
   both,
   asked = null,
+  onTracked,
 }: {
   view: BattleView
   open: number
   draft: Draft | undefined
   both: ReturnType<typeof usePlayEverySide>
   asked?: Way | null
+  /** Runs once every place is the viewer's own, which leaves nothing more to choose here. */
+  onTracked: () => void
 }) {
   const queryClient = useQueryClient()
   const token = view.token
@@ -131,11 +134,25 @@ export function OpponentStep({
   const wanted = chosenWay === 'none' ? null : (chosenWay ?? asked ?? sent)
   // A way the table no longer offers goes back to the list.
   const way = wanted && ways.includes(wanted) ? wanted : null
+  // The press belongs to the page and goes on once this is dismissed, when closing would shut whatever opened since.
+  const here = useRef(true)
+  useEffect(() => {
+    here.current = true
+    return () => void (here.current = false)
+  }, [])
   const choose = (next: Way) => {
     setWay(next)
     if (next === 'link' && !invite) share.mutate()
-    if (next === 'both') both.mutate(undefined, { onSuccess: () => posthog.capture('battle_both_sides_played') })
+    if (next === 'both')
+      both.mutate(undefined, {
+        onSuccess: () => {
+          posthog.capture('battle_both_sides_played')
+          if (here.current) onTracked()
+        },
+      })
   }
+  // The table fills before the press that filled it is done, so the way back to inviting players doesn't show in between.
+  if (chosenWay === 'both' && both.isPending) return <output className="block text-sm text-dim">Setting up every side…</output>
   if (playingAll) return <PlayingEverySide view={view} pending={both.isPending} error={both.error} onStopped={refresh} />
   return (
     <div className="space-y-4">

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { uniqueBy } from '../core/collections'
+import { remember, uniqueBy } from '../core/collections'
 import { COMBAT_PHASES, type CombatPhase } from '../core/combat'
 import type { CombatFacts } from '../core/combatReading'
 import type { CombatReading, CombatRuleChoice, CombatRuleEffect, CombatTarget } from '../core/combatRules'
@@ -18,6 +18,7 @@ import type {
   OverwatchHit,
 } from '../core/textFacts'
 import type { CoreAbility } from '../core/vsDataConstruction'
+import type { EnemyEffect } from '../core/enemyEffects'
 import type { ChoiceMoment, ChoiceSelection } from '../core/battleChoices'
 import { titleCaseAbility } from './catalogueAbilityGrants'
 
@@ -37,6 +38,8 @@ const diceSchema = z.strictObject({ dice: z.int().min(0), sides: z.union([z.lite
 const changeSchema = z.union([z.int(), diceSchema.extend({ dice: z.int().min(1) })])
 /** An `add` applied once for every `models` models counted `in` the effect's unit, the models embarked within it, or both. */
 const perSchema = z.strictObject({ models: z.int().min(1), in: z.array(z.enum(['unit', 'embarked'])).min(1) })
+/** Who takes mortal wounds that VS Data measures a distance for. */
+const AROUND = new Set<string | undefined>(['around-destroyed', 'each-enemy-within', 'around-target'])
 const effectSchema = z.strictObject({
   role: z.enum(['attacker', 'defender']),
   attacks: attacksSchema,
@@ -109,17 +112,28 @@ const effectSchema = z.strictObject({
       /**
        * The unit a Stratagem's typed When names takes them, and `perModel` counts its models, as Grav-inhibitor Field's
        * charging unit (vs-data#383), or every unit within `withinInches` of the model whose destruction the Stratagem
-       * answers, as Fail-safe Detonator's (vs-data#384). VS Data gives either only outside the attacks, which the simulator
-       * leaves to the rule's words.
+       * answers, as Fail-safe Detonator's (vs-data#384), or, for any rule (vs-data#540), every enemy unit within
+       * `withinInches` of the rule's unit, or the unit whose attacks destroyed the rule's model. VS Data gives each only
+       * outside the attacks, which the simulator leaves to the rule's words. `around-target` alone comes with the attacks:
+       * the target and every other unit near it, enemies alone with `enemyOnly`, each rolled for on its own.
        */
-      to: z.enum(['triggering', 'around-destroyed']).optional(),
+      to: z.enum(['triggering', 'around-destroyed', 'each-enemy-within', 'around-target', 'destroyer']).optional(),
       withinInches: z.int().min(1).optional(),
+      enemyOnly: z.literal(true).optional(),
     })
-    .refine((wounds) => !wounds.to || wounds.timing === 'outside-attacks')
-    .refine((wounds) => (wounds.to === 'around-destroyed') === (wounds.withinInches !== undefined))
+    .refine((wounds) => !wounds.to || wounds.to === 'around-target' || wounds.timing === 'outside-attacks')
+    .refine((wounds) => AROUND.has(wounds.to) === (wounds.withinInches !== undefined))
+    .refine((wounds) => !wounds.enemyOnly || wounds.to === 'around-target')
+    // Rolled once for each unit near the target, never for each attacking model.
+    .refine((wounds) => !wounds.perModel || wounds.to !== 'around-target')
     .optional(),
-  /** The results the player picks a destroyed model's Deadly Demise from, in place of rolling, which no attack reads. */
-  deadlyDemise: z.strictObject({ results: z.array(z.int().min(1).max(6)).min(1) }).optional(),
+  /**
+   * A destroyed model's Deadly Demise, which no attack reads: the results the player picks it from, in place of rolling, or
+   * the D6 result it goes off on, below the core rule's 6 (vs-data#540).
+   */
+  deadlyDemise: z
+    .union([z.strictObject({ results: z.array(z.int().min(1).max(6)).min(1) }), z.strictObject({ min: z.int().min(2).max(5) })])
+    .optional(),
   damageReroll: z.enum(['ones', 'any']).optional(),
   damageReduction: z.int().min(1).optional(),
   unitStat: z
@@ -433,6 +447,18 @@ const movementSchema = z
         as: z.enum(['tactical', 'assault', 'shock']).optional(),
         disembarkedCan: z.array(z.literal('charge')).min(1).optional(),
       }),
+      // What enemy units must do when they Fall Back from the rule's unit, or near it (vs-data#540).
+      z.strictObject({
+        kind: z.literal('fall-back'),
+        to: z.literal('enemy'),
+        ...reach,
+        must: z.enum(['desperate-escape', 'remain-stationary']),
+        engaged: z.literal(true).optional(),
+        excludedKeywords: selectors.optional(),
+        unlessTest: z.literal('leadership').optional(),
+        asBattleShocked: z.literal(true).optional(),
+        battleShockedModifier: z.int().optional(),
+      }),
     ]),
   )
   .min(1)
@@ -511,8 +537,7 @@ const rosterSchema = z.strictObject({
     .array(z.enum(['advance-and-charge', 'surge-after-enemy-shooting']))
     .min(1)
     .optional(),
-  // A transport carrying the units it names as two halves (vs-data#269). No reader takes it yet; declaring it keeps the
-  // `addsUnits` and `movement` beside it, which a field this schema did not know held back with the whole block.
+  // A transport carrying the units it names as two halves (vs-data#269), which a battle freezes on the fielded transport.
   splitsUnit: z
     .strictObject({ selectors, unsplitOnly: z.literal(true).optional(), oneHalfKeeps: z.array(z.string().min(1)).min(1).optional() })
     .optional(),
@@ -770,6 +795,189 @@ const coreStratagemsSchema = z
   )
   .min(1)
 
+/** A moment a resource is gained or spent, or a status given: any time in a phase, or as it starts or ends. */
+const windowSchema = z.strictObject({
+  phase: z.enum(['command', 'movement', 'shooting', 'charge', 'fight', 'any']),
+  turn: turnSchema,
+  start: z.literal(true).optional(),
+  end: z.literal(true).optional(),
+})
+const usesSchema = z.strictObject({
+  count: z.int().min(1),
+  per: z.enum(['phase', 'turn', 'battle-round', 'battle']),
+  army: z.literal(true).optional(),
+})
+/** The Orders a unit's Officer can issue, how far, and whether one embarked within it can (vs-data#533). */
+const ordersSchema = z.strictObject({
+  issues: z
+    .strictObject({ count: z.int().min(1), recipientKeywords: selectors, only: z.array(z.string().min(1)).min(1).optional() })
+    .optional(),
+  withinInches: inches.optional(),
+  embarked: z.literal(true).optional(),
+})
+/** What a rule gains and spends of an army resource, such as Miracle dice (vs-data#533). */
+const resourcesSchema = z.strictObject({
+  gains: z
+    .array(
+      z.strictObject({
+        resource: z.string().min(1),
+        count: z.union([z.int().min(1), diceSchema]),
+        when: windowSchema.optional(),
+        after: z.enum(['enemy-unit-destroyed', 'rule-used', 'resource-spent']).optional(),
+        rule: z.strictObject({ kind: z.string().min(1), id: z.string().min(1) }).optional(),
+        each: z.literal('controlled-objective-in-range').optional(),
+        roll: z.strictObject({ min: z.int().min(2).max(6), value: z.literal(true).optional() }).optional(),
+        uses: usesSchema.optional(),
+        optional: z.literal(true).optional(),
+        conditional: z.literal(true).optional(),
+      }),
+    )
+    .min(1)
+    .optional(),
+  spends: z
+    .array(
+      z.strictObject({
+        resource: z.string().min(1),
+        count: z.int().min(1),
+        when: windowSchema,
+        uses: usesSchema.optional(),
+        conditional: z.literal(true).optional(),
+      }),
+    )
+    .min(1)
+    .optional(),
+})
+/**
+ * The named statuses a rule gives units, and what it adds to an area of the army (vs-data#533). What a status then does to
+ * an attack is the reading of the rule that names it (`own-status`, `enemy-status`), never this rule's.
+ */
+const statusesSchema = z.strictObject({
+  gives: z
+    .array(
+      z.strictObject({
+        status: keyword,
+        to: z.enum(['unit', 'friendly', 'enemy', 'disembarking']),
+        count: z.int().min(1).optional(),
+        withEmbarked: z.literal(true).optional(),
+        withinInches: inches.optional(),
+        recipientKeywords: selectors.optional(),
+        when: windowSchema.optional(),
+        after: z.literal('shooting').optional(),
+        lasts: choiceLastsSchema.optional(),
+        ends: selectors.optional(),
+        uses: usesSchema.optional(),
+        optional: z.literal(true).optional(),
+        conditional: z.literal(true).optional(),
+      }),
+    )
+    .min(1)
+    .optional(),
+  areas: z
+    .array(z.strictObject({ area: keyword, withinInches: inches, recipientKeywords: selectors.optional() }))
+    .min(1)
+    .optional(),
+})
+
+const battlePhase = z.enum(['command', 'movement', 'shooting', 'charge', 'fight'])
+const rollNeededSchema = z.strictObject({ min: z.int().min(2).max(6) })
+/**
+ * Attacks a rule lets models make outside their unit's own turn to attack (vs-data#534): a destroyed model that stays to
+ * fight or shoot, once its destroyer has finished or as its unit fights, and a unit that attacks in answer to an enemy one.
+ */
+const extraAttacksSchema = z
+  .array(
+    z.discriminatedUnion('kind', [
+      z.strictObject({
+        kind: z.literal('after-destroyed'),
+        attack: z.enum(['fight', 'shoot']),
+        to: z.enum(['unit', 'bearer', 'led-unit', 'friendly']),
+        when: z.enum(['after-attacker', 'with-unit']),
+        destroyedBy: z.enum(['melee', 'ranged']).optional(),
+        phase: battlePhase.optional(),
+        roll: rollNeededSchema.optional(),
+        withinInches: inches.optional(),
+        select: z.literal('one').optional(),
+        recipientKeywords: selectors.optional(),
+        modelKeywords: selectors.optional(),
+        optional: z.literal(true).optional(),
+        conditional: z.literal(true).optional(),
+      }),
+      z.strictObject({
+        kind: z.literal('reaction'),
+        attack: z.enum(['fight', 'shoot']),
+        to: z.enum(['unit', 'bearer']),
+        after: z.enum(['enemy-attacked', 'enemy-set-up']),
+        attacked: z
+          .strictObject({
+            to: z.enum(['unit', 'friendly']),
+            withinInches: inches.optional(),
+            recipientKeywords: selectors.optional(),
+            destroyed: z.literal(true).optional(),
+          })
+          .optional(),
+        enemyWithinInches: inches.optional(),
+        enemyKeywords: selectors.optional(),
+        phase: battlePhase.optional(),
+        turn: turnSchema.optional(),
+        onlyTriggering: z.literal(true).optional(),
+        limit: z.enum(['phase', 'turn', 'battle-round', 'battle']).optional(),
+        armyLimit: z.literal(true).optional(),
+        conditional: z.literal(true).optional(),
+      }),
+    ]),
+  )
+  .min(1)
+/**
+ * What a rule changes about enemy units outside attacks (vs-data#540): their Move, rolls, Leadership, Objective Control or
+ * detection range. A change to the attacks they make or take is a `combat` effect instead.
+ */
+const enemyChangesSchema = z
+  .array(
+    z.strictObject({
+      units: z.enum(['within', 'engaged', 'hit', 'selected']),
+      withinInches: inches.optional(),
+      visible: z.literal(true).optional(),
+      select: z.literal('one').optional(),
+      recipientKeywords: selectors.optional(),
+      excludedKeywords: selectors.optional(),
+      when: z.strictObject({ phase: battlePhase, turn: turnSchema }).optional(),
+      after: z.enum(['shooting', 'fighting']).optional(),
+      weapon: z.string().min(1).optional(),
+      roll: rollNeededSchema.optional(),
+      lasts: z
+        .enum(['phase', 'turn', 'next-own-turn', 'next-own-movement-phase', 'next-own-shooting-phase', 'next-opponent-turn-end'])
+        .optional(),
+      state: keyword.optional(),
+      changes: z.strictObject({
+        move: z.int().optional(),
+        advance: z.int().optional(),
+        charge: z.int().optional(),
+        leadership: z.int().optional(),
+        tests: z.int().optional(),
+        objectiveControl: z.int().optional(),
+        objectiveControlDivisor: z.int().min(2).optional(),
+        objectiveControlMin: z.int().min(0).optional(),
+        detectionRange: z.int().optional(),
+      }),
+      conditional: z.literal(true).optional(),
+    }),
+  )
+  .min(1)
+/** How close an attacking model must be to target the rule's units, and their own detection range (vs-data#534). */
+const targetingSchema = z
+  .array(
+    z.strictObject({
+      to: z.enum(['unit', 'led-unit', 'friendly']),
+      withinInches: inches.optional(),
+      recipientKeywords: selectors.optional(),
+      onlyWithinInches: inches.optional(),
+      attacks: attacksSchema.optional(),
+      detectionRange: z.int().optional(),
+      conditional: z.literal(true).optional(),
+    }),
+  )
+  .min(1)
+
 /**
  * One record's effect blocks as a compacted release keeps them: `references` as the names of the rules it names, which
  * Praetorium finds its rules by.
@@ -793,6 +1001,12 @@ export const vsDataEffectBlocksSchema = z.object({
   heals: orUnresolved(healsSchema).optional(),
   restores: orUnresolved(restoresSchema).optional(),
   coreStratagems: orUnresolved(coreStratagemsSchema).optional(),
+  orders: orUnresolved(ordersSchema).optional(),
+  resources: orUnresolved(resourcesSchema).optional(),
+  statuses: orUnresolved(statusesSchema).optional(),
+  extraAttacks: orUnresolved(extraAttacksSchema).optional(),
+  enemyChanges: orUnresolved(enemyChangesSchema).optional(),
+  targeting: orUnresolved(targetingSchema).optional(),
   reminder: orUnresolved(reminderSchema).optional(),
   cpGain: orUnresolved(cpGainSchema).optional(),
   movement: orUnresolved(movementSchema).optional(),
@@ -848,6 +1062,12 @@ export const EFFECT_BLOCKS = [
   'heals',
   'restores',
   'coreStratagems',
+  'orders',
+  'resources',
+  'statuses',
+  'extraAttacks',
+  'enemyChanges',
+  'targeting',
   'reminder',
   'cpGain',
   'movement',
@@ -885,11 +1105,13 @@ function unappliable({ characteristic, unitStat, rolls, ...effect }: VsDataEffec
   )
 }
 /**
- * Wounds a model regains, mortal wounds outside the attacks and a picked Deadly Demise result, which `effectOf` leaves out
+ * Wounds a model regains, mortal wounds outside the attacks and a changed Deadly Demise roll, which `effectOf` leaves out
  * as the simulator models none of them.
  */
 const unmodelled = ({ regainWounds, mortalWounds, deadlyDemise }: VsDataEffect) =>
-  regainWounds !== undefined || deadlyDemise !== undefined || mortalWounds?.timing === 'outside-attacks'
+  regainWounds !== undefined ||
+  deadlyDemise !== undefined ||
+  (mortalWounds?.timing === 'outside-attacks' && mortalWounds.to !== 'destroyer')
 /** The fields of an applied effect that say only where or when it applies. */
 const SELECTORS = new Set([
   'role',
@@ -1124,7 +1346,7 @@ function effectOf(effect: VsDataEffect): CombatRuleEffect | null {
   // A unit characteristic scaled by the unit's size, as Leadership for every 5 models, is no change a datasheet or the
   // battle can show without counting the unit as it stands, so it is left to the rule's words.
   const applied = unitStat && !unitStat.per ? { ...rest, unitStat } : rest
-  const mortalWounds = mortals?.timing === 'outside-attacks' ? undefined : mortals
+  const mortalWounds = mortals?.timing === 'outside-attacks' && mortals.to !== 'destroyer' ? undefined : mortals
   const { role, bearerOnly: _bearerOnly, ...given } = applied
   const { saveReroll, singleRerolls, ...otherRolls } = rolls ?? {}
   const ownRerolls = singleRerolls?.filter((kind) => (kind === 'save') === (role === 'defender'))
@@ -1151,18 +1373,27 @@ function effectOf(effect: VsDataEffect): CombatRuleEffect | null {
     ...(characteristic ? { characteristic: (({ name, ...change }) => ({ kind: name, ...change }))(characteristic) } : {}),
     ...(mortalWounds
       ? {
-          mortalWounds: (({ max, timing, to: _to, ...wounds }) => ({
+          // Rolled for each unit around the target on its own, so the target's own roll is the whole of what it suffers.
+          mortalWounds: (({ max, timing, to, withinInches: _within, enemyOnly: _enemyOnly, ...wounds }) => ({
             ...wounds,
-            timing: timing as 'before' | 'after',
+            timing: timing === 'before' ? 'before' : 'after',
             ...(max ? { limit: max } : {}),
+            ...(to === 'around-target' ? { withAttacks: true as const } : {}),
+            ...(to === 'destroyer' ? { onDestroyer: true as const } : {}),
           }))(mortalWounds),
         }
       : {}),
   }
 }
 
+/** Says what the simulator leaves out of mortal wounds rolled for each unit around the target: every other unit's. */
+const TARGET_ROLL_ONLY = 'Target’s roll only'
+
 function choiceOf(choice: z.infer<typeof choiceSchema>): CombatRuleChoice {
-  const label = choice.conditions.map((condition) => (condition.kind === 'option' ? choice.option! : conditionLabel(condition))).join(' · ')
+  const label = [
+    ...choice.conditions.map((condition) => (condition.kind === 'option' ? choice.option! : conditionLabel(condition))),
+    ...(choice.effects.some((effect) => effect.mortalWounds?.to === 'around-target') ? [TARGET_ROLL_ONLY] : []),
+  ].join(' · ')
   const units = choice.conditions.find(
     (condition): condition is Extract<typeof condition, { kind: 'for-models' | 'for-units' }> => condition.kind === 'for-units',
   )
@@ -1243,7 +1474,10 @@ export const FEEL_NO_PAIN_FACTS: TextFacts = {
  * whose every reading is empty, where the record states effects elsewhere, is held back too, as A Trap Well Laid's,
  * whose record reads its effects only for its unit: a Stratagem the unit can use stays listed rather than dropped.
  */
-export function withUnreadPlacements(combat: CombatFacts): CombatFacts {
+export const withUnreadPlacements = (combat: CombatFacts): CombatFacts => remember(withUnread, combat, () => heldBack(combat))
+const withUnread = new WeakMap<CombatFacts, CombatFacts>()
+
+function heldBack(combat: CombatFacts): CombatFacts {
   const unread = combat.leaves.length
   const held = Object.fromEntries(Object.keys(UNREAD_COMBAT.readings).map((key) => [key, [unread]]))
   const stated = recordedPhases(combat).length > 0
@@ -1338,6 +1572,76 @@ function combatOf(combat: z.infer<typeof combatSchema>): CombatFacts {
     },
     readings,
     leaves,
+  }
+}
+
+const PLACEMENTS = ['1:1', '1:0', '0:1', '0:0']
+/**
+ * What a rule that lets destroyed models attack does in a fight (`combatRetaliations`): for the rule's own unit or model, or
+ * the unit its model leads. Null for one the simulator can't work out: an attack in answer to an enemy, which the unit's own
+ * attack already shows, one on a friendly unit nearby, one under a further condition, or one with several entries.
+ */
+function extraAttacksCombatOf(entries: z.infer<typeof extraAttacksSchema>): CombatFacts | null {
+  const [entry, ...others] = entries
+  if (!entry || others.length || entry.kind !== 'after-destroyed' || entry.to === 'friendly' || entry.conditional) return null
+  // A model that shoots is destroyed in either phase, and one shot down is engaged with no attacker to fight.
+  if (entry.attack !== 'fight' || entry.destroyedBy === 'ranged') return null
+  const effect: CombatRuleEffect = {
+    role: 'defender',
+    phases: ['melee'],
+    afterDestroyed: { when: entry.when, ...(entry.roll ? { min: entry.roll.min } : {}) },
+    ...(entry.modelKeywords ? { modelKeywords: entry.modelKeywords } : {}),
+    ...(entry.to === 'bearer' ? { bearerOnly: true } : {}),
+  }
+  const label = `Destroyed models fight${entry.roll ? ` on ${entry.roll.min}+` : ''}, ${entry.when === 'with-unit' ? 'as their unit does' : 'once the attackers finish'}`
+  return {
+    judging: { ...(entry.to === 'led-unit' ? { leading: true } : {}), reachesAttached: true, target: null },
+    readings: Object.fromEntries(
+      (entry.to === 'led-unit' ? ['attached'] : ['unit', 'attached']).flatMap((scope) =>
+        PLACEMENTS.map((placement) => [`${scope}:${placement}`, [0]]),
+      ),
+    ),
+    leaves: [
+      {
+        compiled: { choices: [{ label, effects: [effect] }], defaultChoice: entry.optional ? 0 : 1 },
+        legacy: [],
+        legacyDefault: 0,
+        roles: ['defender'],
+      },
+    ],
+  }
+}
+/**
+ * What a rule that limits how far away a unit can be targeted from does in a fight: past that distance, no ranged attack is
+ * made. It holds for the rule's own unit, for the unit its model leads, or, once the player says so, for a friendly unit in
+ * range of it, the rule's own among them. Null for a rule the simulator can't read whole so: one that changes a detection range, as nothing in a
+ * matchup is hidden, one with several limits, or one on melee attacks alone, which are made far closer than any limit.
+ */
+function targetingCombatOf(entries: z.infer<typeof targetingSchema>): CombatFacts | null {
+  const [entry, ...others] = entries
+  if (!entry || others.length || entry.detectionRange !== undefined || !entry.onlyWithinInches || !entry.attacks?.includes('ranged'))
+    return null
+  const { to, onlyWithinInches: within, conditional, recipientKeywords } = entry
+  const scopes = { unit: ['unit', 'attached'], 'led-unit': ['attached'], friendly: ['unit', 'nearby'] }[to]
+  const label = `Targetable only within ${within}"`
+  return {
+    judging: {
+      ...(to === 'led-unit' ? { leading: true } : {}),
+      ...(to === 'friendly' ? { recipient: true } : { reachesAttached: true }),
+      target: recipientKeywords ? targetOf({ anyOf: recipientKeywords.map((selector) => [selector]) }) : null,
+    },
+    readings: Object.fromEntries(scopes.flatMap((scope) => PLACEMENTS.map((placement) => [`${scope}:${placement}`, [0]]))),
+    leaves: [
+      {
+        compiled: {
+          choices: [{ label, effects: [{ role: 'defender', phases: ['ranged'], options: { targetableWithin: within } }] }],
+          defaultChoice: to === 'friendly' || conditional ? 0 : 1,
+        },
+        legacy: [],
+        legacyDefault: 0,
+        roles: ['defender'],
+      },
+    ],
   }
 }
 
@@ -1618,6 +1922,21 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
   const weaponUpgrade = blockOf(blocks, 'weaponUpgrade')
   const restores = blockOf(blocks, 'restores')
   const coreStratagems = blockOf(blocks, 'coreStratagems')
+  const enemyChanges = blockOf(blocks, 'enemyChanges')
+  const enemyEffects: EnemyEffect[] = [
+    ...(enemyChanges ?? []).map((change) => ({ kind: 'change' as const, ...change })),
+    ...(blockOf(blocks, 'movement') ?? []).flatMap((entry) => (entry.kind === 'fall-back' ? [entry] : [])),
+  ]
+  const targeting = blockOf(blocks, 'targeting')
+  const extraAttacks = blockOf(blocks, 'extraAttacks')
+  // One rule states one of the two, never beside a combat block of its own.
+  const statedCombat = blocks.combat
+    ? null
+    : targeting && !extraAttacks
+      ? targetingCombatOf(targeting)
+      : extraAttacks && !targeting
+        ? extraAttacksCombatOf(extraAttacks)
+        : null
   const overwatchHits = overwatchHitsOf(coreStratagems ?? [])
   // A rule's own reminder says when a player acts on it; the moves and Battle-shock tests it states say so where it has none.
   const implied = uniqueBy(
@@ -1759,6 +2078,14 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
     // fight (`actsOutsideCombat`). A heal acts between attacks, where no fight the simulator runs reaches, so states none.
     ...(restores ? { modelReturns: true } : {}),
     ...(coreStratagems ? { coreStratagemChanges: true } : {}),
+    ...(blockOf(blocks, 'orders') || blockOf(blocks, 'resources') || blockOf(blocks, 'statuses') ? { armyState: true } : {}),
+    ...(enemyEffects.length ? { enemyEffects } : {}),
+    // A detection range decides who can be targeted, the rule's own unit (`targeting`) and an enemy unit alike.
+    ...((extraAttacks && !statedCombat) ||
+    (targeting && !statedCombat) ||
+    enemyChanges?.some(({ changes: given }) => given.detectionRange !== undefined)
+      ? { uncalculated: true }
+      : {}),
     ...(overwatchHits.length ? { overwatchHits } : {}),
     ...(reminder
       ? {
@@ -1780,6 +2107,14 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
     // VS Data writes weapon abilities and the units a rule adds in capitals, as selectors; Praetorium names them as printed.
     ...(roster?.addsUnits ? { unitGeneration: roster.addsUnits.map((added) => ({ ...added, unit: titleCaseAbility(added.unit) })) } : {}),
     ...(roster?.movement ? { movementTools: roster.movement.map((movement) => MOVEMENT[movement]) } : {}),
+    ...(roster?.splitsUnit
+      ? {
+          splitsUnit: {
+            selectors: roster.splitsUnit.selectors,
+            ...(roster.splitsUnit.oneHalfKeeps ? { oneHalfKeeps: roster.splitsUnit.oneHalfKeeps } : {}),
+          },
+        }
+      : {}),
     ...(scopedMovementTools.length ? { scopedMovementTools } : {}),
     ...(chargeBonus ? { chargeBonus } : {}),
     ...(attachment?.units
@@ -1824,19 +2159,23 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
           ? combatOf(combat)
           : unreadCombat
             ? UNREAD_COMBAT
-            : null,
+            : statedCombat,
   }
 }
 
 /**
  * The fact kinds whose effect is wholly outside a fight: arriving from reserves, building or joining the army, moving
- * outside a fight, gaining CP at a moment of the battle, bringing destroyed models back, and changing how the Fire
- * Overwatch and Heroic Intervention Stratagems are used, which the Stratagem reads rather than the rule. `references` and
+ * outside a fight, gaining CP at a moment of the battle, bringing destroyed models back, issuing Orders, gaining army
+ * resources or giving statuses, which the rules that name them read, changing how enemy units move, test or hold
+ * objectives, and changing how the Fire Overwatch and Heroic Intervention Stratagems are used, which the Stratagem reads
+ * rather than the rule. `references` and
  * `reminder` state no effect, so they place a rule neither in nor out of one.
  */
 const OUTSIDE_COMBAT = new Set<keyof TextFacts>([
   'modelReturns',
   'coreStratagemChanges',
+  'armyState',
+  'enemyEffects',
   'overwatchHits',
   'cpGain',
   'cpGainEvent',
@@ -1860,6 +2199,8 @@ const NO_EFFECT = new Set<keyof TextFacts>([
   'factionReplacement',
   // Restates a `movement` entry, which never placed a rule in or out of a fight.
   'chargeBonus',
+  // Splits a unit before the battle, which leaves its Transport ability listed as it was before Praetorium read it.
+  'splitsUnit',
 ])
 /**
  * VS Data's reason for a `cpGain` it leaves unresolved because the rules exempt the CP from the 1 CP a battle round, as

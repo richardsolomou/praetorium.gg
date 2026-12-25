@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   requestNativeHaptic,
+  requestNativeLocalState,
   requestNativePush,
   setNativeAccount,
   setNativeAccountMenuOpen,
@@ -10,6 +11,7 @@ import {
   setNativeWatchBattle,
   shareLink,
 } from './nativeBridge'
+import { emptyLocalState, type LocalState } from '../contracts/localState'
 import { NATIVE_EVENTS } from '../contracts/nativeBridge'
 
 describe('native application actions', () => {
@@ -144,5 +146,59 @@ describe('watch capability', () => {
     vi.stubGlobal('window', { PraetoriumNative: { bridgeVersion: 3, capabilities: ['watch-battle'] }, ReactNativeWebView: { postMessage } })
     setNativeWatchBattle(null)
     expect(JSON.parse(postMessage.mock.calls[0]![0])).toEqual({ version: 3, type: 'native-watch-battle', snapshot: null })
+  })
+})
+
+describe('work the shell keeps for this device', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const operation = {
+    id: crypto.randomUUID(),
+    resource: 'battle:one',
+    kind: 'battleCommand',
+    input: {},
+    createdAt: 1,
+    status: 'pending' as const,
+  }
+  const given: LocalState = {
+    ...emptyLocalState('player'),
+    revision: 4,
+    sending: [{ holder: crypto.randomUUID(), operation, data: { log: [] } }],
+    documents: { 'battle:one': { data: { log: [] }, serverVersion: 1 } },
+  }
+  const sent: Record<string, unknown>[] = []
+  /** Asks a shell that answers every message with `held`, and calls it saved. */
+  const asked = (held: { state: unknown } | { revision: number }, write = true) => {
+    const page = Object.assign(new EventTarget(), {
+      PraetoriumNative: { bridgeVersion: 3, capabilities: ['local-state'] },
+      ReactNativeWebView: {
+        postMessage: (message: string) => {
+          const { id, ...request } = JSON.parse(message) as { id: string }
+          sent.push(request)
+          const detail = { id, epoch: 'epoch', ...held, saved: true }
+          queueMicrotask(() => page.dispatchEvent(new CustomEvent(NATIVE_EVENTS.localState, { detail })))
+        },
+      },
+    })
+    vi.stubGlobal('window', page)
+    return requestNativeLocalState('player', write ? { state: given, epoch: 'epoch', expectedRevision: 3 } : undefined)
+  }
+
+  it('says what an older shell dropped of a save, rather than what it was given', async () => {
+    const { sending: _dropped, ...kept } = given
+    expect((await asked({ state: kept })).state).not.toHaveProperty('sending')
+  })
+
+  it('keeps what it gave when the shell answers a save with its revision alone', async () => {
+    expect(await asked({ revision: 4 })).toEqual({ epoch: 'epoch', state: given, saved: true })
+    expect(sent.at(-1)).toHaveProperty('brief', true)
+    await expect(asked({ revision: 3 })).rejects.toThrow('could not be saved')
+  })
+
+  it.each([
+    ['read from it', false],
+    ['it answers a save with', true],
+  ])('refuses damaged work %s', async (_, write) => {
+    const damaged = { ...given, sending: undefined, documents: { 'battle:one': { serverVersion: 'one' } } }
+    await expect(asked({ state: damaged }, write)).rejects.toThrow('could not be saved')
   })
 })

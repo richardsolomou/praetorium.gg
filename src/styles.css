@@ -57,6 +57,8 @@
   --color-supporter: #e8cf86;
   /* What a player customised for narrative play: Supporter Gold's value, its own token so the two can part. */
   --color-custom: #e8cf86;
+  /* A list the player saved: Supporter Gold's value under its own name too. */
+  --color-saved: #e8cf86;
   --color-side-a: #f57a7a;
   --color-side-a-fill: #f57a7a;
   --color-side-a-ink: #0f1113;
@@ -921,7 +923,8 @@ html[data-native-app='true'] [data-battle-sticky-header] {
     overflow: visible !important;
   }
 
-  [data-roster-builder] button {
+  /* A control is no use on paper, but a rule's words are, those a press explains included. */
+  [data-roster-builder] button:not([data-rule-summary] *) {
     display: none !important;
   }
 }

@@ -29,6 +29,12 @@ const reads = vi.hoisted(() => ({
 }))
 
 vi.mock('./app', () => ({ app: () => reads }))
+/** How long pricing rested each time it gave way by a timer, which the test lets run out at once. */
+const rested = vi.hoisted(() => [] as number[])
+vi.mock('node:timers/promises', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('node:timers/promises')>()),
+  setTimeout: async (ms: number) => void rested.push(ms),
+}))
 /** A clock pricing moves on, read through `performance.now` only while a test spies on it. */
 const clock = vi.hoisted(() => ({ now: 0 }))
 vi.mock('../shared/pricing', async (importOriginal) => {
@@ -196,6 +202,18 @@ it('lets other work in after a list that used up the slice, before pricing the n
   await cachedRosterAssessmentsFor(lists)
   now.mockRestore()
   expect((await between!).map(Boolean)).toEqual([true, false])
+})
+
+it('rests between slices only where no reader waits for the prices', async () => {
+  const lists = (name: string) => ['first', 'second'].map((catalogueId) => ({ ...priceable(`${name}-${catalogueId}`), catalogueId }))
+  const now = vi.spyOn(performance, 'now').mockImplementation(() => clock.now)
+  onTestFinished(() => now.mockRestore())
+  rested.length = 0
+  await cachedRosterAssessmentsFor(lists('awaited'))
+  expect(rested).toEqual([])
+  await cachedRosterAssessmentsFor(lists('background'), { background: true })
+  expect(rested.length).toBeGreaterThan(0)
+  expect(Math.min(...rested)).toBeGreaterThan(0)
 })
 
 describe('a list holding a pick only an earlier rules version builds', () => {

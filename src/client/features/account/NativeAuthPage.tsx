@@ -13,8 +13,8 @@ export function NativeAuthReturnPage() {
 }
 
 /**
- * What the browser a shell from before the verified sign-in opens shows. That shell's provider sign-in handed its answer
- * to the `praetorium://auth` scheme, which another app could claim, so the server refuses it and the player updates.
+ * What the browser shows when a shell from before the verified sign-in opens it, or an app copy saved before the cutover
+ * does. The server answers that shell's provider sign-in no more, so the player updates or uses a password.
  *
  * A page from before the cutover can still arrive here with a one-time exchange token in the fragment, so it leaves the
  * address at once: copying this page's address then shares nothing.
@@ -29,7 +29,7 @@ export function NativeAuthPage() {
         <h1 className="text-2xl">Update Praetorium to continue</h1>
         <p className="mt-3 text-sm text-dim">
           Update the app from the App Store or Google Play to sign in with a provider. Until then, close this window and sign in with your
-          password.
+          password. If you have none, choose Forgot password? there to set one.
         </p>
       </div>
     </main>

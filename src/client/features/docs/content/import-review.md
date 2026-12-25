@@ -6,7 +6,7 @@ The line under the list's name shows how many entries matched, such as "9 of 10 
 
 **Praetorium total** is what the matched entries cost in Praetorium. **Export total** appears when the export states a different number of points. **Battle size** appears when the text named one.
 
-![The import review for a fully matched list, showing the points total and battle size.](screenshot:import-a-roster-review 'Praetorium total')
+![The import review for a fully matched list, showing the Praetorium and export totals and the battle size.](screenshot:import-a-roster-review 'Praetorium total')
 
 ### Will not be imported
 
@@ -14,6 +14,7 @@ The import left these out, each with a reason:
 
 - A unit with no matching datasheet. The reason may give the closest name ("the closest is …") or say it's another faction's ("a Drukhari datasheet, not …").
 - A detachment that doesn't exist for the faction.
+- A detachment past the third. A list takes at most three, so the import keeps the first three it finds. A list that names none takes the ones its enhancements belong to.
 - A datasheet, detachment or enhancement a data update removed ("removed in the 30 Sept 2026 data update").
 - A line the importer didn't understand.
 - A battle size Praetorium doesn't support, or a custom points budget it can't accept.

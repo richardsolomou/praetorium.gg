@@ -227,7 +227,7 @@ export type CheckedUnit = {
   points?: number
 }
 
-export type VsDataError = { entryId: string; entryName: string; message: string }
+export type VsDataError = { entryId: string; entryName: string; message: string; waivable?: true }
 
 /** The list as VS Data reads it, or null where VS Data cannot place it and leaves it to the catalogue's checks. */
 function vsDataPlacement(data: VsRosterData | undefined, list: { catalogueId: string; detachmentIds: readonly string[] }) {
@@ -566,8 +566,27 @@ function described(
   }
   // Only a unit VS Data fields by its IDs has its own models and wargear read; another's are the catalogue's to say.
   const text = message[problem.code] ?? (unit?.vs ? unitWords(problem, named) : undefined)
-  return text ? { ...owner, message: text } : null
+  if (!text) return null
+  const error = { ...owner, message: text }
+  return NOT_WAIVABLE.has(problem.code) ? error : { ...error, waivable: true }
 }
+
+/**
+ * The problems a list playing without the list rules is still held to: what this rules version can't read, so can't
+ * field, how many Detachments the list has, and its Warlord. The Warlord's own rule
+ * waives only naming none (`isUnnamedWarlordError`), never a wrong one.
+ */
+const NOT_WAIVABLE: ReadonlySet<VsProblemCode> = new Set([
+  'missing-definition',
+  'not-current',
+  'unit-model',
+  'unit-option',
+  'option-choice',
+  'option-quantity',
+  'detachment-count',
+  'warlord-ineligible',
+  'warlord-required',
+])
 
 const UNNAMED_WARLORD = ' as its Warlord'
 

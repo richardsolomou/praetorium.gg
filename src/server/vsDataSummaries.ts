@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { RecentlyUsed, remember } from '../core/collections'
+import { isPatrolRule } from '../core/combatPatrol'
 import { routeSlug } from '../core/slug'
 import { KEYWORD_RECORD_KINDS, keywordRecordKey } from '../core/datasheet'
 import {
@@ -84,7 +85,9 @@ export type VsDataSummaries = {
   summariesByKey: (edition: string | null, keys: readonly string[]) => Record<string, RuleSummary | null>
   /** What datasheets show from VS Data for a rules version (the current one where null); none for one it has no release of. */
   unitsIn: (edition: string | null) => VsDataUnits
-  /** The same, with each ability as its record's `kind:id`; none for a rules version it has no release of. */
+  /** The summaries of the rules only Combat Patrols have, by `patrolRuleId`, which `unitsIn` leaves out as no other list reads one. */
+  patrolRulesIn: (edition: string | null) => Record<string, RuleSummary>
+  /** The same as `unitsIn`, with each ability as its record's `kind:id`; none for a rules version it has no release of. */
   recordsIn: (edition: string | null) => VsDataRecords | null
 }
 
@@ -126,11 +129,19 @@ export function* vsDataSummariesSteps(
     return parsed && parsed.success ? parsed.data : null
   }
   const links = ruleLinks(documents)
+  yield
+  // The current release, which the first read of nearly anything asks for, is read ahead, apart from what is built from it.
+  let first: { edition: string; file: ReturnType<typeof release> } | undefined = {
+    edition: held[0]!.edition.id,
+    file: release(held[0]!.edition.id),
+  }
   const versions = new Map<string, Version | null>()
   const versionOf = (edition: string) => {
     touched?.(edition)
     return remember(versions, edition, () => {
-      const file = release(edition)
+      const file = first?.edition === edition ? first.file : release(edition)
+      // Kept only until the version is built from it.
+      first = undefined
       if (!file) return null
       const index = vsDataIndex(file.entries)
       // A weapon or core ability has no rules entry of its own, so it links to the core rule of its id that prints it.
@@ -235,6 +246,11 @@ export function* vsDataSummariesSteps(
     unitsIn: (edition) => {
       const id = edition ?? held[0]!.edition.id
       return (held.some((entry) => entry.edition.id === id) && versionOf(id)?.units) || { units: {}, abilities: {}, aliases: {} }
+    },
+    patrolRulesIn: (edition) => {
+      const id = edition ?? held[0]!.edition.id
+      const version = held.some((entry) => entry.edition.id === id) ? versionOf(id) : null
+      return Object.fromEntries([...(version?.summaries ?? [])].filter(([key]) => isPatrolRule(key)))
     },
     recordsIn: (edition) => {
       const id = edition ?? held[0]!.edition.id

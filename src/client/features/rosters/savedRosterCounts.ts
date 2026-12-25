@@ -11,7 +11,8 @@ export type SavedRosterCountRow = {
   /** Its faction's slug, `null` for a faction the index does not hold, `undefined` while the index loads. */
   faction: string | null | undefined
   detachmentIds: readonly string[]
-  limit: number
+  /** As `listSizeKey` files it. */
+  size: string
   /** Its price, `undefined` until it is priced: a list nothing has priced yet is unknown, not unpriceable. */
   assessment: { points?: number | null; problem?: string | null } | undefined
 }
@@ -19,7 +20,7 @@ export type SavedRosterCountRow = {
 function valuesOf(row: SavedRosterCountRow, key: SavedRosterFacet): readonly string[] | undefined {
   if (key === 'faction') return row.faction === undefined ? undefined : row.faction === null ? [] : [row.faction]
   if (key === 'detachment') return row.detachmentIds
-  if (key === 'size') return [String(row.limit)]
+  if (key === 'size') return [row.size]
   const { assessment } = row
   return assessment && rosterAssessmentValues({ points: assessment.points ?? null, problem: assessment.problem ?? null })[key]
 }

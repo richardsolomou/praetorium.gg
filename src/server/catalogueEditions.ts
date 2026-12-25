@@ -25,7 +25,7 @@ import { remember } from '../core/collections'
 import { compiledGlobalSearchIndex } from './globalSearch'
 import { combatUnitsFor } from '../shared/combatUnits'
 import { collectionShelvesOf, collectionUnitsFor } from './collectionUnits'
-import type { CatalogueRuntime, RuntimeStartup } from './catalogueRuntime'
+import type { CatalogueRuntime } from './catalogueRuntime'
 import { type ConstructionSummaries, constructionSummaries, pickerConstruction, seedConstructionSummaries } from '../shared/pickerUnits'
 import { unitSummaries } from '../shared/cataloguePicker'
 import { completeSteps, type Steps, type Stepwise, stepThrough, stepwise } from '../shared/steps'
@@ -72,8 +72,8 @@ export function catalogueEditionLoaders(
   const baseCanonical = new Map<string, CanonicalCatalogue>()
   const editionCanonical = new Map<string, CanonicalCatalogue>()
   const runtimeCanonical = new Map<string, CanonicalCatalogue>()
-  let prepared: RuntimeStartup | undefined
-  const startup = () => (prepared ??= runtime!.read('startup'))
+  const prepared = stepwise(() => runtime!.startupSteps())
+  const startup = prepared.get
   let summaries: Map<string, ConstructionSummaries> | undefined
   const preparedSummaries = () => (summaries ??= runtime!.read('construction'))
   // Read per key and never held whole, so reading one version's package keeps no other version's reference alive.
@@ -102,6 +102,7 @@ export function catalogueEditionLoaders(
         const bookId = editionCatalogueId(editionId, id)
         const ready = preparedSummaries().get(bookId)
         if (ready) seedConstructionSummaries(catalogue, bookId, ready)
+        yield
       }
     return { catalogue, rules }
   }
@@ -369,6 +370,7 @@ export function catalogueEditionLoaders(
     for (const [catalogue, , id] of books) {
       const ready = preparedSummaries().get(id)
       if (ready) seedConstructionSummaries(catalogue, id, ready)
+      yield
     }
     for (const [catalogue, , id] of books) yield* stepThrough(unitSummaries(catalogue, id, { factionCards: true, nonMatchedPlay: true }))
   }
@@ -506,6 +508,10 @@ export function catalogueEditionLoaders(
     prepare: () => {
       completeSteps(construction())
       for (const { edition } of composition?.editions ?? []) canonicalFor(editionCatalogueId(edition.id, edition.catalogueIds[0]!))
+    },
+    /** Reads what a compiled runtime prepared for every page, a step at a time. */
+    *preparation(): Steps<void> {
+      if (runtime) yield* timed.steps('prepared reference', stepThrough(prepared))
     },
     construction,
     /** Loads the default rules versions `construction` starts with, and builds nothing for their factions. */

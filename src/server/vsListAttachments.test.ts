@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import type { FormatRuleId } from '../core/battle'
 import type { RosterPick } from '../core/roster'
+import { blockingErrors } from '../core/rosterLegality'
 import { vsTransport } from '../core/transport'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { calculateRosterExportPrice, calculateRosterPrice } from '../shared/pricing'
@@ -7,7 +9,7 @@ import { sealedTextFacts } from '../shared/rosterFiles'
 import { rosterLoadoutDatasheets } from '../shared/rosterReads'
 import { unitBattleDetailsIn } from '../shared/unitBattleDetails'
 import { vsCurrentOf } from '../shared/vsCurrent'
-import { textFactsOfVsData } from '../shared/vsDataEffects'
+import { actsOutsideCombat, textFactsOfVsData } from '../shared/vsDataEffects'
 import { vsRosterData, vsRosterDefinitions } from '../shared/vsDataLegality'
 import { vsTransportsIndex } from '../shared/vsDataAttachments'
 import { vsProfilesIndex } from '../shared/vsDataProfiles'
@@ -230,6 +232,21 @@ describe("a VS-only unit's attachments, as a list checks them", () => {
     ])
   })
 
+  it('lets a list playing without the list rules leave a Support unit on its own, but not attach a unit to itself', () => {
+    const blocked = (unit: RosterPick, waivedRules: FormatRuleId[]) => {
+      const list = { catalogueId: 'cat', detachmentIds: [], disposition: null, waivedRules, limit: 2000, units: [unit] }
+      return blockingErrors(calculateRosterPrice(list, loaded, null)!.errors, waivedRules)
+        .map((error) => error.message)
+        .filter((message) => /^(cannot|must be attached)/.test(message))
+    }
+    const alone = picked('host.apothecary')
+    expect([blocked(alone, []), blocked(alone, ['list-rules']), blocked(picked('host.apothecary', 0), ['list-rules'])]).toEqual([
+      ['must be attached to a Bodyguard unit'],
+      [],
+      ['cannot be attached to itself'],
+    ])
+  })
+
   it("lets a Cryptek holding Murdermind support Lokhust Destroyers, as its rule's fact says, and not without it", () => {
     // The list buys Murdermind's Detachment, as a list keeps only the Enhancements it buys (`boughtEnhancements`).
     expect([
@@ -337,4 +354,18 @@ it("keeps a VS-only transport's capacity and Transport ability for a battle, rea
       transportAbility: 'host.rhino.transport',
     },
   ])
+})
+
+it('keeps the units a transport splits in two, as its Transport ability states them', () => {
+  const splitsUnit = { selectors: ['TROOPERS'], unsplitOnly: true, oneHalfKeeps: ['Cherub'] }
+  // It stays a rule the simulator lists as not calculated, as it was before Praetorium read it.
+  expect(actsOutsideCombat(textFactsOfVsData({ roster: { splitsUnit, movement: ['advance-and-charge'] } }))).toBe(true)
+  expect(actsOutsideCombat(textFactsOfVsData({ roster: { splitsUnit } }))).toBe(false)
+  const splitting = shelfOf(bookOf({ selectionEntries }), {
+    'ability:host.rhino.transport': textFactsOfVsData({ roster: { splitsUnit } }),
+  })
+  expect(unitBattleDetailsIn(splitting, 'cat', ['vs:host.rhino'])[0]?.splitsUnit).toEqual({
+    selectors: ['TROOPERS'],
+    oneHalfKeeps: ['Cherub'],
+  })
 })

@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -9,6 +9,7 @@ import { battleQuery } from '../../../queries'
 import { errorMessage } from '../../../queryClient'
 import { sideName, sideOf } from '../../../sides'
 import { useHydrated } from '../../../useClientValue'
+import { PrebattleMoves } from './PrebattleUnits'
 import { SetupSideChoice } from './SetupSideChoice'
 import type { BattleSetup } from './useBattleSetup'
 
@@ -40,7 +41,14 @@ export function StartBattle({ setup, className }: { setup: BattleSetup; classNam
     }
   }, [])
   return (
-    <section ref={section} data-onboarding="battle-setup-begin" data-turn-control data-start-battle className={cn('space-y-2', className)}>
+    <section
+      ref={section}
+      data-onboarding="battle-setup-begin"
+      data-turn-control
+      data-start-battle
+      data-scoring={standing.scoring}
+      className={cn('space-y-2', className)}
+    >
       <span className="grid auto-cols-fr grid-flow-col gap-1" aria-hidden>
         {items.map((item, at) => (
           <span
@@ -78,6 +86,13 @@ export function StartDialog({ setup }: { setup: BattleSetup }) {
   const queryClient = useQueryClient()
   const recorded = sideOf(table, view.firstPlayerId)?.index ?? null
   const [chosen, setChosen] = useState<number | null>(null)
+  /** Whether the start is sent and not yet shown or refused. */
+  const [sent, setSent] = useState(false)
+  /** Whether this question is the one still open, which the start's answer closes and no other. */
+  const asking = useRef(false)
+  useEffect(() => {
+    asking.current = setup.dialog === 'start'
+  }, [setup.dialog])
   const first = chosen ?? recorded
   const dealt = standing.scoring === 'dealt' && !openCount
   const viewerSide = table.find((side) => side.isViewer)?.index ?? 0
@@ -92,23 +107,35 @@ export function StartDialog({ setup }: { setup: BattleSetup }) {
       }
       const captain = players.find((player) => player.side === side)
       if (!captain) throw new Error('That side has nobody on it yet. Try again.')
-      send?.(
+      if (!send) return
+      setSent(true)
+      let shown = false
+      const begun = () => {
+        // Once, and only this question: the player may have opened another dialog before the start shows or is answered.
+        if (shown) return
+        shown = true
+        setSent(false)
+        if (asking.current) setup.closeDialog()
+      }
+      send(
         {
           kind: 'begin-battle',
           firstPlayerId: captain.id,
           ...(view.attackerId ? { attackerId: view.attackerId } : {}),
           missions: dealt ? 'dealt' : 'later',
         },
-        // Closed only once it begins, so a refusal still finds the question open.
-        { complete: (appended) => appended && setup.closeDialog() },
+        // Closed once the battle shows it began, on this device or by the service. A start refused before that finds the question
+        // open; one refused after it goes back to setup, where the page says why.
+        { shown: begun, complete: (appended) => (appended ? begun() : setSent(false)) },
       )
     },
     onError: (error) => toast.error(errorMessage(error)),
   })
+  const starting = sent || start.isPending
   const alone = openCount > 0 || view.players.some(isPracticeSeat)
   return (
     <Dialog open={setup.dialog === 'start'} onOpenChange={(open) => !open && setup.closeDialog()}>
-      <DialogContent size="sm" fit>
+      <DialogContent size="sm">
         <DialogHeader>
           <DialogTitle className="text-2xl">Who goes first?</DialogTitle>
           <DialogDescription>
@@ -128,7 +155,7 @@ export function StartDialog({ setup }: { setup: BattleSetup }) {
               .map((index) => ({ index, name: index === viewerSide ? 'Your side' : 'Opponent' }))}
             chosen={first}
             roles={{ chosen: 'Takes the first turn', other: 'Takes the second turn' }}
-            disabled={setup.busy || start.isPending}
+            disabled={setup.busy || starting}
             onChoose={(index) => {
               setChosen(index)
               // Recorded, so the other devices see it, and a unit its rule redeploys after the roll can still be moved.
@@ -136,6 +163,7 @@ export function StartDialog({ setup }: { setup: BattleSetup }) {
               if (captain) send?.({ kind: 'set-first-turn', firstPlayerId: captain })
             }}
           />
+          <PrebattleMoves sides={table} />
           {openCount ? (
             <p className="text-sm text-dim">
               Nobody has joined{view.players.length > 1 ? ' every place' : ''}, so you track{' '}
@@ -148,12 +176,14 @@ export function StartDialog({ setup }: { setup: BattleSetup }) {
         <DialogFooter>
           <Button
             className="h-11 w-full text-base font-semibold"
-            disabled={first === null || setup.busy || start.isPending}
+            disabled={first === null || setup.busy || starting}
             onClick={() => first !== null && start.mutate(first)}
           >
-            {first === null
-              ? 'Start battle'
-              : `Start, ${first === viewerSide && table.some((side) => side.isViewer) ? 'you go' : `${sideName(table.find((side) => side.index === first) ?? { armies: [{ playerName: 'opponent' }] })} goes`} first`}
+            {starting
+              ? 'Starting…'
+              : first === null
+                ? 'Start battle'
+                : `Start, ${first === viewerSide && table.some((side) => side.isViewer) ? 'you go' : `${sideName(table.find((side) => side.index === first) ?? { armies: [{ playerName: 'opponent' }] })} goes`} first`}
           </Button>
         </DialogFooter>
       </DialogContent>

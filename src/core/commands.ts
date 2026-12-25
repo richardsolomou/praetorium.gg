@@ -34,10 +34,20 @@ import { MISSION_SELECTION_KINDS } from './missionSelections'
 import { UNIT_NICKNAME_MAX_LENGTH, UNIT_NOTE_MAX_LENGTH } from './unitNotes'
 import { PROFILE_NAME_MAX_LENGTH } from './profileName'
 import { frozenPickSchema } from './frozenPicks'
-import { atMost, customAbilitySchema, unitStatsSchema, weaponStatsSchema } from './customUnits'
+import { atMost, customAbilitySchema, REMOVED_ABILITIES_MAX, removedAbilitySchema, unitStatsSchema, weaponStatsSchema } from './customUnits'
 import { abilityGrantsSchema } from './combatAdjustments'
 
 const id = z.string().min(1).max(64)
+
+/**
+ * The format rules a fielded list waives. One only a later version knows is left out rather than refusing the command: a
+ * server that is older, as during a deploy or after a rollback, would otherwise drop the whole army from its battle. A
+ * battle that server itself starts is stored without the waiver, and stays without it.
+ */
+const storedWaivedRules = z.preprocess(
+  (stored) => (Array.isArray(stored) ? stored.filter((rule) => FORMAT_RULE_IDS.some((known) => known === rule)) : stored),
+  z.array(z.enum(FORMAT_RULE_IDS)).max(FORMAT_RULE_IDS.length),
+)
 /** A Stratagem, mission card, deployment, layout or twist: VS Data's IDs run past 64 characters. */
 const ruleId = z.string().min(1).max(128)
 const rosterLimit = z.number().int().min(0).max(POINTS_BUDGET_MAX)
@@ -131,6 +141,8 @@ export const customUnitSchema = z.object({
   abilities: z.array(customAbilitySchema).max(5).optional(),
   units: z.record(vsId, unitStatsSchema).refine(atMost(10)).optional(),
   weapons: z.record(vsId, weaponStatsSchema).refine(atMost(30)).optional(),
+  // Last, as a save from an app that can't read it gets it back after the rest (`picksKeepingRemoved`).
+  removed: z.array(removedAbilitySchema).max(REMOVED_ABILITIES_MAX).optional(),
 })
 
 /** `custom` as an agent sends it: a key it doesn't take is refused by name at every level, as the agent's pick refuses one. */
@@ -142,6 +154,7 @@ export const agentCustomUnitSchema = customUnitSchema
       .optional(),
     units: z.record(vsId, unitStatsSchema.strict()).refine(atMost(10)).optional(),
     weapons: z.record(vsId, weaponStatsSchema.strict()).refine(atMost(30)).optional(),
+    removed: z.array(removedAbilitySchema.strict()).max(REMOVED_ABILITIES_MAX).optional(),
   })
   .strict()
 export const vsPickSchema = z.object({
@@ -210,7 +223,7 @@ export const rosterPickSchema = z.object({
   custom: customUnitSchema
     .optional()
     .describe(
-      "The player's own changes for narrative play: points added or taken away, abilities they wrote, and unit and weapon stat lines, keyed by VS Data line ID, that replace the printed ones. Keep it as read.",
+      "The player's own changes for narrative play: points added or taken away, abilities they wrote, and unit and weapon stat lines, keyed by VS Data line ID, that replace the printed ones, and printed abilities taken away, each by its VS Data ID and name. Keep it as read.",
     ),
   floor: z
     .literal(true)
@@ -459,11 +472,12 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
             .array(z.object({ name: z.string().max(ROSTER_NAME_MAX_LENGTH), points: z.number().int().min(1).max(3).nullable() }))
             .max(DETACHMENTS_MAX)
             .optional(),
+          patrolEnhancement: z.string().max(ROSTER_NAME_MAX_LENGTH).optional(),
           detachmentPointBudget: z.number().int().min(0).max(3).nullable().optional(),
           disposition: z.string().max(64).nullable(),
           dispositions: z.array(z.string().max(64)).max(16).optional(),
           detachmentIds: z.array(detachmentIdSchema).max(DETACHMENTS_MAX).optional(),
-          waivedRules: z.array(z.enum(FORMAT_RULE_IDS)).max(FORMAT_RULE_IDS.length).optional(),
+          waivedRules: storedWaivedRules.optional(),
           picks: z.array(rosterPickSchema).max(100).optional(),
           /** Fielded by code that starts a choice on its printed default; picks fielded before keep their cheapest. */
           printedDefaults: z.literal(true).optional(),
@@ -542,6 +556,12 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
                 transportRule: z.string().max(4_000).optional(),
                 transportAbility: z.string().max(200).optional(),
                 transportCapacity: printedTransportSchema.optional(),
+                splitsUnit: z
+                  .object({
+                    selectors: z.array(z.string().min(1).max(200)).min(1).max(20),
+                    oneHalfKeeps: z.array(name).min(1).max(10).optional(),
+                  })
+                  .optional(),
                 keywords: z.array(z.string().max(100)).max(60).optional(),
                 startsEmbarkedIn: id.optional(),
                 cpGains: z
@@ -576,6 +596,22 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
     unitKey: id,
     formation: z.enum(UNIT_FORMATIONS),
     transportKey: id.optional(),
+    playerId: id.optional(),
+  }),
+  z.object({
+    kind: z.literal('split-unit'),
+    // The original unit's key, which the half in the transport keeps; null puts the halves back together.
+    unitKey: id,
+    split: z
+      .object({
+        transportKey: id,
+        // The first half's models, by the original's model lines in order, or one count for a unit without lines.
+        models: z.array(z.number().int().min(0).max(100)).min(1).max(MODEL_LINES_MAX),
+        // The attached units that go with the first half.
+        joined: z.array(id).max(20),
+        keeps: z.union([z.literal(1), z.literal(2)]).optional(),
+      })
+      .nullable(),
     playerId: id.optional(),
   }),
   z.object({ kind: z.literal('pick-unit-grant'), unitKey: id, rule: name, picked: z.boolean(), playerId: id.optional() }),

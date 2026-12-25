@@ -4,6 +4,8 @@ Switch on what's in effect in **Rules & buffs**, add anything else in **Manual m
 
 This lists the rules on each side the simulator can calculate for this matchup, including those from attached units, enhancements and the detachment. Each side groups them under **Abilities**, **Detachment** and **Stratagems**, with the source and any condition under each rule's name.
 
+With [several attackers](/docs/set-up-a-matchup#attack-with-several-units), each unit's own list sits under it instead, the defender's included, and starts closed. A list you open stays open when you add another attacker.
+
 Always-on effects that only change a profile sit under **Stats applied**. Anything that depends on the table, like a target, a range, a stratagem or a once-per-battle ability, starts off. Switch it on when it's actually in effect. The exception is an option a battle recorded, which [starts on](/docs/simulate-from-a-roster#from-a-battle) when you open the simulator from that battle.
 
 A rule marked **Check range** is an aura, so confirm the distance yourself.

@@ -1,6 +1,4 @@
 import { execFileSync } from 'node:child_process'
-import fs from 'node:fs'
-import path from 'node:path'
 import {
   catalogueSourcesSchema,
   disabledCatalogueSources,
@@ -8,8 +6,6 @@ import {
   type SnapshotSourceName,
 } from '../../src/server/catalogueSources'
 import { catalogueCompositionSchema, type CatalogueComposition } from '../../src/server/catalogueComposition'
-import { fetchInto } from '../../src/server/sync'
-import { userCacheRoot } from './catalogueCache'
 
 /** The commit a GitHub branch points at now. */
 export function upstreamHead(repository: string, branch: string) {
@@ -25,18 +21,6 @@ export function upstreamHead(repository: string, branch: string) {
   if (!head || !/^[a-f0-9]{40}$/.test(head) || result[1] !== ref || result.length !== 2)
     throw new Error(`invalid upstream commit for ${repository}@${branch}`)
   return head
-}
-
-/** A source's files at one commit, fetched once into the per-user cache, which keeps only the latest commit fetched. */
-export async function cachedUpstream(repository: string, revision: string, sourcePath?: string) {
-  const parent = path.join(userCacheRoot(), 'upstream-sources', repository.replace('/', '__'))
-  const directory = path.join(parent, revision)
-  if (!fs.existsSync(directory)) {
-    await fetchInto(repository, revision, directory, sourcePath)
-    for (const other of fs.readdirSync(parent))
-      if (other !== revision) fs.rmSync(path.join(parent, other), { recursive: true, force: true })
-  }
-  return sourcePath ? path.join(directory, sourcePath) : directory
 }
 
 /**

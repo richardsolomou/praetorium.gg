@@ -6,6 +6,7 @@ import { createElement, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { Skeleton } from '@/components/ui/skeleton'
+import { isPatrolList } from '../../../core/combatPatrol'
 import { DEFAULT_PLAYER_DEFAULTS } from '../../../core/playerDefaults'
 import { pointsBudgetOf } from '../../../core/battle'
 import { datasheetOfferedByQuery, factionIndexQuery, meQuery, playerDefaultsQuery, savedRosterSummariesQuery } from '../../queries'
@@ -61,6 +62,7 @@ function StartRosterDialog({
       initialFaction: faction,
       value,
       hasUnits: false,
+      forUnit: Boolean(add),
       pending: create.pending,
       saveError: create.saveError,
       onSave: (setup) => create.start(setup, add),
@@ -136,7 +138,7 @@ export function AddToRoster({
   const choosing = step === 'choose'
   const saved = useQuery({ ...savedRosterSummariesQuery(), enabled: choosing && Boolean(me) })
   const { data: factionIndex } = useQuery({ ...factionIndexQuery(), enabled: choosing })
-  const candidates = me ? (saved.data ?? []).filter((roster) => !roster.locked) : []
+  const candidates = me ? (saved.data ?? []).filter((roster) => !roster.locked && !isPatrolList(roster)) : []
   const books = [
     ...new Set([...candidates.map((roster) => roster.catalogueId), ...(guestDraft ? [guestDraft.draft.catalogueId] : [])]),
   ].toSorted()

@@ -96,6 +96,19 @@ export function supportsNativeLocalState() {
   return supports('local-state')
 }
 
+/** Whether the shell says it holds the work it was just given, rather than a copy an older one dropped parts of. */
+const holdsAll = (held: LocalState | null, given: LocalState) =>
+  held?.owner === given.owner &&
+  held.revision === given.revision &&
+  held.operations.length === given.operations.length &&
+  held.sending?.length === given.sending?.length &&
+  Object.keys(held.documents).length === Object.keys(given.documents).length
+
+/**
+ * Reads this account's work from the shell, or gives it work to keep. A save it took answers with the very state this page
+ * gave, which it checked as it was made; the copy the shell sends back is only compared with it, and anything else the
+ * shell holds is checked in full.
+ */
 export async function requestNativeLocalState(
   owner: string,
   write?: { state: LocalState | null; epoch: string; expectedRevision: number },
@@ -103,12 +116,21 @@ export async function requestNativeLocalState(
   const answer = await askNative(
     'local-state',
     NATIVE_EVENTS.localState,
-    { type: 'native-local-state', owner, ...write },
+    { type: 'native-local-state', owner, ...write, ...(write?.state ? { brief: true } : {}) },
     10_000,
-    (detail) => detail as NativeLocalState & { error?: string },
+    (detail) => detail as NativeLocalState & { error?: string; revision?: number },
   )
   if (answer === 'timeout') throw new Error('This device did not confirm saving your changes.')
   if (answer === 'unsent') throw new Error('Device storage is unavailable.')
+  if (
+    write?.state &&
+    answer.saved &&
+    !answer.error &&
+    typeof answer.epoch === 'string' &&
+    // A shell that kept all of it answers briefly, with the revision alone; an older one sends its whole copy back.
+    (answer.state === undefined ? answer.revision === write.state.revision : holdsAll(answer.state, write.state))
+  )
+    return { epoch: answer.epoch, saved: true, state: write.state }
   if (
     answer.error ||
     typeof answer.epoch !== 'string' ||

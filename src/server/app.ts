@@ -6,7 +6,7 @@ import { setTimeout as yieldToEventLoop } from 'node:timers/promises'
 import { deploymentHost } from '../adapters/posthog'
 import { reportServerFailure, serverTelemetry } from './serverTelemetry'
 import { trackWork, workInFlight } from './workInFlight'
-import { catalogueDirectory, loadCatalogue } from './catalogueIndex'
+import { catalogueDirectory, catalogueInstalled, loadCatalogueSteps } from './catalogueIndex'
 import { type LoadedCatalogue } from '../shared/catalogueIndex'
 import { loadRulesSteps } from './rules'
 import { type LoadedRules } from '../shared/rules'
@@ -21,6 +21,7 @@ import {
 } from './catalogueSnapshot'
 import type { SyncState } from './sync'
 import { createAuth } from './auth'
+import { nativeSignInCapture } from './nativeSignInProgress'
 import { rosterReaderKey } from './rosterEngagement'
 import { AccountRepository } from './accountRepository'
 import { connect, databaseUrl, type AppDatabase } from '../db/database'
@@ -43,19 +44,19 @@ import { pushNotifier, silentNotifier, storingNotifier } from './pushNotifier'
 import { noticeRosterPointsChanges } from './rosterPointsNotices'
 import { armySummariesJob, currentSummariesRecheck } from './armySummaries'
 import { productionCatalogueRuntime } from './catalogueRuntime'
-import { completeStepsCooperatively, referenceCatalogue } from './canonicalCatalogue'
+import { completeStepsCooperatively, referenceCatalogue, UNHURRIED } from './canonicalCatalogue'
 import { loadCatalogueHistory } from './catalogueHistory'
 import type { CanonicalCatalogue } from '../contracts/catalogue'
 import type { ServingCatalogue } from './referenceLookups'
 import type { CatalogueHistoryEntry } from '../core/catalogueHistory'
 import { combatUnitsFor } from '../shared/combatUnits'
-import type { CatalogueTranslations } from '../shared/catalogueTranslations'
-import { loadCatalogueTranslations } from './catalogueTranslations'
+import { type CatalogueTranslations, prepareEnglishNames } from '../shared/catalogueTranslations'
+import { loadCatalogueTranslationsSteps } from './catalogueTranslations'
 import { removedNamesOf, type RemovedNames } from '../shared/importMismatch'
 import { battleSizesByEdition, factionIndexFor, factionsFor } from '../shared/factionReferences'
 import { battleDetachmentData, type BattleDetachmentData } from '../shared/battleDetachmentData'
 import { githubSponsorRefresh, type GithubSponsorRefresh } from './githubSponsors'
-import { discordRoleConfig, discordSupporterRoleSync, partialDiscordRoleConfig } from './discordSupporterRole'
+import { discordRoleConfig, discordRoleSyncEvent, discordSupporterRoleSync, partialDiscordRoleConfig } from './discordSupporterRole'
 import type { KofiSupporter } from './kofiSupporters'
 import { winningListsStore, type WinningListsStore } from './winningLists'
 import { winningListsObjects } from './winningListsR2'
@@ -70,6 +71,7 @@ import type { BattleFaction } from '../shared/battleSummary'
 import { type Steps, stepThrough, stepwise } from '../shared/steps'
 import { planBattlefieldDigest } from './planBattlefields'
 import { anotherServerAnswers } from './otherServer'
+import { startupJobs } from './startupJobs'
 import { startup as timed } from './startupTimings'
 
 export type App = {
@@ -94,6 +96,8 @@ export type App = {
   canonicalCatalogueFor: (catalogueId?: string) => Promise<ServingCatalogue | null>
   /** Catalogue names in other languages, which read a list exported in another language. */
   catalogueTranslations: () => CatalogueTranslations
+  /** Reads every name an import matches a list by, a step at a time. */
+  importNames: () => Steps<void>
   /** Stratagems and mission cards, null when that source has not been synced. */
   rules: () => LoadedRules | null
   rulesFor: (catalogueId?: string) => Promise<LoadedRules | null>
@@ -142,12 +146,14 @@ export type App = {
   githubSponsors: GithubSponsorRefresh
   /** Stores a Ko-fi payment's supporter, then brings the Discord Supporter role up to date. */
   recordKofiSupporter: (supporter: KofiSupporter) => Promise<void>
-  /** Recent tournament placings whose lists import cleanly, cached from 40k Stats, Mini Headquarters, and Listhammer. */
+  /** Recent tournament finishes whose lists import cleanly, cached from 40k Stats, Mini Headquarters, and Listhammer. */
   winningLists: WinningListsStore
-  /** Resolves after installed catalogue data has paid its one-time preparation cost. */
+  /** Resolves after installed catalogue data has paid its one-time preparation cost, and rejects while it fails to load. */
   ready: () => Promise<void>
   /** Builds what a faction's first request would otherwise build, a step at a time. */
   construction: () => Steps<void>
+  /** Loads the base catalogue and the prepared reference, which every other read starts from, a step at a time. */
+  baseCatalogue: () => Steps<void>
   /** Loads the default rules versions `construction` starts with, a step at a time, and nothing after them. */
   servingEditions: () => Steps<void>
 }
@@ -173,6 +179,20 @@ function memoize<T>(work: () => T): () => T {
   }
 }
 
+const failedState = (error: unknown): SyncState => ({
+  status: 'failed',
+  detail: error instanceof Error ? error.message : 'army data could not be loaded',
+})
+
+/** Whether a snapshot another process keeps serves, asked by a timer too, where a failed read thrown on would stop the server. */
+export function installedState(installed: () => boolean): SyncState {
+  try {
+    return { status: installed() ? 'ready' : 'absent', detail: null }
+  } catch (error) {
+    return failedState(error)
+  }
+}
+
 /**
  * The one sync in flight, if any.
  *
@@ -182,7 +202,8 @@ function memoize<T>(work: () => T): () => T {
 const sync = {
   state: { status: 'absent', detail: null } as SyncState,
   running: false,
-  begin(directory: string, onReady: () => void, catalogue: () => LoadedCatalogue | null) {
+  /** `installed` says whether the snapshot on disk serves, for an instance whose snapshot another process keeps. */
+  begin(directory: string, onReady: () => void, installed: () => boolean) {
     if (this.running) return
     const archive = process.env.CATALOGUE_SNAPSHOT_FILE?.trim()
     if (archive && installedSnapshot(directory)?.id !== catalogueLock.pointer.id) {
@@ -194,7 +215,7 @@ const sync = {
       }
     }
     if (process.env.PRAETORIUM_LOCAL_DEV === 'true' || process.env.CATALOGUE_LIVE_DIR) {
-      this.state = catalogue() ? { status: 'ready', detail: null } : { status: 'absent', detail: null }
+      this.state = installedState(installed)
       return
     }
     const authoritativeReady = Boolean(installedSnapshot(directory))
@@ -226,10 +247,12 @@ const sync = {
 }
 
 const SLICE_MS = 20
+/** Longer than a replaced server runs beside the new one: 20 seconds of health probes and Docker's ten-second grace. */
+const FREEZE_SWEEP_AGAIN_MS = 2 * 60_000
 /** How long a start whose first build failed waits before it asks again whether another server still answers. */
 const ASK_AGAIN_MS = 15_000
 // An unref'd immediate lets the loop sleep until some other event wakes it; an unref'd timer wakes it within a millisecond.
-const nextTurn = () => yieldToEventLoop(0, undefined, { ref: false })
+const nextTurn = (restMs = 0) => yieldToEventLoop(restMs, undefined, { ref: false })
 
 /**
  * Loads the projections every page needs, then resolves and builds each faction's construction
@@ -244,7 +267,10 @@ const nextTurn = () => yieldToEventLoop(0, undefined, { ref: false })
  * (`otherServer`), which it would replace: that one keeps serving. Once none does, serving the rest beats serving nothing.
  */
 export async function warm(
-  instance: Pick<App, 'searchIndexFor' | 'canonicalCatalogue' | 'combatUnits' | 'catalogue' | 'construction' | 'servingEditions'>,
+  instance: Pick<
+    App,
+    'baseCatalogue' | 'searchIndexFor' | 'canonicalCatalogue' | 'combatUnits' | 'catalogue' | 'construction' | 'servingEditions'
+  >,
   untilBuilt = false,
   /**
    * Reads that are slow cold and want the serving build, started once it is built; they never reject. `current` says
@@ -253,21 +279,31 @@ export async function warm(
   afterServing: (current: () => boolean, built: boolean) => Promise<unknown> = async () => undefined,
   otherServer = { answers: () => anotherServerAnswers(), askAgain: () => yieldToEventLoop(ASK_AGAIN_MS, undefined, { ref: false }) },
 ) {
-  await nextTurn()
-  try {
-    await timed.time('prepared reference', async () => {
+  const { construction } = instance
+  const current = () => instance.construction === construction
+  // A read that failed, as while its files are replaced, is made again: nothing serves without it, and a start waits for it.
+  for (let reported = false; ; reported = true) {
+    try {
+      // First, since nearly everything else reads it, and whatever asks for it sooner finishes it at once, holding every other request.
+      await inBackground(instance.baseCatalogue(), current)
+      // The warm-up of the loaders a swap brought in goes on from here.
+      if (!current()) return
+      if (!instance.catalogue()) {
+        sync.state = { status: 'absent', detail: null }
+        return
+      }
       await instance.searchIndexFor()
       instance.canonicalCatalogue()
       instance.combatUnits()
-    })
-    // Every reference read keys its cache on this catalogue's revision, so the first one would otherwise load it.
-    instance.catalogue()
-  } catch (error) {
-    sync.state = { status: 'failed', detail: error instanceof Error ? error.message : 'army data could not be loaded' }
-    return
+      sync.state = { status: 'ready', detail: null }
+      break
+    } catch (error) {
+      if (!reported) reportServerFailure({ event: 'catalogue_load_failed', error })
+      sync.state = failedState(error)
+      await otherServer.askAgain()
+      if (!current()) return
+    }
   }
-  const { construction } = instance
-  const current = () => instance.construction === construction
   let built = true
   const failed = async (error: unknown) => {
     built = false
@@ -306,6 +342,13 @@ const warmDiscoverCounts = () =>
   Promise.all([import('./discoverIndex'), import('../core/discoverCounts')])
     .then(([{ discoverCountsFor }, { discoverCountsSchema }]) => discoverCountsFor(discoverCountsSchema.parse({}), null, { warm: true }))
     .catch((error: unknown) => reportServerFailure({ event: 'discover_counts_warm_failed', error }, 'warn'))
+
+// The first list imported after a start or a catalogue swap would otherwise read them at once, holding every other request.
+// A release imports each tournament list again when it is first read, so that comes within minutes.
+const prepareImportNames = (names: Steps<void>, current: () => boolean) =>
+  inBackground(names, current, UNHURRIED).catch((error: unknown) =>
+    reportServerFailure({ event: 'import_names_warm_failed', error }, 'warn'),
+  )
 
 // Every start and catalogue swap begins with no roster's picker built. One takes well under a tenth of a second, but the
 // store keeps up to 200, so they are built once the server answers, between its requests, and never hold it back.
@@ -378,12 +421,24 @@ export function readiness(start: (untilBuilt: boolean) => Promise<void>) {
   }
 }
 
-const inBackground = (steps: Steps<void>, current: () => boolean) =>
+/**
+ * What a health check waits for: the start, but no longer than until its catalogue fails to load. The start goes on
+ * reading it again, which can take as long as its files stay broken, and a check that waited along would only time out.
+ */
+export async function readyOrFailed(ready: () => Promise<void>, askEveryMs = 1_000) {
+  const settled = ready().then(() => true)
+  for (;;) {
+    if (sync.state.status === 'failed') throw new Error('Catalogue failed')
+    if (await Promise.race([settled, yieldToEventLoop(askEveryMs, false, { ref: false })])) return
+  }
+}
+
+const inBackground = (steps: Steps<void>, current: () => boolean, { sliceMs, restMs } = { sliceMs: SLICE_MS, restMs: 0 }) =>
   trackWork('catalogue_build', async () => {
     for (;;) {
-      await nextTurn()
+      await nextTurn(restMs)
       if (!current()) return
-      const deadline = performance.now() + SLICE_MS
+      const deadline = performance.now() + sliceMs
       do if (steps.next().done) return
       while (performance.now() < deadline)
     }
@@ -393,7 +448,8 @@ const hotReloadToken = {}
 
 function catalogueLoaders(directory: string) {
   const runtime = productionCatalogueRuntime(directory)
-  const catalogue = memoize(() => timed.held('base catalogue', () => loadCatalogue(directory)))
+  const base = stepwise(() => timed.steps('base catalogue', loadCatalogueSteps(directory)))
+  const catalogue = base.get
   const baseRules = stepwise(() => loadRulesSteps(directory, { catalogue: catalogue() ?? undefined }))
   const rules = baseRules.get
   // This snapshot's VS Data summaries: what they read of an older version goes when that version unloads, and reading
@@ -403,6 +459,18 @@ function catalogueLoaders(directory: string) {
     ...ON_DEMAND_VERSIONS,
     unloaded: (editionId) => void summaries?.then((held) => held?.forget(editionId)).catch(() => undefined),
   })
+  const history = memoize(() => loadCatalogueHistory(directory))
+  const removals = memoize(() => removedNamesOf(history() ?? []))
+  const translations = stepwise(() => loadCatalogueTranslationsSteps(directory))
+  function* importNames() {
+    yield* prepareEnglishNames(yield* stepThrough(translations))
+    yield
+    removals()
+  }
+  function* baseCatalogue() {
+    yield* stepThrough(base)
+    yield* editions.preparation()
+  }
   function* construction() {
     yield* stepThrough(baseRules)
     yield* editions.construction()
@@ -424,6 +492,7 @@ function catalogueLoaders(directory: string) {
   return {
     catalogue,
     editions,
+    baseCatalogue,
     construction,
     servingEditions,
     canonical,
@@ -434,9 +503,10 @@ function catalogueLoaders(directory: string) {
     },
     vsDataSummaries,
     rules,
-    history: memoize(() => loadCatalogueHistory(directory)),
-    removals: memoize(() => removedNamesOf(loadCatalogueHistory(directory) ?? [])),
-    translations: memoize(() => loadCatalogueTranslations(directory)),
+    history,
+    removals,
+    translations: translations.get,
+    importNames,
     combatUnits: memoize(() => editions.combatUnits()),
     collectionUnits: memoize(() => editions.collectionUnits()),
     searchIndex: memoize(() => editions.searchIndex()),
@@ -504,9 +574,11 @@ const catalogueFields = (getInstance: () => App, loaded: ReturnType<typeof catal
   catalogueHistory: loaded.history,
   catalogueRemovals: loaded.removals,
   catalogueTranslations: loaded.translations,
+  importNames: loaded.importNames,
   combatUnits: loaded.combatUnits,
   collectionUnits: loaded.collectionUnits,
   vsDataSummaries: loaded.vsDataSummaries,
+  baseCatalogue: loaded.baseCatalogue,
   construction: loaded.construction,
   servingEditions: loaded.servingEditions,
   ...catalogueReads(getInstance, loaded),
@@ -522,16 +594,20 @@ function useCatalogueLoaders(instance: App, directory: string) {
 export function app(): App {
   const createApp = (): App => {
     const telemetry = serverTelemetry()
-    recordServerStart()
     let catalogueDataDirectory = catalogueDirectory()
+    // Before anything is opened or recorded: data that does not match its compiled runtime throws here, and each health
+    // check, several a second while a server starts, creates the application again.
+    const loaded = catalogueLoaders(catalogueDataDirectory)
+    recordServerStart()
     const email = emailDelivery()
-    // The server entry migrates before the application starts, so the pool opens here without waiting.
-    const database = connect(databaseUrl())
+    // The server entry migrates before the application starts, so the pool opens here without waiting. One for the
+    // process, as the cache's connection is, so a creation that fails further on never opens another when tried again.
+    const database = globalSingleton('praetorium.database', () => connect(databaseUrl()))
     const valkeyUrl = process.env.VALKEY_URL?.trim()
     const operator = new ProductOperator(
       database,
       realtimePublisher(process.env),
-      valkeyUrl ? sharedCacheAt(valkeyUrl, process.env.VALKEY_PREFIX) : null,
+      valkeyUrl ? globalSingleton('praetorium.shared-cache', () => sharedCacheAt(valkeyUrl, process.env.VALKEY_PREFIX)) : null,
     )
     // Writes keep summaries current, so only a new digest version or imported battles leave any to fold. Lists skip a
     // battle without one, so the server reports healthy only once this is done; a failure is reported, not fatal.
@@ -543,13 +619,18 @@ export function app(): App {
     const accounts = new AccountRepository(database)
     const repository = new ProductRepository(accounts, operator)
     // Armies fielded without a freeze freeze one battle at a time, off the player's click.
-    const freezeLater = combatFreezeQueue(freezeFieldedLater)
-    const discordRole = discordSupporterRoleSync(discordRoleConfig(), {
-      supporters: (now) => accounts.publicSupporterDiscordIds(now),
-      granted: () => accounts.discordSupporterGrants(),
-      recordGrant: (grant) => accounts.recordDiscordSupporterGrant(grant),
-      forgetGrant: (grant) => accounts.forgetDiscordSupporterGrant(grant),
-    })
+    // A singleton of its own, so `shutdown.ts` finishes what waits before the server stops.
+    const freezeLater = globalSingleton('praetorium.combat-freezes', () => combatFreezeQueue(freezeFieldedLater))
+    const discordRole = discordSupporterRoleSync(
+      discordRoleConfig(),
+      {
+        supporters: (now) => accounts.publicSupporterDiscordIds(now),
+        granted: () => accounts.discordSupporterGrants(),
+        recordGrant: (grant) => accounts.recordDiscordSupporterGrant(grant),
+        forgetGrant: (grant) => accounts.forgetDiscordSupporterGrant(grant),
+      },
+      { report: (result) => telemetry.posthog.capture(discordRoleSyncEvent(result)) },
+    )
     // A failed sync leaves the roles as they were; the next one, at the latest within the hour, carries on.
     const syncDiscordRole = () =>
       void discordRole.sync().catch((error: unknown) => {
@@ -575,12 +656,13 @@ export function app(): App {
             timed.time('winning lists', () => instance.winningLists.prepare()),
           ]).then(() => timed.time('discover counts', warmDiscoverCounts))
           return onceReady(reads, startup.ready, () =>
-            trackWork('recent_pickers', () => prepareRecentPickers(current)).then(() => recheckSummaries(current, built)),
+            prepareImportNames(instance.importNames(), current)
+              .then(() => trackWork('recent_pickers', () => prepareRecentPickers(current)))
+              .then(() => recheckSummaries(current, built)),
           )
         }),
       ),
     )
-    const loaded = catalogueLoaders(catalogueDataDirectory)
     const authOptions = {
       environment: process.env,
       email,
@@ -611,6 +693,7 @@ export function app(): App {
           event: 'oauth_callback_state_missing',
           properties: { answered, $process_person_profile: false },
         }),
+      captureNativeSignIn: nativeSignInCapture(telemetry.posthog),
     }
     const auth = createAuth(database, process.env.AUTH_SECRET ?? '', authOptions)
     const instance: App = {
@@ -654,7 +737,7 @@ export function app(): App {
         useCatalogueLoaders(instance, next)
         catalogueDataDirectory = next
         startup.warm()
-        repriceRosters()
+        void repriceRosters()
       },
       collectionPhotos,
       photoScreening: screening,
@@ -674,27 +757,27 @@ export function app(): App {
         (error) => reportServerFailure({ event: 'winning_lists_import_failed', error }),
         winningListsObjects(process.env),
       ),
-      ready: startup.ready,
+      ready: () => readyOrFailed(startup.ready),
     }
     // Everything read from the snapshot is read again from the one now on disk.
     const swap = () => {
       useCatalogueLoaders(instance, catalogueDataDirectory)
       startup.warm()
-      repriceRosters()
+      void repriceRosters()
     }
     // A stored price answers only under the revision it was priced at, so each start and catalogue swap prices the lists
     // left without one, one run at a time; a swap during a run starts the next once it stops. A browser-test stack skips
     // it, since pricing every faction starves the browsers sharing its runner.
     let repricing = false
     let repriceAgain = false
-    function repriceRosters() {
+    async function repriceRosters() {
       if (process.env.LOCAL_TEST_MODE === 'true') return
       if (repricing) {
         repriceAgain = true
         return
       }
       repricing = true
-      void startup
+      await startup
         .ready()
         .then(() => import('./storedRosterPrices'))
         .then(({ refillRosterPrices }) => refillRosterPrices())
@@ -703,11 +786,22 @@ export function app(): App {
           repricing = false
           if (!repriceAgain) return
           repriceAgain = false
-          repriceRosters()
+          void repriceRosters()
         })
     }
-    sync.begin(catalogueDataDirectory, swap, instance.catalogue)
-    const catalogueRefresh = setInterval(() => sync.begin(catalogueDataDirectory, swap, instance.catalogue), 60 * 60 * 1000)
+    const atStart = startupJobs(startup.ready)
+    // First, and with no wait before it: a new release may offer different medals, and a new database has no stored ratings
+    // yet. A read of the leaderboard refreshes it too, so none waits for this.
+    atStart('derived_tables_refresh', async () => {
+      await instance.service.standingsService.syncAchievementDefinitions()
+      await instance.service.standingsService.refreshStandings()
+    })
+    // Not read yet: the warm-up reads it between requests, and takes the state back if it does not serve.
+    sync.begin(catalogueDataDirectory, swap, () => catalogueInstalled(catalogueDataDirectory))
+    const catalogueRefresh = setInterval(
+      () => sync.begin(catalogueDataDirectory, swap, () => Boolean(instance.catalogue())),
+      60 * 60 * 1000,
+    )
     catalogueRefresh.unref()
     // Hourly, because a one-time sponsorship ends without GitHub announcing it.
     const refreshSponsors = () =>
@@ -728,17 +822,14 @@ export function app(): App {
       setInterval(syncDiscordRole, 60 * 60 * 1000).unref()
     }
     const refreshWinningLists = () =>
-      void instance.winningLists.refresh().catch((error: unknown) => {
+      instance.winningLists.refresh().catch((error: unknown) => {
         reportServerFailure({ event: 'winning_lists_refresh_failed', error }, 'warn')
       })
     // Previews, browser tests and CI each start with an empty cache, so only production and local development fetch.
     if (deploymentHost() === 'praetorium.gg' || process.env.NODE_ENV === 'development') {
       // After the catalogue is ready, because the first refresh also starts the first import.
-      void startup
-        .ready()
-        .then(refreshWinningLists)
-        .catch(() => undefined)
-      setInterval(refreshWinningLists, 6 * 60 * 60 * 1000).unref()
+      atStart('winning_lists_refresh', refreshWinningLists, 'warn')
+      setInterval(() => void refreshWinningLists(), 6 * 60 * 60 * 1000).unref()
     }
     // Also at start, because deploys can arrive more often than hourly and restart the timer.
     void checkDatabaseBackup()
@@ -755,16 +846,17 @@ export function app(): App {
     setInterval(expireRosterEngagement, 60 * 60 * 1000).unref()
     // The product database records each reminder as it hands it out, so a restart or a second server never sends one twice; a claim
     // whose answer is lost is never sent, so the first one waits out the startup load rather than risk the call timing out.
-    const remindLeagueDeadlines = () => {
-      void instance.service.groupService
-        .remindLeagueDeadlines()
-        .catch((error: unknown) => reportServerFailure({ event: 'league_deadline_reminders_failed', error }))
-      void instance.service.groupService
-        .announceCompleteLeagues()
-        .catch((error: unknown) => reportServerFailure({ event: 'league_completion_announcements_failed', error }))
-    }
-    setInterval(remindLeagueDeadlines, 60 * 60 * 1000).unref()
-    // A restart drops the freezes still queued off the click, so the sweep queues again every army still marked pending, each
+    const remindLeagueDeadlines = () =>
+      Promise.all([
+        instance.service.groupService
+          .remindLeagueDeadlines()
+          .catch((error: unknown) => reportServerFailure({ event: 'league_deadline_reminders_failed', error })),
+        instance.service.groupService
+          .announceCompleteLeagues()
+          .catch((error: unknown) => reportServerFailure({ event: 'league_completion_announcements_failed', error })),
+      ])
+    setInterval(() => void remindLeagueDeadlines(), 60 * 60 * 1000).unref()
+    // A crash drops the freezes still queued off the click, so the sweep queues again every army still marked pending, each
     // by its own key, a page at a time in key order. A freeze stored or refused leaves the status index, so the sweep never
     // reads it again; one a worker put off stays pending for the next sweep.
     const sweepFreezes = () =>
@@ -772,6 +864,8 @@ export function app(): App {
         reportServerFailure({ event: 'combat_freeze_sweep_failed', error }),
       )
     sweepFreezes()
+    // Again once the server this one replaces is gone, for an army it marked after the sweep above and never froze.
+    setTimeout(sweepFreezes, FREEZE_SWEEP_AGAIN_MS).unref()
     setInterval(sweepFreezes, 60 * 60 * 1000).unref()
     let thumbnailsPending = true
     let maintainingPhotos = false
@@ -805,29 +899,18 @@ export function app(): App {
         },
       )
     if (sync.state.status === 'ready') startup.warm()
-    repriceRosters()
+    atStart('roster_prices_refill', repriceRosters, 'warn')
     // Hourly too, so prices an older release leaves behind while it still serves during a deploy are swept within the hour.
-    setInterval(repriceRosters, 60 * 60 * 1000).unref()
-    void startup.ready().then(remindLeagueDeadlines)
-    void startup
-      .ready()
-      .then(maintainPhotos)
-      .catch((error: unknown) => reportServerFailure({ event: 'collection_photo_maintenance_failed', error }))
-    // A new release may offer different medals, and a new database has no stored ratings yet; both catch up in the background.
-    void startup
-      .ready()
-      .then(async () => {
-        await instance.service.standingsService.syncAchievementDefinitions()
-        await instance.service.standingsService.refreshStandings()
-      })
-      .catch((error: unknown) => reportServerFailure({ event: 'derived_tables_refresh_failed', error }))
+    setInterval(() => void repriceRosters(), 60 * 60 * 1000).unref()
+    atStart('league_deadline_reminders', remindLeagueDeadlines)
+    atStart('collection_photo_maintenance', maintainPhotos)
     // Hourly as well as at start, since a sync can swap the army data in without a restart.
     if (push) {
       let noticing = false
-      const noticePointsChanges = () => {
+      const noticePointsChanges = async () => {
         if (noticing) return
         noticing = true
-        void startup
+        await startup
           .ready()
           .then(() => noticeRosterPointsChanges(repository, notifier))
           .catch((error: unknown) => reportServerFailure({ event: 'roster_points_notice_failed', error }))
@@ -835,19 +918,19 @@ export function app(): App {
             noticing = false
           })
       }
-      noticePointsChanges()
-      setInterval(noticePointsChanges, 60 * 60 * 1000).unref()
+      atStart('roster_points_notice', noticePointsChanges)
+      setInterval(() => void noticePointsChanges(), 60 * 60 * 1000).unref()
     }
     const storeSummaries = armySummariesJob()
     const storeArmySummaries = () =>
-      void startup
+      startup
         .ready()
         .then(storeSummaries)
         .catch((error: unknown) => reportServerFailure({ event: 'army_summaries_job_failed', error }))
-    storeArmySummaries()
+    atStart('army_summaries_job', storeArmySummaries)
     // Each minute, so a finished battle's army is priced about as soon as Discover's minute-long hold lets it count; a run
     // with nothing changed reads one revision.
-    setInterval(storeArmySummaries, 60 * 1000).unref()
+    setInterval(() => void storeArmySummaries(), 60 * 1000).unref()
     return instance
   }
   const instance = globalSingleton('praetorium.app', createApp)

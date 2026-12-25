@@ -14,17 +14,22 @@ import { detachmentIdSchema, idSchema as id, rosterLimitSchema, rosterPickSchema
 import { sentRosterIds } from './retiredCatalogueIds'
 import type { RosterPick } from './roster'
 import { withoutUnitNotes } from './unitNotes'
-import { changesWeaponRows, isCustomPick } from './customUnits'
+import { isPatrolList } from './combatPatrol'
+import { changesWeaponRows, isCustomPick, removesAbilities } from './customUnits'
 
 /**
  * Format 2 adds a custom points budget and format 3 custom units, so a code with neither stays format 1 and older apps
  * still read it, and an older app refuses a custom unit's code rather than dropping the customisation. Format 4 is one
- * whose weapons have a custom range or abilities, which an app that reads format 3 would drop.
+ * whose weapons have a custom range or abilities, which an app that reads format 3 would drop. Format 5 is a Combat
+ * Patrol, which an app that reads format 4 would take for a list of one unavailable unit. Format 6 is one whose units lost
+ * printed abilities, which an app that reads format 4 would give back. An app may read 6 and not 5.
  */
-const ROSTER_EXCHANGE_VERSION = 4
+const ROSTER_EXCHANGE_VERSIONS: ReadonlySet<number> = new Set([1, 2, 3, 4, 5, 6])
 const ROSTER_EXCHANGE_BUDGET_VERSION = 2
 const ROSTER_EXCHANGE_CUSTOM_VERSION = 3
 const ROSTER_EXCHANGE_WEAPON_ROWS_VERSION = 4
+const ROSTER_EXCHANGE_PATROL_VERSION = 5
+const ROSTER_EXCHANGE_REMOVED_VERSION = 6
 /** Longer codes are refused before decompression; QR codes hold far less. */
 export const ROSTER_EXCHANGE_MAX_CODE_LENGTH = 12_000
 /** Longer links make QR codes too dense for a phone camera to read from another screen. */
@@ -109,13 +114,17 @@ export async function encodeRosterExchange(roster: {
     picks: withoutUnitNotes(roster.picks),
   })
   const compressed = await transform(new TextEncoder().encode(JSON.stringify(payload)), new CompressionStream('deflate-raw'))
-  const version = payload.picks.some(changesWeaponRows)
-    ? ROSTER_EXCHANGE_WEAPON_ROWS_VERSION
-    : payload.picks.some(isCustomPick)
-      ? ROSTER_EXCHANGE_CUSTOM_VERSION
-      : pointsBudget === null
-        ? 1
-        : ROSTER_EXCHANGE_BUDGET_VERSION
+  const version = isPatrolList(payload)
+    ? ROSTER_EXCHANGE_PATROL_VERSION
+    : payload.picks.some(removesAbilities)
+      ? ROSTER_EXCHANGE_REMOVED_VERSION
+      : payload.picks.some(changesWeaponRows)
+        ? ROSTER_EXCHANGE_WEAPON_ROWS_VERSION
+        : payload.picks.some(isCustomPick)
+          ? ROSTER_EXCHANGE_CUSTOM_VERSION
+          : pointsBudget === null
+            ? 1
+            : ROSTER_EXCHANGE_BUDGET_VERSION
   return `${PREFIX}${version}.${toBase64Url(compressed)}`
 }
 
@@ -131,10 +140,10 @@ export async function decodeRosterExchange(text: string): Promise<RosterExchange
   const match = CODE.exec(trimmed)
   if (!match) throw malformed()
   const version = Number(match[1])
-  if (version < 1 || version > ROSTER_EXCHANGE_VERSION)
+  if (!ROSTER_EXCHANGE_VERSIONS.has(version))
     throw new RosterExchangeError(
       'unsupported-version',
-      version > ROSTER_EXCHANGE_VERSION
+      version > 0
         ? `This exchange code uses format ${version}, which this version of Praetorium cannot read. Refresh or update the app and try again.`
         : `This exchange code uses format ${version}, which Praetorium no longer reads. Ask for a new code.`,
     )
@@ -168,11 +177,6 @@ export async function decodeImportLinkText(encoded: string) {
   } catch {
     return null
   }
-}
-
-/** Army text as another site's import link carries it, so a list shown here opens the same import review. */
-export async function encodeImportLinkText(text: string) {
-  return toBase64Url(await transform(new TextEncoder().encode(text), new CompressionStream('deflate')))
 }
 
 async function transform(bytes: Uint8Array<ArrayBuffer>, stream: CompressionStream | DecompressionStream, limit = Infinity) {

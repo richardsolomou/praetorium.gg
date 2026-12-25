@@ -60,13 +60,21 @@ The sign-in window closed before handing you back, or its code expired. Return t
 
 ### "Update the app to continue with a provider"
 
-Sign-in with Apple, Google or another provider in the app now needs the latest version, which proves to Praetorium that the sign-in came from the real app. Update Praetorium from the App Store or Google Play. Until then, sign in with your password, or choose **Forgot password?** to set one. Account settings says **Update the app to link it.** for the same reason.
+Sign-in with Apple, Google or another provider in the app now needs the latest version, which proves to Praetorium that the sign-in came from the real app. Update Praetorium from the App Store or Google Play. Until then, sign in with your password. Account settings says **Update the app to link it.** for the same reason.
+
+If you have no password, choose **Forgot password?** to set one. If you don't know which email your account uses, such as one Apple hid for you, sign in on praetorium.gg in your phone's browser. Your account shows the email, and **Create password** sets a password for the app.
 
 ### "Provider sign-in isn't available in this app"
 
-Your phone can't prove that the sign-in came from the real Praetorium app: iPhones need iOS 17.4 or later, and Android phones need a current Chrome. Sign in with your password, or choose **Forgot password?** to set one. You can still link a provider on praetorium.gg in a browser.
+Your phone can't prove that the sign-in came from the real Praetorium app: iPhones need iOS 17.4 or later, and Android phones need a current Chrome. Sign in with your password, or set one as described above. You can still sign in with a provider, or link one, on praetorium.gg in a browser.
 
-When the message ends in **right now**, Praetorium has switched the check off for a while. Try again later, or sign in with your password.
+When the message says **right now**, Praetorium can't run that check at the moment. Try again later, or sign in with your password.
+
+### "This app could not be verified"
+
+Before the app opens Apple, Google, Discord or GitHub, it proves that it's the real app from the store. Your connection is fine, but this copy or this phone can't do that. Sign in with your email and password on the same page instead. If you've never set a password, type your email into **Email** and choose **Forgot password?**. A copy installed from anywhere but the App Store or Google Play is always refused, so install the store's.
+
+**Could not check this app** means the check itself isn't working, whatever your phone or copy. Try again later, or use your password. **Could not open sign-in** means the check took too long or didn't finish on this phone, so try again. **No connection** means the app couldn't reach Praetorium.
 
 ### My emailed answer to a reply bounced
 

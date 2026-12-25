@@ -3,6 +3,7 @@ import type { BattleSetupStanding } from '../../../../core/battleSetup'
 import type { BattleView } from '../../../../core/battleView'
 import { missionCardsReady, sideName, type Side } from '../../../sides'
 import { battleMatchupIds } from '../battlefieldLayout'
+import { deployStepsFor, type DeployStep } from './deploySteps'
 
 type SetupView = Pick<BattleView, 'status' | 'settings' | 'players' | 'deploymentId' | 'attackerId' | 'sealedEventToken'> & {
   setup?: BattleSetupStanding
@@ -12,7 +13,7 @@ type SetupView = Pick<BattleView, 'status' | 'settings' | 'players' | 'deploymen
 export type SetupItem = {
   /** Names its row, and the dialog the row opens. */
   id: string
-  kind: 'place' | 'army' | 'missions' | 'battlefield' | 'attacker'
+  kind: 'place' | 'army' | 'missions' | 'battlefield' | 'attacker' | DeployStep
   /** The side whose card holds it on a wide screen; absent for what the table shares. */
   side?: number
   /** Whose army it is. */
@@ -122,6 +123,7 @@ export function setupItems(
     handScoring = false,
     packProblem,
     rulesFailed = false,
+    ticked,
   }: {
     standing?: BattleSetupStanding
     /** The layout chosen has since moved to another deployment, so it has to be chosen again. */
@@ -136,6 +138,8 @@ export function setupItems(
     packProblem?: string
     /** An army's rules didn't load, which hold the stratagems its cards are recorded with. */
     rulesFailed?: boolean
+    /** Whether this device's player ticked a deployment step off; without it, as for a reader with no seat, none is listed. */
+    ticked?: (step: DeployStep) => boolean
   } = {},
 ): SetupItem[] {
   const settingUp = view.status === 'setup'
@@ -186,7 +190,10 @@ export function setupItems(
         },
       ]
     : []
-  if (settingUp) return [...seats, ...missions, ...shared]
+  if (settingUp) {
+    const steps: SetupItem[] = ticked ? deployStepsFor(table).map((step) => ({ id: step, kind: step, done: ticked(step) })) : []
+    return [...seats, ...missions, ...shared, ...steps]
+  }
   // In play only what is still open shows. A battle dealt from the start has its armies and missions, and may lack the rest.
   const recordable = { battlefield: standing.maySetBattlefield, attacker: standing.maySetAttacker }
   return [...(forNow ? [...seats, ...missions] : []), ...shared.filter((item) => recordable[item.kind as keyof typeof recordable])].filter(

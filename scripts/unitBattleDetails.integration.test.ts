@@ -86,8 +86,9 @@ it.skipIf(!read)(
       unitBattleDetailsIn(without, catalogueId, [entryId])[0],
     ])
     // The same wounds, as one value or none for mixed lines, and the capacity of the unit its own book names; no printed
-    // card's rule stands for the summary, as none does for a unit only VS Data defines.
-    const expected = transports.map(({ catalogueId, details: { transportAbility: _ability, ...linked } }) => [
+    // card's rule stands for the summary, as none does for a unit only VS Data defines. The units a transport splits are its
+    // Transport ability's, so they go with it.
+    const expected = transports.map(({ catalogueId, details: { transportAbility: _ability, splitsUnit: _splits, ...linked } }) => [
       key(catalogueId, linked.entryId),
       linked,
     ])

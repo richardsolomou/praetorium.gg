@@ -8,8 +8,11 @@ import type { SessionSide } from './simulatorSession'
 import { PICKER_POPUP } from './CombatControls'
 import { RosterPicker, type RosterOption } from './RosterPicker'
 import type { RosterOwner } from './rosterOwners'
+import { unitPick } from './battleUnits'
 import type { Combatant, CombatRoster } from './useCombatant'
 import { countLabel, formatList } from '../../text'
+import { isPatrolList } from '../../../core/combatPatrol'
+import { PATROL_SIMULATOR_REFUSAL } from '../../../core/rosterUse'
 import { attachedUnitList } from '../../../core/attachedUnits'
 import type { combatUnits } from '../../functions'
 
@@ -236,31 +239,44 @@ export function RosterUnits({
   const units = combatant ? (combatant.price.data?.units ?? []) : (priced.data?.units ?? [])
   const picks = combatant ? combatant.picks.positioned : (roster?.picks ?? [])
   const catalogueId = combatant ? combatant.catalogueId : roster?.catalogueId
+  // A battle's units are its own, a split one's second half after them, each read from the pick it was fielded from.
+  const army = combatant ? combatant.fielded : roster?.battle && { picks: roster.picks, battle: roster.battle }
+  const pickOf = (index: number) => (army ? unitPick(army, index) : index)
   // A leader and the bodyguard it joined are one unit, so they are one choice, named by the bodyguard with its leaders beside.
-  const fielded = picks.flatMap(({ attachedTo }, key) =>
-    units[key] && (combatant ? !combatant.availableUnits || combatant.availableUnits[key] : roster?.battle?.units[key]?.available !== false)
-      ? [{ key, attachedTo }]
-      : [],
-  )
+  const fielded = army
+    ? army.battle.units.flatMap((unit, key) =>
+        units[pickOf(key)] && unit.available ? [{ key, attachedTo: unit.joins ?? army.picks[pickOf(key)]?.attachedTo }] : [],
+      )
+    : picks.flatMap(({ attachedTo }, key) => (units[key] ? [{ key, attachedTo }] : []))
   const name = (index: number) => {
-    const entry = units[index]!
+    const at = pickOf(index)
+    const entry = units[at]!
+    const half = army?.battle.units[index]?.split && army.battle.units[index]
     const same = units.flatMap((candidate, position) => (candidate.entryId === entry.entryId ? [position] : []))
-    return `${entry.name}${same.length > 1 ? ` · ${same.indexOf(index) + 1}` : ''}`
+    return `${half ? half.name : entry.name}${same.length > 1 ? ` · ${same.indexOf(at) + 1}` : ''}`
   }
   const items = attachedUnitList(fielded).map(({ host, joined }) => ({
     members: [host.key, ...joined.map(({ key }) => key)],
     value: String(host.key),
-    icon: factionIcon(picks[host.key]?.catalogueId ?? catalogueId),
+    icon: factionIcon(picks[pickOf(host.key)]?.catalogueId ?? catalogueId),
     label: name(host.key),
     detail: joined.length ? formatList(joined.map(({ key }) => units[key]!.name)) : undefined,
   }))
-  const selected = combatant ? items.find(({ members }) => members.includes(combatant.pickIndex))?.value : undefined
+  const selected = combatant ? items.find(({ members }) => members.includes(combatant.unitIndex))?.value : undefined
   const waiting = !combatant && ((!held && opened.isPending) || priced.isPending)
   return (
     <SearchableSelect
       {...props}
       searchPlaceholder="Search this roster…"
-      emptyText={waiting ? 'Loading roster…' : opened.data === null ? 'This roster could not be opened.' : 'No units match.'}
+      emptyText={
+        waiting
+          ? 'Loading roster…'
+          : opened.data === null
+            ? 'This roster could not be opened.'
+            : roster && isPatrolList(roster)
+              ? PATROL_SIMULATOR_REFUSAL
+              : 'No units match.'
+      }
       value={selected ?? (onWhole && wholeSelected ? WHOLE : '')}
       onValueChange={(value) =>
         value === WHOLE ? onWhole?.() : onChoose(Number(value), items.find((item) => item.value === value)?.label ?? '')

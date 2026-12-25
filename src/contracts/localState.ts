@@ -54,14 +54,76 @@ export function emptyLocalState(owner: string): LocalState {
   return { version: 1, owner, epoch: crypto.randomUUID(), revision: 0, operations: [], documents: {} }
 }
 
-export function parseLocalState(value: unknown): LocalState | null {
-  const parsed = localStateSchema.safeParse(value)
-  if (!parsed.success) return null
-  for (const [resource, document] of Object.entries(parsed.data.documents)) {
-    if (resource.startsWith('sealed-event:') && predatesEventHosts(document.data)) delete parsed.data.documents[resource]
+// Saved work is replaced, never changed in place, so a document or an operation measured once keeps its size.
+const measured = new WeakMap<object, number>()
+function measuredBytes(value: unknown) {
+  if (typeof value !== 'object' || value === null) return jsonByteLength(value)
+  let bytes = measured.get(value)
+  if (bytes === undefined) measured.set(value, (bytes = jsonByteLength(value)))
+  return bytes
+}
+
+/** The size of a state's JSON, a few bytes over at most, measuring only what no state measured before held. */
+export function localStateBytes({ documents, operations, sending = [], ...rest }: LocalState) {
+  let bytes = jsonByteLength({ ...rest, documents: {}, operations: [], sending: [] })
+  for (const [resource, { data, serverVersion }] of Object.entries(documents))
+    bytes += jsonByteLength({ [resource]: { data: null, serverVersion } }) + measuredBytes(data)
+  for (const operation of operations) bytes += measuredBytes(operation) + 1
+  for (const { holder, operation, data } of sending)
+    bytes += jsonByteLength({ holder, operation: null, data: null }) + measuredBytes(operation) + measuredBytes(data)
+  return bytes
+}
+
+function migrateDocuments(documents: LocalState['documents']) {
+  for (const [resource, document] of Object.entries(documents)) {
+    if (resource.startsWith('sealed-event:') && predatesEventHosts(document.data)) delete documents[resource]
     if (resource.startsWith('roster:')) document.data = migrateSavedRoster(document.data)
   }
-  if (jsonByteLength(parsed.data) > MAX_LOCAL_STATE_BYTES) return null
-  if (new Set(parsed.data.operations.map((operation) => operation.id)).size !== parsed.data.operations.length) return null
-  return parsed.data
+}
+
+const distinctOperations = ({ operations }: LocalState) => new Set(operations.map((operation) => operation.id)).size === operations.length
+
+/** `parseLocalState` without its size limit, for the native shell's saves, which measure the very bytes they store. */
+export function parseUnmeasuredState(value: unknown): LocalState | null {
+  const parsed = localStateSchema.safeParse(value)
+  if (!parsed.success) return null
+  migrateDocuments(parsed.data.documents)
+  return distinctOperations(parsed.data) ? parsed.data : null
+}
+
+export function parseLocalState(value: unknown): LocalState | null {
+  const state = parseUnmeasuredState(value)
+  return state && jsonByteLength(state) <= MAX_LOCAL_STATE_BYTES ? state : null
+}
+
+/**
+ * `parseLocalState` for a state this page just made from `checked`, which already passed: only what differs is checked, as
+ * every tap in a battle changes one document of many. Never for a state read from storage or a native shell, whose every
+ * part is new here.
+ */
+export function parseChangedState(next: LocalState, checked: LocalState): LocalState | null {
+  const documents = Object.entries(next.documents)
+  const changed = documents.filter(([resource, document]) => checked.documents[resource] !== document)
+  const sameOperations = next.operations === checked.operations
+  const parsed = localStateSchema.safeParse({
+    ...next,
+    operations: sameOperations ? [] : next.operations,
+    documents: Object.fromEntries(changed),
+  })
+  if (!parsed.success) return null
+  migrateDocuments(parsed.data.documents)
+  const state: LocalState = {
+    ...parsed.data,
+    operations: sameOperations ? checked.operations : parsed.data.operations,
+    documents:
+      changed.length || documents.length !== Object.keys(checked.documents).length
+        ? Object.fromEntries(
+            documents.flatMap(([resource, document]) => {
+              const kept = checked.documents[resource] === document ? document : parsed.data.documents[resource]
+              return kept ? [[resource, kept]] : []
+            }),
+          )
+        : checked.documents,
+  }
+  return localStateBytes(state) <= MAX_LOCAL_STATE_BYTES && distinctOperations(state) ? state : null
 }

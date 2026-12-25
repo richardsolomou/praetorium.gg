@@ -1,6 +1,7 @@
 import type { NonMatchedPlayKind } from './name'
 import type { PrintedTransport } from './transport'
 import type { ReminderSuggestion } from './reminders'
+import type { EnemyEffect } from './enemyEffects'
 import type { CoreAbility } from './vsDataConstruction'
 import { splitWeaponKeywords } from './ruleReference'
 export type AbilityKind = 'core' | 'faction' | 'datasheet' | 'rule' | 'upgrade' | 'wargear'
@@ -85,6 +86,8 @@ export type Datasheet = {
     factionAbility?: true
     /** What its text suggests for a reminder, recorded where the text is a token. */
     reminder?: ReminderSuggestion
+    /** What its VS Data record says it does to enemy units outside attacks, which a battle's reminders put into words. */
+    enemyEffects?: EnemyEffect[]
     /**
      * The IDs of the other copies a pick's shown sheet merged into this one (`shownPickSheet`), as a Captain's second Relic
      * Shield, under whose keys an alert a player saved before the merge stays this chip's.
@@ -137,6 +140,11 @@ export type Datasheet = {
    * profiles' saves stand as printed, and VS Data's typed saves for them don't (`withSaves`, `shownSaves`).
    */
   customSaves?: string[]
+  /**
+   * The printed abilities the player took away from a custom unit, which only its readers' sheets name: nothing they did
+   * counts. `after` is the ID of the ability printed before each, none for the first.
+   */
+  removedAbilities?: { ability: Datasheet['abilities'][number]; after: string | null }[]
   /** The abilities of the enhancements the unit takes, which pages print with the choice instead of as abilities. */
   enhancements?: Datasheet['abilities']
   composition: string[]

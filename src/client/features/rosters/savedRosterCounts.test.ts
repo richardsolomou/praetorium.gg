@@ -4,7 +4,7 @@ import { savedRosterCounts, type SavedRosterCountRow } from './savedRosterCounts
 const roster = (faction: string, limit: number, assessment?: SavedRosterCountRow['assessment']): SavedRosterCountRow => ({
   faction,
   detachmentIds: [],
-  limit,
+  size: String(limit),
   assessment,
 })
 

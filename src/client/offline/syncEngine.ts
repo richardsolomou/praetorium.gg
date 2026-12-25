@@ -1,9 +1,9 @@
 import { posthog } from 'posthog-js'
-import { jsonByteLength } from '../../core/json'
 import {
   MAX_LOCAL_OPERATIONS,
   MAX_LOCAL_SENDS,
   MAX_LOCAL_STATE_BYTES,
+  localStateBytes,
   type LocalOperation,
   type LocalSend,
   type LocalState,
@@ -15,9 +15,20 @@ import { changedBeside } from './changedBeside'
 export const TOO_MANY_CHANGES_MESSAGE = 'Too many unsynced changes. Connect before making more edits.'
 export const NO_ROOM_MESSAGE = 'This device has no room for more saved changes.'
 
+export type LocalChange = (state: LocalState) => LocalState
+
 export interface LocalStateStorage {
   read(): Promise<LocalState>
-  change(update: (state: LocalState) => LocalState): Promise<LocalState>
+  change(update: LocalChange): Promise<LocalState>
+  /**
+   * Makes a change every read here shows at once, saved with the next `change`, or within moments on its own. Only for
+   * what losing to a closed window costs nothing: the copy of a battle the service holds, and taking back a press it took,
+   * which the next launch acknowledges under the same operation ID (`SyncEngine.adopt`). It can run again on work another
+   * window has saved since, so it must read what it needs from the state it is given.
+   */
+  defer(update: LocalChange): Promise<LocalState>
+  /** Saves what `defer` left waiting now, before the page or the account goes. */
+  flush(): void
 }
 
 export type SyncAnswer =
@@ -142,6 +153,10 @@ export function acknowledgedSince(before: readonly LocalOperation[], after: read
   )
 }
 
+/** Whether a send's saved history holds the press `id`, as one made behind that press does. */
+const savedAfter = (send: LocalSend, id: string) =>
+  !!(send.data as { log?: { operationId?: string }[] } | undefined)?.log?.some((entry) => entry.operationId === id)
+
 /** Whether a battle history this device downloaded already holds the command, so the service took it. */
 const logged = (documents: LocalState['documents'], operation: LocalOperation) =>
   operation.kind === 'battleCommand' &&
@@ -240,7 +255,7 @@ export class SyncEngine {
       // A send whose answer never came is saved in its place.
       const sending = (current.sending ?? []).filter((send) => send.operation.id !== operation.id)
       const next = withSends({ ...current, operations: [...operations, saved], documents }, sending)
-      if (jsonByteLength(next) > MAX_LOCAL_STATE_BYTES) throw new OfflineRefusal(NO_ROOM_MESSAGE)
+      if (localStateBytes(next) > MAX_LOCAL_STATE_BYTES) throw new OfflineRefusal(NO_ROOM_MESSAGE)
       return next
     })
     this.changed(state)
@@ -268,7 +283,7 @@ export class SyncEngine {
       )
         return current
       const next = withSends(current, [...sending, { holder: this.holder, operation, data }])
-      return jsonByteLength(next) > MAX_LOCAL_STATE_BYTES ? current : next
+      return localStateBytes(next) > MAX_LOCAL_STATE_BYTES ? current : next
     })
     // Read from what storage kept, as a phone shell built before sends existed stores the state without them.
     return !!state.sending?.some((send) => send.holder === this.holder && send.operation.id === operation.id)
@@ -291,14 +306,12 @@ export class SyncEngine {
    * page of this window saved from a downloaded history, without that command, stays.
    */
   async settleFrom(id: string) {
-    const holdsFrom = (send: LocalSend) =>
-      !!(send.data as { log?: { operationId?: string }[] } | undefined)?.log?.some((entry) => entry.operationId === id)
     await this.storage.change((current) => {
       const sending = current.sending ?? []
       const from = sending.find((send) => send.operation.id === id)
       if (!from) return current
       const behind = (send: LocalSend) =>
-        send.holder === from.holder && send.operation.resource === from.operation.resource && holdsFrom(send)
+        send.holder === from.holder && send.operation.resource === from.operation.resource && savedAfter(send, id)
       return withSends(
         current,
         sending.filter((send) => send !== from && !behind(send)),
@@ -313,6 +326,12 @@ export class SyncEngine {
    * history the last one leaves, `data` when none was behind, or null when one was taken back.
    */
   async rebase(id: string, data: unknown, reappend: (history: unknown, operation: LocalOperation) => Omit<LocalSend, 'holder'> | null) {
+    const { sending: saved = [] } = await this.storage.read()
+    const behind = saved.some((send) => send.operation.id !== id && savedAfter(send, id))
+    if (!behind) {
+      await this.settle(id, true)
+      return data
+    }
     let end: unknown = data
     await this.storage.change((current) => {
       end = data
@@ -320,9 +339,7 @@ export class SyncEngine {
       const from = sending.find((send) => send.holder === this.holder && send.operation.id === id)
       if (!from) return current
       const holdsFrom = (send: LocalSend) =>
-        send.holder === from.holder &&
-        send.operation.resource === from.operation.resource &&
-        !!(send.data as { log?: { operationId?: string }[] } | undefined)?.log?.some((entry) => entry.operationId === id)
+        send.holder === from.holder && send.operation.resource === from.operation.resource && savedAfter(send, id)
       const kept: LocalSend[] = []
       for (const send of sending) {
         if (send === from) continue
@@ -336,7 +353,7 @@ export class SyncEngine {
       }
       const next = withSends(current, kept)
       // With no room for the new copies, the presses behind are taken back, as at a refusal, and saved at their own turn.
-      if (jsonByteLength(next) <= MAX_LOCAL_STATE_BYTES) return next
+      if (localStateBytes(next) <= MAX_LOCAL_STATE_BYTES) return next
       end = null
       return withSends(
         current,
@@ -346,16 +363,19 @@ export class SyncEngine {
     return end
   }
 
-  /** Takes back a send the service answered, or that the queue saved in its place. */
-  async settle(id: string) {
-    await this.storage.change((current) =>
+  /**
+   * Takes back a send the page dropped, or that the queue saved in its place. One the service took may wait for the next
+   * save (`landed`); any other goes now, so a window closed next never syncs a press that didn't land.
+   */
+  async settle(id: string, landed = false) {
+    const settled: LocalChange = (current) =>
       current.sending?.some((send) => send.operation.id === id)
         ? withSends(
             current,
             current.sending.filter((send) => send.operation.id !== id),
           )
-        : current,
-    )
+        : current
+    await (landed ? this.storage.defer(settled) : this.storage.change(settled))
   }
 
   /** Queues the sends of windows that closed before their answers (`adoptSends`). */
@@ -393,6 +413,7 @@ export class SyncEngine {
 
   stop() {
     this.stopped = true
+    this.storage.flush()
     clearTimeout(this.settled)
     this.releaseHolder()
   }

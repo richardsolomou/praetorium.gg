@@ -45,3 +45,7 @@ jobs:
       - name: Require defined-entries.json to list what the base's VS Data release defines
         if: steps.scope.outputs.needed == 'true'
         run: pnpm exec tsx scripts/definedEntries.ts --check
+      # A price or verdict that changes under the same ASSESSMENT_VERSION leaves every stored one answering the old way.
+      - name: Require an ASSESSMENT_VERSION bump where lists price or are judged differently
+        if: steps.scope.outputs.needed == 'true'
+        run: bash scripts/requireAssessmentVersion.sh

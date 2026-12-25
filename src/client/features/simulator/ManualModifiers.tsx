@@ -87,7 +87,7 @@ export const ManualModifiers = memo(function ManualModifiers({
         ...(name === 'halfRange' && value ? { distance: undefined } : {}),
       },
     }))
-  const distances = rangeSteps(plans.ranged?.used ?? [], adjustments.ranged?.distance)
+  const distances = rangeSteps(plans.ranged?.used ?? [], adjustments.ranged?.distance, inheritedOptions('ranged').targetableWithin)
   const changeWeapon = <K extends keyof WeaponAdjustment>(scope: PhaseScope, name: K, value: WeaponAdjustment[K]) =>
     setAdjustments((current) => ({ ...current, weapons: { ...current.weapons, [scope]: { ...current.weapons?.[scope], [name]: value } } }))
   const changeTarget = <K extends keyof TargetAdjustment>(name: K, value: TargetAdjustment[K]) =>
@@ -386,10 +386,15 @@ export const ManualModifiers = memo(function ManualModifiers({
   )
 })
 
-/** The distances where a weapon's reach or half range changes, nearest first, with the chosen one kept when the weapons change. */
-function rangeSteps(used: readonly { weapon: { range?: number } | null }[], chosen: number | undefined) {
+/**
+ * The distances where a weapon's reach or half range changes, or the target can no longer be targeted (`limit`), nearest
+ * first, with the chosen one kept when the weapons change.
+ */
+function rangeSteps(used: readonly { weapon: { range?: number } | null }[], chosen: number | undefined, limit: number | undefined) {
   const ranges = used.flatMap(({ weapon }) => (weapon?.range ? [Math.floor(weapon.range / 2), weapon.range] : []))
-  const steps = [...new Set([...ranges, ...(chosen ? [chosen] : [])])].filter((inches) => inches > 0).toSorted((a, b) => a - b)
+  // A limit no weapon outreaches is no distance anything changes at.
+  const limits = limit && ranges.some((range) => range > limit) ? [limit] : []
+  const steps = [...new Set([...ranges, ...limits, ...(chosen ? [chosen] : [])])].filter((inches) => inches > 0).toSorted((a, b) => a - b)
   return steps.length ? [[undefined, '—'] as const, ...steps.map((inches) => [inches, `${inches}"`] as const)] : []
 }
 

@@ -134,6 +134,33 @@ describe.skipIf(!process.env.DATABASE_URL)('reading and removing a battle throug
     expect(await refusal(service.replayAt(randomUUID(), ids.Alice, 1))).toEqual({ status: 404, text: 'no such battle' })
   })
 
+  it('times each phase on the live clock and its report, and a replayed moment only up to it', async () => {
+    const { service, operator, ids, begun } = await accounts()
+    const { id, token } = await begun()
+    const began = (await operator.battleForOperator(id)).log.at(-1)!.at
+    for (const [expectedSeq, minutes] of [
+      [4, 1],
+      [5, 3],
+    ] as const) {
+      const command = { kind: 'advance' } as const
+      const { result } = await operator.submit({ battleId: id, userId: ids.Alice, expectedSeq, command, now: began + minutes * 60_000 })
+      expect(result.outcome).toBe('appended')
+    }
+    const command = { side: 0, round: 1, phase: 'command', ms: 60_000 }
+    const movement = { side: 0, round: 1, phase: 'movement', ms: 120_000 }
+    const elapsed = (entries: { seq: number; elapsed?: object }[]) =>
+      entries.flatMap((entry) => (entry.elapsed ? [[entry.seq, entry.elapsed]] : []))
+    expect((await service.seatedBattle(token, ids.Alice)).screen.clock.spans).toEqual([command, movement])
+    expect(elapsed(await service.report(token, ids.Alice))).toEqual([
+      [5, { phase: 60_000, turn: null }],
+      [6, { phase: 120_000, turn: null }],
+    ])
+    const replayed = await service.replayAt(token, ids.Alice, 5)
+    if (replayed.kind !== 'replay') throw new Error('the moment can be replayed')
+    expect(replayed.clock.spans).toEqual([command])
+    expect(elapsed(replayed.report)).toEqual([[5, { phase: 60_000, turn: null }]])
+  })
+
   it('lists a player’s battles for an admin, and deletes one only once', async () => {
     const { service, ids, begun } = await accounts()
     const { token } = await begun()

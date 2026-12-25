@@ -3,6 +3,7 @@ import { saveRosterSchema } from '../../contracts/schemas'
 import { syncRoster } from './offline'
 import { emptyLocalState } from '../../contracts/localState'
 import { RETIRED_RULES_VERSION } from '../../core/catalogueEdition'
+import { savingAtOnce } from '../../client/offline/localState.fixtures'
 import { SyncEngine } from '../../client/offline/syncEngine'
 
 const mocks = vi.hoisted(() => ({
@@ -75,7 +76,15 @@ it.each([
     [
       'actor',
       'roster_created',
-      { limit: 2000, unit_count: count, has_custom_units: false, source: 'editable', visibility: 'private', delivery: 'sync' },
+      {
+        limit: 2000,
+        unit_count: count,
+        has_custom_units: false,
+        has_combat_patrol: false,
+        source: 'editable',
+        visibility: 'private',
+        delivery: 'sync',
+      },
     ],
   ])
 })
@@ -97,7 +106,16 @@ it.each([
     [
       'actor',
       'roster_created',
-      { limit: 2000, unit_count: 0, has_custom_units: false, source: 'editable', visibility: 'private', variant, delivery: 'sync' },
+      {
+        limit: 2000,
+        unit_count: 0,
+        has_custom_units: false,
+        has_combat_patrol: false,
+        source: 'editable',
+        visibility: 'private',
+        variant,
+        delivery: 'sync',
+      },
     ],
   ])
 })
@@ -113,7 +131,15 @@ it('does not repeat creation telemetry after a lost acknowledgement', async () =
     [
       'actor',
       'roster_created',
-      { limit: 2000, unit_count: 0, has_custom_units: false, source: 'editable', visibility: 'private', delivery: 'sync' },
+      {
+        limit: 2000,
+        unit_count: 0,
+        has_custom_units: false,
+        has_combat_patrol: false,
+        source: 'editable',
+        visibility: 'private',
+        delivery: 'sync',
+      },
     ],
   ])
 })
@@ -153,7 +179,7 @@ it('keeps an offline edit on a rules version the snapshot no longer holds for re
   data.roster.catalogueId = 'retired~cat'
   let state = emptyLocalState('actor')
   const engine = new SyncEngine(
-    { read: async () => state, change: async (update) => (state = update(state)) },
+    savingAtOnce({ read: async () => state, change: async (update) => (state = update(state)) }),
     async () => (await invoke({ data })) as { outcome: 'refused'; message: string },
     () => {},
   )

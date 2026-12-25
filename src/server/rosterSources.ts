@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { saveRosterSchema } from '../contracts/schemas'
 import { agentCustomUnitSchema, idSchema, rosterPickSchema, vsPickSchema } from '../core/commands'
 import { ROSTER_PICKS_MAX } from '../core/roster'
+import { isPatrolList } from '../core/combatPatrol'
 import { remember } from '../core/collections'
 import { patchedPicks } from '../core/rosterPatch'
 import { withHeldVs } from '../core/savedPicks'
@@ -221,6 +222,9 @@ export function rostersOfSources(
     }),
   )
 }
+
+/** Whether a read names a Combat Patrol, which the combat tools refuse, as its units have no datasheet to calculate from. */
+export const readsPatrol = (read: Read) => 'roster' in read && isPatrolList(read.roster)
 
 const STALE_PATCH = staleRosterMessage('patch', "the patch's entry numbers may name other units")
 

@@ -11,7 +11,6 @@ const catalogue = {
   version: 2,
   revision: 'base',
   files: [...TREELESS_FILES],
-  mfm: null,
   vsRoster: packRuntimeData(offlineRoster()),
   editions: [],
 }

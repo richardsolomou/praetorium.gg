@@ -1,7 +1,9 @@
 import { expect, it } from 'vitest'
 import { type Command, reduceBattle } from '../core/battle'
+import type { BattleSince } from '../core/battleParts'
 import { battleFoldArgs } from '../core/offlineBattle'
 import { builtRoster, roster } from '../core/battle.fixtures'
+import { answerSince } from './battleAnswer'
 import { ANNA, BEN, CARA, DAN, REFEREE, groupTable, refereed } from './referee.fixtures'
 
 /** The battle an organizer referees between `sides`, as each seat sits in it. */
@@ -112,6 +114,68 @@ it('keeps every player’s alerts and unit notes from the referee', async () => 
   log.push({ seq: log.length + 1, by: ANNA, at: 0, command: annotated(BEN) })
   const [screen, { workspace }] = await Promise.all([service.screen(token, REFEREE), service.battleWorkspace(token, REFEREE)])
   expect(JSON.stringify([screen, workspace])).not.toMatch(/secret/)
+})
+
+it('keeps a player’s alerts, unit notes and freeze out of every answer to a page that sends what it holds', async () => {
+  const { service, token } = await refereed()
+  /** Anna's list, each thing only she may read, and the freeze nobody is sent, holding the word `secret`. */
+  const privateList = (name: string) => {
+    const command = builtRoster(name, ['Intercessors'], { models: 5 }) as Extract<Command, { kind: 'attach-roster' }>
+    command.roster.built!.units[0]!.note = `secret note of ${name}`
+    command.roster.reminders = [{ key: 'faction:anna', ability: `secret alert of ${name}`, description: '', timings: [] }]
+    command.roster.remindersEnabled = true
+    command.roster.frozenCombat = { table: [], units: { u0: '{"secret":"freeze"}' } }
+    return command
+  }
+  const seqOf = async () => {
+    const screen = await service.screen(token, REFEREE)
+    return screen.kind === 'battle' ? screen.view.seq : -1
+  }
+  const send = async (by: string, command: Command) => {
+    const answer = await service.submitWithWorkspace(token, by, await seqOf(), command)
+    expect(answer.result).toMatchObject({ outcome: 'appended' })
+    return answer
+  }
+  await send(ANNA, privateList('Ultramarines'))
+  await send(BEN, builtRoster('Death Guard', ['Plague Marines']))
+  await send(REFEREE, { kind: 'begin-battle', firstPlayerId: ANNA })
+
+  const read = async (reader: string | null, since: BattleSince) => {
+    const { screen, workspace } = await service.openedBattle(token, reader, null, { log: Boolean(since.log) })
+    if (screen.kind === 'unavailable') throw new Error('the battle can be watched')
+    return answerSince(since, screen, workspace)
+  }
+  const readers = [ANNA, BEN, REFEREE, 'stranger', null]
+  const first = new Map(await Promise.all(readers.map(async (reader) => [reader, await read(reader, { v: 1, log: true })] as const)))
+  const heldBy = (reader: string | null): BattleSince => ({ log: true, ...first.get(reader)!.marks! })
+
+  // A loss resends the unit that carries the note; a corrected list resends the army, and its entry in the log.
+  const wounded = await send(ANNA, { kind: 'wound-unit', unitKey: 'u0', delta: -1 })
+  const afterLoss = new Map(await Promise.all(readers.map(async (reader) => [reader, await read(reader, heldBy(reader))] as const)))
+  await send(ANNA, privateList('Corrected'))
+  const afterList = new Map(await Promise.all(readers.map(async (reader) => [reader, await read(reader, heldBy(reader))] as const)))
+  const scored = await send(REFEREE, { kind: 'adjust-cp', delta: 1, playerId: ANNA })
+
+  const answers = (reader: string | null) => [first, afterLoss, afterList].map((round) => round.get(reader)!)
+  // Her own page does get them, in the parts and in the log, so their absence below says something.
+  expect(JSON.stringify(first.get(ANNA)!.workspace?.log)).toContain('secret note of Ultramarines')
+  expect(JSON.stringify(afterLoss.get(ANNA)!.changes?.parts)).toContain('secret note of Ultramarines')
+  expect(JSON.stringify([wounded.screen, afterList.get(ANNA)])).toContain('secret alert of Corrected')
+  for (const reader of [BEN, REFEREE, 'stranger', null]) expect(JSON.stringify(answers(reader))).not.toContain('secret')
+  expect(JSON.stringify(answerSince(heldBy(REFEREE), scored.screen, scored.workspace))).not.toContain('secret')
+  expect(JSON.stringify(answers(ANNA))).not.toContain('frozenCombat')
+  expect(afterLoss.get(BEN)!.changes).toMatchObject({
+    log: { entries: [{ command: { kind: 'wound-unit' } }] },
+    copy: { serverSeq: wounded.screen.view.seq },
+  })
+
+  // Someone who only watches asks for the log and gets none of it.
+  for (const answer of [...answers('stranger'), ...answers(null)]) {
+    expect(answer.workspace).toBeUndefined()
+    expect(answer.marks?.log).toBeUndefined()
+    expect(answer.changes?.log).toBeUndefined()
+    expect(answer.changes?.copy).toBeUndefined()
+  }
 })
 
 it('gives the referee the mission of the side they act from, so setup can finish', async () => {

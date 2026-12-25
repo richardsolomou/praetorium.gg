@@ -26,22 +26,25 @@ You can bring in several lists at once from these apps.
 
 ## Import a tournament list
 
-In [Rosters → Discover](/rosters?view=discover&source=tournament), choose **Tournament lists** under **Source** to see the published lists that Praetorium can import. Discover shows up to tenth place at tournaments with at least 16 players, and up to fourth place at smaller events. Each card shows the placing and record. A list that a points rise or rules change has made illegal stays discoverable, marked **Over limit** or **Not legal**, since it still shows what was winning before the change; its card says what the player reported it at. The trophies in the unit picker use top-four lists that are legal today. Many published lists leave out the Warlord. When that happens, the list takes the character that leaves it legal, or failing that the first one listed.
+In [Rosters → Discover](/rosters?view=discover&source=tournament), choose **Tournament lists** under **Source** to see the published lists that Praetorium can import. Discover shows every list those sites publish, whether it won or lost: the most from Mini Headquarters events, the undefeated and one-loss lists Listhammer collects, and the top four from 40k Stats. Each card shows the record as wins–losses, with draws last when there were any. A list that a points rise or rules change has made illegal stays discoverable, marked **Over limit** or **Not legal**, since it still shows what was winning before the change; its card says what the player reported it at. The trophies in the unit picker use lists that are legal today and went undefeated or lost one game, with at least three wins, at tournaments of 16 or more players. Many published lists leave out the Warlord. When that happens, the list takes the character that leaves it legal, or failing that the first one listed.
 
-1. Filter by faction, detachment, unit, placing, event size or legality, or search for a list, event or unit.
+1. Filter by faction, detachment, unit, record, event size or legality, or search for a list, event or unit.
 2. Choose a list to read it in full, unit by unit, without saving anything.
-3. Choose **Duplicate** to open the import review, then accept it to keep the list as your own roster.
+3. Choose **Duplicate** to keep a copy as your own roster. It opens in the builder straight away.
 
 A list leaves the tab when a points or datasheet update means it no longer imports cleanly.
 
-### See what tournament lists take
+### See what lists take
 
-With **Tournament lists** as the only source, the **Faction**, **Detachment** and **Unit** filters show how many lists take each choice, in the usual order, and what share of the lists that is. With no faction chosen, a Detachment's share is of its own faction's lists, and units show only their number of lists. The longest bar is the most taken choice. Under the filters, a line each names the most taken factions, Detachments and units. On the Tournament lists page all three show before you choose a faction, with how many lists take each Detachment and unit. Choose one to see only the lists that take it. You can choose several Detachments and units: the page then shows lists that take all of them, and the numbers say how many of those also take each other one. Press a chosen name again to let it go. [Tournament lists](/rosters?view=tournament-lists) shows the same on its own page, where you can also filter by the date played.
+With **Tournament lists** as the only source, the **Faction**, **Detachment** and **Unit** filters show how many lists take each choice, in the usual order, and what share of the lists that is. With no faction chosen, a Detachment's share is of its own faction's lists, and units show only their number of lists. The longest bar is the most taken choice.
 
+Under the filters on **Discover**, a line names the most taken factions. Once you choose a faction, a line each names its most taken Detachments and units instead. They count every list that matches, from any source, and choosing a **Source** narrows them to it. On the [Tournament lists](/rosters?view=tournament-lists) page all three lines show before you choose a faction, with how many lists take each Detachment and unit, and you can also filter by the date played. Choose a name to see only the lists that take it. You can choose several Detachments and units: the page then shows lists that take all of them, and the numbers say how many of those also take each other one. Press a chosen name again to let it go.
+
+- Where a line shows shares, it starts with how many lists they are of.
 - The counts and shares follow your search and other filters. Lists that are no longer legal count unless you filter them out with **Legality**.
 - A list counts once for a unit, however many copies it takes. A list can take several Detachments, so their shares can add up to more than 100%.
-- With fewer than 20 lists you see only the counts, as one list would move a percentage too far.
-- These are published top finishes, not every list played. They show what those lists take, not how well it does.
+- With fewer than 20 lists you see how many take each choice instead of a share, as one list would move a percentage too far.
+- Tournament lists are published top finishes, not every list played. They show what those lists take, not how well it does.
 
 ## What you can import
 

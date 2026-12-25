@@ -81,10 +81,16 @@ export function SignInPage({ error, next, reset, join }: { error?: string; next?
   const nativeRoute = useNativeAuthRoute()
   const providersHere = nativeRoute === 'browser' || nativeRoute === 'verified'
   const providers = providersHere ? (options?.providers.filter((provider) => provider !== 'github' || githubAuthAvailable) ?? []) : []
-  // An app the server can't answer offers passwords alone, and says why.
+  // An app the server can't answer offers passwords alone, and says why. A player who only ever used a provider has no
+  // password, and may not know the email their provider gave, so the note also names the website, where both are shown.
   const providerNote =
     !providersHere && options?.providers.length
-      ? `${nativeRoute === 'update' ? 'Update the app to continue with a provider.' : 'Provider sign-in isn’t available in this app.'} Sign in with your password${options.passwordReset ? ', or reset it to set one' : ''}.`
+      ? [
+          nativeRoute === 'update' ? 'Update the app to continue with a provider.' : 'Provider sign-in isn’t available in this app.',
+          joining
+            ? 'You can create an account with your email.'
+            : `Sign in with your password. No password? ${options.passwordReset ? 'Choose Forgot password?, or create one' : 'Create one'} in your account on praetorium.gg in a browser.`,
+        ].join(' ')
       : null
 
   // Arriving signed in then saves the list without asking whose it is.

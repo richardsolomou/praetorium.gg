@@ -5,8 +5,18 @@ import { createAuthEndpoint, createAuthMiddleware, getSessionFromCtx, isAPIError
 import { setSessionCookie } from 'better-auth/cookies'
 import { symmetricDecrypt, symmetricEncrypt } from 'better-auth/crypto'
 import { generateIdTokenNonce, getOAuthCallbackPath, handleOAuthUserInfo, linkOAuthAccount } from 'better-auth/oauth2'
+import { INTEGRITY_TOKEN_MAX } from './authPostRequest'
 import type { NativeAttestation } from './nativeAttestation'
-import { nativePlatform, type NativePlatform } from './nativeSocialSignIn'
+import {
+  integrityTokenShape,
+  providerRefusal,
+  refusalAnswer,
+  type IntegrityTokenShape,
+  type NativeSignInEvent,
+  type NativeSignInProgress,
+  type NativeSignInRefusal,
+} from './nativeSignInProgress'
+import type { NativePlatform } from './nativeSocialSignIn'
 import { isSameOriginRequest } from './origins'
 import { randomToken } from './random'
 import { z } from 'zod'
@@ -18,7 +28,9 @@ import {
   NATIVE_AUTH_SUCCESS_QUERY,
   PKCE_VALUE,
   verifiedNativeAuthClientData,
+  type NativeAuthPlatform,
 } from '../contracts/nativeAuth'
+import { nativeAppVersion, nativePlatform } from '../contracts/nativeBridge'
 
 const EXCHANGE_MINUTES = 3
 const NULL_ORIGIN_ENDPOINTS = new Set(['/native-auth-token/exchange', '/native-auth-token/consume'])
@@ -84,7 +96,8 @@ type ExchangeRecord = z.infer<typeof exchangeRecordSchema>
 /** How long a verified start's nonce lasts: the shell asks for its proof straight after fetching it. */
 const NONCE_MINUTES = 5
 const nonceValue = z.string().min(32).max(128)
-const nonceBody = z.object({ platform: z.enum(NATIVE_AUTH_PLATFORMS) })
+/** `purpose` marks the nonce an iPhone registers its key with, which is no sign-in of its own; an older shell sends none. */
+const nonceBody = z.object({ platform: z.enum(NATIVE_AUTH_PLATFORMS), purpose: z.literal('key').optional() })
 const keyBody = z.object({ nonce: nonceValue, keyId: z.string().min(1).max(256), attestation: z.string().min(1).max(32_768) })
 /** A start the app proves it sent: App Attest's key and assertion on iOS, a Play Integrity token on Android. */
 const verifiedStartBody = asked.extend({
@@ -93,7 +106,7 @@ const verifiedStartBody = asked.extend({
   requestSignUp: z.boolean(),
   keyId: z.string().min(1).max(256).optional(),
   assertion: z.string().min(1).max(16_384).optional(),
-  integrityToken: z.string().min(1).max(16_384).optional(),
+  integrityToken: z.string().min(1).max(INTEGRITY_TOKEN_MAX).optional(),
 })
 const providerSecrets = { codeVerifier: z.string(), idTokenNonce: z.string().optional() }
 /**
@@ -108,6 +121,8 @@ const startedSchema = asked.extend({
   requestSignUp: z.boolean(),
   exchangeId: z.string().min(32),
   exchangeDigest: z.string().min(32),
+  /** The app's version for the events of its provider's answer, which arrives from a browser that doesn't name it. */
+  appVersion: z.string().optional(),
 })
 type Started = z.infer<typeof startedSchema>
 const nonceIdentifier = (nonce: string) => `native-auth-nonce:${nonce}`
@@ -139,10 +154,39 @@ type Options = {
    * the shell's answer was kept for, and otherwise it goes on to fail the site's own state check.
    */
   stateMissing?: (answered: boolean) => void | Promise<void>
+  /** Called as a verified sign-in moves on or is refused, with fixed words only: no token, nonce, verdict or person. */
+  progressed?: (event: NativeSignInEvent) => void | Promise<void>
   /** The apps whose provider sign-in is switched off: refused when it starts and when the WebView collects it. */
   off?: ReadonlySet<NativePlatform>
   /** What proves a verified start came from the real app; without it, every verified start is refused. */
   attestation?: NativeAttestation
+}
+
+/** Reports a verified sign-in's progress; a report that fails never fails the sign-in. */
+async function report(
+  context: GenericEndpointContext,
+  options: Options,
+  progress: NativeSignInProgress & IntegrityTokenShape & { platform: NativeAuthPlatform; app_version?: string },
+) {
+  const app_version = progress.app_version ?? nativeAppVersion(context.headers?.get('user-agent'))
+  try {
+    await options.progressed?.({ ...progress, app_version })
+  } catch (error) {
+    context.context.logger.error('Native sign-in analytics capture failed', error)
+  }
+}
+
+/** Reports why a verified step is refused, and answers with the error to throw. */
+async function stepRefusal(
+  context: GenericEndpointContext,
+  options: Options,
+  reason: NativeSignInRefusal,
+  platform: NativeAuthPlatform,
+  shape: IntegrityTokenShape = {},
+) {
+  await report(context, options, { outcome: 'refused', reason, platform, ...shape })
+  const { status, message } = refusalAnswer(reason)
+  return context.error(status, { message })
 }
 
 /**
@@ -291,12 +335,20 @@ async function answerShell(context: GenericEndpointContext, state: string, optio
 }
 
 async function answerStarted(context: GenericEndpointContext, started: Started, options: Options) {
-  const back = (error: string) => pageReturn(context.context.baseURL, { error })
+  const refuse = async (error: string, reason: NativeSignInRefusal = 'provider_refused') => {
+    await report(context, options, {
+      outcome: 'refused',
+      reason,
+      platform: started.platform,
+      app_version: started.appVersion ?? 'unknown',
+    })
+    return pageReturn(context.context.baseURL, { error })
+  }
   const query = z
     .object({ code: z.string().optional(), device_id: z.string().optional(), user: z.string().optional() })
     .parse(context.query)
   const provider = context.context.socialProviders.find((candidate) => candidate.id === started.provider)
-  if (!provider || !query.code) return back('provider_refused')
+  if (!provider || !query.code) return refuse('provider_refused', providerRefusal(context.query?.error))
   try {
     const tokens = await provider.validateAuthorizationCode({
       code: query.code,
@@ -309,10 +361,10 @@ async function answerStarted(context: GenericEndpointContext, started: Started, 
       .transform((value) => JSON.parse(value) as unknown)
       .safeParse(query.user).data
     const result = tokens && (await provider.getUserInfo({ ...tokens, expectedIdTokenNonce: started.idTokenNonce, user } as never))
-    if (!tokens || !result?.user) return back('provider_refused')
+    if (!tokens || !result?.user) return refuse('provider_refused')
     const accountId = String(await provider.accountSubject({ tokens, profile: result.data })).trim()
     // Better Auth's own callback refuses a subject that is no identity at all.
-    if (!accountId || accountId === 'undefined' || accountId === 'null') return back('provider_refused')
+    if (!accountId || accountId === 'undefined' || accountId === 'null') return refuse('provider_refused')
     const account = { providerId: provider.id, accountId, ...tokens, scope: tokens.scopes?.join(',') }
     const { requestSignUp } = started
     // The start already gave the app its exchange. Collecting it also takes a code that only this return carries, and
@@ -326,7 +378,7 @@ async function answerStarted(context: GenericEndpointContext, started: Started, 
       // The provider's tokens rest here until the shell collects them.
       record = { ...shell, action: 'link', proof: await symmetricEncrypt({ key: context.context.secret, data: JSON.stringify(proof) }) }
     } else {
-      if (!result.user.email) return back('email_not_found')
+      if (!result.user.email) return refuse('email_not_found', 'account_refused')
       const signedIn = await handleOAuthUserInfo(context, {
         userInfo: { ...result.user, id: accountId, email: result.user.email, name: result.user.name || '' },
         account,
@@ -335,7 +387,9 @@ async function answerStarted(context: GenericEndpointContext, started: Started, 
         overrideUserInfo: provider.options?.overrideUserInfoOnSignIn,
         source: { method: 'oauth', oauth: { providerId: provider.id, profile: { ...result.data } } },
       })
-      if (signedIn.error || !signedIn.data) return back((signedIn.error ?? 'provider_refused').split(' ').join('_'))
+      if (signedIn.error || !signedIn.data) {
+        return refuse((signedIn.error ?? 'provider_refused').split(' ').join('_'), 'account_refused')
+      }
       record = { ...shell, action: 'sign-in', sessionToken: signedIn.data.session.token, userId: signedIn.data.user.id }
       await options.signedIn?.(context, signedIn.data.user.id)
     }
@@ -346,9 +400,9 @@ async function answerStarted(context: GenericEndpointContext, started: Started, 
     })
     return pageReturn(context.context.baseURL, { code })
   } catch (error) {
-    if (isAPIError(error) && typeof error.body?.code === 'string') return back(error.body.code)
+    if (isAPIError(error) && typeof error.body?.code === 'string') return refuse(error.body.code)
     context.context.logger.error('Native provider answer failed', error)
-    return back('provider_refused')
+    return refuse('provider_refused')
   }
 }
 
@@ -461,8 +515,8 @@ export function nativeAuthProofRequest(request: Request, baseURL: string) {
 }
 
 export function nativeAuthToken(options: Options = {}) {
-  const switchedOff = (context: GenericEndpointContext) =>
-    options.off?.has(nativePlatform(context.headers?.get('user-agent') ?? null)) ?? false
+  const shellPlatform = (context: GenericEndpointContext) => nativePlatform(context.headers?.get('user-agent') ?? null)
+  const switchedOff = (context: GenericEndpointContext) => options.off?.has(shellPlatform(context)) ?? false
   /** Whether an app may start a verified sign-in: its attestation is configured and its switch is not off. */
   const verifiedOn = (platform: NativePlatform) => Boolean(options.attestation?.platforms.has(platform)) && !options.off?.has(platform)
   return {
@@ -486,35 +540,32 @@ export function nativeAuthToken(options: Options = {}) {
       ],
     },
     endpoints: {
-      /**
-       * The custom-scheme start every shell before the verified one sends. Its answer went to `praetorium://auth`, which
-       * another app could claim, so it is refused with what the player must do.
-       */
+      /** The custom-scheme start every shell before the verified one sends, refused with what the player must do. */
       startNativeAuth: createAuthEndpoint('/native-auth-token/start', { method: 'POST' }, async (context) => {
         throw context.error('FORBIDDEN', { message: 'Update the app to sign in with a provider' })
       }),
       verifiedNonce: createAuthEndpoint('/native-auth-token/verified/nonce', { method: 'POST', body: nonceBody }, async (context) => {
-        const { platform } = context.body
-        if (!verifiedOn(platform)) throw context.error('FORBIDDEN', { message: 'Verified native sign-in is off' })
+        const { platform, purpose } = context.body
+        if (!verifiedOn(platform)) throw await stepRefusal(context, options, 'switched_off', platform)
         const nonce = randomToken(32)
         await context.context.internalAdapter.createVerificationValue({
           identifier: nonceIdentifier(nonce),
           value: platform,
           expiresAt: new Date(Date.now() + NONCE_MINUTES * 60 * 1000),
         })
+        if (purpose !== 'key') await report(context, options, { outcome: 'started', platform })
         context.setHeader('cache-control', 'no-store')
         return context.json({ nonce, ...options.attestation!.shellSettings(platform) })
       }),
       verifiedKey: createAuthEndpoint('/native-auth-token/verified/key', { method: 'POST', body: keyBody }, async (context) => {
-        if (!verifiedOn('ios') || !(await spendNonce(context, context.body.nonce, 'ios'))) {
-          throw context.error('FORBIDDEN', { message: 'Verified native sign-in is off' })
-        }
+        if (!verifiedOn('ios')) throw await stepRefusal(context, options, 'switched_off', 'ios')
+        if (!(await spendNonce(context, context.body.nonce, 'ios'))) throw await stepRefusal(context, options, 'nonce_expired', 'ios')
         const kept = await options.attestation!.registerKey({
           keyId: context.body.keyId,
           attestation: context.body.attestation,
           challenge: context.body.nonce,
         })
-        if (!kept) throw context.error('FORBIDDEN', { message: 'The app could not be verified' })
+        if (!kept) throw await stepRefusal(context, options, 'attestation_refused', 'ios')
         return context.json({ ok: true })
       }),
       verifiedStart: createAuthEndpoint(
@@ -523,13 +574,14 @@ export function nativeAuthToken(options: Options = {}) {
         async (context) => {
           const { assertion, integrityToken, keyId, nonce, ...start } = context.body
           // The nonce is spent before the proof is checked, so a refused proof can never be tried again with it.
-          if (!verifiedOn(start.platform) || !(await spendNonce(context, nonce, start.platform))) {
-            throw context.error('FORBIDDEN', { message: 'Verified native sign-in is off' })
-          }
+          const { platform } = start
+          if (!verifiedOn(platform)) throw await stepRefusal(context, options, 'switched_off', platform)
+          if (!(await spendNonce(context, nonce, platform))) throw await stepRefusal(context, options, 'nonce_expired', platform)
           const clientData = verifiedNativeAuthClientData({ ...start, nonce, origin: new URL(context.context.baseURL).origin })
-          if (!(await options.attestation!.verifyStart(start.platform, { assertion, integrityToken, keyId }, clientData))) {
-            throw context.error('FORBIDDEN', { message: 'The app could not be verified' })
-          }
+          const proof = await options.attestation!.verifyStart(platform, { assertion, integrityToken, keyId }, clientData)
+          const shape = integrityTokenShape(integrityToken)
+          if (proof !== 'verified') throw await stepRefusal(context, options, proof, platform, shape)
+          await report(context, options, { outcome: 'verified', platform, ...shape })
           const id = randomToken(24)
           const token = randomToken(32)
           const url = await providerStart(context, start.provider, (secrets) => ({
@@ -538,6 +590,7 @@ export function nativeAuthToken(options: Options = {}) {
             protocol: 'verified' as const,
             exchangeId: id,
             exchangeDigest: tokenDigest(token),
+            appVersion: nativeAppVersion(context.headers?.get('user-agent')),
           }))
           context.setHeader('cache-control', 'no-store')
           return context.json({ url, id, token })
@@ -551,33 +604,35 @@ export function nativeAuthToken(options: Options = {}) {
           metadata: { allowedMediaTypes: ['application/json', 'application/x-www-form-urlencoded'] },
         },
         async (context) => {
-          const terminal = (message: string) => {
+          const terminal = async (message: string, reason: NativeSignInRefusal = 'exchange_refused') => {
+            // Only a verified start's return carries a code.
+            if (context.body.code) await report(context, options, { outcome: 'refused', reason, platform: shellPlatform(context) })
             if (context.body.navigation !== '1') return context.error('BAD_REQUEST', { message })
             const destination = new URL('/sign-in', context.context.baseURL || 'https://praetorium.gg')
             destination.searchParams.set(NATIVE_AUTH_ERROR_QUERY, context.body.id)
             context.setHeader('cache-control', 'no-store')
             return context.redirect(destination.toString())
           }
-          if (switchedOff(context)) throw terminal('Native sign-in is switched off')
+          if (switchedOff(context)) throw await terminal('Native sign-in is switched off', 'switched_off')
           const exchange = await context.context.internalAdapter.findVerificationValue(
             exchangeIdentifier(context.body.id, tokenDigest(context.body.token)),
           )
-          if (!exchange || exchange.expiresAt <= new Date()) throw terminal('Invalid token')
+          if (!exchange || exchange.expiresAt <= new Date()) throw await terminal('Invalid token')
           const record = exchangeRecord(exchange.value)
           if (!record || !hasChallenge(record, context.body.verifier) || !hasReturnCode(record, context.body.code)) {
-            throw terminal('Invalid token')
+            throw await terminal('Invalid token')
           }
           if (record.action === 'link') {
             const refusal = await linkProof(context, record)
-            if (refusal) throw terminal(refusal)
+            if (refusal) throw await terminal(refusal)
           } else {
             const session = await context.context.internalAdapter.findSession(record.sessionToken)
             if (!session || session.session.userId !== record.userId || session.session.expiresAt <= new Date()) {
-              throw terminal('Session not found')
+              throw await terminal('Session not found')
             }
             const accounts = await context.context.internalAdapter.findAccounts(record.userId)
             if (!accounts.some((account) => account.providerId === record.provider)) {
-              throw terminal('Provider is not linked')
+              throw await terminal('Provider is not linked')
             }
             await setSessionCookie(context, session)
           }
@@ -596,7 +651,9 @@ export function nativeAuthToken(options: Options = {}) {
         if (!exchange || exchange.expiresAt <= new Date()) throw context.error('BAD_REQUEST', { message: 'Invalid token' })
         const record = exchangeRecord(exchange.value)
         if (!record || !hasChallenge(record, context.body.verifier)) throw context.error('BAD_REQUEST', { message: 'Invalid token' })
-        await context.context.internalAdapter.consumeVerificationValue(identifier)
+        const consumed = await context.context.internalAdapter.consumeVerificationValue(identifier)
+        // The shell spends the exchange once the page confirmed the sign-in, so this counts each one once.
+        if (consumed) await report(context, options, { outcome: 'succeeded', platform: shellPlatform(context) })
         return context.json({ ok: true })
       }),
     },

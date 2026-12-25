@@ -22,6 +22,7 @@ import {
   factionDatasheetsQuery,
 } from '../../../queries'
 import { isOffline } from '../../../offline/reads'
+import { sendAbilityText } from '../sentRuleText'
 
 export async function loadFactionPage(queryClient: QueryClient, catalogueId: string) {
   const [faction] = await Promise.all([
@@ -30,6 +31,11 @@ export async function loadFactionPage(queryClient: QueryClient, catalogueId: str
     queryClient.query({ ...favouriteDetachmentsQuery(), staleTime: 'static' }),
   ])
   if (!faction) throw notFound()
+  await sendAbilityText(
+    queryClient,
+    faction.id,
+    faction.armyRules.map((rule) => rule.vsDataId),
+  )
   return { faction }
 }
 
@@ -128,6 +134,8 @@ export async function loadFactionDetachment(queryClient: QueryClient, catalogueI
     })
   const detachment = await queryClient.query({ ...detachmentDetailQuery(faction.id, detachmentId), staleTime: 'static' })
   if (!detachment) throw notFound()
+  const cards = [...detachment.rules, ...detachment.enhancements, ...detachment.upgrades]
+  await sendAbilityText(queryClient, faction.id, [...cards.map((card) => card.vsDataId), ...detachment.stratagems.map(({ id }) => id)])
   return { detachment, faction }
 }
 

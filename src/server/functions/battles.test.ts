@@ -1,15 +1,28 @@
-import { beforeEach, expect, it, vi } from 'vitest'
-import { createBattle, submit } from './battles'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createBattle, openBattle, submit } from './battles'
 import { createBattleSchema, submitSchema } from '../../contracts/schemas'
 
-const mocks = vi.hoisted(() => ({ capture: vi.fn(), createBattle: vi.fn(), submit: vi.fn(), submitWithWorkspace: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  capture: vi.fn(),
+  createBattle: vi.fn(),
+  submit: vi.fn(),
+  submitWithWorkspace: vi.fn(),
+  screen: vi.fn(),
+  openedBattle: vi.fn(),
+}))
 
 vi.mock('@tanstack/react-start', () => {
-  const builder = () => ({ validator: () => builder(), handler: (handler: unknown) => handler })
-  return { createServerFn: builder }
+  type Input = { data: unknown }
+  // Reads its input as the server does, so a field a function's schema leaves out never reaches its handler.
+  const builder = (schema?: { parse: (data: unknown) => unknown }) => ({
+    validator: (next: typeof schema) => builder(next),
+    handler: (handler: (input: Input) => unknown) => (input: Input) =>
+      handler(schema ? { ...input, data: schema.parse(input.data) } : input),
+  })
+  return { createServerFn: () => builder() }
 })
 vi.mock('../rpc', () => ({ rpc: (work: () => unknown) => work(), mutationRpc: (work: () => unknown) => work() }))
-vi.mock('../playerSession', () => ({ requireUserId: async () => 'actor' }))
+vi.mock('../playerSession', () => ({ requireUserId: async () => 'actor', currentUserId: async () => 'actor' }))
 vi.mock('../app', () => ({
   app: () => ({
     service: mocks,
@@ -144,4 +157,36 @@ it('keeps the battle id it reports out of the submission answer', async () => {
     data: submitSchema.parse({ token: 'private-battle', expectedSeq: 0, command: { kind: 'reset-setup' } }),
   })
   expect(answer).toEqual({ result: { outcome: 'appended' } })
+})
+
+describe('a page that sends what it holds of a battle', () => {
+  const screen = {
+    kind: 'battle',
+    view: { players: [{ units: [], roster: null, stratagems: [], remainingSecondaries: [] }], setup: {}, seq: 3 },
+    clock: { spans: [] },
+    mission: null,
+    missions: [],
+  }
+  const workspace = { serverSeq: 3, log: [{ seq: 3, by: 'actor', at: 0, command: { kind: 'reset-setup' } }] }
+  const open = openBattle as unknown as (input: { data: object }) => Promise<Record<string, unknown>>
+  const send = submit as unknown as (input: { data: object }) => Promise<Record<string, unknown>>
+  const stale = { result: { outcome: 'stale', seq: 3 }, battleId: 'battle-id', screen }
+  const command = { token: 'battle', expectedSeq: 1, command: { kind: 'reset-setup' } }
+
+  it('opens the battle in one read, then gets only what changed since', async () => {
+    mocks.openedBattle.mockResolvedValue({ screen, workspace })
+    const { marks, ...first } = await open({ data: { token: 'battle', since: { v: 1, log: true } } })
+    expect(first).toEqual({ ...screen, workspace })
+    expect(await open({ data: { token: 'battle', since: marks } })).toMatchObject({
+      kind: 'changes',
+      changes: { parts: {}, log: { from: 3, entries: [] }, copy: { serverSeq: 3 } },
+    })
+  })
+
+  it('is sent the log after a command only when it asks for one that way', async () => {
+    mocks.submit.mockResolvedValue(stale)
+    mocks.submitWithWorkspace.mockResolvedValue({ ...stale, workspace })
+    expect(await send({ data: { ...command, since: { v: 1, log: true } } })).toMatchObject({ result: stale.result, workspace })
+    expect(await send({ data: { ...command, workspace: true, since: { v: 1 } } })).not.toHaveProperty('workspace')
+  })
 })

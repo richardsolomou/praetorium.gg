@@ -161,7 +161,7 @@ export async function refillRosterPrices() {
       // Uncached, so a walk over every roster does not push out the lists readers are looking at.
       const assessments = await cachedRosterAssessmentsFor(
         rosters.map(({ roster }) => roster),
-        { cache: false },
+        { cache: false, background: true },
       )
       const priced = rosters.map(({ roster, revision }, index) => ({
         roster,

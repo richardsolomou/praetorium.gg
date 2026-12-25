@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto'
+import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { battleSummaries, commands } from '../db/schema'
 import { freshDatabase } from '../db/testDatabase'
 import { ProductOperator } from './productOperator'
 import { attachedRoster, builtRoster } from '../core/battle.fixtures'
@@ -12,6 +14,39 @@ describe.skipIf(!process.env.DATABASE_URL)('battle store', () => {
     fresh = await freshDatabase()
   })
   afterAll(() => fresh?.close())
+
+  it('leaves a stored command it can’t read, and fields it doesn’t know, out of a read and of a command’s answer', async () => {
+    const operator = new ProductOperator(fresh.database)
+    const battleId = randomUUID()
+    const token = randomUUID()
+    const creatorId = randomUUID()
+    await operator.createBattle({ id: battleId, token, userId: creatorId, opponentIds: [randomUUID()], now: Date.now() })
+    const note = (expectedSeq: number, text: string) =>
+      operator.submit({ battleId, userId: creatorId, expectedSeq, command: { kind: 'add-note', text }, now: Date.now() })
+    await operator.submit({ battleId, userId: creatorId, expectedSeq: 0, command: builtRoster('Mine', ['Squad']), now: Date.now() })
+    const stored = (seq: number, body: object) =>
+      fresh.database
+        .update(commands)
+        .set({ body: JSON.stringify(body) })
+        .where(eq(commands.key, JSON.stringify([battleId, seq])))
+    await operator.submit({ battleId, userId: creatorId, expectedSeq: 1, command: { kind: 'set-painted', painted: true }, now: Date.now() })
+    await operator.submit({
+      battleId,
+      userId: creatorId,
+      expectedSeq: 2,
+      command: { kind: 'set-painted', painted: false },
+      now: Date.now(),
+    })
+    await stored(2, { kind: 'set-painted', painted: 'yes' })
+    await stored(3, { kind: 'set-painted', painted: false, unknown: 'field' })
+    const kept = [1, 3]
+    const read = (await operator.battleByToken(token))!.log
+    expect(read.map(({ seq }) => seq)).toEqual(kept)
+    expect(read[1]!.command).toEqual({ kind: 'set-painted', painted: false })
+    const { result, log } = await note(3, 'refused during setup')
+    expect(result.outcome).toBe('refused')
+    expect(log).toEqual(read)
+  })
 
   it('serializes mission nominations and restores their original identity after undo', async () => {
     const operator = new ProductOperator(fresh.database)
@@ -103,8 +138,12 @@ describe.skipIf(!process.env.DATABASE_URL)('battle store', () => {
 
   it('reads a battle log for discovery only while the public feed still shows the battle played', async () => {
     const operator = new ProductOperator(fresh.database)
-    const read = async (battleId: string, viewerId: string | null = null) =>
-      (await operator.playedBattlesForOperator([battleId], viewerId)).length
+    const read = async (battleId: string, viewerId: string | null = null) => {
+      const logs = await operator.playedBattlesForOperator([battleId], viewerId)
+      // Told from the stored summary alone, the answer is the same.
+      expect(await operator.playedRevisionsForOperator([battleId], viewerId)).toEqual(logs.map(({ revision }) => ({ battleId, revision })))
+      return logs.length
+    }
     const reopened = await conceded(operator)
     expect(await read(reopened.battleId)).toBe(1)
     await reopen(operator, reopened)
@@ -114,6 +153,11 @@ describe.skipIf(!process.env.DATABASE_URL)('battle store', () => {
     expect(await read(practice.battleId)).toBe(0)
     const seated = await conceded(operator)
     expect(await read(seated.battleId, seated.creatorId)).toBe(0)
+    // Only its log can say that a battle is finished once another release wrote its summary.
+    const older = await conceded(operator)
+    await fresh.database.update(battleSummaries).set({ version: -1 }).where(eq(battleSummaries.battleId, older.battleId))
+    expect(await operator.playedRevisionsForOperator([older.battleId], null)).toEqual([])
+    expect(await operator.playedBattlesForOperator([older.battleId], null)).toHaveLength(1)
   })
 
   it('drops a battle army summary on reopening or seating a practice opponent, and stores none after either', async () => {

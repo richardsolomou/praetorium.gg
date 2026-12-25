@@ -12,15 +12,36 @@ import {
 import { battleChipLabels, battleChoices } from '../../../core/battleChoices'
 import { combatTextKey } from '../../../core/combatRuleCompiler'
 import { combatReadingFor } from '../../../core/combatReading'
+import { carriedCount } from '../../../core/combatLoadout'
+import { combatWeapons } from '../../../core/combatProfiles'
 import type { LoadoutUnit } from '../rosters/builder/loadoutModel'
 import { CombatRuleLabel } from './CombatRuleLabel'
+import { ruleReach } from './ruleReach'
 import { datasheetUnit } from '../../components/UnitFromVsData'
 import { Choice, Toggle } from './CombatControls'
 import type { Combatant } from './useCombatant'
 import { Problem } from '../../components/Problem'
 import { formatList } from '../../text'
 
-export function CombatBuffControls({ side, combatant, opponent }: { side: string; combatant: Combatant; opponent: Combatant }) {
+export function CombatBuffControls({
+  side,
+  combatant,
+  opponent,
+  distance,
+  several,
+  headed = true,
+}: {
+  side: string
+  combatant: Combatant
+  opponent: Combatant
+  /** The inches between the units, where the player set them, which decide what a rule limited by range does. */
+  distance?: number
+  /** Whether more than one unit attacks. */
+  several?: boolean
+  /** Whether to name the side, which a list under its own unit has no need to. */
+  headed?: boolean
+}) {
+  const Heading = headed ? 'h4' : 'h3'
   const role = side === 'Defender' ? 'defender' : 'attacker'
   const opposingKeywords = opponent.snapshot ? combatUnitKeywords(opponent.snapshot) : undefined
   // Leaders join their bodyguard as members, so each member's enhancements are offered, not only the bodyguard's.
@@ -58,6 +79,12 @@ export function CombatBuffControls({ side, combatant, opponent }: { side: string
   const holderOf = (rule: CombatRule) => members.find(({ sheet }) => sheet?.name === rule.source) ?? members[0]
   const unitOf = (holder: (typeof members)[number] | undefined) =>
     holder?.sheet ? datasheetUnit(combatant.picks.positioned[holder.index]?.catalogueId ?? combatant.catalogueId, holder.sheet.id) : null
+  const fielded = combatant.snapshot ? [combatant.snapshot, ...(combatant.snapshot.companions ?? [])] : []
+  const ranged = fielded.flatMap(({ sheet, carriers }) =>
+    combatWeapons(sheet, opposingKeywords ?? [], 'ranged').flatMap(({ profile, weapon }) =>
+      weapon?.range && carriers.some((carrier) => carriedCount(carrier, profile) > 0) ? [{ name: profile.name, range: weapon.range }] : [],
+    ),
+  )
   const rules = combatant.allRules
     .filter((rule) => combatRuleAppliesTo(rule, role, opposingKeywords))
     .map((rule) => {
@@ -93,7 +120,7 @@ export function CombatBuffControls({ side, combatant, opponent }: { side: string
   return (
     <section aria-label={`${side} buffs`} className="min-w-0">
       <section aria-label={`${side} rules`} className="space-y-3">
-        <h3 className="rubric">{side}</h3>
+        {headed ? <h3 className="rubric">{side}</h3> : null}
         {combatant.detachmentNames.length ? (
           <p className="text-xs text-dim">
             {combatant.detachmentNames.length > 1 ? 'Detachments' : 'Detachment'} · {formatList(combatant.detachmentNames)}
@@ -130,7 +157,7 @@ export function CombatBuffControls({ side, combatant, opponent }: { side: string
               aria-label={`${side} ${title.toLowerCase()}`}
               className="phone-bleed space-y-2 border-t border-edge bleed-px-0 pt-3"
             >
-              <h4 className="eyebrow text-faint">{title}</h4>
+              <Heading className="eyebrow text-faint">{title}</Heading>
               {group.map(({ rule, picks, picked, selected, choices }) => {
                 const holder = holderOf(rule)
                 const labelContent = (
@@ -151,6 +178,8 @@ export function CombatBuffControls({ side, combatant, opponent }: { side: string
                       : rule.scope === 'attached'
                         ? 'Attached'
                         : '',
+                  // What the distance makes of a rule that is on, so one that changes nothing never looks as if it did.
+                  choices.flatMap((choice) => (choice.value === selected ? (ruleReach(choice, distance, ranged, several) ?? []) : []))[0],
                 ]
                   .filter(Boolean)
                   .join(' · ')

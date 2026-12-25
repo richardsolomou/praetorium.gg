@@ -1,3 +1,5 @@
+import { combatRetaliations } from '../../../core/combatRetaliation'
+import { retaliationLines } from './retaliationLines'
 import { invalidWeaponChoices } from './combatPreferences'
 import { useCallback, useDeferredValue, useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { Button } from '@/components/ui/button'
@@ -19,10 +21,11 @@ import { CombatDefences } from './CombatDefences'
 import { ManualModifiers } from './ManualModifiers'
 import { commandRerolled, matchupModifiers, phases, withoutCommandReroll } from './matchupModifiers'
 import { PhaseWeapons } from './PhaseWeapons'
+import { UnitBuffs } from './UnitBuffs'
 import { useCombatOutcome, type CombatEntryPoint } from './useCombatOutcome'
 import { useFocusFire, type JoiningAttacker, type NamedSide } from './useFocusFire'
 import { damagePerHundredPoints, pointsRemoved, type FieldedPoints } from '../../../core/combatPoints'
-import { useStrongestPreferences } from './useStrongestPreferences'
+import { useStrongestPreferences, type MatchupReads } from './useStrongestPreferences'
 import { DisclosureChevron } from '../../components/DisclosureChevron'
 
 // Read as the page loads, before it hydrates, so turning a tablet or resizing a window never closes a section someone is
@@ -48,6 +51,7 @@ export function CombatMatchup({
   defenderControl,
   attackerBuffs,
   defenderBuffs,
+  buffsUnderUnits = false,
   joining,
   points,
   inDialog = false,
@@ -59,6 +63,7 @@ export function CombatMatchup({
   invalidatedPreferences: liveInvalidatedPreferences = false,
   onPreferencesChange: setPreferences,
   invalidAttachments,
+  reads,
 }: {
   entryPoint?: CombatEntryPoint
   /** The matchup these units make, which moves on once both have loaded. */
@@ -73,6 +78,8 @@ export function CombatMatchup({
   defenderControl: ReactNode
   attackerBuffs: ReactNode
   defenderBuffs: ReactNode
+  /** Whether each side's buffs sit under its unit, as they do beside other attackers holding their own. */
+  buffsUnderUnits?: boolean
   /** The units attacking the same defender after this one; `pending` while any still loads or `failed` to. */
   joining?: {
     attacker: Omit<NamedSide, 'snapshot'>
@@ -95,6 +102,8 @@ export function CombatMatchup({
   loadoutSpace?: LoadoutSpace | null
   /** Which sides have an attached unit that could not be loaded, so they cannot be calculated. */
   invalidAttachments: { attacker?: boolean; defender?: boolean }
+  /** What the server reads both units by, where it can work the matchup out while they load. */
+  reads?: MatchupReads
 }) {
   // The unit controls answer a tap at once; the matchup worked out from them follows in a render that yields to the next frame.
   const attacker = useDeferredValue(liveAttacker)
@@ -130,7 +139,7 @@ export function CombatMatchup({
   useEffect(() => {
     onSettingsChange?.({ adjustments, preferences, excluded: excludedWeapons, allocation: [...allocation] })
   }, [adjustments, preferences, excludedWeapons, allocation, onSettingsChange])
-  const { chosen, choosing } = useStrongestPreferences({
+  const { chosen, choosing, answer } = useStrongestPreferences({
     attacker,
     defender,
     preferences,
@@ -140,6 +149,7 @@ export function CombatMatchup({
     retry,
     pending,
     failed,
+    reads,
   })
   const matchup = useMemo(
     () => combatMatchup(attacker, defender, { preferences: chosen, excluded: excludedWeapons, allocation }),
@@ -200,6 +210,7 @@ export function CombatMatchup({
     entryPoint,
     matchupKey: fielded.key,
     onCompleted,
+    known: answer,
   })
   // An added unit still loading counts, so the first unit's own figure never stands in for the whole attack's.
   const several = Boolean(joining && (joining.others.length || joining.pending))
@@ -320,6 +331,12 @@ export function CombatMatchup({
         : undefined,
     [outcome, rerolled, several, sequence],
   )
+  // Worked out from the melee's own result, for one attacker alone: with several, a later one meets what the first leaves.
+  const struck = several ? undefined : currentOutcome?.answer.melee?.result
+  const fightsBack = useMemo(
+    () => (struck && attacker && defender ? combatRetaliations(attacker, defender, 'melee', struck, { allocation }) : []),
+    [struck, attacker, defender, allocation],
+  )
   // Names and points read beside a result still shown while the next one is calculated stay those it was calculated for.
   const view = useStableValue({
     weapons: { ranged: matchup.weaponNames('ranged'), melee: matchup.weaponNames('melee') },
@@ -327,6 +344,7 @@ export function CombatMatchup({
     points,
     groups: target?.target?.groups.map(({ models }) => ({ models })) ?? [],
     members: target?.members ?? [],
+    fightsBack: retaliationLines(fightsBack),
   })
   const [shown, setShown] = useState(view)
   if (!resultsUpdating && shown !== view) setShown(view)
@@ -380,6 +398,7 @@ export function CombatMatchup({
               <LoadoutOptimizationContext.Provider value={optimizationContext}>{attackerControl}</LoadoutOptimizationContext.Provider>
             </LoadoutOddsContext.Provider>
             <CombatDefences unit={attacker} />
+            {buffsUnderUnits ? <UnitBuffs initiallyOpen={buffsOpen === true}>{attackerBuffs}</UnitBuffs> : null}
             {otherAttackers}
           </section>
           <section
@@ -389,6 +408,7 @@ export function CombatMatchup({
           >
             {defenderControl}
             <CombatDefences unit={defender} feelNoPain={feelNoPain} configured={configuredDefences} onAllocateEarlier={allocateEarlier} />
+            {buffsUnderUnits ? <UnitBuffs initiallyOpen={buffsOpen === true}>{defenderBuffs}</UnitBuffs> : null}
           </section>
         </div>
 
@@ -429,21 +449,23 @@ export function CombatMatchup({
               />
             ))}
           </div>
-          <details
-            data-combat-buffs
-            className="group/buffs phone-bleed mt-3 border-t border-edge bleed-px-0"
-            open={buffsOpen ?? startOpen}
-            onToggle={(event) => event.currentTarget.open !== (buffsOpen ?? startOpen) && setBuffsOpen(event.currentTarget.open)}
-          >
-            <summary className="flex scroll-mt-header cursor-pointer list-none items-center gap-2 py-3 font-display text-lg font-semibold text-bone outline-none hover:text-bone focus-visible:ring-2 focus-visible:ring-primary [&::-webkit-details-marker]:hidden">
-              <DisclosureChevron />
-              Rules & buffs
-            </summary>
-            <div className="grid gap-4 pb-3 @xl:grid-cols-2">
-              {attackerBuffs}
-              {defenderBuffs}
-            </div>
-          </details>
+          {buffsUnderUnits ? null : (
+            <details
+              data-combat-buffs
+              className="group/buffs phone-bleed mt-3 border-t border-edge bleed-px-0"
+              open={buffsOpen ?? startOpen}
+              onToggle={(event) => event.currentTarget.open !== (buffsOpen ?? startOpen) && setBuffsOpen(event.currentTarget.open)}
+            >
+              <summary className="flex scroll-mt-header cursor-pointer list-none items-center gap-2 py-3 font-display text-lg font-semibold text-bone outline-none hover:text-bone focus-visible:ring-2 focus-visible:ring-primary [&::-webkit-details-marker]:hidden">
+                <DisclosureChevron />
+                Rules & buffs
+              </summary>
+              <div className="grid gap-4 pb-3 @xl:grid-cols-2">
+                {attackerBuffs}
+                {defenderBuffs}
+              </div>
+            </details>
+          )}
           <section aria-label="Modifiers" className="phone-bleed border-t border-edge bleed-px-0">
             <ManualModifiers
               matchup={matchup}
@@ -473,6 +495,7 @@ export function CombatMatchup({
         without={without}
         weapons={shown.weapons}
         efficiency={efficiency}
+        fightsBack={shown.fightsBack}
         attackers={sequence?.shares}
         alone={several ? { name: shown.attacker ?? 'Attacker', combined: own } : undefined}
         refused={several ? combinedProblem : undefined}

@@ -15,6 +15,7 @@ import {
   offlineSearch,
   referenceRead,
   referenceData,
+  referenceRestored,
   searchDownload,
   setPublishedReference,
 } from './runtime'
@@ -171,6 +172,11 @@ it('joins units the download sliced across parts, in their order, and asks the s
   const joined = (await read()) as typeof units
   expect(joined).toEqual(units)
   expect(Object.keys(joined.units)).toEqual(['warriors', 'immortals', 'lychguard'])
+  // A page that asks for one part gets it from the same slices, which every saved download holds the units in.
+  const part = (name: string) => referenceRead(['rule-units', null, name], () => Promise.reject(new Error('Network unavailable')))
+  expect(await part('necrons')).toEqual(units)
+  expect(await part('orks')).toEqual({ units: {}, abilities: {}, aliases: {} })
+  expect(await part('index')).toEqual({ ...units, abilities: {} })
   stub({ 'rule-units:current/0': asset('sliced-0'), 'rule-units:current/1': asset('sliced-missing') })
   expect(await read()).toBe('This reference is unavailable in the saved download. Connect and refresh the reference.')
 })
@@ -296,4 +302,22 @@ it('searches the download together with the player’s own loaded lists', async 
       battles: undefined,
     })?.map((result) => result.href),
   ).toEqual(['/rosters/army', '/factions/necrons/datasheets/1'])
+})
+
+it('has a first tap wait for the saved download to be put back, though never for one that is not', async () => {
+  vi.stubGlobal('window', {})
+  vi.useFakeTimers()
+  const settled = vi.fn()
+  void referenceRestored().then(settled)
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(settled).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(2_000)
+  expect(settled).toHaveBeenCalledOnce()
+  vi.resetModules()
+  const page = await import('./runtime')
+  void page.referenceRestored().then(settled)
+  page.savedReferenceLookedFor()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(settled).toHaveBeenCalledTimes(2)
+  vi.useRealTimers()
 })

@@ -29,7 +29,11 @@ async function rankedBattlesChanged(ctx: Context, kind: ExclusionKind, subjectId
   const [first] = results.map((row) => row.finishedAt).sort((one, other) => (one < other ? -1 : one > other ? 1 : 0))
   if (first !== undefined) await replayRatingsFrom(ctx, first)
   const seats = await ctx.db.battleUsers.battleId.filterAny(results.map((row) => row.battleId))
-  for (const userId of new Set(seats.map((seat) => seat.userId))) await recheckAchievements(ctx, userId, true)
+  await recheckAchievements(
+    ctx,
+    seats.map((seat) => seat.userId),
+    true,
+  )
   // An open battle page shows whether it counts.
   for (const battleId of battleIds) signalBattle(ctx, battleId, 'log')
   await touchPublic(ctx, 'standings')

@@ -1,8 +1,8 @@
-Nothing here has to be done before you play. Work down the list, or choose **Start battle** and come back to it. The count above the button says how much is left.
+Nothing here has to be done before you play. What is left is at the top of the list, and what is done moves under **Done**, where you can still press it to change it. Choose **Start battle** whenever you like. The count above the button says how much is left.
 
 ![Start battle over a bar of what is set up, reading 2 left to set up and You can start without them.](screenshot:track-a-battle-start 'Start battle, with the count of what is left')
 
-**Your army and theirs.** Choose a list with **Choose army**. You see your saved rosters built for the battle size, plus any **Lent by friends**, and can search, filter and sort them as in your roster library. An army that is in shows one line, such as **Battle ready · all deploy**. Press it to [change anything about the army](/docs/set-up-the-table#what-you-set-on-an-army).
+**Your army and theirs.** Choose a list with **Choose army**. You see your saved rosters built for the battle size, plus any **Lent by friends**, and can search, filter and sort them as in your roster library. Press an army that is in to [change anything about the army](/docs/set-up-the-table#what-you-set-on-an-army).
 
 **Opponent.** Bring the other players in, as [Start a battle](/docs/start-a-battle#bring-your-opponent-in) explains.
 
@@ -12,7 +12,9 @@ Nothing here has to be done before you play. Work down the list, or choose **Sta
 
 **Attacker and defender.** Roll off at the table, then record who defends. The defender deploys first.
 
-**Format, mission pack, battle size and chess clock** are already ticked with their usual answers. Change them only if you want to. The [chess clock](/docs/play-the-game#chess-clock) and [points rules](/docs/set-up-the-table#battle-size-and-points) have their own sections. **Group** joins them when everyone at the table shares one.
+**Reserves, Deployment and Pre-battle moves** show once an army with units is in, and each covers every army on the table. Only you know when these are done, so tick the box beside each one, or press **Done** inside it. [Deploy the armies](/docs/set-up-the-table#deploy-the-armies) explains them.
+
+**Battle settings** holds the format, mission pack, battle size and chess clock, already filled in with their usual answers. Change them only if you want to. The [chess clock](/docs/play-the-game#chess-clock) and [points rules](/docs/set-up-the-table#battle-size-and-points) have their own sections. **Group** joins them when everyone at the table shares one.
 
 What an organizer has fixed, such as sealed lists, the battlefield or the clock, shows as done and can't be changed.
 
@@ -27,18 +29,41 @@ Press an army that is in to open it. Anyone at the table can do this for either 
 - **Units**, **Roster**, **Threats** and **Simulate** read the army.
 - **Battle ready** is worth 10 VP. Allies only get it once every army on their side is battle ready. An army starts with it switched on.
 - **Warlord for the side** shows for allies who each brought one. Press the crown on the one that leads.
-- **Reserves** moves units into strategic reserves or deep strike, or embarks them in transports. Anything you leave alone starts on the battlefield. A unit with Deep Strike starts on the battlefield or in deep strike. Units your roster [starts embarked](/docs/set-up-a-unit#start-units-embarked) are already inside. If a transport can't fit one, a note says so and that unit starts on the battlefield. A rule that lets you pick units as the battle begins, such as Thunderhawk Insertion's Deep Strike or Verminous Haze's Infiltrators, shows on each unit it can pick. Pick up to as many units as the rule allows; a unit picked for Deep Strike can then start in deep strike, and a unit picked for Scouts or Infiltrators shows under the pre-battle moves. A pick is for this battle only, and datasheets leave these abilities out. Check any distance the rule asks for yourself, and any further limit the note under its pick mentions.
-- **Deploy** ticks units off as they go down. **To place** and **Placed** narrow the list, which shows the units embarked in each transport. The ticks stay on the device you tapped them on.
-- **Pre-battle moves** lists the units with Scouts, to move after the first turn is rolled.
 - **Change army** and **Take off the table** replace the list or remove it.
 
-To move a unit back into reserves after the first-turn roll, pick who goes first, close the question before you start, and open the army again.
+## Deploy the armies
+
+These are on the list once an army with units is in. Anyone at the table can do them for either side. A wide screen shows both sides; on a phone, switch with **Your side** and **Opponent**.
+
+- **Reserves** moves units into strategic reserves or deep strike, or embarks them in transports. Anything you leave alone starts on the battlefield. A unit with Deep Strike starts on the battlefield or in deep strike. Units your roster [starts embarked](/docs/set-up-a-unit#start-units-embarked) are already inside. If a transport can't fit one, a note says so and that unit starts on the battlefield. A rule that lets you pick units as the battle begins, such as Thunderhawk Insertion's Deep Strike or Verminous Haze's Infiltrators, shows on each unit it can pick. Pick up to as many units as the rule allows; a unit picked for Deep Strike can then start in deep strike, and a unit picked for Scouts or Infiltrators shows under the pre-battle moves. A pick is for this battle only, and datasheets leave these abilities out. Check any distance the rule asks for yourself, and any further limit the note under its pick mentions.
+- **Split unit** shows under **Reserves** on a unit that a transport in its army splits in two, such as the Drukhari Venom with Kabalite Warriors. [Split a unit](#split-a-unit) says how.
+- **Deployment** ticks units off as they go down, and is done once every unit is placed. **To place** and **Placed** narrow the list, which shows the units embarked in each transport. The ticks stay on the device you tapped them on.
+- **Pre-battle moves** lists the units with Scouts, to move after the first turn is rolled. It shows only when a unit has a move, and **Who goes first?** names those units again.
+
+The ticks on the list stay on your device too. Bringing another list to the table clears them.
+
+To move a unit back into reserves after the first-turn roll, pick who goes first, close the question before you start, and open **Reserves** again.
+
+## Split a unit
+
+Some transports split a unit in two before the battle: one half starts in the transport and the other starts somewhere else. Press **Split unit** on the unit, under **Reserves**.
+
+1. If more than one transport can split it, pick which.
+2. Set how many of each kind of model start in the transport. It opens on an even split, and the halves must be as equal as they can be.
+3. For each leader or support character with the unit, pick the half it goes with.
+4. Press **Split unit**. It stays off while the halves are uneven or the transport is too full, and says why.
+
+The halves are then two units for the rest of the battle, named **half 1** and **half 2**, each with its own models, wounds, datasheet and place in the simulator. Half 1 starts in the transport that split it. Half 2 can start anywhere the unit could, except in that transport. Half 1 takes the odd point when the unit's points don't divide evenly.
+
+**Change models** on half 1 sets the split again, and **Rejoin unit** puts the unit back on the battlefield as you fielded it. Both close once the first turn is rolled. Splitting or rejoining a unit clears a rule's pick of it, such as Informant Network's Infiltrators, so pick the half again. Your saved roster never changes.
+
+When the list doesn't say which models carry a piece of wargear, both halves show it as **either half**, so agree with your opponent who has it. A list attached before this was added has to be attached again before its units can be split.
 
 ## Combat Patrol
 
-Choose **Combat Patrol** under **Mission pack**. It is offered in a battle of one army against one, but not at King of the Colosseum.
+Start a battle from a [Combat Patrol list](/docs/start-a-list#combat-patrol) and it already plays the **Combat Patrol** mission pack, with that patrol's primary. In any other battle, choose **Combat Patrol** under **Mission pack**. It is offered in a battle of one army against one, but not at King of the Colosseum.
 
-No Force Disposition sets the primary, though a side whose lists offer more than one still picks the one it plays. Each side picks its own primary in **Missions**, from the primary missions of its faction's Combat Patrols. A side with no list, or whose faction has no Combat Patrol, picks from every faction's. **Read card** opens the one you picked, and you can pick again until the battle starts. A list can't take a Combat Patrol Detachment yet, so pick the one that matches your patrol.
+No Force Disposition sets the primary, though a side whose lists offer more than one still picks the one it plays. A side that brings a Combat Patrol list starts with its patrol's primary, and can pick another. Any other side picks its own primary in **Missions**, from the primary missions of its faction's Combat Patrols. A side with no list, or whose faction has no Combat Patrol, picks from every faction's. **Read card** opens the one you picked, and you can pick again until the battle starts. A list can't take a Combat Patrol Detachment yet, so pick the one that matches your patrol.
 
 The battlefield is one of the Combat Patrol layouts. Combat Patrol has no secondary missions. During the battle, each side scores its own primary, up to the limits the pack prints.
 

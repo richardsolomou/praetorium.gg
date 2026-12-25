@@ -7,7 +7,7 @@ import { fromBattleBaseText, isPraetoriumFamilyText } from '../core/battlebase'
 import { detachmentNameVariants } from '../core/detachmentName'
 import { fromNewRecruitText } from '../core/newRecruit'
 import { matchedPlayName, nonMatchedPlayKind, type NonMatchedPlayKind, normalizedNameVariants } from '../core/name'
-import type { OptionalRuleId } from '../core/battleFormat'
+import { DETACHMENTS_MAX, type OptionalRuleId } from '../core/battleFormat'
 import {
   fromListForgeText,
   fromListForgeShortText,
@@ -33,6 +33,8 @@ import { nicknamedUnit } from '../core/unitNotes'
 import { battleScribeRosterFile } from './battleScribeRoster'
 import { customTextParts, type ListTextRoster, readableWargear, sectionOf, toListText } from '../core/listText'
 import type { UnitGroup } from '../core/unitGroups'
+import { type CombatPatrol, fromPatrolListText, isPatrolList, PATROL_LIMIT, patrolListText, patrolPick } from '../core/combatPatrol'
+import { combatPatrolsFor, listPatrol } from './combatPatrols'
 import {
   allowsPointsBudget,
   battleSizeTitle,
@@ -198,6 +200,8 @@ const MAX_LIST_LINE = 2_000
 
 function readImport(file: string): { parsed: TextRoster; format: RosterTextFormat } | null {
   if (file.split('\n').some((line) => line.length > MAX_LIST_LINE)) return null
+  const patrol = fromPatrolListText(file)
+  if (patrol) return { parsed: patrol, format: 'praetorium' }
   // Praetorium's copy in the official app's layout is read by that layout's reader alone: New Recruit's would take its
   // army block and find no units under it.
   if (isPraetoriumFamilyText(file)) {
@@ -466,7 +470,7 @@ export function importParsedRoster(
       // ignored: see above
     }
   }
-  const translating = priced && vsMaps && loaded && result.catalogueId
+  const translating = priced && vsMaps && loaded && result.catalogueId && !parsed.patrol
   if (!translating)
     built.forEach((pick, key) => {
       if (!(pick as { vs?: VsPick }).vs) heard(key, priced ? 'no-vs-data' : 'unbuilt')
@@ -632,7 +636,9 @@ function asBuilt<T extends RosterPick>(
  */
 export function importRosterExchange(exchange: RosterExchange, loaded: LoadedCatalogue, rules: LoadedRules | null, factionName: string) {
   const unknown: UnmatchedName[] = []
-  const offered = new Set((loaded.detachments.get(exchange.catalogueId)?.options ?? []).map((option) => option.id))
+  const offered = isPatrolList(exchange)
+    ? new Set(combatPatrolsFor(loaded, exchange.catalogueId).map((patrol) => patrol.id))
+    : new Set((loaded.detachments.get(exchange.catalogueId)?.options ?? []).map((option) => option.id))
   const detachmentIds = exchange.detachmentIds.filter((id) => {
     if (offered.has(id)) return true
     unknown.push({ name: `Detachment ${id}`, reason: 'this rules version no longer offers it' })
@@ -827,6 +833,8 @@ function importTextRoster(
     }
   }
 
+  if (parsed.patrol) return importedPatrol(parsed.patrol, { title, faction, catalogueName: bookNames(faction).at(-1) ?? null }, loaded)
+
   const offered = loaded.detachments.get(faction.id)?.options ?? []
   // A list cut down to its units can keep its detachment's name on a line of its own above them.
   const unread = parsed.unread ?? []
@@ -859,14 +867,18 @@ function importTextRoster(
       ),
     ),
   ]
-  const detachments = whole.length
+  const matched = whole.length
     ? whole
     : detachmentName
       ? parts.flatMap((part) => detachmentsNamed(part, offered, translations, appNames, loaded))
       : enhancementDetachments()
+  // A list naming none can hold enhancements from more detachments than a saved list takes.
+  const detachments = matched.slice(0, DETACHMENTS_MAX)
   const unknown: UnmatchedName[] = parts
     .filter((part) => !known(part))
     .map((part) => ({ name: part, reason: unmatchedDetachmentReason(part, faction.id, importReachOf(loaded), appNames, removed) }))
+  for (const { id, name } of matched.slice(DETACHMENTS_MAX))
+    unknown.push({ name: vsDetachmentName(loaded, id) ?? name, reason: `a list takes at most ${DETACHMENTS_MAX} detachments` })
   for (const line of unread)
     if (line !== namedDetachment) unknown.push({ name: line, reason: 'this line is not understood by the text importer' })
   const detachmentIds = detachments.map((detachment) => detachment.id)
@@ -1274,6 +1286,36 @@ function importTextRoster(
     prints,
     keptSizes,
     sourceUnitCount: parsed.units.length,
+  }
+}
+
+/** A Combat Patrol named in text, matched whole: a patrol the book doesn't offer leaves nothing to import but its name. */
+function importedPatrol(
+  stated: NonNullable<TextRoster['patrol']>,
+  list: { title: string; faction: LoadedCatalogue['factions'][number]; catalogueName: string | null },
+  loaded: LoadedCatalogue,
+) {
+  const unknown: UnmatchedName[] = []
+  const patrol = combatPatrolsFor(loaded, list.faction.id).find((candidate) => slug(candidate.name) === slug(stated.name))
+  if (!patrol) unknown.push({ name: stated.name, reason: `${list.catalogueName ?? 'this faction'} has no Combat Patrol called that` })
+  const enhancement = patrol?.enhancements.find((candidate) => slug(candidate.name) === slug(stated.enhancement ?? ''))
+  if (patrol && stated.enhancement && !enhancement)
+    unknown.push({ name: stated.enhancement, reason: `${patrol.name} has no Enhancement called that, so it starts with its usual one` })
+  return {
+    name: list.title,
+    catalogueId: list.faction.id,
+    catalogueName: list.catalogueName,
+    detachmentIds: patrol ? [patrol.id] : [],
+    disposition: null,
+    limit: PATROL_LIMIT,
+    pointsBudget: null,
+    units: patrol ? [patrolPick(patrol.id, enhancement?.id)] : [],
+    unknown,
+    unplaced: [],
+    olderData: null,
+    prints: [],
+    keptSizes: new Set<number>(),
+    sourceUnitCount: 1,
   }
 }
 
@@ -1692,6 +1734,8 @@ export function exportRosterFile(
   dispositionNames: string[],
   rules: LoadedRules | null = null,
 ) {
+  const patrol = listPatrol(loaded, data)
+  if (patrol) return exportedPatrol(data, patrol, loaded)
   const file = data.format === 'ros' ? battleScribeRosterFile(data, loaded, rules, priced) : null
   return {
     text: file ? file.xml : toListText(listTextRoster(data, loaded, priced, dispositionNames, rules?.importNames?.datasheetNames), version),
@@ -1710,6 +1754,28 @@ export function exportRosterFile(
     omittedSelectionCount:
       data.detachmentIds.filter((id) => !loaded.detachments.get(data.catalogueId)?.options.some((option) => option.id === id)).length +
       unavailablePriceSelections(data, loaded).filter((problem) => problem.kind !== 'datasheet').length,
+  }
+}
+
+/** A Combat Patrol as readable text, the only export it has (`exportRosterSchema`). */
+function exportedPatrol(
+  data: ExportRosterInput,
+  patrol: CombatPatrol,
+  loaded: LoadedCatalogue,
+): {
+  text: string
+  name: string
+  omittedUnitCount: number
+  omittedSelectionCount: number
+  leftOutOfFile?: undefined
+  descriptions?: undefined
+} {
+  const faction = vsFactionName(loaded, data.catalogueId) ?? factionDisplayName(bookNameIn(loaded, data.catalogueId) ?? data.catalogueId)
+  return {
+    text: patrolListText({ name: data.name, faction, picks: data.units }, patrol, version),
+    name: data.name,
+    omittedUnitCount: 0,
+    omittedSelectionCount: 0,
   }
 }
 

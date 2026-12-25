@@ -14,7 +14,7 @@ The **Edit**/**Read** switch in the header, a pencil and an eye on a phone, hide
 
 [Discover](/rosters?view=discover) shows community rosters, armies fielded in finished public battles, and tournament lists together. Use **Source** to narrow the results. More matches load as you scroll. Community rosters show once they spend between 90% of their points limit and 10% over it, so half-built lists stay out; fielded armies and tournament lists always show. Community rows open the latest saved roster, and battle rows open the army as it was fielded.
 
-Discover cards show copies and opens from the past 14 days, including zero counts. The counters update while you browse, and the list keeps its order. Opens count once per signed-in player or visitor browser per list. Copies, including tournament lists saved through the import review, count once per signed-in player or, without an account, once per network per list.
+Discover cards show copies and opens from the past 14 days, including zero counts. The counters update while you browse, and the list keeps its order. Opens count once per signed-in player or visitor browser per list. Copies count once per signed-in player or, without an account, once per network per list.
 
 Choose **Duplicate** to open your own copy in the builder. From the builder’s **Roster actions** menu, choose **Track a battle** to start setup with that roster.
 

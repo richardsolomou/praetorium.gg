@@ -47,12 +47,13 @@ import {
   pointsBudgetOf,
   pointsSpent,
 } from '../core/battle'
+import { splitUnitPicks } from '../core/unitSplit'
 import { type BattleView, battleView, saysOffLeaderboard } from '../core/battleView'
 import { battleReport, type ReportEntry } from '../core/battleReport'
-import { battleClock, type BattleClock } from '../core/battleClock'
+import { type BattleClock } from '../core/battleClock'
 import { ROSTER_NOT_USABLE } from '../core/rosterUse'
-import { battleLogThroughSeq, battleTimeline, type ReplayPoint } from '../core/battleReplay'
-import { compactReplayFrames } from '../core/replayFrames'
+import { battleLogThroughSeq, battleTimeline, drawMoments, type ReplayPoint } from '../core/battleReplay'
+import { compactSentFrames, type SentFrame, sentFrame } from '../core/replayFrames'
 import type { WebPushSubscription } from '../core/notifications'
 import { refuse } from '../core/battlePrimitives'
 import { REPLAY_BATCH_SIZE } from '../contracts/battles'
@@ -70,6 +71,7 @@ import { StandingsService } from './services/standingsService'
 import { AdminLeaderboardService } from './services/adminLeaderboardService'
 import { ProfileService } from './services/profileService'
 import { PreferencesService } from './services/preferencesService'
+import { BattleClocks } from './battleClocks'
 import { actingSeatIn, foldHistory, mayWatch, mustFindBattle, isSeated, refereeIdIn, reportScore } from './services/battleHistory'
 import { StandingsRefresh } from './standingsRefresh'
 import type { ScoringDraft } from '../core/scoringDraft'
@@ -98,6 +100,7 @@ type SpectatorScreen = {
   report: ReturnType<typeof battleReport>
   timeline: ReplayPoint[]
 }
+type ReplayFrame = Pick<SpectatorScreen, 'view' | 'clock' | 'missions' | 'report'> & { kind: 'replay' }
 
 /**
  * A link resolves to a seated screen, a spectator screen, or nothing.
@@ -148,6 +151,7 @@ type SubmitArgs = [
 ]
 
 export class PraetoriumService {
+  private readonly clocks = new BattleClocks()
   readonly sealedEventService: SealedEventService
   readonly sealedEventResultsService: SealedEventResultsService
   readonly groupService: GroupService
@@ -233,7 +237,11 @@ export class PraetoriumService {
     const allowed = byId(invitable)
     // Joining a group is consent to play its members, so a group game needs no friendship; the product database checks membership again.
     const groupToken = typeof input === 'object' ? input.groupToken : undefined
-    const { group = null, league = null } = (groupToken && (await this.groupService.groupWithLeague(groupToken, userId))) || {}
+    const {
+      id: groupId = null,
+      group = null,
+      league = null,
+    } = (groupToken && (await this.groupService.groupWithLeague(groupToken, userId))) || {}
     if (groupToken) {
       const members = new Set(group?.members.filter((member) => member.status === 'accepted').map((member) => member.userId))
       if (!group || !members.has(userId) || invited.some((id) => !members.has(id)))
@@ -276,7 +284,7 @@ export class PraetoriumService {
           clockLimitMinutes: null,
           ...(settings.manual ? { manual: true } : {}),
         },
-        ...(group ? [{ kind: 'set-battle-group' as const, groupId: group.id }] : []),
+        ...(groupId ? [{ kind: 'set-battle-group' as const, groupId }] : []),
         ...(refereeId ? [{ kind: 'appoint-referee' as const, refereeId }] : []),
         ...(fixture && league?.clockLimitMinutes ? [{ kind: 'fix-clock' as const, minutes: league.clockLimitMinutes }] : []),
       ],
@@ -694,15 +702,35 @@ export class PraetoriumService {
     return this.visibleScreen(history, userId, rules)
   }
 
-  private async visibleScreen(history: BattleHistory, userId: string | null, rules?: BattleReadRules | null): Promise<BattleScreen> {
+  /** `screen`, and with `log` the reader's own copy of the history where they act in the battle, both of one read. */
+  async openedBattle(
+    token: string,
+    userId: string | null,
+    rules: BattleReadRules | null,
+    { log }: { log: boolean },
+  ): Promise<{ screen: BattleScreen; workspace?: BattleWorkspace }> {
+    const history = await mustFindBattle(this.repository, token)
+    const screen = await this.visibleScreen(history, userId, rules)
+    if (!log || !userId || screen.kind !== 'battle') return { screen }
+    return { screen, workspace: this.workspace(history, userId, await this.refereeName(history), screen) }
+  }
+
+  /** Who reads this battle, `SPECTATOR_ID` for anyone who doesn't act in it, or null where they may not see it at all. */
+  private async reader(history: BattleHistory, userId: string | null) {
     // A referee sits in no seat but plays every army, so they read the screen a seat reads, without its owner's data.
     const viewerId = userId && (await this.actingSeat(history, userId)) ? userId : SPECTATOR_ID
-    const refereeName = await this.refereeName(history)
-    if (viewerId !== SPECTATOR_ID) return this.seatedScreen(history, viewerId, rules, refereeName).screen
-    const { screen } = this.battleScreen(history, viewerId, rules, refereeName)
     // Everyone else either watches or is told no. Nobody arrives here to sit down:
     // the seats were filled when the battle was created.
-    if (!mayWatch(history)) return { kind: 'unavailable' }
+    if (viewerId === SPECTATOR_ID && !mayWatch(history)) return null
+    return { viewerId, refereeName: await this.refereeName(history) }
+  }
+
+  private async visibleScreen(history: BattleHistory, userId: string | null, rules?: BattleReadRules | null): Promise<BattleScreen> {
+    const reader = await this.reader(history, userId)
+    if (!reader) return { kind: 'unavailable' }
+    const { viewerId, refereeName } = reader
+    if (viewerId !== SPECTATOR_ID) return this.seatedScreen(history, viewerId, rules, refereeName).screen
+    const { screen } = this.battleScreen(history, viewerId, rules, refereeName)
     const report = this.viewerReport(history, rules)
     return {
       kind: 'spectator',
@@ -730,11 +758,13 @@ export class PraetoriumService {
     if (!entry || command?.kind !== 'attach-roster' || (command.playerId ?? entry.by) !== playerId) return null
     const picks = command.roster.built && fieldedPicks(command.roster.built)
     if (!picks) return null
+    const found = splitUnitPicks(history.log, playerId, rosterSeq, picks)
+    const split = found.length ? { split: found } : {}
     // The command's own freeze always wins; a list fielded without one reads what the server froze of it since, off the
     // click, from the battle's freeze cache (`battle_combat_freezes`), and says so while that freeze is still to come.
-    if (command.roster.frozenCombat) return { frozen: command.roster.frozenCombat, picks }
+    if (command.roster.frozenCombat) return { frozen: command.roster.frozenCombat, picks, ...split }
     const cached = await this.repository.combatFreeze(history.battle.id, rosterSeq)
-    if (cached?.frozen) return { frozen: cached.frozen, picks }
+    if (cached?.frozen) return { frozen: cached.frozen, picks, ...split }
     return cached?.status === 'pending' ? { pending: true as const } : null
   }
 
@@ -753,6 +783,7 @@ export class PraetoriumService {
       history.players.map((player) => player.id),
       history.players.map((player) => player.side),
       rules,
+      this.clocks.walk(history.battle.id, history.players, history.log).advances,
     )
   }
 
@@ -772,33 +803,19 @@ export class PraetoriumService {
 
   async replayBatch(token: string, userId: string | null, seqs: readonly number[], rules?: BattleReadRules | null) {
     const history = await mustFindBattle(this.repository, token)
-    const current = await this.visibleScreen(history, userId, rules)
-    if (current.kind === 'unavailable') return current
+    const reader = await this.reader(history, userId)
+    if (!reader) return { kind: 'unavailable' as const }
     const available = new Set(history.log.map((entry) => entry.seq))
     if (seqs.length < 1 || seqs.length > REPLAY_BATCH_SIZE || seqs.some((seq) => !Number.isInteger(seq) || !available.has(seq))) {
       throw new Response('no such battle event', { status: 404 })
     }
-    const playerIds = history.players.map((player) => player.id)
-    const sides = history.players.map((player) => player.side)
-    const viewerId = current.kind === 'battle' ? userId! : SPECTATOR_ID
-    const refereeName = current.view.referee?.name ?? null
-    return {
-      kind: 'replay-batch' as const,
-      ...compactReplayFrames(
-        seqs.map((seq) => {
-          const log = battleLogThroughSeq(history.log, seq)
-          const frame = this.battleScreen({ ...history, log }, viewerId, rules, refereeName).screen
-          return {
-            kind: 'replay' as const,
-            view: frame.view,
-            // A past moment is read back, so nothing in it keeps counting.
-            clock: { ...frame.clock, running: null },
-            missions: frame.missions,
-            report: battleReport(history.players, log, playerIds, sides, rules),
-          }
-        }),
-      ),
-    }
+    const log = servedBattleLog(history.battle.id, history.log)
+    const frames = drawMoments(history.players, log, seqs, rules, ({ state, clock, report }, previous?: SentFrame<ReplayFrame>) => {
+      const { view, missions } = this.drawScreen(history, state, clock, reader.viewerId, rules, reader.refereeName)
+      // A past moment is read back, so nothing in it keeps counting. Taken as sent at once, before the walk moves on.
+      return sentFrame<ReplayFrame>({ kind: 'replay', view, clock: { ...clock, running: null }, missions, report }, previous)
+    })
+    return { kind: 'replay-batch' as const, ...compactSentFrames(seqs.map((seq) => frames.get(seq)!)) }
   }
 
   /** A readable account of the battle. Derived from the log, so nothing is stored for it. */
@@ -962,31 +979,41 @@ export class PraetoriumService {
     }
   }
 
-  /** The only place a visibility-filtered battle view is built, with the fold it was drawn from. */
+  /** The battle's screen as it stands, with the fold it was drawn from. */
   private battleScreen(
     history: BattleHistory,
     userId: string,
     rules?: BattleReadRules | null,
     refereeName: string | null = null,
   ): { screen: SeatedScreen; state: BattleState } {
-    const fold = battleFoldArgs(history.players, servedBattleLog(history.battle.id, history.log))
-    const state = reduceBattle(...fold)
+    const state = reduceBattle(...battleFoldArgs(history.players, servedBattleLog(history.battle.id, history.log)))
+    // The stored log, not the served one: serving only gives a pick its `vs`, which the fold copies and never reads.
+    const { clock } = this.clocks.walk(history.battle.id, history.players, history.log)
+    return { screen: this.drawScreen(history, state, clock, userId, rules, refereeName), state }
+  }
+
+  /** The only place a visibility-filtered battle view is built, from a fold it gives the rules' own cards. */
+  private drawScreen(
+    history: BattleHistory,
+    state: BattleState,
+    clock: BattleClock,
+    userId: string,
+    rules: BattleReadRules | null | undefined,
+    refereeName: string | null,
+  ): SeatedScreen {
     if (rules) hydrateAuthoritativeAwards(state, rules)
     const view = battleView(history.battle, history.players, state, userId, refereeName, battleViewRules(state, rules))
     const missionForSide = (side: number) => (rules ? resolvedMissionForSide(state, rules, side) : null)
     // A referee's mission is the side they act from, the opener's, as setup completes its steps from it.
     const viewerSide = state.players.find((player) => player.id === actingSeat(state, userId))?.side
     return {
-      screen: {
-        kind: 'battle',
-        view: saysOffLeaderboard(state, history.players, { keptOff: Boolean(history.keptOff), imported: Boolean(history.imported) })
-          ? { ...view, offLeaderboard: true }
-          : view,
-        clock: battleClock(...fold),
-        mission: viewerSide === undefined ? null : missionForSide(viewerSide),
-        missions: [...new Set(view.players.map((player) => player.side))].map((side) => ({ side, mission: missionForSide(side) })),
-      },
-      state,
+      kind: 'battle',
+      view: saysOffLeaderboard(state, history.players, { keptOff: Boolean(history.keptOff), imported: Boolean(history.imported) })
+        ? { ...view, offLeaderboard: true }
+        : view,
+      clock,
+      mission: viewerSide === undefined ? null : missionForSide(viewerSide),
+      missions: [...new Set(view.players.map((player) => player.side))].map((side) => ({ side, mission: missionForSide(side) })),
     }
   }
 

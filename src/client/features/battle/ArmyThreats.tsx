@@ -1,15 +1,14 @@
-import { useQuery } from '@tanstack/react-query'
 import { Crosshair } from 'lucide-react'
 import { posthog } from 'posthog-js'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { DialogBody, DialogDescription, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { Problem } from '../../components/Problem'
-import { combatantDatasheetsQuery } from '../../queries'
 import type { Army, Side } from '../../sides'
 import { BattleDialogContent, BattlePromptDialog } from './BattlePromptDialog'
 import { onTheTable } from '../../../core/battle'
-import { armyThreats, survivingUnits, threatReach } from './threats'
+import { armyThreats, threatReach } from './threats'
+import { useSurvivingUnits } from './useSurvivingUnits'
 import { formationLabel } from './setup/chrome'
 import { tint } from './battleTints'
 import { OUTLINE_TAG } from '../../components/rosterSetup'
@@ -19,21 +18,9 @@ import { RetiredRulesVersion } from '../../offline/offlineRefusal'
 /** `token` is the stored battle whose frozen army the threats read, absent for the sample battle. */
 export function ArmyThreats({ army, side, token }: { army: Army; side: Side; token: string | undefined }) {
   const [open, setOpen] = useState(false)
-  const built = army.roster?.built
-  const { rows, request } = survivingUnits(army.units, built?.picks)
-  const query = combatantDatasheetsQuery({
-    catalogueId: built?.catalogueId ?? '',
-    detachmentIds: built?.detachmentIds ?? [],
-    ...request,
-    fielded: true,
-    fieldedAt: army.roster?.fieldedAt,
-    ...(token && army.rosterSeq ? { battle: { token, playerId: army.playerId, rosterSeq: army.rosterSeq } } : {}),
-  })
-  const reads = request.pickIndices.length > 0
-  const { data, error, isPending } = useQuery({ ...query, enabled: open && reads })
+  const { rows, data, error, loading } = useSurvivingUnits(army, token, open)
   if (!rows.length) return null
   const threats = armyThreats(rows, data)
-  const loading = reads && isPending
 
   return (
     <>

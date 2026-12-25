@@ -22,6 +22,31 @@ it('names a faction in each language its faction keyword is translated into', ()
   fs.rmSync(directory, { recursive: true })
 })
 
+it('leaves out a sentence the community files give a name', () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-translations-'))
+  fs.mkdirSync(path.join(directory, 'translations', 'data'), { recursive: true })
+  fs.writeFileSync(
+    path.join(directory, 'translations', 'data', 'es.json'),
+    JSON.stringify({ 'Swift Hunt': 'An invented sentence saying what this does.', 'Vile Vigour': 'Vigor vil.' }),
+  )
+  fs.writeFileSync(
+    path.join(directory, 'translations', 'data', 'ja.json'),
+    JSON.stringify({
+      'Swift Hunt': '架空の説明文である。',
+      'Slow Hunt': '架空の説明文である．',
+      'Long Hunt': '架空の一文。続きには句点がない',
+      'Lost Hunt': '架空の説明文であり'.repeat(5),
+      'Null Hunt': '架空の警衛団（ルビ、架空の警衛団：カクウ・ノ・ケイエイダン）',
+    }),
+  )
+
+  const translations = loadCatalogueTranslations(directory)
+  expect(['Swift Hunt', 'Slow Hunt', 'Long Hunt', 'Lost Hunt'].filter((name) => translations.has(name))).toEqual([])
+  expect(translations.get('Null Hunt')).toHaveLength(1)
+  expect(translations.get('Vile Vigour')).toEqual(['Vigor vil.'])
+  fs.rmSync(directory, { recursive: true })
+})
+
 it('names a faction by every spelling the official app gives it, under each name a catalogue can have', () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-translations-'))
   const base = composition.editions.find((entry) => entry.base)!

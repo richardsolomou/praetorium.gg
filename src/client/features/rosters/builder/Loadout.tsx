@@ -34,6 +34,7 @@ import {
   type LoadoutModel,
   type LoadoutUnit,
   type WeaponProfileData,
+  lineChoosesMelee,
   profilesCarry,
   viewedWeapons,
   orderedChoices,
@@ -49,6 +50,7 @@ import {
   type OptionNote,
   SpecialChoice,
   SpreadChoice,
+  standingMark,
   type StandingWargear,
   WargearRow,
 } from './LoadoutControls'
@@ -340,13 +342,31 @@ export function Loadout({
   const profile = primaryUnitProfile(sheet, sheets?.carriers)
   const lines = distinctUnitLines(sheet)
 
-  const viewed = showOptions ? null : viewedWeapons(unit, weapons, sheet.profiles, { slotLabels })
-  const mark: WeaponMark | undefined = standing
-    ? (profiles) => {
-        const carries = (piece: string) => profilesCarry(profiles, piece)
-        return { fallen: standing.fallen(carries), sought: standing.sought(carries), left: standing.left(carries) }
-      }
-    : undefined
+  const held = <Weapon extends WeaponProfileData>(profiles: readonly Weapon[]) =>
+    profiles.filter((weapon) => !standing?.half?.absent((piece) => profilesCarry([weapon], piece)))
+  const read = showOptions ? null : viewedWeapons(unit, weapons, sheet.profiles, { slotLabels })
+  const half = standing?.half
+  const melee = read && half ? held(weaponTotals(read.melee.flatMap((group) => group.weapons))) : []
+  // The kinds of model are the whole unit's, so a half lists its melee weapons together, each with its own count, and asks
+  // for a choice only where a model of its own has one, which nothing says where the list tells no models apart.
+  const viewed =
+    read && half
+      ? {
+          ...read,
+          ranged: held(read.ranged),
+          melee: [
+            {
+              key: 'unit',
+              name: '',
+              count: half.models,
+              weapons: melee,
+              slotOf: read.slotOf,
+              choose: read.melee.some((group) => group.choose) && (half.lines?.some((line) => lineChoosesMelee(line, melee)) ?? true),
+            },
+          ],
+        }
+      : read
+  const mark = standing && standingMark(standing)
   const { models, loose } = divide(unit)
   const cards = controlsOnly ? unit.models.filter((model) => model.rows.length || models.has(model)) : unit.models
   const pick = pickIndex === null ? undefined : picks[pickIndex]

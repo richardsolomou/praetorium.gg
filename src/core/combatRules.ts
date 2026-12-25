@@ -195,7 +195,10 @@ export type CombatRuleEffect = {
   targetSaveModifier?: number
   damageDivisor?: number
   options?: Partial<
-    Pick<CombatOptions, 'hitModifier' | 'woundModifier' | 'hitReroll' | 'woundReroll' | 'cover' | 'singleRerolls' | 'snapShooting'>
+    Pick<
+      CombatOptions,
+      'hitModifier' | 'woundModifier' | 'hitReroll' | 'woundReroll' | 'cover' | 'singleRerolls' | 'snapShooting' | 'targetableWithin'
+    >
   >
   feelNoPain?: number
   psychicFeelNoPain?: number
@@ -204,7 +207,18 @@ export type CombatRuleEffect = {
    * Rolls repeat for each attacking model, or once per point of the attacker's highest Toughness; sacrifice is how many
    * of the attacker's own models the ability destroys before it attacks.
    */
-  mortalWounds?: NonNullable<CombatInput['mortalWounds']>[number] & { perModel?: boolean; perToughness?: boolean; sacrifice?: number }
+  mortalWounds?: NonNullable<CombatInput['mortalWounds']>[number] & {
+    perModel?: boolean
+    perToughness?: boolean
+    sacrifice?: number
+    /** On a defender's effect: the unit whose attacks destroyed the rule's model suffers them (`combatRetaliations`). */
+    onDestroyer?: true
+  }
+  /**
+   * On a defender's effect: a destroyed model stays to attack, on this D6 result where the rule needs one, once its
+   * attackers have finished or as its own unit fights (`combatRetaliations`).
+   */
+  afterDestroyed?: { min?: number; when: 'after-attacker' | 'with-unit' }
   damageReroll?: 'ones' | 'any'
   damageReduction?: number
   /**
@@ -364,6 +378,15 @@ const actsBesideDamage = ({ reading }: CombatRule) =>
     !reading.legacy.length &&
     reading.shown?.choices.some((choice) => choice.effects.length),
   )
+
+/** Whether an effect is what a destroyed model does to its attackers, which `combatRetaliations` alone works out. */
+export const fightsBack = (effect: CombatRuleEffect) =>
+  effect.role === 'defender' && Boolean(effect.afterDestroyed || effect.mortalWounds?.onDestroyer)
+/** Whether that is all a rule does, so an answer without its retaliation leaves the whole rule out. */
+export const onlyFightsBack = (rule: CombatRule) => {
+  const effects = combatRuleChoices(rule).flatMap((choice) => choice.effects)
+  return effects.length > 0 && effects.every(fightsBack)
+}
 
 /**
  * Whether a rule does something for one of `roles` that the simulator recognises but cannot apply: nothing counts it in
@@ -1242,7 +1265,7 @@ const weaponScoped = (effect: CombatRuleEffect) =>
   Boolean(effect.weapon || effect.excludedWeapons || effect.requiresWeaponKeyword || effect.lacksWeaponKeyword)
 
 /** Whether an effect reaches the weapon of that name: the one it names, where it names one, and none it leaves out. */
-const reachesWeapon = (effect: CombatRuleEffect, name: string) =>
+export const reachesWeapon = (effect: CombatRuleEffect, name: string) =>
   (!effect.weapon || weaponKey(effect.weapon) === weaponKey(name)) &&
   !effect.excludedWeapons?.some((excluded) => weaponKey(excluded) === weaponKey(name))
 
@@ -1257,7 +1280,7 @@ export function snapShootingRoll(attacker: {
   return rolls.length ? Math.min(...rolls) : undefined
 }
 
-const STEALTH = /^stealth$/i
+export const STEALTH = /^stealth$/i
 
 export function combatRuleOptions(
   rules: readonly ActiveCombatRule[],
@@ -1289,6 +1312,8 @@ export function combatRuleOptions(
         if (next && rerollRank[next] > rerollRank[result[field] ?? 'none']) result[field] = next
       }
       if (effect.options.singleRerolls) result.singleRerolls = [...(result.singleRerolls ?? []), ...effect.options.singleRerolls]
+      if (effect.options.targetableWithin)
+        result.targetableWithin = Math.min(result.targetableWithin ?? Infinity, effect.options.targetableWithin)
     }
   return result
 }
@@ -1450,14 +1475,15 @@ export function combatRuleMortals(...args: Parameters<typeof combatRuleMortalSou
 }
 
 /**
- * Each separate mortal wound ability the rules give an attack. A per-model one also names its pool: the rule, the weapon
- * it needs and its terms, which another member of an attached unit shares when it rolls the same effect.
+ * Each separate mortal wound ability the rules give an attack. A per-model one, or one rolled for attacking the target,
+ * also names its pool: the rule, the weapon it needs and its terms, which another member of an attached unit shares when it
+ * rolls the same effect.
  */
 export function combatRuleMortalSources(
   rules: readonly ActiveCombatRule[],
   phase: CombatPhase,
   targetKeywords: readonly string[],
-  weapons: readonly { profile: { name: string } }[],
+  weapons: readonly { profile: { name: string }; weapon?: { range?: number } | null }[],
   models: number,
   toughness: number | null = null,
 ) {
@@ -1473,8 +1499,16 @@ export function combatRuleMortalSources(
         (mortals.perToughness && !toughness)
       )
         return []
-      const ability = { ...mortals, rolls: mortals.perToughness ? toughness! : mortals.perModel ? models : mortals.rolls }
-      return [{ pool: mortals.perModel ? mortalPool(rule.name, effect.weapon, mortals) : null, ability }]
+      // Rolled for attacking the target, so only where one of the weapons it reaches attacks, as far as the farthest does.
+      const reached = mortals.withAttacks ? weapons.filter(({ profile }) => reachesWeapon(effect, profile.name)) : []
+      if (mortals.withAttacks && !reached.length) return []
+      const range = Math.max(...reached.map(({ weapon }) => weapon?.range ?? Infinity))
+      const ability = {
+        ...mortals,
+        rolls: mortals.perToughness ? toughness! : mortals.perModel ? models : mortals.rolls,
+        ...(mortals.withAttacks && Number.isFinite(range) ? { range } : {}),
+      }
+      return [{ pool: mortals.perModel || mortals.withAttacks ? mortalPool(rule.name, effect.weapon, mortals) : null, ability }]
     }),
   )
 }

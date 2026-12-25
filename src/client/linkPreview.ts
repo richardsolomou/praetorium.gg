@@ -4,7 +4,8 @@ import type { Datasheet } from '../contracts/catalogue'
 import type { RosterVisibility } from '../core/savedRoster'
 import type { ServiceRecord } from '../core/serviceRecord'
 import { playerColour, sideColour } from '../core/playerColours'
-import { clipped, countLabel, placingLabel } from '../core/text'
+import { clipped, countLabel } from '../core/text'
+import { recordLabel } from '../core/tournamentRecord'
 import { battleSizeTitle } from '../core/battleFormat'
 import { STATUS_DESCRIPTION } from '../contracts/serviceStatus'
 import { datasheetDescription, datasheetPoints } from './datasheetSummary'
@@ -192,12 +193,11 @@ export function rosterPreview(
 }
 
 /**
- * A tournament list as its placing and event, then its army, points and record. Its detachments are the names its
+ * A tournament list as its record and event, then its army and points. Its detachments are the names its
  * faction gives the IDs it carries; one the faction no longer has is left out rather than shown as an ID.
  */
 export function winningListPreview(
   list: {
-    placing: number
     record: string
     points: number
     limit: number
@@ -207,7 +207,7 @@ export function winningListPreview(
   faction: { displayName: string; detachments: readonly { id: string; name: string }[] } | null,
   mark: PreviewFaction | null = null,
 ): LinkPreview {
-  const name = clip(`${placingLabel(list.placing)} · ${list.event.name}`)
+  const name = clip(`${recordLabel(list.record)} · ${list.event.name}`)
   const points = `${list.points} / ${list.limit} points`
   const detachments =
     list.detachmentIds
@@ -217,7 +217,7 @@ export function winningListPreview(
   const factionName = faction?.displayName ?? null
   return {
     title: name,
-    description: [factionName, detachments, points, list.record].filter(Boolean).join(' · '),
+    description: [factionName, detachments, points].filter(Boolean).join(' · '),
     card: { kind: 'roster', name, faction: factionName, detachments, points, spent: { points: list.points, limit: list.limit }, mark },
   }
 }
@@ -356,7 +356,7 @@ const ROSTER_LIBRARY_PAGES = {
   'tournament-lists': {
     name: 'Tournament lists',
     title: 'Warhammer 40,000 tournament lists',
-    description: 'Browse published Warhammer 40,000 tournament lists by placing, event, and faction, and import one as your own roster.',
+    description: 'Browse published Warhammer 40,000 tournament lists by record, event, and faction, and import one as your own roster.',
   },
   played: {
     name: 'Played lists',

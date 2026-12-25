@@ -4,6 +4,7 @@ import { emptyLocalState } from '../../contracts/localState'
 import { saveRosterSchema } from '../../contracts/schemas'
 import { saveRoster, sharedRoster } from '../functions'
 import { reviewRosterSetup } from '../features/rosters/rosterSetupReview'
+import { savingAtOnce } from './localState.fixtures'
 import { configureLocalRuntime, stopLocalRuntime } from './localRuntime'
 
 const mocks = vi.hoisted(() => ({
@@ -19,7 +20,7 @@ vi.mock('../functions', async (importOriginal) => ({
   priceRoster: mocks.price,
 }))
 vi.mock('../../server/functions', () => ({ saveRoster: mocks.directSave, sharedRoster: mocks.shared }))
-vi.mock('./localStorage', () => ({ localStateStorage: mocks.storage }))
+vi.mock('./localStorage', () => ({ localStateStorage: (owner: string) => savingAtOnce(mocks.storage(owner)) }))
 vi.mock('./construction', () => ({ localConstruction: () => null }))
 vi.mock('../nativeBridge', () => ({ nativeBridgeVersion: () => mocks.native, supportsNativeLocalState: () => false }))
 vi.mock('../../server/functions/offline', () => ({ syncRoster: mocks.sync, syncAction: vi.fn(), syncBattleCommand: vi.fn() }))
@@ -100,6 +101,27 @@ it("says a save built from an older app's copy never read the customisations, th
   expect(marked()).toEqual([undefined])
 })
 
+it('keeps saying a save never read the abilities taken away once a refetch marks the device copy it was built from', async () => {
+  const whole = { ...original, customUnits: true, removedAbilities: true, createdAt: 1, updatedAt: 1 }
+  state.documents['roster:army'] = { data: whole, serverVersion: 1 }
+  await saveRoster({ data: { ...original, limit: 1500 }, fromOlderCopy: 'removed' })
+  expect(state.operations.map((operation) => operation.input)).toMatchObject([{ customUnits: true }])
+  expect((state.operations[0]!.input as { removedAbilities?: true }).removedAbilities).toBeUndefined()
+})
+
+it('says a save read the abilities a customisation takes away only when it edits a copy that kept them', async () => {
+  const marked = () => state.operations.map((operation) => (operation.input as { removedAbilities?: true }).removedAbilities)
+  // A copy saved by an app that read customisations but dropped what they take away.
+  state.documents['roster:army'] = { data: { ...original, customUnits: true, createdAt: 1, updatedAt: 1 }, serverVersion: 1 }
+  await saveRoster({ data: { ...original, limit: 1000 } })
+  const older = marked()
+  state = emptyLocalState('alice')
+  const whole = { ...original, customUnits: true, removedAbilities: true, createdAt: 1, updatedAt: 1 }
+  state.documents['roster:army'] = { data: whole, serverVersion: 1 }
+  await saveRoster({ data: { ...original, limit: 1500 } })
+  expect({ older, current: marked() }).toEqual({ older: [undefined], current: [true] })
+})
+
 it('accepts the existing builder empty-preparation default for an unchanged null-preparation roster', async () => {
   const reviewed = { ...original, prep: { stratagems: [], secondaries: [], reminders: [], remindersEnabled: true } }
   await saveRoster({ data: { ...reviewed, limit: 1000 } }, reviewed)
@@ -112,7 +134,11 @@ it('uses the captured server version and receipt for a native-v3 account save', 
   const saved = await nativeSave()
   expect({ saved, request: mocks.sync.mock.calls[0]?.[0].data, directWrites: mocks.directSave.mock.calls.length }).toEqual({
     saved: { id: 'army', updatedAt: 9 },
-    request: { ...receipt, owner: 'alice', roster: { ...original, limit: 1000, printedDefaults: true, customUnits: true } },
+    request: {
+      ...receipt,
+      owner: 'alice',
+      roster: { ...original, limit: 1000, printedDefaults: true, customUnits: true, removedAbilities: true, combatPatrols: true },
+    },
     directWrites: 0,
   })
 })
@@ -123,8 +149,16 @@ it('preserves the same server receipt and candidate after an uncertain native sa
   await expect(nativeSave()).rejects.toThrow('Connection lost')
   await nativeSave()
   expect(mocks.sync.mock.calls.map(([request]) => request.data)).toEqual([
-    { ...receipt, owner: 'alice', roster: { ...original, limit: 1000, printedDefaults: true, customUnits: true } },
-    { ...receipt, owner: 'alice', roster: { ...original, limit: 1000, printedDefaults: true, customUnits: true } },
+    {
+      ...receipt,
+      owner: 'alice',
+      roster: { ...original, limit: 1000, printedDefaults: true, customUnits: true, removedAbilities: true, combatPatrols: true },
+    },
+    {
+      ...receipt,
+      owner: 'alice',
+      roster: { ...original, limit: 1000, printedDefaults: true, customUnits: true, removedAbilities: true, combatPatrols: true },
+    },
   ])
 })
 

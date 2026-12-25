@@ -3,7 +3,7 @@ import { nicknamedUnit } from './unitNotes'
 import { attachedUnitList, attachedHost, attachedUnits } from './attachedUnits'
 import { refuse, sidePlayers } from './battlePrimitives'
 import { countedIn, type Passenger, type TransportLoad, transportLoad, transportRule } from './transport'
-import type { SubmittedUnit, UnitState, Command, Refusal, BattleState } from './battle'
+import type { GrantPick, SubmittedUnit, UnitState, Command, Refusal, BattleState } from './battle'
 
 export const UNIT_FORMATIONS = ['battlefield', 'strategic-reserves', 'deep-strike', 'embarked'] as const
 export type UnitFormation = (typeof UNIT_FORMATIONS)[number]
@@ -58,6 +58,41 @@ function equipmentOf(transport: Carrier) {
   if (!transport.wargear && !transport.modelLines) return undefined
   const models = (transport.modelLines ?? []).map((line, at) => ({ name: line.name, count: transport.lines?.[at]?.alive ?? line.models }))
   return [...(transport.wargear ?? []), ...models]
+}
+
+type Split = Pick<UnitState, 'key' | 'splitFrom'>
+/** The half of a split unit that starts in the transport that split it, which keeps the unit's key and place. */
+export const isFirstHalf = (unit: Split) => unit.splitFrom?.key === unit.key
+export const isSecondHalf = (unit: Split) => unit.splitFrom !== undefined && unit.splitFrom.key !== unit.key
+
+/**
+ * The key of the fielded unit a battle unit comes from: its own, or for either half of a split unit the one it was fielded
+ * as. Every reader finds a unit's place in the list through it, as a second half stands after the list's units.
+ */
+export const splitOriginKey = (unit: Split) => unit.splitFrom?.key ?? unit.key
+
+/** The place in its army a battle unit was fielded at, which a split unit's first half keeps, or -1 where the army holds no such unit. */
+export const fieldedPlace = (units: readonly Pick<UnitState, 'key'>[], unit: Split) =>
+  units.findIndex((candidate) => candidate.key === splitOriginKey(unit))
+
+/**
+ * Why a split unit's half cannot make this move in setup: its first half stays in the transport that split it until the unit
+ * is rejoined, and its second starts anywhere but there, as the rule says the other half starts in another one.
+ */
+export function splitMoveRefusal(
+  units: readonly UnitState[],
+  attached: readonly UnitState[],
+  formation: UnitFormation,
+  transportKey?: string,
+): Refusal | null {
+  for (const unit of attached) {
+    if (isFirstHalf(unit) && unit.embarkedIn && (formation !== 'embarked' || transportKey !== unit.embarkedIn))
+      return refuse('split-embarked', `${unit.name} starts in the transport that split it; rejoin the unit to move it`)
+    if (!isSecondHalf(unit) || formation !== 'embarked') continue
+    if (units.find((candidate) => candidate.key === unit.splitFrom!.key)?.embarkedIn === transportKey)
+      return refuse('split-embarked', `${unit.name} cannot start in the transport that split it`)
+  }
+  return null
 }
 
 /** What a transport holds if these passengers ride in it, or why they cannot. */
@@ -136,6 +171,8 @@ export function unitFormationRefusal(
   command: Pick<Extract<Command, { kind: 'set-unit-formation' }>, 'unitKey' | 'formation' | 'transportKey'>,
 ): Refusal | null {
   const attached = attachedUnits(player.units, command.unitKey)
+  const split = state.status === 'setup' ? splitMoveRefusal(player.units, attached, command.formation, command.transportKey) : null
+  if (split) return split
   if (command.formation === 'embarked') {
     if (!command.transportKey) return refuse('invalid-transport', 'choose a transport for the embarked unit')
     const transport = player.units.find((unit) => unit.key === command.transportKey)
@@ -253,6 +290,8 @@ export const fieldedUnits = (submitted: readonly SubmittedUnit[]): UnitState[] =
  * are judged last, so the unit that grew is the one left out rather than another passenger.
  */
 export function startingEmbarks(fielded: readonly UnitState[], edited: readonly string[] = []): UnitState[] {
+  // Most lists start nobody embarked, and every fold of a battle asks this of each army it fields, so theirs stay as they are.
+  if (!fielded.some((unit) => unit.startsEmbarkedIn)) return [...fielded]
   const units = fielded.map((unit) => ({ ...unit }))
   const table = settingUp(units)
   const changed = new Set(edited)
@@ -367,4 +406,21 @@ export function casualtyRefusal(units: readonly UnitState[], command: Extract<Ca
     if (left + command.delta > models * wounds) return refuse('out-of-range', 'that is more wounds than the unit has')
   }
   return embarkedCapacityError(units, unit, casualtyOutcome(unit, command))
+}
+
+const holdsDeployment = (unit: UnitState, ability: GrantPick['ability']) =>
+  ability === 'deep-strike' ? Boolean(unit.formationOptions?.includes(ability)) : Boolean(unit.prebattleRules?.includes(ability))
+
+/** Gives a unit a deployment ability a pick brings, or takes it away, without touching the arrays its roster froze. */
+export function giveDeployment(unit: UnitState, ability: GrantPick['ability'], on: boolean) {
+  if (ability === 'deep-strike')
+    unit.formationOptions = on ? [...(unit.formationOptions ?? []), ability] : unit.formationOptions?.filter((option) => option !== ability)
+  else unit.prebattleRules = on ? [...(unit.prebattleRules ?? []), ability] : unit.prebattleRules?.filter((rule) => rule !== ability)
+}
+
+/** Records a rule's pick of a unit, and gives it the ability the pick brings where it lacks it. */
+export function grantDeployment(unit: UnitState, rule: string, ability: GrantPick['ability']) {
+  const added = !holdsDeployment(unit, ability)
+  if (added) giveDeployment(unit, ability, true)
+  unit.picked = [...(unit.picked ?? []), { rule, ability, added }]
 }

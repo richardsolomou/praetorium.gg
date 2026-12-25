@@ -4,6 +4,7 @@ import { posthog } from 'posthog-js'
 import { toast } from 'sonner'
 import { playedArmyDraft, saveRoster, sharedRoster } from '../../functions'
 import { ROSTER_NAME_MAX_LENGTH } from '../../../core/battle'
+import { startingPicks } from '../../../core/combatPatrol'
 import { NO_PREP, savedDraft } from './rosterDraft'
 import { invalidateSavedRosters, meQuery } from '../../queries'
 import { useState } from 'react'
@@ -38,7 +39,7 @@ export function useNewRoster(reference?: RosterReference) {
     onMutate: () => posthog.capture('roster_creation_submitted', from),
     onError: () => posthog.capture('roster_creation_failed', { reason: 'request', ...from }),
     mutationFn: ({ setup }: { setup: RosterSetup; add?: string }) =>
-      saveRoster({ data: { ...setup, picks: [], prep: null, source: 'editable' } }),
+      saveRoster({ data: { ...setup, picks: startingPicks(setup), prep: null, source: 'editable' } }),
     onSuccess: async ({ id }, { add }) => {
       await invalidateSavedRosters(queryClient)
       await navigate({ to: '/rosters/$id', params: { id }, search: add ? { add } : {} })
@@ -53,7 +54,7 @@ export function useNewRoster(reference?: RosterReference) {
     void navigate({ to: '/rosters/$id', params: { id: guest.id }, search: add ? { add } : {} })
   }
   /** A visitor's imported list, kept on this device as their one roster and opened in the builder. */
-  const keepImported = (imported: MatchedImport, winningId?: string) => {
+  const keepImported = (imported: MatchedImport) => {
     const guest = guestDraftOf({
       ...EMPTY_SETUP,
       ...importedSetup(imported, EMPTY_SETUP.limit),
@@ -62,7 +63,7 @@ export function useNewRoster(reference?: RosterReference) {
       source: imported.source,
     })
     if (!writeGuestDraft(guest)) return setRefused(true)
-    void navigate({ to: '/rosters/$id', params: { id: guest.id }, state: winningId ? { discoverySource: 'tournament' } : {} })
+    void navigate({ to: '/rosters/$id', params: { id: guest.id } })
     toast.success('Roster draft imported', { description: imported.name })
   }
   return {

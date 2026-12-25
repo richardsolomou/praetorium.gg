@@ -24,7 +24,7 @@ const MOST_PROJECTIONS = 1_000
  * How far a freeze may go: its list's units, how long it may take, and whether a unit with no projection freezes as none
  * (`unavailable`) rather than refusing the list.
  */
-export type FreezeLimits = { picks: number; ms: number; unavailable?: true }
+export type FreezeLimits = { picks: number; ms: number; unavailable?: true; stopping?: AbortSignal }
 /**
  * Fielding's limits, an occasional click: a list past 30 units is not frozen, since its first projection reads every other
  * unit's abilities in one step no deadline can cut short, about a second at this size, and more past it; and fielding
@@ -49,6 +49,11 @@ const groupsOf = (picks: readonly RosterPick[]) =>
     (index) => attachmentHost(picks, index),
   )
 const unitKey = (pickIndex: number, standing: readonly number[]) => `${pickIndex}:${standing.join(',')}`
+/**
+ * A squad apart from every unit that joined it while they still stand, as the half of a split one its Leader isn't with:
+ * their rules for other units reach it, which its projection with them fallen (`unitKey`) leaves out.
+ */
+const apartKey = (pickIndex: number) => `${pickIndex}:apart`
 
 /**
  * What a sheet shows beyond what combat reads, as its composition, wargear options, costs and who may join it: a frozen
@@ -65,6 +70,7 @@ const combatSheet = (sheet: Datasheet): Datasheet => ({
   loadout: null,
   wargearOptions: [],
   wargearGroups: undefined,
+  removedAbilities: undefined,
   baseSize: null,
   transport: null,
   costs: [],
@@ -121,15 +127,23 @@ export function frozenCombatIn(...args: Parameters<typeof frozenCombatSteps>): F
 }
 
 /**
+ * How long a freeze off the click rests after each step, which takes up to 20 ms. A request needs a dozen or more turns of
+ * the event loop, one for each query, so giving way for one turn a step held a press for nearly as long as the freeze ran.
+ */
+const TURN_REST_MS = 16
+
+/**
  * `frozenCombatIn`, giving way to the server's other work before each list cut and each projection, for a freeze that runs
  * off the player's click (`combatFreezeQueue`) and must not hold up their requests.
  */
 export async function frozenCombatInTurns(...args: Parameters<typeof frozenCombatSteps>): Promise<FrozenCombat> {
   const steps = frozenCombatSteps(...args)
+  const stopping = args[4]?.stopping
   for (;;) {
     const step = steps.next()
     if (step.done) return step.value
-    await new Promise((resolve) => setTimeout(resolve, 0))
+    // A server that is stopping answers no more requests, and has two seconds to finish what waits.
+    await new Promise((resolve) => setTimeout(resolve, stopping?.aborted ? 0 : TURN_REST_MS))
   }
 }
 
@@ -140,6 +154,8 @@ function* frozenCombatSteps(
   stored: FieldedRoster,
   decorate: (combatant: FrozenCombatant) => FrozenCombatant = (combatant) => combatant,
   limits: FreezeLimits = FIELDING_FREEZE,
+  /** The squads a transport of the list can split (`splittablePicks`), each frozen apart from its Leader too. */
+  splittable: readonly number[] = [],
 ): Generator<void, FrozenCombat> {
   const budgetMs = limits.ms
   const deadline = performance.now() + budgetMs
@@ -217,6 +233,38 @@ function* frozenCombatSteps(
   const frozen = { table, units, ...(unavailable.length ? { unavailable } : {}) }
   const total = frozenCombatBytes(frozen)
   if (total > FROZEN_ARMY_BYTES) throw new FreezeRefused(`the freeze takes ${total} bytes`)
+  // Kept only while the budget and the deadline allow: a squad left out reads the catalogue once it is split, where refusing
+  // the freeze over it would leave the whole army to the catalogue.
+  for (const pickIndex of splittable) {
+    if ((groupsOf(roster.picks).get(pickIndex)?.length ?? 0) < 2) continue
+    yield
+    if (performance.now() > deadline) break
+    const fielded = {
+      ...roster,
+      picks: roster.picks.map((pick) => (pick.attachedTo === pickIndex ? { ...pick, attachedTo: undefined } : pick)),
+    }
+    const projected = foughtDatasheetCombatant(
+      loaded,
+      rules,
+      { ...fielded, pickIndex, inactivePicks: [] },
+      rosterDatasheetSelections(loaded, fielded),
+      { attachmentChoices: false, cache, sourcePicks: true },
+    )
+    if (!projected) continue
+    const { weaponAbilityRules: _rules, ...combatant } = projected
+    const held = table.length
+    const before = bytes
+    try {
+      units[apartKey(pickIndex)] = JSON.stringify(intern(combatOnly(decorate(combatant))))
+      if (frozenCombatBytes(frozen) > FROZEN_ARMY_BYTES) throw new FreezeRefused('the squad apart passes the budget')
+    } catch (error) {
+      if (!(error instanceof FreezeRefused)) throw error
+      delete units[apartKey(pickIndex)]
+      for (const json of table.splice(held)) indexes.delete(json)
+      bytes = before
+      break
+    }
+  }
   return frozen
 }
 
@@ -267,13 +315,16 @@ const withFrozenWoundsRead = <T extends { selected: Datasheet; rules: CombatRule
 
 /**
  * The frozen units at `pickIndices` with `inactivePicks` gone, null for one the freeze holds as unavailable, or null
- * where the freeze holds any of them in no such set, which the caller reads from the catalogue.
+ * where the freeze holds any of them in no such set, which the caller reads from the catalogue. `asked` gives the picks a
+ * battle asks with, whose `attachedTo` leaves out what a split squad's half isn't joined by while it stands, and the squads
+ * the battle split: only one of those reads apart from a standing Leader (`apartKey`).
  */
 export function frozenCombatants(
   frozen: FrozenCombat,
   picks: readonly RosterPick[],
   pickIndices: readonly number[],
   inactivePicks: readonly number[],
+  asked?: { picks: readonly { attachedTo?: number }[]; split: readonly number[] },
 ): (FrozenCombatant | null)[] | null {
   const expanded = new Map<number, unknown>()
   const expand = (value: unknown): unknown => {
@@ -288,11 +339,18 @@ export function frozenCombatants(
   const groups = groupsOf(picks)
   const unavailable = new Set(frozen.unavailable)
   const read: (FrozenCombatant | null | undefined)[] = pickIndices.map((pickIndex) => {
-    const members = groups.get(attachmentHost(picks, pickIndex)) ?? []
-    const key = unitKey(
-      pickIndex,
-      members.filter((index) => !inactivePicks.includes(index)),
-    )
+    const host = attachmentHost(picks, pickIndex)
+    const members = groups.get(host) ?? []
+    const standing = members.filter((index) => !inactivePicks.includes(index))
+    const apart = asked?.split.includes(host)
+      ? standing.filter(
+          (index) => asked.picks[index]?.attachedTo === undefined && picks[index]!.attachedTo === host && standing.includes(host),
+        )
+      : []
+    // A half with some of its attached units, or one of those left alone, is a set the freeze holds no projection of.
+    if (apart.length && (pickIndex !== host || apart.length < standing.filter((index) => picks[index]!.attachedTo === host).length))
+      return undefined
+    const key = apart.length ? apartKey(pickIndex) : unitKey(pickIndex, standing)
     if (unavailable.has(key)) return null
     const stored = frozen.units[key]
     if (typeof stored !== 'string') return undefined

@@ -21,6 +21,7 @@ import type { UnitGroup } from './unitGroups'
 import type { NonMatchedPlayKind } from './name'
 import { type CatalogueEdition, editionLabel } from './catalogueEdition'
 import { hasWarlordToggle } from './unitChoices'
+import type { SplitsUnit } from './unitSplit'
 
 type SavedRoster = {
   id: string
@@ -86,6 +87,7 @@ type UnitDetails = readonly {
   transportRule?: string
   transportAbility?: string
   transportCapacity?: PrintedTransport
+  splitsUnit?: SplitsUnit
 }[]
 
 /** What a sealed list keeps for its readable copy (`sealedRosterText`), which a battle never reads. */
@@ -215,6 +217,7 @@ export function frozenUnits(
       ...(detail?.transportRule ? { transportRule: detail.transportRule } : {}),
       ...(detail?.transportAbility ? { transportAbility: detail.transportAbility } : {}),
       ...(detail?.transportCapacity ? { transportCapacity: detail.transportCapacity } : {}),
+      ...(detail?.splitsUnit ? { splitsUnit: detail.splitsUnit } : {}),
       keywords: [...unit.keywords],
       group: unit.group,
       warlord: hasWarlordToggle(unit.toggles),

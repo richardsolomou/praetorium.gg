@@ -9,6 +9,7 @@ import {
   setCollectionModels,
   collection,
 } from './actionFunctions'
+import { savingAtOnce } from './localState.fixtures'
 import { configureLocalRuntime, localEngine, stopLocalRuntime } from './localRuntime'
 const mocks = vi.hoisted(() => ({ storage: vi.fn(), collection: vi.fn(), collectionCounts: vi.fn(), syncAction: vi.fn() }))
 vi.mock('../../server/functions', () => ({
@@ -18,7 +19,7 @@ vi.mock('../../server/functions', () => ({
   favouriteFactions: mocks.collection,
   favouriteDetachments: mocks.collection,
 }))
-vi.mock('./localStorage', () => ({ localStateStorage: mocks.storage }))
+vi.mock('./localStorage', () => ({ localStateStorage: (owner: string) => savingAtOnce(mocks.storage(owner)) }))
 vi.mock('../nativeBridge', () => ({ nativeBridgeVersion: () => undefined }))
 vi.mock('../../server/functions/offline', () => ({ syncRoster: vi.fn(), syncAction: mocks.syncAction, syncBattleCommand: vi.fn() }))
 const client = new QueryClient()

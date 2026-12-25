@@ -1,6 +1,7 @@
 import { offlineData } from './offline/runtime'
 import { MutationCache, QueryCache, QueryClient, type Query } from '@tanstack/react-query'
 import { posthog } from 'posthog-js'
+import { factTasksFinished, type OnboardingProgress } from '../core/onboarding'
 import { isSignedOut } from '../core/session'
 import { CONNECTION_LOST_MESSAGE, HttpStatusError, isFetchNetworkFailure } from './networkErrors'
 import { OfflineRefusal } from './offline/offlineRefusal'
@@ -9,6 +10,8 @@ import { captureAppSnapshot, restoreAppSnapshot } from './offline/appSnapshot'
 import { writeAppSnapshot } from './offline/appStorage'
 import { configureLocalRuntime } from './offline/localRuntime'
 import { projectLocalState } from './functions'
+import { liveProductRefresh } from './liveProductRefresh'
+import { waitsForSignals } from './productSignals'
 import { forgetFrozenScreens } from './features/shell/frozenScreen'
 import { SETTLE_MS } from './useSettled'
 import {
@@ -27,22 +30,30 @@ import {
  */
 const UNUSED_DATA_KEPT_MS = typeof window === 'undefined' ? Infinity : 30 * 60_000
 
+/** Coming back to the page rereads what may be old, except what `useLiveProduct` rereads only once it knows it changed. */
+const refetchOnWindowFocus = (query: Pick<Query, 'queryKey' | 'state'>) => !(liveProductRefresh() && waitsForSignals(query))
+
 /** One client per browser session and one per server request, so cached data never crosses between users. */
 export function createQueryClient() {
   // A run of edits each kept on the device as it is made (`meta.settles`) refreshes these once the edits pause, as one save
   // per pause did, so a held stepper reads onboarding once, and the next edit's write never waits on the snapshot's.
   let afterEdits: ReturnType<typeof setTimeout> | undefined
+  // A task undone, as by deleting an only list, still arrives as a signal.
+  const refreshOnboarding = () => {
+    const progress = client.getQueryData<OnboardingProgress | null>(onboardingKey())
+    if (!progress || !factTasksFinished(progress)) void client.invalidateQueries({ queryKey: onboardingKey() })
+  }
   const refreshAfterEdits = () => {
     clearTimeout(afterEdits)
     afterEdits = setTimeout(() => {
-      void client.invalidateQueries({ queryKey: onboardingKey() })
+      refreshOnboarding()
       void writeAppSnapshot(captureAppSnapshot(client)).catch(() => {})
     }, SETTLE_MS)
   }
   const client = new QueryClient({
     // A second is long enough that queries hydrated from the server render are not fetched again straight away.
     defaultOptions: {
-      queries: { staleTime: 1000, gcTime: UNUSED_DATA_KEPT_MS, networkMode: 'always' },
+      queries: { staleTime: 1000, gcTime: UNUSED_DATA_KEPT_MS, networkMode: 'always', refetchOnWindowFocus },
       mutations: { networkMode: 'always' },
     },
     queryCache: new QueryCache({ onError: reportQueryFailure, onSuccess: (_data, query) => void failing.delete(query) }),
@@ -51,7 +62,7 @@ export function createQueryClient() {
     mutationCache: new MutationCache({
       onMutate: forgetFrozenScreens,
       onSuccess: (_data, _variables, _result, mutation) => {
-        if (!mutation.meta?.settles) void client.invalidateQueries({ queryKey: onboardingKey() })
+        if (!mutation.meta?.settles) refreshOnboarding()
       },
       onSettled: async (_data, error, _variables, _result, mutation) => {
         forgetFrozenScreens()
@@ -64,7 +75,7 @@ export function createQueryClient() {
   const saved = offlineData()
   if (saved) {
     client.setDefaultOptions({
-      queries: { retry: false, staleTime: 1000, gcTime: UNUSED_DATA_KEPT_MS, networkMode: 'always' },
+      queries: { retry: false, staleTime: 1000, gcTime: UNUSED_DATA_KEPT_MS, networkMode: 'always', refetchOnWindowFocus },
       mutations: { networkMode: 'always' },
     })
     if (window.PraetoriumAppSnapshot) restoreAppSnapshot(client, window.PraetoriumAppSnapshot)

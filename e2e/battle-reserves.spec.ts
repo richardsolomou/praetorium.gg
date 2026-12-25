@@ -3,7 +3,7 @@ import {
   chooseBattlefield,
   seededRoster,
   closeSetup,
-  openArmy,
+  openSetup,
   signUp,
   startBattle,
   uniqueName,
@@ -19,11 +19,11 @@ test('a unit arriving from reserves mid-battle becomes a combat target', async (
   await addUnit(page, 'Immortals')
   await practiceBattle(page, roster)
   await chooseBattlefield(page)
-  const army = await openArmy(page)
-  const reserved = army.locator('article').first()
+  const reserves = await openSetup(page, 'reserves')
+  const reserved = reserves.locator('article').first()
   await reserved.getByRole('button', { name: 'Start Immortals in Strategic reserves', exact: true }).click()
   await expect(reserved.getByRole('button', { name: 'Start Immortals in Battlefield', exact: true })).toBeVisible()
-  await closeSetup(army)
+  await closeSetup(reserves)
   await startBattle(page)
 
   const panel = playerPanel(page, 0)

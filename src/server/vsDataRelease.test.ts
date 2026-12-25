@@ -1874,6 +1874,100 @@ it('gives a Crucible unit the provisional abilities that reference it and name n
   ])
 })
 
+it('keeps each Combat Patrol whole, under its Detachment’s ID', () => {
+  fs.rmSync(directory, { recursive: true })
+  const id = 'necrons.test-guard'
+  const data = {
+    units: [
+      {
+        id: `${id}.overlord`,
+        name: 'Overlord',
+        warlord: true,
+        models: [{ name: 'Overlord', count: 1, wargear: [{ name: 'Blade', count: 1 }] }],
+      },
+    ],
+    enhancements: [{ name: 'Relic', default: true }, { name: 'Ward' }],
+    stratagems: ['Advance'],
+  }
+  const patrol = { kind: 'combat-patrol', id, name: 'Test Guard', aliases: [], category: 'combat-patrols', data }
+  const detachment = { kind: 'detachment', id, name: 'Test Guard', aliases: [], category: 'rosters', data: { faction: 'necrons' } }
+  writeFiles(directory, vsDataReleaseFiles([detachment, patrol]))
+  const file = `${directory}.construction.json`
+  writeVsDataConstruction(directory, file)
+  const definitions = vsDataDefinitions(vsDataConstructionSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8'))))
+  expect(definitions.get('combat-patrol', id)).toEqual({ id, name: 'Test Guard', data })
+})
+
+it('gives a Combat Patrol’s rules their names, types and Stratagem timing, and keeps their words apart from its army’s', () => {
+  fs.rmSync(directory, { recursive: true })
+  const id = 'necrons.test-guard'
+  const rule = (name: string, data: Record<string, unknown>) => ({
+    kind: 'patrol-rule',
+    id: `${id}.${name.toLowerCase()}`,
+    name,
+    aliases: [],
+    category: 'combat-patrols',
+    data: { group: 'Test Guard', summary: `What ${name} does.`, ...data },
+  })
+  const shared = {
+    kind: 'ability',
+    id: 'necrons.protocols',
+    name: 'Protocols',
+    aliases: [],
+    data: { ruleType: 'army-rule', summary: 'Shared.' },
+  }
+  const ref = (kind: string, name: string) => ({ kind, id: name })
+  const patrol = {
+    kind: 'combat-patrol',
+    id,
+    name: 'Test Guard',
+    aliases: [],
+    category: 'combat-patrols',
+    data: {
+      units: [{ id: `${id}.lord`, name: 'Lord', warlord: true, models: [], abilities: [ref('patrol-rule', `${id}.stride`)] }],
+      enhancements: [],
+      stratagems: ['Advance'],
+      rules: [ref('ability', shared.id), ref('patrol-rule', `${id}.ward`), ref('patrol-rule', `${id}.advance`)],
+    },
+  }
+  const detachment = { kind: 'detachment', id, name: 'Test Guard', aliases: [], category: 'rosters', data: { faction: 'necrons' } }
+  const advance = rule('Advance', {
+    ruleType: 'stratagem',
+    cp: 1,
+    detachment: { kind: 'detachment', id },
+    stratagem: { phases: ['movement'], turn: 'own' },
+  })
+  // One VS Data holds back keeps its name, and stops no release.
+  const ward = rule('Ward', { ruleType: 'enhancement', summary: { unresolved: 'Repeated the official wording.' } })
+  writeFiles(directory, vsDataReleaseFiles([detachment, patrol, shared, rule('Stride', { ruleType: 'unit-ability' }), ward, advance]))
+  const file = `${directory}.json`
+  writeVsDataConstruction(directory, `${directory}.construction.json`)
+  const construction = vsDataConstructionSchema.parse(JSON.parse(fs.readFileSync(`${directory}.construction.json`, 'utf8')))
+  expect(vsDataDefinitions(construction).get('combat-patrol', id)?.data).toMatchObject({
+    units: [{ abilities: [{ kind: 'patrol-rule', id: `${id}.stride`, name: 'Stride', ruleType: 'unit-ability' }] }],
+    rules: [
+      { kind: 'ability', id: shared.id, name: 'Protocols', ruleType: 'army-rule' },
+      { kind: 'patrol-rule', id: `${id}.ward`, name: 'Ward', ruleType: 'enhancement' },
+      { kind: 'patrol-rule', id: `${id}.advance`, name: 'Advance', stratagem: { cp: 1, phases: ['movement'], turn: 'own' } },
+    ],
+  })
+  compactVsDataRelease(directory, file)
+  const compact = vsDataSummariesSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8')))
+  expect(compact.records.filter(({ kind }) => kind === 'patrol-rule').map(({ summary }) => summary)).toEqual([
+    'What Advance does.',
+    'What Stride does.',
+  ])
+  // The Stratagems any army's Detachment is offered from.
+  expect(compact.stratagems).toEqual([])
+})
+
+// The prices revision hashes this file, so an empty kind would reprice every stored list for nothing.
+it('writes no Combat Patrol kind for a release without one', () => {
+  const file = `${directory}.construction.json`
+  writeVsDataConstruction(directory, file)
+  expect(vsDataConstructionSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8'))).definitions).not.toHaveProperty('combat-patrol')
+})
+
 it('names the units the identity marks absent from the rules version as unavailable', () => {
   fs.rmSync(directory, { recursive: true })
   writeFiles(directory, vsDataReleaseFiles([record], 'MFM 1.6', [{ kind: 'unit', id: 'necrons.dropped', name: 'Dropped', absent: true }]))

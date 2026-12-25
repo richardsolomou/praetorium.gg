@@ -6,6 +6,7 @@ import {
   type InfiniteData,
   type QueryClient,
 } from '@tanstack/react-query'
+import { isRetired } from '../battlePredictions'
 import {
   battleFeedCounts,
   battleRatingChanges,
@@ -156,13 +157,17 @@ export type PlayerProfileFilter = {
 }
 
 export const playerProfileQuery = (userId: string, filter: PlayerProfileFilter = {}) =>
-  queryOptions({ queryKey: playerProfileKey(userId, filter), queryFn: () => playerProfile({ data: { userId, ...filter } }) })
+  queryOptions({
+    queryKey: playerProfileKey(userId, filter),
+    queryFn: () => playerProfile({ data: { userId, ...filter } }),
+    staleTime: SSR_STALE_TIME,
+  })
 
 export const playerBattlesQuery = (userId: string, filter?: BattleFilter, order?: BattleOrder) =>
   battleFeedQuery(feedKey(playerBattlesKey(userId), filter, order), (before) => playerBattles({ data: { userId, before, filter, order } }))
 
 export const playerRostersQuery = (userId: string) =>
-  queryOptions({ queryKey: playerRostersKey(userId), queryFn: () => playerRosters({ data: { userId } }) })
+  queryOptions({ queryKey: playerRostersKey(userId), queryFn: () => playerRosters({ data: { userId } }), staleTime: SSR_STALE_TIME })
 
 export const playerRankingsQuery = (userId: string) =>
   queryOptions({ queryKey: playerRankingsKey(userId), queryFn: () => playerRankings({ data: { userId } }), staleTime: 60_000 })
@@ -174,8 +179,9 @@ export const playerAchievementsQuery = (userId: string) =>
     staleTime: 60_000,
   })
 
-/** Not kept for offline use: an announcement belongs to the moment it is new. */
-export const newAchievementsQuery = () => queryOptions({ queryKey: newAchievementsKey(), queryFn: () => newAchievements() })
+/** Not kept for offline use: an announcement belongs to the moment it is new. Every write that can earn a medal signals it. */
+export const newAchievementsQuery = () =>
+  queryOptions({ queryKey: newAchievementsKey(), queryFn: () => newAchievements(), staleTime: SSR_STALE_TIME })
 
 export const battleRatingChangesQuery = (token: string) =>
   queryOptions({ queryKey: battleRatingChangesKey(token), queryFn: () => battleRatingChanges({ data: { token } }), staleTime: 60_000 })
@@ -231,7 +237,7 @@ export const replayAtQuery = (token: string, seq: number, enabled: boolean) =>
 export function newestBattleScreen<T>(oldData: T | undefined, newData: T): T {
   const oldSeq = battleSequence(oldData)
   const newSeq = battleSequence(newData)
-  if (oldData !== undefined && oldSeq !== null && newSeq !== null && oldSeq > newSeq) return oldData
+  if (oldData !== undefined && oldSeq !== null && newSeq !== null && oldSeq > newSeq && !isRetired(oldData as object)) return oldData
   return replaceEqualDeep(oldData, newData)
 }
 

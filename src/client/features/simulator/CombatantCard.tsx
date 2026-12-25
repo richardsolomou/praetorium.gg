@@ -60,10 +60,11 @@ export function CombatantCard({
   const { unit, picks, edit, ready, pick, pickIndex, battleUnit } = combatant
   const companionSurvivors = combatant.companionSurvivors.find((member) => member.pickIndex === survivorIndex)
   const members = [pickIndex, ...attachedUnit(picks.positioned, pickIndex)]
-    .filter((index) => !combatant.availableUnits || combatant.availableUnits[index])
+    .filter((index) => !combatant.availablePicks || combatant.availablePicks[index])
     .map((index) => ({
       index,
       name:
+        (index === pickIndex && battleUnit?.split ? battleUnit.name : undefined) ??
         combatant.price.data?.units[index]?.name ??
         combatant.sheets.data?.companions.find((member) => member.pickIndex === index)?.selected.name ??
         combatant.sheets.data?.attachmentOptions.find((option) => option.entryId === picks.positioned[index]?.entryId)?.name ??
@@ -212,7 +213,7 @@ export function CombatantCard({
             <span className="flex min-h-5 items-center gap-2 whitespace-nowrap text-xs text-dim">
               <span>{countLabel(totalModels, 'model')}</span>
               <span className="readout text-sm font-medium text-bone">
-                {unit.points +
+                {(battleUnit?.split?.points ?? unit.points) +
                   (combatant.sheets.data?.companions ?? []).reduce(
                     (total, member) => total + (combatant.price.data?.units[member.pickIndex]?.points ?? 0),
                     0,

@@ -136,8 +136,6 @@ it('restores another rules version’s construction data from its own part and t
     version: 1 as const,
     revision: 'base',
     files,
-    datacards: packRuntimeData(new Map([['army', 'Released']])),
-    mfm: null,
     vsRoster: packRuntimeData(offlineRoster()),
     rules: { common: [description] },
   }
@@ -146,7 +144,6 @@ it('restores another rules version’s construction data from its own part and t
     files: files.slice(0, 4),
     revision: 'preview',
     edition,
-    datacards: packRuntimeData(new Map([['army', 'Preview']])),
     rules: { common: [description, description] },
   }
   const { rules, ...catalogue } = base
@@ -171,9 +168,7 @@ it('restores another rules version’s construction data from its own part and t
 it.each([null, 1, 'invalid', { base: false }, { base: true, version: 1, revision: 'current', edition: {} }])(
   'refuses a malformed edition %j without throwing',
   (invalid) => {
-    expect(
-      isConstructionData({ version: 1, revision: 'base', files, datacards: {}, mfm: null, rules: {}, editions: [invalid as never] }),
-    ).toBe(false)
+    expect(isConstructionData({ version: 1, revision: 'base', files, rules: {}, editions: [invalid as never] })).toBe(false)
   },
 )
 

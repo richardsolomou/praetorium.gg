@@ -138,7 +138,9 @@ it.each([
   await render({})
 
   expect(button('Continue with Google')).toBeUndefined()
-  expect(document.body.textContent).toContain(`${note} Sign in with your password, or reset it to set one.`)
+  expect(document.body.textContent).toContain(
+    `${note} Sign in with your password. No password? Choose Forgot password?, or create one in your account on praetorium.gg in a browser.`,
+  )
 })
 
 it('stops pointing to Forgot password? once the player switches to the sign-up form, which has none', async () => {

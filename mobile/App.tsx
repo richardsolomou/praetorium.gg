@@ -75,13 +75,8 @@ import {
 } from './src/nativeAuth'
 import { nativeAuthAttempts } from './src/nativeAuthAttempts'
 import { parsePendingNativeAuth, pendingNativeAuth, type PendingNativeAuth } from './src/pendingNativeAuth'
-import {
-  parseVerifiedAuthRequest,
-  parseVerifiedReturn,
-  startVerifiedAuth,
-  verifiedAuthCallback,
-  type VerifiedAuthRequest,
-} from './src/verifiedAuth'
+import { parseVerifiedAuthRequest, type VerifiedAuthRequest } from './src/verifiedAuth'
+import { runVerifiedSignIn } from './src/verifiedSignIn'
 import { openVerifiedAuth, VERIFIED_AUTH_CAPABILITY, verifiedAuthDevice } from './src/verifiedAuthDevice'
 import { notificationNoticeId, notificationUrl } from './src/notifications'
 import { pushAnswer } from './src/pushDevice'
@@ -216,7 +211,6 @@ function AppShell() {
   const [offlineView, setOfflineView] = useState<{ path: string; html: string } | null>(null)
   const [offlineRenderKey, setOfflineRenderKey] = useState(0)
   const offlinePath = useRef('/')
-  const [snapshotScript, setSnapshotScript] = useState(appSnapshotScript)
   const [historyBack, setHistoryBack] = useState(false)
   const [backSwipeGated, setBackSwipeGated] = useState(canGateBackSwipe)
   const authOpen = useRef(false)
@@ -297,27 +291,20 @@ function AppShell() {
     [authAttempts, commitAndDrain, commitShell],
   )
 
-  /**
-   * Proves the start, opens the provider, and on the verified https return collects the session through the same
-   * exchange as the custom-scheme flow. The shell's own PKCE verifier never leaves it.
-   */
   const openVerifiedNativeAuth = async (request: VerifiedAuthRequest) => {
     authOpen.current = true
     try {
-      const start = await startVerifiedAuth(request, verifiedAuthDevice)
-      const returned = await openVerifiedAuth(start.url)
-      if (returned === null) return
-      const answer = parseVerifiedReturn(returned)
-      if (answer?.kind !== 'success') {
-        alertProviderRetry()
-        return
-      }
-      const callback = verifiedAuthCallback(request, start, answer.code)
-      setOfflineView(null)
-      commitAndDrain(authReceived(shellRef.current, callback))
-    } catch (error) {
-      captureNativeException('native_verified_auth', error)
-      Alert.alert('Could not open sign-in', 'Praetorium could not verify this app for sign-in. Try again, or sign in with your password.')
+      await runVerifiedSignIn(request, {
+        device: verifiedAuthDevice,
+        open: openVerifiedAuth,
+        collect: (callback) => {
+          setOfflineView(null)
+          commitAndDrain(authReceived(shellRef.current, callback))
+        },
+        tellPage: (ending) => webView.current?.injectJavaScript(nativeAnswerScript(NATIVE_EVENTS.authEnded, ending)),
+        alert: (title, message) => Alert.alert(title, message),
+        captureException: (error) => captureNativeException('native_verified_auth', error),
+      })
     } finally {
       authOpen.current = false
     }
@@ -413,7 +400,7 @@ function AppShell() {
           answer =
             action.state === undefined
               ? { ...readLocalState(action.owner), saved: true }
-              : storeLocalState(action.owner, action.state, action.epoch!, action.expectedRevision!, action.id)
+              : storeLocalState(action.owner, action.state, action.epoch!, action.expectedRevision!, action.id, action.brief)
         } catch (error) {
           captureNativeException('local_state_save', error)
           answer = { saved: false, error: 'Changes could not be saved on this device.' }
@@ -431,7 +418,6 @@ function AppShell() {
         let saved = false
         try {
           storeAppSnapshot(action.snapshot, action.id)
-          setSnapshotScript(appSnapshotScript(action.snapshot))
           saved = true
         } catch (error) {
           captureNativeException('app_snapshot_save', error)
@@ -660,8 +646,8 @@ function AppShell() {
   // react-native-webview reinstalls a live page's scripts and message handler whenever its start script changes, after
   // which that page's bridge requests go unanswered, so each web view keeps the restore script it was created with.
   const webViewKey = offlineView ? `saved-${offlineRenderKey}` : String(renderedShell.renderKey)
-  const [mountedSnapshot, setMountedSnapshot] = useState({ key: webViewKey, script: snapshotScript })
-  if (mountedSnapshot.key !== webViewKey) setMountedSnapshot({ key: webViewKey, script: snapshotScript })
+  const [mountedSnapshot, setMountedSnapshot] = useState(() => ({ key: webViewKey, script: appSnapshotScript() }))
+  if (mountedSnapshot.key !== webViewKey) setMountedSnapshot({ key: webViewKey, script: appSnapshotScript() })
 
   const bridgeScript = `${NATIVE_BRIDGE_SCRIPT}\n${nativeCapabilityScript('watch-battle', watchAvailable)}\n${nativeCapabilityScript('battle-activity', activityEnabled)}\n${nativeCapabilityScript('home-widget', homeWidgetAvailable)}\n${nativeCapabilityScript('screen-cover', canGateBackSwipe)}\n${nativeCapabilityScript(VERIFIED_AUTH_CAPABILITY, true)}`
   const refreshCapabilities = () =>

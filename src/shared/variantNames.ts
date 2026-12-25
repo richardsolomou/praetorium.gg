@@ -1,3 +1,4 @@
+import { isPatrolList } from '../core/combatPatrol'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { storedNames } from './importNames'
 import { RETIRED_DATASHEET_NAME } from './pricing'
@@ -19,6 +20,8 @@ export function variantUnitName(
   catalogueId: string,
   entryId: string,
 ) {
+  // A Combat Patrol's one entry differs between variants only by its Enhancement.
+  if (isPatrolList({ detachmentIds: [entryId] })) return 'Enhancement'
   // Missing data says nothing about whether the unit is still current.
   if (!loaded) return UNNAMED_UNIT
   const frozen = rules?.importNames?.datasheetNames

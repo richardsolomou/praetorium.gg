@@ -1,4 +1,5 @@
 import type { FacetAddress, PeriodFilter } from '../../../core/listFilter'
+import type { WINNING_FACETS } from '../../../core/winningListCounts'
 import type { RosterSort } from '../../../core/rosterSort'
 import type { MissionReference } from './rosterStart'
 
@@ -41,11 +42,9 @@ export type RosterDiscoverySearch = PeriodFilter & { q?: string; sort?: RosterSo
     Record<(typeof DISCOVERY_FACETS)[number], FacetAddress>
   >
 
-/** The Tournament lists tab's filters: detachments by slug, so one shared by several chapters is one choice; units by datasheet id. */
-export const WINNING_FACETS = ['faction', 'detachment', 'unit', 'disposition', 'placing', 'players', 'legality'] as const
 export type WinningSearch = PeriodFilter & { q?: string } & Partial<Record<(typeof WINNING_FACETS)[number], FacetAddress>>
 
-export const DISCOVER_FACETS = [...DISCOVERY_FACETS.filter((key) => key !== 'owner'), 'source', 'placing', 'players'] as const
+export const DISCOVER_FACETS = [...DISCOVERY_FACETS.filter((key) => key !== 'owner'), 'source', 'record', 'players'] as const
 export type DiscoverSearch = RosterDiscoverySearch &
   Partial<Record<(typeof DISCOVER_FACETS)[number], FacetAddress>> & { order?: 'trending' }
 

@@ -40,12 +40,16 @@ export type TableApi<T extends PgTable> = {
     ? { row: Index<RowOf<T>, string> }
     : unknown)
 
+type View<Row> = { iter(): Promise<Row[]> } & {
+  [C in keyof Row]-?: Pick<Index<Row, Exclude<Row[C], undefined>>, 'find' | 'filter' | 'filterAny'>
+}
 type RosterHeader = Omit<RowOf<typeof schema.rosters>, (typeof views.rosterHeaders.without)[number]>
+export type SealedEntryHeader = Omit<RowOf<typeof schema.sealedEventEntries>, (typeof views.sealedEntryHeaders.without)[number]>
 
 export type Db = { [K in keyof Tables]: TableApi<Tables[K]> } & {
-  rosterHeaders: { iter(): Promise<RosterHeader[]> } & {
-    [C in keyof RosterHeader]-?: Pick<Index<RosterHeader, Exclude<RosterHeader[C], undefined>>, 'find' | 'filter' | 'filterAny'>
-  }
+  rosterHeaders: View<RosterHeader>
+  sealedEntryHeaders: View<SealedEntryHeader>
+  battleFinishes: View<Omit<RowOf<typeof schema.battleSummaries>, (typeof views.battleFinishes.without)[number]>>
 }
 
 /** Drizzle over the transaction's own connection, for the few statements the table API cannot express. */
@@ -55,7 +59,12 @@ export type Transaction = PostgresJsDatabase
 const indexAliases: Partial<Record<keyof Tables, Record<string, string>>> = { collectionPhotos: { row: 'key' } }
 
 // Read-only views of a table without its widest columns, for reads that scan many rows and show few in full.
-const views = { rosterHeaders: { of: 'rosters', table: schema.rosters, without: ['picks', 'prep', 'tags'] } } as const
+const views = {
+  rosterHeaders: { of: 'rosters', table: schema.rosters, without: ['picks', 'prep', 'tags'] },
+  // Who entered an event and on what terms, never the list they sealed.
+  sealedEntryHeaders: { of: 'sealedEventEntries', table: schema.sealedEventEntries, without: ['rosterSnapshot'] },
+  battleFinishes: { of: 'battleSummaries', table: schema.battleSummaries, without: ['digest'] },
+} as const
 
 const tableEntries = Object.entries(schema as Record<string, unknown>).filter((entry): entry is [keyof Tables, PgTable] =>
   is(entry[1], PgTable),
@@ -296,16 +305,27 @@ function errorCode(error: unknown): string | undefined {
 const READ = 'isolation level repeatable read read only'
 const WRITE = 'isolation level serializable'
 
+/** What a call spent besides its own queries: how often it ran, and how long it waited for a connection and to begin. */
+export type TransactionTiming = { attempts: number; beginWaitMs: number }
+
 /**
  * Runs `run` as one transaction, retried on conflict, so each procedure behaves as if it ran alone while unrelated
  * calls run side by side. `run` may run more than once and must do nothing outside it.
  */
-export async function inTransaction<T>(database: AppDatabase, run: (tx: Context) => Promise<T>, mode: typeof READ | typeof WRITE = WRITE) {
+export async function inTransaction<T>(
+  database: AppDatabase,
+  run: (tx: Context) => Promise<T>,
+  mode: typeof READ | typeof WRITE = WRITE,
+  timing: TransactionTiming = { attempts: 0, beginWaitMs: 0 },
+) {
   for (let attempt = 1; ; attempt++) {
     const signals = emptySignals()
+    timing.attempts = attempt
+    const asked = performance.now()
     try {
       // One `begin isolation level …` statement, where Drizzle's own transaction sends `begin` and `set transaction` apart.
       const value = await database.$client.begin(mode, async (raw) => {
+        timing.beginWaitMs += performance.now() - asked
         // Drizzle reads the pool's type parsers from `client.options`, which a transaction handle does not carry.
         const sql = drizzle({ client: Object.assign(raw, { options: database.$client.options }) as unknown as Sql })
         const beforeCommit = new Map<string, () => Promise<void>>()
@@ -352,16 +372,19 @@ export const t = {
 type Spec = Record<string, Decoder<unknown>>
 type Input<S extends Spec> = { [K in keyof S]: S[K] extends Decoder<infer T> ? T : never }
 
-export type Procedure = { spec: Spec; run(database: AppDatabase, input: never): Promise<{ value: unknown; signals: Signals }> }
+export type Procedure = {
+  spec: Spec
+  run(database: AppDatabase, input: never, timing?: TransactionTiming): Promise<{ value: unknown; signals: Signals }>
+}
 
 /** A product call: `run` reads and writes through one transaction and returns what the caller reads. */
 export function procedure<S extends Spec, R>(spec: S, run: (tx: Context, input: Input<S>) => Promise<R> | R): Procedure {
-  return { spec, run: (database, input: Input<S>) => inTransaction(database, async (tx) => run(tx, input)) }
+  return { spec, run: (database, input: Input<S>, timing) => inTransaction(database, async (tx) => run(tx, input), WRITE, timing) }
 }
 
 /** A product call that only reads, run read-only on one snapshot. */
 export function readProcedure<S extends Spec, R>(spec: S, run: (tx: Context, input: Input<S>) => Promise<R> | R): Procedure {
-  return { spec, run: (database, input: Input<S>) => inTransaction(database, async (tx) => run(tx, input), READ) }
+  return { spec, run: (database, input: Input<S>, timing) => inTransaction(database, async (tx) => run(tx, input), READ, timing) }
 }
 
 export function isProcedure(value: unknown): value is Procedure {

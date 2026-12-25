@@ -19,7 +19,7 @@ import {
   referenceAbilities,
 } from '../../../datasheet'
 import { useHiddenDatasheetSources } from '../../../datasheetSources'
-import { datasheetSlugQuery, referenceChangesQuery, topFourUnitListsQuery } from '../../../queries'
+import { datasheetSlugQuery, referenceChangesQuery, topFinishUnitListsQuery } from '../../../queries'
 import { baseFootprints } from './hobbyKitBases'
 import { HobbyKitCard } from '../../../components/HobbyKitCard'
 import { changeDetail } from '../../../catalogueChanges'
@@ -46,7 +46,8 @@ import { groupBy } from '../../../../core/collections'
 import { rulesVersionLabel } from '../../../../core/catalogueEdition'
 import { reportDataProblem } from '../../feedback/support'
 import { SectionHeading } from '../../../components/SectionHeading'
-import { countLabel, placingLabel } from '../../../text'
+import { countLabel } from '../../../text'
+import { recordLabel } from '../../../../core/tournamentRecord'
 import { TournamentListSources } from '../../rosters/TournamentListSources'
 import { FactionGames } from './FactionGames'
 import { NextStep } from '../NextStep'
@@ -167,7 +168,7 @@ export function FactionDatasheet() {
                 vsUnitId={sheet.vsUnitId}
               />
               <Relationships sheet={sheet} listedAs={faction.listedAs} abilityIds={relationshipAbilityIds} />
-              <TopFourLists faction={faction} entryId={sheet.id} name={sheet.name} />
+              <TopFinishLists faction={faction} entryId={sheet.id} name={sheet.name} />
               <PointsChanges faction={faction} slug={sheet.slug} />
               <DatasheetPhotos entryId={sheet.id} name={sheet.name} />
               <FactionGames faction={faction} />
@@ -335,7 +336,7 @@ function ArmyRuleKeyword({ name, held }: { name: string; held: boolean }) {
 
 /** The end of a datasheet: this unit in a new or existing list, or the simulator and the tournament lists that take it. */
 function DatasheetNextStep({ faction, sheet }: { faction: NonNullable<ReturnType<typeof useReferenceFaction>>; sheet: Datasheet }) {
-  const { data: winning } = useQuery(topFourUnitListsQuery(faction.id, sheet.id))
+  const { data: winning } = useQuery(topFinishUnitListsQuery(faction.id, sheet.id))
   if (!faction.detachments.length && !faction.withoutDetachments) return null
   const linkClass = 'text-sm text-dim underline decoration-runner-hi underline-offset-4 hover:text-bone'
   return (
@@ -372,8 +373,8 @@ function DatasheetNextStep({ faction, sheet }: { faction: NonNullable<ReturnType
 
 const SHOWN_LISTS = 5
 
-/** The faction's top-four tournament lists that field this datasheet: how many, how they take it, and the newest few. */
-function TopFourLists({
+/** The faction's top tournament finishes that field this datasheet: how many, how they take it, and the newest few. */
+function TopFinishLists({
   faction,
   entryId,
   name,
@@ -382,7 +383,7 @@ function TopFourLists({
   entryId: string
   name: string
 }) {
-  const { data } = useQuery(topFourUnitListsQuery(faction.id, entryId))
+  const { data } = useQuery(topFinishUnitListsQuery(faction.id, entryId))
   const { date } = useDateFormatting()
   if (!data?.lists.length) return null
   const { lists, of } = data
@@ -391,11 +392,11 @@ function TopFourLists({
   const copies = tallied(lists.map((list) => list.models.length))
   const sizes = tallied(lists.flatMap((list) => list.models))
   return (
-    <section id="top-four-lists">
-      <SectionHeading title="Top-four tournament lists" count={lists.length} />
+    <section id="top-finish-lists">
+      <SectionHeading title="Top tournament finishes" count={lists.length} />
       <p className="text-sm text-dim">
-        {lists.length} of the {of} {faction.displayName} lists that finished top four at tournaments outside Praetorium take {name}. The
-        lists come from <TournamentListSources />.
+        {lists.length} of the {of} {faction.displayName} lists that went undefeated or lost one game at tournaments outside Praetorium take{' '}
+        {name}. The lists come from <TournamentListSources />.
       </p>
       <dl className="mt-3 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
         <dt className="eyebrow self-center">Copies</dt>
@@ -419,7 +420,7 @@ function TopFourLists({
               preload={false}
               className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-edge bleed-px-2 py-2.5 text-sm transition-colors hover:bg-raised"
             >
-              <span className="chip shrink-0">{placingLabel(list.placing)}</span>
+              <span className="chip shrink-0">{recordLabel(list.record)}</span>
               <span className="min-w-0 flex-1 truncate font-semibold">{list.event.name}</span>
               {list.models.length > 1 ? <span className="readout text-xs text-dim">{list.models.length}×</span> : null}
               <span className="readout text-xs text-dim">{date(Date.parse(list.event.date))}</span>

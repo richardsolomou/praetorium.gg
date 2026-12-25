@@ -1,10 +1,10 @@
 /**
- * Rules text as Praetorium publishes it: never the words, only where they are.
+ * The tokens that once stood in for a source's rules text, which a battle or an alert saved before the catalogue came
+ * from VS Data alone can still hold.
  *
- * A token names the source file a string came from, how it is shown, and the SHA-256 of
- * the exact string the file holds. Every surface carries tokens in place of text, and a
- * reader's browser that has chosen to load the text swaps each for the string in the
- * pinned upstream file whose hash matches, so a wrong or altered file cannot answer.
+ * A token names the source file a string came from, how it was shown, and the SHA-256 of the exact string that file
+ * held. No source file is read any more, so a token never becomes words again: it is matched to a recorded fact by its
+ * hash (`textKey`), or dropped.
  */
 /**
  * How a string is shown, applied to the whole source string a token names: `item3` is the
@@ -15,19 +15,13 @@ export type TextTransform = 'prose' | 'plain' | 'trim' | 'rest' | `item${number}
 const TRANSFORM = String.raw`prose|plain|trim|rest|item\d{1,3}|para\d{1,3}`
 
 /** The hash is truncated: it identifies one string within one file, it does not have to resist a search of all strings. */
-export const TEXT_HASH_LENGTH = 16
+const TEXT_HASH_LENGTH = 16
 
 const OPEN = '⟦'
 const CLOSE = '⟧'
 const TOKEN = new RegExp(`${OPEN}([0-9a-f]{8}):(${TRANSFORM}):([0-9a-f]{${TEXT_HASH_LENGTH}})${CLOSE}`, 'g')
 
 export type TextToken = { file: string; transform: TextTransform; hash: string }
-
-/** The community sources rules text loads from: BSData's catalogue files and Game Datacards' cards, each chosen on its own. */
-export const TEXT_SOURCES = ['bsdata', 'game-datacards'] as const
-export type TextSource = (typeof TEXT_SOURCES)[number]
-/** Where one file a token names lives upstream, and which source it belongs to. */
-export type TextSourceFile = { url: string; source: TextSource }
 
 export const textToken = ({ file, transform, hash }: TextToken) => `${OPEN}${file}:${transform}:${hash}${CLOSE}`
 
@@ -52,17 +46,8 @@ export function resolvedText(text: string, lookup: (token: TextToken) => string 
   })
 }
 
-/** What a parser is given in place of a source's words: a function that says how to publish a string. */
-export type SourceTexts = (raw: string, transform: TextTransform) => string
-
 /** A token's identity without its file: one string copied into two files is one text, wherever it is read from. */
 export const textKey = (token: Pick<TextToken, 'transform' | 'hash'>) => `${token.transform}:${token.hash}`
-
-/** A text compared by what it says, so a card two files print alike is still one card. */
-export const comparableText = (text: string) =>
-  hasTextTokens(text)
-    ? text.replaceAll(TOKEN, (_, _file: string, transform: string, hash: string) => `${OPEN}${transform}:${hash}${CLOSE}`)
-    : text
 
 /** The text with every token removed, for surfaces that publish facts only. */
 export const withoutText = (text: string) =>

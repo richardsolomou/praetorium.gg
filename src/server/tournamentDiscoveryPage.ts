@@ -7,14 +7,15 @@ import { fieldsLoadout } from '../core/fieldedUnits'
 import { listedEntriesOf } from '../core/listedUnits'
 import { matchesSearch } from '../core/text'
 import { tournamentEventSize, type TournamentDiscoveryCursor, type tournamentDiscoverySchema } from '../core/tournamentDiscovery'
+import { recordBand, recordRank } from '../core/tournamentRecord'
 import type { factionIndexFor } from '../shared/factionReferences'
 import type { WinningList } from './winningLists'
 
 type Faction = ReturnType<typeof factionIndexFor>['factions'][number]
 
-const listCursor = ({ id, placing, event }: WinningList): TournamentDiscoveryCursor => ({ id, placing, date: event.date })
+const listCursor = ({ id, record, event }: WinningList): TournamentDiscoveryCursor => ({ id, rank: recordRank(record), date: event.date })
 const compare = (a: TournamentDiscoveryCursor, b: TournamentDiscoveryCursor) =>
-  b.date.localeCompare(a.date) || a.placing - b.placing || a.id.localeCompare(b.id)
+  b.date.localeCompare(a.date) || a.rank - b.rank || a.id.localeCompare(b.id)
 
 /** Whether a search finds a list by its name, event, faction, detachments or units. */
 export function matchesTournamentSearch(list: WinningList, faction: Faction | undefined, q: string) {
@@ -41,7 +42,7 @@ export function tournamentDiscoveryPage(
       !matchesRosterAssessment(filter, list) ||
       !facetMatches(filter.size, [String(list.limit)]) ||
       !facetMatches(filter.disposition, list.disposition ? [list.disposition] : []) ||
-      !facetMatches(filter.placing, [String(list.placing)]) ||
+      !facetMatches(filter.record, recordBand(list.record)) ||
       !facetMatches(filter.players, [tournamentEventSize(list.event.players)]) ||
       !fieldsUnits(
         filter.unit,

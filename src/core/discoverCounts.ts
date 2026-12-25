@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { listFamilyId } from './catalogueEdition'
-import { countedOutOf, countFacets, type FacetCounting } from './facetCounts'
+import { addFacetCounts, addTallies, countFacets, countFacetsOutOf, type FacetCounting } from './facetCounts'
 import {
   facetActive,
   facetMatches,
@@ -23,7 +23,7 @@ export const discoverCountsSchema = rosterDiscoveryFilterSchema.extend({
   source: facetSchema,
   result: facetSchema,
   against: facetSchema,
-  placing: facetSchema,
+  record: facetSchema,
   players: facetSchema,
   ...periodFields,
 })
@@ -48,7 +48,7 @@ export const DISCOVER_COUNT_FACETS = [
   'points',
   'result',
   'against',
-  'placing',
+  'record',
   'players',
 ] as const
 type CountFacet = (typeof DISCOVER_COUNT_FACETS)[number]
@@ -73,7 +73,8 @@ export type DiscoverRow = {
   result?: string
   /** Opposing faction families. */
   against?: readonly string[]
-  placing?: number
+  /** A tournament list's `recordBand`. */
+  record?: readonly string[]
   /** `tournamentEventSize`. */
   players?: string
   /** Only a battle has a date the period filter reads. */
@@ -87,6 +88,7 @@ export type DiscoverRow = {
  * summary is stored without them, so what it holds under these is unknown, not empty.
  */
 const PRICED_FACETS: ReadonlySet<CountFacet> = new Set(['unit', 'points', 'legality'])
+const unread = (row: DiscoverRow, facet: CountFacet) => row.source === 'played' && row.points === null && PRICED_FACETS.has(facet)
 
 type IndexedFaction = Parameters<typeof rulesVersionStatus>[0] & {
   id: string
@@ -129,8 +131,8 @@ function valuesOf(
       return row.result ? [row.result] : []
     case 'against':
       return row.against ?? []
-    case 'placing':
-      return row.placing ? [String(row.placing)] : []
+    case 'record':
+      return row.record ?? []
     case 'players':
       return row.players ? [row.players] : []
   }
@@ -145,7 +147,7 @@ function fits(
   factions: ReadonlyMap<string, IndexedFaction>,
 ) {
   // An unpriced army fails these filters whichever way they are set, as one excluding a value could still hold it.
-  if (row.source === 'played' && row.points === null && PRICED_FACETS.has(facet) && facetActive(chosen)) return false
+  if (unread(row, facet) && facetActive(chosen)) return false
   return facet === 'detachment' ? takesDetachments(chosen, row, factions) : facetMatches(chosen, values)
 }
 
@@ -172,13 +174,20 @@ export function discoverCounts(
     chosen: filter,
     valuesOf: (row, facet) => valuesOf(row, facet, factions, filter.unit),
     fits: (row, facet, chosen, values) => fits(row, facet, chosen, values, factions),
+    unread,
   }
-  const outOf = countedOutOf(read, counting)
+  const { counts, outOf } = countFacetsOutOf(read, counting)
   // Asked for all of its Detachments, each faction's lists answer only to its own, so across factions the total holds the
   // lists of one while the counts hold every faction's: no one total to share by.
   if (filter.detachment?.all && filter.detachment.in.length && filter.faction?.in.length !== 1) delete outOf.detachment
-  return { ...countFacets(read, counting), outOf }
+  return { ...counts, outOf }
 }
+
+/** The `discoverCounts` of all rows from those of separate slices of them, counted under one filter. */
+export const addDiscoverCounts = (slices: readonly DiscoverCounts[]): DiscoverCounts => ({
+  ...addFacetCounts(DISCOVER_COUNT_FACETS, slices),
+  outOf: addTallies(slices.map(({ outOf = {} }) => outOf)),
+})
 
 const VIEW_FACETS = ['faction', 'detachment', 'unit', 'rules', 'size', 'disposition', 'legality', 'points'] as const
 
@@ -211,9 +220,13 @@ export function rosterViewCounts(
     valuesOf: (row, facet) => {
       if (facet === 'owner') return row.ownerId ? [row.ownerId] : []
       // A battle's army with no stored summary (`readPlayed`) is priced only by the feed that reads it.
-      if (row.source === 'played' && row.points === null && PRICED_FACETS.has(facet)) return undefined
+      if (unread(row, facet)) return undefined
       return valuesOf(row, facet, factions, filter.unit)
     },
     fits: (row, facet, chosen, values) => (facet === 'detachment' ? takesDetachments(chosen, row, factions) : facetMatches(chosen, values)),
   })
 }
+
+/** The `rosterViewCounts` of all rows from those of separate slices of them, counted under one filter. */
+export const addRosterViewCounts = (view: RosterViewCountsFilter['view'], slices: readonly RosterViewCounts[]): RosterViewCounts =>
+  addFacetCounts<ViewFacet>(ROSTER_VIEW_COUNT_FACETS[view], slices)

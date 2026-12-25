@@ -9,11 +9,12 @@
  * here is English about a command the domain has already accepted and applied.
  */
 
-import { type AdvanceTime, advanceTimes } from './battleClock'
+import { type AdvanceTime, type AdvanceTimes, advanceTimes } from './battleClock'
 import { sidePlayers } from './battlePrimitives'
 import {
   type BattleMoment,
   type BattleState,
+  type BattleStep,
   type Command,
   NEW_ORDERS,
   commandTarget,
@@ -76,31 +77,46 @@ function seatNames(players: readonly { id: PlayerId; name: string; automated?: b
   }
 }
 
+/** Each seat, `automated` where its creator plays it, which the fold reads as the live battle does. */
+type ReportSeats = readonly { id: PlayerId; name: string; automated?: boolean }[]
+
 export function battleReport(
-  /** Each seat, `automated` where its creator plays it, which the fold reads as the live battle does. */
-  players: readonly { id: PlayerId; name: string; automated?: boolean }[],
+  players: ReportSeats,
   log: readonly LoggedCommand[],
   playerIds: readonly PlayerId[] = players.map((player) => player.id),
   playerSides?: readonly number[],
   references?: BattleReportReferences | null,
+  /** What each phase advance closed, where the caller has already walked this log's clock. */
+  elapsed: AdvanceTimes = advanceTimes(playerIds, log, playerSides),
 ): ReportEntry[] {
-  const deployments = new Map(references?.deployments.map((deployment) => [deployment.id, deployment.name]))
   const state = emptyBattle(
     playerIds,
     playerSides,
     players.filter((player) => player.automated).map((player) => player.id),
   )
+  const report = reportWriter(players, state, elapsed, references)
+  for (const step of replay(state, log)) report.write(step)
+  return report.entries
+}
+
+/** Writes the report of the battle `state` folds, told of each command as it folds. Its last entry can still grow. */
+export function reportWriter(
+  players: ReportSeats,
+  state: BattleState,
+  elapsed: AdvanceTimes,
+  references?: BattleReportReferences | null,
+): { entries: ReportEntry[]; write: (step: BattleStep) => void } {
+  const deployments = new Map(references?.deployments.map((deployment) => [deployment.id, deployment.name]))
   const entries: ReportEntry[] = []
-  const elapsed = advanceTimes(playerIds, log, playerSides)
   let returned: { entry: ReportEntry; targetId: PlayerId; by: PlayerId } | null = null
   let current = seatNames(players, state)
 
-  for (const { entry, before, army } of replay(state, log)) {
+  const write = ({ entry, before, army }: BattleStep) => {
     // A line names each seat as it stood when the command was given, so the list a command brings names nobody before it.
     const names = current
     current = seatNames(players, state)
     const described = describe(entry.command, state, before, entry.by, army, names, deployments)
-    if (!described) continue
+    if (!described) return
     const missed = 'missed' in entry.command && entry.command.missed ? missedLabel(entry.command.missed, names.named) : undefined
     const text = missed ? `${described}${missed}` : described
     const targetId = commandTarget(entry.command, entry.by)
@@ -114,7 +130,7 @@ export function battleReport(
     ) {
       returned.entry.text += ` and ${drawDescription(entry.command, army)}`
       returned = null
-      continue
+      return
     }
     const reportEntry: ReportEntry = {
       seq: entry.seq,
@@ -135,7 +151,7 @@ export function battleReport(
         : null
   }
 
-  return entries
+  return { entries, write }
 }
 
 function usedStratagem(command: Command, player: PlayerState | undefined) {
@@ -222,6 +238,14 @@ function describe(
       const unit = player?.units.find((candidate) => candidate.key === command.unitKey)?.name ?? 'a unit'
       if (targetId === by) return command.deployed ? `${who} put ${unit} on the table` : `${who} held ${unit} in reserve`
       return command.deployed ? `${who} puts ${whose} ${unit} on the table` : `${who} holds ${whose} ${unit} in reserve`
+    }
+    case 'split-unit': {
+      const unit = player?.roster?.built?.units.find((candidate) => candidate.key === command.unitKey)
+      const name = unit?.name ?? 'a unit'
+      if (!command.split) return `${who} puts ${whose} ${name} back together`
+      const first = command.split.models.reduce((total, count) => total + count, 0)
+      const transport = transportLabel(player?.units ?? [], command.split.transportKey) ?? 'a transport'
+      return `${who} splits ${whose} ${name}: ${first} start in ${transport}, ${(unit?.models ?? first) - first} in the other half`
     }
     case 'pick-unit-grant': {
       const unit = player?.units.find((candidate) => candidate.key === command.unitKey)?.name ?? 'a unit'

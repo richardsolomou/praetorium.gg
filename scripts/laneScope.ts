@@ -23,8 +23,13 @@ const browserInputs = [/^(?:src|e2e|public|drizzle|plugin\/skills)\//, /^CHANGEL
 
 const lanes = {
   points: {
-    entries: () => ['scripts/checkVsDataCoverage.ts', 'scripts/vsNativeUnits.ts', 'scripts/definedEntries.ts'],
-    inputs: [catalogueData, /^src\/shared\/vsNativeUnits\.json$/],
+    entries: () => [
+      'scripts/checkVsDataCoverage.ts',
+      'scripts/vsNativeUnits.ts',
+      'scripts/definedEntries.ts',
+      'scripts/checkAssessmentVersion.ts',
+    ],
+    inputs: [catalogueData, /^(?:src\/shared\/vsNativeUnits\.json|scripts\/requireAssessmentVersion\.sh)$/],
   },
   e2e: {
     // Every application file is an entry, since only some are reached through imports, plus what the build and the test stack run.

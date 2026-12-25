@@ -1,13 +1,14 @@
 import { type KeyboardEvent, type MouseEvent, type ReactNode, useContext } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { Datasheet } from '../../../../contracts/catalogue'
+import type { ModelLine } from '../../../../core/battle'
 import { RuleText, SummaryById, SummaryByName } from '../../../components/RuleText'
 import { ownAbility } from '../../simulator/CombatRuleLabel'
 import { DatasheetUnit, ownerCatalogueId } from '../../../components/UnitFromVsData'
 import { Blocks, blocksText } from '../../../components/RuleSummaryText'
 import type { RuleSummaryBlock } from '../../../../contracts/rules'
 import { CountButton, Stepper } from '../../../components/Stepper'
-import { WeaponProfiles } from '../../../components/DatasheetProfiles'
+import { type WeaponMark, WeaponProfiles } from '../../../components/DatasheetProfiles'
 import { weaponProfileGroups } from '../../../datasheet'
 import {
   changeBy,
@@ -18,6 +19,7 @@ import {
   type SpreadCounts,
   type SpreadUpdate,
   spreadHandlers,
+  profilesCarry,
   rowCarries,
   weaponProfilesFor,
   weaponProfileNames,
@@ -316,6 +318,15 @@ export function WargearRow({
 
 /** What a battle knows of a unit's models, asked of each row through whether the row carries a named piece. */
 export type StandingWargear = {
+  /**
+   * For a split unit's half: its models, by kind where the list tells them apart, and whether a row carries what only the
+   * other half holds, which its datasheet leaves out.
+   */
+  half?: {
+    models: number
+    lines?: readonly Pick<ModelLine, 'models' | 'wargear'>[] | undefined
+    absent: (carries: (piece: string) => boolean) => boolean
+  }
   /** Whether a piece the row carries is held by no model still standing. */
   fallen: (carries: (piece: string) => boolean) => boolean
   /** Whether the row carries what tells apart the models a player asked to see. */
@@ -323,6 +334,14 @@ export type StandingWargear = {
   /** How many of a piece the row carries the models still standing hold, where the battle knows who holds it. */
   left: (carries: (piece: string) => boolean) => number | undefined
 }
+
+/** How a battle reads each weapon of a datasheet, from what it knows of the unit's models. */
+export const standingMark =
+  (standing: StandingWargear): WeaponMark =>
+  (profiles) => {
+    const carries = (piece: string) => profilesCarry(profiles, piece)
+    return { fallen: standing.fallen(carries), sought: standing.sought(carries), left: standing.left(carries) }
+  }
 
 /** Waits for the complete loadout so its sections arrive together instead of in stages. */
 export function LoadoutLoading() {

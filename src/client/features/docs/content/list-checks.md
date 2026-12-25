@@ -18,7 +18,7 @@ Choose **List stats** from the roster's ⋮ menu to see what the list is made of
 
 - The line runs from the lowest list to the highest, and the blue part is the middle half of them. The white mark is your roster.
 - "More than most" means that at least three in four of the lists have fewer.
-- The lists are top finishes that are legal at today's points, places 1–10 in larger events and 1–4 in smaller ones. They show what players took. They aren't a target, and nothing here says a figure is good or bad.
+- The lists are top finishes that are legal at today's points: lists that went undefeated or lost one game, with at least three wins, at tournaments of 16 or more players. They show what players took. They aren't a target, and nothing here says a figure is good or bad.
 - With fewer than ten such lists, nothing is compared. A roster with points left to spend has lower totals than a full list for that reason alone.
 
 Below that, each line names the units behind it:
@@ -33,6 +33,8 @@ Only cards whose targets are in the mission data are worked out, which today are
 
 ## Switching restrictions off
 
-For a house-rules game, open **Format restrictions**, the **⋮** beside the picker's search box, and untick what you don't want checked. It lists **Points limit**, **Detachment points** and **Warlord** (exactly one Character unit is your Warlord), plus the King of the Colosseum rules at that size. Its Toughness limit reads each datasheet's own Toughness, so a leader or enhancement that raises it during the battle doesn't count. A dot on the **⋮** shows that something is switched off, and hovering the warning triangle beside the points total says what. Everyone you play can see what your list waives.
+For a house-rules game, open **Format restrictions**, the **⋮** beside the picker's search box, and untick what you don't want checked. It lists **Points limit**, **Detachment points**, **Warlord** (exactly one Character unit is your Warlord) and **List rules**, plus the King of the Colosseum rules at that size. Its Toughness limit reads each datasheet's own Toughness, so a leader or enhancement that raises it during the battle doesn't count. A dot on the **⋮** shows that something is switched off, and hovering the warning triangle beside the points total says what. Everyone you play can see what your list waives.
 
-![The Format restrictions menu open over the unit picker, with Points limit, Detachment points and Warlord ticked.](screenshot:build-an-army-format-restrictions 'Detachment points in the Format restrictions menu')
+Untick **List rules** to play a list that breaks its army's rules, such as a boxed set with more Support units than Bodyguard units to attach them to. It covers attachments, unit limits, allies, which Detachments go together, wargear and Enhancements, and lets you add more of a datasheet than its limit. The footer says **Rules off** and counts the broken rules; press the count to see which units break what. You can bring the list to a battle. Roster cards and the **Legality** filter still show it as **Not legal**. A unit or option the data no longer has, or a unit with no points cost, still has to be replaced before you play.
+
+![The Format restrictions menu open over the unit picker, with Points limit, Detachment points, Warlord and List rules ticked.](screenshot:build-an-army-format-restrictions 'Detachment points in the Format restrictions menu')

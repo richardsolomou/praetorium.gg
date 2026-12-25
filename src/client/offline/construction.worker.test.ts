@@ -64,7 +64,6 @@ const PARTS: Record<string, unknown> = {
     version: 2,
     revision: 'base',
     files: [...TREELESS_FILES],
-    mfm: null,
     vsRoster: { construction: { definitions: { unit: { u: { name: 'U', data: { exact: true } } } } } },
     editions: [],
   },

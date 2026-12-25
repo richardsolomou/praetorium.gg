@@ -3,7 +3,8 @@ import { servedVsDataUnits } from './servedVsData'
 import { withVsDataSaves } from '../shared/vsDataSaves'
 import { deadlineWorkSlots } from './agentPoolWork'
 import { z } from 'zod'
-import { inRange, type CombatResult, type CombatPhase } from '../core/combat'
+import { inRange, reachesTarget, type CombatResult, type CombatPhase } from '../core/combat'
+import { combatRetaliations } from '../core/combatRetaliation'
 import { withoutAttackOrder } from '../core/combatScenario'
 import { combatAdjustmentsSchema, type CombatAdjustments } from '../core/combatAdjustments'
 import { ignoredAdjustments } from '../core/combatAdjustmentEffects'
@@ -30,12 +31,14 @@ import {
   combatRuleChoices,
   combatRuleKey,
   combatRuleNotCalculated,
+  onlyFightsBack,
   combatRuleSelections,
   type CombatRule,
 } from '../core/combatRules'
 import { unquotedLabel } from '../core/combatReading'
 import { combatUnitKeywords, type CombatMember } from '../core/combatUnit'
 import type { RosterPick } from '../core/roster'
+import { PATROL_SIMULATOR_REFUSAL } from '../core/rosterUse'
 import { MODEL_LINES_MAX, rosterPickSchema, vsPickSchema } from '../core/commands'
 import { DETACHMENTS_MAX, detachmentPointBudget, detachmentPointsError, largestDetachmentPointBudget } from '../core/battleFormat'
 import { vsUnitProblems } from '../core/vsDataUnit'
@@ -56,7 +59,7 @@ import { TOOL_ERROR_TYPE_META, type ToolErrorType } from '../contracts/agentTool
 import { READ_ONLY_TOOL, structured, toolError, type AgentTools } from './agentTools'
 import { app, type App } from './app'
 import { combatantSnapshot } from '../shared/combatSnapshots'
-import { NO_PRIVATE_READER, rosterIdOf, rostersOfSources, type PrivateRosterReader } from './rosterSources'
+import { NO_PRIVATE_READER, readsPatrol, rosterIdOf, rostersOfSources, type PrivateRosterReader } from './rosterSources'
 import { datasheetProfilesByKind } from '../core/datasheetStructure'
 import { wargearKey } from '../core/wargearNames'
 import {
@@ -1092,13 +1095,18 @@ function spendsCommandReroll(adjustments: CombatAdjustments, role: Role) {
 
 /**
  * The rules a side can change and the recognised rules the calculation cannot apply. Command Re-roll is calculated by the
- * commandReroll modifier rather than as a rule, so it is left out once spent and otherwise names that modifier.
+ * commandReroll modifier rather than as a rule, so it is left out once spent and otherwise names that modifier. A rule that
+ * only lets destroyed models answer is calculated where the answer holds what they do: `retaliations` names those that
+ * could not be, and without it every one is left out.
  */
 function ruleSummary(
   side: Pick<Combatant, 'rules' | 'choices' | 'role'>,
   opponent: { snapshot: CombatantSnapshot },
   adjustments: CombatAdjustments = {},
+  retaliations?: { refused: readonly string[] },
 ) {
+  const unanswered = (rule: CombatRule) =>
+    side.role === 'defender' && onlyFightsBack(rule) && (!retaliations || retaliations.refused.includes(rule.name))
   const keywords = combatUnitKeywords(opponent.snapshot)
   const options = (rule: CombatRule) =>
     combatRuleChoices(rule)
@@ -1107,7 +1115,7 @@ function ruleSummary(
       .map(({ choice, label }) => ({ choice, label }))
   return {
     rules: side.rules
-      .filter((rule) => combatRuleAppliesTo(rule, side.role, keywords))
+      .filter((rule) => combatRuleAppliesTo(rule, side.role, keywords) && !unanswered(rule))
       .map((rule) => ({
         id: rule.id,
         name: rule.name,
@@ -1118,7 +1126,7 @@ function ruleSummary(
         ...(rule.included ? { appliedInProfile: true } : {}),
       })),
     notCalculated: side.rules
-      .filter((rule) => combatRuleNotCalculated(rule, [side.role]))
+      .filter((rule) => combatRuleNotCalculated(rule, [side.role]) || unanswered(rule))
       .filter((rule) => rule.id !== COMMAND_REROLL || !spendsCommandReroll(adjustments, side.role))
       .map((rule) => ({
         id: rule.id,
@@ -1148,6 +1156,7 @@ async function savedRosters(
     return {
       error: refusal.refusal._meta[TOOL_ERROR_TYPE_META] === 'not_found' ? toolError('not_found', ROSTER_NOT_FOUND) : refusal.refusal,
     }
+  if (reads.some(readsPatrol)) return { error: toolError('refused', PATROL_SIMULATOR_REFUSAL) }
   let next = 0
   const rosters = sources.map((source) => {
     if (source === undefined) return undefined
@@ -1315,8 +1324,7 @@ async function calculateMatchup(
     if (errors.length) return { status: 'refused' as const, reasons: errors, ...shown }
     if (!result) return { status: 'refused' as const, reasons: ['This phase could not be built.'], ...shown }
     if (result.error) return { status: 'refused' as const, reasons: [result.error], ...shown }
-    if (!request[key]!.weapons.some((weapon) => inRange(weapon, request[key]!.options)) && !request[key]!.mortalWounds?.length)
-      return { status: 'no attacks' as const, ...leftOut }
+    if (!reachesTarget(request[key]!)) return { status: 'no attacks' as const, ...leftOut }
     return { status: 'estimated' as const, ...outcome(result.result!), ...shown }
   }
   return { matchup, answer, phase, preferences }
@@ -1347,7 +1355,25 @@ async function builtSimulation(
     excluded,
   )
   const shooting = phase('ranged')
-  const fight = phase('melee')
+  const struck = answer.melee?.result
+  const retaliations =
+    struck && phase('melee').status === 'estimated'
+      ? combatRetaliations(attacker.snapshot, defender.snapshot, 'melee', struck, { maxWork: COMBAT_TOOL_MAX_WORK })
+      : []
+  const answered = retaliations.flatMap((entry) =>
+    'result' in entry
+      ? [
+          {
+            rule: entry.rule,
+            when: entry.when,
+            attackerExpectedWoundsLost: round(entry.result.meanDamage),
+            attackerExpectedModelsDestroyed: round(entry.result.meanKills),
+          },
+        ]
+      : [],
+  )
+  const fight = { ...phase('melee'), ...(answered.length ? { fightsBack: answered } : {}) }
+  const refusedRetaliations = retaliations.flatMap((entry) => ('error' in entry ? [entry.rule] : []))
   const ignoredModifiers = ignoredAdjustments(adjustments, matchup.scenario)
   const phaseRefusals = [...new Set([shooting, fight].flatMap((part) => (part.status === 'refused' ? part.reasons : [])))]
   const cited = (corpus: ReferenceCorpus, units: Combatant['units']) =>
@@ -1364,7 +1390,8 @@ async function builtSimulation(
       units: defender.units,
       ...(defender.nearby.length ? { nearby: defender.nearby } : {}),
       models: matchup.target?.target?.groups.reduce((total, group) => total + group.models, 0) ?? 0,
-      ...ruleSummary(defender, attacker, adjustments),
+      // A refused melee gives no figure for a rule that fights back, so none of them reads as calculated.
+      ...ruleSummary(defender, attacker, adjustments, fight.status === 'refused' ? undefined : { refused: refusedRetaliations }),
     },
     ...(ignoredModifiers.length ? { ignoredModifiers } : {}),
     shooting,
@@ -1750,7 +1777,11 @@ function briefSimulation(result: SimulatedMatchup) {
   }
   const attacks = (phase: 'shooting' | 'melee') => {
     const part = result[phase]
-    return { ...phaseOutcome(result, phase), ...('notModelled' in part && part.notModelled ? { notModelled: part.notModelled } : {}) }
+    return {
+      ...phaseOutcome(result, phase),
+      ...('notModelled' in part && part.notModelled ? { notModelled: part.notModelled } : {}),
+      ...('fightsBack' in part && part.fightsBack ? { fightsBack: part.fightsBack } : {}),
+    }
   }
   return {
     attacker: side(result.attacker),
@@ -1900,7 +1931,7 @@ export function registerCombatTools(tools: AgentTools, reader: PrivateRosterRead
     {
       title: 'Estimate combat between two units',
       description:
-        "Runs Praetorium's exact combat simulator for one attacking unit, with any attached leaders, against one defending unit: shooting, melee, and shooting followed by melee. Returns expected models destroyed, expected wounds lost, the chance to destroy the unit, cumulative odds, weapons used, the wargear each unit fielded, the rule and weapon-mode choices each side can change, datasheet citations, and a simulator link. To field a unit of a saved roster, give the side roster (the roster's id or link) and entry (check_roster's 1-based number of a main unit) instead of faction and unit: it fields the unit as saved, with its attached units, wargear, enhancement and the roster's Detachments, and units give each one's entry. A side named by faction and unit takes its datasheet's default loadout unless given choices and spreads or vs, and is then marked loadout default in units, which a saved list rarely matches. Give detachments to field several Detachments a list buys together. Units start at full strength unless modelsLost or woundsLost say otherwise; when a unit's models carry different wargear, modelsLost names how many of each loadout fell. Passive datasheet rules apply by default; stratagems and conditional rules, including below-strength ones, stay off until chosen in rules. A modifier never chooses a rule: charged and heavy change only weapon abilities such as [LANCE] and [HEAVY], so a rule whose option needs the unit to have charged or remained stationary must also be chosen. Rules the simulator cannot calculate are never approximated: a phase it cannot estimate has status refused with its reasons, and a weapon whose rule stops it can be left out with the attacker's excludedWeapons, which the answer then lists under the attacker and each phase, so report that result as the unit without those weapons; and recognised rules it leaves out are listed under notCalculated, so explain those gaps rather than retrying; a rule there with calculateWith is calculated by that modifier instead, and one with unrecorded is a gap in Praetorium's rules data, which has no record of what it does yet, rather than a rule the simulator cannot model. units name each unit's enhancement and Detachment upgrade; a rule that cannot affect this defender, such as one that excludes its keywords, is in neither rules nor notCalculated. A modifier that leaves every attack's characteristics unchanged in this matchup is listed under ignoredModifiers with why, so never read it as applied; when the player wants one calculated, offer to report it with send_feedback, passing its id. A weapon keyword whose effect lies outside the attacks, as [HARPOONED]'s charge bonus, is named in that phase's notModelled. Errors are reserved for unknown factions, units, rosters, entries or weapons, illegal unit sizes, wargear, attachments, Detachments, enhancements, or losses, and unavailable reference data. A weapon choice left out of weaponModes takes the option that does most against this defender. A side fields a detachment's rules and offers its stratagems only when its detachment is named, an enhancement applies only when named for its unit or among its choices, and another unit's aura applies only when that unit is listed in nearby and its rule chosen. The simulator link keeps loadouts but opens every unit at full strength. brief returns each phase's status, expected models and wounds and destroyedChance, with the units, chosenRules naming the rules switched on for each side, and every warning above.",
+        "Runs Praetorium's exact combat simulator for one attacking unit, with any attached leaders, against one defending unit: shooting, melee, and shooting followed by melee. Returns expected models destroyed, expected wounds lost, the chance to destroy the unit, cumulative odds, weapons used, the wargear each unit fielded, the rule and weapon-mode choices each side can change, datasheet citations, and a simulator link. To field a unit of a saved roster, give the side roster (the roster's id or link) and entry (check_roster's 1-based number of a main unit) instead of faction and unit: it fields the unit as saved, with its attached units, wargear, enhancement and the roster's Detachments, and units give each one's entry. A side named by faction and unit takes its datasheet's default loadout unless given choices and spreads or vs, and is then marked loadout default in units, which a saved list rarely matches. Give detachments to field several Detachments a list buys together. Units start at full strength unless modelsLost or woundsLost say otherwise; when a unit's models carry different wargear, modelsLost names how many of each loadout fell. Passive datasheet rules apply by default; stratagems and conditional rules, including below-strength ones, stay off until chosen in rules. A modifier never chooses a rule: charged and heavy change only weapon abilities such as [LANCE] and [HEAVY], so a rule whose option needs the unit to have charged or remained stationary must also be chosen. Rules the simulator cannot calculate are never approximated: a phase it cannot estimate has status refused with its reasons, and a weapon whose rule stops it can be left out with the attacker's excludedWeapons, which the answer then lists under the attacker and each phase, so report that result as the unit without those weapons; and recognised rules it leaves out are listed under notCalculated, so explain those gaps rather than retrying; a rule there with calculateWith is calculated by that modifier instead, and one with unrecorded is a gap in Praetorium's rules data, which has no record of what it does yet, rather than a rule the simulator cannot model. units name each unit's enhancement and Detachment upgrade; a rule that cannot affect this defender, such as one that excludes its keywords, is in neither rules nor notCalculated. A modifier that leaves every attack's characteristics unchanged in this matchup is listed under ignoredModifiers with why, so never read it as applied; when the player wants one calculated, offer to report it with send_feedback, passing its id. A weapon keyword whose effect lies outside the attacks, as [HARPOONED]'s charge bonus, is named in that phase's notModelled. melee.fightsBack lists what each of the defender's rules that let a destroyed model answer does to the attacker: its expected wounds lost and models destroyed for that rule's answer alone, over every outcome of the melee, a fight that destroys no such model counting as none, and when, after-attacker or with-unit, says whether the models fight once the attacker finishes or as their own unit does. Errors are reserved for unknown factions, units, rosters, entries or weapons, illegal unit sizes, wargear, attachments, Detachments, enhancements, or losses, and unavailable reference data. A weapon choice left out of weaponModes takes the option that does most against this defender. A side fields a detachment's rules and offers its stratagems only when its detachment is named, an enhancement applies only when named for its unit or among its choices, and another unit's aura applies only when that unit is listed in nearby and its rule chosen. The simulator link keeps loadouts but opens every unit at full strength. brief returns each phase's status, expected models and wounds and destroyedChance, with the units, chosenRules naming the rules switched on for each side, and every warning above.",
       inputSchema: simulateCombatToolSchema,
       annotations: READ_ONLY_TOOL,
     },

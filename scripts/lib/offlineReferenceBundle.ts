@@ -1,7 +1,7 @@
 import path from 'node:path'
 import { MISSION_SUMMARIES, RULE_OUTLINE, RULE_SUMMARIES } from '../../src/contracts/rules'
 import { publishedSearchIndex } from '../../src/server/globalSearch'
-import { downloadedTextFacts, offlineSummaries, TREELESS_FILES } from '../../src/contracts/offlineReference'
+import { offlineSummaries, TREELESS_FILES } from '../../src/contracts/offlineReference'
 import { hash } from 'node:crypto'
 import { gzipSync } from 'node:zlib'
 import { writeFile } from 'node:fs/promises'
@@ -48,7 +48,6 @@ import { readVsDataRelease, vsDataSummariesSteps } from '../../src/server/vsData
 import { spellingGroups } from '../../src/shared/importNames'
 import { completeSteps } from '../../src/shared/steps'
 import { vsDecidedRoster } from '../../src/shared/vsDataShell'
-import { noDatacards } from '../../src/shared/datacards'
 import type { CatalogueRuntime } from '../../src/server/catalogueRuntime'
 
 /** Gzips one part of the offline download, named by its content, refusing one a device should not decode at once. */
@@ -85,9 +84,6 @@ export function sharedEdition(source: OfflineConstructionSource, base: OfflineCo
         index < 0 ? file : shareRuntimeData(file as unknown as RuntimeData, base.files[index] as unknown as RuntimeData, [String(index)])
       ) as (typeof source.files)[number]
     }),
-    definitionFacts: shareRuntimeData(source.definitionFacts!, base.definitionFacts!),
-    ...(source.datacards && base.datacards ? { datacards: shareRuntimeData(source.datacards, base.datacards) } : {}),
-    mfm: shareRuntimeData(source.mfm, base.mfm),
     ...(source.vsPoints && base.vsPoints ? { vsPoints: shareRuntimeData(source.vsPoints, base.vsPoints) } : {}),
     ...(source.vsRoster && base.vsRoster ? { vsRoster: shareRuntimeData(source.vsRoster, base.vsRoster) } : {}),
     ...(source.vsProfiles && base.vsProfiles ? { vsProfiles: shareRuntimeData(source.vsProfiles, base.vsProfiles) } : {}),
@@ -147,14 +143,11 @@ export function constructionPart(selectedCatalogue: LoadedCatalogue, selectedRul
     revision: selectedCatalogue.revision,
     ...(selectedCatalogue.edition ? { edition: selectedCatalogue.edition } : {}),
     files: [...TREELESS_FILES],
-    // No rules text is downloaded any more, so no text's facts are; the part stays, empty, as a tab on an earlier release
-    // may read it.
-    definitionFacts: packRuntimeData(downloadedTextFacts(new Map())),
-    // No catalogue reads a card any more; the empty part stays, as a tab on a release from before requires one.
-    datacards: packRuntimeData(noDatacards()),
     ...(selectedCatalogue.keywords ? { keywords: [...selectedCatalogue.keywords] } : {}),
     ...(selectedCatalogue.baseSizes ? { baseSizes: { ...selectedCatalogue.baseSizes } } : {}),
-    // No catalogue reads the field manual fork any more; the empty part stays, as a device checks that a download has one.
+    // Nothing reads the field manual fork, but every release that accepts version 2, from v0.348.2 until this reader stopped
+    // checking (`isConstructionSource`, 24 Dec 2026), refuses a download without the part. It can go once no tab or saved
+    // app on one of those releases is left to download; earlier releases refuse version 2 with or without it.
     mfm: packRuntimeData(null),
     ...(selectedCatalogue.vsPoints ? { vsPoints: packRuntimeData(selectedCatalogue.vsPoints) } : {}),
     // A device reads the shells already decided, so it never decides one itself.
@@ -258,7 +251,11 @@ export async function writeReferenceBundle(outDir: string, directory: string, ru
   put(['rule-summary-credits'], summaries?.attributions() ?? [])
   put(['rule-ability-summaries'], summaries?.abilities() ?? {})
   for (const [key, summary] of Object.entries(summaries?.coreRules() ?? {})) put(['rule-core-summary', key], summary)
-  for (const [at, edition] of (summaries?.editions ?? []).entries()) put(['rule-units', at ? edition : null], summaries!.unitsIn(edition))
+  for (const [at, edition] of (summaries?.editions ?? []).entries()) {
+    const units = summaries!.unitsIn(edition)
+    // A download holds the parts the service answers as one whole, a Combat Patrol's own rules (`patrolRulesIn`) included.
+    put(['rule-units', at ? edition : null], { ...units, abilities: { ...units.abilities, ...summaries!.patrolRulesIn(edition) } })
+  }
   for (const file of summaries ? [MISSION_SUMMARIES, RULE_SUMMARIES] : []) {
     const answer = summaries!.summariesIn(file)
     if (Object.keys(answer.records).length) put(['rule-summary-records', file], answer)

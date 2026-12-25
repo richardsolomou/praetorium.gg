@@ -1,7 +1,9 @@
+import type { EnemyEffect } from './enemyEffects'
 import type { AttachmentClaim } from './attach'
 import type { ChoiceExtraUse, ChoiceOverride, ChoicePick, ChoiceRestriction, ChoiceSelection, StatedAllowance } from './battleChoices'
 import type { CombatFacts } from './combatReading'
 import type { ReminderSuggestion } from './reminders'
+import type { SplitsUnit } from './unitSplit'
 import type { FrozenCpGain, FrozenEventCpGain } from './abilityCp'
 import type { CoreAbility, WeaponProfileData } from './vsDataConstruction'
 import { hasTextTokens, textKey, textTokensIn, withoutText } from './sourceText'
@@ -166,6 +168,8 @@ export type TextFacts = {
   scopedMovementTools?: { tool: string; recipients: string[] }[]
   /** The most VS Data's `movement` entries always add to the rule's own unit's charge rolls, as Sigismund's Heir's 1. */
   chargeBonus?: number
+  /** The units a transport splits in two before the battle, and the abilities only one half keeps, by VS Data's `roster.splitsUnit`. */
+  splitsUnit?: SplitsUnit
   /** What the text allows a unit's battle choices, as a second Order, and the options it offers by their plural, as Orders. */
   battleChoiceAllowances?: StatedAllowance[]
   offeredOptions?: string[]
@@ -194,6 +198,22 @@ export type TextFacts = {
    * enemy can be targeted with them.
    */
   coreStratagemChanges?: true
+  /**
+   * Set where VS Data's `orders`, `resources` or `statuses` says the rule issues Orders, gains or spends an army resource,
+   * or gives a status, none of which changes an attack by itself: the rule that names the Order or status does.
+   */
+  armyState?: true
+  /**
+   * What the rule does to enemy units outside attacks, by VS Data's `enemyChanges` and its `movement` entries on enemy
+   * units that Fall Back: their moves, rolls, tests, Leadership, Objective Control or detection range.
+   */
+  enemyEffects?: EnemyEffect[]
+  /**
+   * Set where VS Data gives the rule's unit attacks out of its turn (`extraAttacks`), or changes who can be targeted
+   * (`targeting`, an enemy unit's detection range): a fight can turn on either, and the simulator calculates neither, so
+   * the rule stays listed. It is in neither of the sets `actsOutsideCombat` reads for that reason.
+   */
+  uncalculated?: true
   /** The unmodified Hit rolls the rule has its unit's Fire Overwatch attacks hit on, in place of Snap Shooting's 6. */
   overwatchHits?: OverwatchHit[]
   /** Null where the words take no part in combat. */
@@ -306,15 +326,6 @@ export const holderFactsKey = (holder: string) => `@${holder}`
 export const sheetHolderFactsKey = (sheet: string, holder: string) => `@${sheet}/${holder}`
 
 /**
- * The facts as read on the datasheet `sheet`: a rule or profile's by its id are those recorded for that datasheet, where
- * its datasheets are different records, else those recorded for the id alone.
- */
-export function factsOnSheet(facts: TextFactsByKey | undefined, sheet: string | undefined): TextFactsByKey | undefined {
-  if (!facts || sheet === undefined) return facts
-  return { get: (key) => (key.startsWith('@') ? (facts.get(sheetHolderFactsKey(sheet, key.slice(1))) ?? facts.get(key)) : facts.get(key)) }
-}
-
-/**
  * A text's own words, where it has them, and the facts recorded for each token it carries: those recorded for the rule or
  * profile `holder` by its id in their place, where there are any.
  */
@@ -339,9 +350,6 @@ export function factsKey(text: string) {
  * holding the same words are records that read differently, as two datasheets printing alike for different rules.
  */
 export const heldFactsKey = (key: string, holder: string) => `${key}@${holder}`
-
-/** The text a `heldFactsKey` records facts for, or the key itself. */
-export const textOfFactsKey = (key: string) => key.split('@')[0]!
 
 /**
  * What one text says: the facts recorded for the rule or profile `holder` by its id where there are any, and otherwise

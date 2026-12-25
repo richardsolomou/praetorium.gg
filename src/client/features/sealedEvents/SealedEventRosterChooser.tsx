@@ -16,6 +16,8 @@ import { SectionHeading } from '../../components/SectionHeading'
 import type { SavedRoster } from '../rosters/rosterLibrary'
 import { Problem } from '../../components/Problem'
 import { battleSizeName, fitsBattleSize, pointsLabel, pointsSize } from '../../../core/battle'
+import { isPatrolList } from '../../../core/combatPatrol'
+import { PATROL_EVENTS } from '../../../core/rosterUse'
 
 export function RosterChooser({
   open,
@@ -48,13 +50,15 @@ export function RosterChooser({
 }) {
   const rosterQuery = useQuery({ ...savedRosterSummariesQuery(), enabled: open })
   const fits = (roster: SavedRoster) =>
-    requiredLimit === null ||
-    (seatPoints === null
-      ? (roster.pointsBudget ?? null) === pointsBudget && roster.limit === requiredLimit
-      : fitsBattleSize({ limit: requiredLimit, teamBattle: true }, roster))
+    !isPatrolList(roster) &&
+    (requiredLimit === null ||
+      (seatPoints === null
+        ? (roster.pointsBudget ?? null) === pointsBudget && roster.limit === requiredLimit
+        : fitsBattleSize({ limit: requiredLimit, teamBattle: true }, roster)))
   const lentQuery = useQuery({ ...rostersLentToMeQuery(), enabled: open })
   const rosters = (rosterQuery.data ?? []).filter((roster) => !roster.archived && fits(roster))
   const lent = (lentQuery.data ?? []).filter(({ summary }) => fits(summary))
+  const heldPatrol = (rosterQuery.data ?? []).some((roster) => !roster.archived && isPatrolList(roster))
   const choosable = [...rosters, ...lent.map(({ summary }) => summary)]
   const filter = useRosterChoiceFilter({ rosters, lent })
   const size =
@@ -97,6 +101,7 @@ export function RosterChooser({
               <Pencil /> <span className="truncate">Edit {failed.name}</span>
             </Link>
           ) : null}
+          {heldPatrol ? <p className="text-sm text-dim">{PATROL_EVENTS}</p> : null}
           {rosterQuery.isPending ? null : filter.bar}
           {filter.failed ? (
             <Problem>Some rosters’ points and legality could not be checked, so this filter leaves them out.</Problem>

@@ -1,5 +1,367 @@
 # praetorium
 
+## 0.371.0 (2026-12-25)
+
+### Minor Changes
+
+- 777f7b0: [rosters] Discover now shows many more tournament lists, including ones that didn't finish near the top.
+- 777f7b0: [rosters] Tournament lists now show their record, such as 5–1, and you can filter them by undefeated, one loss, or two or more losses.
+
+## 0.370.4 (2026-12-25)
+
+### Patch Changes
+
+- 95f75ee: [app] In the phone app, saving a lot of offline work no longer holds up your next tap for as long.
+
+## 0.370.3 (2026-12-25)
+
+### Patch Changes
+
+- ac92e1b: [rosters] Duplicating a tournament list opens your copy straight away, without the import review.
+- ac92e1b: [rosters] The bookmark on a list you saved is gold instead of green.
+
+## 0.370.2 (2026-12-25)
+
+### Patch Changes
+
+- 6c94f6f: [app] A player whose name starts with an emoji no longer has a broken character in their circle, and pages that show them no longer flash as they load.
+
+## 0.370.1 (2026-12-25)
+
+### Patch Changes
+
+- db80c6b: [assistant] When the simulator can't work out a melee, assistants now list the rules that only let destroyed models fight back as not calculated.
+
+## 0.370.0 (2026-12-25)
+
+### Minor Changes
+
+- e3acc1e: [simulator] Units that fight back once destroyed, such as Wraithblades or a Death Company Captain, show what their attackers lose to it on average.
+
+### Patch Changes
+
+- e3acc1e: [battles] **Don't forget** names more abilities that let destroyed models fight, such as Malevolent Souls, in the Fight phase.
+
+## 0.369.1 (2026-12-25)
+
+### Patch Changes
+
+- 7698bfd: [app] Fixed a check that could refuse Google, Discord and GitHub sign-in in the Android app on a genuine phone.
+
+## 0.369.0 (2026-12-25)
+
+### Minor Changes
+
+- 8e23e2d: [battles] **Don't forget** and **Watch out for** say in a few words what an ability does to enemy units, such as −2" Move until your next turn or Desperate Escape tests when they Fall Back, in each phase it counts in.
+
+## 0.368.1 (2026-12-25)
+
+### Patch Changes
+
+- 4e44194: [rosters] On Tournament lists, the lists for a choice you make inside a filter show sooner after you pick it.
+
+## 0.368.0 (2026-12-25)
+
+### Minor Changes
+
+- b1089c8: [rosters] See what a Combat Patrol's rules do: its Enhancements, army rules, Detachment rules, Stratagems and unit abilities, in your list, in a battle and in print.
+- 75c7726: [simulator] Units that can only be targeted from close by, such as Voidweavers, take no shooting from a range beyond their limit, and mortal wounds rolled around a target, such as the Stormsword's Concussive Wave, count the target's own roll.
+
+## 0.367.1 (2026-12-25)
+
+### Patch Changes
+
+- bee2b7d: [simulator] Abilities that only change how enemy units move, Fall Back, test or hold objectives are no longer listed as not calculated.
+
+## 0.367.0 (2026-12-25)
+
+### Minor Changes
+
+- 10b385b: [battles] Start a battle from a Combat Patrol list and it opens on the Combat Patrol mission pack with your patrol's primary.
+- eace894: [rosters] Open a unit of a Combat Patrol, in your list or in a battle, to see its stat lines, weapons, keywords and core abilities.
+- 10b385b: [rosters] Build a Combat Patrol: pick it as the battle size, choose your faction's patrol, and it opens filled in with only the Enhancement left to choose.
+
+## 0.366.5 (2026-12-25)
+
+### Patch Changes
+
+- fe1d82c: [rosters] The Legends Crisis Battlesuits can be added to a T'au Empire list.
+
+## 0.366.4 (2026-12-25)
+
+### Patch Changes
+
+- f6fc597: [rosters] Scrolling quickly to the end of a long list of rosters no longer leaves it stuck for a few seconds before more load.
+
+## 0.366.3 (2026-12-25)
+
+### Patch Changes
+
+- a5fb986: [rosters] Tournament lists show up about twice as fast and load more as you scroll.
+
+## 0.366.2 (2026-12-24)
+
+### Patch Changes
+
+- 30a8abd: [events] A sealed list you open by its own link stays saved on your device for offline use.
+
+## 0.366.1 (2026-12-24)
+
+### Patch Changes
+
+- 92a0419: [rosters] An ability you take away right after the app updates no longer comes back when another device had already taken one away from the same unit.
+
+## 0.366.0 (2026-12-24)
+
+### Minor Changes
+
+- 7cffb2d: [rosters] Customise unit can now take away an ability the datasheet prints, such as Deep Strike, and put it back with another tap.
+
+### Patch Changes
+
+- 0a7a605: [events] Open lists of games now follow at once when a group switches between public and private.
+- bd335d6: [app] Coming back to the app or its tab no longer loads everything on screen again when nothing has changed.
+- 0a7a605: [events] The games saved on your device for offline use now follow the groups you're in.
+
+## 0.365.0 (2026-12-24)
+
+### Minor Changes
+
+- ec4caf7: [rosters] Discover now names the most taken factions, Detachments and units across every list, and choosing a source narrows them to it.
+
+### Patch Changes
+
+- ec4caf7: [rosters] The most taken Detachments and units now show for factions with only a few lists, such as Genestealer Cults and White Scars.
+
+## 0.364.3 (2026-12-24)
+
+### Patch Changes
+
+- 2f868c7: [events] Lists of events and games already open now follow at once when you join, leave or are removed from a group.
+
+## 0.364.2 (2026-12-24)
+
+### Patch Changes
+
+- b2bf565: [events] A group's games and leagues now read the same way on every screen.
+
+## 0.364.1 (2026-12-24)
+
+### Patch Changes
+
+- 7ec23f6: [rosters] Going back from an opened list to Tournament lists or Discover returns you to the row you were on.
+
+## 0.364.0 (2026-12-24)
+
+### Minor Changes
+
+- 2a199f8: [rosters] Untick **List rules** in Format restrictions to play a list that breaks its army's rules, such as one with a Support unit and no unit to attach it to.
+
+## 0.363.14 (2026-12-24)
+
+### Patch Changes
+
+- 90a4474: [battles] An action in a battle just after the site was updated no longer takes up to a second to land.
+
+## 0.363.13 (2026-12-24)
+
+### Patch Changes
+
+- 46825d7: [battles] Stepping back through a battle loads its earlier moments faster.
+
+## 0.363.12 (2026-12-24)
+
+### Patch Changes
+
+- 01709e1: [events] A player who left a public group is no longer offered its games when starting a battle.
+
+## 0.363.11 (2026-12-24)
+
+### Patch Changes
+
+- 130f88b: [reference] Faction, detachment and rules section pages open with their rules text already there.
+
+## 0.363.10 (2026-12-24)
+
+### Patch Changes
+
+- fa67306: [battles] The leaderboard, your medals and a battle's rating changes no longer keep you waiting after an older battle is reopened or corrected.
+
+## 0.363.9 (2026-12-24)
+
+### Patch Changes
+
+- 4ead284: [rosters] Points and unit limits update sooner after each change to a large roster.
+
+## 0.363.8 (2026-12-24)
+
+### Patch Changes
+
+- e9f6dd0: [rosters] The save icon on a roster you saved from Discover is now green.
+- 1a1fc7e: [app] Changes made on another device while your connection was briefly down all show once it is back, not only the latest one.
+- cc85bc4: [rosters] The Played tab opens sooner.
+- 86feba1: [app] Counting a built or painted model in a large collection shows the new number right away.
+- 86feba1: [app] Your collection opens much faster, however many models you own.
+- 6d77492: [rosters] Your rosters open sooner when you have saved many of them.
+
+## 0.363.7 (2026-12-24)
+
+### Patch Changes
+
+- aa44de6: [events] A player who left a private group no longer sees its games among their events.
+- aa44de6: [events] A player who left a private group is no longer offered its games when starting a battle.
+
+## 0.363.6 (2026-12-24)
+
+### Patch Changes
+
+- 7bc50f9: [assistant] Comparing two rosters through an assistant no longer keeps everybody else waiting for their pages.
+- 0497f08: [rosters] The numbers beside Discover's filters show up sooner.
+- 8e8df2a: [rosters] A unit you have already opened opens again at once after you change another unit in the roster.
+- 543616f: [simulator] A whole list's units load faster, and an assistant finds a unit's best loadout sooner.
+
+## 0.363.5 (2026-12-24)
+
+### Patch Changes
+
+- 0c5e5a3: [events] A player who left a private group no longer sees rosters from its games.
+
+## 0.363.4 (2026-12-24)
+
+### Patch Changes
+
+- ca9ebdd: [reference] Rules text on faction, detachment and datasheet pages, and in a unit's loadout, appears sooner and no longer holds up the page.
+
+## 0.363.3 (2026-12-24)
+
+### Patch Changes
+
+- eae851c: [rosters] A roster with many units opens and takes your changes faster on a phone.
+
+## 0.363.2 (2026-12-24)
+
+### Patch Changes
+
+- 9d2e749: [events] The tournaments list, tournament results and your friends' revealed lists load several times faster, and tournament pages a little faster.
+- 753ff17: [rosters] An imported roster opens sooner after you save it.
+- cff54bb: [app] Your notifications and the groups list load faster.
+- 799cda7: [app] Pages no longer pause for up to a second while the picture of a shared link is being drawn.
+- 2620793: [rosters] Your rosters are there as soon as the page opens, instead of placeholders that fill in seconds later on a phone.
+- 01de381: [rosters] A tournament list opened from a link shows its units as soon as the page opens.
+
+## 0.363.1 (2026-12-24)
+
+### Patch Changes
+
+- 46fb724: [app] Checking for new medals after you save a roster or update your collection is several times faster.
+- f5227e5: [simulator] Optimizing a loadout finishes much sooner and finds the same loadout.
+- 77a04e2: [simulator] A matchup shows its result sooner when you pick a unit, change its size or set a modifier.
+
+## 0.363.0 (2026-12-24)
+
+### Minor Changes
+
+- e971ff7: [battles] With a chess clock set, the scoreboard now says how many minutes you are behind pace, and your time left turns amber for the last 10 minutes and red once you are over time.
+
+## 0.362.11 (2026-12-24)
+
+### Patch Changes
+
+- 8efc291: [simulator] Abilities that only issue Orders, gain tokens or dice, or give a unit a status are no longer listed as not calculated.
+
+## 0.362.10 (2026-12-24)
+
+### Patch Changes
+
+- 3999674: [app] When the check before signing in with Apple, Google, Discord or GitHub takes too long, the app now asks you to try again instead of saying this copy can't sign in.
+
+## 0.362.9 (2026-12-24)
+
+### Patch Changes
+
+- 9c27051: [battles] **Don't forget**, **Watch out for** and a roster's phase sheet now say when an ability holds if a rule gives it only for a time, such as Lone Operative for Lion El'Jonson.
+
+## 0.362.8 (2026-12-24)
+
+### Patch Changes
+
+- b0b2dd8: [app] Pages no longer flash and drop an early tap as they load when your device has saved lists, simulations or an offline copy.
+- 2475bc5: [battles] **Don't forget** and **Watch out for** now say **Stealth** once for a unit that has it, apart from the Benefit of Cover other rules give.
+- 04d6931: [battles] **Don't forget** and **Watch out for** no longer repeat what a rule always gives beside its once-per-battle use, as with Lion El'Jonson's Emperor's Shield.
+- aa608db: [events] A tournament page no longer flashes as it loads while a round's clock is running.
+- aa608db: [app] You can sign out even when your browser can't open the changes saved on the device.
+
+## 0.362.7 (2026-12-24)
+
+### Patch Changes
+
+- e2c7d80: [app] When the app can't sign you in with Apple, Google, Discord or GitHub, it now says whether your connection failed or you should use your password instead.
+
+## 0.362.6 (2026-12-24)
+
+### Patch Changes
+
+- 6195209: [simulator] When several units attack, the first attacker's and the defender's rules and buffs now sit under their own unit, like the other attackers'.
+
+## 0.362.5 (2026-12-24)
+
+### Patch Changes
+
+- abe2451: [app] A one-off tip on Ko-fi now always counts towards the **Supporter** badge, even if Ko-fi changes what it calls one.
+
+## 0.362.4 (2026-12-24)
+
+### Patch Changes
+
+- c833578: [app] The import and export guides show today's screens and the right steps to an exchange code.
+
+## 0.362.3 (2026-12-24)
+
+### Patch Changes
+
+- 69e37e6: [battles] **Deployment** starts afresh when you bring your list again, and is no longer done once you pick a unit back up.
+- 08d4a9c: [battles] A tap that couldn't be recorded no longer stays on the screen as if it had been.
+
+## 0.362.2 (2026-12-24)
+
+### Patch Changes
+
+- a1dad9c: [battles] Starting a battle, drawing cards and choosing an army now say they are on their way while you wait.
+- a1dad9c: [battles] The first tap after opening a battle, and starting one, show their result at once instead of waiting for the connection.
+- a1dad9c: [battles] The controls grey for a moment when you tap again before the last tap has shown, instead of ignoring you without a sign.
+- a1dad9c: [battles] Taps in a battle no longer take seconds in the app on a device with many saved rosters and battles.
+- fe06ebb: [battles] Setting up a battle is now a to-do list: **Reserves**, **Deployment** and **Pre-battle moves** have their own rows for both armies, and what is done moves to the bottom.
+- 0ab7d1e: [battles] **Who goes first?** fills the screen on a phone, like the rest of setting up a battle.
+- 1bf38b5: [battles] Choosing your army for a battle is quicker, and no longer slows down other battles while it happens.
+- 1bf38b5: [battles] Actions late in a long battle, or right after an update to the app, are quicker.
+- fe06ebb: [battles] **Who goes first?** lists the units with a pre-battle move, so you remember them before the first turn.
+- 0ab7d1e: [battles] The cards for choosing who goes first and who defends show their whole outline.
+- 0ab7d1e: [battles] Choosing **Track on this device** takes you straight back to setting up the battle.
+
+## 0.362.1 (2026-12-24)
+
+### Patch Changes
+
+- 0cc7c0d: [rosters] Importing a list whose enhancements come from more than three detachments now keeps the first three and names the ones it left out.
+
+## 0.362.0 (2026-12-24)
+
+### Minor Changes
+
+- 9e68fe4: [battles] You can split a unit between transports, such as Kabalite Warriors in a Venom, choose which models form each half, and track the halves as two units for the rest of the battle.
+
+## 0.361.2 (2026-12-24)
+
+### Patch Changes
+
+- c0a137a: [rosters] With **Legends** on, Space Marines and their chapters can add the older units the picker left out, such as the Land Raider Achilles, Ironclad Dreadnought and Fellblade, Chaos Daemons can add the Exalted Seeker Chariot, and each has its own datasheet page.
+
+## 0.361.1 (2026-12-24)
+
+### Patch Changes
+
+- a0a283c: [assistant] Assistants no longer read "Description unavailable." beside a Detachment rule's summary, and get the summary of a core ability another rule gives a unit, such as Lone Operative.
+
 ## 0.361.0 (2026-12-24)
 
 ### Minor Changes
@@ -2136,226 +2498,3 @@
 - ce762cc: [rosters] Troupe units in Ghosts of the Webway and Serpent's Brood armies always get the Battleline keyword from Travelling Players.
 - ce762cc: [simulator] The simulator offers Vanguard Assault's +1 Attack for Vanguard Veterans with Jump Packs that charged.
 - ce762cc: [rosters] A Kinhost Commander, Living Ancestor or Steeljack Elder saved with the Autoch-pattern bolter as its pistol asks you to pick that pistol again.
-
-## 0.324.18 (2026-12-11)
-
-### Patch Changes
-
-- 29fa77a: [rosters] Twenty-model Cadian Shock Troops imported with special weapons or a vox-caster now keep that wargear when they build from the current datasheet.
-
-## 0.324.17 (2026-12-11)
-
-### Patch Changes
-
-- 47fbb59: [rosters] An alert saved on a leader's granted ability that a led unit already has, such as Condemnatory Psalms on Seraphim led by a Canoness with Jump Pack, shows on that unit's own copy again, so you can change or remove it there.
-
-## 0.324.16 (2026-12-11)
-
-### Patch Changes
-
-- 0d65016: [rosters] Imported lists with a squad whose models all take one weapon choice, such as Boyz with two Nobs, now bring that squad in on the current datasheet like the rest of the list.
-
-## 0.324.15 (2026-12-11)
-
-### Patch Changes
-
-- 363afbf: [rosters] The roster editor's datasheet now shows the rules text of Transhuman Strategist and Combat Doctrines on Dark Angels and other chapter units.
-- a718f01: [reference] Datasheets now say when a Leader can join a unit that already has another Leader, as a Biologus Putrifier can with Plague Marines.
-
-## 0.324.14 (2026-12-11)
-
-### Patch Changes
-
-- 789bcfa: [rosters] A led unit's datasheet no longer shows a second chip for an ability its leader's rule grants when the unit already has that ability, such as Condemnatory Psalms on Seraphim led by a Canoness with Jump Pack.
-
-## 0.324.13 (2026-12-11)
-
-### Patch Changes
-
-- cd66d9e: [rosters] Abilities that a unit's or its leader's rules grant, such as Mortal Sorcery and Condemnatory Psalms on a led unit, show their rule text on datasheets.
-
-## 0.324.12 (2026-12-11)
-
-### Patch Changes
-
-- b38056f: [rosters] The Detachment filter on My rosters and player profiles now lists each detachment under its faction, as Discover does.
-
-## 0.324.11 (2026-12-11)
-
-### Patch Changes
-
-- 2d90358: [rosters] A unit's wargear ability that its datasheet prints twice, such as a Captain's Relic Shield, now shows once on the unit in the list builder and in its Tabletop Simulator roster file.
-
-## 0.324.10 (2026-12-11)
-
-### Patch Changes
-
-- 5d6af64: [app] Search now finds rules by what they say and lists them first, so searching a keyword such as Towering opens on Plunging Fire.
-
-## 0.324.9 (2026-12-11)
-
-### Patch Changes
-
-- 4eb5724: [rosters] Feel No Pain or Deadly Demise that wargear gives only some models in a unit, such as one Tri-lobe Vector's Gifted with Infection, now shows on the unit again, marked with how many of its models have it, and a Tabletop Simulator roster file starts such an ability's text with which models have it, as "Only on 1 of 3 models.".
-
-## 0.324.8 (2026-12-11)
-
-### Patch Changes
-
-- ae0e7df: [app] You can now support Praetorium with a one-off or monthly donation on Ko-fi, by card or PayPal, without a GitHub account.
-- cc62f3c: [rosters] Abilities a Detachment grants, such as Encircling Jaws, Roar of Mork and Lord of Deceit, show their rule text on datasheets.
-
-## 0.324.7 (2026-12-11)
-
-### Patch Changes
-
-- c63bac6: [rosters] An older saved list whose Crucible Reliquant Knight, Inspiring Devotee or Militant Commander takes Absolver of Sin now reads that specialism's Leader ability as Absolver of Sin, the unit's own rule naming the one unit it can join.
-
-## 0.324.6 (2026-12-11)
-
-### Patch Changes
-
-- 1db5f82: [rosters] Importing a list from the official app now keeps every piece of wargear on a unit that takes a Detachment upgrade, so a Vanguard Veteran's combat shield no longer comes in as a pistol.
-
-## 0.324.5 (2026-12-11)
-
-### Patch Changes
-
-- 53d2aca: [rosters] A Harpy printed with a twin stranglethorn or twin heavy venom cannon imports with that cannon, and exports name it as the current rules do.
-
-## 0.324.4 (2026-12-11)
-
-### Patch Changes
-
-- 709398d: [assistant] When an assistant saves a roster with a Warlord, Enhancement or wargear choice the unit doesn't offer, the save now fails and names the unit instead of quietly leaving the choice out.
-
-## 0.324.3 (2026-12-11)
-
-### Patch Changes
-
-- 46bb7d3: [battles] The help now says which parts of a battle on a retired rules version still show it as played and which use the current rules.
-
-## 0.324.2 (2026-12-11)
-
-### Patch Changes
-
-- a0ec839: [app] A unit's custom name and note now open from a button at the top of its pane, so its stats no longer move down while you build.
-
-## 0.324.1 (2026-12-11)
-
-### Patch Changes
-
-- 288db6c: [app] Your roster library now shows more rosters as you scroll, instead of a Show more rosters button.
-
-## 0.324.0 (2026-12-11)
-
-### Minor Changes
-
-- 1145083: [rosters] Your collection under a roster now shows a bar of painted, to paint, to build and short models without opening, lists only the datasheets that still need something, and adds everything the list is short to your wishlist in one tap.
-
-## 0.323.12 (2026-12-11)
-
-### Patch Changes
-
-- 8037e90: [rosters] An ability a Detachment gives a unit, such as Strategic Commander on a Nekrosor Ammentar in the Cursed Legion, now shows its rule when you hover it, and a faction ability given this way sits with the unit's other faction abilities.
-
-## 0.323.11 (2026-12-11)
-
-### Patch Changes
-
-- 4b58175: [assistant] An AI assistant connected to Praetorium now explains your battle alerts as your battle screen does, and names the published record behind each rule summary, Detachment and points value it quotes to you.
-
-## 0.323.10 (2026-12-11)
-
-### Patch Changes
-
-- 28a40a0: [battles] A battle alert for Strategic Commander now shows its rule's summary instead of its name alone.
-
-## 0.323.9 (2026-12-11)
-
-### Patch Changes
-
-- e930001: [reference] The Pantheon of Woe's Cosmic Distortion lists the Singularity Matrix at +45 points.
-- e930001: [reference] Nine transports' capacity rules name their passengers' keywords as their datasheets print them, such as a Ghost Ark's NECRON WARRIORS.
-- fb515c0: [rosters] Imperial Knights models in a Freeblade Company get Feel No Pain 6+ from Knights of Legend.
-
-## 0.323.8 (2026-12-11)
-
-### Patch Changes
-
-- a790700: [rosters] Importing a list from the official app after a field manual changes its points no longer flags each repriced unit as a choice to check; the review says the list carries the app's older points instead.
-
-## 0.323.7 (2026-12-11)
-
-### Patch Changes
-
-- 9ec6b3d: [rosters] Show as list, Compact loadouts and Group attached units are now each one setting for your device that every roster follows, so an app update no longer turns Show as list back on or makes you change it on each roster.
-
-## 0.323.6 (2026-12-11)
-
-### Patch Changes
-
-- 0008fc1: [rosters] A weapon a model holds more than one of now says how many in its wargear menu, so a Devilfish's twin pulse carbines read as 2× Twin pulse carbine beside the 2× Smart missile system that replaces them.
-
-## 0.323.5 (2026-12-11)
-
-### Patch Changes
-
-- 8dc85de: [rosters] Cold Fervour and other switches your whole army shares are back on each unit's datasheet beside its other switches, instead of in a separate Army row, and turning one on for a unit still turns it on for every unit it reaches.
-
-## 0.323.4 (2026-12-11)
-
-### Patch Changes
-
-- 472fa7a: [battles] A Warlord with Strategic Commander, such as Imotekh or a Nekrosor Ammentar in the Cursed Legion, now offers its extra command point as each battle round begins; until now the prompt never appeared.
-  [rosters] A unit's datasheet now shows the abilities its Detachment gives it, such as Strategic Commander for a Nekrosor Ammentar in the Cursed Legion.
-  [reference] More rules summaries now match their MFM 1.7 wording, such as Stealth abilities that only work against attackers more than 12" away.
-  [battles] New battles no longer offer the New Orders Stratagem, which MFM 1.7 retires; battles set up before keep it.
-  [rosters] Damned Legionnaires are now a Space Marines unit, so other Imperium armies can no longer take them.
-  [rosters] Blood Angels can now take a Blood Angels Chaplain with Jump Pack.
-  [simulator] A few units' combat numbers follow their updated weapon profiles, such as the Questoris Knight Magaera's reaper chainsword.
-  [rosters] Crucible champions such as the Dynastic Conqueror can no longer take My Will Be Done or Warrior Strategist, which MFM 1.7 folds into Tactical Leader; a saved list holding one asks you to reselect that unit's options.
-  [rosters] Space Marines armies can ally in one Deathwatch Kill Team unit and one Deathwatch Character, as MFM 1.7 sets out, instead of up to 500 points of Deathwatch, and no longer a Corvus Blackstar.
-  [rosters] Black Templars Crusader Squads read their Initiates' Knives and Fists, VS Data's name for the Strength 5 melee weapon BSData calls a close combat weapon.
-
-## 0.323.3 (2026-12-11)
-
-### Patch Changes
-
-- bacda40: [battles] Choosing a roster for a battle right after you edit it brings the edited army, instead of the army from before the edit.
-
-## 0.323.2 (2026-12-11)
-
-### Patch Changes
-
-- ae878b6: [rosters] An ability a piece of wargear gives only the model carrying it, such as the Stealth a Tomb Blade's Shadowloom gives, now shows on the unit and counts in the simulator only when every model in the unit carries that wargear.
-
-## 0.323.1 (2026-12-11)
-
-### Patch Changes
-
-- 5d995fd: [simulator] The simulator now shows the summary of a rule another unit in your list brings where it showed none, such as a Nekrosor Ammentar's Nullstone Field Generator.
-
-## 0.323.0 (2026-12-11)
-
-### Minor Changes
-
-- 36aa3d9: [rosters] Home and your rosters now show one notice for all the lists a data update changed, and Got it clears it on every device until the next update, with no need to save each list.
-
-## 0.322.2 (2026-12-11)
-
-### Patch Changes
-
-- 02c6de4: [rosters] A Detachment rule your whole army meets at once, such as Cold Fervour, is now one switch above your units instead of one on each datasheet, and a rule for a unit, such as an aura for NECRONS BATTLELINE units, now reaches the characters leading that unit too, with one switch for the whole attached unit.
-
-## 0.322.1 (2026-12-11)
-
-### Patch Changes
-
-- 841b0a3: [rosters] A printed battle reference pack shows every army rule's summary that the faction's page shows.
-
-## 0.322.0 (2026-12-11)
-
-### Minor Changes
-
-- ee2cd67: [assistant] An assistant reading a rule's summary from Praetorium now sees the publications it cites and which rules record it describes.

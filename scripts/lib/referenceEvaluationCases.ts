@@ -183,9 +183,13 @@ function queryFrom(
 }
 
 function validateSourceCases(corpus: ReferenceCorpus) {
-  if (!corpus.documents.some((document) => document.sections.some((section) => section.text.includes('Description unavailable.')))) {
-    throw new Error('reference evaluation requires an explicit missing description')
-  }
+  const contradicted = corpus.documents.flatMap((document) =>
+    document.sections
+      .filter((section) => section.ruleSummary && section.text.includes('Description unavailable.'))
+      .map((section) => `${document.id} ${section.id}`),
+  )
+  if (contradicted.length)
+    throw new Error(`${contradicted.length} sections say they have no description beside their summary, such as ${contradicted[0]}`)
   if (
     !corpus.catalogue.datasheets
       .filter(isFull)

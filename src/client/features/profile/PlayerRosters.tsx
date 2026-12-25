@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
-import { GAME_SIZES, battleSizeOptionLabel } from '../../../core/battle'
-import { countBy } from '../../../core/collections'
+import { listSizeChoices } from '../../../core/battle'
+import { listSizeKey } from '../../../core/combatPatrol'
 import { facetMatches, facetText } from '../../../core/listFilter'
 import { matchesRosterAssessment, ROSTER_SEARCH_MAX_LENGTH } from '../../../core/rosterDiscovery'
 import { sortRosters } from '../../../core/rosterSort'
@@ -66,7 +66,7 @@ export function PlayerRosters({
       return (
         facetMatches(facets.faction, faction ? [faction.slug] : []) &&
         facetMatches(facets.detachment, roster.detachmentIds) &&
-        facetMatches(facets.size, [String(roster.limit)]) &&
+        facetMatches(facets.size, [listSizeKey(roster)]) &&
         // A list the totals have not priced passes only an exclusion, as everywhere else rosters are narrowed by points.
         (!facets.points ||
           matchesRosterAssessment({ points: facets.points }, { points: totals.get(roster.id)?.points ?? null, problem: null }))
@@ -76,12 +76,11 @@ export function PlayerRosters({
   )
   // The choices are what this player has published, each saying how many lists it would leave beside the search and
   // the other filters. The totals arrive with the lists, so a list they leave unpriced counts under no points band.
-  const perSize = countBy(rosters, (roster) => roster.limit)
   const counts = savedRosterCounts(
     searched.map((roster) => ({
       faction: factionsLoading ? undefined : (factionOf(roster)?.slug ?? null),
       detachmentIds: roster.detachmentIds,
-      limit: roster.limit,
+      size: listSizeKey(roster),
       assessment: { points: totals.get(roster.id)?.points ?? null },
     })),
     facets,
@@ -98,12 +97,7 @@ export function PlayerRosters({
       key: 'size',
       label: 'Battle size',
       pinned: true,
-      groups: ungrouped(
-        GAME_SIZES.filter((size) => perSize.has(size.limit)).map((size) => ({
-          label: battleSizeOptionLabel(size),
-          value: String(size.limit),
-        })),
-      ),
+      groups: ungrouped(listSizeChoices(rosters)),
     },
     ROSTER_POINTS_DIMENSION,
   ].map((dimension) =>

@@ -17,7 +17,7 @@ import { tallyOf } from '../../../core/facetCounts'
 import { PageContent, PageHeader } from '../../components/Page'
 import { PageState } from '../../components/PageState'
 import { ungrouped } from '../../components/SearchableSelect'
-import { copyPlayedArmy, copyRoster, recordDiscoveryCopy, recordDiscoveryOpen, winningList } from '../../functions'
+import { copyPlayedArmy, copyRoster, recordDiscoveryCopy, recordDiscoveryOpen } from '../../functions'
 import { toast } from 'sonner'
 import { useFavouriteFactions } from '../../favouriteFactions'
 import {
@@ -44,7 +44,7 @@ import { showsOptionalDatasheet, useHiddenDatasheetSources } from '../../datashe
 import { factionSelectGroups } from './builder/factions'
 import { CreateRoster } from './CreateRoster'
 import { DiscoverSortMenu, NO_MATCHES_BESIDE_FILTERS, RosterSortMenu, ROSTER_ASSESSMENT_DIMENSIONS } from './RosterFilters'
-import { factionFamilies } from './factionFamilies'
+import { factionFamilies } from '../../../core/factionFamilies'
 import { countedDimension, FilterBar, type FilterDimension, updatingClass } from '../../components/FilterBar'
 import { NoFilterMatches } from '../../components/NoFilterMatches'
 import { facetsOf, periodSearch } from '../../searchParams'
@@ -57,11 +57,8 @@ import {
   ROSTER_ROW_ACTIONS,
   ROSTER_ROW_FOOT,
   ROSTER_ROW_LINK,
-  ROSTER_ROWS,
   RosterSummary,
-  RosterSummarySkeleton,
   rosterTitle,
-  SkeletonText,
 } from './RosterSummary'
 import { RosterViews } from './RosterViews'
 import { SaveListToggle } from './SaveListToggle'
@@ -69,7 +66,7 @@ import { useSavedLists } from '../../savedLists'
 import { useAccountPrompt } from './AccountPrompt'
 import { peekGuestDraft } from './guestDraft'
 import { copyPlayedArmyToDevice, copyRosterToDevice, useNewRoster } from './newRoster'
-import { useClientValue, useHydrated } from '../../useClientValue'
+import { useClientValue } from '../../useClientValue'
 import { Problem } from '../../components/Problem'
 import { FactionMark } from '../../components/FactionMark'
 import { battleOutcomeStage } from '../../battleStage'
@@ -86,24 +83,22 @@ import {
   tournamentFilter,
   trendingFilters,
 } from './discoveryFilters'
-import { PLACING_GROUPS, PLAYERS_GROUPS, WinningListCard, type WinningList } from './WinningListsPage'
-import { openWinningImport } from './winningListImport'
+import { RECORD_GROUPS, PLAYERS_GROUPS, WinningListCard, type WinningList } from './WinningListsPage'
+import { useDuplicateWinningList } from './duplicateWinningList'
 import { TournamentListSources } from './TournamentListSources'
-import { MostTaken, narrowing } from './MostTaken'
+import { BLED_ROWS, DiscoveredRosterSkeleton, MoreLists, SCREEN_ROWS } from './DiscoveredRosterSkeleton'
+import { MostTaken } from './MostTaken'
+import { narrowing } from '../../../core/winningListCounts'
 import { showsShares, tournamentShares } from './tournamentShares'
-import { useLoadNear } from '../../components/LoadMore'
 import { VirtualRosterRows } from './VirtualRosterRows'
 import { ROSTER_ACTIVITY_BATCH_SIZE, ROSTER_ENGAGEMENT_DAYS, type DiscoverList, type RosterActivity } from '../../../core/rosterTrending'
-import { ACTIVITY_COUNTS_SLOT, LiveRosterActivity, RosterActivityCounts } from './RosterActivityCounts'
+import { LiveRosterActivity, RosterActivityCounts } from './RosterActivityCounts'
 import { useDiscoverReloadScroll } from './discoverScroll'
 import { shortName } from './builder/factions'
 import { loadoutNames, loadoutParts, settableUnits, unitOf, withLoadouts } from './loadoutDimensions'
 import { isLoadout } from '../../../core/fieldedUnits'
 import { UnitLikeDialog } from './UnitLikeDialog'
 import { unitAddressing } from './unitAddress'
-
-/** The page's stacks of lists run to a phone's edges, each card's text on the gutter. */
-const BLED_ROWS = `phone-bleed ${ROSTER_ROWS}`
 
 type IndexedFactions = NonNullable<QueryData<typeof factionIndexQuery>>['factions']
 type DiscoveredPage = QueryData<typeof discoveredRostersQuery>
@@ -112,8 +107,6 @@ type DiscoveredEntry = DiscoveredPage['rosters'][number]
 type Discovered = Omit<DiscoveredEntry, 'activity' | 'owner'> & { owner: DiscoveredEntry['owner'] | null }
 type PlayedArmy = Omit<QueryData<typeof playedArmiesQuery>['armies'][number], 'activityAt' | 'activity'>
 
-/** Rows enough to fill a tall screen, so neither placeholders nor a fresh answer leave a gap below them. */
-const SCREEN_ROWS = 10
 const SIZE_GROUPS = ungrouped(GAME_SIZES.map((size) => ({ label: battleSizeOptionLabel(size), value: String(size.limit) })))
 const RESULT_GROUPS = ungrouped([
   { label: 'Won', value: 'won' },
@@ -329,7 +322,7 @@ export function RosterDiscoveryPage({
   ]
   if (discover) {
     dimensions.push(
-      { key: 'placing', label: 'Tournament placing', groups: PLACING_GROUPS },
+      { key: 'record', label: 'Tournament record', groups: RECORD_GROUPS },
       { key: 'players', label: 'Event size', groups: PLAYERS_GROUPS },
     )
   }
@@ -343,7 +336,7 @@ export function RosterDiscoveryPage({
   const tournamentOnly = discover && sources.tournament && !sources.community && !sources.played
   const { data: linesTally } = useQuery({
     ...discoverCountsQuery(narrowing(discoverCountsFilter(search, factions))),
-    enabled: tournamentOnly && ready,
+    enabled: discover && ready,
   })
   const { data: viewTally } = useQuery({
     ...rosterViewCountsQuery(
@@ -357,7 +350,7 @@ export function RosterDiscoveryPage({
     Object.fromEntries(families.map((faction) => [faction.slug, tallyOf(tally, faction.family)]))
   // Every choice says how many lists it finds, nought included, and one that finds none cannot be chosen. A filter the
   // tally leaves uncounted, while a list it could count is not priced yet, says no number and refuses nothing.
-  // Published lists alone also say what share takes each choice; mixed with other players' it would say little.
+  // In the filters, published lists alone also say what share takes each choice; the most taken lines do for any source.
   const countedUnder = (
     tallies: Partial<Record<string, Record<string, number>>> | null | undefined,
     totals: Partial<Record<string, number>> | undefined,
@@ -529,11 +522,9 @@ export function RosterDiscoveryPage({
               updating={updating}
               summary={!discover && !played && active > 0 && total !== null ? countLabel(total, 'roster') : null}
             />
-            <MostTaken
-              dimensions={tournamentOnly ? countedUnder(wholeTally(linesTally), linesTally?.outOf) : counted}
-              value={facets}
-              onChange={chooseFacet}
-            />
+            {discover ? (
+              <MostTaken dimensions={countedUnder(wholeTally(linesTally), linesTally?.outOf)} value={facets} onChange={chooseFacet} />
+            ) : null}
           </div>
         )}
         {duplicate.isError ? <Problem>Could not duplicate that roster: {errorMessage(duplicate.error)}</Problem> : null}
@@ -565,7 +556,7 @@ export function RosterDiscoveryPage({
               copying={copyPlayed.isPending ? copyPlayed.variables : null}
               onDuplicate={(entry) => (another ? another() : duplicate.mutate(entry))}
               onCopy={(army) => (another ? another() : copyPlayed.mutate(army))}
-              beforeImport={another}
+              beforeDuplicate={another}
             />
           ) : played ? (
             <PlayedArmies
@@ -733,7 +724,7 @@ function DiscoverResults({
   copying,
   onDuplicate,
   onCopy,
-  beforeImport,
+  beforeDuplicate,
 }: {
   search: DiscoverSearch
   factions: IndexedFactions
@@ -746,19 +737,15 @@ function DiscoverResults({
   copying: PlayedArmy | null
   onDuplicate: (entry: Discovered) => void
   onCopy: (army: PlayedArmy) => void
-  beforeImport?: () => void
+  beforeDuplicate?: () => void
 }) {
-  const navigate = useNavigate()
   const sources = discoverSources(search)
   const trending = search.order === 'trending'
   const open = (list: DiscoverList) => {
     posthog.capture('roster_discovery_opened', { source: list.source, order: trending ? 'trending' : 'recent' })
     void recordDiscoveryOpen({ data: list }).catch(() => undefined)
   }
-  const importing = useMutation({
-    mutationFn: async (list: WinningList) =>
-      openWinningImport(navigate, list, (await winningList({ data: { id: list.id } })).text, { ...search, view: 'discover' }),
-  })
+  const duplicateWinning = useDuplicateWinningList()
   const communityPages = sources.community ? (community.data?.pages ?? []) : []
   const battlePages = sources.played ? (battles.data?.pages ?? []) : []
   const tournamentPages = sources.tournament ? (tournament.data?.pages ?? []) : []
@@ -863,7 +850,7 @@ function DiscoverResults({
           </Button>
         </div>
       ))}
-      {importing.isError ? <Problem>Could not open that list: {errorMessage(importing.error)}</Problem> : null}
+      {duplicateWinning.isError ? <Problem>Could not duplicate that list: {errorMessage(duplicateWinning.error)}</Problem> : null}
       {pending || (!filled && !ordered.length && !next.isFetchNextPageError) ? (
         <div aria-busy="true" className={BLED_ROWS}>
           <output className="sr-only">Loading lists…</output>
@@ -910,9 +897,9 @@ function DiscoverResults({
                     list={row.list}
                     faction={rowFactions.factionOf(row.list.catalogueId)}
                     dispositionName={row.list.disposition ? dispositionName(row.list.disposition) : undefined}
-                    opening={importing.isPending && importing.variables.id === row.list.id}
-                    disabled={importing.isPending}
-                    onImport={() => (beforeImport ? beforeImport() : importing.mutate(row.list))}
+                    duplicating={duplicateWinning.isPending && duplicateWinning.variables.id === row.list.id}
+                    disabled={duplicateWinning.isPending}
+                    onDuplicate={() => (beforeDuplicate ? beforeDuplicate() : duplicateWinning.mutate(row.list))}
                     discoverySearch={search}
                     onOpen={() => open({ source: 'tournament', id: row.list.id })}
                     activity={row.activity}
@@ -1021,7 +1008,6 @@ function SavedLists({
   onDuplicate: (entry: Discovered) => void
   onCopy: (army: PlayedArmy) => void
 }) {
-  const navigate = useNavigate()
   const result = useInfiniteQuery({ ...savedListsQuery(), enabled: signedIn })
   const { remove, pendingKey } = useSavedLists(signedIn)
   const rows = result.data?.pages.flatMap((page) => page.rows) ?? []
@@ -1038,10 +1024,7 @@ function SavedLists({
     ),
   )
   const open = () => posthog.capture('roster_discovery_opened', { source: 'saved' })
-  const importing = useMutation({
-    mutationFn: async (list: WinningList) =>
-      openWinningImport(navigate, list, (await winningList({ data: { id: list.id } })).text, { view: 'saved' }),
-  })
+  const duplicateWinning = useDuplicateWinningList()
   const sectionRef = useRef<HTMLElement>(null)
   const rowsRef = useRef<HTMLDivElement>(null)
   useFocusAfterRemoval(
@@ -1059,7 +1042,7 @@ function SavedLists({
           Lists you saved, as their owners keep them now. Saving makes no copy; duplicate one to change it.
         </p>
       </div>
-      {importing.isError ? <Problem>Could not open that list: {errorMessage(importing.error)}</Problem> : null}
+      {duplicateWinning.isError ? <Problem>Could not duplicate that list: {errorMessage(duplicateWinning.error)}</Problem> : null}
       {!signedIn ? (
         <PageState
           headingLevel={2}
@@ -1132,9 +1115,9 @@ function SavedLists({
                       list={row.list}
                       faction={rowFactions.factionOf(row.list.catalogueId)}
                       dispositionName={row.list.disposition ? dispositionName(row.list.disposition) : undefined}
-                      opening={importing.isPending && importing.variables.id === row.list.id}
-                      disabled={importing.isPending}
-                      onImport={() => importing.mutate(row.list)}
+                      duplicating={duplicateWinning.isPending && duplicateWinning.variables.id === row.list.id}
+                      disabled={duplicateWinning.isPending}
+                      onDuplicate={() => duplicateWinning.mutate(row.list)}
                       discoverySearch={{}}
                       fromSaved
                       onOpen={open}
@@ -1430,49 +1413,5 @@ function DiscoveredRoster({
         </span>
       </div>
     </article>
-  )
-}
-
-/** Rows still to come, laid out as a roster row is, so the lists land where their placeholders stood. */
-function DiscoveredRosterSkeleton() {
-  return Array.from({ length: SCREEN_ROWS }, (_, index) => (
-    <div key={index} className={ROSTER_ROW} style={rosterCardStyle()} aria-hidden>
-      <div className={ROSTER_ROW_LINK}>
-        <RosterSummarySkeleton />
-      </div>
-      <div className={ROSTER_ROW_FOOT}>
-        <SkeletonText className="chip shrink-0">Tournament list</SkeletonText>
-        <SkeletonText>Shared at an event by a player</SkeletonText>
-        <SkeletonText>Fielded by a player</SkeletonText>
-        <span className={ROSTER_ROW_ACTIONS}>
-          <SkeletonText>
-            <Button variant="ghost" size="sm" tabIndex={-1}>
-              <Copy /> Duplicate
-            </Button>
-          </SkeletonText>
-          <span className={`inline-flex text-xs ${ACTIVITY_COUNTS_SLOT}`}>
-            <SkeletonText>
-              <span className="w-19">0</span>
-            </SkeletonText>
-          </span>
-        </span>
-      </div>
-    </div>
-  ))
-}
-
-/** The lists still to load, as rows the feed asks for once they come within reach of the screen. */
-function MoreLists({ loading, onLoad, first }: { loading: boolean; onLoad: () => void; first: boolean }) {
-  const [rows, setRows] = useState<HTMLDivElement | null>(null)
-  useLoadNear(rows, loading, onLoad)
-  // A stale list reads as loading from the browser's first frame but never on the server's. Text that differs between the
-  // two makes React draw every list again, which drops a press made meanwhile.
-  const busy = useHydrated() && loading
-  return (
-    // Below loaded rows they are rows of the same stack, pulled up past the section's gap to meet the last card's rule.
-    <div ref={setRows} aria-busy={busy} className={first ? BLED_ROWS : `-mt-[calc(0.75rem+1px)] ${BLED_ROWS}`}>
-      <output className="sr-only">{busy ? 'Loading more lists…' : 'More lists to load'}</output>
-      <DiscoveredRosterSkeleton />
-    </div>
   )
 }

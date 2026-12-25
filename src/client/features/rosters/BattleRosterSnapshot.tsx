@@ -3,12 +3,15 @@ import { builtDetachments, pointsSpent, type Roster, type BuiltRoster } from '..
 import type { SimulatorRosterSource } from '../../../contracts/simulatorState'
 import { frozenFaction } from '../../../shared/frozenArmyRules'
 import { historyList } from '../../../core/historyIds'
-import { factionQuery } from '../../queries'
+import { combatPatrolQuery, factionQuery } from '../../queries'
 import { rosterWaivers } from '../../components/FormatWaivers'
 import { useBattleSizes } from '../../components/battleSizes'
 import { ListBuilder, type FrozenRoster } from './ListBuilder'
 import { NO_PREP } from './rosterDraft'
+import { ChosenEnhancement, frozenForce, PatrolForce } from './PatrolForce'
+import { isPatrolList, patrolIdOf } from '../../../core/combatPatrol'
 import { RosterBody, RosterHeader, RosterShell, RosterUnits } from './RosterPresentation'
+import { usePatrolRulesRead } from './usePatrolRulesRead'
 import { usePrintWhenReady } from './usePrintWhenReady'
 
 /**
@@ -32,6 +35,7 @@ export function BattleRosterSnapshot({
   const built = roster.built
   const frozen = roster.frozenRules
   const factionResult = useQuery({ ...factionQuery(built?.catalogueId ?? ''), enabled: Boolean(built) && !frozen })
+  const patrolResult = useQuery(combatPatrolQuery(built?.catalogueId ?? '', frozen ? null : patrolIdOf(built)))
   const servedSizes = useBattleSizes(built?.catalogueId)
   const battleSizes = frozen?.faction.battleSizes ?? servedSizes
   // A list fielded on plain book IDs while its rules version was the default stores no edition; its freeze still names it.
@@ -39,8 +43,43 @@ export function BattleRosterSnapshot({
   const retiredFaction = frozen ? { ...frozenFaction(frozen), edition } : undefined
   const faction = retiredFaction ?? factionResult.data
   const reading = rosterReading(roster)
-  usePrintWhenReady(Boolean(print) && reading.kind === 'text')
+  const patrol = patrolResult.data
+  const rulesRead = usePatrolRulesRead(built?.catalogueId ?? '', patrol)
+  // A patrol prints with its datasheets and rules, so once every read answered.
+  const patrolReady = isPatrolList(built) && !factionResult.isLoading && !patrolResult.isLoading && rulesRead
+  usePrintWhenReady(Boolean(print) && (reading.kind === 'text' || patrolReady))
 
+  if (built && isPatrolList(built))
+    return (
+      <main className="flex h-full w-full min-w-0 max-w-full flex-col overflow-x-hidden">
+        <RosterShell>
+          <RosterHeader
+            name={roster.name}
+            faction={faction}
+            factionLinked={!frozen}
+            edition={edition}
+            factionLoading={factionResult.isLoading}
+            limit={built.limit}
+            unitCount={built.units.length}
+            modelCount={built.units.reduce((total, unit) => total + unit.models, 0)}
+            detachments={detachments(built)}
+          />
+          <PatrolForce
+            catalogueId={built.catalogueId}
+            units={frozenForce(built.units, patrol)}
+            patrol={patrol}
+            enhancement={
+              <ChosenEnhancement
+                catalogueId={built.catalogueId}
+                name={built.patrolEnhancement}
+                // The battle keeps only the name, which finds what the Enhancement does in the patrol as it is now.
+                rule={patrol?.enhancements.find(({ name }) => name === built.patrolEnhancement)?.rule}
+              />
+            }
+          />
+        </RosterShell>
+      </main>
+    )
   if (built && reading.kind === 'roster') {
     // The log keeps the IDs the list was fielded with; the builder prices and opens its units on the IDs served today, as
     // every reader of history does, so a pick a fold or the retired-ID map moved opens its datasheet.

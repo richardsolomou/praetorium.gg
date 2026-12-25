@@ -11,7 +11,7 @@ import { factionsFor } from '../src/shared/factionReferences'
 import { hasTextTokens } from '../src/core/sourceText'
 import { completeSteps } from '../src/shared/steps'
 import { vsDataSummariesSteps } from '../src/server/vsDataSummaries'
-import { namesIn, normal, sourceProse, stringsIn } from './lib/sourceProse.fixtures'
+import { stringsIn } from './lib/sourceProse.fixtures'
 import { isFull } from '../src/server/referenceLookups'
 import { holdsSummaries } from './lib/vsSnapshotPicks'
 
@@ -49,7 +49,6 @@ function hasPointers(value: unknown): boolean {
 
 describe.skipIf(!exists)('what agents get from Praetorium', () => {
   const answers: { name: string; value: unknown }[] = []
-  let prose: Set<string>
   /** A search only what one published section's VS Data summary says answers, and that section with its summary. */
   let summarised: { answer: string; document: string; section: string; summary: ServedRuleSummary } | null = null
 
@@ -77,7 +76,6 @@ describe.skipIf(!exists)('what agents get from Praetorium', () => {
       searchIndexFor: async () => searchIndex,
       vsDataSummaries: async () => summaries,
     }
-    prose = sourceProse(root, ['definitions'])
 
     const tools = createAgentTools(null)
     const call = async (name: string, input: Record<string, unknown>) =>
@@ -169,14 +167,14 @@ describe.skipIf(!exists)('what agents get from Praetorium', () => {
     expect(found?.section.ruleSummary).toEqual(summarised!.summary)
   })
 
-  it('carries no rules text and no token', { timeout: 120_000 }, () => {
-    const names = new Set(answers.flatMap(({ value }) => [...namesIn(value)]))
-    const leaks = answers.flatMap(({ name, value }) =>
+  // What the records say is `clientText.integration.test.ts`'s to check: agents read the ones the browser's pages do.
+  it('carries no token', { timeout: 120_000 }, () => {
+    const tokens = answers.flatMap(({ name, value }) =>
       stringsIn(value)
-        .filter((text) => hasTextTokens(text) || (prose.has(normal(text)) && !names.has(normal(text))))
+        .filter(hasTextTokens)
         .map((text) => `${name}: ${text.slice(0, 120)}`),
     )
-    expect(leaks.slice(0, 20)).toEqual([])
+    expect(tokens.slice(0, 20)).toEqual([])
   })
 
   it('points no answer at upstream rules text', { timeout: 120_000 }, () => {

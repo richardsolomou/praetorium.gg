@@ -26,7 +26,6 @@ const books = vi.hoisted(() => {
     points: 2000,
     reportedPoints: 2000,
     problem: null,
-    placing: 1,
     record: 'W5 L0 D0',
     event: { name: 'GT', url: null, date: '2026-11-07', rounds: 5, players: 40, source: '40kstats' },
   }

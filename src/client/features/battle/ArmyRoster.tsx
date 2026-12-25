@@ -1,4 +1,5 @@
 import { Calculator, ChevronLeft, Minus, Plus, Scroll, Shield } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ControlTooltip } from '../../components/ControlTooltip'
 import { useRef, useState } from 'react'
@@ -7,8 +8,10 @@ import { DialogBody, DialogDescription, DialogHeader, DialogTitle } from '../../
 import { BattleDialogContent, BattlePromptDialog } from './BattlePromptDialog'
 import { casualtyOutcome, type Command, onTheTable, transportLabel, type UnitState } from '../../../core/battle'
 import { battleUnitCounts } from '../../../core/attachedUnits'
+import { fieldedPatrolUnit, patrolIdOf } from '../../../core/combatPatrol'
+import { heldWargearName } from '../../../core/unitSplit'
 import type { SendCommand } from './useCommand'
-import { armyShelves } from './armyUnits'
+import { armyShelves, halvesTogether } from './armyUnits'
 import { type Army, NO_UNITS, type Side, unitless } from '../../sides'
 import { ArmyIdentity } from './ArmyIdentity'
 import { Section } from '../rosters/builder/Section'
@@ -20,6 +23,8 @@ import type { BattleCombatSelection } from '../simulator/BattleCombatDialog'
 import { tint } from './battleTints'
 import { ArmyLoadout, standingWargearCounts } from './ArmyLoadout'
 import { ArmyThreats } from './ArmyThreats'
+import { PatrolLoadout } from './PatrolLoadout'
+import { combatPatrolQuery } from '../../queries'
 import { OUTLINE_TAG } from '../../components/rosterSetup'
 import { storedBattleToken } from '../../../contracts/battles'
 import type { unitPickClock } from '../../../core/unitChoicePicks'
@@ -102,6 +107,9 @@ export function ArmyRoster({
   const [destroyedOpen, setDestroyedOpen] = useState(false)
   const { units, press } = usePendingCasualties(army.units, send)
   const roster = army.roster
+  // None for an army whose rules version retired, which keeps no patrol, so its units show what the battle recorded.
+  const patrolId = roster?.frozenRules ? null : patrolIdOf(roster?.built)
+  const { data: patrol } = useQuery(combatPatrolQuery(roster?.built?.catalogueId ?? '', patrolId))
   const stored = storedBattleToken(token)
   if (!roster) return null
 
@@ -111,10 +119,13 @@ export function ArmyRoster({
   }
   const standing = battleUnitCounts(units).standing
   const lost = units.filter((unit) => unit.destroyed)
-  const readable = (unit: UnitState) => Boolean(roster.built?.picks?.length && unit.entryId)
+  const picked = (unit: UnitState) => Boolean(roster.built?.picks?.length && unit.entryId)
+  const patrolSheet = (unit: UnitState) => fieldedPatrolUnit(patrol, unit)?.sheet
+  const readable = (unit: UnitState) => picked(unit) || Boolean(patrolSheet(unit))
   const sheets = units.some(readable)
   const selected = units.find((unit) => unit.key === selectedKey && readable(unit)) ?? null
-  const canSimulate = (unit: UnitState) => readable(unit) && (finished || (!unit.destroyed && onTheTable(unit)))
+  const selectedPatrolSheet = selected && patrolSheet(selected)
+  const canSimulate = (unit: UnitState) => picked(unit) && (finished || (!unit.destroyed && onTheTable(unit)))
   const simulate = (unitKey?: string) => {
     setOpen(false)
     onSimulate({ playerId: army.playerId, unitKey })
@@ -174,7 +185,7 @@ export function ArmyRoster({
        */}
       {lost.length ? (
         <Section title="Destroyed" count={lost.length} open={destroyedOpen} onOpenChange={setDestroyedOpen}>
-          <div className="phone-bleed">{lost.map((unit) => card(unit))}</div>
+          <div className="phone-bleed">{halvesTogether(lost, (unit) => unit).map((unit) => card(unit))}</div>
         </Section>
       ) : null}
     </div>
@@ -274,7 +285,15 @@ export function ArmyRoster({
               </DialogBody>
               {/* Keyed so another unit's datasheet starts from the top. */}
               <DialogBody key={selected?.key} data-army-detail className={selected ? 'p-0' : 'max-[859px]:hidden'}>
-                {selected ? (
+                {selected && selectedPatrolSheet ? (
+                  <PatrolLoadout
+                    catalogueId={roster.built!.catalogueId}
+                    sheet={selectedPatrolSheet}
+                    patrol={patrol}
+                    unit={selected}
+                    seek={seek?.key === selected.key ? seek : undefined}
+                  />
+                ) : selected ? (
                   <ArmyLoadout
                     army={{ ...army, units }}
                     unit={selected}
@@ -340,7 +359,7 @@ function BattleUnit({
       unit={{
         entryId: unit.entryId ?? unit.key,
         name: unit.name,
-        wargear: standingWargearCounts(unit),
+        wargear: standingWargearCounts(unit).map((piece) => ({ ...piece, name: heldWargearName(piece) })),
         attachment: null,
         enhancements: unit.enhancements ?? [],
         upgrades: unit.upgrades ?? [],
@@ -518,6 +537,8 @@ function ModelLines({
   return (
     <ul data-model-lines className="flex w-full min-w-0 flex-col gap-1.5">
       {lines.map((line, at) => {
+        // A split unit's half keeps the lines of the models its other half took, so a line's place names the same models on both.
+        if (!line.models) return null
         const { alive, damage } = standing[at]!
         const wounds = line.wounds ?? unit.wounds
         const rowClassName = `flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 ${alive ? '' : 'text-dim'}`
@@ -540,7 +561,11 @@ function ModelLines({
               {line.wargear.length ? (
                 <span className="block truncate text-2xs text-dim">
                   {/* A piece not carried one each, such as one storm bolter among four, says how many so it isn't read as everyone's. */}
-                  {line.wargear.map((piece) => (piece.count === line.models ? piece.name : `${piece.count}× ${piece.name}`)).join(', ')}
+                  {line.wargear
+                    .map((piece) =>
+                      piece.count === line.models && !piece.either ? piece.name : `${piece.count}× ${heldWargearName(piece)}`,
+                    )
+                    .join(', ')}
                 </span>
               ) : null}
             </span>

@@ -1,7 +1,7 @@
+import { deflateSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import {
   decodeImportLinkText,
-  encodeImportLinkText,
   decodeRosterExchange,
   encodeRosterExchange,
   isRosterExchangeCode,
@@ -9,6 +9,7 @@ import {
   rosterExchangeLink,
   RosterExchangeError,
 } from './rosterExchange'
+import { patrolPick } from './combatPatrol'
 
 const roster = {
   name: 'Szarekhan Dynasty 2k',
@@ -101,9 +102,9 @@ describe('roster exchange codes', () => {
     ).toEqual([true, true, false])
   })
 
-  it('refuses a newer format version', async () => {
+  it.each([7])('refuses format %i, which it does not read', async (version) => {
     const code = await encodeRosterExchange(roster)
-    expect(await problemOf(code.replace(/^PR1\./, 'PR5.'))).toBe('unsupported-version')
+    expect(await problemOf(code.replace(/^PR1\./, `PR${version}.`))).toBe('unsupported-version')
   })
 
   it('keeps a roster without a custom points budget in format 1, which older apps read', async () => {
@@ -123,6 +124,26 @@ describe('roster exchange codes', () => {
     const code = await encodeRosterExchange(abilities)
     expect([code.slice(0, 4), (await decodeRosterExchange(code)).picks]).toEqual(['PR4.', abilities.picks])
     expect((await encodeRosterExchange(customised({ strength: 9 }))).startsWith('PR3.')).toBe(true)
+  })
+
+  it('writes a Combat Patrol in format 5, which an app from before them refuses rather than reads as one missing unit', async () => {
+    const id = 'combat-patrol:necrons.amonhotekhs-guard'
+    const patrol = {
+      ...roster,
+      detachmentIds: [id],
+      limit: 0,
+      points: 0,
+      picks: [patrolPick(id, 'necrons.amonhotekhs-guard.metalline-might')],
+    }
+    const code = await encodeRosterExchange(patrol)
+    expect([code.slice(0, 4), await decodeRosterExchange(code)]).toEqual(['PR5.', patrol])
+  })
+
+  it('writes a printed ability taken away in format 6, whatever else the unit changes, and reads it back', async () => {
+    const custom = { weapons: { voidscythe: { range: 18 } }, removed: [{ id: 'core-ability:deep-strike', name: 'Deep Strike' }] }
+    const changed = { ...roster, picks: [{ entryId: 'overlord', custom }] }
+    const code = await encodeRosterExchange(changed)
+    expect([code.slice(0, 4), (await decodeRosterExchange(code)).picks]).toEqual(['PR6.', changed.picks])
   })
 
   it('round-trips a custom points budget beside the battle size', async () => {
@@ -187,7 +208,7 @@ describe('roster exchange codes', () => {
 
 describe('decodeImportLinkText', () => {
   it('reads the text an "Open in" link compresses', async () => {
-    expect(await decodeImportLinkText(await encodeImportLinkText("T'au Empire (2000 points)\n• Kroot – Carnívoros"))).toBe(
+    expect(await decodeImportLinkText(deflateSync("T'au Empire (2000 points)\n• Kroot – Carnívoros").toString('base64url'))).toBe(
       "T'au Empire (2000 points)\n• Kroot – Carnívoros",
     )
   })

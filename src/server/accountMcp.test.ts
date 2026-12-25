@@ -121,6 +121,18 @@ describe('a roster an agent saves by VS Data IDs', () => {
     expect(saved.result.structuredContent.problems).toEqual((await rosterSummary(sent))!.problems)
   })
 
+  it('says what a saved list playing without the list rules breaks, apart from its problems', async () => {
+    saveOwnedRoster.mockResolvedValueOnce({ id: 'roster-1', updatedAt: 1 })
+    const launchers = { ...first, options: { [intercessorSquad.wargearOption]: { [intercessorSquad.grenadeLauncher]: 3 } } }
+    const sent = { ...list, waivedRules: ['warlord', 'list-rules'], picks: [{ entryId: intercessorSquad.entryId, vs: launchers }] }
+    ownRoster.mockResolvedValueOnce({ ...sent, id: 'roster-1' })
+    const saved = await call('player-1', 'save_roster', sent)
+    expect(saved.result.structuredContent).toMatchObject({
+      problems: [],
+      waivedProblems: [expect.stringContaining('Grenade Launcher')],
+    })
+  })
+
   it('refuses wargear its datasheet does not offer, naming the unit, rather than saving a list that drops it', async () => {
     const response = await call('player-1', 'save_roster', { ...list, picks: [withWargear(`${intercessorSquad.unit}.missing`)] })
     expect(response.result.isError).toBe(true)

@@ -43,6 +43,22 @@ export function referenceData(): OfflineReferenceData | undefined {
   return offlineData() ?? (cached?.version === 2 ? (cached as OfflineReferenceData) : undefined)
 }
 
+/** The longest anything waits for the saved download, once in a page's life, as where the page can't look for one. */
+const RESTORE_WAIT_MS = 3_000
+let looked!: () => void
+const lookedForSaved = new Promise<void>((resolve) => (looked = resolve))
+let waited: Promise<void> | undefined
+
+/** Says that this page has looked for the download its device saved, and uses it if there was one. */
+export const savedReferenceLookedFor = () => looked()
+
+/** Resolves once `referenceData` can say whether this device holds a download, which a page looks for after its first paint. */
+export function referenceRestored() {
+  if (referenceData()) return Promise.resolve()
+  waited ??= Promise.race([lookedForSaved, new Promise<void>((resolve) => setTimeout(resolve, RESTORE_WAIT_MS))])
+  return waited
+}
+
 let published: string | null = null
 const referenceListeners = new Set<() => void>()
 
@@ -123,7 +139,7 @@ const unheldUnits = (saved: OfflineReferenceData, key: readonly unknown[]) =>
  * names that version, so a download saved before a newer one reports that version's units unavailable.
  */
 const heldUnitsKey = (key: readonly unknown[], index: FactionIndex | undefined) =>
-  index?.factions.some((faction) => faction.edition?.default && faction.edition.id === key[1]) ? ['rule-units', null] : key
+  index?.factions.some((faction) => faction.edition?.default && faction.edition.id === key[1]) ? ['rule-units', null, ...key.slice(2)] : key
 
 /** The parts holding a query: one, or each slice of one a download splits (`isSlicedQuery`), which a read joins. */
 const queryAssets = (saved: OfflineReferenceData, key: readonly unknown[]) => {
@@ -131,16 +147,17 @@ const queryAssets = (saved: OfflineReferenceData, key: readonly unknown[]) => {
   return part === null ? [saved.download.reference.core] : partAssets(saved.download.reference.parts, part)
 }
 
-const loadQuery = (assets: readonly string[], key: readonly unknown[]) =>
-  remember(
+/** A read of one part of the units, which the download holds whole, asks its reader for that part of them alone. */
+const loadQuery = (assets: readonly string[], key: readonly unknown[]) => {
+  const part = key[0] === 'rule-units' && typeof key[2] === 'string' ? key[2] : undefined
+  const read = (asset: string) => readSavedQuery(asset, part ? key.slice(0, 2) : key, partsReachable(), part)
+  return remember(
     queries,
     `${assets.join(' ')} ${JSON.stringify(key)}`,
-    () =>
-      assets.length === 1
-        ? readSavedQuery(assets[0]!, key, partsReachable())
-        : Promise.all(assets.map((asset) => readSavedQuery(asset, key, partsReachable()))).then(joinSlices),
+    () => (assets.length === 1 ? read(assets[0]!) : Promise.all(assets.map(read)).then(joinSlices)),
     MAX_SAVED_QUERIES,
   )
+}
 
 /** One saved query's data once read; otherwise undefined, and it starts reading for the next render. */
 export function savedQuery<T>(saved: OfflineReferenceData | undefined, key: readonly unknown[]): T | undefined {

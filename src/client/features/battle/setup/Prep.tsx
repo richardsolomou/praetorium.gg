@@ -24,7 +24,7 @@ type PrepCommand = Extract<Command, { kind: 'set-prep' }> & { playerId: string }
  * How its secondaries are drawn is the one card decision a side actually makes. Everything else follows from what is
  * already on the table. The stratagems are every detachment the side fields plus the core ones every army has, and the
  * primary comes from this side's ordered disposition matchup — so neither is offered as a choice. A pack that gives
- * primaries by Detachment, as Combat Patrol, is the exception: no list can buy one of its Detachments, so the side picks
+ * primaries by Detachment, as Combat Patrol, is the exception: the side plays the one of the patrol its list takes, or picks
  * its primary, and it deals no secondaries.
  *
  * A 2v1 side reads both armies because the pair share one pool and each ally brings
@@ -61,7 +61,7 @@ export function useSidePrep(setup: BattleSetup, side: Side) {
   const mission = recorded.mission ?? side.mission
   // The deck is the instance's, so it is read once here rather than once per army.
   const primaryCard = patrol
-    ? (picked ?? (patrolChoices.choices.length === 1 ? patrolChoices.choices[0] : undefined))
+    ? (picked ?? patrolChoices.listed ?? (patrolChoices.choices.length === 1 ? patrolChoices.choices[0] : undefined))
     : primaryCards(references).find((card) => sameMissionId(card.key, mission?.id))
   const deck = patrol ? [] : secondaryCards(references)
   /**
