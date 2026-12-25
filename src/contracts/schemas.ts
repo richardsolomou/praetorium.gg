@@ -740,6 +740,7 @@ export const detachmentRulesSchema = z
     return { ...data, catalogueId: current.catalogueId, ...(detachmentIds ? { detachmentIds: current.detachmentIds } : {}) }
   })
 export const detachmentDetailSchema = z.object({ catalogueId, slug })
+export const combatPatrolSchema = z.object({ catalogueId, patrolId: detachmentIdSchema })
 /** The summaries the app asks for whole: the mission pack's or the rules documents'. */
 export const textFileSchema = z.object({ file: z.union([z.literal(MISSION_SUMMARIES), z.literal(RULE_SUMMARIES)]) })
 
