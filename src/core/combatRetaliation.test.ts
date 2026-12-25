@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { CombatRuleEffect } from './combatRules'
+import { activeCombatRules, type CombatRuleEffect } from './combatRules'
 import { type CombatantSnapshot, combatMatchup, noExclusions, resolveCombatRequest } from './combatMatchup'
 import { combatRetaliations } from './combatRetaliation'
 import { datasheetFixture } from './datasheet.fixtures'
@@ -103,5 +103,34 @@ describe('what destroyed models do to their attackers', () => {
       ],
     }
     expect(answered(mixed)).toEqual([{ rule: 'Last Stand', error: 'Its models carry different weapons, so which ones fell is unknown.' }])
+  })
+  // The page answers for a rule the player switched on even where it does nothing, and leaves out one that is always on.
+  it.each([
+    ['a model that falls', '1'],
+    ['a model that never falls', '50'],
+  ])('says which rule the player switched on, for %s', (_, W) => {
+    const marked = (defaultChoice: number) => {
+      const effects: CombatRuleEffect[] = [{ role: 'defender', phases: ['melee'], afterDestroyed: { when: 'after-attacker' } }]
+      const rule = {
+        id: 'last-stand',
+        name: 'Last Stand',
+        source: '1 CP',
+        description: '',
+        scope: 'stratagem' as const,
+        reading: {
+          compiled: { choices: [{ label: 'Active', effects }], defaultChoice },
+          legacy: [],
+          legacyDefault: 0,
+          roles: ['defender' as const],
+        },
+      }
+      const defender = unit('Defender', 1, { ...wraithblades, W }, ghostswords)
+      const [entry] = answered({ ...defender, rules: activeCombatRules([rule], { '1 CP:Last Stand': 1 }) })
+      return entry && 'result' in entry ? [entry.result.meanDamage > 0, entry.switchedOn] : entry
+    }
+    expect([marked(0), marked(1)]).toEqual([
+      [W === '1', true],
+      [W === '1', undefined],
+    ])
   })
 })

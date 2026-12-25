@@ -19,6 +19,11 @@ it('says what the attackers lose on average and what a fight that destroys nothi
   expect(retaliationLines([back('Malevolent Souls', 0.72, 0.36, 5)])[0]!.text).toContain('Counts 0 when no model falls.')
 })
 
+it('answers for a rule the player switched on even where the attackers lose next to nothing', () =>
+  expect(retaliationLines([{ ...back('Death Frenzy', 0, 0, 3), switchedOn: true }])).toEqual([
+    { rule: 'Death Frenzy', text: 'attackers lose less than 0.01 avg. wounds. Counts 0 when no model falls.' },
+  ]))
+
 it('leaves out a rule that takes nothing back, and says why one isn’t calculated', () =>
   expect(retaliationLines([back('Ecstatic Death', 0.001, 0), { rule: 'Dedication to Duty', error: 'Why.' }])).toEqual([
     { rule: 'Dedication to Duty', text: 'not calculated. Why.' },
