@@ -16,7 +16,7 @@ import { captureAuthFailure } from './authFailureReason'
 import { AuthAside } from './AuthAside'
 import { AccountBenefits } from './AccountBenefits'
 import { TwoFactorSignIn } from './TwoFactorSignIn'
-import { requestNativeAuth, useGithubAuthAvailability, useNativeAuthRoute } from '../../nativeAuth'
+import { requestNativeAuth, useNativeAuthRoute } from '../../nativeAuth'
 import { signInOptionsQuery, verifiedNativeReader } from '../../queries'
 import { useClientValue } from '../../useClientValue'
 import { Problem } from '../../components/Problem'
@@ -77,10 +77,9 @@ export function SignInPage({ error, next, reset, join }: { error?: string; next?
   useEffect(() => {
     if (error) captureAuthFailure(error, { method: 'social', action: join ? 'create' : 'sign_in' })
   }, [error, join])
-  const githubAuthAvailable = useGithubAuthAvailability()
   const nativeRoute = useNativeAuthRoute()
   const providersHere = nativeRoute === 'browser' || nativeRoute === 'verified'
-  const providers = providersHere ? (options?.providers.filter((provider) => provider !== 'github' || githubAuthAvailable) ?? []) : []
+  const providers = providersHere ? (options?.providers ?? []) : []
   // An app the server can't answer offers passwords alone, and says why. A player who only ever used a provider has no
   // password, and may not know the email their provider gave, so the note also names the website, where both are shown.
   const providerNote =

@@ -3,7 +3,7 @@ import { posthog } from 'posthog-js'
 import { NATIVE_EVENTS } from '../contracts/nativeBridge'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
-import { canUseGithubAuth, hasNativeAuthBridge, nativeAuthRoute, requestNativeAuth, useGithubAuthAvailability } from './nativeAuth'
+import { hasNativeAuthBridge, nativeAuthRoute, requestNativeAuth, useNativeAuthRoute } from './nativeAuth'
 
 describe('native auth web bridge', () => {
   afterEach(() => {
@@ -11,21 +11,11 @@ describe('native auth web bridge', () => {
     vi.restoreAllMocks()
   })
 
-  it('offers GitHub only where its authentication handoff is supported', () => {
-    vi.stubGlobal('window', undefined)
-    const web = canUseGithubAuth()
-    vi.stubGlobal('window', { PraetoriumNative: { bridgeVersion: 3, capabilities: ['account'] }, ReactNativeWebView: {} })
-    const olderShell = canUseGithubAuth()
-    vi.stubGlobal('window', { PraetoriumNative: { bridgeVersion: 3, capabilities: ['github-auth'] }, ReactNativeWebView: {} })
-
-    expect([web, olderShell, canUseGithubAuth()]).toEqual([true, false, true])
-  })
-
   it('keeps the server frame stable before an older shell is detected', () => {
     vi.stubGlobal('window', { PraetoriumNative: { bridgeVersion: 3, capabilities: ['account'] }, ReactNativeWebView: {} })
-    const GithubOption = () => (useGithubAuthAvailability() ? 'GitHub' : 'Unavailable')
+    const Route = () => useNativeAuthRoute()
 
-    expect(renderToString(createElement(GithubOption))).toBe('GitHub')
+    expect(renderToString(createElement(Route))).toBe('browser')
   })
 
   it('does not send messages to an older shell without a bridge version', async () => {
@@ -33,7 +23,7 @@ describe('native auth web bridge', () => {
     vi.stubGlobal('window', { ReactNativeWebView: { postMessage } })
 
     expect(hasNativeAuthBridge()).toBe(false)
-    await expect(requestNativeAuth({ action: 'sign-in', provider: 'google', next: '/rosters' })).resolves.toBe(false)
+    await expect(requestNativeAuth({ action: 'sign-in', provider: 'google', next: '/rosters' }, async () => true)).resolves.toBe(false)
     expect(postMessage).not.toHaveBeenCalled()
   })
 

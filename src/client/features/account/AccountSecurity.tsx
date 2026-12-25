@@ -11,7 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { PASSWORD_MIN_LENGTH, SOCIAL_AUTH_PROVIDER_NAMES, SOCIAL_PROVIDERS, type SocialAuthProvider } from '../../../authConfig'
 import { revokeMcpConnection, setOwnPassword, unlinkOwnAccount } from '../../functions'
 import { authClient } from '../../authClient'
-import { NativeAuthUnavailable, requestNativeAuth, useGithubAuthAvailability, useNativeAuthRoute } from '../../nativeAuth'
+import { NativeAuthUnavailable, requestNativeAuth, useNativeAuthRoute } from '../../nativeAuth'
 import { accountMethodsQuery, kofiSupportQuery, mcpConnectionsQuery, meQuery, verifiedNativeReader } from '../../queries'
 import { AuthMethodIcon } from './AuthMethodIcon'
 import { captureAuthFailure } from './authFailureReason'
@@ -57,7 +57,6 @@ export function AccountSecurity({ me, preferences }: { me: AccountIdentity; pref
   const [linkError, setLinkError] = useState<'failed' | 'unavailable'>()
   const [revoking, setRevoking] = useState<{ id: string; name: string }>()
   const verifyEmail = useAuthAction()
-  const githubAuthAvailable = useGithubAuthAvailability()
   const nativeRoute = useNativeAuthRoute()
   const linked = new Set(methods?.linked ?? [])
   const hasPassword = linked.has('credential')
@@ -179,7 +178,7 @@ export function AccountSecurity({ me, preferences }: { me: AccountIdentity; pref
                           Unlink
                         </Button>
                       ) : null
-                    ) : nativeRoute === 'update' || (provider === 'github' && !githubAuthAvailable) ? (
+                    ) : nativeRoute === 'update' ? (
                       <span className="text-xs text-faint">Update the app to link it.</span>
                     ) : nativeRoute === 'unavailable' ? (
                       <span className="text-xs text-faint">Link it on the website.</span>

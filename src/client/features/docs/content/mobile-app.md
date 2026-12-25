@@ -6,7 +6,7 @@ On iPhone and iPad, install [Praetorium from the App Store](https://apps.apple.c
 
 ## Sign in on the app
 
-The sign-in page is the same as on the web. Email and password work inside the app. **Continue with Apple**, **Google**, **Discord** or **GitHub** opens a secure sign-in window from your phone, then returns you to the app on its own. GitHub sign-in needs the latest version of the app.
+The sign-in page is the same as on the web. Email and password work inside the app. **Continue with Apple**, **Google**, **Discord** or **GitHub** opens a secure sign-in window from your phone, then returns you to the app on its own. These buttons need the latest version of the app.
 
 Account settings open from your name at the top of the **More** tab. **Sign out** is in the account menu at the top right.
 

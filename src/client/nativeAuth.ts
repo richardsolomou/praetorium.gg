@@ -49,14 +49,6 @@ export function hasNativeAuthBridge() {
   return typeof window !== 'undefined' && (version === 2 || version === 3) && Boolean(window.ReactNativeWebView)
 }
 
-export function canUseGithubAuth() {
-  return !hasNativeAuthBridge() || (nativeBridgeVersion() === 3 && window.PraetoriumNative?.capabilities?.includes('github-auth') === true)
-}
-
-export function useGithubAuthAvailability() {
-  return useClientValue(canUseGithubAuth, true)
-}
-
 let stopListening: (() => void) | undefined
 
 /** Records why a verified sign-in ended in the shell, once per request; a shell that never says so records nothing. */
@@ -96,7 +88,7 @@ function recordEnding({ action, provider }: Pick<NativeAuthRequest, 'action' | '
  */
 export async function requestNativeAuth(
   request: NativeAuthRequest,
-  readVerifiedOnServer: () => Promise<boolean | undefined> = async () => false,
+  readVerifiedOnServer: () => Promise<boolean | undefined>,
   signal?: AbortSignal,
 ) {
   if (!hasNativeAuthBridge() || !window.ReactNativeWebView) return false
