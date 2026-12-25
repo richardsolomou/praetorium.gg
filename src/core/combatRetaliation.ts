@@ -16,6 +16,8 @@ export type CombatRetaliation = {
   rule: string
   /** When the models attack: once their attackers have finished, or as their own unit fights. */
   when: 'after-attacker' | 'with-unit'
+  /** How many of the defender's models the rule holds for: losing none of them is what counts as nothing. */
+  models: number
   /**
    * What the attackers lose, over every outcome of the attack: one that destroys no model the rule holds for counts as
    * losing nothing, as the attack's own averages count one that does no damage.
@@ -74,6 +76,7 @@ function lossesByMember(groups: CombatInput['target']['groups'], members: readon
   }
 }
 
+const NOTHING: CombatResult = { damage: [1], kills: [1], meanDamage: 0, meanKills: 0, wipe: 0 }
 /** The outcomes of several calculations on one target, each as likely as its weight; what is left over loses nothing. */
 function mixed(parts: readonly { weight: number; result: CombatResult }[]): CombatResult {
   const cells = (field: 'damage' | 'kills') => {
@@ -152,21 +155,29 @@ export function combatRetaliations(
         reaches(effect, member) &&
         held.some((rule) => rule.name === name && rule.effects.some((own) => JSON.stringify(own) === JSON.stringify(effect))),
     )
+    const covered = members.reduce((total, { unit: member }, at) => total + (holds[at] ? member.models : 0), 0)
     try {
       if (effect.mortalWounds?.onDestroyer) {
-        // Its own model has to fall: a member of one model, or every model of it.
-        const fell = outcomes.reduce(
-          (sum, { chance, lost }) => sum + (members.some(({ unit: member }, at) => holds[at] && lost[at] === member.models) ? chance : 0),
-          0,
-        )
+        /** The chance of each number of the rule's own models destroyed, every one of which rolls. */
+        const fallen = new Map<number, number>()
+        for (const { chance, lost } of outcomes) {
+          const own = lost.reduce((total, models, at) => total + (holds[at] ? models : 0), 0)
+          if (own) fallen.set(own, (fallen.get(own) ?? 0) + chance)
+        }
         const matchup = combatMatchup(unit, attacker, { preferences: {}, excluded: noExclusions(), allocation: [] })
         const defences = matchup.defencesIn(phase, {})
         if (!defences) return { rule: name, error: 'The attackers’ defences could not be read.' }
         const { onDestroyer: _onDestroyer, ...ability } = effect.mortalWounds
         // They come of the attack that destroyed the model, so a Feel No Pain the attackers share holds as it does for one.
-        const mortalWounds = [{ ...ability, withAttacks: true as const }]
-        const wounds = { target: defences, weapons: [], options: matchup.options(phase, {}), mortalWounds }
-        return { rule: name, when: 'after-attacker', result: mixed([{ weight: fell, result: calculateCombat(wounds, maxWork) }]) }
+        const options = matchup.options(phase, {})
+        const rolled = (own: number): CombatInput => ({
+          target: defences,
+          weapons: [],
+          options,
+          mortalWounds: [{ ...ability, rolls: ability.rolls * own, withAttacks: true }],
+        })
+        const parts = [...fallen].map(([own, weight]) => ({ weight, result: calculateCombat(rolled(own), maxWork) }))
+        return { rule: name, when: 'after-attacker', models: covered, result: parts.length ? mixed(parts) : NOTHING }
       }
       const { min, when } = effect.afterDestroyed!
       const chance = rollChance(min)
@@ -187,14 +198,14 @@ export function combatRetaliations(
           else standing.set(key, { models, weight })
         }
       }
-      if (!standing.size) return { rule: name, when, result: { damage: [1], kills: [1], meanDamage: 0, meanKills: 0, wipe: 0 } }
+      if (!standing.size) return { rule: name, when, models: covered, result: NOTHING }
       const parts: { weight: number; result: CombatResult }[] = []
       for (const { models, weight } of standing.values()) {
         const result = strike(models)
         if (typeof result === 'string') return { rule: name, error: result }
         parts.push({ weight, result })
       }
-      return { rule: name, when, result: mixed(parts) }
+      return { rule: name, when, models: covered, result: mixed(parts) }
     } catch (error) {
       return { rule: name, error: error instanceof Error ? error.message : 'The simulation failed.' }
     }

@@ -344,7 +344,7 @@ export function CombatMatchup({
     points,
     groups: target?.target?.groups.map(({ models }) => ({ models })) ?? [],
     members: target?.members ?? [],
-    fightsBack: retaliationLines(fightsBack, defender),
+    fightsBack: retaliationLines(fightsBack),
   })
   const [shown, setShown] = useState(view)
   if (!resultsUpdating && shown !== view) setShown(view)
