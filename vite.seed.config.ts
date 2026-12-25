@@ -7,6 +7,8 @@ const authoring = catalogueAuthoring()
 
 export default defineConfig({
   ssr: { noExternal: true },
+  // The preview worker inlines its WebAssembly, which only an asset type accepts.
+  assetsInclude: ['**/*.wasm'],
   plugins: [
     {
       name: 'catalogue-compiler-key',
@@ -23,6 +25,7 @@ export default defineConfig({
       input: {
         'seed-preview': 'scripts/seedPreview.ts',
         'combat-calculation-worker': 'src/server/combatCalculation.worker.ts',
+        'preview-image-worker': 'src/server/previewImage.worker.ts',
         'catalogue-refresh': 'scripts/catalogueRefresh.ts',
       },
       output: { entryFileNames: '[name].mjs' },

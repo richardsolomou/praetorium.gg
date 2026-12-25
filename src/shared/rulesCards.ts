@@ -36,7 +36,7 @@ export type DetachmentPrimary = MissionCard & {
 }
 /**
  * A pack whose primary each army takes by its Detachment rather than by a pairing of force dispositions, as Combat Patrol.
- * No list can buy one of its Detachments, so a battle on it has each side pick its primary, and plays it under the pack's
+ * A battle on it has each side play its patrol list's primary, or pick one, and plays it under the pack's
  * caps on one of the pack's deployments.
  */
 export type DetachmentPack = {

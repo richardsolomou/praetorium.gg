@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
+import { setImmediate as yieldToEventLoop, setTimeout as rest } from 'node:timers/promises'
 import { replaceFileSync } from './replaceFile'
 import { z } from 'zod'
 import { completeSteps, type Steps } from '../shared/steps'
@@ -376,12 +376,19 @@ export type CanonicalCatalogueSteps = Steps<CanonicalCatalogue>
 
 const COOPERATIVE_SLICE_MS = 20
 
-/** Runs a compile in short slices, so requests are served between them. */
-export async function completeStepsCooperatively<T>(steps: Steps<T>): Promise<T> {
+type Pace = { sliceMs: number; restMs: number }
+/**
+ * For work nobody waits for. A request can wait out a slice after each of its trips to the database, and a battle's action
+ * makes dozens: with slices back to back it took ten times as long, where a rest lets it make many trips at once.
+ */
+export const UNHURRIED: Pace = { sliceMs: 5, restMs: 5 }
+
+/** Runs a compile in short slices, so requests are served between them; at `pace`, or with no rest for one somebody waits for. */
+export async function completeStepsCooperatively<T>(steps: Steps<T>, pace?: Pace): Promise<T> {
   let step = steps.next()
   while (!step.done) {
-    await yieldToEventLoop()
-    const deadline = performance.now() + COOPERATIVE_SLICE_MS
+    await (pace ? rest(pace.restMs, undefined, { ref: false }) : yieldToEventLoop())
+    const deadline = performance.now() + (pace?.sliceMs ?? COOPERATIVE_SLICE_MS)
     do step = steps.next()
     while (!step.done && performance.now() < deadline)
   }

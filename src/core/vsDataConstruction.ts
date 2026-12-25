@@ -304,6 +304,66 @@ export type EnhancementData = {
   }
 }
 
+type PlainBase =
+  | 'hull'
+  | 'unique'
+  | { flyingBase: 'large' | 'small'; diameter?: number }
+  | { diameter: number; approximate?: true; flying?: true }
+  | { length: number; width: number; approximate?: true; flying?: true }
+/** The base a kind of model stands on, or the sizes the sources leave to the player. */
+export type ModelBase = PlainBase | { alternatives: PlainBase[] }
+
+/**
+ * A Combat Patrol: a fixed force a player takes whole, under the ID of its Detachment. Its units are no `unit` definitions,
+ * so no army is offered them, and VS Data keeps no unit's ID, so nothing may save one.
+ */
+export type CombatPatrolData = {
+  units: {
+    id: string
+    name: string
+    /** On the one unit that holds the Warlord. */
+    warlord?: true
+    models: {
+      name: string
+      count: number
+      wargear: { name: string; count: number }[]
+      /** Those the model has beyond its unit's. */
+      keywords?: string[]
+      /** Its stat line. Absent, as every field of the unit's datasheet is, from a release before VS Data recorded them. */
+      profile?: Omit<UnitProfileData, 'unit' | 'models'>
+    }[]
+    keywords?: string[]
+    /** Those of `keywords` the datasheet prints as faction keywords. */
+    factionKeywords?: string[]
+    coreAbilities?: CoreAbility[]
+    /** The patrol's units it can join as a Leader, by ID. */
+    leads?: string[]
+    /** The datasheet's other abilities, in printed order. Absent from a release before VS Data summarised them. */
+    abilities?: PatrolRuleData[]
+    /** Each weapon of its models by the name their `wargear` gives it, with a profile for each mode and each phase it is used in. */
+    weapons?: { name: string; profiles: (Omit<WeaponProfileData, 'unit' | 'wargear'> & { name?: string })[] }[]
+  }[]
+  /** The Enhancements a player picks one of; `default` marks the one selected until they do. */
+  enhancements: { id?: string; name: string; default?: true }[]
+  stratagems: string[]
+  /** Its army rules, Detachment rule, Enhancements and Stratagems, in that order. Absent as `abilities` is. */
+  rules?: PatrolRuleData[]
+}
+
+/**
+ * A rule a patrol names, with what `writeVsDataConstruction` reads of its record beyond its words: an `ability` matched play
+ * shares, or a `patrol-rule` of the patrol's own, which no army's rules hold.
+ */
+export type PatrolRuleData = {
+  kind: 'ability' | 'patrol-rule'
+  id: string
+  /** Absent, as the rest is, from a file written before a patrol's rules were read, which shows none of them. */
+  name?: string
+  ruleType?: string
+  /** A Stratagem's cost and timing, as the summaries file types any other's (`vsDataStratagemSchema`). */
+  stratagem?: unknown
+}
+
 type DataOf = {
   faction: FactionData
   'battle-size': BattleSizeData
@@ -318,6 +378,7 @@ type DataOf = {
   'weapon-profile': WeaponProfileData
   attachment: AttachmentData
   'transport-profile': TransportProfileData
+  'combat-patrol': CombatPatrolData
 }
 export type DefinitionKind = keyof DataOf
 export type Definition<K extends DefinitionKind = DefinitionKind> = { id: string; name: string; data: DataOf[K] }

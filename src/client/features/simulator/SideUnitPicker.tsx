@@ -11,6 +11,8 @@ import type { RosterOwner } from './rosterOwners'
 import { unitPick } from './battleUnits'
 import type { Combatant, CombatRoster } from './useCombatant'
 import { countLabel, formatList } from '../../text'
+import { isPatrolList } from '../../../core/combatPatrol'
+import { PATROL_SIMULATOR_REFUSAL } from '../../../core/rosterUse'
 import { attachedUnitList } from '../../../core/attachedUnits'
 import type { combatUnits } from '../../functions'
 
@@ -266,7 +268,15 @@ export function RosterUnits({
     <SearchableSelect
       {...props}
       searchPlaceholder="Search this roster…"
-      emptyText={waiting ? 'Loading roster…' : opened.data === null ? 'This roster could not be opened.' : 'No units match.'}
+      emptyText={
+        waiting
+          ? 'Loading roster…'
+          : opened.data === null
+            ? 'This roster could not be opened.'
+            : roster && isPatrolList(roster)
+              ? PATROL_SIMULATOR_REFUSAL
+              : 'No units match.'
+      }
       value={selected ?? (onWhole && wholeSelected ? WHOLE : '')}
       onValueChange={(value) =>
         value === WHOLE ? onWhole?.() : onChoose(Number(value), items.find((item) => item.value === value)?.label ?? '')

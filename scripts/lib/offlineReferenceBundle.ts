@@ -251,7 +251,11 @@ export async function writeReferenceBundle(outDir: string, directory: string, ru
   put(['rule-summary-credits'], summaries?.attributions() ?? [])
   put(['rule-ability-summaries'], summaries?.abilities() ?? {})
   for (const [key, summary] of Object.entries(summaries?.coreRules() ?? {})) put(['rule-core-summary', key], summary)
-  for (const [at, edition] of (summaries?.editions ?? []).entries()) put(['rule-units', at ? edition : null], summaries!.unitsIn(edition))
+  for (const [at, edition] of (summaries?.editions ?? []).entries()) {
+    const units = summaries!.unitsIn(edition)
+    // A download holds the parts the service answers as one whole, a Combat Patrol's own rules (`patrolRulesIn`) included.
+    put(['rule-units', at ? edition : null], { ...units, abilities: { ...units.abilities, ...summaries!.patrolRulesIn(edition) } })
+  }
   for (const file of summaries ? [MISSION_SUMMARIES, RULE_SUMMARIES] : []) {
     const answer = summaries!.summariesIn(file)
     if (Object.keys(answer.records).length) put(['rule-summary-records', file], answer)

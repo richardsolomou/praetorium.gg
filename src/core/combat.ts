@@ -4,6 +4,8 @@ import { RecentlyUsed, remember, sameSet } from './collections'
 export const MAX_COMBAT_MODELS = 100
 /** Units attacking one target in turn: each adds a weapon-choice search's matchups, so a sequence takes a handful. */
 export const MAX_FOCUS_FIRE_ATTACKERS = 6
+/** Separate mortal wound abilities one phase takes. */
+export const MAX_MORTAL_ABILITIES = 20
 export const COMBAT_PHASES = ['ranged', 'melee'] as const
 export type CombatPhase = (typeof COMBAT_PHASES)[number]
 
@@ -25,6 +27,9 @@ const mortalWoundsSchema = z
     /** The most mortal wounds all the rolls together can inflict. */
     limit: z.int().min(1).max(100).optional(),
     psychic: z.boolean().optional(),
+    /** They come of attacking the target, whose attacks reach `range` inches: a target farther away suffers none. */
+    withAttacks: z.literal(true).optional(),
+    range: z.int().min(1).max(999).optional(),
     outcomes: z
       .array(z.object({ min: z.int().min(1).max(6), max: z.int().min(1).max(6), damage: diceSchema }))
       .min(1)
@@ -132,7 +137,7 @@ export const combatSchema = z.object({
     )
     .min(0)
     .max(60),
-  mortalWounds: z.array(mortalWoundsSchema).max(20).optional(),
+  mortalWounds: z.array(mortalWoundsSchema).max(MAX_MORTAL_ABILITIES).optional(),
   options: z.object({
     phase: z.enum(COMBAT_PHASES),
     cover: z.boolean(),
@@ -146,6 +151,8 @@ export const combatSchema = z.object({
      * never re-rolled or a Critical Hit, and the target is within `SNAP_SHOOTING.range`.
      */
     snapShooting: rollTarget.optional(),
+    /** The most inches a model can be from the target to make ranged attacks against it, by the target's own rule. */
+    targetableWithin: z.int().min(1).max(200).optional(),
     halfRange: z.boolean(),
     /** Inches to the target: weapons that cannot reach it stay out, and each weapon is within half range on its own Range. */
     distance: z.int().min(1).max(200).optional(),
@@ -426,10 +433,19 @@ export function atHalfRange(weapon: CombatWeapon, options: CombatOptions) {
   return options.distance !== undefined && weapon.range !== undefined && options.distance * 2 <= weapon.range
 }
 
-export const inRange = (weapon: CombatWeapon, options: CombatOptions) =>
+export const inRange = (weapon: Pick<CombatWeapon, 'range'>, options: CombatOptions) =>
   options.phase !== 'ranged' ||
   options.distance === undefined ||
-  options.distance <= Math.min(weapon.range ?? Infinity, options.snapShooting ? SNAP_SHOOTING.range : Infinity)
+  options.distance <=
+    Math.min(weapon.range ?? Infinity, options.targetableWithin ?? Infinity, options.snapShooting ? SNAP_SHOOTING.range : Infinity)
+
+/** Whether anything in a phase's calculation reaches the target: a weapon, or mortal wounds that come with attacks or apart. */
+export const reachesTarget = ({ weapons, mortalWounds = [], options }: CombatInput) =>
+  weapons.some((weapon) => inRange(weapon, options)) || mortalWounds.some((ability) => !ability.range || inRange(ability, options))
+
+/** Whether the target's own rule stops every ranged attack at the distance set. */
+export const beyondTargeting = (options: Pick<CombatOptions, 'phase' | 'distance' | 'targetableWithin'>) =>
+  options.phase === 'ranged' && (options.distance ?? 0) > (options.targetableWithin ?? Infinity)
 
 export function halfRangeMatters(input: CombatInput) {
   return input.weapons.some((weapon) => maximum(weapon.rapidFire) > 0 || maximum(weapon.melta) > 0 || weapon.conversion)
@@ -1125,6 +1141,9 @@ function poolSteps(
   return total
 }
 
+/** How many of a pool's dice show one face, which few chances and counts ever ask for. */
+const diceShares = new RecentlyUsed<string, Weights>(1_000)
+
 /**
  * Saves resolved from the lowest roll to the highest against whichever group is current (05.04).
  *
@@ -1164,7 +1183,7 @@ function allocateSaves(
         const count = kind ? Math.floor(key / events) : key % events
         let current = state
         let further = 1
-        binomial(count, share).forEach((weight, taken) => {
+        remember(diceShares, `${count}:${share}`, () => binomial(count, share)).forEach((weight, taken) => {
           if (weight) {
             const at = key - taken * (kind ? events : 1)
             const into = next.get(at) ?? new Float64Array(state.length)
@@ -1290,16 +1309,34 @@ function workOf(input: CombatInput, layout: Allocation) {
   }, mortalWork)
 }
 
+/**
+ * Whether a unit sharing its Feel No Pain can fall while a model it protects still stands. Attacks are allocated to the
+ * groups in order, so one that falls last, as a Character leading the unit, protects the rest for as long as they stand.
+ */
+const sharedProtectionEnds = (groups: CombatInput['target']['groups']) =>
+  groups.some((group, at) => group.feelNoPainSources?.some((source) => groups.findLastIndex((owner) => owner.unit === source.unit) < at))
+
 function checkedCombat(scenario: CombatInput) {
   const parsed = combatSchema.parse(scenario)
-  const input = { ...parsed, weapons: parsed.weapons.filter((weapon) => inRange(weapon, parsed.options)) }
+  const input = {
+    ...parsed,
+    weapons: parsed.weapons.filter((weapon) => inRange(weapon, parsed.options)),
+    // Only those that come with attacks have a range to miss by.
+    ...(parsed.mortalWounds
+      ? { mortalWounds: parsed.mortalWounds.filter((ability) => !ability.range || inRange(ability, parsed.options)) }
+      : {}),
+  }
   if (
     input.target.groups.some((group) =>
       group.feelNoPainSources?.some((source) => !input.target.groups.some((owner) => owner.unit === source.unit)),
     )
   )
     throw new Error('The source of a shared Feel No Pain ability is missing from the target.')
-  if (input.target.groups.some((group) => group.feelNoPainSources?.length) && input.mortalWounds?.length)
+  // Mortal wounds that come with attacks are worked out wherever the shared roll holds throughout; any other is refused.
+  if (
+    input.target.groups.some((group) => group.feelNoPainSources?.length) &&
+    input.mortalWounds?.some((ability) => !ability.withAttacks || sharedProtectionEnds(input.target.groups))
+  )
     throw new Error('Shared Feel No Pain source changes during separate mortal-wound abilities are not yet supported.')
   if (input.target.groups.some((group, index) => (group.damage ?? 0) + (index === 0 ? (input.target.damage ?? 0) : 0) >= group.wounds))
     throw new Error('The wounded model must have at least one wound remaining.')
@@ -1327,6 +1364,13 @@ const meanLost = (states: Iterable<State>, cells: number) => {
   return total
 }
 
+/**
+ * Where a first phase's weapons leave the target after each of them, by everything resolved up to it, for a caller trying
+ * many attacks on one target that begin alike.
+ */
+type CombatOpenings = RecentlyUsed<string, Map<number, State>>
+export const combatOpenings = (): CombatOpenings => new RecentlyUsed(2_000)
+
 /** `breakdown` collects what each weapon in range does, a place in the scenario's own weapons still to be given. */
 function resolveCombat(
   input: CombatInput,
@@ -1334,6 +1378,7 @@ function resolveCombat(
   initial: State,
   models = targetModels(input.target),
   breakdown?: { weapons: CombatWeaponSteps[]; mortalWounds: number },
+  openings?: CombatOpenings,
 ) {
   const { target } = input
   let state = initial
@@ -1393,7 +1438,19 @@ function resolveCombat(
     }
     return parts
   }
+  // The steps of a breakdown are counted as each weapon resolves, so one is never resumed.
+  const resumed = breakdown ? undefined : openings
+  // The re-rolls still unspent number the states, and a weapon yet to resolve can add one (`unmodifiedSix`).
+  let opening = resumed ? JSON.stringify([models, space.counts, { ...input, weapons: [] }]) : ''
   for (const weapon of input.weapons) {
+    if (resumed) {
+      opening += JSON.stringify(weapon)
+      const reached = resumed.get(opening)
+      if (reached) {
+        held = reached
+        continue
+      }
+    }
     const next = new Map<number, State>()
     const into = (end: number) => {
       const existing = next.get(end)
@@ -1431,6 +1488,7 @@ function resolveCombat(
       breakdown!.weapons.push(steps)
     }
     held = next
+    resumed?.set(opening, held)
   }
   state = new Float64Array(cells)
   for (const part of held.values()) for (let index = 0; index < part.length; index++) state[index % cells]! += part[index]!
@@ -1509,7 +1567,15 @@ export function calculateCombatSequence(
   scenarios: readonly CombatInput[],
   maxWork: number | CombatWorkBudget = MAX_COMBAT_WORK,
   afterLosses: readonly (readonly CombatAfterLosses[] | undefined)[] = [],
-  { uncapped = true, breakdown = false }: { uncapped?: boolean; breakdown?: boolean } = {},
+  {
+    uncapped = true,
+    breakdown = false,
+    openings,
+  }: {
+    uncapped?: boolean
+    breakdown?: boolean
+    openings?: CombatOpenings
+  } = {},
 ): CombatResult {
   const { inputs, variants } = sequenceInputs(scenarios, afterLosses)
   const target = inputs[0]!.target
@@ -1519,7 +1585,7 @@ export function calculateCombatSequence(
   if (differs) throw new Error(SAME_START)
   // One phase starts at a single state, so it resolves in one part and its weapons are its input's.
   const steps = breakdown && inputs.length === 1 ? { weapons: [], mortalWounds: 0 } : undefined
-  const result = combatResult(...resolveSequence(inputs, maxWork, targetModels(target), variants, undefined, steps), target)
+  const result = combatResult(...resolveSequence(inputs, maxWork, targetModels(target), variants, undefined, steps, openings), target)
   if (steps) result.breakdown = placedBreakdown(steps, scenarios[0]!)
   // The uncapped means resolve the sequence again against a larger target, which a caller ranking outcomes can skip.
   return uncapped && typeof maxWork === 'number' ? { ...result, ...uncappedMeans(inputs, result, maxWork) } : result
@@ -1605,6 +1671,7 @@ function resolveSequence(
   afterLosses: readonly (readonly CombatAfterLosses[] | undefined)[] = [],
   resolved?: (state: State, layout: Allocation) => void,
   breakdown?: Parameters<typeof resolveCombat>[4],
+  openings?: CombatOpenings,
 ) {
   const layout = allocation(inputs[0]!.target)
   let state: State = new Float64Array(layout.total + 1)
@@ -1662,7 +1729,9 @@ function resolveSequence(
     budget.left -= cost
     const next = new Float64Array(state.length)
     next[layout.total] = state[layout.total]!
-    for (const part of parts) addInto(next, resolveCombat(part.input, part.layout, part.state, part.models, breakdown))
+    // The first phase always meets the target untouched, so its weapons alone say where they leave it.
+    for (const part of parts)
+      addInto(next, resolveCombat(part.input, part.layout, part.state, part.models, breakdown, phase === 0 ? openings : undefined))
     state = next
     resolved?.(state, layout)
   }

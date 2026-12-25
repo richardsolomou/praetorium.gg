@@ -921,7 +921,8 @@ html[data-native-app='true'] [data-battle-sticky-header] {
     overflow: visible !important;
   }
 
-  [data-roster-builder] button {
+  /* A control is no use on paper, but a rule's words are, those a press explains included. */
+  [data-roster-builder] button:not([data-rule-summary] *) {
     display: none !important;
   }
 }

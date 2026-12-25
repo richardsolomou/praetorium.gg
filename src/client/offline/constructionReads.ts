@@ -6,6 +6,7 @@ import {
   combatLoadoutSchema,
   offeredPicksSchema,
   detachmentRulesSchema,
+  combatPatrolSchema,
   reminderAbilitiesSchema,
 } from '../../contracts/schemas'
 import { datasheetReminderAbilities } from '../../shared/reminderAbilities'
@@ -19,6 +20,7 @@ import { importRosterFile, importRosterExchange, pricedRosterExport } from '../.
 import { ROSTER_EXCHANGE_RULES_UNAVAILABLE, type decodeRosterExchange } from '../../core/rosterExchange'
 import { battleDetachmentData, selectedBattleDetachmentData } from '../../shared/battleDetachmentData'
 import { unitBattleDetailsIn } from '../../shared/unitBattleDetails'
+import { listPatrol } from '../../shared/combatPatrols'
 import { rosterCombatantsSchema } from '../../contracts/combatCalculation'
 import { rosterCombatants } from '../../shared/rosterCombatants'
 import type { LoadedCatalogue } from '../../shared/catalogueIndex'
@@ -63,6 +65,10 @@ export const constructionReads = {
     const { catalogueId, detachmentNames, detachmentIds } = detachmentRulesSchema.parse(data)
     const selected = battleDetachmentData(catalogue, rules, catalogueId)
     return selected ? selectedBattleDetachmentData(selected, detachmentNames, detachmentIds) : null
+  },
+  combatPatrol: ({ catalogue }: Construction, data: Data<typeof server.combatPatrol>) => {
+    const { catalogueId, patrolId } = combatPatrolSchema.parse(data)
+    return listPatrol(catalogue, { catalogueId, detachmentIds: [patrolId] })
   },
   exportRoster: ({ catalogue, rules }: Construction, data: Data<typeof server.exportRoster>) => {
     const exported = pricedRosterExport(exportRosterSchema.parse(data), catalogue, rules)
@@ -135,6 +141,7 @@ type ServerAnswers = {
   reminderAbilities: Awaited<ReturnType<typeof server.reminderAbilities>>
   unitBattleDetails: Awaited<ReturnType<typeof server.unitBattleDetails>>
   detachmentRules: Awaited<ReturnType<typeof server.detachmentRules>>
+  combatPatrol: Awaited<ReturnType<typeof server.combatPatrol>>
   exportRoster: Awaited<ReturnType<typeof server.exportRoster>>
   importExchange: Awaited<ReturnType<typeof server.importRoster>>
   importFile: Awaited<ReturnType<typeof server.importRoster>>

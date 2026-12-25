@@ -7,7 +7,7 @@ export type RosterGroup = { key: string; label: string; rank: number }
 type Entry<T> = { roster: T; variant: boolean }
 
 /** `variantGroups` entries gathered under their head's group, each group keeping the sorted order, so a variant set never splits. */
-export function groupedEntries<T>(entries: readonly Entry<T>[], groupOf: (roster: T) => RosterGroup) {
+export function groupedEntries<T>(entries: readonly Entry<T>[], groupOf: (roster: T) => RosterGroup, locale?: string) {
   const groups = new Map<string, { group: RosterGroup; entries: Entry<T>[] }>()
   let current: { group: RosterGroup; entries: Entry<T>[] } | undefined
   for (const entry of entries) {
@@ -19,7 +19,7 @@ export function groupedEntries<T>(entries: readonly Entry<T>[], groupOf: (roster
     current.entries.push(entry)
   }
   return [...groups.values()].toSorted(
-    (left, right) => left.group.rank - right.group.rank || left.group.label.localeCompare(right.group.label),
+    (left, right) => left.group.rank - right.group.rank || left.group.label.localeCompare(right.group.label, locale),
   )
 }
 

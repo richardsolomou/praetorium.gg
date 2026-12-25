@@ -192,8 +192,15 @@ describe("the rules a list's army, its bought Detachment and their Stratagems br
 describe("a unit's own VS Data records without a reading", () => {
   const scout = 'space-marines.test-scout'
   const definition = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
-  // Vigil's record writes no combat block, Watch has no record, Ambush's combat block is held back and March's is null.
-  const names = { [`${scout}.vigil`]: 'Vigil', [`${scout}.watch`]: 'Watch', [`${scout}.ambush`]: 'Ambush', [`${scout}.march`]: 'March' }
+  // Vigil's record writes no combat block, Watch has no record, Ambush's combat block is held back, March's is null and
+  // Shroud's record states only the unit's detection range.
+  const names = {
+    [`${scout}.vigil`]: 'Vigil',
+    [`${scout}.watch`]: 'Watch',
+    [`${scout}.ambush`]: 'Ambush',
+    [`${scout}.march`]: 'March',
+    [`${scout}.shroud`]: 'Shroud',
+  }
   const released = vsOnlyLoaded({
     definitions: {
       unit: {
@@ -238,6 +245,7 @@ describe("a unit's own VS Data records without a reading", () => {
         [`ability:${scout}.vigil`]: textFactsOfVsData({}),
         [`ability:${scout}.ambush`]: textFactsOfVsData({ combat: { unresolved: 'Not read yet.' } }),
         [`ability:${scout}.march`]: textFactsOfVsData({ combat: null }),
+        [`ability:${scout}.shroud`]: textFactsOfVsData({ targeting: [{ to: 'unit', detectionRange: -3 }] }),
       },
       abilities: {
         ...(vsRoster.abilities ?? { records: { byId: {}, bySheet: {} } }),
@@ -262,5 +270,6 @@ describe("a unit's own VS Data records without a reading", () => {
       ['Vigil', true],
       ['Watch', true],
       ['Ambush', false],
+      ['Shroud', false],
     ]))
 })

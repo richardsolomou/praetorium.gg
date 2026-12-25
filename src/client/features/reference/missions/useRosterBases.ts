@@ -43,8 +43,11 @@ const readStates = (results: readonly { data?: unknown; isPending: boolean; isEr
  * cards, or, for a pick with nothing to choose whose bases depend on which models it fields, from its loadout's read.
  */
 export function useRosterBases({ catalogueId, detachmentIds, picks, units: priced }: PlannedRoster) {
-  const { lookup: vsUnit, failed: vsFailed } = useVsDataUnitLookup(catalogueId, true)
   const bookOf = useCallback((pick: number) => picks[pick]?.catalogueId ?? catalogueId, [picks, catalogueId])
+  const { lookup: vsUnit, failed: vsFailed } = useVsDataUnitLookup(
+    catalogueId,
+    (priced ?? []).map((unit) => ({ book: bookOf(unit.key), entryId: unit.entryId })),
+  )
   const read = useMemo(
     () => (priced ?? []).filter((unit) => !unit.models.length && basesTellModelsApart(vsUnit(bookOf(unit.key), unit.entryId)?.bases)),
     [priced, vsUnit, bookOf],

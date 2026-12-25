@@ -12,6 +12,7 @@ import {
   deployments,
   detachmentDetail,
   detachmentRules,
+  combatPatrol,
   dispositionDetachments,
   faction,
   factionIndex,
@@ -29,6 +30,8 @@ import {
   ruleSummaryRecords,
   terrainReferences,
 } from '../functions'
+import type { VsDataUnits } from '../../shared/vsData'
+import type { VsDataUnitIndex } from '../../shared/vsDataParts'
 import { referenceQuery, referenceStaleTime, SSR_STALE_TIME } from './shared'
 import {
   factionIndexKey,
@@ -145,6 +148,14 @@ export const detachmentRulesQuery = (catalogueId: string, detachmentNames: reado
     enabled: Boolean(catalogueId && detachmentNames.length),
     staleTime: Infinity,
   })
+/** The patrol a Combat Patrol list or army takes, by its Detachment (`patrolIdOf`), whole: its faction only counts its units. */
+export const combatPatrolQuery = (catalogueId: string, patrolId: string | null) =>
+  queryOptions({
+    queryKey: ['combat-patrol', catalogueId, patrolId],
+    queryFn: ({ signal }) => combatPatrol({ data: { catalogueId, patrolId: patrolId! }, signal }),
+    enabled: patrolId !== null,
+    staleTime: Infinity,
+  })
 export const detachmentDetailQuery = (catalogueId: string, slug: string) =>
   queryOptions({
     ...referenceQuery(['detachment-detail', catalogueId, slug], () => detachmentDetail({ data: { catalogueId, slug } })),
@@ -162,7 +173,12 @@ export const ruleSectionQuery = (documentId: string, sectionId: string) =>
 /** The upstream work the served summaries adapt. */
 export const ruleSummaryCreditsQuery = () => referenceQuery(['rule-summary-credits'], () => ruleSummaryCredits())
 /** What a datasheet shows of each unit from VS Data, by BSData entry id, for one rules version (the current one where null). */
-export const ruleUnitsQuery = (edition: string | null) => referenceQuery(['rule-units', edition], () => ruleUnits({ data: { edition } }))
+export const ruleUnitsQuery = (edition: string | null) =>
+  // With no part asked for, the answer is the whole.
+  referenceQuery(['rule-units', edition], () => ruleUnits({ data: { edition } }) as Promise<VsDataUnits>)
+/** One part of those (`vsDataPart`): the index, which says whose each unit and alias is, or a faction's units and abilities. */
+export const ruleUnitsPartQuery = (edition: string | null, part: string) =>
+  referenceQuery<VsDataUnits | VsDataUnitIndex>(['rule-units', edition, part], () => ruleUnits({ data: { edition, part } }))
 /** The weapon and core ability summaries keyword tooltips show. */
 export const ruleAbilitySummariesQuery = () => referenceQuery(['rule-ability-summaries'], () => ruleAbilitySummaries())
 /** The summary of one whole core rule, by `core-rule:id`, which an ability chip names where no ability summary does. */

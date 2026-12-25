@@ -1,3 +1,4 @@
+import type { EnemyEffect } from './enemyEffects'
 import type { AttachmentClaim } from './attach'
 import type { ChoiceExtraUse, ChoiceOverride, ChoicePick, ChoiceRestriction, ChoiceSelection, StatedAllowance } from './battleChoices'
 import type { CombatFacts } from './combatReading'
@@ -197,6 +198,22 @@ export type TextFacts = {
    * enemy can be targeted with them.
    */
   coreStratagemChanges?: true
+  /**
+   * Set where VS Data's `orders`, `resources` or `statuses` says the rule issues Orders, gains or spends an army resource,
+   * or gives a status, none of which changes an attack by itself: the rule that names the Order or status does.
+   */
+  armyState?: true
+  /**
+   * What the rule does to enemy units outside attacks, by VS Data's `enemyChanges` and its `movement` entries on enemy
+   * units that Fall Back: their moves, rolls, tests, Leadership, Objective Control or detection range.
+   */
+  enemyEffects?: EnemyEffect[]
+  /**
+   * Set where VS Data gives the rule's unit attacks out of its turn (`extraAttacks`), or changes who can be targeted
+   * (`targeting`, an enemy unit's detection range): a fight can turn on either, and the simulator calculates neither, so
+   * the rule stays listed. It is in neither of the sets `actsOutsideCombat` reads for that reason.
+   */
+  uncalculated?: true
   /** The unmodified Hit rolls the rule has its unit's Fire Overwatch attacks hit on, in place of Snap Shooting's 6. */
   overwatchHits?: OverwatchHit[]
   /** Null where the words take no part in combat. */

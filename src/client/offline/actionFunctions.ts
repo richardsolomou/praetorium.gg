@@ -11,7 +11,7 @@ import { calculateRosterPrice, savedRosterPriceInput } from '../../shared/pricin
 import { unitBattleDetailsIn } from '../../shared/unitBattleDetails'
 import { matchingSealedEventBattles } from '../../shared/sealedEventBattleOptions'
 import { onboardingProgress as foldOnboarding, type StoredOnboarding } from '../../core/onboarding'
-import * as server from '../../server/functions'
+import * as server from './sharedReads'
 import { offlineActionSchemas, type OfflineActionKind } from '../../contracts/offlineActions'
 import { localClient, localOwner, localDocument, localEngine, hasLocalChanges, hasSyncableChanges, queueLocal } from './localRuntime'
 import { localConstruction } from './construction'

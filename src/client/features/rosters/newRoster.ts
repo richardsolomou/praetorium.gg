@@ -4,6 +4,7 @@ import { posthog } from 'posthog-js'
 import { toast } from 'sonner'
 import { playedArmyDraft, saveRoster, sharedRoster } from '../../functions'
 import { ROSTER_NAME_MAX_LENGTH } from '../../../core/battle'
+import { startingPicks } from '../../../core/combatPatrol'
 import { NO_PREP, savedDraft } from './rosterDraft'
 import { invalidateSavedRosters, meQuery } from '../../queries'
 import { useState } from 'react'
@@ -38,7 +39,7 @@ export function useNewRoster(reference?: RosterReference) {
     onMutate: () => posthog.capture('roster_creation_submitted', from),
     onError: () => posthog.capture('roster_creation_failed', { reason: 'request', ...from }),
     mutationFn: ({ setup }: { setup: RosterSetup; add?: string }) =>
-      saveRoster({ data: { ...setup, picks: [], prep: null, source: 'editable' } }),
+      saveRoster({ data: { ...setup, picks: startingPicks(setup), prep: null, source: 'editable' } }),
     onSuccess: async ({ id }, { add }) => {
       await invalidateSavedRosters(queryClient)
       await navigate({ to: '/rosters/$id', params: { id }, search: add ? { add } : {} })

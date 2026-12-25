@@ -40,8 +40,11 @@ const playQuotaPaused = () => Date.now() < playQuotaPausedUntil
 export function resetPlayQuotaPause() {
   playQuotaPausedUntil = 0
 }
-/** A compact JWE: five base64url parts, of which only the encrypted key may be empty. */
-const COMPACT_JWE = /^[\w-]+\.[\w-]*\.[\w-]+\.[\w-]+\.[\w-]+$/
+/**
+ * The characters an integrity token may hold: base64 in either alphabet, and dots. Google documents a shape, a compact JWE,
+ * only for Classic requests. The app makes Standard ones, whose token need not have it, so only Google says what is a token.
+ */
+const TOKEN_CHARACTERS = /^[\w.+/=-]+$/
 
 /** What a shell sends to prove a verified start came from it: an App Attest assertion, or a Play Integrity token. */
 export type NativeStartProof = { keyId?: string; assertion?: string; integrityToken?: string }
@@ -196,8 +199,9 @@ function playIntegrity(environment: NodeJS.ProcessEnv, log: Log, decode?: (token
   return {
     project,
     verify: async (proof: NativeStartProof, clientData: string): Promise<NativeProofOutcome> => {
-      // Each decode spends Play's daily quota, so only a compact JWE, the shape of every integrity token, is sent to it.
-      if (!proof.integrityToken || !COMPACT_JWE.test(proof.integrityToken)) return 'malformed_proof'
+      // Each decode spends Play's daily quota. What bounds that is the start's rate limit, single-use nonce and token length:
+      // a forged token can take any shape, so this drops only text that no token could be.
+      if (!proof.integrityToken || !TOKEN_CHARACTERS.test(proof.integrityToken)) return 'malformed_proof'
       if (playQuotaPaused()) return 'quota_spent'
       const requestHash = createHash('sha256').update(clientData, 'utf8').digest('hex')
       const asked = Date.now()

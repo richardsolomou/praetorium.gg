@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router'
 import { act, type ComponentProps, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { toast } from 'sonner'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { RosterPick } from '../../../core/roster'
 import { rosterSnapshot } from '../../../core/rosterSnapshot'
@@ -22,7 +23,19 @@ const mocks = vi.hoisted(() => ({
   answer: 'price' as 'price' | 'hold' | 'fail',
   held: [] as (() => void)[],
   price: vi.fn(),
+  simulatorLoads: false,
 }))
+// Read as the import settles, so a download fails as a browser fails it, until a test lets it through.
+vi.mock('../simulator/RosterCombatDialog', async () => {
+  const { createElement } = await import('react')
+  const RosterCombatDialog = () => createElement('div', { 'data-simulator': true })
+  return {
+    get RosterCombatDialog() {
+      if (!mocks.simulatorLoads) throw new TypeError('Failed to fetch dynamically imported module: /RosterCombatDialog.js')
+      return RosterCombatDialog
+    },
+  }
+})
 vi.mock('../../functions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../functions')>()),
   priceRoster: mocks.price,
@@ -69,6 +82,7 @@ afterEach(async () => {
   document.body.replaceChildren()
   mocks.answer = 'price'
   mocks.held.length = 0
+  mocks.simulatorLoads = false
 })
 
 type Props = ComponentProps<typeof ListBuilder>
@@ -183,6 +197,47 @@ it('opens the points only on a priced list, closes them when the price fails, an
   expect(stepper()).toBeNull()
   await click(points()!)
   await until(stepper, 'opened the stepper after the retry')
+})
+
+it('lets a unit’s open menu duplicate and save only while the list is priced', async () => {
+  await mount({ initial: listOf([squad()]), guest: { onDraftChange: () => true, onReviewedChange: () => true, onSave: () => {} } })
+  await until(() => named('Intercessor Squad'), 'showed the unit')
+  await click(named('Intercessor Squad'))
+  await until(() => named(/^More models in Intercessor Squad/), 'opened the unit’s loadout')
+  mocks.answer = 'hold'
+  await click(named(/^More models in Intercessor Squad/))
+  await until(() => mocks.held.length, 'asked for the new price')
+
+  await click(named('Unit actions for Intercessor Squad'))
+  await until(() => menuItem(/^Duplicate unit/), 'opened the unit’s menu')
+  const offers = () => ({
+    duplicate: !menuItem(/^Duplicate unit/)?.hasAttribute('data-disabled'),
+    save: Boolean(menuItem(/^Save loadout/)),
+  })
+  expect(offers()).toEqual({ duplicate: false, save: false })
+  mocks.answer = 'price'
+  for (const release of mocks.held.splice(0)) release()
+  await until(() => menuItem(/^Save loadout/), 'offered to save in the menu still open')
+  expect(offers()).toEqual({ duplicate: true, save: true })
+})
+
+it('says when the simulator cannot load, and opens it on the next press', async () => {
+  // Kept out of the store every screen's messages share, which other test files read.
+  const said = vi.spyOn(toast, 'error').mockReturnValue('said')
+  await mount({ initial: listOf([squad()]), guest: { onDraftChange: () => true, onReviewedChange: () => true, onSave: () => {} } })
+  await until(() => named('Intercessor Squad'), 'showed the unit')
+  await click(named('Intercessor Squad'))
+  const simulate = () => named('Simulate combat')
+  await until(() => simulate() && !simulate()!.disabled, 'offered to simulate the unit')
+  await click(simulate())
+  await until(() => said.mock.calls.length, 'said the simulator could not load')
+  expect(said).toHaveBeenCalledWith('The simulator could not load. Check your connection.')
+  await until(() => !document.body.querySelector('[role="dialog"]'), 'closed the dialog it was loading in')
+
+  mocks.simulatorLoads = true
+  await click(simulate())
+  await until(() => document.body.querySelector('[data-simulator]'), 'opened the simulator on the next press')
+  said.mockRestore()
 })
 
 it('ends customise mode, and the removal it was asking about, when the list is taken in afresh, as another tab’s save', async () => {

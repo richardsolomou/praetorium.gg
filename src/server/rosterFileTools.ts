@@ -1,3 +1,4 @@
+import { isPatrolList } from '../core/combatPatrol'
 import { rulesVersionLabel } from '../core/catalogueEdition'
 import { LISTFORGE_SIMPLE_LOADOUT_NOTICE } from '../core/listForge'
 import { encodeRosterExchange, ROSTER_EXCHANGE_MAX_CODE_LENGTH } from '../core/rosterExchange'
@@ -22,7 +23,7 @@ async function importReview(imported: Imported) {
     sourceEntries: imported.sourceUnitCount,
     reportedPoints: imported.reportedPoints,
     currentPoints: imported.currentPoints,
-    battleSizeStated: 'limit' in imported && Boolean(imported.limit),
+    battleSizeStated: isPatrolList(imported) || ('limit' in imported && Boolean(imported.limit)),
     notImported: imported.unknown,
     builtByDatasheet: imported.unplaced,
     ...(imported.format === 'listforge-simple' ? { loadoutNote: LISTFORGE_SIMPLE_LOADOUT_NOTICE } : {}),

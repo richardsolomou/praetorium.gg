@@ -68,7 +68,7 @@ function unitsFor(catalogueId: string | undefined) {
   const edition = (catalogueId && catalogueEditionId(catalogueId)) ?? null
   let held = vsDataUnits.get(edition ?? '')
   if (!held) {
-    held = referenceRead(['rule-units', edition], () => server.ruleUnits({ data: { edition } })).catch(() => null)
+    held = referenceRead(['rule-units', edition], () => server.ruleUnits({ data: { edition } }) as Promise<VsDataUnits>).catch(() => null)
     vsDataUnits.set(edition ?? '', held)
     void held.then((found) => found || vsDataUnits.delete(edition ?? ''))
   }
@@ -146,6 +146,7 @@ export const offeredPicks = read('offeredPicks', (args) => server.offeredPicks(a
 export const unitBattleDetails = read('unitBattleDetails', (args) => server.unitBattleDetails(args))
 export const reminderAbilities = read('reminderAbilities', (args) => server.reminderAbilities(args))
 export const detachmentRules = read('detachmentRules', (args) => server.detachmentRules(args))
+export const combatPatrol = read('combatPatrol', (args) => server.combatPatrol(args))
 export const exportRoster = read('exportRoster', (args) => server.exportRoster(args))
 export const importRoster = async (args: Parameters<typeof server.importRoster>[0]) => {
   if (listForgeShareCode(args.data.file)) return server.importRoster(args)

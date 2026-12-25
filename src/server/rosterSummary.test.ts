@@ -1,7 +1,8 @@
 import { expect, it, vi } from 'vitest'
 import { vsRosterData } from '../shared/vsDataLegality'
 import { app } from './app'
-import { bookOf } from './catalogue.fixtures'
+import { patrolPick } from '../core/combatPatrol'
+import { bookOf, onRoster, testVsRoster, vsRecord } from './catalogue.fixtures'
 import { rosterSummary } from './rosterTools'
 
 vi.mock('./app', () => ({ app: vi.fn() }))
@@ -135,4 +136,72 @@ it('names no free item whose shared limit the unit has reached', async () => {
   vi.mocked(app).mockReturnValue({ catalogueFor: async () => legionaries, rulesFor: async () => null } as never)
   const roster = legionariesWith({ 'host.legionaries.champion-wargear': { 'host.icon': 1 } })
   expect((await rosterSummary(roster))?.freeWargearLeftOut).toEqual([])
+})
+
+/** A book with one Combat Patrol, whose one unit has `datasheet` where the release records one. */
+const patrolBook = (datasheet: { profile?: object; unit?: object }) =>
+  onRoster(
+    bookOf({ selectionEntries: [{ id: 'captain', name: 'Captain', type: 'unit' }] }),
+    testVsRoster(
+      {
+        definitions: {
+          faction: { host: vsRecord('Host', {}) },
+          detachment: { 'host.strike': vsRecord('Strike', { faction: 'host' }) },
+          'combat-patrol': {
+            'host.strike': vsRecord('Strike', {
+              units: [
+                {
+                  id: 'walker',
+                  name: 'Strike Walker',
+                  warlord: true,
+                  models: [{ name: 'Walker', count: 1, wargear: [{ name: 'Fist', count: 1 }], ...datasheet.profile }],
+                  ...datasheet.unit,
+                },
+              ],
+              enhancements: [{ id: 'host.strike.relic', name: 'Relic' }],
+              stratagems: [],
+            }),
+          },
+        },
+      },
+      { books: { cat: 'host' } },
+    ),
+  )
+
+// No other tool answers a patrol unit's stats, as it is no datasheet of its book.
+it('gives a Combat Patrol unit the stats its release records, and none from a release without them', async () => {
+  const patrol = 'combat-patrol:host.strike'
+  const unitOf = async (loaded: object) => {
+    vi.mocked(app).mockReturnValue({ catalogueFor: async () => loaded, rulesFor: async () => null } as never)
+    const list = { name: '', catalogueId: 'cat', detachmentIds: [patrol], disposition: null, limit: 0, picks: [patrolPick(patrol)] }
+    return (await rosterSummary(list))!.units[0]!
+  }
+  const recorded = {
+    profile: { profile: { movement: 8, toughness: 8, save: 2, wounds: 8, leadership: 6, objectiveControl: 3 } },
+    unit: {
+      keywords: ['VEHICLE'],
+      coreAbilities: [{ ability: 'deep-strike' }, { ability: 'damaged', wounds: 4 }],
+      weapons: [
+        {
+          name: 'Fist',
+          profiles: [{ range: 'melee', attacks: 5, skill: 3, strength: 12, armourPenetration: -2, damage: 3, keywords: [] }],
+        },
+      ],
+    },
+  }
+  expect(await unitOf(patrolBook(recorded))).toMatchObject({
+    name: 'Strike Walker',
+    profiles: [
+      { name: 'Walker', type: 'Unit' },
+      { name: 'Fist', type: 'Melee Weapons', count: 1 },
+    ],
+    keywords: ['VEHICLE'],
+    abilities: ['Deep Strike', 'Damaged: 1-4 Wounds Remaining'],
+  })
+  expect(await unitOf(patrolBook({}))).toEqual({
+    name: 'Strike Walker',
+    models: 1,
+    warlord: true,
+    wargear: [{ name: 'Fist', count: 1 }],
+  })
 })

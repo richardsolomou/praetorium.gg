@@ -1,6 +1,9 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { sealedEventQuery, sealedEventRosterQuery } from '../queries/sealedEvents'
 import { chunks } from '../../core/collections'
+import { SAVED_COPIES_BATCH } from '../../contracts/savedCopies'
+import { nextTask } from '../../shared/nextTask'
+import { copied } from './copying'
 
 /** How far ahead of the service this device's clock may run before a held sealed roster could predate its seal. */
 export const SEALED_CLOCK_MARGIN_MS = 5 * 60_000
@@ -14,21 +17,41 @@ export async function prepareSealedEvents(
   sealedEvents: readonly { token: string; personal: boolean }[],
   viewerId: string,
   current: () => boolean,
+  idle: () => Promise<void> = nextTask,
 ) {
-  for (const sealedEvent of sealedEvents.filter((summary) => summary.personal)) {
+  const lists: { token: string; eventToken: string; userId: string }[] = []
+  for (const batch of chunks(
+    sealedEvents.filter((summary) => summary.personal),
+    SAVED_COPIES_BATCH,
+  )) {
+    await idle()
     if (!current()) return
-    const saved = await client.query({ ...sealedEventQuery(sealedEvent.token), staleTime: Infinity })
-    if (!saved) continue
-    const entries = saved.entries.filter((entry) => {
-      if (!entry.submitted || (!saved.revealedAt && entry.userId !== viewerId)) return false
-      const held = client.getQueryState(sealedEventRosterQuery(sealedEvent.token, saved.eventToken, entry.userId).queryKey)
-      return !(entry.sealedAt !== null && held?.data && held.dataUpdatedAt >= entry.sealedAt + SEALED_CLOCK_MARGIN_MS)
-    })
-    for (const batch of chunks(entries, 3)) {
-      if (!current()) return
-      await Promise.allSettled(
-        batch.map((entry) => client.query({ ...sealedEventRosterQuery(sealedEvent.token, saved.eventToken, entry.userId), staleTime: 0 })),
-      )
+    const opened = await Promise.allSettled(
+      batch.map(({ token }) =>
+        copied('openSealedEvent', { token }, () => client.query({ ...sealedEventQuery(token), staleTime: Infinity })),
+      ),
+    )
+    for (const [at, result] of opened.entries()) {
+      const saved = result.status === 'fulfilled' ? result.value : null
+      if (!saved) continue
+      const { token } = batch[at]!
+      for (const entry of saved.entries) {
+        if (!entry.submitted || (!saved.revealedAt && entry.userId !== viewerId)) continue
+        const held = client.getQueryState(sealedEventRosterQuery(token, saved.eventToken, entry.userId).queryKey)
+        if (entry.sealedAt !== null && held?.data && held.dataUpdatedAt >= entry.sealedAt + SEALED_CLOCK_MARGIN_MS) continue
+        lists.push({ token, eventToken: saved.eventToken, userId: entry.userId })
+      }
     }
+  }
+  for (const batch of chunks(lists, SAVED_COPIES_BATCH)) {
+    await idle()
+    if (!current()) return
+    await Promise.allSettled(
+      batch.map((list) =>
+        copied('openSealedEventRoster', list, () =>
+          client.query({ ...sealedEventRosterQuery(list.token, list.eventToken, list.userId), staleTime: 0 }),
+        ),
+      ),
+    )
   }
 }

@@ -3,6 +3,7 @@ import { notFound } from '@tanstack/react-router'
 import { rosterExposure, rosterPreview } from '../../linkPreview'
 import {
   battleQuery,
+  combatPatrolQuery,
   sealedEventRosterQuery,
   outdatedSealedEventEntriesQuery,
   setupPriceQuery,
@@ -12,6 +13,7 @@ import {
 } from '../../queries'
 import { fieldedRoster } from './fieldedRoster'
 import type { RosterPick } from '../../../core/roster'
+import { patrolIdOf } from '../../../core/combatPatrol'
 import { normalisePicks } from './rosterPicks'
 import { peekGuestDraft } from './guestDraft'
 import { preparePickerUnits } from '../../functions'
@@ -75,9 +77,12 @@ export async function loadRoster(
   const { editable, price } = bootstrap
   let { roster, faction } = bootstrap
   if (editable) void queryClient.query({ ...outdatedSealedEventEntriesQuery(id), staleTime: 'static' }).catch(() => {})
+  const patrolId = patrolIdOf(roster)
+  // Sent with the page, so a Combat Patrol opens on its units; the screen says so where they can't be read.
+  if (patrolId) await queryClient.query({ ...combatPatrolQuery(roster.catalogueId, patrolId), staleTime: 'static' }).catch(() => {})
   // The editor asks for this list's picker once it renders; starting the build now hides most of a first build's
   // seconds. A hovered link preloads this route too, and starts nothing the reader may never open.
-  if (editable && !preload)
+  if (editable && !preload && !patrolId)
     void preparePickerUnits({
       data: {
         catalogueId: roster.catalogueId,

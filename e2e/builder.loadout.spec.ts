@@ -11,6 +11,8 @@ import {
   chooseOption,
   takeWargear,
   chooseBattleSize,
+  newBattle,
+  armyPlace,
   PHONE,
   spelled,
   spelledAttribute,
@@ -1278,4 +1280,43 @@ test('removing one loadout does not choose another piece of the same model as it
   await chooseOption(page, 'Faction', 'Imperial Fists')
   await expect(setup.getByRole('button', { name: 'Select Ceramite Sentinels' })).toBeVisible()
   await expect(setup.getByRole('button', { name: /Select Imperialis Fleet/ })).toHaveCount(0)
+})
+
+test('a list playing without the list rules folds what it breaks and can be brought to a battle', async ({ page }) => {
+  const name = 'Boxed set'
+  await signUp(page, 'List rules')
+  await seededRoster(page, { faction: 'Orks', detachment: 'War Horde', name })
+  for (const unit of ['Painboy', 'Mek']) await add(page, unit)
+  const footer = page.locator('[data-roster-footer]')
+  const alone = 'must be attached to a Bodyguard unit'
+  await expect(footer.getByText(/^Not legal/)).toBeVisible()
+  await expect(footer.getByText(`Painboy: ${alone}`)).toBeVisible()
+
+  const toggleListRules = async () => {
+    await page.getByRole('button', { name: /^Format restrictions/ }).click()
+    await waitForRosterSave(page, () => page.getByRole('menuitemcheckbox', { name: /^List rules/ }).click())
+    await page.keyboard.press('Escape')
+  }
+  await toggleListRules()
+  await expect(footer.getByText(/^Rules off/)).toBeVisible()
+  await expect(footer.getByText(alone)).toHaveCount(0)
+  await footer.getByRole('button', { name: '1 broken rule' }).click()
+  await expect(footer.getByText(`Painboy and Mek: ${alone}`)).toBeVisible()
+
+  await toggleListRules()
+  await expect(footer.getByText(/^Not legal/)).toBeVisible()
+  await expect(footer.getByText(`Mek: ${alone}`)).toBeVisible()
+  await toggleListRules()
+
+  await newBattle(page)
+  const chooser = page.getByRole('dialog', { name: 'Choose your roster' })
+  await retryUntilVisible(chooser, () =>
+    armyPlace(page, 0)
+      .getByRole('button', { name: /^Choose army|Choose$/ })
+      .click(),
+  )
+  await chooser.locator(`[data-roster="${name}"]`).click()
+  await page.getByRole('button', { name: 'Bring it anyway' }).click()
+  await expect(chooser).toBeHidden()
+  await expect(armyPlace(page, 0).getByText('Format restrictions off: List rules')).toBeVisible()
 })

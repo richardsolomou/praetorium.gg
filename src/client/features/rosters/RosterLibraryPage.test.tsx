@@ -1,0 +1,277 @@
+// @vitest-environment happy-dom
+import { dehydrate, hydrate, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router'
+import { act } from 'react'
+import { hydrateRoot, type Root } from 'react-dom/client'
+import { renderToString } from 'react-dom/server'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ROSTER_GROUPING_COOKIE } from '../../../contracts/rosterCookies'
+import type { RosterGrouping } from '../../../core/rosterGrouping'
+import { meQuery } from '../../queries'
+import { loadLibrary } from './libraryRouteData'
+import { RosterLibraryPage } from './RosterLibraryPage'
+import type { RosterLibrarySearch } from './rosterSearch'
+
+;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+const ROSTER = {
+  id: 'alpha',
+  name: 'Alpha',
+  automaticName: false,
+  catalogueId: 'necrons',
+  detachmentIds: [],
+  disposition: null,
+  limit: 2000,
+  pointsBudget: null,
+  waivedRules: [],
+  visibility: 'private',
+  locked: false,
+  archived: false,
+  baseRosterId: null,
+  unitCount: 3,
+  createdAt: 1,
+  updatedAt: 1,
+}
+/** A list in the library, named and keyed by `name`. */
+const listed = (name: string, facts: object = {}) => ({ ...ROSTER, id: name, name, ...facts })
+const NECRONS = {
+  id: 'necrons',
+  slug: 'necrons',
+  name: 'Necrons',
+  displayName: 'Necrons',
+  icon: null,
+  isDefault: true,
+  detachments: [{ id: 'awakened', name: 'Awakened Dynasty' }],
+}
+/** A faction named after "Unknown faction", so a list on no known faction is last by its rank and not its name. */
+const VOTANN = { ...NECRONS, id: 'votann', slug: 'votann', name: 'Votann', displayName: 'Votann', detachments: [] }
+const DAY_MS = 24 * 60 * 60 * 1_000
+/** The reads that fail while the server draws the page; they answer the browser afterwards. */
+const failing = vi.hoisted(() => new Set<string>())
+/** The player's lists and plays, when a test sets its own; and the reads that fail in the browser too. */
+const held = vi.hoisted(() => ({ rosters: undefined as unknown[] | undefined, plays: [] as unknown[], down: new Set<string>() }))
+
+// The server: it answers the library's own reads, and every other read of the page never arrives.
+vi.mock('../../functions', async (importOriginal) => {
+  const silent = Object.fromEntries(
+    Object.entries(await importOriginal<Record<string, unknown>>()).map(([name, value]) => [
+      name,
+      typeof value === 'function' ? () => new Promise(() => {}) : value,
+    ]),
+  )
+  const answer = (name: string, data: (input: { data: { ids: string[] } }) => unknown) => async (input: { data: { ids: string[] } }) => {
+    if (failing.has(name) || held.down.has(name)) throw new Error(`${name} failed`)
+    return data(input)
+  }
+  const rosters = () => (held.rosters ?? [ROSTER]) as (typeof ROSTER)[]
+  return {
+    ...silent,
+    savedRosterSummaries: answer('summaries', rosters),
+    savedRosterPage: answer('points', ({ data }) =>
+      rosters()
+        .filter(({ id }) => data.ids.includes(id))
+        .map(({ id, name }) => ({ id, points: 1985, problem: null, label: name, changes: 0, differences: null })),
+    ),
+    savedRosterPlays: answer('plays', () => held.plays),
+    // A book the index leaves out, which the server cannot name either.
+    faction: answer('book', () => null),
+    rosterTags: answer('tags', () => ({ tagged: {} })),
+    factionIndex: answer('factions', () => ({ revision: 'rules', battleSizes: {}, factions: [NECRONS, VOTANN] })),
+    gameReferences: answer('references', () => ({ dispositions: [] })),
+  }
+})
+
+const newClient = () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  client.setQueryData(meQuery().queryKey, { id: 'player', name: 'Player' } as never)
+  return client
+}
+
+type Shown = { search?: RosterLibrarySearch; grouping?: RosterGrouping }
+async function drawn(client: QueryClient, sent: boolean, { search = {}, grouping }: Shown) {
+  const rootRoute = createRootRoute()
+  const library = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/rosters',
+    component: () => <RosterLibraryPage search={search} sort="updated-desc" grouping={grouping} sent={sent} />,
+  })
+  const history = createMemoryHistory({ initialEntries: ['/rosters'] })
+  const router = createRouter({ routeTree: rootRoute.addChildren([library]), history })
+  await router.load()
+  return (
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router as never} />
+    </QueryClientProvider>
+  )
+}
+
+const container = document.createElement('div')
+let root: Root | undefined
+/** What the server sends, then the same page in a browser that holds only what came with it. */
+async function open(shown: Shown = {}) {
+  const server = newClient()
+  const sent = await loadLibrary(server, 'updated-desc')
+  container.innerHTML = renderToString(await drawn(server, sent, shown))
+  const first = container.textContent ?? ''
+  failing.clear()
+  // The server drew the grouping this device keeps, which the browser then reads back.
+  if (shown.grouping) document.cookie = `${ROSTER_GROUPING_COOKIE}=${shown.grouping}`
+  const browser = newClient()
+  hydrate(browser, dehydrate(server))
+  const page = await drawn(browser, sent, shown)
+  const recovered: unknown[] = []
+  await act(async () => {
+    root = hydrateRoot(container, page, { onRecoverableError: (error) => recovered.push(error) })
+  })
+  expect(recovered).toEqual([])
+  return { first, row: () => container.querySelector('[data-roster="Alpha"]')?.textContent }
+}
+const settled = (check: () => void) =>
+  vi.waitFor(async () => {
+    await act(async () => {})
+    check()
+  })
+/** Lets every read the browser starts answer, so a check made after it sees what they brought. */
+const quiet = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+const texts = (selector: string) => [...container.querySelectorAll(selector)].map((element) => element.textContent?.trim())
+/** The rows on screen, each by its title. */
+const rows = () => [...container.querySelectorAll('[data-roster]')].map((row) => row.getAttribute('data-roster'))
+const archivedHeading = () => texts('button').find((text) => text?.startsWith('Archived'))
+
+beforeEach(() => {
+  vi.stubEnv('SSR', true)
+  document.body.append(container)
+})
+afterEach(async () => {
+  await act(async () => root?.unmount())
+  container.remove()
+  failing.clear()
+  held.rosters = undefined
+  held.plays = []
+  held.down.clear()
+  document.cookie = `${ROSTER_GROUPING_COOKIE}=; max-age=0`
+  vi.unstubAllEnvs()
+})
+
+it('draws the rows it was sent and keeps them as it hydrates', async () => {
+  const { first, row } = await open()
+  expect(first).toContain('Alpha')
+  expect(first).toContain('1985/2000')
+  expect(row()).toContain('1985/2000')
+})
+
+it('fills its placeholders in where the library was not sent', async () => {
+  failing.add('tags')
+  const { first, row } = await open()
+  expect(first).toContain('Loading your rosters…')
+  await settled(() => expect(row()).toContain('1985/2000'))
+})
+
+it('adds the points where only they were missing', async () => {
+  failing.add('points')
+  const { first, row } = await open()
+  expect(first).toContain('Alpha')
+  expect(first).not.toContain('1985')
+  await settled(() => expect(row()).toContain('1985/2000'))
+})
+
+describe('the address filters', () => {
+  beforeEach(() => {
+    held.rosters = [
+      listed('Open'),
+      listed('Open · 2', { baseRosterId: 'Open', automaticName: true, createdAt: 2 }),
+      listed('Locked', { locked: true }),
+      listed('Shelved', { locked: true, archived: true }),
+    ]
+  })
+
+  it.each([
+    { search: { state: 'locked' }, shown: ['Locked'], archived: 'Archived1' },
+    { search: { state: 'variant' }, shown: ['Open · 2'], archived: undefined },
+    { search: { state: '!locked' }, shown: ['Open', 'Open · 2'], archived: undefined },
+  ])('$search shows $shown, with any archived match left to the Archived section', async ({ search, shown, archived }) => {
+    await open({ search })
+    await settled(() => expect(rows()).toEqual(shown))
+    expect(archivedHeading()).toBe(archived)
+  })
+
+  it('says every match is archived rather than that nothing matches', async () => {
+    await open({ search: { q: 'Shelved' } })
+    await settled(() => expect(container.textContent).toContain('Every roster here is archived.'))
+    expect(rows()).toEqual([])
+    expect(archivedHeading()).toBe('Archived1')
+  })
+})
+
+describe('a read only a filter needs', () => {
+  it('fails the page when that filter is on', async () => {
+    held.down.add('plays')
+    await open({ search: { played: 'played' } })
+    await settled(() => expect(container.textContent).toContain('Could not load rosters'))
+  })
+
+  it('leaves the library alone when that filter is off', async () => {
+    held.down.add('plays')
+    await open()
+    await quiet()
+    expect(rows()).toEqual(['Alpha'])
+    expect(container.textContent).not.toContain('Could not load rosters')
+  })
+})
+
+describe('grouping', () => {
+  beforeEach(() => {
+    held.rosters = [
+      listed('Awakened', { detachmentIds: ['awakened'] }),
+      listed('Bare'),
+      listed('Hold', { catalogueId: 'votann' }),
+      listed('Lost', { catalogueId: 'gone' }),
+      listed('Lost · 2', { catalogueId: 'gone', baseRosterId: 'Lost', automaticName: true, createdAt: 2 }),
+    ]
+    // As the server answers: an entry for every list, with no plays for one never played; either side of eight weeks.
+    held.plays = [
+      { id: 'Awakened', plays: { lastPlayedAt: Date.now() - DAY_MS } },
+      { id: 'Hold', plays: { lastPlayedAt: Date.now() - 55 * DAY_MS } },
+      { id: 'Bare', plays: { lastPlayedAt: Date.now() - 57 * DAY_MS } },
+      { id: 'Lost', plays: null },
+      { id: 'Lost · 2', plays: null },
+    ]
+  })
+  /** Each group's heading, with its count, and the lists drawn beneath it. */
+  const grouped = () =>
+    [...container.querySelectorAll('h3 > button')].map((heading) => {
+      const group = heading.parentElement?.parentElement
+      const lists = [...(group?.querySelectorAll('[data-roster]') ?? [])].map((row) => row.getAttribute('data-roster'))
+      return `${heading.textContent?.trim()}: ${lists.toSorted((left, right) => String(left).localeCompare(String(right))).join(', ')}`
+    })
+
+  it.each<{ grouping: RosterGrouping; groups: string[] }>([
+    { grouping: 'faction', groups: ['Necrons2: Awakened, Bare', 'Votann1: Hold', 'Unknown faction2: Lost, Lost · 2'] },
+    {
+      grouping: 'detachment',
+      groups: [
+        'Necrons · Awakened Dynasty1: Awakened',
+        'Necrons · No detachment1: Bare',
+        'Votann · No detachment1: Hold',
+        'Unknown faction · No detachment2: Lost, Lost · 2',
+      ],
+    },
+    {
+      grouping: 'play',
+      groups: ['Not played yet2: Lost, Lost · 2', 'Played in the last 8 weeks2: Awakened, Hold', 'Played before1: Bare'],
+    },
+  ])('by $grouping heads each group with its name and lists, in order', async ({ grouping, groups }) => {
+    await open({ grouping })
+    await settled(() => expect(grouped()).toEqual(groups))
+  })
+})
+
+it('names a variant by its place in its whole group, archived lists included', async () => {
+  held.rosters = [
+    listed('Dynasty'),
+    listed('Dynasty · 2', { baseRosterId: 'Dynasty', automaticName: true, createdAt: 2, archived: true }),
+    listed('Dynasty · 3', { baseRosterId: 'Dynasty', automaticName: true, createdAt: 3 }),
+  ]
+  await open()
+  await settled(() => expect(texts('[data-variant] [data-slot="variant-heading"]')).toEqual(['Variant 3']))
+})

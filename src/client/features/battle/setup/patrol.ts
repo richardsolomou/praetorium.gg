@@ -2,6 +2,7 @@ import { useQueries, useQuery } from '@tanstack/react-query'
 import { isKotcLimit } from '../../../../core/battle'
 import { battleCapacity } from '../../../../core/battleSeats'
 import type { BattleView } from '../../../../core/battleView'
+import { patrolIdOf, patrolVsId } from '../../../../core/combatPatrol'
 import { groupBy } from '../../../../core/collections'
 import { routeSlug } from '../../../../core/slug'
 import { compareText } from '../../../../core/text'
@@ -56,7 +57,11 @@ export function usePatrolChoices(pack: { primaries: readonly DetachmentPrimary[]
     [vsFactionName(primary), catalogueFactionName(vsFactionName(primary))].some((name) => factions.includes(routeSlug(name))),
   )
   const offered = own.length ? own : primaries
+  // The pack is a duel's, so a side has one army and at most one patrol.
+  const listed = patrolIdOf(side.captain.roster?.built)
   return {
+    /** The primary of the Combat Patrol the side's list takes, played until the side picks another. */
+    listed: listed === null ? undefined : primaries.find((primary) => primary.detachment.id === patrolVsId(listed)),
     /** Only the side's own faction's, so the choice is among them alone. */
     own: own.length > 0,
     choices: offered,

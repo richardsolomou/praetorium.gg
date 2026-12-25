@@ -44,6 +44,7 @@ import { VisibilityTag } from './VisibilityTag'
  * and, for a list the reader may edit, the switch between building and viewing it.
  */
 export function RosterActionsMenu({
+  fixed = false,
   editable,
   locked,
   guest,
@@ -77,6 +78,8 @@ export function RosterActionsMenu({
   onStats,
   onReadOnlyMode,
 }: {
+  /** A fixed force, as a Combat Patrol, whose units have no Edit and Read modes or display choices. */
+  fixed?: boolean
   editable: boolean
   locked: boolean
   guest: boolean
@@ -131,44 +134,45 @@ export function RosterActionsMenu({
     </DropdownMenuItem>
   )
 
-  const displaySection = hasUnits ? (
-    <MenuSection label="Display">
-      <DropdownMenuCheckboxItem
-        checked={layout === 'list'}
-        closeOnClick
-        onCheckedChange={(checked) => {
-          const next = checked ? 'list' : 'cards'
-          keepRosterLayout(next)
-          posthog.capture('roster_layout_changed', { layout: next })
-        }}
-      >
-        <List /> Show as list
-      </DropdownMenuCheckboxItem>
-      <DropdownMenuCheckboxItem
-        checked={compactLoadout}
-        closeOnClick
-        onCheckedChange={(checked) => {
-          keepCompactLoadout(checked)
-          posthog.capture('roster_loadout_compact_changed', { compact: checked })
-        }}
-      >
-        <FoldVertical /> Compact loadouts
-      </DropdownMenuCheckboxItem>
-      {hasAttachedUnits ? (
+  const displaySection =
+    hasUnits && !fixed ? (
+      <MenuSection label="Display">
         <DropdownMenuCheckboxItem
-          checked={arrangement === 'attached'}
+          checked={layout === 'list'}
           closeOnClick
           onCheckedChange={(checked) => {
-            const next = checked ? 'attached' : 'role'
-            keepRosterArrangement(next)
-            posthog.capture('roster_arrangement_changed', { arrangement: next })
+            const next = checked ? 'list' : 'cards'
+            keepRosterLayout(next)
+            posthog.capture('roster_layout_changed', { layout: next })
           }}
         >
-          <Group /> Group attached units
+          <List /> Show as list
         </DropdownMenuCheckboxItem>
-      ) : null}
-    </MenuSection>
-  ) : null
+        <DropdownMenuCheckboxItem
+          checked={compactLoadout}
+          closeOnClick
+          onCheckedChange={(checked) => {
+            keepCompactLoadout(checked)
+            posthog.capture('roster_loadout_compact_changed', { compact: checked })
+          }}
+        >
+          <FoldVertical /> Compact loadouts
+        </DropdownMenuCheckboxItem>
+        {hasAttachedUnits ? (
+          <DropdownMenuCheckboxItem
+            checked={arrangement === 'attached'}
+            closeOnClick
+            onCheckedChange={(checked) => {
+              const next = checked ? 'attached' : 'role'
+              keepRosterArrangement(next)
+              posthog.capture('roster_arrangement_changed', { arrangement: next })
+            }}
+          >
+            <Group /> Group attached units
+          </DropdownMenuCheckboxItem>
+        ) : null}
+      </MenuSection>
+    ) : null
 
   const manageSection = ownsSaved ? (
     <>
@@ -243,35 +247,39 @@ export function RosterActionsMenu({
   return editable ? (
     <>
       {variantMenu}
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <div>
-              <ToggleGroup
-                value={[building ? 'build' : 'view']}
-                onValueChange={(value) => {
-                  if (value[0] === 'view' || value[0] === 'build') onReadOnlyMode(value[0] === 'view')
-                }}
-                size="sm"
-                spacing={0}
-                aria-label="Roster mode"
-                className="shadow-[inset_0_0_0_1px_var(--color-edge)]"
-              >
-                <ToggleGroupItem value="build" className={SEGMENT}>
-                  <Pencil aria-hidden />
-                  {/* A phone shows the icons alone, so a long roster name keeps its room; the words still name each mode. */}
-                  <span className="max-sm:sr-only">Edit</span>
-                </ToggleGroupItem>
-                <ToggleGroupItem value="view" className={SEGMENT}>
-                  <Eye aria-hidden />
-                  <span className="max-sm:sr-only">Read</span>
-                </ToggleGroupItem>
-              </ToggleGroup>
-            </div>
-          }
-        />
-        <TooltipContent side="bottom">Edit changes the list. Read hides editing controls and simplifies cards and loadouts.</TooltipContent>
-      </Tooltip>
+      {fixed ? null : (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <div>
+                <ToggleGroup
+                  value={[building ? 'build' : 'view']}
+                  onValueChange={(value) => {
+                    if (value[0] === 'view' || value[0] === 'build') onReadOnlyMode(value[0] === 'view')
+                  }}
+                  size="sm"
+                  spacing={0}
+                  aria-label="Roster mode"
+                  className="shadow-[inset_0_0_0_1px_var(--color-edge)]"
+                >
+                  <ToggleGroupItem value="build" className={SEGMENT}>
+                    <Pencil aria-hidden />
+                    {/* A phone shows the icons alone, so a long roster name keeps its room; the words still name each mode. */}
+                    <span className="max-sm:sr-only">Edit</span>
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="view" className={SEGMENT}>
+                    <Eye aria-hidden />
+                    <span className="max-sm:sr-only">Read</span>
+                  </ToggleGroupItem>
+                </ToggleGroup>
+              </div>
+            }
+          />
+          <TooltipContent side="bottom">
+            Edit changes the list. Read hides editing controls and simplifies cards and loadouts.
+          </TooltipContent>
+        </Tooltip>
+      )}
       <DropdownMenu>
         {actionsTrigger}
         <DropdownMenuContent align="end" className="w-max">

@@ -1,4 +1,4 @@
-import { Plus, Undo2, X } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
@@ -26,6 +26,7 @@ import {
   withAnti,
   withPutBack,
 } from '../weaponAbilities'
+import { AbilityChip } from './AbilityChip'
 import { printedValue } from './CustomStats'
 
 type Profile = Datasheet['profiles'][number]
@@ -66,9 +67,6 @@ export function customWeaponAbilities({
   }
 }
 
-const ABILITY =
-  'chip inline-flex min-h-6 items-center gap-1 py-0.5 leading-none outline-none focus-visible:ring-2 focus-visible:ring-primary'
-
 function WeaponAbilities({
   weapon,
   melee,
@@ -88,28 +86,22 @@ function WeaponAbilities({
   return (
     <div className="mt-1.5 flex flex-wrap items-center gap-1">
       {keywords.map((keyword) => (
-        <button
+        <AbilityChip
           key={keyword}
-          type="button"
-          aria-label={`Remove ${keyword} from ${weapon}`}
+          name={keyword}
+          label={`Remove ${keyword} from ${weapon}`}
+          added={!holdsKeyword(printed, keyword)}
           onClick={() => onChange(keywords.filter((each) => each !== keyword))}
-          className={`${ABILITY} ${holdsKeyword(printed, keyword) ? 'border-edge text-bone' : 'border-custom/60 bg-custom/10 text-custom'} hover:bg-raised`}
-        >
-          {keyword}
-          <X aria-hidden className="size-3" />
-        </button>
+        />
       ))}
       {removed.map((keyword) => (
-        <button
+        <AbilityChip
           key={keyword}
-          type="button"
-          aria-label={`Put ${keyword} back on ${weapon}`}
+          name={keyword}
+          label={`Put ${keyword} back on ${weapon}`}
+          removed
           onClick={() => onChange(withPutBack(keywords, keyword))}
-          className={`${ABILITY} border-dashed border-custom/60 text-faint hover:text-bone`}
-        >
-          <span className="line-through">{keyword}</span>
-          <Undo2 aria-hidden className="size-3" />
-        </button>
+        />
       ))}
       {granted.map((keyword) => (
         <span key={keyword} className={GRANTED_TAG_CLASS}>

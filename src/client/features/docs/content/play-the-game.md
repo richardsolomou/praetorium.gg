@@ -81,6 +81,7 @@ Open **Units** under a player's name to see their units. Remove models and wound
 - Swords mark what helps a unit attack and a shield marks what protects it. Press a line to read its rule.
 - The words after a line say when it holds, such as **if it charged**. **Check rule** means the rule has a condition to read first.
 - What damage costs a single model shows once it is that damaged.
+- An ability that slows or weakens enemy units, or stops them falling back freely, says so in a few words, with how long it lasts. It also shows in the phases it counts in, such as the enemy's Movement phase.
 - **In their turn** comes up as your turn ends. It lists abilities you use in your opponent's turn, such as a reactive move, with the phase each is for.
 
 **Watch out for** leaves out what an opponent only picks or does for themselves in their own turn, such as Deep Strike, but names their army rule, such as Waaagh!, in their Command phase. Yours shows Deep Strike only for a unit still in reserves, and leaves out CP that the battle reminds you of itself.
@@ -95,6 +96,8 @@ The list only covers abilities whose phase Praetorium knows, so check a unit's d
 
 ## Chess clock
 
-The scoreboard shows how long each side's latest turn took. To give each side a time limit, choose 60 to 120 minutes under **Chess clock** before the battle starts. The scoreboard then also shows the time each side has left, and counts past zero in red when a side runs out. Running out of time does not change the score. When a tournament, hidden-list game or league sets the chess clock for every battle, the battle shows its time and you can't change it.
+The scoreboard shows how long each side's latest turn took. To give each side a time limit, choose 60 to 120 minutes under **Chess clock** before the battle starts. The scoreboard then also shows the time each side has left, in amber for the last 10 minutes and in red once it is over time. Running out of time does not change the score. When a tournament, hidden-list game or league sets the chess clock for every battle, the battle shows its time and you can't change it.
+
+In rounds 1 to 4, the scoreboard also says how many minutes a side is behind pace. A side is on pace if it has used no more than about 24% of its time by the end of round 1, 48% by round 2, 67% by round 3 and 86% by round 4.
 
 With a limit set, **Hand the clock over for a reaction** under the phase button gives the clock to the other side, such as while they use a stratagem or fight in your turn. **Hand the clock back** returns it. Ending the phase also gives the clock back to the side taking the turn.

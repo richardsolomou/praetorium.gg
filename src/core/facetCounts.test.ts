@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { countedOutOf, countFacets, countMatching } from './facetCounts'
+import { addFacetCounts, countedOutOf, countFacets, countMatching } from './facetCounts'
 import type { Facet } from './listFilter'
 
 type Key = 'size' | 'tag' | 'legality'
@@ -68,4 +68,13 @@ test('a filter whose facts are still loading has no count, and narrows no other 
   expect(counts.legality).toBeUndefined()
   expect(counts.tag).toEqual({ gt: 1 })
   expect(countFacets(rows, counting({ legality: { in: ['legal'], out: [] } })).tag).toBeUndefined()
+})
+
+test('slices counted apart add up to the whole, and a filter still loading in one of them has no count', () => {
+  const rows = [row('a', '2000', ['gt'], 'legal'), row('b', '1000', ['gt', 'casual'], 'legal'), row('c', '2000', ['casual'])]
+  const chosen = { tag: { in: ['casual'], out: ['paint'] } }
+  const slices = rows.map((each) => countFacets([each], counting(chosen)))
+  const whole = countFacets(rows, counting(chosen))
+  expect(addFacetCounts(['size', 'tag', 'legality'], slices)).toEqual(whole)
+  expect(whole).toEqual({ size: { '1000': 1, '2000': 1 }, tag: { gt: 2, casual: 2 } })
 })

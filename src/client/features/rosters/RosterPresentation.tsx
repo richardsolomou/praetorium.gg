@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useScrollEdges } from '../../scrollEdges'
 import { touchGuardCommitted } from '../../hydrationTouchGuard'
-import { battleSizeLabel, type FormatRule } from '../../../core/battle'
+import { listSizeLabel, type FormatRule } from '../../../core/battle'
 import type { OnboardingTarget } from '../../onboardingTargets'
 import { FactionLabel, type FactionPresentation } from '../../components/FactionMark'
 import { WaiverChip } from '../../components/FormatWaivers'
@@ -206,7 +206,7 @@ export function RosterHeader({
                 ) : null,
                 limit === undefined ? null : (
                   <span key="size" className="shrink-0">
-                    {battleSizeLabel(limit, pointsBudget)}
+                    {listSizeLabel({ limit, pointsBudget, detachmentIds: detachments.flatMap(({ id }) => id ?? []) })}
                   </span>
                 ),
                 unitCount === undefined ? null : (

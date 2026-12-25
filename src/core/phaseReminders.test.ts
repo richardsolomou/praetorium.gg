@@ -65,6 +65,42 @@ describe('what to remember of a unit', () => {
     expect([read(rulesOf([]), 'fight').length, read(rulesOf(['Cherub']), 'fight').length]).toEqual([1, 0])
   })
 
+  // Monofilament Web and No Escape: what they do to enemy units counts in phases of the enemy's turn.
+  it('says what an ability does to enemy units as it is used and in each phase it counts in, to either player', () => {
+    const web = ability('Web', {
+      ...timed('shooting', 'your-turn'),
+      enemyEffects: [
+        { kind: 'change', units: 'hit', after: 'shooting', weapon: 'doomweaver', lasts: 'next-own-turn', changes: { move: -2 } },
+      ],
+    })
+    const trap = ability('Trap', { enemyEffects: [{ kind: 'fall-back', must: 'desperate-escape', engaged: true }] })
+    const units = unitsOf([web, trap])
+    const notes = (phase: Phase, ownTurn: boolean, own = true) =>
+      phaseReminders(units, reading(phase, ownTurn, {}, { own })).flatMap(({ reminders }) =>
+        reminders.map(({ line, note }) => `${line.text}: ${note}`),
+      )
+    expect(notes('shooting', true)).toEqual(['Web: each unit the doomweaver hit: −2" Move until your next turn'])
+    expect(notes('movement', false)).toEqual([
+      'Web: each unit the doomweaver hit: −2" Move until your next turn',
+      'Trap: enemies that Fall Back from it: Desperate Escape tests',
+    ])
+    expect(notes('movement', false, false)).toEqual([
+      'Web: each unit the doomweaver hit: −2" Move until their next turn',
+      'Trap: your units that Fall Back from it: Desperate Escape tests',
+    ])
+    expect([notes('movement', true), notes('charge', false)]).toEqual([[], []])
+    // One with a condition only its summary gives says to check the rule, and one whose words give it whole does not.
+    const near = { kind: 'change', units: 'within', withinInches: 6, conditional: true, changes: { leadership: 1 } } as const
+    const held = { kind: 'fall-back', must: 'remain-stationary', withinInches: 6, unlessTest: 'leadership', conditional: true } as const
+    const conditions = (enemyEffects: Ability['enemyEffects'], phase: Phase) =>
+      phaseReminders(unitsOf([ability('Aura', { enemyEffects })]), reading(phase, false)).flatMap(({ reminders }) =>
+        reminders.flatMap((reminder) => reminder.conditions),
+      )
+    expect([conditions([near], 'command'), conditions([held], 'movement')]).toEqual([['check rule'], []])
+    // Neither is something to use in the other player's turn.
+    expect(reactionsToCome(units, reading('end', true))).toEqual([])
+  })
+
   it('says an effect only in the phases it acts in, with every condition it holds under', () => {
     const hits = (label: string): CombatRuleChoice => ({
       label,
@@ -117,6 +153,25 @@ describe('what to remember of a unit', () => {
     // Its own Stealth still holds where the other rule doesn't, or gives cover that [Ignores Cover] takes away.
     expect(opened(beside('On an objective', { ...cover, ability: 'Stealth' }))).toContainEqual(own)
     expect(opened(beside('Active', cover))).toEqual([own, ['Benefit of Cover', 'Braziers']])
+  })
+
+  it('says when an ability granted for a time holds, and leaves it to its rule where the unit lists that', () => {
+    const condition = 'while Smoke Shells is chosen'
+    const stealth = ability('Stealth*', { kind: 'core', condition, source: 'Artillery Support' })
+    expect(read(unitsOf([stealth]), 'shooting', false)).toEqual([`Stealth (${condition})`])
+    const effects = [{ role: 'defender' as const, phases: ['ranged' as const], options: { cover: true }, ability: 'Stealth' }]
+    const support = rule('Artillery Support', [{ label: 'Smoke Shells', effects }])
+    expect(read(unitsOf([stealth], [support]), 'shooting', false)).toEqual(['Stealth (Smoke Shells)'])
+  })
+
+  it('says when an ability granted twice holds, by whether every model needs it', () => {
+    const chip = (name: string, condition?: string) => ability(name, { kind: 'core', ...(condition ? { condition } : {}) })
+    const led = (own: Ability[], leader: Ability[]) => unitsOf(own, [], [member('Leader', leader)])
+    const smoke = chip('Stealth*', 'while Smoke Shells is chosen')
+    // A leader's own Stealth doesn't hide the squad, and the squad's own is no less for a grant beside it.
+    expect(read(led([smoke], [chip('Stealth')]), 'shooting', false)).toEqual(['Stealth (while Smoke Shells is chosen)'])
+    expect(read(unitsOf([smoke, chip('Stealth')]), 'shooting', false)).toEqual(['Stealth'])
+    expect(read(led([chip('Fights First*', 'while Pain applies')], [chip('Fights First')]), 'fight')).toEqual(['Fights First'])
   })
 
   it('says once who must lead a unit', () => {
@@ -322,6 +377,11 @@ it('lists the reactions still to come in the other player’s turn', () => {
     reactionsToCome(units, { round: 2, phase, ownTurn, roundEdge: false }).map(({ line }) => line.text)
   // They come up as the turn before ends, not in every phase of it.
   expect([to('fight', true), to('end', true)]).toEqual([[], ['Dodge', 'Return Fire']])
+  // One granted for a time says when.
+  const vanish = ability('Vanish*', { kind: 'core', condition: 'while Mists applies', ...timed('charge', 'opponent-turn') })
+  expect(reactionsToCome(unitsOf([vanish]), { round: 2, phase: 'end', ownTurn: true, roundEdge: false })).toMatchObject([
+    { line: { text: 'Vanish' }, conditions: ['while Mists applies'] },
+  ])
   // In that turn, the phase it is in lists its own and only the later ones are to come.
   expect([to('command', false), to('movement', false), to('shooting', false)]).toEqual([['Dodge', 'Return Fire'], ['Return Fire'], []])
 })

@@ -3,6 +3,10 @@ import type { BattleFilter } from '../../core/battleFilter'
 import type { PlayerProfileFilter } from './battles'
 
 export const meKey = () => ['me']
+/** The rule summaries a page was sent with, by VS Data id, or `kind:id` for a core rule, in one rules version. */
+export const sentRulesKey = (edition: string | null) => ['sent-rules', edition]
+/** Where the live channels stood as the server began rendering this page; only the page itself carries it. */
+export const livePositionsKey = () => ['live-positions']
 export const onboardingKey = () => ['onboarding']
 export const favouriteFactionsKey = () => ['favourite-factions']
 export const favouriteDetachmentsKey = () => ['favourite-detachments']

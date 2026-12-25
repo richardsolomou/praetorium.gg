@@ -23,6 +23,7 @@ import { watchBattleAnswers } from './confirmedBattles'
 import { savingAtOnce } from './localState.fixtures'
 import { ALICE, BOB, log, started, turns } from '../../core/battle.fixtures'
 import type { Command } from '../../core/battle'
+import { patrolPick, savedPatrolId } from '../../core/combatPatrol'
 import { SyncEngine } from './syncEngine'
 
 const mocks = vi.hoisted(() => ({
@@ -197,6 +198,50 @@ it('freezes an offline roster from real pricing and records the validation revis
     catalogueRevision: 'test-revision',
     command: { kind: 'attach-roster', roster: { built: { revision: 'test-revision', units: [{ points: 80 }] } } },
     capturedRoster: { id: 'roster', picks: [{ entryId: intercessorSquad.entryId }] },
+  })
+})
+
+it('fields a Combat Patrol offline with its own units and Enhancement, and captures the list it saved', async () => {
+  const patrol = 'space-marines.assault-force'
+  const relic = `${patrol}.relic`
+  prepare(80, 1, undefined, {
+    definitions: {
+      detachment: { [patrol]: vsRecord('Assault Force', { faction: spaceMarines.faction }) },
+      'combat-patrol': {
+        [patrol]: vsRecord('Assault Force', {
+          units: [{ id: 'captain', name: 'Assault Force Captain', warlord: true, models: [{ name: 'Captain', count: 1, wargear: [] }] }],
+          enhancements: [
+            { id: `${patrol}.ward`, name: 'Ward', default: true },
+            { id: relic, name: 'Relic' },
+          ],
+          stratagems: ['Advance'],
+        }),
+      },
+    },
+  })
+  const id = savedPatrolId(patrol)
+  const roster = saveRosterSchema.parse({
+    id: 'roster',
+    name: '',
+    catalogueId: spaceMarines.catalogueId,
+    detachmentIds: [id],
+    disposition: null,
+    limit: 0,
+    picks: [patrolPick(id, relic)],
+    prep: null,
+  })
+  const documents: Record<string, unknown> = { 'battle:battle': workspace, 'roster:roster': roster }
+  mocks.document.mockImplementation(async (resource: string) => documents[resource])
+  await attach()
+  expect(mocks.queue.mock.calls[0]?.[1]).toMatchObject({
+    command: {
+      kind: 'attach-roster',
+      roster: {
+        name: 'Assault Force',
+        built: { patrolEnhancement: 'Relic', units: [{ name: 'Assault Force Captain', models: 1, warlord: true }] },
+      },
+    },
+    capturedRoster: { id: 'roster', detachmentIds: [id], picks: [patrolPick(id, relic)] },
   })
 })
 

@@ -1,6 +1,7 @@
 import { currentReference, loadOfflineDatasheets, offlineDatasheets, referenceData } from '../offline/runtime'
 import { infiniteQueryOptions, keepPreviousData, type QueryClient, queryOptions } from '@tanstack/react-query'
 import type { FormatRuleId, OptionalRuleId } from '../../core/battle'
+import { loadoutListRead } from '../../core/loadoutRead'
 import type { RosterPick } from '../../core/roster'
 import type { FactionDatasheet } from '../../contracts/catalogue'
 import type { PlayedArmyFilter, RosterAudience, RosterDiscoveryCursor, RosterDiscoveryFilter } from '../../core/rosterDiscovery'
@@ -31,7 +32,7 @@ import {
   topFourUnitLists,
   tournamentListComparison,
   winningList,
-  winningLists,
+  tournamentLists,
   rosterViewCounts,
   discoverCounts,
   savedListKeys,
@@ -60,6 +61,10 @@ import { battleFeedQuery } from './battles'
 import { referenceStaleTime, requirePage, SSR_STALE_TIME } from './shared'
 import { ROSTER_LIBRARY_BATCH_SIZE } from '../../core/rosterLibrary'
 import { byId, chunks } from '../../core/collections'
+import { WINNING_FACETS } from '../../core/winningListCounts'
+import { facetsOf, periodSearch } from '../searchParams'
+import { heldTournamentListsPage } from '../features/rosters/heldTournamentLists'
+import type { WinningSearch } from '../features/rosters/rosterSearch'
 import type { DiscoverCountsFilter, RosterViewCountsFilter } from '../../core/discoverCounts'
 import {
   collectionCountsKey,
@@ -127,15 +132,26 @@ export const discoverCountsQuery = (filter: DiscoverCountsFilter) =>
     refetchInterval: COUNTS_HOLD_MS,
   })
 
-/** Recent tournament placings whose lists import cleanly; null lists while the server is still reading them. */
-export const winningListsQuery = () =>
-  queryOptions({
-    queryKey: ['winning-lists'],
-    queryFn: () => winningLists(),
+/**
+ * Recent tournament placings whose lists import cleanly, a page at a time, newest event first; null lists while the server
+ * is still reading them. The first page also holds the filters' choices and counts, over every list.
+ */
+export const tournamentListsQuery = (search: WinningSearch) => {
+  const filter = { ...facetsOf(search, WINNING_FACETS), ...periodSearch(search), ...(search.q ? { q: search.q } : {}) }
+  return infiniteQueryOptions({
+    queryKey: ['tournament-lists', filter],
+    // The tab loads every list once it is idle, and this device then answers in the server's place.
+    queryFn: async ({ pageParam }) => {
+      const asked = { ...filter, after: pageParam }
+      return (await heldTournamentListsPage(asked)) ?? (await tournamentLists({ data: asked }))
+    },
+    initialPageParam: null as string | null,
+    getNextPageParam: (page) => page.next,
     staleTime: SSR_STALE_TIME,
     // The first import after a deploy or rules change takes minutes, so an open tab picks up lists as they are checked.
-    refetchInterval: (query) => (query.state.data?.checking ? 15_000 : false),
+    refetchInterval: (query) => (query.state.data?.pages.some((page) => page.checking) ? 15_000 : false),
   })
+}
 
 export const discoveredTournamentListsQuery = (filter: TournamentDiscoveryFilter) =>
   infiniteQueryOptions({
@@ -398,7 +414,15 @@ export const loadoutDatasheetsQuery = (
   queryOptions({
     queryKey: persistedRoster
       ? ['saved-roster-loadout-datasheets', persistedRoster.id, pickIndex]
-      : ['loadout-datasheets', catalogueId, entryId, detachmentIds, picks, pickIndex, fielded, ...listBook(catalogueId, listCatalogueId)],
+      : [
+          'loadout-datasheets',
+          catalogueId,
+          entryId,
+          detachmentIds,
+          loadoutListRead(picks, pickIndex),
+          fielded,
+          ...listBook(catalogueId, listCatalogueId),
+        ],
     queryFn: async ({ signal }) => {
       const startedAt = performance.now()
       const result =

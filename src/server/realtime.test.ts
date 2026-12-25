@@ -1,6 +1,6 @@
 import crypto from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { realtimeTicket, signalPublications, type RealtimeTicketOptions, type RealtimeViewer } from './realtime'
+import { livePositions, realtimeTicket, signalPublications, type RealtimeTicketOptions, type RealtimeViewer } from './realtime'
 
 beforeEach(() => {
   vi.stubEnv('APP_URL', undefined)
@@ -79,6 +79,30 @@ describe('realtime battle token', () => {
 
   it('refuses a guest', async () => {
     expect((await ticket(null, { battle: 'link-token' })).status).toBe(401)
+  })
+})
+
+describe('live positions', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('names where each of the viewer’s channels stands, a channel nothing was published to included', async () => {
+    const answers = [{ offset: 4, epoch: 'a' }, { offset: 9, epoch: 'b' }, { epoch: 'c' }]
+    const request = vi.fn(async () => Response.json({ replies: answers.map((history) => ({ history })) }))
+    vi.stubGlobal('fetch', request)
+    expect(await livePositions(environment, { id: 'player-1', admin: false })).toEqual({
+      'user:player-1': { offset: 4, epoch: 'a' },
+      'public:signals': { offset: 9, epoch: 'b' },
+      'public:discover': { offset: 0, epoch: 'c' },
+    })
+  })
+
+  it.each([
+    ['a channel is refused', async () => Response.json({ replies: [{ error: { code: 102 } }, { history: { epoch: 'b' } }] })],
+    ['Centrifugo is down', async () => Promise.reject(new TypeError('fetch failed'))],
+  ])('answers none when %s, so the page still opens', async (_reason, answer) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.stubGlobal('fetch', vi.fn(answer))
+    expect(await livePositions(environment, null)).toBeNull()
   })
 })
 

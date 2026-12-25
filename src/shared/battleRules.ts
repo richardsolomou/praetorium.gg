@@ -125,8 +125,8 @@ function missionUnder(settings: BattleState['settings'], state: BattleState, rul
 }
 
 /**
- * The pack a guided battle plays whose primaries go by Detachment, as Combat Patrol's. No list can buy one of its
- * Detachments, so each side picks its primary, which its `set-prep` records as any side's primary card.
+ * The pack a guided battle plays whose primaries go by Detachment, as Combat Patrol's. Each side
+ * plays its patrol list's primary or picks one, which its `set-prep` records as any side's primary card.
  */
 export function detachmentPackOf(
   settings: { manual?: boolean; missionPackId: string | null },

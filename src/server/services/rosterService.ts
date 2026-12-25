@@ -3,6 +3,7 @@ import { ROSTER_LIBRARY_BATCH_SIZE, type RosterBatchAction } from '../../core/ro
 import { randomUUID } from 'node:crypto'
 import { listUnitCount } from '../../core/attachedUnits'
 import { isCustomPick } from '../../core/customUnits'
+import { isPatrolList } from '../../core/combatPatrol'
 import type { FormatRuleId, OptionalRuleId, Secondary, Stratagem } from '../../core/battle'
 import type { CollectionImportRow, CollectionProgress } from '../../core/collection'
 import type { RosterPick } from '../../core/roster'
@@ -172,8 +173,12 @@ export class RosterService {
       source: RosterSource
       /** Sent by code that starts a choice on its printed default; without it the product database keeps each unit on its cheapest. */
       printedDefaults?: true
+      /** Sent by code that reads the abilities a customisation takes away; without it the product database keeps the stored ones. */
+      removedAbilities?: true
       /** Sent by code that reads a unit's customisation; without it the product database keeps each unit's stored one. */
       customUnits?: true
+      /** Sent by code that reads Combat Patrol lists; without it the product database keeps what a stored one fields. */
+      combatPatrols?: true
       /** The updatedAt of the read this save was written against; a roster saved since is refused and left as it is. */
       expectedUpdatedAt?: number
     },
@@ -245,12 +250,23 @@ export class RosterService {
     }
   }
 
+  /** Every public roster anyone can find, by ID and version, newest save first, to read in batches with `discoverableRosters`. */
+  async discoverableRosterVersions() {
+    return this.repository.discoverableRosterVersions()
+  }
+
+  /** Those of these rosters anyone can still find, each with whose it is. */
+  async discoverableRosters(ids: readonly string[]) {
+    const rows = await this.repository.discoverableRostersByIds(ids)
+    return rows.map((row) => ({ userId: row.userId, priceable: rosterFromRow(row) }))
+  }
+
   async discoverRoster(id: string, viewerId: string | null) {
     const row = await this.repository.roster(id)
     if (!row || row.visibility !== 'public' || row.userId === viewerId) return null
     const priceable = rosterFromRow(row)
-    // As `discoverRosters` leaves out a list with a custom unit, so trending never shows one.
-    if (priceable.picks.some(isCustomPick)) return null
+    // As `discoverRosters` leaves out a list with a custom unit and a Combat Patrol, so trending never shows one.
+    if (priceable.picks.some(isCustomPick) || isPatrolList(priceable)) return null
     const owner = (await this.repository.profilesByIds([row.userId])).get(row.userId)
     return owner ? { owner, summary: readerSummaries([row])[0]!, priceable } : null
   }

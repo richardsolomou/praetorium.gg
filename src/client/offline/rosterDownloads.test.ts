@@ -2,10 +2,11 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { QueryClient } from '@tanstack/react-query'
 import { emptyLocalState } from '../../contracts/localState'
 import { saveRosterSchema } from '../../contracts/schemas'
+import { keepCarriedAnswers } from './accountReads'
 import { rosterAccess, rosterBootstrap, saveRoster, savedRosterSummaries, projectLocalState } from '../functions'
 import { savingAtOnce } from './localState.fixtures'
 import { configureLocalRuntime, localEngine, rememberDocument, stopLocalRuntime } from './localRuntime'
-import { savedRosterPageKey } from '../queries/queryKeys'
+import { savedRosterPageKey, savedRosterSummariesKey } from '../queries/queryKeys'
 import { savedRosterPageQuery } from '../queries/rosters'
 
 const mocks = vi.hoisted(() => ({
@@ -76,6 +77,54 @@ beforeEach(() => {
 afterEach(() => {
   stopLocalRuntime()
   vi.unstubAllGlobals()
+})
+
+const favourites = ['favourite-factions']
+const keepsFavourites = (data: string[]) => (state.documents['query:["favourite-factions"]'] = { data, serverVersion: null })
+
+it('keeps the account answer a page carried over the older one this device kept', () => {
+  client.setQueryData(favourites, ['new'])
+  keepsFavourites(['old'])
+  projectLocalState(state)
+  // Another tab's save reads the whole store back.
+  projectLocalState(structuredClone(state))
+  expect(client.getQueryData(favourites)).toEqual(['new'])
+})
+
+it('keeps the account answer a page carried on the device, for the next edit and for offline', async () => {
+  client.setQueryData(favourites, ['new'])
+  keepsFavourites(['old'])
+  await keepCarriedAnswers(client)
+  expect(state.documents['query:["favourite-factions"]']?.data).toEqual(['new'])
+})
+
+it('leaves the device’s copy where the page’s is waiting to be read again, or a change still waits', async () => {
+  client.setQueryData(favourites, ['stale'])
+  await client.invalidateQueries({ queryKey: favourites })
+  keepsFavourites(['kept'])
+  await keepCarriedAnswers(client)
+  const beside = state.documents['query:["favourite-factions"]']?.data
+  client.setQueryData(favourites, ['page'])
+  state.operations = [{ resource: 'query:["favourite-factions"]' } as (typeof state.operations)[number]]
+  await keepCarriedAnswers(client)
+  expect([beside, state.documents['query:["favourite-factions"]']?.data]).toEqual([['kept'], ['kept']])
+})
+
+it('shows an account answer only this device holds, and marks it to be read again', () => {
+  keepsFavourites(['old'])
+  projectLocalState(state)
+  expect(client.getQueryState(favourites)).toMatchObject({ data: ['old'], isInvalidated: true })
+})
+
+it.each([
+  ['its own', { resource: 'query:["favourite-factions"]' }],
+  ['one made beside it', { resource: 'query:["collection-wishes"]', related: ['query:["favourite-factions"]'] }],
+])('shows a change that still waits on this device over the answer the page carried, as %s', (_whose, operation) => {
+  client.setQueryData(favourites, ['new'])
+  keepsFavourites(['mine'])
+  state.operations = [operation as (typeof state.operations)[number]]
+  projectLocalState(state)
+  expect(client.getQueryState(favourites)).toMatchObject({ data: ['mine'], isInvalidated: false })
 })
 
 it('keeps refreshed sealed event seals when unrelated saved work is projected online', () => {
@@ -226,4 +275,15 @@ it('opens a saved roster without waiting for its download to be saved', async ()
   stopLocalRuntime()
   configureLocalRuntime(client, projectLocalState)
   expect((await rosterBootstrap({ data: { id: 'army' } }))?.roster.updatedAt).toBe(2)
+})
+
+it('puts an unsynced edit over the library and points the server sent with the page', () => {
+  const sent = { ...original, id: 'other', name: 'Other', updatedAt: 3, unitCount: 0 }
+  client.setQueryData(savedRosterSummariesKey(), [sent, { ...original, unitCount: 0 }])
+  client.setQueryData(savedRosterPageKey('army'), { id: 'army', points: 500 })
+  state.documents['roster:army'] = { data: { ...original, name: 'Edited here', updatedAt: 5 }, serverVersion: 1 }
+  state.operations = [{ id: 'edit', resource: 'roster:army', kind: 'saveRoster' }] as unknown as typeof state.operations
+  projectLocalState(state)
+  expect(client.getQueryData<{ name: string }[]>(savedRosterSummariesKey())?.map(({ name }) => name)).toEqual(['Edited here', 'Other'])
+  expect(client.getQueryState(savedRosterPageKey('army'))?.isInvalidated).toBe(true)
 })

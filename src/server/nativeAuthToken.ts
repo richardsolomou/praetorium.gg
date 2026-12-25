@@ -5,10 +5,13 @@ import { createAuthEndpoint, createAuthMiddleware, getSessionFromCtx, isAPIError
 import { setSessionCookie } from 'better-auth/cookies'
 import { symmetricDecrypt, symmetricEncrypt } from 'better-auth/crypto'
 import { generateIdTokenNonce, getOAuthCallbackPath, handleOAuthUserInfo, linkOAuthAccount } from 'better-auth/oauth2'
+import { INTEGRITY_TOKEN_MAX } from './authPostRequest'
 import type { NativeAttestation } from './nativeAttestation'
 import {
-  hasNoVerdict,
+  integrityTokenShape,
   providerRefusal,
+  refusalAnswer,
+  type IntegrityTokenShape,
   type NativeSignInEvent,
   type NativeSignInProgress,
   type NativeSignInRefusal,
@@ -102,7 +105,7 @@ const verifiedStartBody = asked.extend({
   requestSignUp: z.boolean(),
   keyId: z.string().min(1).max(256).optional(),
   assertion: z.string().min(1).max(16_384).optional(),
-  integrityToken: z.string().min(1).max(16_384).optional(),
+  integrityToken: z.string().min(1).max(INTEGRITY_TOKEN_MAX).optional(),
 })
 const providerSecrets = { codeVerifier: z.string(), idTokenNonce: z.string().optional() }
 const startedSchema = z.union([
@@ -180,7 +183,7 @@ type Options = {
 async function report(
   context: GenericEndpointContext,
   options: Options,
-  progress: NativeSignInProgress & { platform: NativeAuthPlatform; app_version?: string },
+  progress: NativeSignInProgress & IntegrityTokenShape & { platform: NativeAuthPlatform; app_version?: string },
 ) {
   const app_version = progress.app_version ?? nativeAppVersion(context.headers?.get('user-agent'))
   try {
@@ -188,6 +191,19 @@ async function report(
   } catch (error) {
     context.context.logger.error('Native sign-in analytics capture failed', error)
   }
+}
+
+/** Reports why a verified step is refused, and answers with the error to throw. */
+async function stepRefusal(
+  context: GenericEndpointContext,
+  options: Options,
+  reason: NativeSignInRefusal,
+  platform: NativeAuthPlatform,
+  shape: IntegrityTokenShape = {},
+) {
+  await report(context, options, { outcome: 'refused', reason, platform, ...shape })
+  const { status, message } = refusalAnswer(reason)
+  return context.error(status, { message })
 }
 
 /**
@@ -557,10 +573,7 @@ export function nativeAuthToken(options: Options = {}) {
       }),
       verifiedNonce: createAuthEndpoint('/native-auth-token/verified/nonce', { method: 'POST', body: nonceBody }, async (context) => {
         const { platform, purpose } = context.body
-        if (!verifiedOn(platform)) {
-          await report(context, options, { outcome: 'refused', reason: 'switched_off', platform })
-          throw context.error('FORBIDDEN', { message: 'Verified native sign-in is off' })
-        }
+        if (!verifiedOn(platform)) throw await stepRefusal(context, options, 'switched_off', platform)
         const nonce = randomToken(32)
         await context.context.internalAdapter.createVerificationValue({
           identifier: nonceIdentifier(nonce),
@@ -572,21 +585,14 @@ export function nativeAuthToken(options: Options = {}) {
         return context.json({ nonce, ...options.attestation!.shellSettings(platform) })
       }),
       verifiedKey: createAuthEndpoint('/native-auth-token/verified/key', { method: 'POST', body: keyBody }, async (context) => {
-        const refused = (reason: NativeSignInRefusal) => report(context, options, { outcome: 'refused', reason, platform: 'ios' })
-        const on = verifiedOn('ios')
-        if (!on || !(await spendNonce(context, context.body.nonce, 'ios'))) {
-          await refused(on ? 'nonce_expired' : 'switched_off')
-          throw context.error('FORBIDDEN', { message: 'Verified native sign-in is off' })
-        }
+        if (!verifiedOn('ios')) throw await stepRefusal(context, options, 'switched_off', 'ios')
+        if (!(await spendNonce(context, context.body.nonce, 'ios'))) throw await stepRefusal(context, options, 'nonce_expired', 'ios')
         const kept = await options.attestation!.registerKey({
           keyId: context.body.keyId,
           attestation: context.body.attestation,
           challenge: context.body.nonce,
         })
-        if (!kept) {
-          await refused('attestation_refused')
-          throw context.error('FORBIDDEN', { message: 'The app could not be verified' })
-        }
+        if (!kept) throw await stepRefusal(context, options, 'attestation_refused', 'ios')
         return context.json({ ok: true })
       }),
       verifiedStart: createAuthEndpoint(
@@ -596,20 +602,13 @@ export function nativeAuthToken(options: Options = {}) {
           const { assertion, integrityToken, keyId, nonce, ...start } = context.body
           // The nonce is spent before the proof is checked, so a refused proof can never be tried again with it.
           const { platform } = start
-          const on = verifiedOn(platform)
-          if (!on || !(await spendNonce(context, nonce, platform))) {
-            await report(context, options, { outcome: 'refused', reason: on ? 'nonce_expired' : 'switched_off', platform })
-            throw context.error('FORBIDDEN', { message: 'Verified native sign-in is off' })
-          }
+          if (!verifiedOn(platform)) throw await stepRefusal(context, options, 'switched_off', platform)
+          if (!(await spendNonce(context, nonce, platform))) throw await stepRefusal(context, options, 'nonce_expired', platform)
           const clientData = verifiedNativeAuthClientData({ ...start, nonce, origin: new URL(context.context.baseURL).origin })
           const proof = await options.attestation!.verifyStart(platform, { assertion, integrityToken, keyId }, clientData)
-          if (proof !== 'verified') {
-            await report(context, options, { outcome: 'refused', reason: proof, platform })
-            // The answer never says which check failed, only whether the app was judged at all.
-            if (hasNoVerdict(proof)) throw context.error('SERVICE_UNAVAILABLE', { message: 'The app could not be checked just now' })
-            throw context.error('FORBIDDEN', { message: 'The app could not be verified' })
-          }
-          await report(context, options, { outcome: 'verified', platform })
+          const shape = integrityTokenShape(integrityToken)
+          if (proof !== 'verified') throw await stepRefusal(context, options, proof, platform, shape)
+          await report(context, options, { outcome: 'verified', platform, ...shape })
           const id = randomToken(24)
           const token = randomToken(32)
           const url = await providerStart(context, start.provider, (secrets) => ({

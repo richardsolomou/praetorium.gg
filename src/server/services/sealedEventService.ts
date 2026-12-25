@@ -198,9 +198,12 @@ export class SealedEventService {
     return this.repository.outdatedSealedEventEntriesForRoster(userId, rosterId)
   }
 
-  /** `factions` names each revealed army as battle summaries do, including catalogues the current index no longer lists. */
-  async sealedEvent(token: string, viewerId: string | null, eventToken?: string, factions: readonly BattleFaction[] = []) {
-    const record = await this.repository.sealedEventByToken(token, viewerId, eventToken)
+  /**
+   * `factions` names each revealed army as battle summaries do, including catalogues the current index no longer lists.
+   * Without `lists`, what an entry reads from its sealed list, and whether it has one, is missing.
+   */
+  async sealedEvent(token: string, viewerId: string | null, eventToken?: string, factions: readonly BattleFaction[] = [], lists = true) {
+    const record = await this.repository.sealedEventByToken(token, viewerId, eventToken, lists)
     if (!record) return null
     const { organizerIds, ...sealedEvent } = record
     const factionsById = byId(factions)
@@ -636,12 +639,13 @@ export class SealedEventService {
   private async seatedTable(
     token: string,
     eventToken: string | undefined,
+    viewerId: string | null,
     round: number,
     table: number,
     missionPackId: string | null,
     rules: LoadedRules,
   ) {
-    const seat = await this.repository.sealedEventTable(token, eventToken, round, table)
+    const seat = await this.repository.sealedEventTable(token, eventToken, viewerId, round, table)
     if (!seat) throw new Response('no such event', { status: 404 })
     const sides = (seat.revealed && eventTableSides(seat.format, seat.players)) || []
     const armies = sides.map((side) => side.map((player) => parseRosterSnapshot(player.snapshot)))
@@ -669,7 +673,7 @@ export class SealedEventService {
     const {
       playerIds,
       battlefields: { options },
-    } = await this.seatedTable(token, eventToken, round, table, missionPackId, rules)
+    } = await this.seatedTable(token, eventToken, ownerId, round, table, missionPackId, rules)
     const chosen = battlefield === 'roll' ? options[Math.floor(Math.random() * options.length)] : battlefield
     if (battlefield === 'roll' && !chosen) throw new Response('these armies have no battlefields to roll', { status: 409 })
     if (

@@ -7,11 +7,18 @@ export const searchFlag = (value: unknown) => value === true || value === 'true'
 export const searchText = (value: unknown, max = Infinity) =>
   typeof value === 'string' && value && value.length <= max ? value : undefined
 
+/** A filter as an address holds it. An excluded mark with nothing after it, as in `!`, excludes nothing, and the server refuses it. */
+function addressFacet(raw: unknown) {
+  const facet = parseFacet(raw)
+  const out = facet?.out.filter(Boolean) ?? []
+  return facet && (facet.in.length || out.length || facet.all) ? { ...facet, out } : undefined
+}
+
 /** The named filters of an address in their one written form, leaving out anything unreadable. */
 export function facetSearch<Key extends string>(search: Record<string, unknown>, keys: readonly Key[]) {
   return Object.fromEntries(
     keys.flatMap((key) => {
-      const text = facetText(parseFacet(search[key]))
+      const text = facetText(addressFacet(search[key]))
       return text ? [[key, text]] : []
     }),
   ) as Partial<Record<Key, FacetAddress>>
@@ -20,7 +27,7 @@ export function facetSearch<Key extends string>(search: Record<string, unknown>,
 export function facetsOf<Key extends string>(search: Partial<Record<Key, FacetAddress>>, keys: readonly Key[]) {
   return Object.fromEntries(
     keys.flatMap((key) => {
-      const facet = parseFacet(search[key])
+      const facet = addressFacet(search[key])
       return facet ? [[key, facet]] : []
     }),
   ) as Partial<Record<Key, Facet>>

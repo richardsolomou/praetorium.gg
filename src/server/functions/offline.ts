@@ -9,6 +9,7 @@ import { rosterWithoutUnitNotes } from '../../core/unitNotes'
 import { fieldingReminders } from '../../shared/reminderAbilities'
 import { rosterUseError } from '../../core/rosterLegality'
 import { unitBattleDetailsIn } from '../../shared/unitBattleDetails'
+import { fieldedPatrol } from '../../shared/combatPatrols'
 import { calculateRosterPrice, calculateRosterTotals } from '../../shared/pricing'
 import { createServerFn } from '@tanstack/react-start'
 import { hash } from 'node:crypto'
@@ -236,26 +237,28 @@ export const syncBattleCommand = createServerFn({ method: 'POST' })
               { outcome: 'refused' as const, message: problem || 'Army data is unavailable.' },
               priced ? 'roster-illegal' : 'roster-unpriced',
             )
-          const fielded = rosterSnapshot(
-            {
-              ...draft,
-              waivedRules: draft.waivedRules ?? [],
-              reminders: fieldingReminders(
+          const fielded =
+            fieldedPatrol(catalogue, draft) ??
+            rosterSnapshot(
+              {
+                ...draft,
+                waivedRules: draft.waivedRules ?? [],
+                reminders: fieldingReminders(
+                  catalogue,
+                  rosterRules,
+                  draft,
+                  priced.units,
+                  await instance.repository.abilityRemindersByUser(fieldedFor ?? player.id),
+                ),
+                remindersEnabled: draft.prep?.remindersEnabled,
+              },
+              priced,
+              unitBattleDetailsIn(
                 catalogue,
-                rosterRules,
-                draft,
-                priced.units,
-                await instance.repository.abilityRemindersByUser(fieldedFor ?? player.id),
+                draft.catalogueId,
+                draft.picks.map((pick) => pick.entryId),
               ),
-              remindersEnabled: draft.prep?.remindersEnabled,
-            },
-            priced,
-            unitBattleDetailsIn(
-              catalogue,
-              draft.catalogueId,
-              draft.picks.map((pick) => pick.entryId),
-            ),
-          )
+            )
           // The append weighs its freeze against the battle's (`withinBattleFreeze`), once its place in the log is settled.
           const frozen = await withFrozenCombat(fielded, catalogue, rosterRules)
           command = { ...command, roster: fieldedFor ? rosterWithoutUnitNotes(frozen) : frozen }

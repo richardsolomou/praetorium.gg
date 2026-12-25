@@ -5,9 +5,9 @@ import { rosterWithoutUnitNotes } from '../core/unitNotes'
 import { splittablePicks } from '../core/unitSplit'
 import type { AbilityReminder } from '../core/reminders'
 import { fieldingReminders } from '../shared/reminderAbilities'
-import { withFrozenCpGains } from '../shared/abilityCpGains'
+import { heldRecordsOf, withFrozenCpGains } from '../shared/abilityCpGains'
 import { withFrozenChoiceLimits } from '../shared/choiceLimits'
-import { ROSTER_NOT_USABLE } from '../core/rosterUse'
+import { PATROL_EVENT_REFUSAL, ROSTER_NOT_USABLE } from '../core/rosterUse'
 import { app } from './app'
 import { requireCatalogue } from './requireCatalogue'
 import { unitBattleDetailsIn } from '../shared/unitBattleDetails'
@@ -32,6 +32,8 @@ import { sealedTextFacts, sealedWithoutBooks, withAlliedBooks } from '../shared/
 import { factionDisplayName } from '../shared/factionNames'
 import { vsDataDetachmentErrors } from '../shared/vsDataLegality'
 
+import { isPatrolList } from '../core/combatPatrol'
+import { fieldedPatrol } from '../shared/combatPatrols'
 import { rosterProblems } from '../core/rosterLegality'
 
 /**
@@ -45,6 +47,7 @@ export async function rosterForUse(userId: string, rosterId: string, options: { 
     throw new Response(options.lent ? 'this roster is not yours or lent to you' : 'you do not own this roster', { status: 403 })
   }
   const { roster: saved, lentBy } = usable
+  if (options.sealing && isPatrolList(saved)) throw new Response(PATROL_EVENT_REFUSAL, { status: 409 })
   // The player fielding a list brings their own alerts, a borrowed list included.
   const settings = options.sealing ? [] : await app().repository.abilityRemindersByUser(options.for ?? userId)
   const frozen = await frozenRoster(saved, settings, options)
@@ -98,6 +101,8 @@ async function frozenRoster(
   const checked = options.factionOnly ? { ...priced, errors: vsDataDetachmentErrors(catalogue.vsRoster, saved) ?? [] } : priced
   const problem = rosterProblems(checked, saved).find(({ kind }) => !options.sealing || kind !== 'over-limit')
   if (problem) throw new Response(`${ROSTER_NOT_USABLE}: ${problem.message}`, { status: 409 })
+  const patrol = fieldedPatrol(catalogue, saved)
+  if (patrol) return patrol
   const details = unitBattleDetailsIn(
     catalogue,
     saved.catalogueId,
@@ -149,7 +154,10 @@ function holdFielded(catalogueId: string, held: FieldedFrom) {
  * command on, so every path that fields a list freezes them before it is appended, whatever the combat freeze does.
  */
 function withFrozenPicks<T extends Roster>(snapshot: T, catalogue: LoadedCatalogue) {
-  const { frozenCombat: _stale, ...list } = withFrozenChoiceLimits(withFrozenCpGains(snapshot, catalogue), catalogue)
+  // Both read the records the same picks hold, which cost more to find than the rest of fielding a list.
+  let records: ReturnType<typeof heldRecordsOf> | undefined
+  const recordsOf: typeof heldRecordsOf = (...read) => (records ??= heldRecordsOf(...read))
+  const { frozenCombat: _stale, ...list } = withFrozenChoiceLimits(withFrozenCpGains(snapshot, catalogue, recordsOf), catalogue, recordsOf)
   return list
 }
 

@@ -7,11 +7,12 @@ import { Problem } from '../../components/Problem'
 import { ROSTER_VISIBILITIES, type RosterVisibility } from '../../../core/savedRoster'
 import { nativeBridgeVersion, useNativeShare } from '../../nativeBridge'
 import { shareButtonLabel } from '../../useShareLink'
-import { VISIBILITY_ICON, VISIBILITY_NAME, VISIBILITY_REACH } from './visibility'
+import { VISIBILITY_ICON, VISIBILITY_NAME, visibilityReach } from './visibility'
 
 export type RosterShareChoices = {
   title: string
   visibility: RosterVisibility
+  patrol?: boolean
   /** Absent when this reader cannot change who opens the list, such as on someone else's roster. */
   onVisibility?: (visibility: RosterVisibility) => void
   /** The level being saved, which shows as pending until it lands. */
@@ -94,7 +95,7 @@ export function RosterShareDialog({ open, onClose, ...share }: RosterShareChoice
                         {VISIBILITY_NAME[visibility]}
                         <Check aria-hidden className="ml-auto size-4 text-parchment opacity-0 group-has-checked:opacity-100" />
                       </span>
-                      <span className="text-xs leading-snug text-dim">{VISIBILITY_REACH[visibility]}</span>
+                      <span className="text-xs leading-snug text-dim">{visibilityReach(visibility, share.patrol === true)}</span>
                     </label>
                   )
                 })}
@@ -104,7 +105,7 @@ export function RosterShareDialog({ open, onClose, ...share }: RosterShareChoice
                 <CurrentIcon aria-hidden className="size-4 shrink-0 text-parchment" />
                 <span>
                   <span className="font-semibold">{VISIBILITY_NAME[share.visibility]}</span>
-                  <span className="text-dim"> · {VISIBILITY_REACH[share.visibility]}</span>
+                  <span className="text-dim"> · {visibilityReach(share.visibility, share.patrol === true)}</span>
                 </span>
               </p>
             )}

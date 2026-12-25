@@ -16,6 +16,13 @@ test('a rules page shows a summary of every rule and never its wording', async (
   await expect(page.getByText(prose)).toHaveCount(0)
 })
 
+for (const url of ['/factions/astra-militarum', '/factions/astra-militarum/detachments/recon-element', rulesPage])
+  test(`the server sends the rules text of ${url} with the page`, async ({ request }) => {
+    const html = await (await request.get(url)).text()
+    expect(html).toContain('data-rule-summary="')
+    expect(html).not.toContain('data-rule-summary-loading')
+  })
+
 test('a rule without a summary shows its name and no placeholder', async ({ page }) => {
   await page.goto(unsummarizedPage)
   await expect(page.getByRole('heading', { name: 'Enginseer', exact: true })).toBeVisible()

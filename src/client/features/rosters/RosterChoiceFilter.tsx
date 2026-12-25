@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { GAME_SIZES, battleSizeOptionLabel } from '../../../core/battle'
+import { listSizeChoices } from '../../../core/battle'
+import { listSizeKey } from '../../../core/combatPatrol'
 import { countBy } from '../../../core/collections'
 import { type FacetAddress, facetMatches, facetText } from '../../../core/listFilter'
 import { matchesRosterAssessment, rosterAssessmentFilterActive, ROSTER_SEARCH_MAX_LENGTH } from '../../../core/rosterDiscovery'
@@ -55,7 +56,7 @@ export function useRosterChoiceFilter({ rosters, lent }: { rosters: readonly Sav
     return (
       facetMatches(facets.faction, faction ? [faction.slug] : []) &&
       facetMatches(facets.detachment, roster.detachmentIds) &&
-      facetMatches(facets.size, [String(roster.limit)]) &&
+      facetMatches(facets.size, [listSizeKey(roster)]) &&
       searched(roster)
     )
   }
@@ -70,14 +71,14 @@ export function useRosterChoiceFilter({ rosters, lent }: { rosters: readonly Sav
     .filter(({ summary, points, problem }) => matches(summary) && assess({ points, problem }))
     .toSorted((left, right) => compareRosters(sort)(left.summary, right.summary))
 
-  const perSize = countBy(all, (roster) => roster.limit)
+  const perSize = countBy(all, listSizeKey)
   // Each choice says how many lists it would leave beside the search and the other filters. Your own lists are priced
   // only while legality or points is chosen, and then only those the other filters keep: until a list a count could
   // include is priced, that count shows no number rather than a nought that may be wrong.
   const countRow = (roster: SavedRoster, assessment: SavedRosterCountRow['assessment']): SavedRosterCountRow => ({
     faction: index ? (factionOf(roster)?.slug ?? null) : undefined,
     detachmentIds: roster.detachmentIds,
-    limit: roster.limit,
+    size: listSizeKey(roster),
     assessment,
   })
   const counts = savedRosterCounts(
@@ -100,12 +101,7 @@ export function useRosterChoiceFilter({ rosters, lent }: { rosters: readonly Sav
       label: 'Battle size',
       // A battle that fixes the size leaves one choice, which would only take room.
       pinned: perSize.size > 1,
-      groups: ungrouped(
-        GAME_SIZES.filter((size) => perSize.has(size.limit)).map((size) => ({
-          label: battleSizeOptionLabel(size),
-          value: String(size.limit),
-        })),
-      ),
+      groups: ungrouped(listSizeChoices(all)),
     },
     ...ROSTER_ASSESSMENT_DIMENSIONS,
   ].map((dimension) => countedDimension(dimension, counts[dimension.key as (typeof FACETS)[number]], NO_MATCHES_BESIDE_FILTERS))

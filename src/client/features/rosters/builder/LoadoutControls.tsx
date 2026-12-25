@@ -8,7 +8,7 @@ import { DatasheetUnit, ownerCatalogueId } from '../../../components/UnitFromVsD
 import { Blocks, blocksText } from '../../../components/RuleSummaryText'
 import type { RuleSummaryBlock } from '../../../../contracts/rules'
 import { CountButton, Stepper } from '../../../components/Stepper'
-import { WeaponProfiles } from '../../../components/DatasheetProfiles'
+import { type WeaponMark, WeaponProfiles } from '../../../components/DatasheetProfiles'
 import { weaponProfileGroups } from '../../../datasheet'
 import {
   changeBy,
@@ -19,6 +19,7 @@ import {
   type SpreadCounts,
   type SpreadUpdate,
   spreadHandlers,
+  profilesCarry,
   rowCarries,
   weaponProfilesFor,
   weaponProfileNames,
@@ -333,6 +334,14 @@ export type StandingWargear = {
   /** How many of a piece the row carries the models still standing hold, where the battle knows who holds it. */
   left: (carries: (piece: string) => boolean) => number | undefined
 }
+
+/** How a battle reads each weapon of a datasheet, from what it knows of the unit's models. */
+export const standingMark =
+  (standing: StandingWargear): WeaponMark =>
+  (profiles) => {
+    const carries = (piece: string) => profilesCarry(profiles, piece)
+    return { fallen: standing.fallen(carries), sought: standing.sought(carries), left: standing.left(carries) }
+  }
 
 /** Waits for the complete loadout so its sections arrive together instead of in stages. */
 export function LoadoutLoading() {

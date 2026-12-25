@@ -11,6 +11,7 @@ const rot = card('chaos-daemons.plague-legion.rot')
 const oath = card('space-marines.gladius-task-force.oath')
 const recovered = card('space-marines.gladius-task-force.recovered')
 const anvil = card('space-marines.anvil-siege-force.wall')
+const strike = card('patrol-rule:marines.strike.advance', { phases: ['movement'], turn: 'your-turn' })
 
 // A book whose own cards print Gladius and Anvil, and which holds two Detachments another faction's rules file.
 const data: BattleDetachmentData = {
@@ -25,6 +26,7 @@ const data: BattleDetachmentData = {
     plague: { stratagems: [rot], written: [] },
     gladius: { stratagems: [oath], written: [] },
   },
+  patrols: { 'combat-patrol:marines.strike': { stratagems: [strike], written: [{ id: strike.key, type: null }] } },
   live: new Map([
     ['gladius-task-force', [oath, recovered]],
     ['anvil-siege-force', [anvil]],
@@ -40,6 +42,12 @@ const offered = (names: string[], detachmentIds?: string[]) => selectedBattleDet
 it('plays a bought borrowed Detachment’s recorded Stratagems with their typed limits and windows', () => {
   expect(offered(['Blood Legion'], ['blood'])).toEqual([shroud, rage])
   expect(selectedBattleDetachmentData(data, ['Blood Legion'], ['blood']).written).toEqual([{ key: shroud.key, type: 'Battle Tactic' }])
+})
+
+// Its patrol's name can be a Detachment's too, whose cards are matched play's.
+it('plays a Combat Patrol’s own Stratagems, by the patrol its list saves', () => {
+  const played = selectedBattleDetachmentData(data, ['Gladius Task Force'], ['combat-patrol:marines.strike'])
+  expect([played.stratagems, played.written]).toEqual([[strike], [{ key: strike.key, type: null }]])
 })
 
 it('offers nothing from a Detachment the list stores but did not buy', () => {

@@ -1,6 +1,8 @@
+import { EventEmitter } from 'node:events'
 import { expect, it, vi } from 'vitest'
-import { resolveCombatRequest, type CombatRequest } from '../core/combatMatchup'
 import type { CustomUnit } from '../core/customUnits'
+import { rosterPairing } from '../core/rosterPairing'
+import type { RosterTableMessage } from './combatCalculationPool'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
 import { bookOf } from './catalogue.fixtures'
 import { intercessorSquad, spaceMarines, squadProfileRecords, vsOnlyCatalogue, vsOnlyLoaded, vsOnlyProfiled } from './vsOnly.fixtures'
@@ -19,7 +21,6 @@ const book = bookOf({
   selectionEntries: [
     model('gunner', { T: '4', Sv: '3+', W: '2' }, { A: '2', BS: '3+', S: '4', AP: '0', D: '1' }),
     model('trooper', { T: '4', Sv: '3+', W: '2' }),
-    model('beast', { T: '8', Sv: '3+', W: '12' }),
     model('brute', { T: '4', Sv: '3+', W: '6' }),
   ],
 })
@@ -43,13 +44,21 @@ vi.mock('./app', () => ({
 let saves = 0
 // A rules version read from VS Data alone, whose books hold no BSData tree.
 let vsCatalogue = vsOnlyCatalogue()
-// Calculations against the beast never finish, as a slow pairing would not before the table's time limit.
+// Each worker a table starts answers its pairings, unless the next of `workers` says it hangs or stops by itself.
+const { workers } = vi.hoisted(() => ({ workers: [] as ('answers' | 'hangs' | 'stops')[] }))
 vi.mock('./combatCalculationPool', () => ({
-  combatCalculationPool: {
-    calculate: (request: CombatRequest, signal: AbortSignal) =>
-      JSON.stringify(request).includes('"toughness":8')
-        ? new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }))
-        : Promise.resolve(resolveCombatRequest(request)),
+  createCombatWorker: () => {
+    const behaviour = workers.shift() ?? 'answers'
+    const worker = Object.assign(new EventEmitter(), {
+      terminate: async () => worker.emit('exit', 1),
+      postMessage: async ({ attackers, defenders, adjustments, cells }: RosterTableMessage) => {
+        if (behaviour === 'stops') worker.emit('exit', 1)
+        if (behaviour === 'answers')
+          for (const cell of cells)
+            worker.emit('message', { cell, pairing: await rosterPairing(attackers[cell[0]]!, defenders[cell[1]]!, adjustments) })
+      },
+    })
+    return worker
   },
 }))
 
@@ -126,6 +135,35 @@ it('refuses a custom ability’s id that names more than one unit’s, and compa
       const { shooting } = compared.structuredContent as { shooting: { cells: (unknown[] | null)[][] } }
       expect(['isError' in compared, shooting.cells.flat().every((cell) => cell !== null)]).toEqual([false, true])
     }
+  } finally {
+    vsCatalogue = vsOnlyCatalogue()
+  }
+})
+
+it.each([
+  { second: 'hangs', status: 'partial', reason: 'Not finished before the table stopped.' },
+  { second: 'stops', status: 'complete', reason: 'The calculation worker stopped.' },
+] as const)('keeps the pairings one worker answered when the other $second', async ({ second, status, reason }) => {
+  vsCatalogue = vsOnlyProfiled(vsOnlyLoaded(squadProfileRecords))
+  workers.push('answers', second)
+  try {
+    const list = { catalogueId: spaceMarines.catalogueId, detachmentIds: [] }
+    const squad = { entryId: intercessorSquad.entryId, vs: vsFirstPickOf(vsCatalogue, list, intercessorSquad.entryId)! }
+    const veterans: CustomUnit = { abilities: [{ name: 'Veterans', description: 'Steady.', grants: { lethal: true } }] }
+    const compared = await compareRosters(
+      {
+        attacker: { ...roster([], spaceMarines.catalogueId), picks: [squad] },
+        defender: { ...roster([], spaceMarines.catalogueId), picks: [squad, { ...squad, custom: veterans }] },
+        phases: ['shooting'],
+        rankBy: 'expectedWoundsLost',
+      },
+      AbortSignal.timeout(second === 'hangs' ? 500 : 10_000),
+    )
+    expect(compared.structuredContent).toMatchObject({
+      status,
+      shooting: { cells: [[expect.any(Array), null]] },
+      notCalculated: [{ phase: 'shooting', reason, pairings: [[0, 1]] }],
+    })
   } finally {
     vsCatalogue = vsOnlyCatalogue()
   }

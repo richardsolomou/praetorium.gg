@@ -4,7 +4,7 @@ import { isUnitCompositionChoice, VS_ALLEGIANCE, VS_ENHANCEMENT, VS_MODELS, VS_U
 import { vsPickStrays } from '../core/vsPickUpgrade'
 import { vsDefinitionsOf, vsUnitIdOf } from '../shared/vsDataBuild'
 import { isOfferedToLists, vsOfferedPickOf } from '../shared/vsDataPicks'
-import { rosterProblems } from '../core/rosterLegality'
+import { blockingErrors, rosterProblems } from '../core/rosterLegality'
 import { fieldedUnits, startingEmbarks } from '../core/battle'
 import { frozenUnits } from '../core/rosterSnapshot'
 import { unitBattleDetailsIn } from '../shared/unitBattleDetails'
@@ -22,7 +22,18 @@ import { currentRosterIds } from '../core/retiredCatalogueIds'
 import { withHeldVs, withoutTranslation } from '../core/savedPicks'
 import { calculateRosterPrice, SAVED_DATASHEET_UNAVAILABLE, savedRosterPriceInput, unavailablePriceSelections } from '../shared/pricing'
 import { pricedDispositionNames, readableRoster } from '../shared/rosterFiles'
-import { datasheetName, vsDatasheetName, vsUnitName } from '../shared/vsDataNames'
+import { datasheetName, vsDatasheetName, vsFactionName, vsUnitName } from '../shared/vsDataNames'
+import {
+  COMBAT_PATROL,
+  type CombatPatrol,
+  type PatrolUnit,
+  isPatrolList,
+  patrolEnhancement,
+  patrolModels,
+  patrolVsId,
+  patrolWargear,
+} from '../core/combatPatrol'
+import { listPatrol } from '../shared/combatPatrols'
 import { READ_ONLY_TOOL, structured, toolError, type AgentTools } from './agentTools'
 import { app } from './app'
 import { CombatRefusal, detachmentId, namedUnit } from './combatTools'
@@ -60,9 +71,17 @@ function strayIds(loaded: LoadedCatalogue, catalogueId: string, pick: RosterPick
 /**
  * What stops the list being fielded, as check_roster and get_my_roster word it. A saved choice or datasheet the data no
  * longer offers tells the player to reselect it; in a pick the caller wrote (`written`, by position) the answer names
- * each ID the unit doesn't offer instead, with those it does, as the caller wrote the ID and can correct it.
+ * each ID the unit doesn't offer instead, with those it does, as the caller wrote the ID and can correct it. A list playing
+ * without the list rules has the rules it breaks in `waivedProblems`, so no agent takes it for a legal one.
  */
-function listProblems(roster: SummarisedRoster, priced: Priced, loaded: LoadedCatalogue, written: readonly number[]) {
+function listProblems(
+  roster: SummarisedRoster,
+  priced: Priced,
+  loaded: LoadedCatalogue,
+  written: readonly number[],
+): { problems: string[]; waivedProblems?: string[] } {
+  // A patrol its book no longer offers has said so, and names no unit to count as missing.
+  if (isPatrolList(roster)) return { problems: rosterProblems(priced, roster).map((problem) => problem.message) }
   const strays = new Map(
     written.flatMap((at) => {
       const named = strayIds(loaded, roster.catalogueId, roster.picks[at]!)
@@ -88,12 +107,15 @@ function listProblems(roster: SummarisedRoster, priced: Priced, loaded: LoadedCa
     const unexplained = affected.some((at) => !strays.has(at))
     return [...named.map((message) => ({ ...error, message })), ...(unexplained || !named.length ? [error] : [])]
   })
-  return [
+  const blocking = new Set(blockingErrors(errors, roster.waivedRules))
+  const waived = errors.filter((error) => !blocking.has(error)).map((error) => `${error.entryName}: ${error.message}`)
+  const problems = [
     // Pricing's error and the checker's can both name one pick, so a stray ID is said once.
     ...uniqueBy(rosterProblems({ ...priced, errors }, roster), (problem) => problem.message).map((problem) => problem.message),
     ...(missing > 0 ? [`${missing} ${missing === 1 ? 'unit is' : 'units are'} missing from the current army data`] : []),
     ...embarkProblems(roster, priced, loaded),
   ]
+  return { problems, ...(waived.length ? { waivedProblems: waived } : {}) }
 }
 
 /**
@@ -202,6 +224,8 @@ export async function rosterSummary(roster: SummarisedRoster, written: readonly 
   const input = savedRosterPriceInput(roster)
   const priced = calculateRosterPrice(input, loaded, rules)
   if (!priced) return null
+  const patrol = listPatrol(loaded, roster)
+  if (patrol) return patrolSummary(roster, patrol, loaded)
   const records = vsRecordsOf(loaded, priced.detachments)
   return {
     ...readableRoster(
@@ -212,10 +236,56 @@ export async function rosterSummary(roster: SummarisedRoster, written: readonly 
       rules?.importNames?.datasheetNames,
     ),
     ...(records.length ? { records } : {}),
-    problems: listProblems(roster, priced, loaded, written),
+    ...listProblems(roster, priced, loaded, written),
     // What the builder warns under "Could not check every rule": not proven illegal, so not a problem.
     unchecked: priced.unhandled,
     ...wargearLeftOff(roster, loaded, rules, priced.units),
+  }
+}
+
+/**
+ * What a patrol unit's own datasheet prints, in the shape `get_datasheet` answers any other unit's, which holds none of
+ * these: a patrol's units are fielded only there.
+ */
+const patrolStats = ({ profiles, keywords, modelKeywords, abilities, attachments }: NonNullable<PatrolUnit['sheet']>) => ({
+  profiles: profiles.map(({ name, type, count, values }) => ({ name, type, ...(count === undefined ? {} : { count }), values })),
+  keywords,
+  ...(modelKeywords ? { modelKeywords } : {}),
+  abilities: abilities.map(({ name }) => name),
+  ...(attachments.length ? { leads: attachments.map(({ name }) => name) } : {}),
+})
+
+/** A Combat Patrol as `rosterSummary` gives any other list: its units come with the patrol, so none is a pick to change. */
+function patrolSummary(roster: SummarisedRoster, patrol: CombatPatrol, loaded: LoadedCatalogue) {
+  const enhancement = patrolEnhancement(patrol, roster.picks)
+  const told: ReturnType<typeof listProblems> & ReturnType<typeof wargearLeftOff> = {
+    problems: [],
+    freeWargearLeftOut: [],
+    wargearTradeOffs: [],
+  }
+  return {
+    name: roster.name,
+    faction: vsFactionName(loaded, roster.catalogueId),
+    combatPatrol: {
+      name: patrol.name,
+      enhancement: enhancement?.name ?? null,
+      enhancementChoices: patrol.enhancements.map(({ id, name }) => ({ id, name })),
+    },
+    size: COMBAT_PATROL,
+    limit: null,
+    points: 0,
+    detachments: [{ name: patrol.name, points: null }],
+    dispositions: [],
+    units: patrol.units.map((unit) => ({
+      name: unit.name,
+      models: patrolModels(unit),
+      warlord: unit.warlord === true,
+      wargear: patrolWargear(unit),
+      ...(unit.sheet ? patrolStats(unit.sheet) : {}),
+    })),
+    records: [{ kind: 'combat-patrol', id: patrolVsId(patrol.id) }],
+    unchecked: [],
+    ...told,
   }
 }
 
@@ -478,7 +548,7 @@ export function registerRosterTools(server: AgentTools, reader: PrivateRosterRea
     {
       title: 'Check a roster',
       description:
-        'Prices a roster and lists every problem that stops it being fielded, without saving it or needing an account: the same summary get_my_roster gives a saved list. summary names each unit with its points, models, wargear, enhancements, Warlord and attachments, and gives the total; records names the VS Data records its facts read, each Detachment and the points snapshot its prices come from; problems is empty when the list is legal. unchecked names restrictions Praetorium could not evaluate, which the player must check in the source rules before playing. freeWargearLeftOut names optional wargear that costs no points and replaces nothing but is not taken; take it with get_unit_options unless the player left it out on purpose, and where it is unmeasured, which a list that can’t be fielded leaves, check what it changes first. wargearTradeOffs names such wargear that would also leave a model worse off, with what it changes, such as a better save for less Move: a choice, not an oversight. Pass a saved roster’s id or link instead of the roster, and a patch to try a change without rebuilding the list; a saved roster’s answer gives its updatedAt, which a patch’s baseUpdatedAt names, and a patched one names each entry it removed or replaced in patched. Picks take the format save_roster takes: a field a pick doesn’t hold is refused, and a choice its datasheet doesn’t offer shows as a problem that save_roster refuses.',
+        'Prices a roster and lists every problem that stops it being fielded, without saving it or needing an account: the same summary get_my_roster gives a saved list. summary names each unit with its points, models, wargear, enhancements, Warlord and attachments, and gives the total; records names the VS Data records its facts read, each Detachment and the points snapshot its prices come from; problems is empty when the list can be fielded. waivedProblems, present only when the list switched the list rules off and breaks some, names what it breaks: it can be played, but it is not legal. unchecked names restrictions Praetorium could not evaluate, which the player must check in the source rules before playing. freeWargearLeftOut names optional wargear that costs no points and replaces nothing but is not taken; take it with get_unit_options unless the player left it out on purpose, and where it is unmeasured, which a list that can’t be fielded leaves, check what it changes first. wargearTradeOffs names such wargear that would also leave a model worse off, with what it changes, such as a better save for less Move: a choice, not an oversight. Pass a saved roster’s id or link instead of the roster, and a patch to try a change without rebuilding the list; a saved roster’s answer gives its updatedAt, which a patch’s baseUpdatedAt names, and a patched one names each entry it removed or replaced in patched. Picks take the format save_roster takes: a field a pick doesn’t hold is refused, and a choice its datasheet doesn’t offer shows as a problem that save_roster refuses.',
       inputSchema: rosterInput,
       annotations: READ_ONLY_TOOL,
     },

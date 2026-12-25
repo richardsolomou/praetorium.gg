@@ -14,17 +14,20 @@ import { factionQuery, invalidateSavedRosters, playerDefaultsQuery } from '../..
 import { decodeImportLinkText, isRosterExchangeCode } from '../../../core/rosterExchange'
 import { isNewRecruitLink, newRecruitShareId } from '../../../core/newRecruit'
 import { isWarscribeLink } from '../../../core/warscribe'
+import { isPatrolList } from '../../../core/combatPatrol'
 import { isListhammerLink } from '../../../core/listhammer'
 import { LISTFORGE_SIMPLE_LOADOUT_NOTICE } from '../../../core/listForge'
 import { structuredRosterFile, type StructuredRosterFile } from '../../../core/structuredRosterFile'
 import { importedReportedPoints, importPointsMismatch, importRosterFormat, UNSUPPORTED_ARMY_TEXT } from '../../../shared/rosterFiles'
-import { battleSizeLabel, ROSTER_NAME_MAX_LENGTH } from '../../../core/battle'
+import { listSizeLabel, ROSTER_NAME_MAX_LENGTH } from '../../../core/battle'
 import { openFeedback } from '../feedback/support'
 import { Problem } from '../../components/Problem'
 import { Choice } from '../../components/Choice'
 import { toast } from 'sonner'
 import { countLabel } from '../../text'
 import { RosterAppImport } from './RosterAppImport'
+import { hasLocalChanges, localEngine } from '../../offline/localRuntime'
+import { prepareImported } from './prepareImported'
 import { reportImportFailure } from './importReport'
 
 import { importedSetup, isMatchedImport, type MatchedImport } from './importedSetup'
@@ -151,7 +154,10 @@ export function RosterImport({
           missing_count: imported.unknown.length,
           unplaced_count: imported.unplaced.length,
         })
-      await invalidateSavedRosters(queryClient)
+      // The service taking the list refreshed every page that shows it. One this device still holds back opens at once, and
+      // the pages read it from here; a device that keeps no lists reads them before it opens.
+      if (!localEngine()) await invalidateSavedRosters(queryClient)
+      else if (await hasLocalChanges(`roster:${id}`)) void invalidateSavedRosters(queryClient)
       setOpen(false)
       setText('')
       await navigate({ to: '/rosters/$id', params: { id }, state: winningId ? { discoverySource: 'tournament' } : {} })
@@ -252,7 +258,12 @@ export function RosterImport({
   useEffect(() => {
     if (draftCatalogueId) void queryClient.query(factionQuery(draftCatalogueId)).catch(() => {})
   }, [draftCatalogueId, queryClient])
+  const reviewed = onImport || blocked ? null : (picked ?? bring.data ?? null)
+  useEffect(() => {
+    if (reviewed) void prepareImported(queryClient, reviewed).catch(() => {})
+  }, [reviewed, queryClient])
   const fromCode = !picked && bring.variables !== undefined && isRosterExchangeCode(bring.variables.file)
+  const patrol = isPatrolList(review)
   const matchedAll = Boolean(review) && !review?.unknown.length && !review?.unplaced.length
   // An exchange code keeps an entry the rules version cannot build, to replace, which is kept but never matched.
   const matchedEntries = review ? review.units.length - ('toReplace' in review ? (review.toReplace ?? 0) : 0) : 0
@@ -377,9 +388,11 @@ export function RosterImport({
                             .join(' · ')}
                         </p>
                       ) : null}
-                      <p className={`text-xs ${matchedAll ? 'text-achieved' : 'text-dim'}`}>
-                        {matchedEntries} of {review.sourceUnitCount} matched {matchedEntries === 1 ? 'entry' : 'entries'}
-                      </p>
+                      {patrol ? null : (
+                        <p className={`text-xs ${matchedAll ? 'text-achieved' : 'text-dim'}`}>
+                          {matchedEntries} of {review.sourceUnitCount} matched {matchedEntries === 1 ? 'entry' : 'entries'}
+                        </p>
+                      )}
                     </div>
                     {matchedAll && !pointsDiffer ? (
                       <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-achieved/30 bg-achieved/10 text-achieved">
@@ -388,17 +401,19 @@ export function RosterImport({
                     ) : null}
                   </div>
                   <dl className="divide-y divide-edge border-t border-edge px-4">
-                    <ReviewRow label="Praetorium total" name="current">
-                      {review.currentPoints === null ? 'Points unavailable' : `${review.currentPoints} points`}
-                    </ReviewRow>
+                    {patrol ? null : (
+                      <ReviewRow label="Praetorium total" name="current">
+                        {review.currentPoints === null ? 'Points unavailable' : `${review.currentPoints} points`}
+                      </ReviewRow>
+                    )}
                     {reportedPoints !== null && reportedPoints !== review.currentPoints ? (
                       <ReviewRow label="Export total" name="reported" warn={pointsDiffer}>
                         {reportedPoints} points
                       </ReviewRow>
                     ) : null}
-                    {'limit' in review && review.limit ? (
+                    {'limit' in review && (review.limit || patrol) ? (
                       <ReviewRow label="Battle size" name="size">
-                        {battleSizeLabel(review.limit, review.pointsBudget)}
+                        {listSizeLabel({ ...review, limit: review.limit ?? 0 })}
                       </ReviewRow>
                     ) : null}
                   </dl>

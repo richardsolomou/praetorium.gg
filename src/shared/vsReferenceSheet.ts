@@ -2,8 +2,7 @@ import type { Datasheet } from '../contracts/catalogue'
 import { cachedIn, uniqueBy } from '../core/collections'
 import { printedKeyword } from '../core/printedKeyword'
 import { type DatasheetSearchFields, dedupeWeapons } from '../core/datasheetSearch'
-import { datasheetProfileKind, invulnerableSaveOf, withInvulnerableColumn } from '../core/datasheetStructure'
-import type { InvulnerableSave } from '../core/vsDataConstruction'
+import { datasheetProfileKind } from '../core/datasheetStructure'
 import { splitWeaponKeywords } from '../core/ruleReference'
 import { compareText, plainDashes } from '../core/text'
 import { modelOnlyKeywords, withVsLeaderGrants } from './catalogue'
@@ -12,7 +11,7 @@ import { vsWeaponLineProfile } from './vsCarrierProfiles'
 import { rosterDatasheetContext } from './rosterDatasheetContext'
 import { vsFirstPickOf } from './vsDataPicks'
 import { inBook } from './vsDataPoints'
-import { vsUnitLineProfile } from './vsOnlySheet'
+import { vsUnitLineProfile, withLimitedSaves } from './vsOnlySheet'
 
 /** The keywords a reference datasheet prints, from its VS Data unit. */
 export type VsReferenceKeywords = Pick<Datasheet, 'keywords' | 'modelKeywords'>
@@ -133,21 +132,6 @@ export function vsReferenceProfilesOf(loaded: LoadedCatalogue, catalogueId: stri
     const profiles = [...lines.unit.map((line) => withLimitedSaves(vsUnitLineProfile(definitions, line), line.saves)), ...weapons]
     return profiles.map((profile) => ({ ...profile, name: plainDashes(profile.name) }))
   })
-}
-
-/**
- * A Unit profile with the saves that hold against only some attacks, or under a condition, in its InSv column, as the
- * catalogue prints them, "5+ (Ranged)" or "4+*", where it holds no save against every attack (`vsUnitLineProfile`). The
- * page shows VS Data's typed saves in its place; the API and agents read the column.
- */
-function withLimitedSaves(profile: Datasheet['profiles'][number], saves: readonly InvulnerableSave[]): Datasheet['profiles'][number] {
-  if (!saves.length || invulnerableSaveOf(profile.values)) return profile
-  const value = saves
-    .map(
-      (save) => `${save.roll}+${save.conditional ? '*' : ''}${save.against ? ` (${save.against === 'ranged' ? 'Ranged' : 'Melee'})` : ''}`,
-    )
-    .join(' / ')
-  return { ...profile, values: withInvulnerableColumn(profile.values, { name: 'InSv', value }) }
 }
 
 /**
