@@ -41,7 +41,7 @@ import { vsCostRows } from '../shared/vsDataPoints'
 import { costConditions } from '../core/datasheet'
 
 export const CANONICAL_CATALOGUE_FORMAT = 'praetorium.canonical-catalogue.v1' as const
-export const CANONICAL_CATALOGUE_COMPILER_VERSION = 91 as const
+export const CANONICAL_CATALOGUE_COMPILER_VERSION = 92 as const
 
 const characteristicSchema = z.object({
   name: z.string(),
@@ -282,6 +282,7 @@ const canonicalCatalogueSchema = z.object({
     z.literal(88),
     z.literal(89),
     z.literal(90),
+    z.literal(91),
     z.literal(CANONICAL_CATALOGUE_COMPILER_VERSION),
   ]),
   revisions: z.record(z.string(), z.string()),
@@ -291,10 +292,19 @@ const canonicalCatalogueSchema = z.object({
   issues: z.array(issueSchema),
 })
 
-export function compileCanonicalDetachments(loaded: LoadedCatalogue, rules: LoadedRules | null): CanonicalDetachment[] {
+/** Which of a catalogue's books a compile writes, by book ID. */
+type CompiledBooks = (catalogueId: string) => boolean
+const everyBook: CompiledBooks = () => true
+
+export function compileCanonicalDetachments(
+  loaded: LoadedCatalogue,
+  rules: LoadedRules | null,
+  books: CompiledBooks = everyBook,
+): CanonicalDetachment[] {
   if (!rules) return []
   return factionsFor(loaded, rules)
-    .factions.flatMap((faction) =>
+    .factions.filter((faction) => books(faction.id))
+    .flatMap((faction) =>
       faction.detachments.flatMap((detachment) => {
         if (!faction.referenceDetachmentIds.includes(detachment.id)) return []
         const reference = detachmentReference(loaded, rules, faction.id, detachment.slug)
@@ -571,14 +581,20 @@ function withVsRoutes(loaded: LoadedCatalogue, sheets: readonly CanonicalDatashe
   }))
 }
 
+/**
+ * Compiles the reference of the catalogue's `books`. Always pass the whole catalogue: whether a book prints a unit's page
+ * is read from every other book (`printsPageIn`), so one missing its allies' books would print their units as its own.
+ */
 export function* canonicalCatalogueSteps(
   loaded: LoadedCatalogue,
   revisions: Record<string, string>,
   rules: LoadedRules | null = null,
+  books: CompiledBooks = everyBook,
 ): CanonicalCatalogueSteps {
   const compiled: CanonicalDatasheet[] = []
   const issues: CanonicalCatalogueIssue[] = []
   for (const faction of loaded.factions) {
+    if (!books(faction.id)) continue
     for (const { entryId, read } of sourceSheetsOf(loaded, faction.id, rules)) {
       yield
       const described = read()
@@ -612,7 +628,7 @@ export function* canonicalCatalogueSteps(
     datasheets: routedDatasheets.toSorted(
       (left, right) => compareText(left.faction, right.faction) || compareText(left.name, right.name) || compareText(left.id, right.id),
     ),
-    detachments: compileCanonicalDetachments(loaded, rules),
+    detachments: compileCanonicalDetachments(loaded, rules, books),
     ruleDocuments: compileCanonicalRuleDocuments(rules?.ruleDocuments ?? [], revisions.summaries ?? 'unknown'),
     issues: issues.toSorted(
       (left, right) =>
@@ -689,10 +705,11 @@ export function* canonicalCatalogueFromSnapshotSteps(
   loaded: LoadedCatalogue,
   rules: LoadedRules | null,
   directory = catalogueDirectory(),
+  books: CompiledBooks = everyBook,
 ): CanonicalCatalogueSteps {
   const revisions = readRevisions(directory)
   delete revisions.rules
-  return yield* canonicalCatalogueSteps(loaded, revisions, rules)
+  return yield* canonicalCatalogueSteps(loaded, revisions, rules, books)
 }
 
 export function readCanonicalCatalogue(file: string): CanonicalCatalogue {

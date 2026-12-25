@@ -11,7 +11,7 @@ import type { ReferenceDocument } from '../contracts/reference'
 import type { TerrainLayout } from '../contracts/terrain'
 import type { DatasheetRelationship } from '../core/datasheet'
 import { publishedFacts } from '../core/sourceText'
-import { byId, countBy, remember } from '../core/collections'
+import { byId, countBy, groupBy, remember } from '../core/collections'
 import { catalogueEditionId } from '../core/catalogueEdition'
 import { joinKey, sameText } from '../core/text'
 import { normalizedName } from '../core/name'
@@ -22,7 +22,7 @@ import { type LoadedCatalogue } from '../shared/catalogueIndex'
 import { factionByVsName } from '../shared/factionNames'
 import { dispositionMatchups, gameReferencesFor, matchupMission } from '../shared/gameReferences'
 import { detachmentsOffering, type DispositionFaction } from '../shared/factionReferences'
-import { offeredDetachments } from '../shared/vsDataOffers'
+import { offeredDetachments, vsPageUnitsIn } from '../shared/vsDataOffers'
 import { isOfferedToLists } from '../shared/vsDataPicks'
 import { isVsOnlyEntry, vsCostRows, vsUnitPrice } from '../shared/vsDataPoints'
 import { vsDefinitionsOf, vsUnitIdOf } from '../shared/vsDataBuild'
@@ -185,6 +185,13 @@ export function factionDatasheets(
     const chosen = owned.length ? owned : candidates
     if (chosen.length === 1) sheets.set(id, chosen[0]!)
   }
+  // An ally its own book lists under another entry ID, as every army's Reaver Titan, reads on that book's page of the unit.
+  const unread = vsPageUnitsIn(loaded, factionId).filter(({ entryId }) => !sheets.has(entryId))
+  const byUnit = groupBy(unread.length ? [...copies.values()].flat() : [], (sheet) => vsUnitIdOf(loaded, sheet.catalogueId, sheet.id))
+  for (const { entryId, unit } of unread) {
+    const pages = byUnit.get(unit.id) ?? []
+    if (pages.length === 1) sheets.set(entryId, pages[0]!)
+  }
   return sheets
 }
 
@@ -218,10 +225,14 @@ function ownedCopies(loaded: LoadedCatalogue, factionId: string, entryId: string
 /** A catalogue id without the rules version that may prefix it. */
 const bookId = (catalogueId: string) => catalogueId.slice(catalogueId.indexOf('~') + 1)
 
-/** Whether a catalogue holds the rules version a faction reads: its edition's, or for a current faction the current ones. */
+/**
+ * Whether a catalogue holds the rules version a faction reads: its edition's, and for a current faction every current one,
+ * since the current rules serve some books under an edition's IDs, as Space Marines, and the rest under their own.
+ */
 function sameRulesVersion(factionId: string, currentCatalogueIds: ReadonlySet<string>) {
   const edition = catalogueEditionId(factionId)
-  return (catalogueId: string) => catalogueEditionId(catalogueId) === edition || (!edition && currentCatalogueIds.has(catalogueId))
+  const current = !edition || currentCatalogueIds.has(factionId)
+  return (catalogueId: string) => catalogueEditionId(catalogueId) === edition || (current && currentCatalogueIds.has(catalogueId))
 }
 
 /**
