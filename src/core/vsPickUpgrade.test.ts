@@ -3,6 +3,7 @@ import type { VsPick } from './roster'
 import { definitions } from './vsUnit.fixtures'
 import { vsDataDefinitions } from './vsDataConstruction'
 import { vsPickIn, vsPickReadIn } from './vsPickUpgrade'
+import { record } from './vsRecord.fixtures'
 
 const squad: VsPick = {
   models: { 'host.squad.sergeant': 1, 'host.squad.trooper': 4 },
@@ -26,7 +27,6 @@ describe('vsPickIn', () => {
 describe('vsPickReadIn on a datasheet split by its wargear', () => {
   const lances = 'adeptus-custodes.venatari-with-verutum-lances'
   const destroyers = 'adeptus-custodes.venatari-with-kinetic-destroyers'
-  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const split = vsDataDefinitions({
     release: 'test',
     rulesVersion: { edition: '11th', update: 'test' },

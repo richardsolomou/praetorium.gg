@@ -13,6 +13,7 @@ import {
   vsOnlyCatalogue,
   vsOnlyLoaded,
 } from './vsOnly.fixtures'
+import { record } from '../core/vsRecord.fixtures'
 
 const loaded = vsOnlyCatalogue()
 /** The names lists are read by, as production reads them from the frozen maps, with no release's rules beside them. */
@@ -22,7 +23,6 @@ const rules = {
   detachmentDetails: new Map(),
   dispositions: new Map(),
 } as unknown as LoadedRules
-const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
 const footer = 'Exported with App Version: v2.8.1 (149), Data Version: v995'
 
 /** A Gladius Task Force list of one Intercessor Squad as the official app exports it. */

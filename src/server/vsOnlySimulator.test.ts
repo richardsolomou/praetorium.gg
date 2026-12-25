@@ -13,8 +13,8 @@ import { vsFirstPickOf } from '../shared/vsDataPicks'
 import { vsRosterDefinitions } from '../shared/vsDataLegality'
 import { vsProfilesIndex } from '../shared/vsDataProfiles'
 import { gladiusTaskForce, intercessorSquad, spaceMarines, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
+import { record } from '../core/vsRecord.fixtures'
 
-const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
 const squad = intercessorSquad.unit
 const wargear = (name: string) => `${squad}.${name}`
 const command = wargear('squad-command')

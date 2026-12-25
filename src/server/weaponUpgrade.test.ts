@@ -4,13 +4,13 @@ import type { Datasheet } from '../core/datasheet'
 import { rosterCombatant } from '../shared/rosterCombatRules'
 import { rosterLoadoutDatasheets } from '../shared/rosterReads'
 import { gladiusList, gladiusTaskForce, spaceMarines, vsOnlyLoaded, vsOnlyProfiled } from './vsOnly.fixtures'
+import { record } from '../core/vsRecord.fixtures'
 
 const captain = 'space-marines.captain-in-gravis-armour'
 /** The saved datasheet entry the frozen maps read as the Captain. */
 const captainEntry = '152d-fdb1-dfcd-2251'
 const rifle = `${captain}.boltstorm-rifle`
 const improved = `${gladiusTaskForce.id}.master-crafted`
-const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
 
 /** A Captain holding two alike rifles, and an Enhancement that improves one, with the empty combat reading VS Data gives it. */
 const loaded = vsOnlyProfiled(

@@ -5,6 +5,7 @@ import { structuredRosterFile } from '../core/structuredRosterFile'
 import { pricedRosterExport } from '../shared/rosterFiles'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
 import { gladiusList, intercessorSquad, spaceMarines, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
+import { record } from '../core/vsRecord.fixtures'
 
 const loaded = vsOnlyCatalogue()
 const list = { ...gladiusList, detachmentIds: [...gladiusList.detachmentIds] }
@@ -74,7 +75,6 @@ describe('a list exported with no BSData definitions', () => {
 
   it('names a unit only the release its pick was saved in still fields as left out of the Tabletop Simulator file, and keeps the rest', () => {
     const captain = { entryId: '152d-fdb1-dfcd-2251', unit: 'space-marines.captain-in-gravis-armour' }
-    const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
     const earlier = vsOnlyLoaded({
       definitions: {
         unit: {

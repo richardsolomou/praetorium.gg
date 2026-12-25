@@ -15,6 +15,7 @@ import { ability, bookOf, onRoster } from './catalogue.fixtures'
 import { vsDataReleaseFiles, writeFiles } from './vsData.fixtures'
 import { gladiusList, spaceMarines, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
 import { compactVsDataRelease } from './vsDataRelease'
+import { record } from '../core/vsRecord.fixtures'
 
 /** A `cpGain` block for every moment VS Data spells, as its release publishes them, by the profile that holds each. */
 const blocks: Record<string, { name: string; cpGain: unknown }> = {
@@ -77,7 +78,6 @@ function compacted(
  * one whose gain a choice decides.
  */
 function loadedRelease() {
-  const definition = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const { facts, records } = compacted([
     ...Object.entries(blocks).map(([profile, { name, cpGain }]) =>
       rule(`host.test.${profile}`, name, { cpGain }, profile === 'unproven' ? [] : [`bsdata.${profile}`]),
@@ -100,11 +100,11 @@ function loadedRelease() {
           unavailable: [],
           points: [],
           definitions: {
-            faction: { host: definition('Host', {}) },
-            unit: { 'host.warrior': definition('Warrior', { faction: 'host', keywords: [], sizes: [1] }) },
-            model: { 'host.warrior.model': definition('Warrior', { unit: 'host.warrior', min: 1, max: 1, wargear: {} }) },
+            faction: { host: record('Host', {}) },
+            unit: { 'host.warrior': record('Warrior', { faction: 'host', keywords: [], sizes: [1] }) },
+            model: { 'host.warrior.model': record('Warrior', { unit: 'host.warrior', min: 1, max: 1, wargear: {} }) },
             detachment: {
-              'host.companions': definition('Companions', {
+              'host.companions': record('Companions', {
                 faction: 'host',
                 rules: ['host.test.oath', 'host.test.cunning', 'host.test.vigilance'],
               }),
@@ -137,12 +137,11 @@ function loadedRelease() {
 function captainAttach(held: Record<string, unknown>): Command {
   const captain = 'space-marines.test-captain'
   const ids = Object.keys(held).map((name) => `space-marines.${name.toLowerCase().replaceAll(' ', '-')}`)
-  const definition = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const loaded = vsOnlyCatalogue(
     vsOnlyLoaded({
       definitions: {
         unit: {
-          [captain]: definition('Test Captain', {
+          [captain]: record('Test Captain', {
             faction: spaceMarines.faction,
             coreAbilities: [],
             factionKeywords: ['ADEPTUS ASTARTES'],
@@ -151,7 +150,7 @@ function captainAttach(held: Record<string, unknown>): Command {
             armyRules: ids,
           }),
         },
-        model: { [`${captain}.captain`]: definition('Test Captain', { unit: captain, min: 1, max: 1, wargear: {} }) },
+        model: { [`${captain}.captain`]: record('Test Captain', { unit: captain, min: 1, max: 1, wargear: {} }) },
       },
       factions: [
         {
@@ -311,7 +310,6 @@ it('folds a log without frozen claims as before, a claim logged against one stil
 })
 
 describe('an ability a bought Detachment rule gives some models', () => {
-  const definition = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   // As Cold Fervour gives NEKROSOR AMMENTAR models Strategic Commander, the shared record whose CP it gains.
   const legion = (grant: Record<string, unknown>, shared: Record<string, string[]> = {}, unitRules: Record<string, string[]> = {}) => {
     const { facts, records } = compacted([
@@ -351,8 +349,8 @@ describe('an ability a bought Detachment rule gives some models', () => {
             unavailable: [],
             points: [],
             definitions: {
-              faction: { host: definition('Host', {}) },
-              detachment: { 'host.legion': definition('Legion', { faction: 'host', rules: ['host.legion.fervour'] }) },
+              faction: { host: record('Host', {}) },
+              detachment: { 'host.legion': record('Legion', { faction: 'host', rules: ['host.legion.fervour'] }) },
             },
           },
           { books: { cat: 'host' }, detachments: { legion: 'host.legion' }, units: {}, enhancements: {} },

@@ -17,6 +17,7 @@ import { vsFirstPickOf } from '../../src/shared/vsDataPicks'
 import { detachmentReference } from '../../src/shared/detachmentReference'
 import type { LoadedRules } from '../../src/shared/rules'
 import { offlineRoster } from '../../src/client/offline/offlineRoster.fixtures'
+import { record } from '../../src/core/vsRecord.fixtures'
 
 it('holds the Detachment details of a faction no offered faction carries under its plain ID, as the service answers them', () => {
   const loaded = bookOf({
@@ -173,7 +174,6 @@ it.each([null, 1, 'invalid', { base: false }, { base: true, version: 1, revision
 )
 
 describe('a rules version with no BSData tree', () => {
-  const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
   const captain = 'space-marines.captain-in-gravis-armour'
   /** The saved datasheet entry the frozen maps read as the Captain. */
   const captainEntry = '152d-fdb1-dfcd-2251'

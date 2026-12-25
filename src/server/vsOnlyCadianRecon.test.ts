@@ -4,10 +4,10 @@ import { vsUnitProblems } from '../core/vsDataUnit'
 import { vsDefinitionsOf } from '../shared/vsDataBuild'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
 import { vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
+import { record } from '../core/vsRecord.fixtures'
 
 const unit = 'astra-militarum.cadian-recon-squad'
 const id = (name: string) => `${unit}.${name}`
-const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
 
 /** The release's records for a Cadian Recon Squad (v0.18.28): IDs, names and numbers. */
 const reconRecords: VsDataConstruction['definitions'] = {

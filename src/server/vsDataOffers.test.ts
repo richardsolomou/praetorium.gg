@@ -9,8 +9,8 @@ import { vsFirstPickOf } from '../shared/vsDataPicks'
 import { offeredDetachments, vsUnitName } from '../shared/vsDataOffers'
 import type { RosterPick } from '../core/roster'
 import { categories, onRoster, points, shelfOf } from './catalogue.fixtures'
+import { record } from '../core/vsRecord.fixtures'
 
-const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 const unitIn = (faction: string) => ({ faction, keywords: ['INFANTRY'], sizes: [1] })
 const vsRoster = vsRosterData(
   {

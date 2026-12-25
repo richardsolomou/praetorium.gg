@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { vsCurrentOf } from './vsCurrent'
 import { vsRosterData } from './vsDataLegality'
 import { vsDefinitionsOf } from './vsDataBuild'
+import { record } from '../core/vsRecord.fixtures'
 
-const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 const roster = () =>
   vsRosterData(
     {

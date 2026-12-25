@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { grantedArmyRuleOf } from './datasheetDescriptions'
+import { record } from '../core/vsRecord.fixtures'
 
-const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 const loadedWith = (faction: Record<string, ReturnType<typeof record>>) =>
   ({
     vsRoster: {

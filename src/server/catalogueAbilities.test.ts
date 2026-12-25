@@ -10,9 +10,9 @@ import { rosterDatasheet, rosterLoadoutDatasheets } from '../shared/rosterReads'
 import { defaultSnapshot, unitTotal } from '../shared/combatSnapshots'
 import { combatUnitTarget } from '../core/combatUnit'
 import type { RosterPick } from '../core/roster'
+import { record } from '../core/vsRecord.fixtures'
 
 describe('the stat lines a VS pick’s carried wargear changes for some of a line’s models', () => {
-  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const drone = 'host.team.shield-drone'
   const halo = 'host.team.iron-halo'
   const shelfWith = (line: string, rename?: string, facts: Record<string, unknown> = {}, printed = false) => ({
@@ -127,7 +127,6 @@ describe('the stat lines a VS pick’s carried wargear changes for some of a lin
 })
 
 describe('the invulnerable saves a VS pick’s list gives it on its builder sheet', () => {
-  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const synaptoprescience = 'host.swarm.synaptoprescience'
   const shield = 'host.pack.scattershield'
   const [leader, rider, hound] = ['host.pack.leader', 'host.pack.rider', 'host.pack.hound']
@@ -276,7 +275,6 @@ describe('the invulnerable saves a VS pick’s list gives it on its builder shee
 
 // A Broadside's Shas'ui and Shas'vre stand on VS Data's one line, and each may take up to two Shield Drones (#3700).
 describe('the stat line a VS pick’s bearers of different counts of a piece share', () => {
-  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const drone = 'host.suits.shield-drone'
   const [ui, vre] = ['host.suits.shasui', 'host.suits.shasvre']
   const drones = (carrier: string) =>
@@ -368,7 +366,6 @@ describe('the stat line a VS pick’s bearers of different counts of a piece sha
 })
 
 describe('the abilities a Detachment VS Data defines grants', () => {
-  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const keywords = ['Character', 'Skitarii', 'Infantry', 'Tech-Priest', 'Vehicle']
   const unitOf = (id: string, name: string, held: string[], profiles: ReturnType<typeof ability>[] = []) => ({
     id,

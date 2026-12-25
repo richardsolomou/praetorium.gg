@@ -7,6 +7,7 @@ import type { LoadedRules } from '../shared/rules'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
 import { inBook } from '../shared/vsDataPoints'
 import { gladiusList, intercessorSquad, spaceMarines, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
+import { record } from '../core/vsRecord.fixtures'
 
 const loaded = vsOnlyCatalogue()
 const list = { ...gladiusList, detachmentIds: [...gladiusList.detachmentIds], disposition: null }
@@ -244,7 +245,6 @@ describe('a saved pick nothing builds, beside the picks it joins', () => {
 })
 
 describe('a pick VS Data builds but prices at none of its sizes', () => {
-  const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
   const culexus = 'imperial-agents.culexus-assassin'
   const grenadiers = 'astra-militarum.death-korps-grenadier-squad'
   // Each fields one size and is priced only at another, so VS Data has no price for the pick as built.

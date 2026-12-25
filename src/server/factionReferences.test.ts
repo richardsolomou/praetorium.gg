@@ -4,6 +4,7 @@ import { detachmentNamed, detachmentsOffering, factionIndexFor, factionsFor, isR
 import type { LoadedRules } from '../shared/rules'
 import { vsRosterData } from '../shared/vsDataLegality'
 import { referenceFactionDatasheets } from './referenceCatalogue'
+import { record } from '../core/vsRecord.fixtures'
 
 describe('joining catalogue detachments to their rules reference', () => {
   it('joins the verified singular BSData label to the plural Game Datacards label', () => {
@@ -30,7 +31,6 @@ describe('joining catalogue detachments to their rules reference', () => {
     ["Forgefather's Seekers", 'salamanders', false],
   ])('links %s to the book that plays its VS Data record’s faction', (name, owner, expected) => {
     const loaded = bookOf({ name: 'Space Marines', selectionEntries: [{ id: 'unit', name: 'Unit', type: 'unit' }] })
-    const record = (recordName: string, data: Record<string, unknown>) => ({ name: recordName, data: { formatVersion: 2, ...data } })
     const vsRoster = vsRosterData(
       {
         release: 'test',
@@ -105,7 +105,6 @@ describe('joining catalogue detachments to their rules reference', () => {
 })
 
 it('counts each Enhancement and Upgrade a Detachment page lists once, as its VS Data record lists them', () => {
-  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const book = bookOf({
     name: 'Deathwatch',
     selectionEntries: [{ id: 'unit', name: 'Unit', type: 'unit' }],
@@ -197,7 +196,6 @@ it('counts each Enhancement and Upgrade a Detachment page lists once, as its VS 
 })
 
 it("reads a chapter's army rules and Detachment pages from its VS Data records, never from a card alone", () => {
-  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const option = (id: string, name: string) => ({ id, name, type: 'upgrade' as const })
   const book = bookOf({
     name: 'Deathwatch',

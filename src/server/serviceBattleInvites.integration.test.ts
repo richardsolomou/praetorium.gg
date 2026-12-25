@@ -13,13 +13,7 @@ import { ProductOperator } from './productOperator'
 import { ProductRepository } from './productRepository'
 import { PraetoriumService } from './service'
 import { foldHistory } from './services/battleHistory'
-
-/** The status and words of a refusal the service throws as a `Response`. */
-const refusal = (pending: Promise<unknown>) =>
-  pending.then(
-    () => null,
-    async (thrown: Response) => ({ status: thrown.status, text: await thrown.text() }),
-  )
+import { refusal } from './service.fixtures'
 
 describe.skipIf(!process.env.DATABASE_URL)('joining a battle through its link', () => {
   let fresh: Awaited<ReturnType<typeof freshDatabase>>

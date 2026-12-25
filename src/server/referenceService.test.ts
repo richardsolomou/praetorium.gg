@@ -7,6 +7,7 @@ import { missionMatchup, referenceRecord, referenceUnits, referenceFaction } fro
 import type { LoadedRules } from '../shared/rules'
 import { editionCatalogueId } from '../core/catalogueEdition'
 import { spaceMarines, intercessorSquad, VS_ONLY_RULES_VERSION, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
+import { record } from '../core/vsRecord.fixtures'
 
 const lordsCorpus = (): ReferenceCorpus => ({
   catalogue: {
@@ -37,8 +38,6 @@ const lordsCorpus = (): ReferenceCorpus => ({
   revision: 'snapshot',
   summaries: ruleSummaryFinder(null),
 })
-
-const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
 
 /** A one-model unit of `faction` a release defines and prices at 60 points, as `vsOnlyLoaded` takes it. */
 const pricedUnit = (id: string, name: string, faction: string, keywords: string[]) => ({

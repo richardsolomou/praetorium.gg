@@ -11,6 +11,7 @@ import type { RepositoryPort } from './productRepository'
 import { PraetoriumService } from './service'
 import { ROSTER_NOT_USABLE } from '../core/rosterUse'
 import { submitSchema } from '../contracts/schemas'
+import { record } from '../core/vsRecord.fixtures'
 
 vi.mock('./app', () => ({ app: vi.fn() }))
 
@@ -266,7 +267,6 @@ it('refuses a faction-only army whose Detachments cost more than the battle size
 })
 
 it('refuses a faction-only army two of whose Detachments VS Data keeps apart, or one taken twice, though their points fit', async () => {
-  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const vsRoster = vsRosterData(
     {
       release: 'test',

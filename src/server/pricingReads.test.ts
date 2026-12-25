@@ -5,6 +5,7 @@ import { vsRosterData } from '../shared/vsDataLegality'
 import { bookOf, onRoster, points, shelfOf } from './catalogue.fixtures'
 import { gladiusList, gladiusTaskForce, intercessorSquad, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
 import type { PriceInput } from '../contracts/schemas'
+import { record } from '../core/vsRecord.fixtures'
 
 // What pricing's callers read from a saved list: the library's total and fallback name (`calculateRosterTotals`) and the
 // errors the builder shows (`calculateRosterPrice`).
@@ -84,7 +85,6 @@ describe('a list priced without its catalogue', () => {
 
 describe('a saved VS pick pricing builds by the catalogue instead', () => {
   // The Mob's VS Data takes an Axe in its Arms, which the catalogue's tree offers too.
-  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const vsRoster = vsRosterData(
     {
       release: 'test',
@@ -135,7 +135,6 @@ describe('a saved VS pick pricing builds by the catalogue instead', () => {
 // A pick holding wargear the release retired, whose datasheet has no catalogue tree, comes back as its datasheet's first VS
 // pick to reselect, keeping the Warlord and Enhancement the release still holds (`firstVsPickBuilt`).
 describe('a VS pick rebuilt with no catalogue tree', () => {
-  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const lord = 'space-marines.test-lord'
   const crown = `${gladiusTaskForce.id}.crown`
   const loaded = vsOnlyCatalogue(

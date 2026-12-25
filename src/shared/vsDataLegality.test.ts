@@ -13,8 +13,8 @@ import {
 } from './vsDataLegality'
 import { textFactsOfVsData } from './vsDataEffects'
 import { checkVsRoster, keywordsOf, vsUnitAllowance, type VsRoster } from '../core/vsDataRoster'
+import { record } from '../core/vsRecord.fixtures'
 
-const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 const data = vsRosterData(
   {
     release: 'test',

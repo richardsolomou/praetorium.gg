@@ -2,8 +2,8 @@ import { expect, it } from 'vitest'
 import { type VsDataConstruction, vsDataDefinitions } from '../core/vsDataConstruction'
 import { rosterXml } from './battleScribeXml'
 import { vsDataUnitXml } from './vsDataBattleScribeRoster'
+import { record } from '../core/vsRecord.fixtures'
 
-const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 const weapon = (name: string, wargear: string) =>
   record(name, { unit: 'host.squad', wargear, range: 24, attacks: 1, skill: 3, strength: 4, armourPenetration: 0, damage: 1 })
 const construction: VsDataConstruction = {

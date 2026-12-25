@@ -20,8 +20,8 @@ import {
   vsOnlyLoaded,
   vsOnlyProfiled,
 } from './vsOnly.fixtures'
+import { record } from '../core/vsRecord.fixtures'
 
-const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
 const captain = 'space-marines.captain-in-gravis-armour'
 const enhancement = (name: string) => `${gladiusTaskForce.id}.${name}`
 const [adept, armour, laurels] = [enhancement('adept-of-the-codex'), enhancement('artificer-armour'), enhancement('laurels-of-triumph')]

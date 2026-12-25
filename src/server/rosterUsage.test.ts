@@ -19,6 +19,7 @@ import {
   vsOnlyProfiled,
 } from './vsOnly.fixtures'
 import { vsRosterData } from '../shared/vsDataLegality'
+import { record } from '../core/vsRecord.fixtures'
 
 vi.mock('./app', () => ({ app: vi.fn() }))
 
@@ -322,7 +323,6 @@ it('fields alerts set after a list was sealed', async () => {
 })
 
 describe('the wounds a battle freezes for a VS pick', () => {
-  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const shield = 'host.captain.relic-shield'
   const storm = 'host.terminators.storm-shield'
   const plate = 'host.broadsides.plate'

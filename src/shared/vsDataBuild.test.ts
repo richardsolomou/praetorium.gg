@@ -6,8 +6,8 @@ import { rosterDatasheetSelections } from './rosterDatasheetContext'
 import { textFactsOfVsData } from './vsDataEffects'
 import { vsRosterData } from './vsDataLegality'
 import { onRoster } from '../server/catalogue.fixtures'
+import { record } from '../core/vsRecord.fixtures'
 
-const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 const vsRoster = vsRosterData(
   {
     release: 'test',

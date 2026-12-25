@@ -3,8 +3,8 @@ import type { Stratagem } from '../core/battle'
 import type { VsDataConstruction } from '../core/vsDataConstruction'
 import type { LoadedRules } from './rules'
 import { vsArmyRules, vsDetachmentPlayedStratagems, vsDetachmentRecord, withVsDetachmentRecord } from './detachmentRecords'
+import { record } from '../core/vsRecord.fixtures'
 
-const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 const construction: VsDataConstruction = {
   release: 'test',
   rulesVersion: { edition: '11th', update: 'test' },

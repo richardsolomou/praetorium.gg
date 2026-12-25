@@ -1,10 +1,10 @@
 import { vsDataDefinitions } from './vsDataConstruction'
+import { record } from './vsRecord.fixtures'
 
 /**
  * A small book: a squad whose sergeant and troopers swap rifles, a Character, a band of two freely counted models, a
  * tank whose sponsons come as one pair of flamers, and Character units whose Warlord model the roster can change.
  */
-const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 export const definitions = vsDataDefinitions({
   release: 'test',
   rulesVersion: { edition: '11th', update: 'test' },

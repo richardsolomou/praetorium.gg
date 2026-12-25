@@ -3,20 +3,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Command } from '../core/battle'
 import { builtRoster } from '../core/battle.fixtures'
 import { scoringMoment } from '../core/scoringDraft'
-import { user } from '../db/authSchema'
 import { freshDatabase } from '../db/testDatabase'
 import { AccountRepository } from './accountRepository'
 import { ProductOperator } from './productOperator'
 import { ProductRepository } from './productRepository'
 import { PraetoriumService } from './service'
 import { foldHistory } from './services/battleHistory'
-
-/** The status and words of a refusal the service throws as a `Response`. */
-const refusal = (pending: Promise<unknown>) =>
-  pending.then(
-    () => null,
-    async (thrown: Response) => ({ status: thrown.status, text: await thrown.text() }),
-  )
+import { refusal, seedAccounts } from './service.fixtures'
 
 describe.skipIf(!process.env.DATABASE_URL)('a group organizer refereeing a game', () => {
   let fresh: Awaited<ReturnType<typeof freshDatabase>>
@@ -40,17 +33,7 @@ describe.skipIf(!process.env.DATABASE_URL)('a group organizer refereeing a game'
     )
     const names = ['Olivia', 'Rita', 'Alice', 'Bob', 'Carol', 'Pat', 'Mallory'] as const
     const ids = Object.fromEntries(names.map((name) => [name, randomUUID()])) as Record<(typeof names)[number], string>
-    const now = new Date()
-    await fresh.database.insert(user).values(
-      Object.entries(ids).map(([name, id]) => ({
-        id,
-        name,
-        email: `${id}@example.com`,
-        emailVerified: true,
-        createdAt: now,
-        updatedAt: now,
-      })),
-    )
+    await seedAccounts(fresh.database, ids)
     const groups = service.groupService
     const { token } = await groups.createGroup(ids.Olivia, {
       name: 'Tuesday games',

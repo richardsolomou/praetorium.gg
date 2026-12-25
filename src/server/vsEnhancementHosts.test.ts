@@ -5,12 +5,12 @@ import { calculateRosterPrice } from '../shared/pricing'
 import { textFactsOfVsData } from '../shared/vsDataEffects'
 import { vsRosterData } from '../shared/vsDataLegality'
 import { bookOf, categories, onRoster } from './catalogue.fixtures'
+import { record } from '../core/vsRecord.fixtures'
 
 // VS picks whose held rules add hosts, checked as a list is (`calculateRosterPrice`): a Warboss's Kaptin's Hat and a
 // Technomancer's Murdermind, Enhancements whose hosts the catalogue's associations no longer give, under the role each
 // bearer's VS Data record gives it (the Technomancer supports, as v0.18.29's record says), and a Master of Executions'
 // unit ability adding Legionaries, which its record allows only in Pactbound Zealots and only beside a unit sharing its Mark.
-const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 const unit = (name: string, keywords: string[] = [], abilities: string[] = []) =>
   record(name, { faction: 'host', keywords: ['INFANTRY', ...keywords], sizes: [1], ...(abilities.length ? { abilities } : {}) })
 const model = (name: string, owner: string) => record(name, { unit: owner, min: 1, max: 1, wargear: {} })

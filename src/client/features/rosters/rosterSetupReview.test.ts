@@ -8,6 +8,7 @@ import type { FormatRuleId } from '../../../core/battle'
 import { vsRosterData } from '../../../shared/vsDataLegality'
 import type { LoadedCatalogue } from '../../../shared/catalogueIndex'
 import { bookOf, categories, enhancement, onRoster } from '../../../server/catalogue.fixtures'
+import { record } from '../../../core/vsRecord.fixtures'
 
 const mocks = vi.hoisted(() => ({ price: vi.fn(), load: vi.fn(), owner: 'alice' as string | null, serverOnly: false }))
 vi.mock('../../functions', () => ({ priceRoster: mocks.price, sharedRoster: mocks.load }))
@@ -108,7 +109,6 @@ it('retains the library roster that was loaded for review rather than loading a 
 describe('a removed Detachment, priced and reported as the device prices and reports it', () => {
   // A legal list: a catalogue Captain whose Enhancements group offers a relic only under the second Detachment, which
   // VS Data also fields, and a squad only VS Data defines, so no catalogue datasheet stands for it.
-  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const vsRoster = vsRosterData(
     {
       release: 'test',

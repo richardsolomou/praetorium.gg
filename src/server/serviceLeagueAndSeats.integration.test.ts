@@ -2,19 +2,12 @@ import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Command } from '../core/battle'
 import { builtRoster } from '../core/battle.fixtures'
-import { user } from '../db/authSchema'
 import { freshDatabase } from '../db/testDatabase'
 import { AccountRepository } from './accountRepository'
 import { ProductOperator } from './productOperator'
 import { ProductRepository } from './productRepository'
 import { PraetoriumService } from './service'
-
-/** The status and words of a refusal the service throws as a `Response`. */
-const refusal = (pending: Promise<unknown>) =>
-  pending.then(
-    () => null,
-    async (thrown: Response) => ({ status: thrown.status, text: await thrown.text() }),
-  )
+import { refusal, seedAccounts } from './service.fixtures'
 
 describe.skipIf(!process.env.DATABASE_URL)('league scores, accounts and practice seats through the service', () => {
   let fresh: Awaited<ReturnType<typeof freshDatabase>>
@@ -34,17 +27,7 @@ describe.skipIf(!process.env.DATABASE_URL)('league scores, accounts and practice
     )
     const names = ['Olivia', 'Alice', 'Bob', 'Carol', 'Mallory', 'Practice'] as const
     const ids = Object.fromEntries(names.map((name) => [name, randomUUID()])) as Record<(typeof names)[number], string>
-    const now = new Date()
-    await fresh.database.insert(user).values(
-      Object.entries(ids).map(([name, id]) => ({
-        id,
-        name,
-        email: `${id}@example.com`,
-        emailVerified: true,
-        createdAt: now,
-        updatedAt: now,
-      })),
-    )
+    await seedAccounts(fresh.database, ids)
     return { service, operator, ids }
   }
 

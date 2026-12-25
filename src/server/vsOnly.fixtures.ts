@@ -28,6 +28,7 @@ import { frozenNameIn, vsPointsIn, vsRosterDefinitionsIn } from './vsDataPoints'
 import { vsDataReleaseFiles, writeFiles } from './vsData.fixtures'
 import { vsRuleRecordsIn } from './vsDataEffects'
 import { compactVsDataRelease } from './vsDataRelease'
+import { record } from '../core/vsRecord.fixtures'
 
 /** The current rules version, the base of `catalogue/composition.json`, whose release the fixture stands in for. */
 export const VS_ONLY_RULES_VERSION = 'mfm-1-7'
@@ -58,7 +59,6 @@ type RuleRecord = Parameters<typeof vsDataReleaseFiles>[0][number]
 /** What a test adds to the seed: roster records, points, and rule records. */
 export type VsOnlyRecords = { definitions?: Records; factions?: Factions; rules?: RuleRecord[] }
 
-const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
 const squad = intercessorSquad.unit
 const wargear = (name: string) => `${squad}.${name}`
 

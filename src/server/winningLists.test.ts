@@ -18,6 +18,7 @@ import { tournamentDiscoveryPage } from './tournamentDiscoveryPage'
 import { tournamentDiscoverySchema } from '../core/tournamentDiscovery'
 import { factionPage } from './listhammerLists.fixtures'
 import { vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
+import { record } from '../core/vsRecord.fixtures'
 
 // The pauses between requests are real time the tests have no use for.
 vi.mock(import('node:timers/promises'), async (original) => ({
@@ -416,16 +417,15 @@ it('serves verdicts imported under BSData on a catalogue read from VS Data alone
   const ultramarines = { book: '4029-9237-e8db-af55', calgar: '984d-c25b-86dd-9970' }
   // BSData's Emperor's Champion (Anointed) and Emperor's Champion are both VS Data's Emperor's Champion.
   const blackTemplars = { book: '36d3-36bc-68dd-40ac', anointed: '6026-02a5-3a68-b768' }
-  const record = (name: string, faction?: string) => ({ name, data: { formatVersion: 2, ...(faction ? { faction } : {}) } })
   const vsOnly = vsOnlyCatalogue(
     vsOnlyLoaded({
       definitions: {
         faction: { ultramarines: record('Ultramarines'), 'black-templars': record('Black Templars') },
         unit: {
-          'space-marines.marneus-calgar': record('Marneus Calgar', 'space-marines'),
-          'black-templars.emperors-champion': record("Emperor's Champion", 'black-templars'),
+          'space-marines.marneus-calgar': record('Marneus Calgar', { faction: 'space-marines' }),
+          'black-templars.emperors-champion': record("Emperor's Champion", { faction: 'black-templars' }),
           // No datasheet stands for it, so it is held under its own ID, which has no frozen name.
-          'space-marines.vs-only-unit': record('VS Only Unit', 'space-marines'),
+          'space-marines.vs-only-unit': record('VS Only Unit', { faction: 'space-marines' }),
         },
       },
     }),
@@ -510,7 +510,6 @@ it('counts a list once towards a unit it holds under two entry IDs, and finds it
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'winning-lists-'))
   const book = '36d3-36bc-68dd-40ac'
   const champion = { unit: 'black-templars.emperors-champion', entryId: 'ce18-4cb9-c844-c869', anointed: '6026-02a5-3a68-b768' }
-  const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
   const catalogue: LoadedCatalogue = vsOnlyCatalogue(
     vsOnlyLoaded({
       definitions: {

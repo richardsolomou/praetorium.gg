@@ -12,8 +12,8 @@ import {
   vsHeldAbilities,
   vsUnitAllowance,
 } from './vsDataRoster'
+import { record } from './vsRecord.fixtures'
 
-const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 const construction: VsDataConstruction = {
   release: 'test',
   rulesVersion: { edition: '11th', update: 'test' },

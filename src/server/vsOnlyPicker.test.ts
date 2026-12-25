@@ -11,8 +11,8 @@ import { compiledGlobalSearchIndex } from './globalSearch'
 import { referenceFactionDatasheets } from './referenceCatalogue'
 import { vsReferenceSlugsIn } from './vsReferencePages'
 import { gladiusTaskForce, intercessorSquad, spaceMarines, VS_ONLY_RULES_VERSION, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
+import { record } from '../core/vsRecord.fixtures'
 
-const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
 /** A second Space Marines Detachment, by the option ID saved lists hold it by and its VS Data record. */
 const phobos = { detachmentId: '395a-ed00-a55f-49da', id: 'space-marines.phobos-shadow-force' } as const
 /** The Exaction Squad, an ally the Space Marines book offered under its own datasheet, which the frozen maps keep. */

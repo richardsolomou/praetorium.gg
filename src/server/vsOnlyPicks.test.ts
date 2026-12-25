@@ -9,6 +9,7 @@ import { pickerUnitsFor } from '../shared/pickerUnits'
 import type { VsLoaded } from '../shared/vsLoaded'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { gladiusList, intercessorSquad, spaceMarines, VS_ONLY_RULES_VERSION, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
+import { record } from '../core/vsRecord.fixtures'
 
 const loaded = vsOnlyCatalogue()
 const { entryId } = intercessorSquad
@@ -92,7 +93,6 @@ describe('a native VS pick with no BSData definitions', () => {
 
 describe('the picker of a catalogue with no BSData definitions', () => {
   it('offers each unit by the entry ID saved lists hold, and one only VS Data defines by its unit', () => {
-    const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
     // A squad VS Data adds that no catalogue datasheet stood for, so no frozen ID names it.
     const added = 'space-marines.test-reivers'
     const withAdded = vsOnlyCatalogue(
@@ -123,7 +123,6 @@ describe('the picker of a catalogue with no BSData definitions', () => {
   })
 
   it('offers an ally its frozen datasheet stands for once, by that datasheet', () => {
-    const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
     // The Space Marines book offered the Exaction Squad as an ally under its own datasheet, which the frozen maps keep.
     const ally = 'imperial-agents.exaction-squad'
     const ability = `${ally}.test-warrant`
@@ -159,7 +158,6 @@ describe('the picker of a catalogue with no BSData definitions', () => {
   })
 
   it('finds a frozen datasheet by the abilities, weapons and wargear its VS Data records link', () => {
-    const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
     const squad = intercessorSquad.unit
     const ability = `${squad}.test-vigil`
     const searched = vsOnlyCatalogue(

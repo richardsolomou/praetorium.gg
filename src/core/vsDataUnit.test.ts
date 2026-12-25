@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { vsDataDefinitions } from './vsDataConstruction'
 import { vsFirstFielding, vsResized, vsUnitOptions, vsUnitProblems, vsWithChoice } from './vsDataUnit'
+import { record } from './vsRecord.fixtures'
 
-const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 const definitions = vsDataDefinitions({
   release: 'test',
   rulesVersion: { edition: '11th', update: 'test' },

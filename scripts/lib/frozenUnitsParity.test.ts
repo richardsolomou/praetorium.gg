@@ -16,6 +16,7 @@ import {
   readFrozenFile,
 } from './frozenUnitsParity'
 import type { SavedList } from './vsDataRosterParity'
+import { record } from '../../src/core/vsRecord.fixtures'
 
 const unit = (fields: Partial<FrozenUnit> = {}): FrozenUnit => ({
   entryId: 'host-squad',
@@ -155,7 +156,6 @@ describe('the frozen units gate', () => {
 
 // A unit only VS Data defines, in a catalogue that defines nothing (as `vsTransportBattle.test.ts` fields it): a transport
 // whose profiles alone give its wounds and capacity, fielded twice with the second starting embarked in the first.
-const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 const vsRoster = vsRosterData(
   {
     release: 'test',

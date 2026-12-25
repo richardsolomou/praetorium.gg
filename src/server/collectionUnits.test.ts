@@ -3,8 +3,7 @@ import { collectionDatasheets, groupCollection } from '../core/collection'
 import { compileCanonicalCatalogue } from './canonicalCatalogue'
 import { collectionUnitsFor } from './collectionUnits'
 import { intercessorSquad, spaceMarines, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
-
-const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
+import { record } from '../core/vsRecord.fixtures'
 
 /** The seed release with a unit no frozen map names, which lists hold by its VS Data ID (`vs:`) and which has its own page. */
 const bunker = 'space-marines.storm-bunker'

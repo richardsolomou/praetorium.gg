@@ -8,6 +8,7 @@ import type { VsDataUnits } from '../shared/vsData'
 import type { VsDataSummaries } from './vsDataSummaries'
 import { searchAll } from '../core/referenceSearch'
 import { intercessorSquad, spaceMarines, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
+import { record } from '../core/vsRecord.fixtures'
 
 const summary = (text: string): RuleSummary => ({ blocks: [{ paragraph: [{ text }] }], questions: [] })
 
@@ -27,8 +28,6 @@ const releaseOf = (units: Partial<VsDataUnits>, byKey: Record<string, RuleSummar
     coreRules: () => ({}),
     summariesIn: () => ({ records: {}, texts: {}, entries: {} }),
   }) as Partial<VsDataSummaries> as VsDataSummaries
-
-const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
 
 const ability = (id: string, name: string, text: string) => ({
   id,

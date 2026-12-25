@@ -3,11 +3,11 @@ import { saveRosterSchema } from '../contracts/schemas'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
 import type { VsLoaded } from '../shared/vsLoaded'
 import { gladiusList, spaceMarines, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
+import { record } from '../core/vsRecord.fixtures'
 
 const captain = 'space-marines.captain-in-gravis-armour'
 /** The saved datasheet entry the frozen maps read as the Captain in Gravis Armour. */
 const captainEntry = '152d-fdb1-dfcd-2251'
-const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 
 /** The VS Data seed with a Captain in Gravis Armour, priced as the release prices one. */
 const captainRecords = {

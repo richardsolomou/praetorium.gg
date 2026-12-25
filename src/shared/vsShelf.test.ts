@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { vsDataDefinitions } from '../core/vsDataConstruction'
 import { vsShelfOf } from './cataloguePicker'
+import { record } from '../core/vsRecord.fixtures'
 
-const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
 const unit = (keywords: string[]) => record('Unit', { faction: 'test', keywords, sizes: [2] })
 const model = (unitId: string, keywords: string[] = []) => record('Model', { unit: unitId, min: 1, max: 1, wargear: {}, keywords })
 

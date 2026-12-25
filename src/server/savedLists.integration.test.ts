@@ -8,18 +8,12 @@ import { ProductOperator } from './productOperator'
 import { ProductRepository } from './productRepository'
 import { saveList, savedListKeys, savedListsPage } from './savedLists'
 import { PraetoriumService } from './service'
+import { refusal } from './service.fixtures'
 
 // Saved lists read the application's repository and service. Here both run against a fresh database; only tournament
 // lists, which live in files the importer writes, and telemetry stand in.
 const { instance } = vi.hoisted(() => ({ instance: {} as Record<string, unknown> }))
 vi.mock('./app', () => ({ app: () => instance }))
-
-/** The status and words of a refusal the server throws as a `Response`. */
-const refusal = (pending: Promise<unknown>) =>
-  pending.then(
-    () => null,
-    async (thrown: Response) => ({ status: thrown.status, text: await thrown.text() }),
-  )
 
 describe.skipIf(!process.env.DATABASE_URL)('saved lists', () => {
   let fresh: Awaited<ReturnType<typeof freshDatabase>>
