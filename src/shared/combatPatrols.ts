@@ -32,7 +32,7 @@ export function combatPatrolsFor(loaded: VsLoaded, catalogueId: string): CombatP
 /** A patrol's Enhancements with the rule each is, and its other rules, each part only where the release has any. */
 function patrolRulesOf(rules: NonNullable<CombatPatrolData['rules']>, enhancements: CombatPatrol['enhancements']) {
   const typed = (ruleType: string) =>
-    rules.filter((rule) => rule.ruleType === ruleType).map((rule) => ({ id: patrolRuleId(rule), vsId: rule.id, name: rule.name }))
+    rules.flatMap((rule) => (rule.name && rule.ruleType === ruleType ? [{ id: patrolRuleId(rule), vsId: rule.id, name: rule.name }] : []))
   const named = (ruleType: string) => typed(ruleType).map(({ id, name }) => ({ id, name }))
   const ofEnhancement = new Map(typed('enhancement').map(({ id, vsId }) => [vsId, id]))
   const armyRules = named('army-rule')

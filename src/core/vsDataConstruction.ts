@@ -357,7 +357,8 @@ export type CombatPatrolData = {
 export type PatrolRuleData = {
   kind: 'ability' | 'patrol-rule'
   id: string
-  name: string
+  /** Absent, as the rest is, from a file written before a patrol's rules were read, which shows none of them. */
+  name?: string
   ruleType?: string
   /** A Stratagem's cost and timing, as the summaries file types any other's (`vsDataStratagemSchema`). */
   stratagem?: unknown

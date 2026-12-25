@@ -67,13 +67,11 @@ function patrolSheet(unit: UnitData, units: readonly UnitData[], glossary: reado
         const name = !typed.models && coreAbilityName(typed)
         return name ? [{ id: `core-ability:${typed.ability}`, name, description: null, kind: 'core' }] : []
       }),
-      ...(unit.abilities ?? []).map((rule) => ({
-        id: patrolRuleId(rule),
-        name: rule.name,
-        description: null,
-        kind: 'datasheet' as const,
-        vsDataId: patrolRuleId(rule),
-      })),
+      ...(unit.abilities ?? []).flatMap((rule) =>
+        rule.name
+          ? [{ id: patrolRuleId(rule), name: rule.name, description: null, kind: 'datasheet' as const, vsDataId: patrolRuleId(rule) }]
+          : [],
+      ),
     ],
     composition: [],
     loadout: null,
