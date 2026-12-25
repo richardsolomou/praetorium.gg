@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.371.0 (2026-12-25)
+
+### Minor Changes
+
+- 777f7b0: [rosters] Discover now shows many more tournament lists, including ones that didn't finish near the top.
+- 777f7b0: [rosters] Tournament lists now show their record, such as 5–1, and you can filter them by undefeated, one loss, or two or more losses.
+
 ## 0.370.4 (2026-12-25)
 
 ### Patch Changes
