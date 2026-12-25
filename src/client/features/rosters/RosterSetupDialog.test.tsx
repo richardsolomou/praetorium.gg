@@ -9,10 +9,13 @@ import { type RosterSetup, RosterSetupDialog, type RosterSetupFaction } from './
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const verified = Promise.withResolvers<void>()
+let finishVerifying = () => {}
+const verified = new Promise<void>((resolve) => {
+  finishVerifying = resolve
+})
 vi.mock('./rosterSetupReview', () => ({
   reviewRosterSetup: async (source: object, setup: RosterSetup) => ({ source, candidate: { ...source, ...setup } }),
-  verifySetupReview: () => verified.promise,
+  verifySetupReview: () => verified,
 }))
 vi.mock('./SetupConsequences', () => ({ SetupConsequences: () => null }))
 vi.mock('../../functions', async (importOriginal) => ({
@@ -59,18 +62,20 @@ it('converts as Keep the original stood when confirmed, and holds it still while
   )
   const button = (label: string) => [...document.querySelectorAll('button')].find((each) => each.textContent === label)
   const keep = () => document.querySelector<HTMLElement>('[role="switch"]')
+  // The control its label points at: happy-dom presses that again for a click on the switch itself, which no browser does.
+  const pressKeep = () => press(document.querySelector<HTMLLabelElement>('label:has([role="switch"])')?.control)
   const press = (element: HTMLElement | null | undefined) => act(async () => element!.click())
   try {
     await press(button('Convert roster'))
     await vi.waitFor(() => expect(keep()).not.toBeNull())
-    await press(keep())
+    await pressKeep()
     expect(keep()!.getAttribute('aria-checked')).toBe('true')
     await press(button('Confirm changes'))
     await vi.waitFor(() => expect(button('Saving…')).toBeDefined())
-    await press(keep())
+    await pressKeep()
     expect(keep()!.getAttribute('aria-checked')).toBe('true')
     expect(onSave).not.toHaveBeenCalled()
-    await act(async () => verified.resolve())
+    await act(async () => finishVerifying())
     await vi.waitFor(() => expect(onSave).toHaveBeenCalledOnce())
     expect(onSave.mock.calls[0]![2]).toEqual({ keepOriginal: true })
   } finally {
