@@ -3,7 +3,7 @@ import type { DefinitionKind, VsDataDefinitions } from './vsDataConstruction'
 
 type Ref = { kind: DefinitionKind; id: string }
 
-/** Every VS Data reference a pick of `unit` holds, as VS Data's `rosterRefs` lists a saved roster unit's. */
+/** As VS Data's `rosterRefs` lists a saved roster unit's. */
 export function vsPickRefs(unit: string, vs: VsPick): Ref[] {
   return [
     { kind: 'unit', id: unit },
@@ -19,16 +19,16 @@ export function vsPickRefs(unit: string, vs: VsPick): Ref[] {
 }
 
 /**
- * The references a rules version does not hold as current, as VS Data's `checkUpgrade` finds them. Its definitions keep
- * current records only, so an aliased, retired or absent ID is a finding too, which a reader acts on by letting the pick go.
+ * Definitions keep current records only, so an aliased, retired or absent ID is a finding too, which a reader acts on by
+ * letting the pick go.
  */
 export function vsUpgradeFindings(definitions: VsDataDefinitions, refs: readonly Ref[]): Ref[] {
   return refs.filter((ref) => !definitions.get(ref.kind, ref.id) || (ref.kind === 'unit' && definitions.unavailable.has(ref.id)))
 }
 
 /**
- * A pick's `vs` as `unit` reads it in a rules version: kept where VS Data finds nothing to act on and its models and
- * options are the unit's own, else none, so the pick reads as its catalogue choices, as one saved before VS Data did.
+ * Undefined unless VS Data finds nothing to act on and its models and options are the unit's own, so the pick reads as its
+ * catalogue choices.
  */
 export function vsPickIn(definitions: VsDataDefinitions, unit: string, vs: VsPick): VsPick | undefined {
   if (vsUpgradeFindings(definitions, vsPickRefs(unit, vs)).length) return undefined
@@ -41,9 +41,8 @@ const LANCES = 'adeptus-custodes.venatari-with-verutum-lances'
 const DESTROYERS = 'adeptus-custodes.venatari-with-kinetic-destroyers'
 
 /**
- * Datasheets a retired rules version armed by an option that a later one split into a datasheet per loadout: `option`
- * swapped `own` on any number of the squad's models for `swapped`, or for all of `parts` listed one by one, which only
- * the `to` datasheet carries now. MFM 1.7 did so to Venatari Custodians.
+ * A later version split these into a datasheet per loadout, as MFM 1.7 did Venatari Custodians: `option` swapped `own` for
+ * `swapped`, or for all of `parts` listed one by one, which only `to` carries now.
  */
 const SPLIT_DATASHEETS: Readonly<
   Record<
@@ -62,9 +61,8 @@ const SPLIT_DATASHEETS: Readonly<
 }
 
 /**
- * A pick of a split datasheet (`SPLIT_DATASHEETS`) as the datasheet its models were armed as: its own where none swapped,
- * the other where all did. None for a squad that mixed the two, or held only part of the swap, since neither datasheet
- * fields what the player did: the list asks them to reselect it.
+ * Undefined for a squad that mixed the two or held only part of the swap, since neither datasheet fields what the player
+ * did: the list asks them to reselect it.
  */
 function splitPick(unit: string, vs: VsPick): { unit: string; vs: VsPick } | undefined {
   const split = SPLIT_DATASHEETS[unit]
@@ -86,10 +84,7 @@ function splitPick(unit: string, vs: VsPick): { unit: string; vs: VsPick } | und
   return { unit: split.to.unit, vs: { ...rest, models: { ...others, [split.to.model]: models }, options } }
 }
 
-/**
- * The datasheet and `vs` a saved pick of `unit` is read as in a rules version: its own where `vsPickIn` keeps it, else
- * those of the datasheet it was split into (`splitPick`). The stored pick keeps its IDs.
- */
+/** Its own where `vsPickIn` keeps it, else those it was split into (`splitPick`); the stored pick keeps its IDs. */
 export function vsPickReadIn(definitions: VsDataDefinitions, unit: string, vs: VsPick): { unit: string; vs: VsPick } | undefined {
   const own = vsPickIn(definitions, unit, vs)
   if (own) return { unit, vs: own }
@@ -97,7 +92,7 @@ export function vsPickReadIn(definitions: VsDataDefinitions, unit: string, vs: V
   return split && vsPickIn(definitions, split.unit, split.vs) ? split : undefined
 }
 
-/** An ID a pick holds that its unit doesn't offer there: the `vs` field holding it, and the IDs the unit offers there. */
+/** `field` is the `vs` field holding the ID, and `offered` the IDs the unit offers there. */
 export type VsPickStray = {
   field: string
   kind: 'model' | 'option' | 'wargear' | 'enhancement' | 'allegiance'
@@ -106,10 +101,8 @@ export type VsPickStray = {
 }
 
 /**
- * Each ID a pick of `unit` holds that the unit doesn't offer where it holds it: a model or option not its own, wargear its
- * option doesn't offer, an Enhancement or allegiance this rules version doesn't hold. These are what keep `vsPickIn` from
- * reading the pick, or VS Data's checker from accepting its wargear, named for whoever wrote the pick to correct. An
- * Enhancement or allegiance offers no list here, as which a unit may take depends on the list around it.
+ * What keeps `vsPickIn` from reading the pick or VS Data's checker from accepting its wargear, named for whoever wrote the
+ * pick to correct; an Enhancement or allegiance lists no offers, as those depend on the list around it.
  */
 export function vsPickStrays(definitions: VsDataDefinitions, unit: string, vs: VsPick): VsPickStray[] {
   const models = definitions.modelsOf(unit).map((model) => model.id)

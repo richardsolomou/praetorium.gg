@@ -54,14 +54,14 @@ import {
   textFileSchema,
 } from '../../contracts/schemas'
 
-/** A reference read, cached against the snapshot's ETag when fetched directly. */
+/** Cached against the snapshot's ETag when fetched directly. */
 function snapshotRpc<T>(work: () => Promise<T>) {
   return rpc(() => cacheUntilSnapshotChanges(work))
 }
 
 export const factionIndex = createServerFn({ method: 'GET' }).handler(() => snapshotRpc(async () => app().factionIndexFor()))
 
-/** One faction by slug or id, for pages that should not ship every faction. */
+/** For pages that should not ship every faction. */
 export const faction = createServerFn({ method: 'GET' })
   .validator(factionSchema)
   .handler(({ data }) => snapshotRpc(async () => app().factionFor(data.catalogueId)))
@@ -108,8 +108,8 @@ export const units = createServerFn({ method: 'GET' })
   )
 
 /**
- * Builds a roster's picker before the editor asks for `units`, since a first build for a battle size or detachment
- * takes seconds on a replica. It answers once the build ends, so a caller cannot queue builds without waiting on them.
+ * A first build for a battle size or detachment takes seconds on a replica; it answers once the build ends, so a caller
+ * cannot queue builds without waiting on them.
  */
 export const preparePickerUnits = createServerFn({ method: 'GET' })
   .validator(unitsSchema)
@@ -120,7 +120,7 @@ export const preparePickerUnits = createServerFn({ method: 'GET' })
     }),
   )
 
-/** Which of these books' pickers list a datasheet, so a reference page offers only rosters that can take it. */
+/** So a reference page offers only rosters that can take the datasheet. */
 export const datasheetOfferedBy = createServerFn({ method: 'GET' })
   .validator(datasheetOfferedBySchema)
   .handler(({ data }) =>
@@ -138,7 +138,7 @@ export const datasheetOfferedBy = createServerFn({ method: 'GET' })
 
 export const combatUnits = createServerFn({ method: 'GET' }).handler(() => snapshotRpc(async () => app().combatUnitsFor()))
 
-/** The datasheets a collection and a wishlist can hold, by book, which the simulator's shelves stop holding without a tree. */
+/** The simulator's shelves stop holding these without a tree. */
 export const collectionUnits = createServerFn({ method: 'GET' }).handler(() => snapshotRpc(async () => app().collectionUnitsFor()))
 
 export const factionDatasheets = createServerFn({ method: 'GET' })
@@ -169,8 +169,8 @@ export const rosterUnitDatasheet = createServerFn({ method: 'POST' })
   .handler(({ data }) => mutationRpc(() => readDatasheet(data)))
 
 /**
- * The chosen and offered weapon views of a unit from one expansion of its roster. POST because a complete roster is too
- * large for a reliable query string.
+ * Both weapon views come from one expansion of the roster; POST because a complete roster is too large for a reliable
+ * query string.
  */
 export const loadoutDatasheets = createServerFn({ method: 'POST' })
   .validator(datasheetSchema)
@@ -203,8 +203,8 @@ export const combatantDatasheet = createServerFn({ method: 'POST' })
       const pickIndices = data.pickIndex === null ? [] : [data.pickIndex]
       const read = await frozenBattleCombatants(await currentUserId(), { ...data, pickIndices })
       const frozen = read === 'pending' ? undefined : read?.[0]
-      // While the battle's freeze is still to come, the answer says so apart from the unit, to a tab that asks, so its
-      // simulator reads it again; an older tab reads the unit bare, as before.
+      // While the battle's freeze is still to come, a tab that asks is told so apart from the unit, so its simulator
+      // reads it again; an older tab reads the unit bare.
       const answer = async () => {
         if (frozen !== undefined) return frozen && { ...frozen, ...(loaded ? { weaponAbilityRules: weaponAbilityRulesIn(loaded) } : {}) }
         const combatant = loaded && datasheetCombatant(loaded, await app().rulesFor(data.catalogueId), data)
@@ -215,7 +215,7 @@ export const combatantDatasheet = createServerFn({ method: 'POST' })
     }),
   )
 
-/** Each weapon option of a pick, built once so the browser can score them against any target. */
+/** Built once, so the browser can score each option against any target. */
 export const combatLoadouts = createServerFn({ method: 'POST' })
   .validator(combatLoadoutSchema)
   .handler(({ data }) =>
@@ -225,7 +225,7 @@ export const combatLoadouts = createServerFn({ method: 'POST' })
     }),
   )
 
-/** The VS pick each pick of a side no list holds is fielded as, where the catalogue holds no tree to build it without one. */
+/** The VS pick each pick is fielded as where the catalogue holds no tree to build it without one. */
 export const offeredPicks = createServerFn({ method: 'GET' })
   .validator(offeredPicksSchema)
   .handler(({ data }) =>
@@ -260,7 +260,7 @@ export const savedRosterLoadoutDatasheets = createServerFn({ method: 'GET' })
     }),
   )
 
-/** What a battle freezes of each datasheet in a list, read while building it so the builder judges embarks as setup will. */
+/** Read while building a list, so the builder judges embarks as setup will. */
 export const unitBattleDetails = createServerFn({ method: 'GET' })
   .validator(unitWoundsSchema)
   .handler(({ data }) =>
@@ -286,8 +286,8 @@ export const datasheetBySlug = createServerFn({ method: 'GET' })
           referenceDatasheetBySlug({ catalogue: () => catalogue, rules: () => rules, canonicalCatalogue: () => canonical }, data),
         )
         if (!sheet) return null
-        // Each ability's summary comes with the sheet, so the page renders it on the server rather than after loading every
-        // unit of its rules version; an answer saved without it, as an offline download, reads them as before.
+        // Sent with the sheet, so the page renders each summary on the server; an answer saved without them, as an
+        // offline download, reads every unit of its rules version instead.
         const finder = ruleSummaryFinder(await servedVsDataSummaries())
         // A unit printed under several entry IDs keeps a page at each, and search engines file them all under its listed one.
         const listed = (await instance.factionFor(data.catalogueId))?.listedAs?.[sheet.id]
@@ -299,23 +299,16 @@ export const datasheetBySlug = createServerFn({ method: 'GET' })
   )
 
 /**
- * Where a faction's address for a unit leads when another faction's catalogue holds its page, or when the faction doesn't
- * field it and one other page holds that slug (`referenceDatasheetHome`); null when it has no page.
+ * Leads to the page another faction's catalogue holds, or the one other page with that slug (`referenceDatasheetHome`);
+ * null when there is none.
  */
 export const datasheetHome = createServerFn({ method: 'GET' })
   .validator(datasheetSlugSchema)
   .handler(({ data }) => snapshotRpc(() => referenceDatasheetHome(data.catalogueId, data.slug)))
 
 /**
- * The stratagems a detachment brings, and the words printed on them: each bought Detachment's VS Data record's, which
- * `selectedBattleDetachmentData` reads by the list's stored selections where the request carries them.
- *
- * Only what is actually per army. The mission cards are the instance's and travel
- * with the game references instead: asked for here, a 2v1 fetched the whole deck
- * three times over and shipped all three copies in the page.
- *
- * Null when the rules source has not been synced, so the interface falls back to
- * letting a player write their own down rather than offering nothing.
+ * Only what is actually per army, since a 2v1 would otherwise ship the whole mission deck three times over; null when
+ * the rules source has not been synced, so the interface lets a player write their own down.
  */
 export const detachmentRules = createServerFn({ method: 'GET' })
   .validator(detachmentRulesSchema)
@@ -326,7 +319,7 @@ export const detachmentRules = createServerFn({ method: 'GET' })
     }),
   )
 
-/** One Combat Patrol whole, with its units and Enhancements, for a list or an army that takes it; null once its book has it no more. */
+/** Null once its book has the patrol no more. */
 export const combatPatrol = createServerFn({ method: 'GET' })
   .validator(combatPatrolSchema)
   .handler(({ data: { catalogueId, patrolId } }) =>
@@ -355,7 +348,6 @@ export const dispositionDetachments = createServerFn({ method: 'GET' })
     }),
   )
 
-/** The battlefields on offer, as polygons, so the interface can draw one. */
 export const deployments = createServerFn({ method: 'GET' }).handler(() =>
   snapshotRpc(async () => {
     const rules = await app().rulesFor()
@@ -371,25 +363,24 @@ export const gameReferences = createServerFn({ method: 'GET' }).handler(() =>
   }),
 )
 
-/** The VS Data summaries of the current rules version's missions or rules documents, by `kind:id`. */
+/** By `kind:id`. */
 export const ruleSummaryRecords = createServerFn({ method: 'GET' })
   .validator(textFileSchema)
   .handler(({ data }) => snapshotRpc(async () => (await vsDataSummaries())?.summariesIn(data.file) ?? NO_RULE_SUMMARIES))
 
-/** The current rules version's weapon and core ability summaries, by `kind:id`, which keyword tooltips show. */
+/** By `kind:id`, which keyword tooltips show. */
 export const ruleAbilitySummaries = createServerFn({ method: 'GET' }).handler(() =>
   snapshotRpc(async () => (await vsDataSummaries())?.abilities() ?? {}),
 )
 
-/** The summary of one whole core rule, by `core-rule:id`, which an ability chip names where no ability summary does, or null. */
+/** By `core-rule:id`, which an ability chip names where no ability summary does. */
 export const ruleCoreSummary = createServerFn({ method: 'GET' })
   .validator(z.object({ key: z.string().regex(/^core-rule:[a-z0-9-]{1,120}$/) }))
   .handler(({ data }) => snapshotRpc(async () => (await vsDataSummaries())?.coreRules()[data.key] ?? null))
 
 /**
- * What a datasheet shows of each unit from VS Data's roster and transport data, by BSData entry id, for one rules version
- * (the current one where null): one part of it (`vsDataPart`), or the whole, which pages from before the parts ask for.
- * A Combat Patrol's own rules come only as its part, so no list without one is sent any.
+ * By BSData entry id, for the current rules version where null: one part (`vsDataPart`), or the whole for pages from
+ * before the parts; a Combat Patrol's own rules come only as its part, so no list without one is sent any.
  */
 export const ruleUnits = createServerFn({ method: 'GET' })
   .validator(z.object({ edition: z.string().max(80).nullable(), part: z.string().max(80).optional() }))
@@ -397,21 +388,21 @@ export const ruleUnits = createServerFn({ method: 'GET' })
     snapshotRpc(async () => {
       const whole = async (): Promise<VsDataUnits> =>
         (await vsDataSummaries())?.unitsIn(edition) ?? { units: {}, abilities: {}, aliases: {} }
-      // Taking a part out takes a few milliseconds, so it is not kept: a kept one would hold a rules version past its unload.
+      // Not kept, since a kept part would hold a rules version past its unload, and taking one out takes only
+      // milliseconds.
       if (part && isPatrolRule(part))
         return vsDataPart({ units: {}, abilities: (await vsDataSummaries())?.patrolRulesIn(edition) ?? {}, aliases: {} }, part)
       return part ? vsDataPart(await whole(), part) : whole()
     }),
   )
 
-/** The upstream work the served summaries adapt, which the Sources page credits. */
 export const ruleSummaryCredits = createServerFn({ method: 'GET' }).handler(() =>
   snapshotRpc(async () => (await vsDataSummaries())?.attributions() ?? []),
 )
 
 const vsDataSummaries = servedVsDataSummaries
 
-/** Every rules document and section by name, with the numbers their prose quotes. */
+/** With the numbers their prose quotes. */
 export const ruleIndex = createServerFn({ method: 'GET' }).handler(() =>
   snapshotRpc(async () => {
     const rules = await app().rulesFor()

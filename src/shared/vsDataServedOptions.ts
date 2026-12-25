@@ -2,7 +2,6 @@ import type { VsDataUnit } from './vsData'
 
 type Per = 'carrier' | { models: number } | null | undefined
 type Counts = Readonly<Record<string, number>>
-/** A roster option as the release and the construction file both record it, by VS Data id. */
 type OptionRecord = {
   id: string
   data: {
@@ -14,7 +13,6 @@ type OptionRecord = {
     caps?: readonly { choices: readonly string[]; max: number; per?: Per }[]
   }
 }
-/** What a unit's own record says of its options: limits across them and each one's starting choices. */
 type UnitOptionData = {
   optionGroups?: readonly { max: number; per?: Per; options: readonly { option: string; choices?: readonly string[] }[] }[]
   defaults?: Readonly<Record<string, Counts>>
@@ -24,8 +22,8 @@ type Names = { model: (id: string) => string; wargear: (id: string) => string }
 const perModels = (per: Per) => (per && per !== 'carrier' ? { perModels: per.models } : {})
 
 /**
- * One unit's options as a served unit holds them (`VsDataUnit.options`), its models and wargear named: the shape the
- * reference page and the canonical catalogue word alike, whether read from a release or from the construction file.
+ * As a served unit holds them (`VsDataUnit.options`), so the reference page and the canonical
+ * catalogue word them alike, whether read from a release or from the construction file.
  */
 export function servedOptions(records: readonly OptionRecord[], unit: UnitOptionData | undefined, names: Names): VsDataUnit['options'] {
   const counted = (counts: Counts) => Object.entries(counts).map(([id, count]) => [names.wargear(id), count] as [string, number])
@@ -44,9 +42,10 @@ export function servedOptions(records: readonly OptionRecord[], unit: UnitOption
     byId.set(id, option)
     return option
   })
-  // An option whose choices a fuller option of the same models also offers, replacing what it replaces and more, also takes
-  // the place of what that option gives every model, as a Voidreaver's blaster takes a shuriken rifle's: a choice its caps
-  // hold back is a swap of its own.
+  // An option whose choices a fuller option of the same models also offers, replacing what it
+  // replaces and more, also takes the place of what that option gives every model, as a
+  // Voidreaver's blaster takes a shuriken rifle's: a choice its caps hold back is a swap of its
+  // own.
   for (const [at, { data }] of records.entries()) {
     const via = records.flatMap(({ data: fuller }) => {
       const replaced = Object.entries(data.replaces ?? {})
@@ -65,8 +64,9 @@ export function servedOptions(records: readonly OptionRecord[], unit: UnitOption
     })
     if (via.length) options[at]!.via = via
   }
-  // A limit for every so many of the unit's models on choices across its options, as a Voidreaver squad's one blaster or
-  // shredder in five, is each option's cap, marked as shared where it counts the others' choices too.
+  // A limit for every so many models across options, as a Voidreaver squad's one blaster or
+  // shredder in five, is each option's cap, marked as shared where it counts the others' choices
+  // too.
   for (const group of unit?.optionGroups ?? []) {
     if (!group.per || group.per === 'carrier') continue
     for (const member of group.options) {

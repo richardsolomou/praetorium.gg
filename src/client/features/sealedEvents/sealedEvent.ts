@@ -34,7 +34,7 @@ export function useSealedEventRefresh(token: string) {
   }
 }
 
-/** A team tournament's team by name, or a stand-in for one the event no longer lists. */
+/** Falls back for a team the event no longer lists. */
 export const squadName = (squads: readonly { id: string; name: string }[], squadId: string | null) =>
   squads.find((squad) => squad.id === squadId)?.name ?? 'A team'
 
@@ -45,20 +45,18 @@ export function sealedEventNoun(sealedEvent: { group?: unknown }) {
     : ({ noun: 'tournament', Noun: 'Tournament' } as const)
 }
 
-/** Names a few people outright and counts the rest, so a long waiting list stays one line. */
 export function namesPhrase(names: string[]) {
   if (names.length <= 3) return formatList(names)
   return `${names.slice(0, 2).join(', ')} and ${names.length - 2} others`
 }
 
-/** Which side of a 2v1 table an entry's assigned size puts it on. */
 export function soloOrAllied(sealedEvent: Pick<SealedEvent, 'format' | 'rosterLimit'>, entry: Pick<SealedEventEntryView, 'requiredLimit'>) {
   if (sealedEvent.format !== '2v1' || sealedEvent.rosterLimit === null || entry.requiredLimit === null) return null
   if (entry.requiredLimit === sealedEvent.rosterLimit) return 'solo'
   return entry.requiredLimit === alliedSealedEventRosterLimit(sealedEvent.rosterLimit) ? 'allied' : null
 }
 
-/** The fixed pairs of an event in the order their first member joined, each with its entries. */
+/** In the order their first member joined. */
 export function doublesTeams<T extends Pick<SealedEventEntryView, 'teamId' | 'status'>>(entries: readonly T[]) {
   const teams = groupBy(
     entries.filter((entry) => entry.status === 'accepted' && entry.teamId),
@@ -67,7 +65,6 @@ export function doublesTeams<T extends Pick<SealedEventEntryView, 'teamId' | 'st
   return [...teams].map(([id, members]) => ({ id, members }))
 }
 
-/** What each side of a 2v1 means at the table, said where the side is named rather than left to be guessed. */
 function sideGroups(
   sealedEvent: Pick<SealedEvent, 'rosterLimit' | 'soloPoints' | 'allyPoints'>,
 ): Record<'solo' | 'allied' | 'unsized', { title: string; detail?: string }> {
@@ -82,14 +79,10 @@ function sideGroups(
   }
 }
 
-/**
- * One titled run of an event's entrants: a 2v1 side, a fixed pair, or the players still waiting for one.
- *
- * `teamId` marks a pair, which plays together and seals one Force Disposition; a duel is one untitled run.
- */
+/** `teamId` marks a pair; a duel is one untitled run. */
 type EntrantGrouping<T> = { key: string; title?: string; detail?: string; teamId?: string; squadId?: string; entries: T[] }
 
-/** The groups the entrant list, the organizer and the revealed rosters all split an event into, so a pairing reads the same everywhere. */
+/** Shared by the entrant list, the organizer and the revealed rosters, so a pairing reads the same everywhere. */
 export function entrantGroups<T extends Pick<SealedEventEntryView, 'teamId' | 'squadId' | 'status' | 'requiredLimit'>>(
   sealedEvent: Pick<SealedEvent, 'format' | 'rosterLimit' | 'soloPoints' | 'allyPoints' | 'sharedPoints' | 'teams' | 'squads'>,
   accepted: readonly T[],
@@ -137,10 +130,10 @@ export function entrantGroups<T extends Pick<SealedEventEntryView, 'teamId' | 's
 
 export type EntryStep = { label: string; state: 'done' | 'current' | 'upcoming' }
 
-/** A step on the path from joining an event to playing in it; `assign` is the 2v1 size or doubles team, which a duel skips. */
+/** `assign` is the 2v1 size or doubles team, which a duel skips. */
 export type EntryStage = 'join' | 'assign' | 'seal' | 'reveal' | 'play'
 
-/** The path through an event with the stage the reader is on marked current, so it can only restate the status card's own decision. */
+/** Takes the stage the status card decided, so the two never disagree. */
 export function entryProgress(sealedEvent: Pick<SealedEvent, 'format' | 'group' | 'teams'>, stage: EntryStage): EntryStep[] {
   const assignment = sealedEvent.teams
     ? 'Join a team'
@@ -160,15 +153,13 @@ export function entryProgress(sealedEvent: Pick<SealedEvent, 'format' | 'group' 
   return stages.map(({ label }, index) => ({ label, state: index < current ? 'done' : index === current ? 'current' : 'upcoming' }))
 }
 
-/** An event's host as the helpers here read it: a tournament with its own entry rules, or a group's game. */
 type Host = { tournament: { admission: SealedEventAdmission; playerLimit: number | null } | null }
 
-/** Who gets in and how many: a tournament's own rules, while a hidden-list game lets its group's members straight in, with no limit. */
+/** A hidden-list game lets its group's members straight in, with no limit. */
 export function entryRules({ tournament }: Host) {
   return { admission: tournament?.admission ?? ('automatic' as const), playerLimit: tournament?.playerLimit ?? null }
 }
 
-/** Who runs an event, as its copy names them: a tournament's owner, or the group whose game it is. */
 export function organizerName(sealedEvent: { tournament: { ownerName: string } | null; group: { name: string } | null }) {
   return sealedEvent.tournament?.ownerName ?? sealedEvent.group?.name ?? ''
 }
@@ -184,10 +175,10 @@ type NamedEvent = {
   sharedPoints?: boolean
 }
 
-/** An event's name where its group is in view: a tournament's own name, or what a hidden-list game plays. */
+/** For where the event's group is in view. */
 export const eventName = (event: NamedEvent) => namedEvent(event, false)
 
-/** An event's name on its own, such as on Home or an invite: a hidden-list game reads after its group. */
+/** For where the event's group is not in view, such as Home or an invite. */
 export const eventFullName = (event: NamedEvent) => namedEvent(event, true)
 
 function namedEvent(event: NamedEvent, withGroup: boolean) {
@@ -206,10 +197,7 @@ function namedEvent(event: NamedEvent, withGroup: boolean) {
   )
 }
 
-/**
- * What an event lets lists do beyond matched play, such as "Legends allowed · Restrictions off: Warlord", or "Matched
- * play" for none. An older event reads as what it accepts in effect. Null for an event that fixed no format.
- */
+/** An older event reads as what it accepts in effect; null for one that fixed no format. */
 export function sealedEventAllowances(sealedEvent: {
   format: TableShape | null
   rosterLimit: number | null
@@ -227,13 +215,11 @@ export function sealedEventAllowances(sealedEvent: {
   )
 }
 
-/** How many players are in, against the limit when there is one. */
 export function sealedEventPlayers(sealedEvent: Host, accepted: number) {
   const { playerLimit } = entryRules(sealedEvent)
   return `${accepted}${playerLimit ? ` of ${playerLimit}` : ''} ${accepted === 1 && !playerLimit ? 'player' : 'players'}`
 }
 
-/** Where the open event stands for someone not in it: still taking players, full, or past its reveal. */
 export function sealedEventPhase(sealedEvent: Host & { revealedAt: number | null }, accepted: number, occupied: number) {
   if (sealedEvent.revealedAt) return { label: 'Rosters revealed', tint: 'text-achieved' }
   return sealedEventRegistrationFull(entryRules(sealedEvent), accepted, occupied)
@@ -242,9 +228,8 @@ export function sealedEventPhase(sealedEvent: Host & { revealedAt: number | null
 }
 
 /**
- * What happens next at an event's stage. The organizer reads the step the reveal waits on; a player's own step before
- * the reveal is already on the status card and the readiness panel, so a player reads one only once their side can
- * start a battle.
+ * A player reads one only once their side can start a battle, since the status card and the readiness panel carry the earlier
+ * steps.
  */
 export function sealedEventNextStep(
   stage: SealedEventStage,
@@ -271,19 +256,16 @@ export function sealedEventNextStep(
     : null
 }
 
-/** Where an event lives: a group's hidden-list game under its group, a tournament under tournaments. */
 export function eventPath(sealedEvent: { token: string; group?: { token: string } | null }) {
   return sealedEvent.group ? `/groups/${sealedEvent.group.token}/games/${sealedEvent.token}` : `/tournaments/${sealedEvent.token}`
 }
 
-/** The same address as `eventPath`, as a route link, with what the page should open on arrival. */
 export function eventLink(sealedEvent: { token: string; group?: { token: string } | null }, search: { start?: true; choose?: true } = {}) {
   return sealedEvent.group
     ? ({ to: '/groups/$token/games/$game', params: { token: sealedEvent.group.token, game: sealedEvent.token }, search } as const)
     : ({ to: '/tournaments/$token', params: { token: sealedEvent.token }, search } as const)
 }
 
-/** Where the reader's own entry stands, tinted by whether it needs them: amber to act, green once done. */
 export function ownEntryStatus(entry: { status: 'pending' | 'accepted' | 'rejected'; submitted: boolean }, revealed: boolean) {
   if (entry.status === 'pending') return { label: 'Waiting for approval', tint: 'text-dim' }
   if (entry.status === 'rejected') return { label: 'Not in this tournament', tint: 'text-faint' }

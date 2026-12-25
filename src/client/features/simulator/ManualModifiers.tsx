@@ -35,7 +35,6 @@ const rerollOptions = (roll: string, rolls: string) =>
 export const hitRerolls = rerollOptions('hit', 'hits')
 export const woundRerolls = rerollOptions('wound', 'wounds')
 const saveRerolls = rerollOptions('save', 'saves')
-/** Modifiers from −`reach` to +`reach`, with the unit's own value in the middle. */
 const signedSteps = (reach: number) =>
   Array.from({ length: reach * 2 + 1 }, (_, index) => index - reach).map(
     (value) => [value || undefined, value ? signedLabel(value) : '0'] as const,
@@ -70,7 +69,6 @@ export const ManualModifiers = memo(function ManualModifiers({
   onAdjustmentsChange: Dispatch<SetStateAction<CombatAdjustments>>
   modifiers: MatchupModifiers
   initiallyOpen: boolean
-  /** Whether the section opens before the player toggles it. */
   startOpen: boolean
   onReset: () => void
 }) {
@@ -387,8 +385,8 @@ export const ManualModifiers = memo(function ManualModifiers({
 })
 
 /**
- * The distances where a weapon's reach or half range changes, or the target can no longer be targeted (`limit`), nearest
- * first, with the chosen one kept when the weapons change.
+ * Nearest first, with the chosen distance kept when the weapons change; `limit` is where the target can no
+ * longer be targeted.
  */
 function rangeSteps(used: readonly { weapon: { range?: number } | null }[], chosen: number | undefined, limit: number | undefined) {
   const ranges = used.flatMap(({ weapon }) => (weapon?.range ? [Math.floor(weapon.range / 2), weapon.range] : []))
@@ -456,7 +454,6 @@ export function StepModifier<T>({
   options: readonly (readonly [T | undefined, string])[]
   value: T | undefined
   onChange: (value: T | undefined) => void
-  /** Why the chosen value changes nothing here. */
   reason?: string
   /** `custom` where the value is a customisation for narrative play, which reads in the customised colour. */
   tone?: 'primary' | 'custom'

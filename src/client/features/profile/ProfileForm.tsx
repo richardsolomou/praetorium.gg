@@ -12,13 +12,7 @@ const RESULT = {
   drawn: { letter: 'D', tint: 'bg-raised text-dim' },
 } as const
 
-/**
- * A player at a glance under their name: their last few results, newest first, the army
- * they bring most, and their overall leaderboard place; for a player who only builds,
- * how many lists they publish and the army they build most; and their achievement points.
- *
- * Read from the battles the reader may watch, the same ones the record counts.
- */
+/** Read from the battles the reader may watch, the same ones the record counts. */
 export function ProfileForm({
   battles,
   userId,
@@ -29,7 +23,7 @@ export function ProfileForm({
   battles: readonly Battle[]
   userId: string
   rank: { place: number; of: number } | null
-  /** The player's published lists, and the army most of them field. */
+  /** `main` is the army most of them field. */
   lists: { count: number; main: FactionPresentation | null }
   achievementPoints: number
 }) {
@@ -47,8 +41,8 @@ export function ProfileForm({
   const main = played ?? lists.main
   if (!form.length && !main && !rank && !lists.count && !achievementPoints) return null
   return (
-    // On a phone the strip runs to the screen's edges inside the header band, whose gutter is `px-3`, and sits on the
-    // band's bottom rule, taking up the band's `pb-5`, rather than drawing a second rule just above it.
+    // On a phone the strip sits on the header band's bottom rule, taking up its `px-3` gutter and `pb-5`, rather than drawing a
+    // second rule just above it.
     <div
       className="phone-bleed grid grid-cols-2 border-y border-edge [--gutter:--spacing(3)] max-sm:-mb-5 max-sm:border-b-0 sm:flex sm:flex-wrap sm:items-stretch sm:divide-x sm:divide-edge"
       data-profile-form

@@ -9,7 +9,6 @@ import { abandonedTestStacks } from './lib/testStacks.ts'
 const worktree = await realpath(process.cwd())
 execFileSync(process.execPath, ['--import', 'tsx', 'scripts/dev.ts', 'stop'], { stdio: 'inherit' })
 
-/** Every process whose command line names the stack directory: its runner, server and proxy. */
 function processesOf(directory: string) {
   try {
     return execFileSync('pgrep', ['-f', directory], { encoding: 'utf8' })

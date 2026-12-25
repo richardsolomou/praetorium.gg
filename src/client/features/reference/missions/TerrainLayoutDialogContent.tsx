@@ -50,7 +50,6 @@ type Props = {
   ariaLabel?: string
 }
 
-/** The one full-size terrain inspection surface used during setup and in mission references. */
 export function TerrainLayoutDialogContent({ title, description, layout, deployment, templates, ariaLabel }: Props) {
   const measures = useMeasurements(['published'])
   return (
@@ -82,7 +81,6 @@ export function TerrainLayoutDialogContent({ title, description, layout, deploym
 type Measures = ReturnType<typeof useMeasurements>
 type Shown = { layout: Props['layout']; deployment?: Props['deployment'] }
 
-/** Which measurements the board draws, starting from `initial`; each change is counted. */
 export function useMeasurements(initial: MeasurementSource[]) {
   const [show, setShow] = useState(initial)
   const change = (value: readonly string[]) => {
@@ -97,7 +95,6 @@ export function useMeasurements(initial: MeasurementSource[]) {
 const offeredFor = (deployment: Shown['deployment']) =>
   (sources as MeasurementSource[]).filter((source) => source !== 'lines' || deployment?.zones.length)
 
-/** The "Measure to" toggles, whose ticks take each measurement's colour on the board. */
 export function MeasureToggles({ layout, deployment, measures: { show, change } }: Shown & { measures: Measures }) {
   if (!layout.geometry) return null
   return (
@@ -123,7 +120,7 @@ export function MeasureToggles({ layout, deployment, measures: { show, change } 
   )
 }
 
-/** The same choices folded into one menu, for a phone where the toggles would push the board down. */
+/** For a phone, where the toggles would push the board down. */
 export function MeasureMenu({ layout, deployment, measures: { show, change } }: Shown & { measures: Measures }) {
   if (!layout.geometry) return null
   return (
@@ -150,7 +147,6 @@ export function MeasureMenu({ layout, deployment, measures: { show, change } }: 
   )
 }
 
-/** The board's key, then how to read the measurements shown, then the publisher's own diagrams. */
 export function TerrainKey({ layout, deployment, show }: Shown & { show: MeasurementSource[] }) {
   const terrainObjectives = layout.geometry?.areas.some((area) => area.objective) ?? false
   const deploymentObjectives = deploymentObjectiveMarkers(layout.geometry, deployment?.objectives ?? [])

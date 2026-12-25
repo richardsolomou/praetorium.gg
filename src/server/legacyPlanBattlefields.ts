@@ -1,9 +1,7 @@
 /**
- * The battlefield each layout served while plans were saved without one (`battlefieldDigest`), by VS Data layout ID: the
- * September 2026 Chapter Approved layouts, Combat Patrol and the Colosseum, from the catalogue pinned from the plans'
- * launch until fingerprints were stored. A plan stored without a fingerprint was placed on this battlefield, so it reads as
- * stale once its layout serves another. Fixed, never regenerated: a later layout revision is still a change for a plan
- * that was never saved again. A layout missing here can't be told for such a plan.
+ * Fixed, never regenerated: the battlefield each layout served while plans were saved without a fingerprint
+ * (`battlefieldDigest`), so such a plan reads as stale once its layout serves another; one on a layout missing here
+ * can't be told.
  */
 export const LEGACY_PLAN_BATTLEFIELDS: Readonly<Record<string, string>> = {
   'chapter-approved-2026-2027.disruption-disruption-layout-a': '-WERTbO9kqbDjpESKOIf1Rkz7c97dbDT_1KBf1rj4UM',

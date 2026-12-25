@@ -22,10 +22,7 @@ function Change({ label, from, to }: { label: string; from: number; to: number }
   )
 }
 
-/**
- * Moves models the player now has from the wishlist onto the shelf: one wanted model moves at once, more ask how many, up
- * to what the shelf has room for. A move that fails says why beside the button, or in the dialog while it is open.
- */
+/** One wanted model moves at once; more ask how many, up to what the shelf has room for. */
 export function WishToCollection({
   entryId,
   name,

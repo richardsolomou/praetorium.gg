@@ -5,27 +5,23 @@ const FORM_LENGTH = 5
 const FACTIONS_SHOWN = 5
 const RIVALRIES_SHOWN = 6
 const RECENT_DAYS = 30
-/** A battle still marked as in play but untouched for longer than this has most likely been left unfinished. */
+/** Older ones in play have most likely been left unfinished. */
 const LIVE_DAYS = 7
 
 export type Rivalry = { a: string; b: string; battles: number; aWon: number; bWon: number; drawn: number; lastPlayed: number }
 
 export type GroupSummary = {
-  /** Finished battles in the last thirty days. */
   recent: number
-  /** Members who finished a battle in the last thirty days. */
   active: number
-  /** Battles in play and touched within the last week, whoever is playing. */
   live: number
-  /** The armies fielded most, by seats, across every finished battle. */
+  /** By seats, across every finished battle. */
   factions: { faction: StandingFaction; seats: number }[]
-  /** Each member's latest rated results, newest first. */
+  /** Rated results, newest first. */
   form: Record<string, BattleOutcome[]>
-  /** Members who have faced each other, most games first, from rated battles only so they agree with the leaderboard. */
+  /** From rated battles only, so they agree with the leaderboard. */
   rivalries: Rivalry[]
 }
 
-/** What a group's overview says about how it plays, beside the leaderboard that rates the same battles. */
 export function groupSummary(
   battles: readonly StandingBattle[],
   { members, exclude, now }: { members: ReadonlySet<string>; exclude: readonly string[]; now: number },

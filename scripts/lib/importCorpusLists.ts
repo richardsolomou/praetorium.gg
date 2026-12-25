@@ -13,10 +13,7 @@ import { compilerFingerprint } from './compilerSources'
 import { refreshLiveCatalogue } from './liveCatalogue'
 import { prepareLiveRevision } from './liveCatalogueRefresh'
 
-/**
- * The catalogue a release would serve: production follows upstream sources past the pinned snapshot, so a list
- * can fail against the pin and import cleanly there. It follows them from the pin into a cache beside the corpus.
- */
+/** Production follows upstream past the pinned snapshot, so a list can fail against the pin and import cleanly there. */
 export async function liveCorpusCatalogue(pinned: string) {
   const compiler = await compilerFingerprint()
   const root = path.join(CORPUS_ROOT, 'live', compiler)
@@ -29,10 +26,7 @@ export async function liveCorpusCatalogue(pinned: string) {
   return path.join(live.directory, 'catalogue')
 }
 
-/**
- * Every `.txt` list in the corpus directories from events in the window, imported against the catalogue in
- * `catalogueDirectory`. Sources republish one another, so a list whose text another already gave is read once.
- */
+/** Sources republish one another, so a list whose text another already gave is read once. */
 export function importCorpusLists(directories: readonly string[], window: { since?: string; until?: string }, catalogueDirectory: string) {
   const inWindow = (date = '') => (!window.since || date >= window.since) && (!window.until || (date !== '' && date <= window.until))
   const seen = new Set<string>()
@@ -57,7 +51,6 @@ export function importCorpusLists(directories: readonly string[], window: { sinc
   const translations = loadCatalogueTranslations(catalogueDirectory)
   const removed = removedNamesOf(loadCatalogueHistory(catalogueDirectory) ?? [])
   const lists = files.map(({ listing, file }) => {
-    // Why each unit that stays a catalogue pick does, as the importer reads it (`ImportFallback`).
     const fallbacks: { entryId: string; fallback: ImportFallback }[] = []
     const imported = readOrRefused(() =>
       importRosterFile({ file }, catalogue, undefined, rules, translations, removed, importVsMaps(), (entryId, fallback) =>
@@ -66,7 +59,7 @@ export function importCorpusLists(directories: readonly string[], window: { sinc
     )
     return {
       listing,
-      /** The data version the official app prints in its export's footer, which tells a list built on older data from an importer bug; other builders print their own. */
+      /** Tells a list built on older data from an importer bug; other builders print their own. */
       dataVersion: Number(file.match(/^Exported with App Version: v[\d.]+ \(\d+\), Data Version: v(\d+)/m)?.[1]) || null,
       imported,
       fallbacks,
@@ -75,10 +68,7 @@ export function importCorpusLists(directories: readonly string[], window: { sinc
   return { catalogue, rules, lists }
 }
 
-/**
- * A list the importer refuses for being past its entry limit counts as unread with the refusal as its reason, so one
- * list cannot stop the run that measures the rest; any other error, as a reading bug, still stops it.
- */
+/** A list past the importer's entry limit counts as unread, so it cannot stop the run; any other error still does. */
 function readOrRefused(read: () => ReturnType<typeof importRosterFile>): ReturnType<typeof importRosterFile> {
   try {
     return read()

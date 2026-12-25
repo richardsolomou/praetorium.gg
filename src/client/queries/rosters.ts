@@ -91,7 +91,6 @@ import {
   savedListsKey,
 } from './queryKeys'
 
-/** The player's saved unit loadouts, which the builder offers to every roster of the same army. */
 export const unitLoadoutsQuery = () =>
   queryOptions({ queryKey: unitLoadoutsKey(), queryFn: () => unitLoadouts(), staleTime: SSR_STALE_TIME })
 
@@ -102,10 +101,8 @@ export const playedArmiesQuery = (filter: PlayedArmyFilter, includeEngagement?: 
   )
 
 /**
- * How many lists the Friends, Public or Played tab holds under each filter choice beside the other filters. Unlike
- * Discover's, the last answer never stands in while the next loads, so a count from other filters never refuses a choice.
- * A product signal can refetch while the server still holds the read from before the change, so an open tab also reads
- * again once that minute is over: a value the change made available is never left greyed out.
+ * A count from other filters never stands in, as it would refuse a choice, and an open tab reads again once the
+ * server's hold is over so a value a change made available is never left greyed out.
  */
 export const rosterViewCountsQuery = (filter: RosterViewCountsFilter) =>
   queryOptions({
@@ -119,9 +116,8 @@ export const rosterViewCountsQuery = (filter: RosterViewCountsFilter) =>
 const COUNTS_HOLD_MS = 60_000
 
 /**
- * How many lists Discover holds under each filter choice beside the other filters; the last answer stays while the next
- * loads. An open page reads again as `rosterViewCountsQuery` does, so a choice counted before a list was published does
- * not stay refused above that list.
+ * The last answer stays while the next loads, and an open page reads again once the server's hold is over
+ * (`rosterViewCountsQuery`).
  */
 export const discoverCountsQuery = (filter: DiscoverCountsFilter) =>
   queryOptions({
@@ -133,8 +129,8 @@ export const discoverCountsQuery = (filter: DiscoverCountsFilter) =>
   })
 
 /**
- * Recent tournament finishes whose lists import cleanly, a page at a time, newest event first; null lists while the server
- * is still reading them. The first page also holds the filters' choices and counts, over every list.
+ * Null lists while the server is still reading them; the first page also holds the filters' choices and counts, over
+ * every list.
  */
 export const tournamentListsQuery = (search: WinningSearch) => {
   const filter = { ...facetsOf(search, WINNING_FACETS), ...periodSearch(search), ...(search.q ? { q: search.q } : {}) }
@@ -172,10 +168,7 @@ export const trendingRostersQuery = (filters: TrendingFilters) =>
     staleTime: SSR_STALE_TIME,
   })
 
-/**
- * The player's saved Discover lists, newest save first, each read through its source now. Never kept for offline reading:
- * a list its owner hides since must read as unavailable.
- */
+/** Never kept for offline reading: a list its owner hides since must read as unavailable. */
 export const savedListsQuery = () =>
   infiniteQueryOptions({
     queryKey: savedListsKey(),
@@ -185,18 +178,17 @@ export const savedListsQuery = () =>
     staleTime: SSR_STALE_TIME,
   })
 
-/** The key (`discoverListKey`) of every list the player has saved, which turns each Save button on. */
+/** By `discoverListKey`. */
 export const savedListKeysQuery = () =>
   queryOptions({ queryKey: savedListKeysKey(), queryFn: () => savedListKeys(), staleTime: SSR_STALE_TIME })
 
-/** Where published tournament lists come from. */
 export const TOURNAMENT_LIST_SOURCES = [
   { name: 'Listhammer', url: 'https://listhammer.info/' },
   { name: '40k Stats', url: 'https://40kstats.tabletopbattles.com/#t4' },
   { name: 'Mini Headquarters', url: 'https://miniheadquarters.com/tournaments/individual/' },
 ] as const
 
-/** How many of a faction's top finishes field each datasheet; null while the server is still reading them. */
+/** Null while the server is still reading the finishes. */
 export const topFinishUnitCountsQuery = (catalogueId: string) =>
   queryOptions({
     queryKey: ['top-finish-unit-counts', catalogueId],
@@ -204,7 +196,7 @@ export const topFinishUnitCountsQuery = (catalogueId: string) =>
     staleTime: SSR_STALE_TIME,
   })
 
-/** A faction's top finishes that field one datasheet, newest first; null while the server is still reading them. */
+/** Newest first; null while the server is still reading them. */
 export const topFinishUnitListsQuery = (catalogueId: string, entryId: string) =>
   queryOptions({
     queryKey: ['top-finish-unit-lists', catalogueId, entryId],
@@ -212,7 +204,7 @@ export const topFinishUnitListsQuery = (catalogueId: string, entryId: string) =>
     staleTime: SSR_STALE_TIME,
   })
 
-/** How the faction's published tournament lists at a battle size compare with a roster; null while the server is still reading them. */
+/** Null while the server is still reading the lists. */
 export const tournamentListComparisonQuery = (catalogueId: string, battleSize: number) =>
   queryOptions({
     queryKey: ['tournament-list-comparison', catalogueId, battleSize],
@@ -222,7 +214,6 @@ export const tournamentListComparisonQuery = (catalogueId: string, battleSize: n
     refetchInterval: ({ state: { data } }) => (data === null ? 15_000 : data?.waiting ? 2000 : false),
   })
 
-/** One winning list as it imports today, with its units to read and the draft a copy is saved from. */
 export const winningListQuery = (id: string) =>
   queryOptions({
     queryKey: ['winning-list', id],
@@ -237,7 +228,7 @@ export const discoveredRostersQuery = (
   filter: RosterDiscoveryFilter,
   audience: RosterAudience,
   sort: RosterSort,
-  /** The Discover tab's read: with engagement counts, and only lists that spend their points. */
+  /** Counts engagement, and leaves out lists that don't spend their points. */
   discover?: true,
 ) =>
   infiniteQueryOptions({
@@ -252,7 +243,7 @@ export const discoveredRostersQuery = (
   })
 
 export const collectionQuery = () => queryOptions({ queryKey: collectionKey(), queryFn: () => collection(), staleTime: SSR_STALE_TIME })
-/** The datasheets a collection and a wishlist can hold, by book, which change only with the snapshot. */
+/** Changes only with the snapshot. */
 export const collectionUnitsQuery = () =>
   queryOptions({ queryKey: collectionUnitsKey(), queryFn: () => collectionUnits(), staleTime: Infinity })
 export const fieldedDatasheetsQuery = () =>
@@ -336,12 +327,12 @@ export const factionDatasheetsQuery = (catalogueId: string, query: string) =>
     staleTime: referenceStaleTime,
   })
 
-/** A list a battle or sealed event froze, with when the battle took it where that is known. */
+/** `at` is when the battle took the list, where known. */
 export type Fielded = { at?: number } | false
 
 export const fieldedRequest = (fielded: Fielded) => (fielded ? { fielded: true, fieldedAt: fielded.at } : {})
 
-/** The list's own book where it differs from the one the pick is read with, as an ally's does; the server reads either alike. */
+/** Named only where it differs from the pick's, as an ally's does; the server reads either alike. */
 const listBook = (catalogueId: string, listCatalogueId: string | undefined) =>
   listCatalogueId && listCatalogueId !== catalogueId ? [listCatalogueId] : []
 
@@ -353,7 +344,7 @@ export const datasheetQuery = (
   pickIndex: number | null = null,
   everyWeapon = false,
   fielded: Fielded = false,
-  /** The list's own book, where the pick is read with another, as an allied pick is. */
+  /** Where the pick is read with another book, as an allied pick is. */
   listCatalogueId?: string,
 ) =>
   queryOptions({
@@ -388,10 +379,10 @@ export const datasheetQuery = (
 
 const datasheetLoads = new WeakMap<object, { request: number; resolvedAt: number }>()
 
-/** How long a loadout's datasheets took to arrive and when they did, for measuring how long they then take to draw. */
+/** How long the datasheets took to arrive and when, for measuring how long they then take to draw. */
 export const datasheetLoad = (sheets: object) => datasheetLoads.get(sheets)
 
-/** The abilities each unit of a list holds, so the builder can count the alerts a battle would give it. */
+/** Lets the builder count the alerts a battle would give the list. */
 export const reminderAbilitiesQuery = (catalogueId: string, detachmentIds: readonly string[], picks: readonly RosterPick[]) =>
   queryOptions({
     queryKey: ['reminder-abilities', catalogueId, detachmentIds, picks],
@@ -408,7 +399,7 @@ export const loadoutDatasheetsQuery = (
   pickIndex: number | null,
   persistedRoster?: { id: string },
   fielded: Fielded = false,
-  /** The list's own book, where the pick is read with another, as an allied pick is. */
+  /** Where the pick is read with another book, as an allied pick is. */
   listCatalogueId?: string,
 ) =>
   queryOptions({
@@ -483,7 +474,6 @@ export const priceQuery = (
   })
 }
 
-/** `priceQuery` for a list's own setup. */
 export const setupPriceQuery = (
   setup: {
     catalogueId: string
@@ -511,7 +501,7 @@ export const setupPriceQuery = (
     setup.fielded,
   )
 
-/** What a battle freezes of each datasheet in a list, for judging embarks as setup will. */
+/** For judging embarks as setup will. */
 export const unitBattleDetailsQuery = (catalogueId: string, entryIds: readonly string[]) => {
   const data = { catalogueId, entryIds: [...new Set(entryIds)].toSorted() }
   return queryOptions({
@@ -528,7 +518,7 @@ export const savedRosterSummariesQuery = () =>
     queryFn: ({ signal }) => savedRosterSummaries({ signal }),
     staleTime: SSR_STALE_TIME,
   })
-/** A roster the reader may open, or null once they no longer can. */
+/** Null once the reader can no longer open it. */
 export const sharedRosterQuery = (id: string) =>
   queryOptions({
     queryKey: sharedRosterKey(id),
@@ -538,7 +528,7 @@ export const sharedRosterQuery = (id: string) =>
 type SavedRosterRow = Awaited<ReturnType<typeof savedRosterPage>>[number]
 let queuedRows: { id: string; resolve: (row: SavedRosterRow | null) => void; reject: (error: unknown) => void }[] = []
 
-/** Asks for every row requested in the same task together, in the bounded batches the server prices them in. */
+/** Batches every row requested in the same task, within the bounds the server prices them in. */
 function savedRosterRow(id: string) {
   return new Promise<SavedRosterRow | null>((resolve, reject) => {
     if (!queuedRows.length)
@@ -562,7 +552,7 @@ function savedRosterRow(id: string) {
   })
 }
 
-/** One saved roster's points, legality, label and variant differences; null once it is no longer the player's. */
+/** Null once it is no longer the player's. */
 export const savedRosterPageQuery = (id: string) =>
   queryOptions({
     queryKey: savedRosterPageKey(id),
@@ -582,7 +572,6 @@ export function invalidateSavedRosters(queryClient: QueryClient) {
   return queryClient.invalidateQueries({ predicate: inFamilies(savedRosterFamilies) })
 }
 
-/** The friends an owner has lent a roster to. */
 export const rosterLoansQuery = (id: string) =>
   queryOptions({
     queryKey: ['roster-loans', id],
@@ -590,11 +579,9 @@ export const rosterLoansQuery = (id: string) =>
     staleTime: SSR_STALE_TIME,
   })
 
-/** Rosters friends have lent the signed-in player. */
 export const rostersLentToMeQuery = () =>
   queryOptions({ queryKey: ['rosters-lent-to-me'], queryFn: ({ signal }) => rostersLentToMe({ signal }), staleTime: SSR_STALE_TIME })
 
-/** The player's own variant group of a roster, up to the lists compared, priced and with each list's units by datasheet. */
 export const rosterVariantComparisonQuery = (id: string, against: string) =>
   queryOptions({
     queryKey: rosterVariantComparisonKey(id, against),

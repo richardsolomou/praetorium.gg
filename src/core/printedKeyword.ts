@@ -2,11 +2,9 @@
 const LINKING_WORDS = new Set(['a', 'and', 'at', 'for', 'in', 'of', 'on', 'the', 'to', 'with'])
 
 /**
- * A keyword as a datasheet prints it. VS Data writes a VS pick's keywords in capitals, as INFANTRY and Faction: C'TAN,
- * where the datasheet page prints Infantry and Faction: C'tan. A keyword already in mixed case, as a catalogue's are,
- * prints as it is, so Hippogriff AFV keeps its acronym. In a capitalised one, a word holding a digit or a Roman numeral
- * (TX42, UR-025, II) stays in capitals, each part of a hyphenated word starts with a capital (Tech-Priest), and a
- * linking word after the first prints in lower case (Voidsmen-at-Arms), unless it opens a hyphenated word (A-Bomb-Inable).
+ * VS Data writes keywords in capitals; mixed case prints as it is (Hippogriff AFV), and in a capitalised one a word with a
+ * digit or a Roman numeral stays (TX42, II) while a linking word after the first is lowered (Voidsmen-at-Arms) unless it
+ * opens a hyphenated word (A-Bomb-Inable).
  */
 export function printedKeyword(keyword: string): string {
   const prefix = keyword.startsWith('Faction: ') ? 'Faction: ' : ''

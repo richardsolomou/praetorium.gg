@@ -1,6 +1,6 @@
-import { createHash } from 'node:crypto'
+import { hash } from 'node:crypto'
 
-/** A ustar archive of `entries`, each a name, its contents, and its type flag. */
+/** Each entry is a name, its contents and its type flag. */
 export function ustar(entries: [string, string, string?][]) {
   const blocks = entries.flatMap(([name, text, type = '0']) => {
     const body = new TextEncoder().encode(text)
@@ -15,5 +15,5 @@ export function ustar(entries: [string, string, string?][]) {
     return [header, padded]
   })
   const archive = new Uint8Array([...blocks.flatMap((block) => [...block]), ...new Uint8Array(1024)])
-  return { archive, revision: createHash('sha256').update(archive).digest('hex') }
+  return { archive, revision: hash('sha256', archive) }
 }

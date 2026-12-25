@@ -2,7 +2,7 @@ import { z } from 'zod'
 import type { RuleSummary } from '../contracts/rules'
 import { idsIn } from './vsDataPoints'
 
-/** The credit a record Praetorium serves from VS Data alone carries. */
+/** The credit a record served from VS Data alone carries. */
 export const VS_DATA_ATTRIBUTION = 'Rules data from VS Data'
 
 const refSchema = z.object({ kind: z.string().min(1), id: z.string().min(1) })
@@ -12,7 +12,6 @@ const rulesVersionSchema = z.object({ edition: z.string().min(1), update: z.stri
 export type VsDataRulesVersion = z.infer<typeof rulesVersionSchema>
 
 export const vsDataAttributionSchema = z.object({ credit: z.string(), url: z.string(), licence: z.string() })
-/** The official source a VS Data summary was checked against, and the official publications it cites. */
 export const vsDataSourceSchema = z.object({ title: z.string(), url: z.string().optional(), page: z.string().optional() })
 export const vsDataCitationSchema = z.object({
   type: z.string(),
@@ -31,7 +30,6 @@ const spanSchema = z.object({
   bold: z.literal(true).optional(),
   target: refSchema.optional(),
 })
-export type VsDataSpan = z.infer<typeof spanSchema>
 
 const phaseSchema = z.enum(['command', 'movement', 'shooting', 'charge', 'fight'])
 const turnSchema = z.enum(['own', 'opponent', 'any'])
@@ -39,13 +37,14 @@ const turnSchema = z.enum(['own', 'opponent', 'any'])
 const stratagemPhaseSchema = z.enum([...phaseSchema.options, 'end-of-turn'])
 
 /**
- * A Stratagem's typed facts as the snapshot keeps them: its record's CP, phases, turn and type, the windows that pair a
- * phase with its own turn where its phases' turns differ, the limit its facts type, and the Detachment it belongs to
- * by name, or null for a core Stratagem.
+ * The windows pair a phase with its own turn where the phases' turns differ, and the Detachment's
+ * name is null for a core Stratagem.
  */
 export const vsDataDetachmentSchema = z.object({
   name: z.string().min(1),
-  /** Set where the rules version's build has no such Detachment, though another source prints it. */
+  /**
+   * Set where the rules version's build has no such Detachment, though another source prints it.
+   */
   absent: z.literal(true).optional(),
   stratagems: z.array(z.string()),
   stratagemsUnlisted: z.array(z.string()),
@@ -67,7 +66,6 @@ export const vsDataStratagemSchema = z.object({
 })
 export type VsDataStratagem = z.infer<typeof vsDataStratagemSchema>
 
-/** A part of a mission pack VS Data has not typed yet. */
 const unresolvedSchema = z.object({ unresolved: z.string() })
 const orUnresolved = <T extends z.ZodType>(schema: T) => z.union([schema, unresolvedSchema])
 const roundsSchema = z.object({ from: z.number().int().optional(), to: z.number().int().optional() })
@@ -81,13 +79,13 @@ const windowSchema = z.union([
   }),
   z.object({ at: z.literal('turn-end'), turn: turnSchema, rounds: roundsSchema.optional(), orBattleEnd: z.literal(true).optional() }),
   z.object({ at: z.literal('battle-end') }),
-  // Scored the moment its criterion is met, as Combat Patrol's Cult Ritual is when a Ritual manifests.
+  // As Combat Patrol's Cult Ritual is, when a Ritual manifests.
   z.object({ at: z.literal('when-met'), rounds: roundsSchema.optional() }),
 ])
 const WINDOW_MOMENTS = new Set<unknown>(windowSchema.options.map((option) => option.shape.at.value))
 /**
- * A moment a later VS Data names and this reader does not know, read as one not typed yet, so the pack still loads and
- * only that payout goes unasked. A known moment stated wrong is still refused.
+ * An unknown moment reads as not typed yet, so the pack still loads and only that payout goes
+ * unasked, while a known one stated wrong is refused.
  */
 const unknownWindowSchema = z
   .looseObject({ at: z.string().refine((at) => !WINDOW_MOMENTS.has(at)) })
@@ -122,7 +120,6 @@ const actionSchema = memberSchema.extend({
     fromRound: z.number().int().min(2).optional(),
   }),
 })
-/** A VS Data mission pack, format 1: what a player decides and scores in one pack. */
 export const vsDataMissionPackSchema = z.object({
   formatVersion: z.literal(1),
   id: z.string(),
@@ -134,14 +131,14 @@ export const vsDataMissionPackSchema = z.object({
   layouts: z.array(
     memberSchema.extend({ deployments: z.array(z.string()), objectiveSetup: vsDataObjectiveSetupSchema.optional().catch(undefined) }),
   ),
-  // How many battle rounds the pack's battles last and what its battle ready bonus pays; compaction refuses a pack whose
-  // numbers differ from the ones every battle plays (`BATTLE_ROUNDS`, `PAINTED_ARMY_POINTS`), so neither is Praetorium's guess.
+  // Compaction refuses a pack whose numbers differ from the ones every battle plays
+  // (`BATTLE_ROUNDS`, `PAINTED_ARMY_POINTS`).
   battleRounds: z.object({ count: z.number().int().min(1) }).optional(),
   battleReady: z.object({ vp: z.number().int().min(0) }).optional(),
   primaries: z.array(
     memberSchema.extend({
-      // The Detachment whose army plays this primary, by VS Data ID, in a pack that picks primaries by Detachment, as
-      // Combat Patrol does, rather than by a pairing of force dispositions.
+      // For a pack that picks primaries by Detachment, as Combat Patrol, rather than by a pairing
+      // of force dispositions.
       detachment: z.string().min(1).optional(),
       pairings: z
         .array(z.object({ friendly: z.string(), opposition: z.string(), deployments: z.array(z.string()), layouts: z.array(z.string()) }))
@@ -169,7 +166,8 @@ export const vsDataMissionPackSchema = z.object({
   twists: z.array(
     memberSchema.extend({
       changesPrimary: z.boolean(),
-      // A replacement this reader does not know is left out, so the twist stays one the table plays by its summary.
+      // A replacement this reader does not know is left out, so the twist stays one the table plays
+      // by its summary.
       replacesPrimary: z
         .discriminatedUnion('with', [
           z.object({ players: z.literal('both'), with: z.literal('opponents') }),
@@ -191,7 +189,7 @@ export const vsDataMissionPackSchema = z.object({
         .catch(undefined),
     }),
   ),
-  // When each card's action can be started; one this cannot read is left out rather than failing the pack.
+  // An action this cannot read is left out rather than failing the pack.
   actions: z
     .array(z.unknown())
     .default([])
@@ -200,7 +198,7 @@ export const vsDataMissionPackSchema = z.object({
 
 const terrainPointSchema = z.object({ x: z.number(), y: z.number() })
 const terrainSourceSchema = z.object({ source: z.object({ url: z.string().optional(), pageUrl: z.string().optional() }).optional() })
-/** A VS Data terrain record, format 1: a battlefield's footprints, or a deployment map, in the landscape board frame. */
+/** In the landscape board frame. */
 export const vsDataTerrainSchema = z.discriminatedUnion('kind', [
   z.object({
     formatVersion: z.literal(1),
@@ -214,7 +212,8 @@ export const vsDataTerrainSchema = z.discriminatedUnion('kind', [
       z.object({
         id: z.string(),
         name: z.string().optional(),
-        // A summary compacted before footprints kept their size still reads; its pieces then get no worked-out distances.
+        // A summary compacted before footprints kept their size still reads; its pieces then get no
+        // worked-out distances.
         footprint: z.object({ at: terrainPointSchema, width: z.number().optional(), height: z.number().optional(), rotation: z.number() }),
         outline: z.array(terrainPointSchema),
         group: z.string().nullable(),
@@ -256,8 +255,8 @@ export const isUnresolved = (value: unknown): value is { unresolved: string } =>
   Boolean(value && typeof value === 'object' && 'unresolved' in value)
 const countedSchema = z.array(z.tuple([z.string(), z.number().int()]))
 
-// A named flying base comes first: a union takes its first match and drops unknown keys, so a flying base with VS
-// Data's own `diameter` would otherwise read as a plain round base.
+// A named flying base comes first: a union takes its first match and drops unknown keys, so one
+// with VS Data's own `diameter` would otherwise read as a plain round base.
 const plainBaseSchema = z.union([
   z.enum(['hull', 'unique']),
   z.object({ flyingBase: z.enum(['large', 'small']), diameter: z.number().optional() }),
@@ -266,8 +265,8 @@ const plainBaseSchema = z.union([
 ])
 export const singleBaseSchema = z.union([plainBaseSchema, z.object({ alternatives: z.array(plainBaseSchema).min(1) })])
 /**
- * A base VS Data types, with models and wargear by name: one size, sizes it leaves to the player, a size for each of a
- * profile's models, or a size the model takes with some wargear in place of its own.
+ * One size, sizes left to the player, a size for each of a profile's models, or one the model takes
+ * with some wargear in place of its own.
  */
 const equippedBaseSchema = z.union([
   singleBaseSchema,
@@ -279,15 +278,11 @@ export const vsDataBaseSizeSchema = z.union([
 ])
 export type VsDataBaseSize = z.infer<typeof vsDataBaseSizeSchema>
 export type VsDataSingleBase = z.infer<typeof singleBaseSchema>
-export type VsDataEquippedBase = z.infer<typeof equippedBaseSchema>
 
-/** Caps on some of an allowance's passengers: up to `limit` models matching any of `selectors`. */
 const vsDataTransportCapsSchema = z.array(z.object({ limit: z.number().int(), selectors: z.array(z.string()) }))
 /**
- * One allowance of a transport's load: up to `limit` models or units matching a selector, with no more Wounds than
- * `maxWounds`, and of those at most `upTo`'s `limit` models matching its selectors, as a Sokar-pattern Stormbird's one Rhino.
- * `byWounds` seats up to its `limit` models matching its selectors too, each taking its Wounds in places, as a Mastodon's
- * two Dreadnoughts.
+ * `upTo` caps some of the pool's models, as a Sokar-pattern Stormbird's one Rhino, and `byWounds`
+ * seats models that each take their Wounds in places, as a Mastodon's two Dreadnoughts.
  */
 const vsDataTransportPoolSchema = z.object({
   count: z.string(),
@@ -297,15 +292,11 @@ const vsDataTransportPoolSchema = z.object({
   upTo: vsDataTransportCapsSchema.optional(),
   byWounds: vsDataTransportCapsSchema.optional(),
 })
-/**
- * What a datasheet shows of a unit from VS Data's roster definitions and transport facts, with models and wargear
- * named: its models and how many of each, what each carries, the options its models take, and what it can carry.
- */
 export const vsDataUnitSchema = z.object({
   sizes: z.array(z.number().int()),
   /** The `shared.*` abilities VS Data publishes once for several units, this one among them. */
   shared: z.array(z.string()).optional(),
-  /** How many of each model the unit starts with, where that is not its smallest size. */
+  /** Set where the unit does not start at its smallest size. */
   defaultModels: countedSchema.optional(),
   models: z.array(
     z.object({
@@ -322,9 +313,9 @@ export const vsDataUnitSchema = z.object({
       choose: z.object({ min: z.number().int(), max: z.number().int() }),
       choices: z.array(z.string()),
       replaces: countedSchema.optional(),
-      /** What else its choices take the place of: a fuller option's every-model choices, with what that option replaces. */
+      /** A fuller option's every-model choices, with what that option replaces. */
       via: z.array(z.object({ choices: z.array(z.string()), replaces: countedSchema })).optional(),
-      /** Limits on its choices, `shared` where one counts the same choices in the unit's other options too. */
+      /** `shared` where a limit counts the same choices in the unit's other options too. */
       caps: z
         .array(
           z.object({
@@ -335,33 +326,33 @@ export const vsDataUnitSchema = z.object({
           }),
         )
         .optional(),
-      /** How many of the carrier's models take each choice before any change, where the models' defaults differ. */
+      /** Set where the models' defaults differ, as how many take each choice before any change. */
       defaults: countedSchema.optional(),
       /**
-       * Who takes it where its carrier's name would say otherwise: one of several models, or each model of a unit no model
-       * carries it for (`vsOptionStatements`).
+       * Set where the carrier's name would say otherwise: one of several models, or each model of a
+       * unit no model carries it for (`vsOptionStatements`).
        */
       taker: z.string().optional(),
       /**
-       * Every limit on it as agents read it (`vsOptionStatements`), which a page words in place of `caps`: absent from a
-       * release compacted before they were kept, and for an option whose limits those words can't say faithfully.
+       * A page words these in place of `caps`: absent from an older release, and where the words
+       * can't say the limits faithfully.
        */
       limits: z.array(z.string()).optional(),
       /**
-       * The places among the unit's `sharedLimits` of each limit it counts towards with other options. `limits` still says
-       * each of those in full, for a client built before `sharedLimits`; one that reads them says them once instead.
+       * Places among the unit's `sharedLimits`, each of which `limits` still says in full for a
+       * client built before `sharedLimits`.
        */
       shares: z.array(z.number().int()).optional(),
     }),
   ),
   /**
-   * The limits several options share, said once for the unit rather than on each option they count (`vsOptionStatements`),
-   * as a Canoness's one choice among all her weapons.
+   * Limits several options count towards, said once for the unit, as a Canoness's one choice among
+   * all her weapons.
    */
   sharedLimits: z.array(z.string()).optional(),
   /**
-   * Each invulnerable save the unit's profiles print: a model's own where it is not the unit's, the attacks it is only
-   * against, and whether a condition, summarized in the release's `unit-profile` record of `profile`, limits it.
+   * A model's own save is given only where it is not the unit's; `profile` names the `unit-profile`
+   * record summarizing a condition.
    */
   invulnerableSaves: z
     .array(
@@ -371,26 +362,24 @@ export const vsDataUnitSchema = z.object({
         roll: z.number().int(),
         against: z.enum(['ranged', 'melee']).optional(),
         conditional: z.literal(true).optional(),
-        /** The `unit-profile` record summarizing its condition. */
         condition: z.string().optional(),
       }),
     )
     .optional(),
   /**
-   * Each stat line's base, with the models it names where the unit has several, or null where no official source prints
-   * one, as for most Warhammer Legends datasheets.
+   * `size` is null where no official source prints one, as for most Warhammer Legends datasheets.
    */
   bases: z.array(z.object({ models: z.array(z.string()).optional(), size: vsDataBaseSizeSchema.nullable() })).optional(),
   transport: z
     .object({
       loads: z.array(z.array(vsDataTransportPoolSchema)).optional(),
-      // A pool that replaces the first load's first pool while the transport carries the wargear, or fields the model,
-      // as a Land Raider Proteus with an Explorator Augury Web; the release names each by its record, this by its name.
+      // Replaces the first load's first pool while the transport carries the wargear or fields the
+      // model, as a Land Raider Proteus with an Explorator Augury Web.
       whenEquipped: z
         .array(z.object({ wargear: z.string().optional(), model: z.string().optional(), pool: vsDataTransportPoolSchema }))
         .optional(),
-      // A model is refused where it matches `selectors` (if any) and has more Wounds than `moreWoundsThan` (if any),
-      // unless it matches `except`.
+      // A model is refused where it matches `selectors` and has more Wounds than `moreWoundsThan`,
+      // whichever are given, unless it matches `except`.
       excluded: z
         .array(
           z
@@ -411,24 +400,24 @@ export const vsDataUnitSchema = z.object({
           }),
         )
         .optional(),
-      // The places of models `space` can't tell apart from the rest of their unit, by name; it wins over `space`.
+      // For models `space` can't tell apart from the rest of their unit; it wins over `space`.
       modelSpace: z.array(z.object({ models: z.array(z.string()), size: z.number().int() })).optional(),
       firingDeck: z.number().int().optional(),
     })
     .optional(),
 })
 export type VsDataUnit = z.infer<typeof vsDataUnitSchema>
-/**
- * What datasheets show from VS Data for one rules version: each unit's roster and transport data with its VS Data id, by
- * its BSData entry id, and every ability's summary by VS Data id, which starts with its unit's or its faction's.
- */
+/** Units are by BSData entry id, and summaries by VS Data id. */
 export type VsDataInvulnerableSave = NonNullable<VsDataUnit['invulnerableSaves']>[number] & { summary?: RuleSummary }
 export type VsDataUnits = {
   units: Record<string, Omit<VsDataUnit, 'invulnerableSaves'> & { id: string; invulnerableSaves?: VsDataInvulnerableSave[] }>
   abilities: Record<string, RuleSummary>
-  /** The VS Data id of each ability aliased to a BSData profile, by that profile's id. */
+  /** By BSData profile id. */
   aliases: Record<string, string>
-  /** The VS Data id of each faction whose name's slug is no faction's id, by that slug, as Adeptus Titanicus is `titan-legions`. */
+  /**
+   * Only the factions whose name's slug is no faction's id, by that slug, as Adeptus Titanicus is
+   * `titan-legions`.
+   */
   factions?: Record<string, string>
 }
 
@@ -436,21 +425,19 @@ export type VsDataUnits = {
 const spellingsSchema = z.array(z.array(z.string()))
 export const vsDataNamesSchema = z.object({
   factions: spellingsSchema,
-  /** Every Detachment's spellings by VS Data id, its English name alone where no language spells it otherwise. */
+  /** Its English name alone where no language spells it otherwise. */
   detachments: z.record(z.string(), z.array(z.string())),
   enhancements: spellingsSchema,
   dispositions: spellingsSchema.default([]),
-  /** Every unit's spellings, and those of each model and piece of wargear it holds, by VS Data id. */
   units: z.record(z.string(), z.object({ name: z.array(z.string()), pieces: spellingsSchema })),
-  /** Every current ability's English name by VS Data id, which a rule read by its record is shown by. */
+  /** A rule read by its record is shown by this name. */
   abilities: z.record(z.string(), z.string()).optional(),
 })
 export type VsDataNames = z.infer<typeof vsDataNamesSchema>
 
 /**
- * A rule of a rules document, as VS Data outlines the core rules, Chapter Approved and the other documents: where it reads
- * in its document, under which section, its printed number, and the stable address a page links it by. A clarification
- * the document numbers beneath a rule names that rule as `parent`; a rule that prints a core Stratagem names it.
+ * A clarification numbered beneath a rule names that rule as `parent`, and a rule that prints a
+ * core Stratagem names it.
  */
 export const vsDataCoreRuleSchema = z.object({
   id: z.string().min(1),
@@ -465,7 +452,7 @@ export const vsDataCoreRuleSchema = z.object({
 })
 export type VsDataCoreRule = z.infer<typeof vsDataCoreRuleSchema>
 
-/** A Stratagem's summary in the parts the official app gives it, each in summary Markdown; its summary is them joined. */
+/** In the parts the official app gives a Stratagem; its summary is them joined. */
 export const stratagemPartsSchema = z.object({
   when: z.string().min(1),
   target: z.string().min(1),
@@ -473,59 +460,59 @@ export const stratagemPartsSchema = z.object({
   restrictions: z.string().min(1).optional(),
 })
 
-/**
- * What the snapshot keeps of a verified VS Data release: each summary with its spans and open questions, the aliases
- * of every entry a summary is for or links to, the upstream work its records adapt, which must be credited, and the
- * typed Stratagems and mission packs the battle rules read.
- */
+/** `attributions` is the upstream work the records adapt, which must be credited. */
 export const vsDataSummariesSchema = z.object({
   release: z.string(),
   rulesVersion: rulesVersionSchema,
-  /** The official app's data build the release was converted from, which its exports print as "Data Version: v981". */
+  /**
+   * The official app's data build the release was converted from, which its exports print as "Data
+   * Version: v981".
+   */
   dataBuild: z.number().int().optional(),
   entries: z.record(z.string(), z.array(z.string())),
   /**
-   * The record a retired record's key, id or alias reads as, where VS Data names exactly one successor; never an entry.
-   * Summary lookups read it, and a retired record's `bsdata.*` alias makes its BSData profile the successor ability
-   * (`bsdataRecords`), so the datasheet that still prints Grand Strategist shows and joins Tactical Leader.
+   * Only where VS Data names exactly one successor; a retired record's `bsdata.*` alias makes its
+   * BSData profile the successor ability, so the datasheet that still prints Grand Strategist shows
+   * Tactical Leader.
    */
   redirects: z.record(z.string(), z.string()).optional(),
   /**
-   * Where VS Data retires a record into several successors, the one each unit's datasheet reads it as, by the retired
-   * record's key, id or alias, then the unit's id: the successor referencing that unit. A BSData profile aliased on the
-   * retired record joins it on that unit's datasheets only (`bsdataRecords`), so a lookup naming no datasheet joins none.
+   * For a record retired into several successors, the one each unit references, by the retired
+   * name, then the unit's id; a BSData profile aliased on it joins on that unit's datasheets only.
    */
   unitRedirects: z.record(z.string(), z.record(z.string(), z.string())).optional(),
   attributions: z.array(vsDataAttributionSchema).default([]),
   stratagems: z.array(vsDataStratagemSchema).default([]),
   missionPacks: z.array(vsDataMissionPackSchema).default([]),
-  /** The mission actions the packs' cards name, each under the ID of the card it extends. */
+  /** Each under the ID of the card it extends. */
   missionActions: z.array(z.object({ id: z.string(), name: z.string() })).default([]),
-  /** The battlefields of formats no mission pack lists, as King of the Colosseum, and their deployment maps. */
-  terrain: z.array(vsDataTerrainSchema).default([]),
   /**
-   * Each Detachment of the rules version, by name, with the Stratagems and Enhancements its build prints: the ones the
-   * release publishes by ID, and by name the printed ones it does not.
+   * The battlefields of formats no mission pack lists, as King of the Colosseum, and their
+   * deployment maps.
    */
+  terrain: z.array(vsDataTerrainSchema).default([]),
+  /** By ID for the ones the release publishes, and by name for printed ones it does not. */
   detachments: z.array(vsDataDetachmentSchema).default([]),
-  /** Each datasheet and ability profile, by BSData ids, the rules version does not print though BSData gives it. */
+  /** By BSData ids: what the rules version does not print though BSData gives it. */
   absentAbilities: z.array(z.tuple([z.string(), z.string()])).optional(),
   absentAbilityNames: z.array(z.tuple([z.string(), z.string()])).optional(),
   absentDetachmentRules: z.array(z.tuple([z.string(), z.string()])).optional(),
-  /** Each ability profile, by BSData id, that only a record retired with no successor names: withheld wherever BSData gives it. */
+  /**
+   * By BSData id: profiles only a record retired with no successor names, withheld wherever BSData
+   * gives them.
+   */
   retiredAbilities: z.array(z.string()).optional(),
-  /** Each unit's datasheet data by VS Data id; its BSData aliases are in `entries` under `unit:<id>`. */
+  /** The unit's BSData aliases are in `entries` under `unit:<id>`. */
   units: z.record(z.string(), vsDataUnitSchema).default({}),
-  /** The abilities each ability has the player pick from, by VS Data id in printed order. */
+  /** By VS Data id, in printed order. */
   offers: z.record(z.string(), z.array(z.string())).optional(),
-  /** Each faction's VS Data id by its name. */
   factions: z.record(z.string(), z.string()).default({}),
-  /** Every spelling the official app gives each name in any language, which imports read lists by. */
+  /** Imports read lists by these. */
   // A snapshot compacted in an earlier shape reads as having no names rather than no release.
   names: vsDataNamesSchema.optional().catch(undefined),
-  /** The name of each weapon and core ability, the keywords a datasheet prints, by `kind:id`. */
+  /** The keywords a datasheet prints, by `kind:id`. */
   keywords: z.record(z.string(), z.string()).default({}),
-  /** Every rule of the rules documents, in no particular order. */
+  /** In no particular order. */
   coreRules: z.array(vsDataCoreRuleSchema).default([]),
   records: z.array(
     refSchema.extend({
@@ -545,14 +532,13 @@ export type VsDataSummariesFile = z.infer<typeof vsDataSummariesSchema>
 export const vsDataKey = ({ kind, id }: VsDataRef) => `${kind}:${id}`
 
 /**
- * The Praetorium rules version a VS Data release describes, which VS Data names as Praetorium does: only that
- * version's cards print the rules its summaries describe, so no other version shows them.
+ * Only the cards of the version a release describes print the rules its summaries describe, so no
+ * other version shows them.
  */
 export function vsDataEdition(rulesVersion: VsDataRulesVersion, editions: readonly { id: string; name: string }[]) {
   return rulesVersion.edition === '11th' ? (editions.find((edition) => edition.name === rulesVersion.update)?.id ?? null) : null
 }
 
-/** Entries by every ID that names them: their own `kind:id` and each alias. */
 export function vsDataIndex(entries: Readonly<Record<string, readonly string[]>>) {
   const byName = new Map<string, VsDataRef>()
   for (const [key, aliases] of Object.entries(entries)) {
@@ -562,25 +548,21 @@ export function vsDataIndex(entries: Readonly<Record<string, readonly string[]>>
     for (const alias of aliases) byName.set(alias, ref)
   }
   return {
-    /** The entry the first of these names that VS Data knows resolves to. */
     entry: (names: readonly string[]) => names.map((name) => byName.get(name)).find(Boolean),
     aliasesOf: (ref: VsDataRef) => entries[vsDataKey(ref)] ?? [],
   }
 }
 
 /**
- * The record, by `kind:id`, each BSData rule, profile or entry is in a rules version: by `<datasheet>/<id>` where one
- * profile several datasheets carry is a different record on each, from the frozen map, else by VS Data's `bsdata.*`
- * alias of it, whose dots stand for the id's dashes.
+ * By `<datasheet>/<id>` where one profile is a different record on each datasheet, else by its
+ * `bsdata.*` alias; `bySheet` holds null for a pair frozen as having no record, which the alias
+ * must not stand in for.
  */
-/** `bySheet` holds a pair frozen as having no record as null, which the id's alias must not stand in for. */
 export type BsdataRecords = { byId: Readonly<Record<string, string>>; bySheet: Readonly<Record<string, string | null>> }
 
 /**
- * A rules version's `BsdataRecords`: its release's identity entries and the frozen map, read as `idsIn` reads one. A
- * BSData profile whose ability the release retires into exactly one successor (`redirects`) is that successor, as an
- * erratum replacing Imotekh's Grand Strategist with Tactical Leader leaves BSData's profile aliased on the retired record.
- * One retired into several (`unitRedirects`) is, on each datasheet VS Data aliases a unit to, the successor that unit has.
+ * A profile whose ability is retired reads as its successor (`redirects`), or, where there are
+ * several (`unitRedirects`), as each unit's own on that unit's datasheets.
  */
 export function bsdataRecords(
   entries: Readonly<Record<string, readonly string[]>>,
@@ -591,11 +573,12 @@ export function bsdataRecords(
 ): BsdataRecords {
   const byId: Record<string, string> = {}
   const idOf = (alias: string) => alias.slice('bsdata.'.length).replaceAll('.', '-')
-  // VS Data keeps an alias unique only within its kind, so one profile can be a unit's own ability and a core one, as
-  // the Absolver of Sin specialism's Leader profile is: it reads as the unit's own, whichever entry comes first.
+  // An alias is unique only within its kind, so one that is both a unit's own ability and a core
+  // one reads as the unit's own, as the Absolver of Sin specialism's Leader profile.
   for (const [key, aliases] of Object.entries(entries))
     for (const alias of aliases) if (alias.startsWith('bsdata.') && !byId[idOf(alias)]?.startsWith('ability:')) byId[idOf(alias)] = key
-  // Compaction never redirects a name an active record holds, so a successor never displaces a current alias.
+  // Compaction never redirects a name an active record holds, so a successor never displaces a
+  // current alias.
   for (const [alias, key] of Object.entries(redirects))
     if (alias.startsWith('bsdata.') && key.startsWith('ability:')) byId[idOf(alias)] ??= key
   const bySheet: Record<string, string | null> = Object.fromEntries(idsIn(frozen, edition))
@@ -611,7 +594,6 @@ export function bsdataRecords(
   return { byId, bySheet }
 }
 
-/** The record a BSData id is, on the datasheet `sheet` where it is one. */
 export function vsDataRecordOfBsdata(records: BsdataRecords, id: string, sheet?: string): string | undefined {
   const held = sheet ? records.bySheet[`${sheet}/${id}`] : undefined
   return held === undefined ? records.byId[id] : (held ?? undefined)

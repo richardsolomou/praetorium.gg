@@ -1,8 +1,6 @@
 name: VS Data conformance
 
-# Runs the conformance suite each pinned VS Data release ships against the prices and redirects Praetorium computes
-# from that release. It downloads the public releases and compacts them with this commit's code, so it needs no secret
-# and no catalogue snapshot.
+# Compacts the public releases with this commit's code, so it needs no secret and no catalogue snapshot.
 on:
   pull_request:
     paths: &paths

@@ -22,6 +22,7 @@ import {
   combatRefused,
   combatRuleSummary,
   rosterCorpora,
+  round,
   savedRosters,
   simulateCombatInputSchema,
   type Combatant,
@@ -54,16 +55,13 @@ const focusFireInputSchema = z.object({
 })
 type FocusFireInput = z.infer<typeof focusFireInputSchema>
 
-const round = (value: number) => Math.round(value * 10_000) / 10_000
-
-/** What the attacks so far have done to the defender. */
 const sofar = (result: CombatResult) => ({
   destroyedChance: round(result.wipe),
   expectedModelsDestroyed: round(result.meanKills),
   expectedWoundsLost: round(result.meanDamage),
 })
 
-/** Modifiers for the phase this attacker does not attack in, which change nothing it does. */
+/** Modifiers for the phase this attacker does not attack in change nothing it does. */
 function otherPhaseModifiers(adjustments: CombatAdjustments, phase: CombatPhase): IgnoredAdjustment[] {
   const other = phase === 'ranged' ? 'melee' : 'ranged'
   const reason = `This attacker attacks in ${PHASE_NAMES[phase]} only, so a ${PHASE_NAMES[other]} modifier changes nothing.`
@@ -75,8 +73,8 @@ function otherPhaseModifiers(adjustments: CombatAdjustments, phase: CombatPhase)
 }
 
 /**
- * The sides built, the defender first, each from the corpus of the rules version its saved roster stands on; or the
- * tool error naming every reason any of them cannot be.
+ * The defender first, each read by its saved roster's rules version; the error names every reason any side cannot be
+ * built.
  */
 async function focusFireSides(input: FocusFireInput, reader: PrivateRosterReader) {
   const inputs = [input.defender, ...input.attackers.map((attack) => attack.attacker)]
@@ -104,9 +102,8 @@ async function focusFireSides(input: FocusFireInput, reader: PrivateRosterReader
 }
 
 /**
- * Several attackers against one defender in order, each meeting the exact distribution of models lost and wounds on the
- * damaged model the earlier ones leave. A step that cannot be calculated ends the sequence: the steps before it keep
- * their results, and the whole sequence's are left out rather than estimated.
+ * Each attacker meets the exact distribution of models lost and wounds the earlier ones leave; a step that cannot be
+ * calculated ends the sequence, whose totals are left out rather than estimated.
  */
 export async function simulateFocusFire(input: FocusFireInput, reader: PrivateRosterReader = NO_PRIVATE_READER) {
   // The sides share simulate_combat's schema, but the sequence fields every weapon; refuse rather than ignore the field.
@@ -127,15 +124,14 @@ export async function simulateFocusFire(input: FocusFireInput, reader: PrivateRo
   const invalid = focusFireOrderProblems(turns)
   if (invalid.length) return combatRefused(invalid, 'validation')
 
-  // One budget bounds the whole call: every attacker's weapon-choice search, then the sequence, takes from it, so more
-  // attackers never multiply the work one call spends on the shared server. The searches run in order, so the budget is
-  // spent in the order the attackers attack.
+  // One budget bounds the whole call, so more attackers never multiply its work on the shared server; the searches
+  // spend it in the order the attackers attack.
   const work: CombatWorkBudget = { each: COMBAT_TOOL_MAX_WORK, left: COMBAT_TOOL_MAX_WORK }
   const attacks: FocusFireStep[] = []
   for (const [at, turn] of turns.entries()) {
     const { side, phase, adjustments } = turn
-    // Weapon choices are settled against the defender at the start, in this phase alone, with each rule used in one
-    // phase as the steps apply it (`inSequence`), so a choice is the best against the defence its step meets.
+    // Settled against the defender at the start, in this phase alone, with each rule used in one phase as the steps
+    // apply it (`inSequence`), so a choice is the best against the defence its step meets.
     const preferences = await strongestWeaponPreferences(
       inSequence(side.snapshot),
       inSequence(defender.snapshot),
@@ -143,7 +139,7 @@ export async function simulateFocusFire(input: FocusFireInput, reader: PrivateRo
       adjustments,
       async (requests) => requests.map((request) => (request[phase] ? resolveCombatRequest(request, work) : { ranged: null, melee: null })),
     )
-    // A search that ran out of the call's work skipped options it could have calculated, so its choice is not the best.
+    // A search that ran out of the call's work skipped options, so its choice is not the best.
     if (work.exhausted) return combatRefused([OVER_BUDGET], 'refused')
     attacks.push({ ...turn, preferences })
   }
@@ -234,7 +230,7 @@ export async function simulateFocusFire(input: FocusFireInput, reader: PrivateRo
     },
     ...whole,
     steps: summaries,
-    // The defender's, which the answer is about; an attacker's saved roster on another rules version cites its own documents.
+    // The defender's, which the answer is about; an attacker's roster on another rules version cites its own documents.
     revisions: publishedRevisions(corpora[0]!.catalogue.revisions),
     attribution: [...new Set(documents.flatMap((document) => document.attribution))],
   }

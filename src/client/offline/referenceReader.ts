@@ -12,7 +12,7 @@ let requests = 0
 const decodeInPage = async (asset: string, key: string, network: boolean, part?: string) =>
   savedAnswer(queryIndex(await readPart(asset, MAX_REFERENCE_PART_BYTES, network)).get(key), part)
 
-/** The worker that decodes parts, or null where none can run, which leaves the page to decode them itself. */
+/** Null where no worker can run, which leaves the page to decode parts itself. */
 function referenceWorker() {
   worker ??=
     typeof Worker === 'undefined'
@@ -41,8 +41,8 @@ function referenceWorker() {
 }
 
 /**
- * One saved query from a downloaded part, decoded in a worker so a page that opens on a tap never parses a whole
- * part; only the query's own data crosses back, or where `part` is given, only that part of its units (`vsDataPart`).
+ * Decoded in a worker so a page that opens on a tap never parses a whole part, and only the query's data, or its `part`
+ * of the units (`vsDataPart`), crosses back.
  */
 export async function readSavedQuery(asset: string, key: readonly unknown[], network: boolean, part?: string): Promise<unknown> {
   const json = JSON.stringify(key)

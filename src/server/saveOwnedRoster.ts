@@ -33,11 +33,8 @@ export async function saveOwnedRoster(
 }
 
 /**
- * A new roster holding everything a readable one does as this player reads it, at their
- * default visibility. Nothing is written to the source.
- * Only an owned roster has variants: a variant joins the original's group and is numbered
- * after the group's base; a copy of an automatically named roster is named automatically.
- * A reviewed conversion's setup replaces the copied one.
+ * Everything as this player reads it, at their default visibility; only an owned roster has variants, so only its copy
+ * can join the group, and a copy of an automatically named roster is named automatically.
  */
 export async function copySavedRoster(userId: string, id: string, variant: boolean, setup?: z.infer<typeof saveRosterSchema>) {
   const instance = app()
@@ -57,7 +54,6 @@ export async function copySavedRoster(userId: string, id: string, variant: boole
     borrowedDetachmentId: roster.borrowedDetachmentId,
     limit: roster.limit,
     pointsBudget: roster.pointsBudget,
-    // A copy keeps, as its own, the translations its reader was served.
     picks: roster.picks.map(withHeldVs),
     waivedRules: roster.waivedRules,
     optionalRules: roster.optionalRules,
@@ -66,10 +62,9 @@ export async function copySavedRoster(userId: string, id: string, variant: boole
     source: roster.source,
     printedDefaults: true,
   }
-  // A copy takes the IDs a save of the same list stores (`parseRoster`), a folded rules version's book included: a
-  // source the rewrite skipped can still hold that book, which the save schema refuses. A reviewed setup replaces every
-  // field that holds an ID and reads as any other save does, so one reviewed on a rules version folded since is refused
-  // and reviewed again rather than saved on the version it folded into.
+  // A copy takes the IDs a save would store, since a source the rewrite skipped can still hold a folded book the save
+  // schema refuses; a reviewed setup reads as any other save, so one reviewed on a version folded since is refused and
+  // reviewed again.
   const saved = setup ? sentRosterIds({ ...data, ...convertedSetup(setup) }) : currentRosterIds(data)
   return { ...(await saveOwnedRoster(userId, saved, variant ? roster.id : null, variant ? null : roster.id)), data: saved }
 }

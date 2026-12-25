@@ -66,6 +66,23 @@ function props() {
   }
 }
 
+/** The battle with its view or its viewer's side changed. */
+function changed(change: (input: ReturnType<typeof props>) => void) {
+  const input = props()
+  change(input)
+  return input
+}
+const tactical = (secondary: Partial<ReturnType<typeof props>['side']['secondaries'][number]> = {}) =>
+  changed(({ side }) => {
+    side.secondaryMode = 'tactical'
+    Object.assign(side.secondaries[0]!, secondary)
+  })
+const finished = (secondary: Partial<ReturnType<typeof props>['side']['secondaries'][number]> = {}) =>
+  changed(({ view, side }) => {
+    view.status = 'finished'
+    Object.assign(side.secondaries[0]!, { status: 'achieved', ...secondary })
+  })
+
 describe('mission scorecards', () => {
   it('shows primary points in their recorded rounds beside the battle total', () => {
     const markup = primaryMarkup()
@@ -73,9 +90,7 @@ describe('mission scorecards', () => {
   })
 
   it('shows each secondary’s own round scores rather than the category total', () => {
-    const input = props()
-    input.side.rounds[1]!.secondary = 9
-    const markup = secondaryMarkup(input)
+    const markup = secondaryMarkup(changed(({ side }) => void (side.rounds[1]!.secondary = 9)))
     expect(markup).toContain('aria-label="Round 2: 2 VP"')
   })
 
@@ -85,16 +100,12 @@ describe('mission scorecards', () => {
   })
 
   it('shows zero points in a played round', () => {
-    const input = props()
-    input.view.round = 3
-    const markup = primaryMarkup(input)
+    const markup = primaryMarkup(changed(({ view }) => void (view.round = 3)))
     expect(markup).toContain('aria-label="Round 3: 0 VP"')
   })
 
   it('uses the battle’s round count', () => {
-    const input = props()
-    input.view.rounds = 4
-    const markup = primaryMarkup(input)
+    const markup = primaryMarkup(changed(({ view }) => void (view.rounds = 4)))
     expect(markup.match(/aria-label="Round \d:/g)).toHaveLength(4)
   })
 
@@ -114,9 +125,7 @@ describe('mission scorecards', () => {
   })
 
   it('keeps returned cards out of the scorecards', () => {
-    const input = props()
-    input.side.secondaries[0]!.status = 'returned'
-    const markup = secondaryMarkup(input)
+    const markup = secondaryMarkup(changed(({ side }) => void (side.secondaries[0]!.status = 'returned')))
     expect(markup).not.toContain('data-secondary="cleanse"')
   })
 
@@ -129,23 +138,17 @@ describe('mission scorecards', () => {
   })
 
   it('does not offer a deck reference when the view withholds it', () => {
-    const input = props()
-    input.side.secondaryMode = 'tactical'
-    const markup = secondaryMarkup(input)
+    const markup = secondaryMarkup(tactical())
     expect(markup).not.toContain('Remaining deck')
   })
 
   it('highlights the current round while the battle is in progress', () => {
-    const input = props()
-    input.view.round = 2
-    const markup = primaryMarkup(input)
+    const markup = primaryMarkup(changed(({ view }) => void (view.round = 2)))
     expect(markup).toContain('aria-label="Round 2: 10 VP" aria-current="step"')
   })
 
   it('does not highlight a current round in a finished battle', () => {
-    const input = props()
-    input.view.status = 'finished'
-    const markup = primaryMarkup(input)
+    const markup = primaryMarkup(changed(({ view }) => void (view.status = 'finished')))
     expect(markup).not.toContain('aria-current="step"')
   })
 
@@ -154,74 +157,43 @@ describe('mission scorecards', () => {
   })
 
   it('does not repeat empty round tracks on active tactical missions', () => {
-    const input = props()
-    input.side.secondaryMode = 'tactical'
-    const markup = secondaryMarkup(input)
+    const markup = secondaryMarkup(tactical())
     expect(markup.slice(markup.indexOf('data-secondary="cleanse"'))).not.toContain('Round 5: not played')
   })
 
   it('preserves earned round history on active tactical missions', () => {
-    const input = props()
-    input.side.secondaryMode = 'tactical'
-    const markup = secondaryMarkup(input)
+    const markup = secondaryMarkup(tactical())
     expect(markup).toContain('R2 · 2 VP')
   })
 
   it('omits round history on an unscored active tactical mission', () => {
-    const input = props()
-    input.side.secondaryMode = 'tactical'
-    input.side.secondaries[0]!.rounds = [0, 0, 0, 0, 0]
-    input.side.secondaries[0]!.points = 0
-    const markup = secondaryMarkup(input)
+    const markup = secondaryMarkup(tactical({ rounds: [0, 0, 0, 0, 0], points: 0 }))
     expect(markup).not.toContain('aria-label="Scored rounds"')
   })
 
   it('names only the scored round on a single-round active tactical mission', () => {
-    const input = props()
-    input.side.secondaryMode = 'tactical'
-    input.side.secondaries[0]!.rounds = [5, 0, 0, 0, 0]
-    const markup = secondaryMarkup(input)
+    const markup = secondaryMarkup(tactical({ rounds: [5, 0, 0, 0, 0] }))
     expect(markup).toContain('aria-label="Round 1: 5 VP">R1</li>')
   })
 
-  it('shows completed missions automatically in a finished battle', () => {
-    const input = props()
-    input.view.status = 'finished'
-    input.side.secondaries[0]!.status = 'achieved'
-    const markup = secondaryMarkup(input)
-    expect(markup).toContain('data-secondary="cleanse"')
-  })
-
   it('does not repeat empty round cells on completed missions', () => {
-    const input = props()
-    input.view.status = 'finished'
-    input.side.secondaries[0]!.status = 'achieved'
-    const markup = secondaryMarkup(input)
+    const markup = secondaryMarkup(finished())
     expect(markup).toContain('aria-label="Scored rounds"')
     expect(markup.slice(markup.indexOf('data-secondary="cleanse"'))).not.toContain('Round 5:')
   })
 
   it('does not repeat a single-round score beside the mission total', () => {
-    const input = props()
-    input.view.status = 'finished'
-    input.side.secondaries[0]!.status = 'achieved'
-    input.side.secondaries[0]!.rounds = [5, 0, 0, 0, 0]
-    const markup = secondaryMarkup(input)
+    const markup = secondaryMarkup(finished({ rounds: [5, 0, 0, 0, 0] }))
     expect(markup).not.toContain('R1 · 5 VP')
   })
 
   it('keeps the round breakdown when a completed mission scored in multiple rounds', () => {
-    const input = props()
-    input.view.status = 'finished'
-    input.side.secondaries[0]!.status = 'achieved'
-    const markup = secondaryMarkup(input)
+    const markup = secondaryMarkup(finished())
     expect(markup).toContain('R1 · 3 VP')
   })
 
   it('preserves recorded scores in a future round after a correction', () => {
-    const input = props()
-    input.view.round = 1
-    const markup = primaryMarkup(input)
+    const markup = primaryMarkup(changed(({ view }) => void (view.round = 1)))
     expect(markup).toContain('aria-label="Round 2: 10 VP"')
   })
 })

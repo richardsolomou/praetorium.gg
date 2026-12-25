@@ -52,10 +52,7 @@ import { datasheetWithSummaries, detachmentWithSummaries, sectionWithSummaries }
 
 export const referenceRateLimit = fixedWindowRateLimit('too many reference requests', 120)
 const unitsRateLimit = fixedWindowRateLimit('too many reference requests', 60)
-/**
- * Moves with what a units answer carries, such as each Enhancement's ruleSummary, so a cached answer revalidates when it
- * changes but the data does not.
- */
+/** Moves with what a units answer carries, so a cached answer revalidates when that changes but the data does not. */
 const UNITS_ANSWER_VERSION = 'enhancement-summaries-1'
 
 function rateLimited<A extends unknown[]>(respond: (request: Request, ...args: A) => Promise<Response>, limit = referenceRateLimit) {
@@ -71,10 +68,8 @@ type ReferenceRecord = {
 }
 
 /**
- * A record as version 1 publishes it, with the `provenance.definitions` and `provenance.datacards` it requires and version 2
- * drops: the upstream catalogue revision and the record's id in it, and no datacard for a datasheet, as the reference joins
- * none by name since compiling from VS Data. A Detachment's `datacards` stays an object, as 1.8.0 requires it: its revision
- * reads `unknown`, as no snapshot pins Game Datacards any more. Other records are the same.
+ * Version 1 requires the `provenance.definitions` and `provenance.datacards` version 2 drops; no snapshot pins Game
+ * Datacards, so a Detachment's datacards revision reads `unknown` and a datasheet has none.
  */
 function asVersion(version: ReferenceApiVersion, kind: string, data: unknown, revisions: Record<string, string>) {
   if (version === 2 || !data || typeof data !== 'object' || !('id' in data)) return data
@@ -86,22 +81,21 @@ function asVersion(version: ReferenceApiVersion, kind: string, data: unknown, re
   return data
 }
 
-/** Each army's current rules, by the faction id the reference files them under. */
 export async function currentFactionIds() {
   return currentFactionIdsOf((await app().factionsFor())?.factions ?? [])
 }
 
 export async function activeReferenceCorpus(catalogueId?: string) {
-  // A catalogue refresh swaps the app's readers, so every reader is taken before the first wait, from one generation, and
-  // the generation is checked once they answer; a read a refresh overtook is made once more, and twice is unavailable.
+  // Readers are all taken before the first wait, from one catalogue generation; a read a refresh overtook is made once
+  // more, and twice is unavailable.
   for (let attempt = 0; attempt < 2; attempt++) {
     const instance = app()
     if (instance.sync().status !== 'ready') return null
     const { catalogueGeneration, catalogue, rules, canonicalCatalogue, fullCanonicalCatalogue, versionReference } = instance
     const { catalogueFor, rulesFor, canonicalCatalogueFor } = instance
     const factions = (await instance.factionsFor())?.factions
-    // The shared reference holds every current faction's pages in full, those served under a rules version's IDs too, as Space
-    // Marines', beside the armies they ally; only another rules version is read from its own.
+    // The shared reference holds every current faction's pages in full, so only another rules version is read from its
+    // own.
     const current = catalogueId !== undefined && currentFactionIdsOf(factions ?? []).has(catalogueId)
     const edition = catalogueId && !current && catalogueEditionId(catalogueId) ? catalogueId : null
     const [summaries, editionReads] = await Promise.all([
@@ -128,7 +122,6 @@ export async function prepareReference() {
   if (corpus) await completeStepsCooperatively(prepareIndex(corpus))
 }
 
-/** One faction's planning units, with the corpus they came from; null while no snapshot can answer. */
 export async function referenceUnitsFor(faction: string, query: ReferenceUnitsQuery = {}) {
   const corpus = await activeReferenceCorpus(faction)
   const instance = app()
@@ -144,27 +137,23 @@ export async function referenceUnitsFor(faction: string, query: ReferenceUnitsQu
 }
 
 const datasheetHomes = new WeakMap<ReferenceCorpus, RecentlyUsed<string, Promise<string | null>>>()
-/** A read a catalogue refresh overtook: never kept, and each caller turns it into its own 503. */
+/** A read a catalogue refresh overtook is never kept, and each caller turns it into its own 503. */
 const overtaken = new Error('a catalogue refresh overtook the read')
 const datasheetHomeUnavailable = () => new Response('Reference data is unavailable. Try again shortly.', { status: 503 })
 
 /**
- * The page of a unit a faction fields from another faction's catalogue, by its slug under the faction, as `list_units` cites
- * it: a chapter's Incursor Squad reads on the Space Marines page. Any other slug reads on the one page another faction holds
- * under it (`datasheetPageElsewhere`), whether or not the faction ever fielded the unit. The faction's own page where its slug differs from the
- * address, so the caller compares the two. Null when the unit has no page. Throws 503 while no snapshot can answer, so a read during a catalogue refresh is never kept as "no page".
- * Each caller checks the corpus itself and gets its own 503: a memoized refusal would hand every waiting caller the one
- * `Response`, whose body only the first could read.
+ * The page of a unit a faction fields from another faction's catalogue, as `list_units` cites it, or null when it has
+ * none; throws a plain error rather than a memoized `Response`, whose body only the first waiting caller could read.
  */
 export async function referenceDatasheetHome(catalogueId: string, slug: string) {
-  // Noted before the corpus is read: the corpus, the catalogue and the factions read after it must come from one snapshot,
-  // so an answer a refresh overtook anywhere between them is refused rather than kept.
+  // Noted before the corpus is read, so an answer a refresh overtook anywhere between the corpus, catalogue and
+  // factions reads is refused rather than kept.
   const generation = app().catalogueGeneration
   const corpus = await corpusFor(catalogueId)
   if (corpus === 'unavailable') throw datasheetHomeUnavailable()
   if (corpus === 'no book') return null
-  // Keyed to the corpus the answer was read from: a snapshot swapping while the corpus builds can't file an old answer under
-  // the new revision, and the answers go with the corpus they came from.
+  // Keyed to the corpus the answer was read from, so a snapshot swapping meanwhile can't file an old answer under the
+  // new revision.
   let homes = datasheetHomes.get(corpus)
   if (!homes) datasheetHomes.set(corpus, (homes = new RecentlyUsed(300)))
   const key = `${catalogueId}\0${slug}`
@@ -196,12 +185,11 @@ async function datasheetHomeIn(corpus: ReferenceCorpus, catalogueId: string, slu
   const sheet = unit
     ? factionDatasheets(corpus, loaded, catalogueId, current).get(unit.id)
     : datasheetPageElsewhere(corpus, catalogueId, slug, current)
-  // Its own page too, where the page's name took an id suffix the address lacks: Salamanders print two Watch Captain
-  // Artemis pages, Deathwatch's and Agents of the Imperium's, and the address opens the one the faction fields.
+  // The page's name can take an id suffix the address lacks: Salamanders print two Watch Captain Artemis pages, and the
+  // address opens the one the faction fields.
   return sheet ? datasheetCitation(corpus, sheet).url : null
 }
 
-/** The structured record behind a reference id, with the corpus it came from; null while no snapshot can answer. */
 export async function referenceRecordFor(id: string) {
   const catalogueId = referenceRecordCatalogueId(id)
   const corpus = await activeReferenceCorpus(catalogueId)
@@ -210,13 +198,11 @@ export async function referenceRecordFor(id: string) {
   return { corpus, record: referenceRecord(corpus, rules, id, factions?.factions) }
 }
 
-/** Both sides' primary missions and setup for a pairing, with the corpus they came from; null while no snapshot can answer. */
 export async function referenceMissionMatchupFor(query: MissionMatchupQuery) {
   const [corpus, rules] = await Promise.all([activeReferenceCorpus(), app().rulesFor()])
   return corpus && rules ? missionMatchup(corpus, rules, query) : null
 }
 
-/** The document a reference id names, with the corpus it came from; null while no snapshot can answer. */
 export async function referenceDocumentFor(id: string) {
   const corpus = await activeReferenceCorpus(referenceRecordCatalogueId(id))
   return corpus && { corpus, document: referenceDocument(corpus, id) }
@@ -296,7 +282,6 @@ export const referenceUnitsResponse = rateLimited(async (request: Request, catal
   if (!found) return referenceUnavailable()
   const { corpus, units } = found
   if (!units) return problem('faction or detachment not found', 404)
-  // Version 1 requires the selected Detachment's provenance, as its record does.
   const data = units.detachment
     ? { ...units, detachment: asVersion(version, 'detachment', units.detachment, corpus.catalogue.revisions) as typeof units.detachment }
     : units
@@ -384,7 +369,7 @@ export const referenceDetachmentResponse = rateLimited(
 export const referenceRuleSectionResponse = rateLimited(async (request: Request, documentId: string, sectionId: string) => {
   const corpus = await activeReferenceCorpus()
   if (!corpus) return referenceUnavailable()
-  // A page linked by its Game Datacards ids answers to the slugs those ids now name; a section's names its document too.
+  // A page linked by its Game Datacards ids answers to the slugs those ids now name.
   const documentSlug = currentRulePage(documentId)
   const [sectionDocument, sectionSlug] = currentRulePage(sectionId).includes('/')
     ? currentRulePage(sectionId).split('/')
@@ -462,7 +447,7 @@ export function parseReferenceSearch(url: URL): ReferenceSearchInput | { error: 
 }
 
 async function referenceResponse(request: Request, revision: string, key: string, published: unknown, withTokens: string) {
-  // Programs get facts and VS Data's summaries, never the words.
+  // Programs get facts and VS Data's summaries, never the printed rules text.
   const data = withRuleSummaries(published)
   const markdown = withoutText(withTokens)
   // A query parameter as well as the header, so a plain link can name the Markdown representation.
@@ -484,11 +469,8 @@ async function referenceResponse(request: Request, revision: string, key: string
 const referenceUnavailable = () => problem('reference data is unavailable', 503)
 
 /**
- * The corpus a catalogue ID reads, `'no book'` when the ID names none, or `'unavailable'` while no snapshot can answer. On a
- * ready server, an edition-qualified book that does not exist reads as null (an unconfigured edition, or a book the edition
- * does not hold), while a failed edition load throws, so that null names no book. A catalogue refresh during the read may
- * be why it gave up: that stays unavailable. Only a qualified ID notes the generation first, because each `app()` reads the
- * live catalogue's pointer from disk.
+ * `'no book'` when the ID names none, `'unavailable'` while no snapshot can answer or a refresh overtook the read; only
+ * a qualified ID notes the generation, because each `app()` reads the live catalogue's pointer from disk.
  */
 async function corpusFor(catalogueId: string): Promise<ReferenceCorpus | 'no book' | 'unavailable'> {
   const generation = catalogueEditionId(catalogueId) ? app().catalogueGeneration : null
@@ -499,7 +481,6 @@ async function corpusFor(catalogueId: string): Promise<ReferenceCorpus | 'no boo
   return instance.sync().status === 'ready' && instance.catalogueGeneration === generation ? 'no book' : 'unavailable'
 }
 
-/** The corpus a catalogue ID reads, or the problem that answers in its place: 404 for no such book, else 503. */
 async function corpusOrProblem(catalogueId: string, notFound: string) {
   const corpus = await corpusFor(catalogueId)
   if (corpus === 'no book') return problem(notFound, 404)
@@ -508,7 +489,6 @@ async function corpusOrProblem(catalogueId: string, notFound: string) {
 
 const filterParam = (url: URL, name: string) => url.searchParams.get(name)?.trim() || undefined
 
-/** The complaint about the first of these filters to run past the limit. */
 function oversizedFilter(url: URL, names: readonly string[]) {
   const name = names.find((candidate) => (filterParam(url, candidate)?.length ?? 0) > REFERENCE_FILTER_MAX_LENGTH)
   return name && `${name} must contain at most ${REFERENCE_FILTER_MAX_LENGTH} characters`

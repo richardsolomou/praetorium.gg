@@ -9,7 +9,6 @@ import { factionIndexQuery } from '../../queries'
 import { useMatchupHistory } from './matchupHistory'
 import { OwnerAvatars, useRosterOwners } from './rosterOwners'
 
-/** The player's latest pairings in a row that scrolls, each reopening in the simulator. */
 export function RecentSimulations({ onOpen }: { onOpen?: (shared: string) => void }) {
   const { recent, forget } = useMatchupHistory()
   const ownerOf = useRosterOwners()

@@ -10,14 +10,10 @@ import type { RosterOwner } from './rosterOwners'
 import { unitPick } from './battleUnits'
 import type { CombatRoster } from './useCombatant'
 
-/**
- * A roster a side can field: one a link can name, or one only this simulator holds, such as the roster editor's
- * unsaved draft. A held roster is never written into a link.
- */
+/** A held roster, such as the roster editor's unsaved draft, is never written into a link. */
 export type SessionRosterSource = SimulatorRosterSource | { local: string }
 /** `unitIndex` is the unit's place in a battle's army where it isn't its pick's, as a split unit's second half; no link carries it. */
 export type SessionSide = Omit<SimulatorSide, 'roster'> & { roster?: SessionRosterSource & { pickIndex: number; unitIndex?: number } }
-/** Another unit attacking the target, its side null until the player picks it. */
 export type OtherAttacker = { side: SessionSide | null; phases: AttackerPhases }
 export type SessionState = Omit<SimulatorState, 'sides' | 'others'> & {
   sides: [SessionSide | null, SessionSide | null]
@@ -53,9 +49,8 @@ function linkedSide(side: SessionSide | null): SessionSide | null {
 }
 
 /**
- * The rosters the place a simulator opens from adds to every picker, listed first under its own heading: the roster
- * being edited, a battle's armies, or a sealed event's revealed lists. A roster given here is fielded as given, such as
- * a battle army with its losses; one without is opened by its key like any other.
+ * A roster given here is fielded as given, such as a battle army with its losses; one without is opened by
+ * its key like any other.
  */
 export type SimulatorContext = {
   group: string
@@ -64,7 +59,6 @@ export type SimulatorContext = {
   gone?: readonly string[]
 }
 
-/** One of a roster's units as a side, fielded with the roster's detachments and gear. */
 export function rosterUnitSide(roster: CombatRoster, key: string, unitIndex: number): SessionSide | null {
   const pickIndex = unitPick(roster, unitIndex)
   const chosen = roster.picks[pickIndex]

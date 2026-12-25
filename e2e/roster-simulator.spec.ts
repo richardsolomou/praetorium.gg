@@ -3,6 +3,7 @@ import { expect, test, type Page } from './test'
 import {
   addUnit,
   seededRoster,
+  serverDrawnPage,
   signUp,
   waitForRosterSave,
   expectNoHorizontalOverflow,
@@ -84,15 +85,9 @@ test('roster simulations preserve the saved loadout', async ({ browser, page }) 
   await page.setViewportSize(desktop)
 
   for (const width of [1440, 390, 900]) {
-    const serverContext = await browser.newContext({
-      javaScriptEnabled: false,
-      storageState: await page.context().storageState(),
-      viewport: { width, height: 1000 },
-    })
-    const serverPage = await serverContext.newPage()
+    const serverPage = await serverDrawnPage(browser, page, { viewport: { width, height: 1000 } })
     await serverPage.goto(page.url())
     await noOverflow(serverPage)
-    await serverContext.close()
   }
 
   const simulator = page.getByRole('dialog', { name: 'Combat simulator', exact: true })

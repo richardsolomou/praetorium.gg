@@ -14,11 +14,7 @@ import { SETUP_STATE, useWorkspaceState } from './workspaceState'
 
 type SetupDialogProps = Parameters<typeof RosterSetupDialog>[0]
 
-/**
- * Editing the roster's setup, or converting it to the current rules, through a reviewed save.
- *
- * The open draft is kept with the workspace, so it is still open when the player comes back.
- */
+/** The open draft is kept with the workspace, so it is still open when the player comes back. */
 export function useRosterSetupEditor({
   workspacePath,
   editable,
@@ -120,10 +116,7 @@ export function useRosterSetupEditor({
       setSetupMode('convert')
     },
     setupDialog,
-    /**
-     * The draft key of the reviewed roster a save is on its way with, else null; a device save can bring that row back to
-     * the builder before it returns.
-     */
+    /** The key of the reviewed roster a save is on its way with; a device save can bring that row back to the builder before it returns. */
     pendingSetupKey: setupSave.isPending && setupSave.variables ? draftKey(setupSave.variables.candidate) : null,
   }
 }

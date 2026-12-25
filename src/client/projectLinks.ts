@@ -1,4 +1,3 @@
-/** The repository, which is the product's other front door. */
 export const SOURCE = 'https://github.com/richardsolomou/praetorium.gg'
 
 export const NEW_ISSUE = `${SOURCE}/issues/new`
@@ -8,7 +7,6 @@ export const SPONSOR = 'https://github.com/sponsors/richardsolomou'
 /** For donors without a GitHub account or who pay with PayPal, which GitHub Sponsors does not take. */
 export const KOFI = 'https://ko-fi.com/richardsolomou'
 
-/** A free base and tray generator by the same maker. */
 export const HOBBYKIT = 'https://hobbykit.app'
 
 export const DISCORD = 'https://discord.gg/RFUMZNFwMu'

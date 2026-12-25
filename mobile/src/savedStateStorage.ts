@@ -14,7 +14,7 @@ const generations = (root: Directory) =>
     .sort()
     .toReversed()
 
-/** Reads the newest copy that `parse` accepts, telling it whether that is the newest there is or one before it. */
+/** `newest` tells `parse` whether this copy is the newest or one before it. */
 export function readSavedState<T>(name: string, limit: number, parse: (value: unknown, newest: boolean) => T | null): T | null {
   const root = directory(name)
   if (!root.exists) return null
@@ -48,7 +48,7 @@ export function writeSavedState(
   const file = new File(root, `${id}.tmp`)
   try {
     file.writeSync(serialized)
-    // The size catches a short write. Reading the copy back would hold everything in memory twice and block the page meanwhile.
+    // The size catches a short write without holding everything in memory twice, as reading it back would.
     if (file.size !== size) throw new Error('Incomplete saved-data write')
     // Expo's overwriting move deletes the destination first, so each verified write takes a new generation name.
     file.moveSync(new File(root, `${generation}-${id}.json`))

@@ -19,10 +19,6 @@ import { nameColour } from '../../playerName'
 type Side = 0 | 1
 const SIDES = [0, 1] as const
 
-/**
- * Where a battle's link lands: who invited you and to what, then an account joins an open place, choosing the side
- * when both have one. A visitor signs in or up first and is joined on the side they chose as soon as they are back.
- */
 export function JoinBattle({ invite, side: returning }: { invite: string; side?: Side }) {
   const { data: invitation } = useQuery(battleInvitationQuery(invite))
   const { data: me } = useQuery(meQuery())

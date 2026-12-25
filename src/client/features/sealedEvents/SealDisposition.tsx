@@ -17,10 +17,7 @@ import type { SavedRoster } from '../rosters/rosterLibrary'
 
 type Card = { id: string; name: string }
 
-/**
- * Seals a list, first asking which Force Disposition it plays when it takes the table alone, names no card, and its
- * detachments offer several: an event fixes that card at sealing, before the reveal shows anyone the other lists.
- */
+/** An event fixes a lone list's card at sealing, before the reveal shows anyone the other lists. */
 export function useSealDisposition(playsAlone: boolean, seal: (rosterId: string, disposition?: string) => void) {
   const queryClient = useQueryClient()
   const [asking, setAsking] = useState<{ roster: SavedRoster; cards: Card[] } | null>(null)

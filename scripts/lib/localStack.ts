@@ -50,17 +50,6 @@ export function startLocalChild(command: string, args: string[], environment: No
   return spawn(command, args, { env: environment, stdio, detached: process.platform !== 'win32' })
 }
 
-export async function childSucceeded(child: ChildProcess, signal: AbortSignal) {
-  signal.throwIfAborted()
-  const status = await new Promise<number>((resolve, reject) => {
-    child.once('error', reject)
-    child.once('exit', (code) => resolve(code ?? 1))
-    signal.addEventListener('abort', () => reject(signal.reason as Error), { once: true })
-  })
-  if (status !== 0) throw new Error(`${child.spawnargs.join(' ')} exited with status ${status}`)
-}
-
-/** Whether the signal reached a live member of the child's process group. */
 function signalChild(child: ChildProcess, signal: NodeJS.Signals | 0) {
   if (!child.pid) return false
   try {

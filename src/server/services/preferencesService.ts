@@ -14,7 +14,6 @@ export class PreferencesService {
     private readonly clock: () => number,
   ) {}
 
-  /** The signed-in player's notices, newest first, each in the words and with the page a push would carry. */
   async notices(userId: string) {
     const stored = await this.repository.noticesByUser(userId, this.clock())
     const described = await describeNotices(this.repository, stored)
@@ -40,7 +39,6 @@ export class PreferencesService {
     return this.repository.setPlayerDefaults(userId, defaults, this.clock())
   }
 
-  /** The standalone simulator pairings this player reopened most recently, newest first. */
   async recentMatchups(userId: string, served?: ServedFactionId): Promise<RecentMatchup[]> {
     const read = (await this.repository.recentMatchupsByUser(userId)).map(({ shared, attacker, defender }) => ({
       shared: currentMatchup(shared, served),

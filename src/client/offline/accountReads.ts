@@ -38,7 +38,6 @@ export const favouriteDetachments = () => accountRead(favouriteDetachmentsKey(),
 export const favouriteDatasheets = () => accountRead(favouriteDatasheetsKey(), () => server.favouriteDatasheets())
 export const onboardingProgress = () => accountRead(onboardingKey(), () => server.onboardingProgress())
 
-/** The answers `accountRead` keeps on the device, which a page can also carry in its own document. */
 const KEPT_ANSWERS = [
   abilityRemindersKey,
   collectionCountsAsKey,
@@ -56,10 +55,7 @@ const KEPT_ANSWERS = [
   rosterTagsKey,
 ]
 
-/**
- * Keeps on the device the account answers this page carried, as reading them would have. An edit starts from the device's
- * copy and the app opens on it offline, so a page that rereads nothing must still leave the newest answer there.
- */
+/** An edit starts from the device's copy, so a page that carried its answers must still leave the newest there. */
 export async function keepCarriedAnswers(client: QueryClient) {
   const owner = localOwner()?.id
   if (!owner || isOffline()) return

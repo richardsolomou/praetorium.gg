@@ -1,31 +1,24 @@
 import { type ReactNode, useState } from 'react'
-import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import {
   type ArmyPartStanding,
   armyChoiceStanding,
-  armyChoiceUsesOf,
   type ChoiceClock,
   type FrozenChoiceLimit,
   picksOnlyAtStart,
 } from '../../../core/armyChoiceLimits'
 import { armyChoiceCompletion, armyChoicePress, type ChoiceBattle } from '../../../core/armyChoicePress'
 import type { ArmyChoiceUse } from '../../../core/battle'
-import { type BattleChoice, battleChipLabels, savedBattleChoice } from '../../../core/battleChoices'
+import { type BattleChoice, savedBattleChoice } from '../../../core/battleChoices'
 import { pressedClass } from '../../components/pressedClass'
 import type { Army } from '../../sides'
 import type { SendPick } from './ArmyPickRow'
+import { ChooseOrRolled, CompletePick, HeldPick, PickGroup, PickMark, PickNotes, PickOption, readPickOptions } from './ArmyPickControls'
 import { armyPickCorrectable, CorrectArmyPick } from './CorrectArmyPick'
 
-const HELD = 'inline-flex items-center gap-1.5 rounded-md border border-primary bg-primary/15 text-primary'
-const MARK = 'text-[0.6875rem] opacity-75'
-
 /**
- * The army's line of a pick made of parts, as Code Chivalric's Oath is a Deed and a Quality: one band with each part
- * under its own label, read as the authority reads it (`armyChoiceStanding`'s `parts`). An open part shows its options
- * and its own Choose / Rolled switch; a held one reads as one line, with Completed where it holds until then and Correct
- * for that part alone; a part that builds up, as the Qualities of Heroes of Legend's extra Oaths, shows what stays on
- * above what is left to add. The opponent reads the same lines with nothing to press.
+ * The army's line of a pick made of parts, as Code Chivalric's Oath is a Deed and a Quality, each part
+ * read by `armyChoiceStanding`'s `parts` and corrected alone.
  */
 export function ArmyPickParts({
   army,
@@ -44,28 +37,19 @@ export function ArmyPickParts({
   battle: ChoiceBattle
   clock: ChoiceClock
   limit: FrozenChoiceLimit & { selection: NonNullable<FrozenChoiceLimit['selection']> }
-  /** Whether this device can't record: its actions are hidden. */
   disabled: boolean
-  /** Whether a command is on its way: every control stays where it is, disabled. */
+  /** Whether a command is on its way: every control stays in place, disabled. */
   pending: boolean
   groupLabel: string
   onSend: SendPick
   className?: string
 }) {
-  // Each part's switch is set for one moment, as the one-part row's is: the next starts on Choose again.
+  // Each part's switch is set for one moment: the next starts on Choose again.
   const moment = clock.order(clock.now)
   const [rolledAt, setRolledAt] = useState<Readonly<Record<string, number>>>({})
-  const rule = choice.rule.name
-  const limits = army.roster?.built?.choiceLimits
+  const { rule, limits, labels, short, nameOf, labelOf, usesOf, overLimit } = readPickOptions(army, choice)
   const { selection } = limit
-  const labels = choice.options.map(({ label }) => label)
   const standing = armyChoiceStanding(limits, rule, army.choiceUses, clock, labels)
-  const short = battleChipLabels(rule, choice.options)
-  const nameOf = (label: string) => choice.options.find((option) => option.label === label)?.name ?? label
-  const labelOf = (option: string) => savedBattleChoice(choice, [option])[0]!
-  const uses = armyChoiceUsesOf(army.choiceUses, rule)
-  const usesOf = (label: string) => uses.filter((use) => labelOf(use.option) === label)
-  const overLimit = (label: string) => usesOf(label).some((use) => use.overLimit)
   const parts = standing.parts ?? []
   const lead = parts.find(({ part }) => part.lasts === 'until-completed')
 
@@ -77,19 +61,17 @@ export function ArmyPickParts({
   )
   const marks = (use: ArmyChoiceUse | undefined, round?: boolean) =>
     [use?.rolled ? 'Rolled' : '', round && use ? `R${use.round}` : ''].filter(Boolean).join(' ')
-  /** A chip that stands with nothing to press: a held pick, or one a part keeps on. */
   const held = (chip: string, use: ArmyChoiceUse | undefined, how: string, round?: boolean) => {
-    const mark = marks(use, round)
     const over = overLimit(chip)
     return (
-      <span
+      <HeldPick
         key={chip}
-        aria-label={[nameOf(chip), how, use?.rolled ? 'rolled' : '', over ? 'recorded over the limit' : ''].filter(Boolean).join(', ')}
-        className={cn(pressedClass, HELD, over && 'border-destructive/50 text-destructive')}
+        name={[nameOf(chip), how, use?.rolled ? 'rolled' : '', over ? 'recorded over the limit' : ''].filter(Boolean).join(', ')}
+        over={over}
+        mark={marks(use, round)}
       >
         {short.get(chip)}
-        {mark ? <span className={MARK}>{mark}</span> : null}
-      </span>
+      </HeldPick>
     )
   }
   /** A pick completed by now, as a fulfilled Deed: dashed, not struck, as it was done rather than spent. */
@@ -100,7 +82,7 @@ export function ArmyPickParts({
       className={cn(pressedClass, 'inline-flex items-center gap-1.5 rounded-md border border-dashed border-edge text-faint')}
     >
       {short.get(chip)}
-      <span className={MARK}>Completed R{use.completed}</span>
+      <PickMark>Completed R{use.completed}</PickMark>
     </span>
   )
 
@@ -114,38 +96,21 @@ export function ArmyPickParts({
     const completion = part.lasts === 'until-completed' && !disabled ? armyChoiceCompletion(army.choiceUses, rule, part) : null
     const actions = (
       <>
-        {completion ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-8 px-2 text-xs text-parchment"
-            disabled={pending}
-            onClick={() => onSend(completion)}
-          >
-            Completed
-          </Button>
-        ) : null}
+        {completion ? <CompletePick completion={completion} pending={pending} onSend={onSend} /> : null}
         {disabled || !armyPickCorrectable(army, choice, battle, clock, part) ? null : (
           <CorrectArmyPick army={army} choice={choice} battle={battle} clock={clock} onSend={onSend} part={part} disabled={pending} />
         )}
       </>
     )
     const switcher = part.roll ? (
-      <fieldset className="m-0 inline-flex min-w-0 overflow-hidden rounded-md border border-edge p-0">
-        <legend className="sr-only">How {part.name} is picked this time</legend>
-        {[false, true].map((value) => (
-          <button
-            key={String(value)}
-            type="button"
-            aria-pressed={rolled === value}
-            disabled={disabled || pending}
-            className="min-h-8 px-2.5 text-xs text-dim aria-pressed:bg-primary/15 aria-pressed:text-primary"
-            onClick={() => setRolledAt((current) => ({ ...current, [part.name]: value ? moment : -Infinity }))}
-          >
-            {value ? `Rolled ${part.roll!.count}` : `Choose ${part.choose}`}
-          </button>
-        ))}
-      </fieldset>
+      <ChooseOrRolled
+        choose={part.choose}
+        roll={part.roll.count}
+        rolled={rolled}
+        legend={`How ${part.name} is picked this time`}
+        disabled={disabled || pending}
+        onChange={(value) => setRolledAt((current) => ({ ...current, [part.name]: value ? moment : -Infinity }))}
+      />
     ) : null
     const pickable = (chip: string) => {
       const blocked = press(chip).blocked
@@ -162,24 +127,21 @@ export function ArmyPickParts({
         .join(', ')
       if (completed && blocked) return fulfilled(chip, completed)
       return (
-        <Button
+        <PickOption
           key={chip}
-          variant="outline"
-          size="sm"
-          aria-pressed={active.has(chip)}
-          aria-label={name}
-          disabled={disabled || pending || Boolean(blocked)}
-          className={cn(pressedClass, 'gap-1.5', blocked === 'spent' && 'border-dashed bg-transparent text-faint disabled:opacity-100')}
-          onClick={() => onSend(press(chip).change)}
+          name={name}
+          pressed={active.has(chip)}
+          blocked={Boolean(blocked)}
+          spent={blocked === 'spent'}
+          disabled={disabled || pending}
+          onPick={() => onSend(press(chip).change)}
         >
-          <span className={cn(!active.has(chip) && !blocked && 'text-bone', blocked === 'spent' && 'line-through')}>{short.get(chip)}</span>
-        </Button>
+          {short.get(chip)}
+        </PickOption>
       )
     }
     const group = (shown: readonly string[], render: (chip: string) => ReactNode, name = part.name) => (
-      <fieldset aria-label={`${groupLabel}, ${name}`} className="m-0 flex min-w-0 flex-wrap gap-1.5 border-0 p-0">
-        {shown.map(render)}
-      </fieldset>
+      <PickGroup label={`${groupLabel}, ${name}`}>{shown.map(render)}</PickGroup>
     )
 
     // A part that builds up, as the Qualities of Heroes of Legend's extra Oaths: what stays on, then what is left to add.
@@ -214,7 +176,6 @@ export function ArmyPickParts({
       )
     }
 
-    // A held part reads as one line: its pick and how long it holds, or the pick completed where none can follow it.
     if (locked) {
       const standingChips = chips.filter((chip) => active.has(chip) || open(chip))
       const completedChips = standingChips.length ? [] : chips.filter((chip) => done(chip))
@@ -249,7 +210,6 @@ export function ArmyPickParts({
     )
   }
 
-  // Where another rule opens a pick past the first, as Heroes of Legend: whether this is one, or what the next waits on.
   const from = limit.selectionFrom
   const extra = from && parts.some((part) => part.extra && !part.locked) ? `Extra pick, from ${from}` : null
   const leadLeft = lead ? lead.part.options.some((option) => !usesOf(labelOf(option)).length) : false
@@ -266,11 +226,7 @@ export function ArmyPickParts({
   return (
     <div className={cn('flex min-w-0 flex-col gap-3', className)}>
       {parts.map(row)}
-      {notes.map((text) => (
-        <p key={text} className="text-xs text-dim">
-          {text}
-        </p>
-      ))}
+      <PickNotes notes={notes} />
     </div>
   )
 }

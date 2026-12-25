@@ -45,10 +45,7 @@ const STAGES: Record<SampleStage, { label: string; explanation: string }> = {
 const label = (entry: SealedEventEntryView) => entry.name
 const nothing = () => undefined
 
-/**
- * A made-up Swiss tournament at each stage, drawn with the real tournament page's parts and seen as one of its players,
- * so an organizer can see the whole event before running one. Nothing here is stored or sent.
- */
+/** Drawn with the real tournament page's parts; nothing here is stored or sent. */
 export function TournamentSample({ stage }: { stage: SampleStage }) {
   const { data: me } = useQuery(meQuery())
   const sealedEvent = sampleTournament(stage)

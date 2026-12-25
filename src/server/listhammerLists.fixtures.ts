@@ -1,4 +1,4 @@
-/** A Listhammer faction page holding these lists, written as Nuxt writes one: a flat array whose values are indexes into it. */
+/** Written as Nuxt writes a page: a flat array whose values are indexes into it. */
 export function factionPage(rows: readonly object[], names: object = {}) {
   const values: unknown[] = []
   const write = (value: unknown): number => {

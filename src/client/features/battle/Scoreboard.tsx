@@ -15,14 +15,8 @@ import { BehindPace, Elapsed, Remaining } from './Elapsed'
 import { FactionMark } from '../../components/FactionMark'
 import { useArmyFaction } from './sideRules'
 
-/** The guide's name for the scoreboard, which a seated player's tour and a replay's each point at. */
 type Props = { view: BattleView; clock: BattleClock; sides: Side[]; onboarding?: 'battle-live-score' }
 
-/**
- * The one line worth glancing at mid-turn: who is ahead, whose turn it is, and how
- * far through the battle everyone is. The same component at every width, so a phone
- * and a laptop never disagree about the score.
- */
 export function Scoreboard({ view, clock, sides, onboarding }: Props) {
   const active = view.players.find((player) => player.isActive)
   const finished = view.status === 'finished'
@@ -40,13 +34,8 @@ export function Scoreboard({ view, clock, sides, onboarding }: Props) {
       {sides.length > 1
         ? sides.map((side, position) => <SideEmblem key={side.index} side={side} position={position === 0 ? 'start' : 'end'} />)
         : null}
-      {/*
-       * A finished battle gives the whole strip to its result on a phone. Each side's
-       * score is already at the top of its own panel a thumb away, and three columns
-       * left the winner's name fighting the numbers either side of it for the width.
-       * The height the round line, the sides' scores and turn times take is held, so
-       * scrubbing from a round to the result does not move the strip.
-       */}
+      {/* Each side's score is already atop its own panel on a phone, so the strip goes to the result; its
+          height is held, so scrubbing from a round to the result does not move it. */}
       <div
         className={`mx-auto grid w-full items-center gap-x-3 gap-y-2 sm:min-h-14 sm:gap-x-6 max-sm:min-h-[4.5rem] ${finished ? 'max-sm:grid-cols-1' : ''} ${
           sides.length + vacant.length > 1
@@ -80,7 +69,6 @@ export function Scoreboard({ view, clock, sides, onboarding }: Props) {
             0
           </p>
         ))}
-        {/* Across the top on a phone, so both sides' figures get half the width each below it. */}
         <div
           className={cn(
             'order-2 text-center @max-[16rem]:order-first @max-[16rem]:col-span-full',
@@ -120,7 +108,6 @@ export function Scoreboard({ view, clock, sides, onboarding }: Props) {
   )
 }
 
-/** A side's faction emblem, faint behind the strip and facing the other side's across the round, as a battle card shows them. */
 function SideEmblem({ side, position }: { side: Side; position: 'start' | 'end' }) {
   const army = side.armies.find((candidate) => candidate.roster?.built?.catalogueId || candidate.roster?.frozenRules)
   const faction = useArmyFaction(army?.roster)
@@ -139,12 +126,6 @@ function SideEmblem({ side, position }: { side: Side; position: 'start' | 'end' 
   )
 }
 
-/**
- * The end of the battle, said the way the table says it out loud.
- *
- * The winner is named in their own tint, and the score sits under the name rather
- * than inside the sentence. The heading still reads as one line for a screen reader.
- */
 function Result({ view, sides }: Pick<Props, 'view' | 'sides'>) {
   const result = battleResult(sides, view)
   if (result.kind !== 'win') return <h1 className="font-display text-lg leading-tight font-bold text-balance">{result.detail}</h1>
@@ -189,12 +170,8 @@ function SideScore({
     <div data-side-score={side.index} className={cn('min-w-0', end ? 'order-3' : 'order-1', className)}>
       {/* Capped, or the round rail stretches across a wide column and stops reading as five rounds. */}
       <div className={`min-w-0 max-w-64 ${end ? 'ml-auto text-right' : ''}`}>
-        {/*
-         * Who is on each side, until the panels that say it better are on screen.
-         * From `lg` up both panels sit under this strip with their players pictured
-         * and named at the top of each, so this strip leaves them out there. A phone has no room for them beside the
-         * scores, so there they are only read aloud and the tabs beneath name each side.
-         */}
+        {/* From `lg` the panels under this strip name the players; a phone has no room beside the scores,
+            so they are only read aloud and the tabs beneath name each side. */}
         <p
           className={`flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 font-display text-lg leading-tight font-bold max-sm:sr-only lg:hidden ${end ? 'justify-end' : ''} ${colours.text}`}
         >
@@ -224,9 +201,8 @@ function SideScore({
             )
           })}
         </p>
-        {/* Whose turn it is, at a glance: the side taking it has its score underlined in green. */}
         <p className={`flex items-end gap-1.5 ${end ? 'flex-row-reverse' : ''}`}>
-          {/* Keyed on the value, so a new score rises into place and draws the eye across the table; named, as VP and CP can be equal. */}
+          {/* Keyed on the value, so a new score animates into place; named, as VP and CP can be equal. */}
           <span
             key={`vp-${side.total}`}
             data-stat="vp"
@@ -243,7 +219,6 @@ function SideScore({
             {side.cp} CP
           </span>
         </p>
-        {/* Rounds this side has played as full bars, the one being played in green, the rest as hairlines. */}
         <div
           className={cn('mt-1.5 grid auto-cols-fr grid-flow-col gap-1 max-sm:hidden', colours.line, end && '[direction:rtl]')}
           aria-hidden
@@ -256,7 +231,6 @@ function SideScore({
             />
           ))}
         </div>
-        {/* The side's latest turn, so the one being played reads against the one it answers. */}
         {clock ? (
           <p
             data-turn-time
@@ -274,10 +248,8 @@ function SideScore({
             )}
             <span className="sr-only">{side.isActive ? (paused ? 'This turn, paused:' : 'This turn:') : 'Last turn:'}</span>
             <Elapsed clock={clock} match={turnRound === null ? { side: side.index } : { side: side.index, round: turnRound }} />
-            {/*
-             * The chess clock, once the table set a limit: what this side has left for the rest of the battle. A phone
-             * drops the icon and the dot, so both times usually fit one line and a wrap leaves no stray dot.
-             */}
+            {/* A phone drops the icon and the dot, so both times usually fit one line and a wrap leaves no
+                stray dot. */}
             {clock.limitMs ? (
               <>
                 <span aria-hidden className="max-sm:hidden">

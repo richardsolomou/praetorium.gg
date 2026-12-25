@@ -1,17 +1,15 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { abilityKey } from '../shared/vsDataAbilities'
 import type { VsDataSummariesFile } from '../shared/vsData'
 import { readCatalogueComposition } from './catalogueComposition'
 
-/** A datasheet and an ability profile on it, by BSData ids, that a rules version does not print. */
+/** By BSData ids. */
 export type AbsentAbility = readonly [datasheet: string, profile: string]
-/** A datasheet, by BSData id, and the `abilityKey` of an ability on it that a rules version does not print. */
+/** By BSData id and `abilityKey`. */
 export type AbsentAbilityName = readonly [datasheet: string, key: string]
 
-/** A rules version's compacted release, read from the snapshot `directory` is, or is under for a rules version. */
+/** `directory` is the snapshot, or is under it for a rules version. */
 export function compactReleaseIn(directory: string, editionId?: string) {
-  // The base rules version is read from the snapshot's root even when named.
   const root = editionId && path.basename(path.dirname(directory)) === 'editions' ? path.resolve(directory, '..', '..') : directory
   const editions = readCatalogueComposition(root)?.editions ?? []
   const entry = editions.find((candidate) => (editionId ? candidate.edition.id === editionId : candidate.base))
@@ -35,9 +33,8 @@ type ReleaseAbsences = {
 } | null
 
 /**
- * The `abilityKey`s of the rules a rules version marks absent under a Detachment, by the Praetorium faction and Detachment
- * slugs that print it: its own Detachment's, and, where another faction prints it, as a Chapter prints a Space Marines
- * Detachment, those of the one faction VS Data holds that Detachment under.
+ * A Detachment another faction prints, as a Chapter prints a Space Marines one, takes the absences of the one faction
+ * VS Data holds it under.
  */
 export function absentDetachmentRuleKeys(release: ReleaseAbsences): (faction: string, detachment: string) => ReadonlySet<string> {
   const none: ReadonlySet<string> = new Set()
@@ -62,10 +59,4 @@ export function absentDetachmentRuleKeys(release: ReleaseAbsences): (faction: st
     const own = marked.get(`${faction}.${detachment}`)
     return own && held ? new Set([...own, ...held]) : (own ?? held ?? none)
   }
-}
-
-/** Whether a rules version marks a Detachment's rule absent, as `absentDetachmentRuleKeys` reads its releases. */
-export function absentDetachmentRule(release: ReleaseAbsences): (faction: string, detachment: string, rule: string) => boolean {
-  const keys = absentDetachmentRuleKeys(release)
-  return (faction, detachment, rule) => keys(faction, detachment).has(abilityKey(rule))
 }

@@ -3,13 +3,13 @@ import { joinKey } from './text'
 import type { Datasheet, DatasheetCharacteristicKind, DatasheetProfileKind, StructuredDatasheetProfile } from './datasheet'
 import { remember } from './collections'
 
-// Profile types and characteristic names are a small catalogue vocabulary, and attack plans classify them per candidate.
+// Cached because attack plans classify these few names per candidate.
 const profileKinds = new Map<string, DatasheetProfileKind>()
 const characteristicKindsByName = new Map<string, DatasheetCharacteristicKind>()
 
 export const datasheetProfileKind = (type: string): DatasheetProfileKind => remember(profileKinds, type, () => profileKindOf(type))
 
-/** The phase a weapon profile type attacks in; null for a profile that is not a weapon. */
+/** Null for a profile that is not a weapon. */
 export function weaponPhase(type: string): CombatPhase | null {
   const kind = datasheetProfileKind(type)
   return kind === 'ranged-weapon' ? 'ranged' : kind === 'melee-weapon' ? 'melee' : null
@@ -71,7 +71,6 @@ const characteristicKinds: Readonly<Record<string, DatasheetCharacteristicKind>>
 export const datasheetCharacteristicKind = (name: string): DatasheetCharacteristicKind =>
   remember(characteristicKindsByName, name, () => characteristicKinds[joinKey(name)] ?? 'other')
 
-/** Characteristics that make a weapon line, under whatever profile type prints them. */
 export const weaponShaped = (kinds: readonly DatasheetCharacteristicKind[]) =>
   (['attacks', 'damage'] as const).every((kind) => kinds.includes(kind))
 
@@ -97,7 +96,7 @@ export function structureDatasheetProfiles(profiles: readonly DatasheetProfile[]
   }))
 }
 
-/** The sheet a unit defends on: its `defence` lines, where it has them, in place of its Unit profiles. */
+/** `defence` lines, where it has them, replace its Unit profiles. */
 export function defendingSheet<T extends Pick<Datasheet, 'profiles' | 'defence'>>(sheet: T): T {
   if (!sheet.defence) return sheet
   return { ...sheet, profiles: [...sheet.defence, ...sheet.profiles.filter((profile) => datasheetProfileKind(profile.type) !== 'unit')] }
@@ -115,7 +114,7 @@ export function datasheetProfilesByKind(sheet: Pick<Datasheet, 'profiles'>) {
   }
 }
 
-/** The unit profiles' Base characteristic, as the datacards write a base size: one value, or a `Model: size` line per model when they differ. */
+/** One value, or a `Model: size` line per model when they differ. */
 export function profileBaseSize(profiles: readonly DatasheetProfile[]): string | null {
   const bases = profiles.flatMap((profile) => {
     const value = profile.values.find((characteristic) => datasheetCharacteristicKindOf(characteristic) === 'base-size')?.value.trim()
@@ -125,13 +124,10 @@ export function profileBaseSize(profiles: readonly DatasheetProfile[]): string |
   return bases.map((base) => `${base.name}: ${base.value}`).join('\n')
 }
 
-/** What a unit's statline shows apart from its columns, or not at all. */
+/** Shown apart from the statline's columns, or not at all. */
 export const NON_STATLINE_KINDS: readonly DatasheetCharacteristicKind[] = ['invulnerable-save', 'base-size']
 
-/**
- * A unit profile's values with an invulnerable save in the catalogue's column for it, which comes before the base size;
- * callers decide whether it replaces one already there.
- */
+/** In the catalogue's column order, before the base size; callers decide whether it replaces one already there. */
 export function withInvulnerableColumn<Value extends Pick<DatasheetCharacteristic, 'name' | 'kind'>>(
   values: readonly Value[],
   save: Value,
@@ -141,8 +137,8 @@ export function withInvulnerableColumn<Value extends Pick<DatasheetCharacteristi
 }
 
 /**
- * Whether an ability is the catalogue writing out the unit's invulnerable save, as "Invulnerable Save (5+*)", which the
- * save shown beside the characteristics stands for, so it is listed and counted once.
+ * The catalogue writes some saves as an ability, "Invulnerable Save (5+*)", which the save shown beside the characteristics
+ * stands for.
  */
 export const isWrittenInvulnerableSave = (name: string) => /^\W*invulnerable save\b/i.test(name)
 

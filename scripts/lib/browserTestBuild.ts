@@ -120,10 +120,6 @@ export async function saveBrowserTestBuild(cache: string, fingerprint: string, o
   }
 }
 
-/**
- * Leaves a compiled browser-test build at `output` for the current inputs: restored from `cache`
- * when its fingerprint matches, otherwise built and saved there for the next stack.
- */
 export async function ensureBrowserTestBuild(
   worktree: string,
   catalogue: string,

@@ -7,7 +7,6 @@ declare class WebSwipe extends NativeModule {
 
 const webSwipe = requireOptionalNativeModule<WebSwipe>('PraetoriumWebSwipe')
 
-/** Whether this build gates the iOS back swipe natively, keeping WebKit's swipe snapshots. */
 export const canGateBackSwipe = webSwipe !== null
 
 /** Resolves false when the gate cannot find WebKit's back-swipe recognizer. */

@@ -1,10 +1,6 @@
 import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
-/**
- * The mark that says a row opens: before its label, pointing at it while shut and down once open, whether it sits in a
- * `<details>` summary or a Collapsible trigger, so every disclosure in the app reads the same at a glance.
- */
 export function DisclosureChevron({
   open,
   className,

@@ -36,7 +36,7 @@ export function withNotifications<B extends ProductBase>(Base: B) {
       await this.call('unregister_push_token', [userId, token ?? null, sessionId ?? null])
     }
 
-    /** Forgets every device of the account, including those whose session has ended. */
+    /** Includes devices whose session has ended. */
     async forgetPushDevices(userId: string) {
       await this.call('forget_push_devices', [userId])
     }

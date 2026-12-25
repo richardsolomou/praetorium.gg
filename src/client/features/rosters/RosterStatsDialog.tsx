@@ -28,7 +28,6 @@ import type { useRosterPrice } from './useRosterPrice'
 
 type StatsRoster = ReadRoster & {
   factionName: string | undefined
-  /** The battle size, whose tournament lists the roster is compared with. */
   limit: number
   points: number
   units: ReturnType<typeof useRosterPrice>['units']
@@ -186,7 +185,6 @@ function Speed({ units }: { units: readonly MeasuredUnit[] }) {
 
 function Defences({ units }: { units: readonly MeasuredUnit[] }) {
   const { groups, unread, wounds } = useMemo(() => {
-    // A unit whose datasheet can't be read at all is named beside the totals instead.
     const defences = rosterDefences(units.filter(({ snapshot }) => snapshot))
     const spread = durability(defences.units)
     return { groups: spread, unread: defences.unread, wounds: spread.reduce((sum, group) => sum + group.wounds, 0) }
@@ -209,7 +207,7 @@ function Defences({ units }: { units: readonly MeasuredUnit[] }) {
   )
 }
 
-/** The builder's own sections, a leader under its own role whichever unit it joins. */
+/** A leader sits under its own role whichever unit it joins. */
 function PointsByRole({ cards }: { cards: StatsRoster['cards'] }) {
   const shelves = rosterShelves<StatsRoster['cards'][number]>(cards, 'role').map(({ id, plural, entries }) => ({
     id,
@@ -278,11 +276,9 @@ function KillSecondaries({ units }: { units: readonly MeasuredUnit[] }) {
 }
 
 const CHARACTERISTICS = { wounds: 'Wounds', 'starting-strength': 'Starting Strength' } as const
-/** "3 models with Wounds 10+". */
 const targetsLabel = ({ targets, counts: { entity, characteristic, min } }: KillScore) =>
   `${targets.length ? countLabel(targets.length, entity) : `No ${entity}`} with ${CHARACTERISTICS[characteristic]} ${min}+`
 
-/** "Inv 5+", or "Inv 5+ ranged" where only one kind of attack meets it. */
 function invulnerableLabel({ ranged, melee }: InvulnerableSave) {
   if (ranged === melee) return ranged ? `Inv ${ranged}+` : ''
   return [ranged ? `Inv ${ranged}+ ranged` : '', melee ? `Inv ${melee}+ melee` : ''].filter(Boolean).join(', ')
@@ -307,7 +303,7 @@ const Rows = ({ children }: { children: ReactNode }) => (
   <ul className="phone-bleed divide-y divide-edge border-y border-edge">{children}</ul>
 )
 
-/** One fact a row: what it is, how much of it, the units it comes from, and its share of the list as a thin bar where it has one. */
+/** The share draws as a thin bar where the fact has one. */
 function StatRow({
   label,
   value,

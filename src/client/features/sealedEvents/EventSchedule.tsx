@@ -2,7 +2,6 @@ import { CalendarDays } from 'lucide-react'
 import { useMoment } from '../../dates'
 import { cn } from '@/lib/utils'
 
-/** When an event is played and its roster deadline, in the reader's timezone; nothing when neither is set. */
 export function EventSchedule({ event, className }: { event: { playsAt: number | null; sealBy: number | null }; className?: string }) {
   const moment = useMoment()
   if (event.playsAt === null && event.sealBy === null) return null

@@ -9,10 +9,9 @@ import claudeLogo from './claude-logo.svg?no-inline'
 import googlePlayBadge from './google-play-badge.png?no-inline'
 
 /*
- * The stores' own badges, unaltered: Apple's from its marketing tools, Google's with only its transparent margin
- * trimmed. Apple asks for its badge first, at least 40px tall, and Google for one at least as tall; both need a quarter
- * of their height clear around them. An Android phone sees only Google's; an iPhone never sees them at all, because
- * Safari's own App Store banner already offers the app there.
+ * The stores' own badges, unaltered: Apple asks for its badge first and at least 40px tall, Google for one at least as tall,
+ * and both for a quarter of their height clear around them; an iPhone sees neither, as Safari's own App Store banner offers
+ * the app.
  */
 function StoreBadges({ className, tiled = false }: { className?: string; tiled?: boolean }) {
   // Tiled, the badges fall into the caller's grid, under its heading, rather than wrapping in a row of their own.
@@ -103,11 +102,6 @@ function AssistantButtons({ tiled = false }: { tiled?: boolean }) {
   )
 }
 
-/**
- * The app and the assistants under a heading at the head of a player's side column, where they are in view beside
- * their games on a wide screen and straight after them on a phone. They sit on the page itself, with no panel or way
- * to hide them, small enough not to need one.
- */
 export function AppCard() {
   return (
     <section data-home-apps aria-label="Apps">
@@ -121,10 +115,7 @@ export function AppCard() {
   )
 }
 
-/**
- * A strip along the bottom edge of a visitor's hero, which stays: a player has `AppCard` instead. The stores are hidden
- * inside the app by `[data-store-link]`; the assistants show everywhere.
- */
+/** The stores are hidden inside the app by `[data-store-link]`; the assistants show everywhere. */
 export function AppBand() {
   return (
     <div className="relative border-t border-edge">
@@ -139,7 +130,7 @@ export function AppBand() {
   )
 }
 
-/** The credit lines for the marks in the band, kept at the page's foot; each store's goes wherever its badge does. */
+/** Each store's credit goes wherever its badge does. */
 export function HomeAppCredits({ className }: { className?: string }) {
   return (
     <p className={cn('mx-auto max-w-6xl px-5 pt-4 pb-6 text-2xs leading-snug text-faint sm:px-6', className)}>

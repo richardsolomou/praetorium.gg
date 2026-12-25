@@ -5,12 +5,11 @@ import { swissForfeit, type SwissTable } from './swiss'
 type ResultsCsvRow = { place: number; player: string; figures: readonly number[] }
 
 /**
- * A name on one line: a copy pastes as plain text, and a spreadsheet splits a cell at a tab or line break inside it, which
- * would start a cell past the formula guard. Trimmed, so a name that led with one still reaches that guard.
+ * A spreadsheet splits a cell at a tab or line break, which would start a cell past the formula guard; trimmed so a name
+ * that led with one still reaches it.
  */
 const plain = (value: string) => value.replace(/[\t\r\n]+/g, ' ').trim()
 
-/** The lines that head every export of an event: its name, when it was captured and whether it is complete. */
 const heading = (event: string, capturedAt: Date, partial: boolean) => [
   ['Event', plain(event)],
   ['Captured', capturedAt.toISOString()],
@@ -18,7 +17,6 @@ const heading = (event: string, capturedAt: Date, partial: boolean) => [
   [],
 ]
 
-/** An event's results table as the reader sees it, headed by the event, when it was captured and whether it is complete. */
 export function sealedEventResultsCsv({
   event,
   capturedAt,
@@ -39,14 +37,12 @@ export function sealedEventResultsCsv({
   ])
 }
 
-/** Who sits at a table, as the rounds export names them: a stand-in covers anyone the event no longer lists. */
+/** A stand-in covers anyone the event no longer lists. */
 export type RoundsEntrant = { name: string; dropped: boolean; team?: string | null }
 
 /**
- * Every Swiss table of every round, in order, with each player's victory points and how the table ended, in the seats
- * the round paired. Only a finished table has scores. At a team tournament, which `teamByes` marks even when no team had
- * a bye, each player's team is named and a team's bye is a row of its own after its round's tables; picks still pending
- * and meeting totals are left out.
+ * In the seats each round paired; `teamByes` marks a team tournament even when no team had a bye, and each bye is a row of
+ * its own after its round's tables.
  */
 export function sealedEventRoundsCsv({
   event,
@@ -96,9 +92,8 @@ export function sealedEventRoundsCsv({
 }
 
 /**
- * How a table ended, or how far it has got; a drop settles only a table without a result. A win names its winner after
- * `Win —`, so a player called "Draw" never reads as a tie, and a table the read left out stays `Unavailable` even when a
- * player dropped later, since its battle may have finished.
+ * A win names its winner after `Win —`, so a player called "Draw" never reads as a tie, and a table the read left out stays
+ * `Unavailable` even after a drop, since its battle may have finished.
  */
 function tableResult(table: SwissTable, dropped: ReadonlySet<string>, name: (userId: string) => string) {
   if (table.b === null) return { scored: false, label: 'Bye' }

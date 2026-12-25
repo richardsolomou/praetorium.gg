@@ -40,8 +40,8 @@ const PRIMARY_TABS: readonly Tab[] = [
 /** How often a reopened tab checks whether a parent has drawn. */
 const PARENT_CHECK_MS = 40
 /**
- * How long a rendered parent stays up before the next opens, so iOS can snapshot it for the back swipe's preview; much
- * shorter, and iOS keeps the screen before it as the preview. Each parent of a reopened tab waits this long.
+ * How long each parent stays up before the next opens: much shorter, and iOS keeps the screen before it as the back swipe's
+ * preview.
  */
 const PARENT_PAINT_MS = 40
 /** Within the second WebKit keeps a tap's activation, after which a parent still loading is passed over as it is. */
@@ -53,12 +53,10 @@ const SCROLL_REGIONS = {
   loadout: '[data-pane="loadout"] [data-slot="scroll-area-viewport"]',
 } as const
 
-/** The tab a section's screens belong to: its own, or More for the sections the bar has no tab for. */
 function tabOf(section: NativeSection) {
   return PRIMARY_TABS.some((tab) => tab.section === section) ? section : 'more'
 }
 
-/** The tab the bar lights for a location: More for screens in no primary tab. */
 function tabAt(href: string) {
   const section = tabLocation(href)?.section
   return section ? tabOf(section) : 'more'
@@ -77,6 +75,66 @@ function regionScroll() {
       return element ? [[name, element.scrollTop]] : []
     }),
   )
+}
+
+type AppRouter = ReturnType<typeof useRouter>
+
+// Preloads run a second apart, in idle slots where the browser has them (WebKit doesn't), so none competes with input; a
+// remembered screen the account can no longer open throws a not-found, which a preload drops silently.
+function usePreloadedTabs(router: AppRouter) {
+  useEffect(() => {
+    if (!compactChrome()) return
+    const queue: (NativeSection | 'more')[] = [...PRIMARY_TABS.map(({ section }) => section), 'more']
+    let stopped = false
+    let cancel: (() => void) | undefined
+    const preloadNext = () => {
+      if (stopped || !queue.length) return
+      cancel = afterInitialScreen(
+        router,
+        () => {
+          if (!usableConnection()) return
+          const open = tabAt(router.state.location.href)
+          let tab = queue.shift()
+          if (tab === open) tab = queue.shift()
+          if (!tab) return
+          void router
+            .preloadRoute({ href: reopenedHref(tab) } as Parameters<typeof router.preloadRoute>[0])
+            .catch(() => undefined)
+            .finally(preloadNext)
+        },
+        1_000,
+      )
+    }
+    preloadNext()
+    return () => {
+      stopped = true
+      cancel?.()
+    }
+  }, [router])
+}
+
+/** Opens each parent once the one before it has drawn, or once the deadline passes. */
+function drawParents(router: AppRouter, parents: readonly string[], openParent: (parent: string) => void, deadline: number) {
+  return new Promise<void>((resolve) => {
+    let renderedPath = ''
+    let renderedAt = 0
+    const stop = router.subscribe('onRendered', ({ toLocation }) => {
+      renderedPath = toLocation.pathname
+      renderedAt = performance.now()
+    })
+    let next = 0
+    const step = () => {
+      const drawn = renderedPath === parents[next - 1] && performance.now() - renderedAt >= PARENT_PAINT_MS
+      if (next > 0 && !drawn && performance.now() < deadline) return void setTimeout(step, PARENT_CHECK_MS)
+      if (next === parents.length) {
+        stop()
+        return resolve()
+      }
+      openParent(parents[next++]!)
+      setTimeout(step, PARENT_CHECK_MS)
+    }
+    step()
+  })
 }
 
 export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNode }) {
@@ -114,39 +172,7 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
     return router.history.subscribe(({ location, action }) => recordHistoryEntry(action.type === 'PUSH', location))
   }, [router])
 
-  // Once the app is idle, every other tab's screen loads its code and data ahead of a tap, a second apart and in an idle
-  // slot where the browser has them (WebKit doesn't), so none competes with input; offline, under Data Saver or on a
-  // slow connection, nothing loads. Tab roots load for visitors too, and a remembered screen the account can no longer
-  // open throws a not-found, which a preload drops silently; any other failure waits for the tap to show it.
-  useEffect(() => {
-    if (!compactChrome()) return
-    const queue: (NativeSection | 'more')[] = [...PRIMARY_TABS.map(({ section }) => section), 'more']
-    let stopped = false
-    let cancel: (() => void) | undefined
-    const preloadNext = () => {
-      if (stopped || !queue.length) return
-      cancel = afterInitialScreen(
-        router,
-        () => {
-          if (!usableConnection()) return
-          const open = tabAt(router.state.location.href)
-          let tab = queue.shift()
-          if (tab === open) tab = queue.shift()
-          if (!tab) return
-          void router
-            .preloadRoute({ href: reopenedHref(tab) } as Parameters<typeof router.preloadRoute>[0])
-            .catch(() => undefined)
-            .finally(preloadNext)
-        },
-        1_000,
-      )
-    }
-    preloadNext()
-    return () => {
-      stopped = true
-      cancel?.()
-    }
-  }, [router])
+  usePreloadedTabs(router)
 
   useLayoutEffect(() => {
     if (!compactChrome()) return
@@ -188,8 +214,7 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
     const opened = openedByTab(router.history.location.state)
     const parents = tabParents(destination, root)
     const tab = PRIMARY_TABS.find(({ to }) => to === root)?.section ?? 'more'
-    // A screen seen before shows its copy in this frame, and the router starts on the real one after the copy has painted.
-    // A copy still up from an earlier tap goes either way, as this tap leaves its screen.
+    // The router starts on the real screen after its copy has painted; a copy still up from an earlier tap goes either way.
     discardFrozenScreen()
     const copy = memory && frozenScreensOn() ? showFrozenScreen(destination) : null
     const frozen = Boolean(copy)
@@ -219,8 +244,7 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
         ignoreBlocker: true,
         state: (current) => ({ ...current, tabEntry: opened.tabEntry }) as typeof current,
       })
-    // The iOS cover is posted without waiting for the shell to put it up, so a late or empty snapshot shows whatever draws
-    // under it. Parents are drawn only beneath a frozen copy of the destination.
+    // The iOS cover may go up late or empty, so parents are drawn only beneath a frozen copy of the destination.
     const covered = frozen && parents.length > 0 && setNativeScreenCover(true)
     // Otherwise the parents join history within the tap without drawing, so none of them flashes past, though their
     // back-swipe previews may be stale; flushing each stops the router's history merging pushes from one tick into one entry.
@@ -234,28 +258,8 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
     else {
       for (const parent of parents)
         void router.preloadRoute({ to: parent } as Parameters<typeof router.preloadRoute>[0]).catch(() => undefined)
-      await new Promise<void>((resolve) => {
-        // From the tap, whose user activation the parents need, not from the copy's paint.
-        const deadline = event.timeStamp + PARENT_BUDGET_MS
-        let renderedPath = ''
-        let renderedAt = 0
-        const stop = router.subscribe('onRendered', ({ toLocation }) => {
-          renderedPath = toLocation.pathname
-          renderedAt = performance.now()
-        })
-        let next = 0
-        const step = () => {
-          const drawn = renderedPath === parents[next - 1] && performance.now() - renderedAt >= PARENT_PAINT_MS
-          if (next > 0 && !drawn && performance.now() < deadline) return void setTimeout(step, PARENT_CHECK_MS)
-          if (next === parents.length) {
-            stop()
-            return resolve()
-          }
-          openParent(parents[next++]!)
-          setTimeout(step, PARENT_CHECK_MS)
-        }
-        step()
-      })
+      // From the tap, whose user activation the parents need, not from the copy's paint.
+      await drawParents(router, parents, openParent, event.timeStamp + PARENT_BUDGET_MS)
     }
     // Parents opened without a cover are already on their way, and drawing one now would flash it past.
     if (!parents.length && !frozen) {
@@ -296,8 +300,8 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
     void openTab(event, to, to, recallTab(section))
   }
 
-  // A link into another tab opens its screen in that tab, above that tab's parents, so going back never crosses tabs. A
-  // link marked `data-opens-above` opens its screen over this one instead, and going back returns here.
+  // The screen opens above its own tab's parents, so going back never crosses tabs, unless the link is marked `data-opens-above`,
+  // which opens it over this one.
   useEffect(() => {
     if (!compactChrome()) return
     let replaying: HTMLAnchorElement | null = null
@@ -324,9 +328,8 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
         const target = url.pathname + url.search
         // What is on screen, rather than a navigation still loading.
         const current = router.state.resolvedLocation?.href ?? router.state.location.href
-        // Without a copy to show, the router's push saves the screen being left. A link to a place in a page scrolls
-        // there, which a copy of the page's top would hide. A link to the page under a pane, such as a roster's own entry
-        // with its pane open (its hash), changes only the hash, which the router never draws.
+        // Without a copy the router's push saves the screen being left; a copy would hide a place in a page the link scrolls to,
+        // and a change of hash alone, such as a roster's pane, is never drawn by the router.
         if (
           !frozenScreensOn() ||
           frozenScreenShown() ||
@@ -341,9 +344,8 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
         if (!copy) return
         // A back swipe before the page draws leaves for another screen, so the copy goes at once rather than at the watchdog.
         discardOnHistoryMove(copy, target)
-        // The tap is clicked again once the copy has painted, so the link's own handler and navigation options still
-        // run. Until then nothing else hears it, so analytics, replay and the page's handlers each see one click, at
-        // the place tapped.
+        // The tap is clicked again once the copy has painted, so until then nothing else hears it, and analytics, replay and the
+        // page's handlers each see one click.
         event.preventDefault()
         event.stopPropagation()
         tickForPress(event.target)
@@ -362,8 +364,8 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
         })
         void afterPaint()
           .then(() => {
-            // A link gone from the page would load its page afresh, past the router and the link's own handler. A copy
-            // already gone, such as to a back swipe, takes its tap with it.
+            // A link gone from the page would load its page afresh, and a copy already gone, such as to a back swipe, takes its
+            // tap with it.
             if (!link.isConnected || copy.gone.signal.aborted) return false
             replaying = link
             ;(tapped.isConnected ? tapped : link).dispatchEvent(again)
@@ -404,7 +406,6 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
     void openTab(event, '/more', remembered, memory?.href === remembered ? memory : null)
   }
 
-  // The open tab is marked by a green bar along the bar's top edge and a green icon.
   const tabClass = (selected: boolean) =>
     `relative min-w-0 flex-1 flex-col items-center justify-center gap-1 text-2xs font-semibold transition-colors ${
       selected

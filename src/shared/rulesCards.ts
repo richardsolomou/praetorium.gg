@@ -13,10 +13,13 @@ export type Mission = {
   source: string | null
   packId: string | null
   deploymentIds: string[]
-  /** A primary the side picked from a pack that gives them by Detachment, as Combat Patrol, which deals no secondaries. */
+  /**
+   * Picked from a pack that gives primaries by Detachment, as Combat Patrol, which deals no
+   * secondaries.
+   */
   byDetachment?: true
 }
-/** A mission card by its VS Data ID, whose summary players read. */
+/** `key` is its VS Data ID. */
 export type MissionCard = {
   key: string
   name: string
@@ -26,26 +29,27 @@ export type MissionCard = {
   selection?: MissionSelectionKind
 }
 /**
- * A primary a pack gives the army of one Detachment, as Combat Patrol's are. VS Data names the Detachment by an ID whose
- * first part is its faction's, so its name and page are known only where a record exists; the faction is shown by its
- * record's name, with its reference page where the reference lists it.
+ * A primary a pack gives the army of one Detachment, whose VS Data ID starts with its faction's, so
+ * its name and page are known only where a record exists.
  */
 export type DetachmentPrimary = MissionCard & {
   detachment: { id: string; name: string | null; page: { factionId: string; detachmentId: string } | null }
   faction: { name: string; page: { factionId: string } | null } | null
 }
 /**
- * A pack whose primary each army takes by its Detachment rather than by a pairing of force dispositions, as Combat Patrol.
- * A battle on it has each side play its patrol list's primary, or pick one, and plays it under the pack's
- * caps on one of the pack's deployments.
+ * A pack whose primary each army takes by its Detachment, as Combat Patrol: each side plays its
+ * patrol list's primary, or picks one, under the pack's caps on one of the pack's deployments.
  */
 export type DetachmentPack = {
   id: string
   name: string
-  /** Optional for a reference download published before battles played the pack, which carries neither. */
+  /**
+   * Optional for a reference download published before battles played the pack, which carries
+   * neither.
+   */
   roundCap?: number | null
   gameCap?: number | null
-  /** What the pack lets secondaries bank all battle, shown beside a total; optional for a download published before it. */
+  /** Shown beside a total; optional for a download published before it. */
   secondaryGameCap?: number | null
   deploymentIds?: string[]
   primaries: DetachmentPrimary[]

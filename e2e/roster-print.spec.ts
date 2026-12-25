@@ -1,4 +1,4 @@
-import { expect, test } from './test'
+import { expect, test, type Page } from './test'
 import {
   seededRoster,
   signInAsPreview,
@@ -11,6 +11,7 @@ import {
   chooseRosterAction,
   createRoster,
   practiceBattle,
+  refuseWrites,
   retryUntilVisible,
   PHONE,
   playerPanel,
@@ -66,12 +67,16 @@ for (const { faction, detachment, unit, group, name, label } of [
   })
 }
 
-test('a saved army prints its points and identifies the transport an attached unit starts in', async ({ page }) => {
-  await page.addInitScript(() => {
+/** Marks the page instead of opening the print dialog. */
+const recordPrinting = (page: Page) =>
+  page.addInitScript(() => {
     window.print = () => {
       document.documentElement.dataset.printed = 'true'
     }
   })
+
+test('a saved army prints its points and identifies the transport an attached unit starts in', async ({ page }) => {
+  await recordPrinting(page)
   await signUp(page, uniqueName('Print starting transports'))
   await seededRoster(page, { faction: 'Space Marines', detachment: 'Gladius Task Force' })
   for (const name of ['Land Raider', 'Land Raider', 'Intercessor Squad', 'Captain']) await addUnit(page, name)
@@ -175,11 +180,7 @@ test('a full saved army prints selected equipment, both detachments and every pa
 })
 
 test('attached datasheets stay grouped and a missing reference never prints a partial pack', async ({ page }) => {
-  await page.addInitScript(() => {
-    window.print = () => {
-      document.documentElement.dataset.printed = 'true'
-    }
-  })
+  await recordPrinting(page)
   await signUp(page, uniqueName('Print attachments'))
   await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Attached army' })
   await chooseRosterAction(page, 'Print')
@@ -199,10 +200,7 @@ test('attached datasheets stay grouped and a missing reference never prints a pa
   await page.getByRole('button', { name: 'Return to roster' }).click()
   await page.reload()
   await expect(page.locator('[data-unit]')).toHaveCount(2)
-  await page.route('**/_serverFn/**', async (route) => {
-    if (route.request().method() === 'POST') await route.abort()
-    else await route.continue()
-  })
+  await refuseWrites(page)
   await chooseRosterAction(page, 'Print')
   await expect(page.getByRole('alert')).toContainText('could not be prepared')
   await expect(page.locator('html')).not.toHaveAttribute('data-printed', 'true')

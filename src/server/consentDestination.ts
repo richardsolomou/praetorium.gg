@@ -1,8 +1,8 @@
 import { loopback } from './origins'
 
 /**
- * Where an address sends whoever follows it, in words: its host, or an app on the same device for a loopback address
- * or one no browser opens. Null when it is no address.
+ * A host in words, or an app on the same device for a loopback address or one no browser opens; null when it is no
+ * address.
  */
 export function consentDestination(address: string | null) {
   const parsed = address ? URL.parse(address) : null

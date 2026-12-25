@@ -11,12 +11,8 @@ describe('bundledPostHog', () => {
 })
 
 describe('postHogEnvironment', () => {
-  it('stays off without a project token or host', () => {
-    expect(postHogEnvironment({})).toBeUndefined()
-  })
-
-  it('stays off with a blank project token', () => {
-    expect(postHogEnvironment({ projectToken: '  ', host: ' ' })).toBeUndefined()
+  it.each([{}, { projectToken: '  ', host: ' ' }])('stays off without a project token or host: %j', (environment) => {
+    expect(postHogEnvironment(environment)).toBeUndefined()
   })
 
   it('refuses a host without a project token', () => {
@@ -29,31 +25,16 @@ describe('postHogEnvironment', () => {
     expect(postHogEnvironment({ projectToken: ' phc_test ' })?.host).toBe(defaultHost)
   })
 
-  it('derives the US Cloud hosts', () => {
-    expect(postHogEnvironment({ projectToken: 'phc_test', host: 'https://us.i.posthog.com' })).toEqual({
-      projectToken: 'phc_test',
-      host: 'https://us.i.posthog.com',
-      uiHost: 'https://us.posthog.com',
-      assetsHost: 'https://us-assets.i.posthog.com',
-    })
-  })
-
-  it('derives the EU Cloud hosts', () => {
-    expect(postHogEnvironment({ projectToken: 'phc_test', host: 'https://eu.i.posthog.com/' })).toEqual({
-      projectToken: 'phc_test',
-      host: 'https://eu.i.posthog.com',
-      uiHost: 'https://eu.posthog.com',
-      assetsHost: 'https://eu-assets.i.posthog.com',
-    })
-  })
-
-  it('serves everything from a self-hosted instance', () => {
-    expect(postHogEnvironment({ projectToken: 'phc_test', host: 'https://posthog.example.com/' })).toEqual({
-      projectToken: 'phc_test',
-      host: 'https://posthog.example.com',
-      uiHost: 'https://posthog.example.com',
-      assetsHost: 'https://posthog.example.com',
-    })
+  it.each([
+    ['US Cloud', 'https://us.i.posthog.com', 'https://us.posthog.com', 'https://us-assets.i.posthog.com'],
+    ['EU Cloud', 'https://eu.i.posthog.com', 'https://eu.posthog.com', 'https://eu-assets.i.posthog.com'],
+    ['a self-hosted instance', 'https://posthog.example.com', 'https://posthog.example.com', 'https://posthog.example.com'],
+  ])('derives the hosts of %s, with or without a trailing slash', (_, host, uiHost, assetsHost) => {
+    const derived = { projectToken: 'phc_test', host, uiHost, assetsHost }
+    expect([host, `${host}/`].map((configured) => postHogEnvironment({ projectToken: 'phc_test', host: configured }))).toEqual([
+      derived,
+      derived,
+    ])
   })
 
   it.each(['file:///tmp/posthog', 'https://user:secret@posthog.example.com', 'https://posthog.example.com/?token=1', 'posthog'])(

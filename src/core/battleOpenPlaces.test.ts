@@ -1,17 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { type Command, commandRefusal, openPlaces, reduceBattle, sharedSidePoints, shortSides, stillFilling } from './battle'
-import { ALICE, BOB, CAROL, builtRoster, log, roster } from './battle.fixtures'
+import { ALICE, BOB, builtRoster, CAROL, configureBattle, log, roster } from './battle.fixtures'
 
-const draft = (places: [number, number] = [1, 1]): Extract<Command, { kind: 'configure-battle' }> => ({
-  kind: 'configure-battle',
-  limit: null,
-  missionPackId: null,
-  terrainLayoutId: null,
-  twistId: null,
-  teamBattle: places[0] + places[1] > 2,
-  places,
-  clockLimitMinutes: null,
-})
+const draft = (places: [number, number] = [1, 1]): Extract<Command, { kind: 'configure-battle' }> =>
+  configureBattle({ limit: null, teamBattle: places[0] + places[1] > 2, places })
 
 describe('a battle with open places', () => {
   it('counts the places nobody has joined on each side', () => {
@@ -79,6 +71,6 @@ describe('a battle with open places', () => {
 })
 
 function incursion(name: string): Command {
-  const list = builtRoster(name, ['Unit']) as Extract<Command, { kind: 'attach-roster' }>
-  return { ...list, roster: { ...list.roster, built: { ...list.roster.built!, limit: 1000 } } }
+  const list = builtRoster(name, ['Unit'])
+  return { ...list, roster: { ...list.roster, built: { ...list.roster.built, limit: 1000 } } }
 }

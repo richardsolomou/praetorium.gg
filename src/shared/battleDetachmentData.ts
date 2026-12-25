@@ -15,20 +15,20 @@ import { vsRecordFactsOf } from './vsDataLegality'
 type Recorded = NonNullable<ReturnType<typeof vsDetachmentPlayedStratagems>>
 
 export type BattleDetachmentData = {
-  /** The catalogue's name for each Detachment option the book holds, by option ID, recorded or not. */
+  /** Every option the book holds, recorded or not, by option ID. */
   options: Record<string, string>
   /**
-   * Each of those options VS Data records, by option ID: its record's Stratagems as a battle plays them
-   * (`vsDetachmentPlayedStratagems`), wherever the rules file it.
+   * Each option's record's Stratagems as a battle plays them (`vsDetachmentPlayedStratagems`),
+   * wherever the rules file it.
    */
   records: Record<string, Recorded>
-  /** The Stratagems of each Combat Patrol the book offers, by the Detachment ID its list saves; none where VS Data gives none. */
+  /** By the Detachment ID a patrol's list saves; none where VS Data gives none. */
   patrols: Record<string, Recorded>
   live: NonNullable<ReturnType<LoadedRules['byDetachment']['get']>>
   details: NonNullable<ReturnType<LoadedRules['detachmentDetails']['get']>>
   core: LoadedRules['core']
   coreDetails: LoadedRules['coreDetails']
-  /** The rules each Stratagem's VS Data record references, by the Stratagem's ID, as a printed list links them. */
+  /** By the Stratagem's ID, as a printed list links them. */
   keywordRules: Record<string, { name: string; description: string }[]>
   dataslate: string | null
 }
@@ -76,7 +76,8 @@ export function battleDetachmentData(
     live: rules.byDetachment.get(rulesId) ?? new Map(),
     details,
     core: rules.core,
-    // A download published before Stratagems read their records also carries each core Stratagem's card words; drop them.
+    // A download published before Stratagems read their records also carries each core Stratagem's
+    // card words; drop them.
     coreDetails: rules.coreDetails.map(({ id, type }) => ({ id, type })),
     keywordRules: Object.fromEntries(
       [...ids].map((id) => [id, rulesNamed(loaded, vsRecordFactsOf(loaded, `ability:${currentStratagemId(id)}`)?.references ?? [])]),
@@ -86,18 +87,16 @@ export function battleDetachmentData(
 }
 
 /**
- * The Stratagems an army plays from the Detachments it bought, named as its list was fielded with them
- * (`built.detachments`, the purchase authority), with the list's stored selections (`built.detachmentIds`) where the
- * request carries them. Each bought Detachment reads its VS Data record (`boughtOptionIds`), then any card the book's own
- * rules pool under its name that the record doesn't list, as a card a release prints but doesn't publish, so nothing the
- * cards offered is lost; one with no record reads the cards by name, as every army did before.
+ * Reads each bought Detachment's record (`boughtOptionIds`), then any card the book pools under its
+ * name that the record doesn't list; one with no record reads the cards by name.
  */
 export function selectedBattleDetachmentData(data: BattleDetachmentData, names: readonly string[], detachmentIds?: readonly string[]) {
   const options = boughtOptionIds(data, names, detachmentIds)
   const patrolId = patrolIdOf({ detachmentIds })
   const patrol = patrolId !== null && Object.hasOwn(data.patrols, patrolId) ? data.patrols[patrolId] : undefined
   const selected = names.map((name, at) => {
-    // A Combat Patrol is a list's one Detachment, and no option of the book, so its name never reads another's cards.
+    // A Combat Patrol is a list's one Detachment, and no option of the book, so its name never
+    // reads another's cards.
     if (patrol) return { live: patrol.stratagems, written: patrol.written }
     const carded = selectedDetachmentRules([name], data.live, data.details)
     const record = recordOf(data, options[at])
@@ -132,14 +131,9 @@ const sameName = (one: string, other: string) =>
 const exactName = (one: string, other: string) => one.trim().toLowerCase() === other.trim().toLowerCase()
 
 /**
- * The option each bought Detachment is, by its name: among the list's stored selections the one of exactly that name,
- * else the one stored selection whose name reads the same, since a list can store one it doesn't buy and two options can
- * read the same ("Legends - Gladius Task Force" and "Gladius Task Force"); else the book's one option of that name, as for
- * an older log, a request that names Detachments alone, or an import that kept a stored selection pricing dropped and
- * named another Detachment from its battle. Undefined where none is. Options are told apart before any record is read, so
- * one VS Data doesn't record still claims its name and reads the cards by name, rather than playing a namesake's record.
- * A place among the stored selections is no evidence of which option a name is, so a stored selection the names don't
- * account for is never read, and a Detachment never plays another's record.
+ * Matches a stored selection by exact name, then by a name that reads the same, then the book's
+ * option; options are told apart before any record is read, and an unmatched selection is never
+ * guessed by place, so a Detachment never plays a namesake's record.
  */
 function boughtOptionIds(data: BattleDetachmentData, names: readonly string[], detachmentIds: readonly string[] = []) {
   const taken = new Set<string>()
@@ -150,7 +144,8 @@ function boughtOptionIds(data: BattleDetachmentData, names: readonly string[], d
   const matching = (candidates: readonly string[], name: string, same = sameName) =>
     candidates.filter((id) => !taken.has(id) && Object.hasOwn(data.options, id) && same(data.options[id]!, name))
   const only = (ids: readonly string[]) => (ids.length === 1 ? ids[0] : undefined)
-  // Every exact name claims its stored selection before any name reads one only alike, which could be another's.
+  // Every exact name claims its stored selection before any name reads one only alike, which could
+  // be another's.
   const storedIds = [...new Set(detachmentIds)]
   const exact = names.map((name) => claim(only(matching(storedIds, name, exactName))))
   const stored = exact.map((id, at) => id ?? claim(only(matching(storedIds, names[at]!))))

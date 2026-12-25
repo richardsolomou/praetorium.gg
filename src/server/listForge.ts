@@ -4,7 +4,7 @@ import { fetchWithRetry } from './fetch'
 const shareApi = 'https://list-forge.fly.dev/api/shares/'
 const payloadOrigin = 'https://listforge-profiles.a26a5df71d419777c9a639f8887c1034.r2.cloudflarestorage.com'
 
-/** Reads the same Detailed Text export that ListForge's public share viewer receives. */
+/** The export ListForge's public share viewer receives. */
 export async function listForgeShareText(code: string) {
   const metadata = await fetchWithRetry(new URL(encodeURIComponent(code), shareApi), { redirect: 'error' })
   if (metadata.status === 404 || metadata.status === 410) return null

@@ -32,7 +32,6 @@ const APPS: { value: ImportSource | 'other'; name: string; detail: string }[] = 
   { value: 'other', name: 'Another app', detail: 'Ask for it to be added' },
 ]
 
-/** Brings finished games in from another battle tracker, or asks for one that cannot be imported yet. */
 export function ImportBattles() {
   const [open, setOpen] = useState(false)
   const [app, setApp] = useState<ImportSource | 'other'>('battlebase')
@@ -78,7 +77,6 @@ export function ImportBattles() {
   )
 }
 
-/** Asks for another app to be supported, as a feedback conversation the player can follow for a reply. */
 function SuggestApp({ picker, onBusy, onDone }: { picker: ReactNode; onBusy: (busy: boolean) => void; onDone: () => void }) {
   const queryClient = useQueryClient()
   const [name, setName] = useState('')

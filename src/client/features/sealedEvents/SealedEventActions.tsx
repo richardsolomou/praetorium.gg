@@ -26,10 +26,8 @@ type ManageableSealedEvent = {
   pointsBudget?: number | null
 }
 
-/** One frame for every event row in a list, so a row with organizer actions looks like one without. */
 export const SEALED_EVENT_CARD = 'relative flex min-w-0 flex-col transition-colors hover:bg-raised'
 
-/** The hairline list those rows sit in. */
 export const SEALED_EVENT_ROWS = 'divide-y divide-edge border-y border-edge'
 
 /** `canDelete` is a tournament owner's alone; an admin runs the tournament but cannot remove it. */
@@ -70,7 +68,6 @@ export function SealedEventCardActions({
   )
 }
 
-/** The sealed event page's own controls: its settings in the open, and the rarely wanted deletion behind the menu. */
 export function SealedEventPageActions({ actions, canDelete }: { actions: SealedEventActionsController; canDelete: boolean }) {
   return (
     <>
@@ -167,7 +164,6 @@ export function inviteFeedbackText(feedback: Exclude<InviteFeedback, null>) {
   return feedback === 'shared' ? 'Invite shared.' : feedback === 'copied' ? 'Invite link copied.' : 'Could not share the invite. Try again.'
 }
 
-/** Copies an invite to `path`, or hands it to the native share sheet, and says which happened for a few seconds. */
 export function useInviteShare(path: string, name: string, event: 'sealed_event_invite_shared' | 'group_invite_shared') {
   const link = useShareLink(event)
   const feedback: InviteFeedback = link.problem ? 'error' : link.shared

@@ -2,39 +2,11 @@ import { expect, it } from 'vitest'
 import { collectionDatasheets, groupCollection } from '../core/collection'
 import { compileCanonicalCatalogue } from './canonicalCatalogue'
 import { collectionUnitsFor } from './collectionUnits'
-import { intercessorSquad, spaceMarines, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
-
-const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
-
-/** The seed release with a unit no frozen map names, which lists hold by its VS Data ID (`vs:`) and which has its own page. */
-const bunker = 'space-marines.storm-bunker'
-const withBunker = () =>
-  vsOnlyCatalogue(
-    vsOnlyLoaded({
-      definitions: {
-        unit: {
-          [bunker]: record('Storm Bunker', {
-            faction: spaceMarines.faction,
-            coreAbilities: [],
-            factionKeywords: ['ADEPTUS ASTARTES'],
-            keywords: ['FORTIFICATION', 'IMPERIUM', 'ADEPTUS ASTARTES', 'STORM BUNKER'],
-            sizes: [1],
-          }),
-        },
-        model: { [`${bunker}.bunker`]: record('Storm Bunker', { unit: bunker, min: 1, max: 1, wargear: {} }) },
-      },
-      factions: [
-        {
-          id: spaceMarines.faction,
-          detachments: [],
-          units: [{ id: bunker, name: 'Storm Bunker', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 90 }] }] }],
-        },
-      ],
-    }),
-  )
+import { intercessorSquad, spaceMarines, vsOnlyCatalogue } from './vsOnly.fixtures'
+import { stormBunker, withStormBunker } from './stormBunker.fixtures'
 
 it('holds a datasheet under the entry ID a collection saved it by on a catalogue with no tree, at the page its book prints', () => {
-  const loaded = withBunker()
+  const loaded = withStormBunker()
   const sheets = collectionDatasheets(collectionUnitsFor(loaded, null))
   const page = compileCanonicalCatalogue(loaded, { summaries: 'summaries-revision' }).datasheets.find(
     (sheet) => sheet.catalogueId === spaceMarines.catalogueId && sheet.id === intercessorSquad.entryId,
@@ -50,12 +22,12 @@ it('holds a datasheet under the entry ID a collection saved it by on a catalogue
 })
 
 it('files a unit VS Data adds after the frozen entries, under its VS Data ID, keeping the frozen ones first', () => {
-  const shelf = collectionUnitsFor(withBunker(), null).find(({ catalogueId }) => catalogueId === spaceMarines.catalogueId)
+  const shelf = collectionUnitsFor(withStormBunker(), null).find(({ catalogueId }) => catalogueId === spaceMarines.catalogueId)
 
   const ids = shelf?.units.map(({ id }) => id) ?? []
 
   expect(ids).toContain(intercessorSquad.entryId)
-  expect(ids.at(-1)).toBe(`vs:${bunker}`)
+  expect(ids.at(-1)).toBe(`vs:${stormBunker}`)
   expect(shelf?.units.at(-1)).toMatchObject({ name: 'Storm Bunker', points: 90 })
 })
 

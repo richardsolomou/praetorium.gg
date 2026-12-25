@@ -3,18 +3,9 @@ import { type Command, NOTE_MAX_LENGTH, commandRefusal, reduceBattle, validate }
 import { battleView } from './battleView'
 import { battleReport } from './battleReport'
 import { standings, type StandingBattle } from './standings'
-import { ALICE, BOB, NAMES, PLAYERS, builtRoster, log, roster, text, turns } from './battle.fixtures'
+import { ALICE, BOB, builtRoster, configureBattle, fold, log, NAMES, PLAYERS, roster, started, text, turns } from './battle.fixtures'
 
-const configure = (settings: Partial<Extract<Command, { kind: 'configure-battle' }>> = {}): Command => ({
-  kind: 'configure-battle',
-  limit: 2000,
-  missionPackId: null,
-  terrainLayoutId: null,
-  twistId: null,
-  clockLimitMinutes: null,
-  manual: true,
-  ...settings,
-})
+const configure = (settings: Partial<Extract<Command, { kind: 'configure-battle' }>> = {}) => configureBattle({ manual: true, ...settings })
 
 type AttachRoster = Extract<Command, { kind: 'attach-roster' }>
 const attach = (command: Command, extra: Partial<AttachRoster>): Command => ({ ...(command as AttachRoster), ...extra })
@@ -28,14 +19,8 @@ const prep: AttachRoster['prep'] = {
 }
 
 /** Both lists in, Alice going first, tracked by hand. */
-const manualStart = (): [string, Command][] => [
-  [ALICE, configure()],
-  [ALICE, roster('Ultramarines')],
-  [BOB, roster('Death Guard')],
-  [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
-]
+const manualStart = (): [string, Command][] => [[ALICE, configure()], ...started()]
 
-const fold = (...entries: [string, Command][]) => reduceBattle(PLAYERS, log(...entries))
 /** Both turns of one battle round: six phases each. */
 const round = (): [string, Command][] => [...turns(6, ALICE), ...turns(6, BOB)]
 
@@ -207,11 +192,7 @@ describe('battle notes', () => {
   })
 
   it('accepts a note in a guided battle too', () => {
-    const state = fold(
-      [ALICE, roster('Ultramarines')],
-      [BOB, roster('Death Guard')],
-      [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
-    )
+    const state = fold(...started())
     expect(validate(state, ALICE, { kind: 'add-note', text: 'Rain on the left flank' })).toBeNull()
   })
 

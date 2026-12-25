@@ -15,10 +15,8 @@ const MAX_BYTES = 10_000_000
 const bytes = (response: Response) => boundedBytes(response, MAX_BYTES, 'Web asset is too large')
 
 /**
- * Two things are written into a chunk after its name is hashed, so two builds of unchanged code share a name and may
- * differ in them: PostHog's build plugin stamps each chunk with a random id, and Vite lists the files the chunk's lazy
- * imports preload. A stale script in that list only costs a preload, as the import still loads what it needs, so only
- * the listed stylesheets, which the list alone loads, must match.
+ * PostHog's chunk id and Vite's preload list are written after a chunk's name is hashed, so two builds of unchanged code may
+ * differ in them. A stale script there only costs a preload, but the listed stylesheets load nowhere else, so they must match.
  */
 const CHUNK_ID = /(_posthogChunkIds\[n\]="|\/\/# chunkId=)[0-9a-f-]{36}/g
 const PRELOAD_LIST = /m\.f=(\[[^\]]*\])/
@@ -48,8 +46,8 @@ class TransientResponse extends Error {}
 const transient = (response: Response) => response.status === 429 || response.status >= 500
 
 /**
- * Repeats one whole request, body included, when the network or the server failed rather than the bytes. The bucket's
- * first read of a new asset through hera's Cloudflare edge can stall on one connection after another, so it takes several.
+ * Repeats the whole request, body included, since the bucket's first read of a new asset through hera's Cloudflare edge can
+ * stall on one connection after another.
  */
 function retryTransient<T>(attempt: () => Promise<T>, stopped: AbortSignal, retryMs: number) {
   return pRetry(attempt, {

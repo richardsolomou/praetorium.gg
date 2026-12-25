@@ -48,17 +48,15 @@ function viewerObjectives(view: BattleView, missions: Missions, referenceFor: Re
   return { table, yours, objectives }
 }
 
-/** The viewer's alerts a watch snapshot describes by their rule's summary; a mission action's is its own. */
 export function watchBattleReminders(view: BattleView, missions: Missions, referenceFor: References, prompts: WatchReminderPrompt[]) {
   if (view.status === 'setup' || !viewerObjectives(view, missions, referenceFor).yours) return []
   return prompts.flatMap((prompt) => prompt.reminders.filter((reminder) => !reminder.key.startsWith(MISSION_ACTION_REMINDER_PREFIX)))
 }
 
 /**
- * What a watch shows of a battle. A watch holds no rules text, so a rule's words are its own where it has them and
- * otherwise plain text the phone gives it as a rule's summary, never a token cut short: a mission award or action by
- * `described`, given its summary's `kind:id`, and an alert by `describedReminder`, as its rule reads through the unit it
- * alerts for, or, where it froze a VS Data record, by that record alone and never its words.
+ * A watch holds no rules text, so a rule's words are its own where it has them and otherwise its summary's
+ * plain text, never a token cut short: an award or action by `described`, given its summary's `kind:id`,
+ * and an alert by `describedReminder`.
  */
 export function watchBattle(
   view: BattleView,
@@ -73,8 +71,8 @@ export function watchBattle(
 ): WatchBattle | null {
   if (view.status === 'setup') return null
   const { table, yours, objectives } = viewerObjectives(view, missions, referenceFor)
-  // An alert frozen with its rule's VS Data record reads only that record's summary, as the phone's dialog does, so
-  // where none is found both show its name alone.
+  // An alert frozen with its VS Data record reads only that record's summary, as the phone's dialog does,
+  // so where none is found both show its name alone.
   const reminderText = (reminder: RosterReminder) => {
     if (reminder.key.startsWith(MISSION_ACTION_REMINDER_PREFIX)) return described(`mission-action:${reminder.description}`)
     return reminder.vsDataId ? describedReminder(reminder) : ownWords(reminder.description) || describedReminder(reminder)

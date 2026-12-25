@@ -1,6 +1,6 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { GroupPage } from '../client/features/groups/GroupPage'
-import { groupPreview, pageHead, previewImage } from '../client/linkPreview'
+import { groupPreview, pageHead, sharedPage } from '../client/linkPreview'
 import {
   groupQuery,
   groupLeagueQuery,
@@ -13,11 +13,11 @@ import { GROUP_TABS, type GroupTab } from '../client/features/groups/group'
 import { searchText } from '../client/searchParams'
 import { parseBattlesSearch, type BattlesSearch } from '../client/features/battles/battleSearch'
 
-/** The most hidden-list games whose details load with the page; the newest come first, and only those in play need them. */
+/** Newest come first, and only those in play need their details. */
 const PRELOADED_GAMES = 5
 
 export const Route = createFileRoute('/groups/$token')({
-  // The Battles tab narrows its list the way the battles page does, so it reads the same address.
+  // The Battles tab reads the same address as the battles page.
   validateSearch: (search: Record<string, unknown>): { game?: string; tab?: GroupTab } & Omit<BattlesSearch, 'view'> => {
     const tab = GROUP_TABS.find((candidate) => candidate === search.tab)
     if (tab === 'battles') {
@@ -26,7 +26,7 @@ export const Route = createFileRoute('/groups/$token')({
     }
     return { game: searchText(search.game), tab }
   },
-  // The games and the table are read with the group, so the page arrives whole rather than filling in and shifting.
+  // Read with the group, so the page arrives whole rather than filling in and shifting.
   loader: async ({ context, params }) => {
     const [group] = await Promise.all([
       context.queryClient.query({ ...groupQuery(params.token), staleTime: 'static' }),
@@ -43,16 +43,13 @@ export const Route = createFileRoute('/groups/$token')({
     )
     return { preview: groupPreview(group), visibility: group.visibility }
   },
-  // A group's address is its invite link: anyone holding it sees the group, but only a public one is for search engines.
+  // Anyone holding the invite link sees the group, but only a public one is for search engines.
   head: ({ loaderData, match, params }) => {
     if (!loaderData) return {}
     const { preview, visibility } = loaderData
     const path = `/groups/${params.token}`
     return pageHead(match.context.origin, {
-      title: preview.title,
-      description: preview.description,
-      path,
-      image: previewImage(path, preview.title),
+      ...sharedPage(preview, path),
       noindex: visibility !== 'public',
     })
   },

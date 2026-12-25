@@ -83,7 +83,7 @@ export function stopLocalRuntime() {
   forgetBattleAnswers()
 }
 
-/** Whether a change made on this device, not adopted from a closed window, waits behind `operation` on its battle. */
+/** Leaves out changes adopted from a closed window. */
 function continuedHere(state: LocalState, operation: LocalOperation) {
   const behind = state.operations.slice(state.operations.findIndex((candidate) => candidate.id === operation.id) + 1)
   return behind.some((candidate) => candidate.resource === operation.resource && !candidate.adopted)
@@ -132,8 +132,8 @@ async function execute(operation: LocalOperation, state: LocalState): Promise<Sy
       },
     })
     if (answer.outcome === 'applied') return { outcome: 'applied', data: answer.workspace, serverVersion: answer.version }
-    // A press the service took before its window closed replays with the cards or list this device worked out itself,
-    // which the service answers stale. Its own copy stands, unless the player went on here from the device's copy.
+    // A press the service took before its window closed replays with cards or a list this device worked out, which it
+    // answers stale, so the service's copy stands unless the player went on from the device's.
     if (answer.outcome === 'conflict' && operation.adopted && !continuedHere(state, operation)) {
       // A failed read leaves the press for review, as before, rather than holding every later sync on the error.
       const workspace = await battleWorkspace({
@@ -192,8 +192,8 @@ export async function restoreLocalWork() {
   if (localOwner()?.id === state.owner) changed?.(state)
 }
 /**
- * Sends this account's saved work. A roster save still waiting for the edits after it goes too, as whatever asks for a
- * sync needs the list sent first, unless `pause` leaves it, as for the sync that runs on its own (`SyncEngine.sync`).
+ * `pause` leaves a roster save that waits for the edits after it, as for the sync that runs on its own
+ * (`SyncEngine.sync`).
  */
 export async function syncLocalWork({ pause = false }: { pause?: boolean } = {}) {
   const engine = localEngine()
@@ -214,20 +214,18 @@ export async function attemptLocalSync() {
     clearTimeout(timer)
   }
 }
+async function heldDocument(resource: string) {
+  const state = await localEngine()?.storage.read()
+  return state && localOwner()?.id === state.owner ? state.documents[resource] : undefined
+}
 export async function localDocument<T>(resource: string): Promise<T | undefined> {
-  const engine = localEngine()
-  if (!engine) return undefined
-  const state = await engine.storage.read()
-  return localOwner()?.id === state.owner ? (state.documents[resource]?.data as T | undefined) : undefined
+  return (await heldDocument(resource))?.data as T | undefined
 }
-/** The service version this account's device copy of a document holds, or undefined when it holds none. */
+/** Undefined when this account's device holds no copy. */
 export async function localVersion(resource: string): Promise<number | null | undefined> {
-  const engine = localEngine()
-  if (!engine) return undefined
-  const state = await engine.storage.read()
-  return localOwner()?.id === state.owner ? state.documents[resource]?.serverVersion : undefined
+  return (await heldDocument(resource))?.serverVersion
 }
-/** A battle download's server time is read by nothing, so a copy differing only there is the same download. */
+/** Nothing reads a battle download's server time, so copies differing only there are the same. */
 const withoutServerTime = (key: string, value: unknown) => (key === 'serverNow' ? undefined : value)
 const sameDownload = (saved: unknown, downloaded: unknown) =>
   JSON.stringify(saved, withoutServerTime) === JSON.stringify(downloaded, withoutServerTime)
@@ -239,7 +237,7 @@ export async function rememberDocument(
   owner = localOwner()?.id,
   expectedVersion?: number | null,
   expectedDataJson?: string,
-  /** Lets the save wait for the next one (`LocalStateStorage.defer`), for a copy the service gives again. */
+  /** Joins the next save (`LocalStateStorage.defer`), for a copy the service gives again. */
   later = false,
 ) {
   const engine = localEngine()
@@ -290,7 +288,7 @@ export async function queueLocal(
     owner: string | undefined
     update?: LocalDocumentUpdate
     relatedUpdates?: Record<string, LocalDocumentUpdate>
-    /** One of a run of edits, which the service is sent once they pause (`SyncEngine.sync`); anything else goes now. */
+    /** One of a run of edits, sent once they pause (`SyncEngine.sync`). */
     settling?: boolean
   },
 ) {
@@ -313,7 +311,7 @@ export async function hasSyncableChanges(resource: string) {
   const engine = localEngine()
   return engine ? hasSyncableWork(await engine.storage.read(), resource) : false
 }
-/** Keeps the service's copy of a battle on the device, joining the next save, as every answered command brings one. */
+/** Joins the next save, as every answered command brings one. */
 export async function rememberBattle(workspace: BattleWorkspace, owner: string) {
   await rememberDocument(`battle:${workspace.battle.token}`, workspace, workspace.serverSeq, owner, undefined, undefined, true)
 }

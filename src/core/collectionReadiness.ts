@@ -5,12 +5,12 @@ type ReadinessRow = {
   name: string
   units: number
   needed: number
-  /** The owned, built and painted models assigned to this datasheet, never more than it needs. */
+  /** Never more than the datasheet needs. */
   owned: number
   built: number
   painted: number
   wanted: number
-  /** Models counted under other datasheets that the player says also count as this one. */
+  /** Models counted under datasheets the player says also count as this one. */
   from: { entryId: string; models: number }[]
   /** Models to buy: every roster unit of a datasheet draws on the same models, so two units compete for them. */
   short: number
@@ -21,9 +21,8 @@ type ReadinessRow = {
 type Pool = { entryId: string; supplies: string[]; painted: number; built: number; owned: number }
 
 /**
- * Assigns each pool's models to the datasheets they count as, painted models first, then built, then the rest.
- *
- * Augmenting paths never lower a pool's or datasheet's assignment, so each stage keeps the last and every total is the most any assignment reaches.
+ * Painted models go first, then built, then the rest; augmenting paths never lower an assignment, so each stage keeps the
+ * last and every total is the most any assignment reaches.
  */
 function allocate(needs: ReadonlyMap<string, number>, pools: readonly Pool[]) {
   const flow = pools.map(() => new Map<string, number>())
@@ -48,7 +47,6 @@ function allocate(needs: ReadonlyMap<string, number>, pools: readonly Pool[]) {
   })
   return { painted: stages[0]!, built: stages[1]!, owned: stages[2]!, flow }
 
-  /** Breadth-first from pools with models left to datasheets still short, moving earlier assignments aside where another pool can take over. */
   function augmentingPath(stage: 'painted' | 'built' | 'owned') {
     type Step = { pool: number; entryId: string; from?: string; previous?: Step }
     const queue: Step[] = []
@@ -81,10 +79,8 @@ function allocate(needs: ReadonlyMap<string, number>, pools: readonly Pool[]) {
 }
 
 /**
- * How far a player's collection is from fielding a roster, by datasheet.
- *
- * Models counted under one datasheet can fill any datasheet the player says they also count as, and are counted once wherever they go.
- * Equipment is not counted, so a mixed loadout reads as ready whenever there are enough models.
+ * Models are counted once wherever they go and equipment not at all, so a mixed loadout reads as ready whenever there are
+ * enough models.
  */
 export function rosterReadiness(
   units: readonly { entryId: string; name: string; models: number }[],

@@ -7,10 +7,8 @@ export type NativePlatform = (typeof PLATFORMS)[number]
 const isPlatform = (value: string): value is NativePlatform => (PLATFORMS as readonly string[]).includes(value)
 
 /**
- * The apps that may not sign in with a provider through the system browser, from `NATIVE_SOCIAL_SIGN_IN_OFF`: `ios`,
- * `android` or both, comma-separated; unset or blank switches nothing off. Any other value it cannot read, one that names
- * no app included, switches both off, since whoever set it meant to switch something off, and leaving native sign-in on
- * is the outcome they were avoiding.
+ * `NATIVE_SOCIAL_SIGN_IN_OFF` is `ios`, `android` or both, comma-separated; any other non-blank value switches both
+ * off, since whoever set it meant to switch something off.
  */
 export function nativeSocialSignInOff(value: string | undefined): ReadonlySet<NativePlatform> {
   if (!value?.trim()) return new Set()
@@ -23,7 +21,6 @@ export function nativeSocialSignInOff(value: string | undefined): ReadonlySet<Na
   return new Set(PLATFORMS)
 }
 
-/** Whether the native app's WebView sent this request, by the product token it adds to the user agent. */
 export function isNativeShellRequest(userAgent: string | null) {
   return (userAgent ?? '').includes(`${NATIVE_USER_AGENT_PRODUCT}/`)
 }

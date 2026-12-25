@@ -12,17 +12,14 @@ type Props = {
   initialName: string
   submit: string
   pendingLabel: string
-  /** Whether this trimmed, non-empty name may be submitted. */
   accepts: (name: string) => boolean
   pending: boolean
   error: unknown
-  /** What is being named, above the name. */
   children?: ReactNode
   onSubmit: (name: string) => void
   onClose: () => void
 }
 
-/** Names a saved loadout, for both saving a unit and renaming a loadout. */
 export function LoadoutNameDialog({
   title,
   description,

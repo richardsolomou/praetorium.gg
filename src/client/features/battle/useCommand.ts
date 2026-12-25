@@ -34,9 +34,9 @@ export type SendCommand = (
     shown?: () => void
     complete?: (appended: boolean) => void
     /**
-     * For a later step of a write sent as several commands, as Correct's swap: the part of the screen the step relies on.
-     * The step goes only to the history the step ahead of it answered with; when the other seat wrote first and the newer
-     * screen reads the same here, it is sent again there as a new command, which the service checks afresh.
+     * For a later step of a write sent as several commands: the part of the screen the step relies on, so
+     * when the other seat wrote first and the newer screen reads the same here, the step is sent again as
+     * a new command.
      */
     holds?: (view: BattleView) => string
     /** What the player is told when the command doesn't land, as which steps ahead of it were saved. */
@@ -106,22 +106,16 @@ function explain({ result, screen }: Answer, item: QueuedCommand, queued: readon
   const setup = view.status === 'setup'
   // A roster choice leaves its chooser open, unchanged, so it has to say why.
   if (setup && isRosterAttachment(item.command)) return 'The setup changed while that was saving. Choose the roster again.'
-  // The screen redraws from the winner, which needs no word when it already shows this press: in setup, when both made
-  // the same choice; in play, when the other device settled the same turn, which clears the pending settlement or
-  // finishes the battle. A press it doesn't show, this one or one queued behind it that is dropped with it, has to be
-  // made again, so it says so.
+  // A press the winner's screen already shows needs no word; one it doesn't show, this one or one queued
+  // behind it that is dropped with it, has to be made again, so it says so.
   const shown = (command: SubmittedCommand) =>
     setup ? choiceStands(view, command) : command.kind === 'settle-opponent-turn' && view.settlementRound === null
   const dropped = afterFailedCommand(queued, item, view.seq).dropped
   if ([item, ...dropped].every((press) => press.background || shown(press.command))) return null
-  // Live controls remain available to retry.
   return setup ? SETUP_CHANGED : 'Your opponent got there first. Try that again.'
 }
 
-/**
- * Whether the screen the service answered with already shows what a setup press chose, as when another device made the
- * same choice first. A press this can't read counts as not shown, so it is never dropped without a word.
- */
+/** A press this can't read counts as not shown, so it is never dropped without a word. */
 export function choiceStands(view: BattleScreen['view'], command: SubmittedCommand): boolean {
   const acting = () =>
     view.players.find((player) => player.id === ('playerId' in command && command.playerId ? command.playerId : view.viewerId))
@@ -169,12 +163,9 @@ export function choiceStands(view: BattleScreen['view'], command: SubmittedComma
 }
 
 /**
- * What survives in the queue after a command comes back stale or refused.
- *
- * Work built from the same or an older screen is dropped rather than resent against a
- * history its player never saw, while work built from a newer realtime screen stays.
- * A failed automatic background write is the exception: it records facts the armies
- * already settle, so the player's own commands queued behind it are kept.
+ * Work built from the same or an older screen is dropped rather than resent against a history its player
+ * never saw; a failed background write records facts the armies already settle, so the commands behind it
+ * are kept.
  */
 export function afterFailedCommand<T extends Pick<QueuedCommand, 'basedOn' | 'background'>>(
   queued: readonly T[],
@@ -195,11 +186,9 @@ function drop(item: QueuedCommand) {
 }
 
 /**
- * Sends queued commands one at a time, each against the newest history this device has seen. A command queued behind
- * another is also saved on the device where it can be (`saveWaitingPress`), so a page closed before the answers syncs
- * it on the next launch; the rest live only in this page, so automatic reloads wait until the queue is empty, including
- * between sends, and the browser asks before the player closes or reloads it. Leaving the battle inside the app keeps
- * sending them.
+ * A command queued behind another is saved on the device where it can be (`saveWaitingPress`), so a closed
+ * page syncs it on the next launch; the rest live only in this page, so automatic reloads wait until the
+ * queue is empty, including between sends.
  */
 export function drainCommands(args: Parameters<typeof sendQueued>[0]) {
   if (args.draining.current) return Promise.resolve()
@@ -228,8 +217,8 @@ async function sendQueued({
   unshown?: RefObject<Set<QueuedCommand>>
 }) {
   draining.current = true
-  // The history the command before left, in the service's own answer to it, which a later step goes to (`holds`). A refetch can
-  // have shown a newer one meanwhile, with what the other seat wrote since.
+  // The history the command before left, from the service's own answer to it, as a refetch can meanwhile
+  // have shown a newer one.
   let answered: { seq: number; view: BattleView | null } | undefined
   try {
     while (queued.current.length) {
@@ -250,12 +239,12 @@ async function sendQueued({
         if (!again && (!item.background || result.outcome === 'refused')) setProblem(problem)
         // Before the screen shows the answer, so a result still being worked out for this command never goes on top of it.
         if (!again) item.settled = true
-        // Whether what a prediction shows is still on its way: this command, about to be sent again, or the ones behind it. A
-        // failed one takes those with it, except a background write, which no prediction shows and which drops nothing
+        // Whether what a prediction shows is still on its way: a failed command takes those behind it
+        // along, except a background write, which no prediction shows and which drops nothing
         // (`afterFailedCommand`).
         const onTheWay = again || (queued.current.length > 0 && (result.outcome === 'appended' || Boolean(item.background)))
-        // A realtime refetch that landed while this command was in flight can hold a newer screen than its answer, and so can
-        // a prediction, which gives way once nothing it shows is on its way.
+        // A realtime refetch or a prediction can hold a newer screen than this answer; a prediction gives
+        // way once nothing it shows is on its way.
         const key = battleQuery(token).queryKey
         const held = queryClient.getQueryData(key)
         const keepsHeld =
@@ -263,8 +252,8 @@ async function sendQueued({
           (held?.kind === 'battle' && screen?.kind === 'battle' && held.view.seq > screen.view.seq && (!isPrediction(held) || onTheWay))
         if (held && !keepsHeld) retirePrediction(held)
         const shown = keepsHeld ? held : queryClient.setQueryData(key, screen)
-        // Structural sharing keeps a prediction the answer matches exactly, which would otherwise go on reporting the
-        // sequence before this command, so a remounted page sends its next command stale.
+        // Structural sharing keeps a prediction the answer matches exactly, which would go on reporting the
+        // sequence before this command, so a remounted page would send its next command stale.
         if (shown?.kind === 'battle' && screen?.kind === 'battle' && shown.view.seq === screen.view.seq) confirmPrediction(shown)
         if (projection?.current && screen?.kind === 'battle') projection.current.confirmed = screen
         if (screen?.kind === 'battle') seen.current = Math.max(seen.current, screen.view.seq)
@@ -297,8 +286,8 @@ async function sendQueued({
           const authoritativeSeq = screen?.kind === 'battle' ? screen.view.seq : item.basedOn
           const { kept, dropped } = afterFailedCommand(queued.current, item, authoritativeSeq)
           for (const candidate of dropped) drop(candidate)
-          // A stale press drops nothing when nothing was queued behind it, but its player still has to press again, unless
-          // the answered screen already shows it.
+          // A stale press drops nothing when nothing was queued behind it, but its player still has to
+          // press again unless the answered screen already shows it.
           if (dropped.length || (result.outcome === 'stale' && !item.background && problem))
             posthog.capture('battle_command_failed', {
               command: item.command.kind,
@@ -309,7 +298,6 @@ async function sendQueued({
           queued.current = kept
         }
       } catch (error) {
-        // Whatever was behind this one was written against a history that never happened.
         const confirmed = projection?.current?.confirmed
         const held = queryClient.getQueryData(battleQuery(token).queryKey)
         if (confirmed && held && isPrediction(held)) {
@@ -329,11 +317,8 @@ async function sendQueued({
         queued.current = []
         if (signedOut) {
           /*
-           * A session that lapsed mid-battle is an answer like any other. Asking
-           * again who is playing and what this battle looks like turns the page
-           * into the unavailable screen, which offers sign-in with this battle as the
-           * destination — so the player gets a way back into the game they were
-           * in the middle of, rather than a sentence they cannot act on.
+           * A session that lapsed mid-battle turns the page into the unavailable screen, which offers
+           * sign-in with this battle as the destination.
            */
           console.info({ event: 'battle_command_signed_out' })
           setProblem(null)
@@ -356,9 +341,8 @@ async function sendQueued({
 }
 
 /**
- * Shows `command`'s result from the history on this device, on top of any result already shown ahead of the service. One
- * `settled` meanwhile shows nothing: its turn can come after the service has answered it, as while the rules are still
- * being read, and the screen then already holds it, or never will.
+ * One `settled` meanwhile shows nothing: its turn can come after the service has answered it, as while the
+ * rules are still being read, and the screen then already holds it, or never will.
  */
 export async function showPrediction(
   { token, queryClient, projection }: { token: string; queryClient: QueryClient; projection: RefObject<Projection | null> },
@@ -401,12 +385,8 @@ const WORKING_MS = 400
 export const DOUBLE_TAP_MS = 300
 
 /**
- * Sends commands sequentially against the latest history this device has seen.
- *
- * Every response carries the authoritative screen. Refusals remain visible, setup
- * collisions redraw and ask again only for a choice the new screen doesn't show, and
- * live collisions ask the player to retry. The queue prevents one device's taps from
- * racing under the battle-wide `expectedSeq`.
+ * The queue prevents one device's taps from racing under the battle-wide `expectedSeq`; every response
+ * carries the authoritative screen.
  */
 export function useCommand(token: string, seq: number) {
   const queryClient = useQueryClient()
@@ -470,8 +450,8 @@ export function useCommand(token: string, seq: number) {
         return options?.complete?.(false)
       }
       const blocking = !options?.background && options?.blocking !== false
-      // The controls stay enabled until a result shows, so a second tap on them would act on a screen the first already
-      // changed. It is refused where the player can see it: every control greys until the first tap's result shows.
+      // The controls stay enabled until a result shows, so a second tap would act on a screen the first
+      // already changed; it is refused where the player can see it.
       const event = lastClick
       if (blocking && unshown.current.size && event !== press.current) {
         setWorking(true)
@@ -489,12 +469,12 @@ export function useCommand(token: string, seq: number) {
         failed: options?.failed,
         byHand: options?.byHand,
       }
-      // A command queued behind one still waiting on its answer is saved on the device now, against the history that one
-      // leaves, rather than only when its turn to send comes.
+      // Saved now, against the history the command ahead leaves, rather than only when its turn to send
+      // comes.
       if (draining.current) item.saved = saveWaitingPress(token, command, options?.onlyAt)
       queued.current.push(item)
-      // Disabling the controls re-renders the screen before the command goes out, so they disable only when its result
-      // cannot show ahead of the service.
+      // Disabling the controls re-renders the screen before the command goes out, so they disable only when
+      // its result cannot show ahead of the service.
       if (blocking) {
         unshown.current.add(item)
         press.current = event

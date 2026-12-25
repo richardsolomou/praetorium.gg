@@ -61,7 +61,6 @@ import {
   standingsKey,
 } from './queryKeys'
 
-/** A battle list read a page at a time, older pages before the cursor the previous page gave. */
 export function battleFeedQuery<Page extends { nextCursor: BattlesCursor | null }>(
   queryKey: unknown[],
   read: (before: BattlesCursor | null) => Promise<Page | null | undefined>,
@@ -88,7 +87,7 @@ export const feedKey = (key: unknown[], filter?: BattleFilter, order?: BattleOrd
 export const battlesQuery = (filter?: BattleFilter, order?: BattleOrder) =>
   battleFeedQuery(feedKey(battlesKey(), filter, order), (before) => myBattles({ data: { before, filter, order } }))
 
-/** Takes a deleted battle off the player's list and drafts at once rather than after the refetch, which can take a second. */
+/** At once rather than after the refetch, which can take a second. */
 export function forgetBattle(queryClient: QueryClient, token: string) {
   queryClient.setQueryData<InfiniteData<Awaited<ReturnType<typeof myBattles>> | undefined>>(
     battlesKey(),
@@ -113,7 +112,7 @@ export function battlesFrom(data: { pages: ({ battles: unknown[] } | undefined)[
 }
 
 const FEED_POLL_MS = 20_000
-/** A page without realtime refresh polls its feeds; with it, signals refresh them. */
+/** Signals refresh the feeds where the page has realtime. */
 const feedPoll = () => (liveProductRefresh() ? false : FEED_POLL_MS)
 
 export const publicBattlesQuery = (filter?: BattleFilter, order?: BattleOrder) =>
@@ -131,10 +130,8 @@ export const friendBattlesQuery = (filter?: BattleFilter, order?: BattleOrder) =
   )
 
 /**
- * How many battles of a feed each filter value would show beside the others, null when the feed is too large to count
- * whole. Not under the feed's key: a public feed refreshes on every public battle's signal, and each count rereads up to
- * 2,000 battles, so counts refresh once a minute while shown, on the reader's own battle, friendship and sync signals,
- * and on a new filter. The last answer stays while the next loads.
+ * Null when the feed is too large to count whole; kept off the feed's key because each count rereads up to 2,000
+ * battles and a public feed refreshes on every public battle's signal.
  */
 export const battleCountsQuery = (feed: BattleCountFeed, filter: BattleFilter) =>
   queryOptions({
@@ -179,7 +176,7 @@ export const playerAchievementsQuery = (userId: string) =>
     staleTime: 60_000,
   })
 
-/** Not kept for offline use: an announcement belongs to the moment it is new. Every write that can earn a medal signals it. */
+/** Never kept for offline use, as an announcement belongs to the moment it is new. */
 export const newAchievementsQuery = () =>
   queryOptions({ queryKey: newAchievementsKey(), queryFn: () => newAchievements(), staleTime: SSR_STALE_TIME })
 
@@ -191,7 +188,7 @@ export const standingsQuery = () => queryOptions({ queryKey: standingsKey(), que
 export const opponentsQuery = () => queryOptions({ queryKey: opponentsKey(), queryFn: () => opponents(), staleTime: SSR_STALE_TIME })
 export const friendshipsQuery = () => queryOptions({ queryKey: friendshipsKey(), queryFn: () => friendships(), staleTime: SSR_STALE_TIME })
 
-/** Players a typed name could mean. A name too short to narrow anything is not worth asking about. */
+/** A name too short to narrow anything is not asked about. */
 export const playerSearchQuery = (query: string) =>
   queryOptions({
     queryKey: playerSearchKey(query),
@@ -212,9 +209,8 @@ export const BATTLE_ARRIVAL_INTERVAL_MS = 2_000
 export const BATTLE_ARRIVAL_CHECKS = 30
 
 /**
- * A battle link that names no battle yet. A device can create a battle before the service
- * has it, so its link may be opened first; this asks again for a minute, under the same key
- * the route loader reads, and gives up after that so a wrong link stops costing requests.
+ * A device can create a battle before the service has it, so a link to none yet is asked for again for a minute, under
+ * the key the route loader reads.
  */
 export const battleArrivalQuery = (token: string) =>
   queryOptions({
@@ -253,9 +249,8 @@ export const reportQuery = (token: string, enabled: boolean) =>
 export const battleInvitationQuery = (invite: string) =>
   queryOptions({ queryKey: battleInvitationKey(invite), queryFn: () => battleInvitation({ data: { invite } }), staleTime: SSR_STALE_TIME })
 
-/** Whether a battle is still a draft, and to a player in it the link that joins it. */
+/** The link that joins it is given only to a player in it. */
 export const battleDraftQuery = (token: string) =>
   queryOptions({ queryKey: battleDraftKey(token), queryFn: () => battleDraft({ data: { token } }), staleTime: SSR_STALE_TIME })
 
-/** The signed-in player's drafts, which New battle and Battles offer to continue rather than listing. */
 export const myDraftsQuery = () => queryOptions({ queryKey: myDraftsKey(), queryFn: () => myDrafts(), staleTime: SSR_STALE_TIME })

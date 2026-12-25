@@ -2,9 +2,8 @@ import type { LoadedCatalogue } from './catalogueIndex'
 import { transportLines } from './vsDataUnitLines'
 
 /**
- * What a datasheet's transport carries in the current rules version, as plain lines in Praetorium's words
- * (`transportLines`), for agents and the reference index, which cannot read the printed rule; undefined where VS Data
- * has no capacity for it, as for a record with a capacity gap.
+ * In Praetorium's words (`transportLines`), for agents and the reference index, which cannot read
+ * the printed rule; undefined where VS Data has no capacity for it.
  */
 export function vsDatasheetTransportLinesOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string): string[] | undefined {
   const read = vsDatasheetCapacityOf(loaded, catalogueId, entryId)
@@ -13,8 +12,8 @@ export function vsDatasheetTransportLinesOf(loaded: LoadedCatalogue, catalogueId
 }
 
 /**
- * Whether a datasheet prints a Transport rule: its VS Data unit, as its book names it, holds the ability VS Data names
- * Transport (on some units TRANSPORT), whether or not VS Data could type what it carries.
+ * Whether or not VS Data could type what it carries; its ability is Transport on some units and
+ * TRANSPORT on others.
  */
 export function vsPrintsTransportRule(loaded: LoadedCatalogue, catalogueId: string, entryId: string): boolean {
   const unit = loaded.vs?.saved.unit(catalogueId, entryId)

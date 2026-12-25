@@ -29,13 +29,7 @@ import type { CustomUnit } from '../../../core/customUnits'
 
 type LoadoutUnit = ReturnType<typeof useRosterPrice>['units'][number]
 
-/**
- * The loadout pane's header actions: adding a previewed datasheet, or the selected
- * unit's Warlord, points, and model count, then combat and the full datasheet.
- *
- * Read draws no stepper, so a list the player can edit offers a pencil beside the count that switches to Edit, where
- * the stepper takes the focus; and Add to list stays, since adding switches to Edit too.
- */
+/** Read draws no stepper, so its pencil switches to Edit, where the stepper takes the focus. */
 export function LoadoutPaneActions({
   preview,
   building,
@@ -56,10 +50,8 @@ export function LoadoutPaneActions({
   preview: { entryId: string } | null
   building: boolean
   canAdd: boolean
-  /** The id of the message saying why the previewed datasheet cannot be added, when there is one. */
   limitMessageId?: string
   onAdd: (entryId: string) => void
-  /** The bases the loadout counted for a pick, shown on the selected unit's model count when they are its. */
   pickBases: PickBases | null
   unit: LoadoutUnit | null
   frozenUnit: FrozenRoster['units'][number] | null
@@ -68,14 +60,9 @@ export function LoadoutPaneActions({
   edit: ReturnType<typeof useRosterEdits>['edit']
   /** Switches the list from Read to Edit; given only while the player reads a list they can edit. */
   onEdit?: () => void
-  /** The selected unit is customised for narrative play. */
   custom?: boolean
-  /** The selected unit's customisation, whose points its cost shows, and while customising changes (`onChange`). */
   customisation?: { custom?: CustomUnit; onChange?: (custom: CustomUnit) => void; settled?: boolean }
-  /**
-   * Turns customise mode off, keeping every change: given while it is on, here in the header so it stays in reach from
-   * the statline at the top of a tall pane.
-   */
+  /** Given only while customise mode is on. */
   onDone?: () => void
 }) {
   // The pencil leaves with Read, so the stepper Edit draws in its place takes the focus.
@@ -92,9 +79,8 @@ export function LoadoutPaneActions({
     pickBases && unit && pickBases.entryId === unit.entryId && pickBases.pick === selected && pickBases.models === models
       ? pickBases.needs
       : null
-  // A fielded unit keeps only its total, so what it printed at is the total less the customisation's points. That can't
-  // be told for a total held at 0, as by a cut below the printed cost or for a unit nothing priced, so that one reads plainly,
-  // its Custom tag aside.
+  // A fielded unit keeps only its total, so its printed cost is the total less the customisation's points, which can't
+  // be told for a total held at 0.
   const frozenPrinted = frozenUnit ? frozenUnit.points - (customisation?.custom?.points ?? 0) : 0
   const points = preview ? null : frozenUnit ? (
     <UnitPoints points={frozenUnit.points} printed={frozenUnit.points > 0 && frozenPrinted >= 0 ? frozenPrinted : undefined} />
@@ -107,14 +93,12 @@ export function LoadoutPaneActions({
       settled={customisation?.settled}
     />
   ) : null
-  // Done, or the Custom tag outside the mode, follows the model count a step further off than the row's gap, so it reads
-  // apart from the count, and turning the mode on or off swaps one for the other in place.
+  // Set a step further off than the row's gap so it reads apart from the count, and in one place so turning the mode on or off swaps them.
   const mark = preview ? null : onDone ? (
     <Button
       variant="outline"
       size="sm"
-      // As tall as the model stepper's buttons beside it, so the row's controls share their top and bottom. Custom Gold, as the
-      // pane's top edge is while customising.
+      // As tall as the model stepper's buttons beside it, in the Custom Gold of the pane's top edge.
       className="ml-1 h-6 border-custom bg-custom px-2 font-semibold text-void hover:bg-custom/85 hover:text-void dark:border-custom dark:bg-custom dark:hover:bg-custom/85"
       onClick={(event) => {
         focusAfterCustomising(event.currentTarget)
@@ -205,7 +189,6 @@ export function LoadoutPaneActions({
 /** The Warlord mark, a small rounded toggle in the colour the roster's own Warlord line wears. */
 const WARLORD = 'inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-sm font-semibold transition-colors'
 
-/** What the loadout pane offers about the unit rather than its loadout, beside its name: simulate it, see its models, or open its datasheet. */
 export function LoadoutPaneTools({
   frozen,
   preview,
@@ -225,11 +208,8 @@ export function LoadoutPaneTools({
   onCombat: (pickIndex: number) => void
   showReference: boolean
   referenceRoute: Datasheet['referenceRoute'] | undefined | null
-  /** The inspected unit's name, for its model photos. */
   unitName?: string
-  /** Whether loadouts are drawn compact, while the player can change it. */
   compactLoadout?: boolean
-  /** The selected unit's custom name and note, while the player can change them. */
   annotations?: UnitAnnotationsProps
 }) {
   // Where a long name needs the room, the tools about how the unit is drawn and named fold behind one button.

@@ -54,14 +54,13 @@ export function importFailureReport({
 const detailLines = (lines: string[]) =>
   lines.length > DETAIL_LINES ? [...lines.slice(0, DETAIL_LINES), `- and ${lines.length - DETAIL_LINES} more`] : lines
 
-/** What a report could not match or place, at most as many as the server takes, which groups repeats of one gap into one issue. */
+/** Capped at what the server takes, which groups repeats of one gap into one issue. */
 export function importReportEntries({ unknown, unplaced }: Pick<Parameters<typeof importFailureReport>[0], 'unknown' | 'unplaced'>) {
   const entries = [
     ...unknown.map(({ name }) => name),
     ...unplaced.flatMap(({ unit, choices }) => choices.map(({ name }) => `${unit}: ${name}`)),
   ]
-  // Without roster positions, which the importer adds as " (entry 3)" only to a repeated unit name, or in "Attached to
-  // entry 3", and sorted before the cap, so the same gap keeps the same entries, and the same issue, wherever its units sit.
+  // Roster positions are stripped and entries sorted before the cap, so the same gap keeps the same issue wherever its units sit.
   const gaps = entries
     .map((entry) =>
       cut(

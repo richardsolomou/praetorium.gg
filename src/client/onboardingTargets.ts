@@ -1,4 +1,4 @@
-/** Every element the guide can point at. A step names one of these; a screen marks it with `data-onboarding`. */
+/** A step names one of these, and a screen marks it with `data-onboarding`. */
 export const onboardingTargets = [
   'simulator-attacker',
   'simulator-defender',

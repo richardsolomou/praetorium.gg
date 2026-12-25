@@ -1,11 +1,10 @@
 import type { VsDataConstruction } from './vsDataConstruction'
+import { record } from './vsRecord.fixtures'
 
 /**
  * VS Data records of units whose compositions decide how they field their models, IDs, names and numbers only. Imported
  * only by tests.
  */
-
-const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
 
 /** Death Korps Grenadiers as the release records them: nine as seven Grenadiers and a Heavy Weapons Team, ten as nine. */
 export const grenadierSquad = {

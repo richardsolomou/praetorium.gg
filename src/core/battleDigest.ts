@@ -11,29 +11,21 @@ import {
 import { opposingSide } from './battlePrimitives'
 import { copiedArmy } from './rosterCopies'
 
-/**
- * Raise this whenever what a digest holds changes: stored digests are refolded only on a write to their battle or, after
- * a server starts, when their version differs, and until then reads fold them again in memory.
- */
+/** Raise this whenever what a digest holds changes: stored digests of another version are refolded after a server starts. */
 export const BATTLE_DIGEST_VERSION = 1
 
-/** What a list reads of one seat: its army's identity, never its units or the log that built it. */
+/** A list never needs its units or the log that built it. */
 export type DigestSeat = {
   id: PlayerId
   side: number
   automated: boolean
-  /** The fielded list's name; null before one is attached. */
+  /** Null before one is attached. */
   army: string | null
   built: Omit<BuiltRoster, 'revision' | 'picks' | 'units' | 'strategicReserveLimit' | 'detachmentPointBudget' | 'dispositions'> | null
   /** The army and detachments a copy of the list would be saved under today, which discovery filters by. */
   copied: { catalogueId: string; detachmentIds: string[] } | null
-  /** The datasheets the army fielded, by entry ID. */
   fielded: string[]
-  /**
-   * Whether the army fielded a custom unit, as its units were frozen, which Discover never lists. A digest folded before
-   * this field reads as not custom, so `BATTLE_DIGEST_VERSION` stays: only armies fielded with a custom unit through an
-   * older release lack it.
-   */
+  /** A digest folded before this field reads as not custom, so an army fielded with a custom unit through an older release lacks it. */
   custom?: true
   unitCount: number
   primary: number
@@ -41,27 +33,20 @@ export type DigestSeat = {
   /** Primary plus secondary, with the side's painted bonus on the seat that carries the side's score. */
   score: number
   cpSpent: number
-  /** The Force Dispositions this seat's side and the side it faces play, which choose its mission. */
   matchup: { own: string | null; opposing: string | null }
   stratagems: { key: string; name: string; cp: number; detachment?: string }[]
-  /** Every card the seat held and kept, with what it scored. */
   cards: { key: string; name: string; points: number }[]
   primaryCard: { key: string; name: string } | null
 }
 
-/**
- * A battle as everything outside it reads it: one fold of its log, small enough for a list to read hundreds.
- *
- * Every reader of a battle it is not playing builds from this, so its answers match the battle's own.
- */
+/** One fold of a log, small enough for a list to read hundreds. */
 export type BattleDigest = Pick<
   BattleState,
   'status' | 'round' | 'phase' | 'firstPlayerId' | 'deploymentId' | 'settings' | 'result' | 'groupId' | 'eventToken' | 'sealedEventToken'
 > & {
   version: number
-  /** When the log last had a command, or null before its first. */
   lastCommandAt: number | null
-  /** The seq of the log's last command, or 0 before its first: the version a device copy of the battle is saved at. */
+  /** The version a device copy of the battle is saved at. */
   lastSeq: number
   seats: DigestSeat[]
 }

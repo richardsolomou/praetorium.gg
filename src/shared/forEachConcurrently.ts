@@ -1,6 +1,6 @@
 /**
- * Runs `task` over `items` with at most `limit` running at once. A failure, or `signal` aborting,
- * starts no further tasks; the first failure is thrown once the tasks already running settle.
+ * A failure, or `signal` aborting, starts no further tasks; the first failure is thrown once the
+ * tasks already running settle.
  */
 export async function forEachConcurrently<T>(
   items: readonly T[],

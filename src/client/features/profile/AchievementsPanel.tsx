@@ -7,10 +7,6 @@ const TOTAL = ACHIEVEMENTS.reduce((sum, achievement) => sum + ACHIEVEMENT_TIERS[
 const LATEST_MEDALS = 3
 const TIER_NAMES = { bronze: 'Bronze', silver: 'Silver', gold: 'Gold', platinum: 'Platinum' } as const
 
-/**
- * The player's latest medals, then every achievement there is as one grid of slots, always in the same order,
- * with the ones this player has earned struck in metal; a medal's frame and metal show its tier.
- */
 export function AchievementsPanel({ achievements }: { achievements: EarnedAchievements }) {
   const dates = useDateFormatting()
   const count = Object.keys(achievements.earned).length

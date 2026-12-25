@@ -25,17 +25,11 @@ import type { DeploymentPlan } from '../reference/missions/DeploymentPlanner'
 import type { KeyedPick } from './rosterPicks'
 
 /**
- * The edited roster's deployment boards while the editor is open, one per planned layout, and the layout it was last
- * planned on, which the planner reopens on. A roster saved to a signed-in player's account also has saved plans: there
- * the last layout is the one it was last saved on until the player opens another.
- *
- * A board's `pick` is the unit's position in the roster's units as they are when it's read or kept; the boards keep each
- * placement with the unit it was placed on, so it follows that unit as others are added, removed or moved.
+ * A board's `pick` is the unit's position as they are when it's read or kept, while the boards keep each placement with
+ * its unit; for a saved roster the last layout is the one it was last saved on until the player opens another.
  */
 export type DeploymentPlans = {
-  /** The saved roster whose plans can be saved, or none for a draft, a guest or a visitor. */
   rosterId: string | undefined
-  /** Whether the last planned layout is known yet. */
   ready: boolean
   /** Who each of the roster's units is, in pick order; a new array whenever which units it holds changes. */
   units: readonly string[]
@@ -46,14 +40,13 @@ export type DeploymentPlans = {
 }
 
 /**
- * Which saved plan a board saves as: the plan's id, the name in its field, and the plan as it was opened, if it was one,
- * which says whether it's stale. Kept with the board, so the board and the plan it saves over never come apart.
+ * Kept with the board, so the board and the plan it saves over never come apart; `opened` is the plan as it was opened,
+ * which says whether it's stale.
  */
 export type PlanIdentity = { planId: string; name: string; opened: SavedPlan | null }
 /**
- * A board with the fingerprint of the battlefield its placements were placed on (`battlefieldDigest`), so they stand on
- * it only while it draws that one: a layout can be revised while the editor keeps the board, and a device can draw an
- * older download until the current reference lands. Null until the board knows the battlefield it draws.
+ * `battlefield` is the fingerprint its placements were made on (`battlefieldDigest`), as a layout can be revised or a
+ * device can draw an older download; null until the board knows the battlefield it draws.
  */
 export type KeptBoard = { plan: DeploymentPlan; battlefield: string | null; identity: PlanIdentity }
 
@@ -64,11 +57,9 @@ const lastPlannedLayoutQuery = (rosterId: string) =>
 type Lineup = { takenIn: number; picks: readonly KeyedPick[]; units: readonly string[] }
 
 /**
- * Names each of the roster's units for as long as it stays in the editor. A pick's key does that between take-ins: keys
- * only move forward, so a squad added in place of a deleted one, even an identical copy, is never mistaken for it. A
- * take-in (`takenIn`) numbers the keys afresh. Where it's the editor's own setup save (`own`) of as many units, each
- * keeps its name, as the save kept the units in their places. A copy saved elsewhere names every unit afresh: two
- * identical squads read alike, so nothing in it says which unit stands where, and its placements start over.
+ * A pick's key names its unit between take-ins, which renumber: the editor's own setup save (`own`) of as many units
+ * keeps the names by position, while a copy saved elsewhere names every unit afresh, as identical squads can't be told
+ * apart.
  */
 function lineupAfter(previous: Lineup | null, picks: readonly KeyedPick[], takenIn: number, own: boolean): Lineup {
   const fresh = (pick: KeyedPick) => `${takenIn}:${pick.key}`
@@ -82,9 +73,8 @@ function lineupAfter(previous: Lineup | null, picks: readonly KeyedPick[], taken
 }
 
 /**
- * A board kept on one lineup (`from`, the units' names in pick order), read on another. Each placement follows its unit
- * or leaves with it. A saved plan the board opened or saved was saved on the units it was kept on, so once they change
- * it reads as stale, as the server will say on the next read, and Save can't write over it.
+ * Each placement follows its unit or leaves with it, and a saved plan whose units changed reads as stale, as the server
+ * will say on the next read, so Save can't write over it.
  */
 function moved(board: KeptBoard, from: readonly string[], to: readonly string[]): KeptBoard {
   if (from === to || from.join('\n') === to.join('\n')) return board
@@ -104,10 +94,8 @@ function moved(board: KeptBoard, from: readonly string[], to: readonly string[])
 }
 
 /**
- * The roster's boards keep each placement with the unit it was placed on rather than its position, so a placement stays
- * with its unit as others are added, removed or moved, and leaves with it: never passing to the unit that takes its
- * place, even an identical squad. `ownSave` is called as the editor takes in its own setup save, so the boards stay
- * through it.
+ * Placements stay with their unit and never pass to one that takes its place; `ownSave` is called as the editor takes in
+ * its own setup save, so the boards stay through it.
  */
 export function useDeploymentPlans(
   rosterId: string | undefined,
@@ -169,14 +157,9 @@ function shownPlan(board: KeptBoard, drawn: string | undefined): DeploymentPlan 
 }
 
 /**
- * The open board for one layout, with the saved plan it saves as, kept with the roster's boards once the player works on
- * it. The roster's units can change while it's open, as when the editor takes in a copy saved in another tab: the board
- * is then read on the new units, so each placement stays with its unit or leaves with it.
- *
- * The board shows its placements only on the battlefield they were placed on (`drawn`, the one it draws now). Those
- * placed on another stay held, `hidden`, and stand on the board again if it draws theirs once more, as when the current
- * reference lands after an older download answered. Placing or moving a unit places the board as it shows on the
- * battlefield drawn, so the held ones go; until that one's fingerprint is worked out, nothing is placed.
+ * Placements made on another battlefield than the one drawn (`drawn`) are held as `hidden` and return if it is drawn
+ * again, while placing a unit drops them; the roster's units can change while the board is open, and each placement then
+ * follows its unit.
  */
 export function useBoardPlan(
   plans: DeploymentPlans,
@@ -193,15 +176,14 @@ export function useBoardPlan(
     current = { ...held, units: plans.units, board: unplaced ? { ...board, battlefield: drawn } : board }
     setHeld(current)
   }
-  // Opening a layout makes it the one the roster reopens on, before anything is placed. A board is kept only once worked
-  // on, so one opened after a failed read still takes the newest plan next time.
+  // Kept only once worked on, so a board opened after a failed read still takes the newest plan next time.
   useEffect(() => plans.keep(planned, current.worked ? current.board : null), [plans, planned, current])
   const setPlan = useCallback<Dispatch<SetStateAction<DeploymentPlan>>>(
     (next) =>
       setHeld((was) => {
         const plan = typeof next === 'function' ? next(shownPlan(was.board, drawn)) : next
-        // Until the battlefield on screen has a fingerprint, nothing is placed: a placement would carry none, or the
-        // fingerprint of the geometry drawn before. Clearing the board places nothing, so it goes ahead.
+        // A placement made before the battlefield on screen has a fingerprint would carry none, or that of the geometry
+        // drawn before; clearing places nothing, so it goes ahead.
         if (drawn === undefined && plan.units.length) return was
         return { ...was, worked: true, board: { ...was.board, plan, battlefield: drawn ?? null } }
       }),
@@ -220,15 +202,13 @@ export function useBoardPlan(
   )
   const { board } = current
   const plan = useMemo(() => shownPlan(board, drawn), [board, drawn])
-  // While the fingerprint for the geometry on screen is worked out, the board shows nothing, but nothing counts as placed
-  // on another battlefield yet.
+  // While the fingerprint is worked out the board shows nothing, but nothing counts as placed on another battlefield yet.
   return { plan, identity: board.identity, hidden: drawn !== undefined && plan !== board.plan, setPlan, openPlan, setIdentity }
 }
 
 /**
- * The fingerprint of the roster's units, read once the planner opens on a roster saved as the editor shows it, and held
- * while it stays open. Every save sends it back, so a save on units that changed elsewhere since is refused rather than
- * stored against units its placements weren't made on. Never refetched while open; read afresh on the next opening.
+ * Read once on opening and sent with every save, so a save on units that changed elsewhere since is refused rather than
+ * stored against units its placements weren't made on.
  */
 export function usePlannedUnits(rosterId: string | undefined, synced: boolean) {
   return useQuery({
@@ -249,9 +229,8 @@ const savedPlansQuery = (rosterId: string, layoutId: string) =>
 const savedPlanQuery = (id: string) => queryOptions({ queryKey: deploymentPlanKey(id), queryFn: () => deploymentPlan({ data: { id } }) })
 
 /**
- * The newest saved plan for a roster on a planned layout, which a board the player hasn't worked on this session opens
- * with. Both reads are fresh: a cached copy can predate a save from this device or another, and the board never takes
- * a later answer once it's open. Ready once it's known whether there is one; a failed read opens an empty board.
+ * Both reads are fresh, since a cached copy can predate a save and the board never takes a later answer once it's open;
+ * a failed read opens an empty board.
  */
 export function useNewestPlan(
   rosterId: string | undefined,
@@ -273,10 +252,7 @@ export function useNewestPlan(
   return { ready: true, plan: plan.isError ? null : (plan.data ?? null) }
 }
 
-/**
- * The player's saved plans for a roster on a planned layout, with Save, Delete and open. Plans need a connection: a save
- * is never queued on the device, so a failed one says why and the board stays as it is.
- */
+/** A save is never queued on the device, so a failed one says why and the board stays as it is. */
 export function useSavedPlans(rosterId: string, layoutId: string) {
   const queryClient = useQueryClient()
   const refresh = () =>
@@ -293,10 +269,7 @@ export function useSavedPlans(rosterId: string, layoutId: string) {
       onSettled: refresh,
     }),
     remove: useMutation({ mutationFn: (id: string) => deleteDeploymentPlan({ data: { id } }), onSettled: refresh }),
-    /**
-     * A plan with its placements, read fresh so it opens as it was last saved. The list refreshes beside it: the roster's
-     * units may have changed since it loaded, and its rows should say so as the opened plan does.
-     */
+    /** The list refreshes beside the plan, so its rows say as the opened plan does whether the roster's units changed. */
     open: (id: string) => {
       void queryClient.invalidateQueries({ queryKey: deploymentPlansKey(rosterId, layoutId) })
       return queryClient.query({ ...savedPlanQuery(id), staleTime: 0 })
@@ -305,11 +278,9 @@ export function useSavedPlans(rosterId: string, layoutId: string) {
 }
 
 /**
- * The fingerprint of the battlefield the board draws (`battlefieldDigest`), which every save sends so the server can tell
- * the models were placed on the layout it serves. Terrain and deployments are read apart, and either can be replaced
- * while the board is open, as when the current reference lands after an older download answered: it's worked out again
- * then. Undefined until the one for the geometry on screen is worked out, never the one before it, so nothing placed on
- * the new geometry carries the old fingerprint. `known` once any has been, so the board can wait for the first alone.
+ * Every save sends it so the server can tell the models were placed on the layout it serves; undefined while a replaced
+ * terrain or deployment is fingerprinted, never the one before it, and `known` once any has been, so the board waits for
+ * the first alone.
  */
 export function useDrawnBattlefield(layout: TerrainLayout, deployment: Deployment | undefined, templates: readonly TerrainTemplate[]) {
   const [worked, setWorked] = useState<{

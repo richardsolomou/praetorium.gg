@@ -4,10 +4,10 @@ import rawBattleScribe from '../../catalogue/legacy-ids/battlescribe.json' with 
 
 const BATTLESCRIBE = legacyBattleScribeSchema.parse(rawBattleScribe)
 
-/** An ability as the sheet describes it, its description a text token. */
+/** Its description is a text token. */
 export type RosterAbility = Datasheet['abilities'][number]
 
-/** The roster around its units' selections, naming the BSData game system Yellowscribe picks its reader by. */
+/** Yellowscribe picks its reader by the BSData game system named here. */
 export function rosterXml(roster: { name: string; catalogueId: string; catalogueName: string; points: number; units: readonly string[] }) {
   return [
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
@@ -24,11 +24,10 @@ export function rosterXml(roster: { name: string; catalogueId: string; catalogue
 }
 
 /**
- * The record a description in the file stands for, in the order the file writes descriptions: the book the unit is in,
- * whose rules version its records are read in, the entry it is written under, and the ability's own id, name, VS Data
- * ability (`vsDataId`) and core or weapon ability (`kind:id`). A reader swaps each description for its summary by these,
- * so an ability two units both print reads each unit's own record. The ability's `condition`, as "on 1 of 3 models",
- * leads the description written for it: the name stays the ability's own, which other readers may match by.
+ * The record a description in the file stands for, in the order the file writes them, by which a
+ * reader swaps in its summary, so an ability two units both print reads each unit's own record;
+ * `condition`, as "on 1 of 3 models", leads the description, since other readers may match the
+ * name.
  */
 export type RosterFileDescription = {
   catalogueId: string
@@ -42,13 +41,15 @@ export type RosterFileDescription = {
 
 const isShared = (ability: RosterAbility) => ability.kind === 'core' || ability.kind === 'faction'
 
-/** A unit's abilities in the order `abilitiesXml` writes their descriptions: its own profiles, then its shared rules. */
+/**
+ * The order `abilitiesXml` writes descriptions in: a unit's own profiles, then its shared rules.
+ */
 export const describedOrder = (abilities: readonly RosterAbility[]) => [
   ...abilities.filter((ability) => !isShared(ability)),
   ...abilities.filter(isShared),
 ]
 
-/** A unit's own abilities as profiles, and its core and faction abilities as rules, which readers print once for the army. */
+/** Core and faction abilities are rules, which readers print once for the army. */
 export function abilitiesXml(abilities: readonly RosterAbility[]) {
   const shared = abilities.filter(isShared)
   return {
@@ -92,7 +93,7 @@ export function profileXml(profileId: string, name: string, typeName: string, va
   )
 }
 
-/** An identifier from a seed; nothing reads it back, but BattleScribe readers expect one on every element. */
+/** Nothing reads it back, but BattleScribe readers expect one on every element. */
 export const id = (seed: string) =>
   Array.from(seed)
     .reduce((hash, character) => (hash * 31 + character.codePointAt(0)!) % 0xffffffff, 7)

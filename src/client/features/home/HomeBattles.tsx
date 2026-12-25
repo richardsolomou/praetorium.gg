@@ -6,7 +6,6 @@ import type { Battle } from '../battles/battle'
 import { BattleCard } from '../battles/BattleCard'
 import { BattleLines } from '../battles/BattleLines'
 
-/** How many games each shelf shows. */
 const SHOWN = 4
 /** How many of the watched games may be friends' while there are strangers' games to show too. */
 const FRIENDS_SHOWN = 2
@@ -15,12 +14,7 @@ export type WatchedBattle = { whose: 'friends' | 'public'; battle: Battle }
 
 const LABEL: Record<WatchedBattle['whose'], string> = { friends: "Friend's game", public: 'Public game' }
 
-/**
- * Other players' latest games: two friends' and two strangers', either kind taking the places the other leaves empty.
- *
- * A friend's game is usually public too, so a public game a friend sits in counts as the friend's, and a game the
- * player sits in is left to their own shelves.
- */
+/** Two friends' games and two strangers', either kind taking the other's empty places; a public game a friend sits in is the friend's. */
 export function watchedBattles(mine: readonly Battle[], friends: readonly Battle[], open: readonly Battle[]): WatchedBattle[] {
   const seen = new Set(mine.map(({ token }) => token))
   const unseen = (battles: readonly Battle[]) =>
@@ -41,16 +35,12 @@ export function watchedBattles(mine: readonly Battle[], friends: readonly Battle
 /** How many pages of public games Home reads, at most, looking for a stranger's game for the shelf. */
 const PUBLIC_PAGES_READ = 3
 
-/** A feed as Home has read it so far; stalled while it reads, and after a failed read until a refetch succeeds. */
+/** Stalled while it reads, and after a failed read until a refetch succeeds. */
 export type ReadFeed = { battles: readonly Battle[]; pages: number; hasNextPage: boolean; stalled: boolean }
 
 /**
- * Which feeds Home reads another page of, so the shelf finds a stranger's game when friends played all of the newest
- * public ones: the public feed while every game loaded from it is a friend's, up to the cap.
- *
- * Both feeds run newest first ten at a time, and every friend's game is a public one, so the friends' feed reaches as
- * deep as the public one only with as many pages. It reads one more beside each public page, up to the same cap, since
- * a public game past the loaded friends' games could be a friend's that the shelf would call a stranger's.
+ * Both feeds run newest first ten at a time and every friend's game is public, so each public page needs one more friends'
+ * page beside it to tell a stranger's game from a friend's.
  */
 export function shelfPagesToRead(friends: ReadFeed, open: ReadFeed): { friends: boolean; open: boolean } {
   // A failed read waits for the feed's next good refetch, so a feed that is down is not asked again and again.
@@ -63,10 +53,8 @@ export function shelfPagesToRead(friends: ReadFeed, open: ReadFeed): { friends: 
 }
 
 /**
- * The public pages the shelf may take a stranger's game from. Every friend's game is a public one, in the same order ten
- * a page, so the first n public pages hold no friend's game past the first n friends' pages. A public page beyond the
- * friends' pages read so far, such as after a failed friends' read, could hold a friend's game the shelf would call a
- * stranger's; all of them are safe once the friends' feed has loaded and has no more. Before it loads, none is.
+ * A public page beyond the friends' pages read so far could hold a friend's game the shelf would call a stranger's, unless
+ * the friends' feed has no more.
  */
 export function shelfPublicPages<Page>(
   open: readonly Page[],

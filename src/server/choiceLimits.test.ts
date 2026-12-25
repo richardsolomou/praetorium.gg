@@ -7,7 +7,7 @@ import { commandSchema } from '../core/commands'
 import { withFrozenCpGains } from '../shared/abilityCpGains'
 import { withFrozenChoiceLimits } from '../shared/choiceLimits'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
-import { vsRecord } from './catalogue.fixtures'
+import { record } from '../core/vsRecord.fixtures'
 import { withFrozenCombat } from './rosterUsage'
 import {
   characterRecord,
@@ -60,9 +60,9 @@ const loadedWith = (squadKeywords?: string[], more: VsOnlyRecords = {}) =>
       joinedRecords(
         {
           definitions: {
-            faction: { [spaceMarines.faction]: vsRecord('Adeptus Astartes', { armyRules: [doctrines, paragon] }) },
+            faction: { [spaceMarines.faction]: record('Adeptus Astartes', { armyRules: [doctrines, paragon] }) },
             detachment: {
-              [gladiusTaskForce.id]: vsRecord('Gladius Task Force', {
+              [gladiusTaskForce.id]: record('Gladius Task Force', {
                 faction: spaceMarines.faction,
                 rules: [gladius],
                 stratagems: [surge],
@@ -209,8 +209,8 @@ const catalogueWith = (armyRules: string[], detachmentRules: string[], rules: Re
   vsOnlyCatalogue(
     vsOnlyLoaded({
       definitions: {
-        faction: { [spaceMarines.faction]: vsRecord('Adeptus Astartes', { armyRules }) },
-        detachment: { [gladiusTaskForce.id]: vsRecord('Gladius Task Force', { faction: spaceMarines.faction, rules: detachmentRules }) },
+        faction: { [spaceMarines.faction]: record('Adeptus Astartes', { armyRules }) },
+        detachment: { [gladiusTaskForce.id]: record('Gladius Task Force', { faction: spaceMarines.faction, rules: detachmentRules }) },
       },
       rules,
     }),
@@ -341,12 +341,12 @@ it('keeps the army’s limits beside a unit whose own ability or Enhancement kee
     vsOnlyCatalogue(
       vsOnlyLoaded({
         definitions: {
-          faction: { [spaceMarines.faction]: vsRecord('Adeptus Astartes', { armyRules: ['x.doctrines', 'x.motivation'] }) },
+          faction: { [spaceMarines.faction]: record('Adeptus Astartes', { armyRules: ['x.doctrines', 'x.motivation'] }) },
           detachment: {
-            [gladiusTaskForce.id]: vsRecord('Gladius Task Force', { faction: spaceMarines.faction, rules: [], enhancements: ['x.voice'] }),
+            [gladiusTaskForce.id]: record('Gladius Task Force', { faction: spaceMarines.faction, rules: [], enhancements: ['x.voice'] }),
           },
           enhancement: {
-            'x.voice': vsRecord('Voice of the Tyrant', { detachment: gladiusTaskForce.id, type: 'model', eligibility: { anyOf: [{}] } }),
+            'x.voice': record('Voice of the Tyrant', { detachment: gladiusTaskForce.id, type: 'model', eligibility: { anyOf: [{}] } }),
           },
           unit: { [intercessorSquad.unit]: squadRecordWith({ abilities }) },
         },
@@ -570,9 +570,9 @@ describe('Nurgle’s Gift as the v1.3.1 records freeze it', () => {
     const catalogue = vsOnlyCatalogue(
       vsOnlyLoaded({
         definitions: {
-          faction: { [spaceMarines.faction]: vsRecord('Death Guard', { armyRules: [gift] }) },
+          faction: { [spaceMarines.faction]: record('Death Guard', { armyRules: [gift] }) },
           detachment: {
-            [gladiusTaskForce.id]: vsRecord('Champions of Contagion', {
+            [gladiusTaskForce.id]: record('Champions of Contagion', {
               faction: spaceMarines.faction,
               rules: detachmentRules,
               enhancements,
@@ -581,7 +581,7 @@ describe('Nurgle’s Gift as the v1.3.1 records freeze it', () => {
           enhancement: Object.fromEntries(
             enhancements.map((id) => [
               id,
-              vsRecord(NAMES[id]!, { detachment: gladiusTaskForce.id, type: 'model', eligibility: { anyOf: [{}] } }),
+              record(NAMES[id]!, { detachment: gladiusTaskForce.id, type: 'model', eligibility: { anyOf: [{}] } }),
             ]),
           ),
           unit: { [intercessorSquad.unit]: squadRecordWith({ abilities: [] }) },

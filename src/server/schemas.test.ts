@@ -22,21 +22,13 @@ import {
 } from '../contracts/schemas'
 import { currentBattleDetachmentIds } from '../core/retiredCatalogueIds'
 
-describe('replay batch input', () => {
-  it('accepts a full batch', () => {
-    expect(
-      battleReplayBatchSchema.safeParse({ token: 'battle', seqs: Array.from({ length: REPLAY_BATCH_SIZE }, (_, index) => index + 1) })
-        .success,
-    ).toBe(true)
-  })
-
-  it('rejects an empty batch', () => {
-    expect(battleReplayBatchSchema.safeParse({ token: 'battle', seqs: [] }).success).toBe(false)
-  })
-
-  it('rejects an oversized batch', () => {
-    expect(battleReplayBatchSchema.safeParse({ token: 'battle', seqs: Array(REPLAY_BATCH_SIZE + 1).fill(1) }).success).toBe(false)
-  })
+it.each([
+  ['accepts a full', REPLAY_BATCH_SIZE, true],
+  ['rejects an empty', 0, false],
+  ['rejects an oversized', REPLAY_BATCH_SIZE + 1, false],
+])('%s replay batch', (_, size, accepted) => {
+  const seqs = Array.from({ length: size }, (_unused, index) => index + 1)
+  expect(battleReplayBatchSchema.safeParse({ token: 'battle', seqs }).success).toBe(accepted)
 })
 
 describe('terrain reference input', () => {
@@ -68,19 +60,13 @@ describe('battle creation input', () => {
     })
   })
 
-  it('seats an ally beside the opener, facing one or two opponents', () => {
-    expect(createBattleSchema.safeParse({ opponentIds: ['bob'], allyId: 'carol' }).success).toBe(true)
-    expect(createBattleSchema.safeParse({ opponentIds: ['bob', 'carol'] }).success).toBe(true)
-  })
-
-  it('accepts doubles and refuses a fifth chair', () => {
-    expect(createBattleSchema.safeParse({ opponentIds: ['bob', 'carol'], allyId: 'dave' }).success).toBe(true)
-    expect(createBattleSchema.safeParse({ opponentIds: ['bob', 'carol', 'dave'], allyId: 'erin' }).success).toBe(false)
-  })
-
-  it('refuses an ally with nobody to play against', () => {
-    expect(createBattleSchema.safeParse({ allyId: 'carol' }).success).toBe(false)
-  })
+  it.each([
+    ['seats an ally beside the opener, facing one opponent', { opponentIds: ['bob'], allyId: 'carol' }, true],
+    ['seats the opener alone, facing two opponents', { opponentIds: ['bob', 'carol'] }, true],
+    ['accepts doubles', { opponentIds: ['bob', 'carol'], allyId: 'dave' }, true],
+    ['refuses a fifth chair', { opponentIds: ['bob', 'carol', 'dave'], allyId: 'erin' }, false],
+    ['refuses an ally with nobody to play against', { allyId: 'carol' }, false],
+  ])('%s', (_, seats, accepted) => expect(createBattleSchema.safeParse(seats).success).toBe(accepted))
 })
 
 describe('battle command input', () => {
@@ -105,39 +91,35 @@ describe('saved roster datasheet input', () => {
   })
 })
 
-describe('unit picker input', () => {
-  it('accepts the retired Colosseum size used by saved rosters', () => {
-    expect(unitsSchema.safeParse({ catalogueId: 'necrons', battleSize: 500 }).success).toBe(true)
-  })
-
-  it('rejects an unknown battle size', () => {
-    expect(unitsSchema.safeParse({ catalogueId: 'necrons', battleSize: 501 }).success).toBe(false)
-  })
+it.each([
+  ['accepts the retired Colosseum size used by saved rosters', 500, true],
+  ['rejects an unknown battle size', 501, false],
+])('%s in the unit picker', (_, battleSize, accepted) => {
+  expect(unitsSchema.safeParse({ catalogueId: 'necrons', battleSize }).success).toBe(accepted)
 })
 
 describe('sealedEvent creation input', () => {
   const sealedEvent = { name: 'Autumn tournament', visibility: 'public', admission: 'approval' }
+  const update = { ...sealedEvent, token: 'tournament', description: '', playerLimit: null }
 
   it('allows an optional bounded player limit', () => {
     expect(createSealedEventSchema.parse({ ...sealedEvent, playerLimit: 16 })).toMatchObject({ playerLimit: 16 })
+    expect(createSealedEventSchema.safeParse({ ...sealedEvent, playerLimit: 1 }).success).toBe(false)
   })
 
   it('defaults a new sealed event to a 2,000-point 1v1 its organizer does not play in', () => {
     expect(createSealedEventSchema.parse(sealedEvent)).toMatchObject({ format: '1v1', rosterLimit: 2_000, ownerPlays: false })
   })
 
-  it('rejects a new 2v1 sealed event at King of the Colosseum', () => {
-    expect(createSealedEventSchema.safeParse({ ...sealedEvent, format: '2v1', rosterLimit: 600 }).success).toBe(false)
+  it.each([
+    ['rejects a new 2v1 sealed event at King of the Colosseum', 600, false],
+    ['accepts the supported 2v1 roster-size pair', 2_000, true],
+  ])('%s', (_, rosterLimit, accepted) => {
+    expect(createSealedEventSchema.safeParse({ ...sealedEvent, format: '2v1', rosterLimit }).success).toBe(accepted)
   })
 
   it('leaves the event rule alone when an update does not name one', () => {
-    expect(updateSealedEventSchema.parse({ ...sealedEvent, token: 'tournament', description: '', playerLimit: null })).not.toHaveProperty(
-      'rule',
-    )
-  })
-
-  it('accepts the supported 2v1 roster-size pair', () => {
-    expect(createSealedEventSchema.safeParse({ ...sealedEvent, format: '2v1', rosterLimit: 2_000 }).success).toBe(true)
+    expect(updateSealedEventSchema.parse(update)).not.toHaveProperty('rule')
   })
 
   it('refuses an update carrying only some of a tournament’s details', () => {
@@ -149,8 +131,7 @@ describe('sealedEvent creation input', () => {
   })
 
   it('refuses a solo player’s points at a doubles event', () => {
-    const details = { ...sealedEvent, token: 'tournament', description: '', playerLimit: null }
-    expect(updateSealedEventSchema.safeParse({ ...details, rule: { format: '2v2', rosterLimit: 2_000, soloPoints: 1_000 } }).success).toBe(
+    expect(updateSealedEventSchema.safeParse({ ...update, rule: { format: '2v2', rosterLimit: 2_000, soloPoints: 1_000 } }).success).toBe(
       false,
     )
   })
@@ -166,23 +147,12 @@ describe('sealedEvent creation input', () => {
     ).toBe(true)
   })
 
-  it('rejects a one-player sealed event', () => {
-    expect(createSealedEventSchema.safeParse({ ...sealedEvent, playerLimit: 1 }).success).toBe(false)
+  it('takes an update that names every field', () => {
+    expect(updateSealedEventSchema.safeParse(update).success).toBe(true)
   })
 
-  it('requires the sealed event token when editing the same fields', () => {
-    expect(updateSealedEventSchema.safeParse({ ...sealedEvent, description: '', playerLimit: null }).success).toBe(false)
-    expect(updateSealedEventSchema.safeParse({ ...sealedEvent, token: 'tournament', description: '', playerLimit: null }).success).toBe(
-      true,
-    )
-  })
-
-  it('requires an explicit description when editing', () => {
-    expect(updateSealedEventSchema.safeParse({ ...sealedEvent, token: 'tournament', playerLimit: null }).success).toBe(false)
-  })
-
-  it('requires an explicit player limit when editing', () => {
-    expect(updateSealedEventSchema.safeParse({ ...sealedEvent, token: 'tournament', description: '' }).success).toBe(false)
+  it.each(['token', 'description', 'playerLimit'] as const)('requires an explicit %s when editing', (field) => {
+    expect(updateSealedEventSchema.safeParse({ ...update, [field]: undefined }).success).toBe(false)
   })
 })
 
@@ -223,13 +193,10 @@ describe('saved roster input', () => {
     expect(priceSchema.safeParse({ ...roster, units: [], detachmentIds: ['a'.repeat(129)] }).success).toBe(false)
   })
 
-  it('saves a list nobody named, since a folded label is what it is called', () => {
-    expect(saveRosterSchema.parse({ ...roster, name: '' }).name).toBe('')
-  })
-
-  it('keeps a name the player typed, trimmed', () => {
-    expect(saveRosterSchema.parse({ ...roster, name: '  Hypercrypt push  ' }).name).toBe('Hypercrypt push')
-  })
+  it.each([
+    ['saves a list nobody named, since a folded label is what it is called', '', ''],
+    ['keeps a name the player typed, trimmed', '  Hypercrypt push  ', 'Hypercrypt push'],
+  ])('%s', (_, name, saved) => expect(saveRosterSchema.parse({ ...roster, name }).name).toBe(saved))
 
   it('still refuses a name longer than a list can carry', () => {
     expect(saveRosterSchema.safeParse({ ...roster, name: 'a'.repeat(81) }).success).toBe(false)

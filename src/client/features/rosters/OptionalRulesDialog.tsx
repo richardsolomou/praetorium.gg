@@ -8,21 +8,15 @@ type BorrowableDetachment = { id: string; name: string; points: number | null }
 type Props = {
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** What this roster's battle size offers, which is nothing at most sizes. */
   offered: readonly OptionalRule[]
   picked: readonly string[]
   onTogglePicked: (rule: OptionalRule) => void
-  /** The detachments this roster's unspent points can still reach, already priced. */
   borrowable: readonly BorrowableDetachment[]
   borrowedDetachmentId: string | null
   borrowedError: string | null
   onChooseBorrowed: (detachmentId: string | null) => void
 }
 
-/**
- * The homebrew a roster plays, kept out of roster setup so that setup stays about the
- * army and this grows on its own as more optional rules arrive.
- */
 export function OptionalRulesDialog({
   open,
   onOpenChange,

@@ -9,11 +9,8 @@ import { clearRosterUpdates } from '../../functions'
 import { savedRosterChangedIdsKey } from '../../queries/queryKeys'
 
 /**
- * One notice for every list a data update changed since it was saved, at the top of Home and the roster library.
- * Got it clears it for all of them on the server, so it stays gone on every device until a later update changes one;
- * no list is saved or rewritten. It sends the lists it shows, and when an update since has changed others the server
- * keeps the notice and answers them, so it shows them instead. `linked` is false where Show them would open the page the
- * player is already on.
+ * Got it clears the notice on the server for the lists it sends, so it is gone on every device, and when a later update
+ * changed others the server answers them to show instead; `linked` is false on the page Show them would open.
  */
 export function RosterUpdatesNotice({ ids, linked = true }: { ids: readonly string[]; linked?: boolean }) {
   const queryClient = useQueryClient()

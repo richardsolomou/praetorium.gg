@@ -4,10 +4,9 @@ const IOS_BUNDLE_ID = 'gg.praetorium'
 const ANDROID_PACKAGE = 'gg.praetorium'
 
 /**
- * Which pages open the app instead of the browser, first match wins. A provider sign-in the app starts runs in the system
- * browser and only finishes there: opened in the app, the sign-in page and the provider's callback strand the player.
- * Devices that ignore these rules go by the Android manifest in `mobile/app.json`, which claims each page's prefix
- * instead of the host; `mobileAssociations.test.ts` checks that both open the same pages.
+ * First match wins; a provider sign-in finishes only in the system browser it started in, so its pages stay out of the
+ * app, and Android versions that ignore these rules go by the prefixes in `mobile/app.json`, which
+ * `mobileAssociations.test.ts` checks open the same pages.
  */
 const APP_LINK_COMPONENTS = [
   { '/': '/native-auth', exclude: true },
@@ -18,14 +17,13 @@ const APP_LINK_COMPONENTS = [
   { '/': '*' },
 ]
 
-/** The iOS app's identifier for `APPLE_TEAM_ID`, as the association, App Attest and web credentials name it. */
 export function iosAppId(teamId: string) {
   const normalized = teamId.trim().toUpperCase()
   if (!/^[A-Z0-9]{10}$/.test(normalized)) throw new Error('APPLE_TEAM_ID must be a 10-character Apple team identifier')
   return `${normalized}.${IOS_BUNDLE_ID}`
 }
 
-/** `ANDROID_APP_CERTIFICATE_SHA256_FINGERPRINTS` as colon-separated uppercase hex, the certificates the Android app may carry. */
+/** As colon-separated uppercase hex. */
 export function androidCertificateFingerprints(fingerprints: string) {
   const normalized = fingerprints
     .split(',')

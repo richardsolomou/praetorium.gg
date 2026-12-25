@@ -18,14 +18,9 @@ import type { PlannerUnit } from '../reference/missions/useRosterBases'
 import { type PlanIdentity, type usePlannedUnits, useSavedPlans } from './useDeploymentPlans'
 
 /**
- * The planner's saved plans for the roster on this planned layout: Save keeps the board under the plan's name, opening a
- * plan puts its models back where they stood, and New starts another. A plan whose roster's units changed since opens
- * with a note to start a new one; it is never fitted to the changed roster. One placed on a battlefield the layout no
- * longer serves opens on an empty board with the same note, since its models may stand outside the new zones; New then
- * keeps what the player placed since, as none of it came from that plan. One placed on the layout the server serves now,
- * opened on a device still drawing an older download, waits for the current one with its placements held, and can't be
- * saved over until then; New keeps them held too, while they fit the roster's units. Which plan the board saves as is held with the board, since this
- * section remounts whenever the planner's layout switches between phone and wide.
+ * A plan whose units changed, or whose battlefield the layout no longer serves, opens with a note and is never fitted or
+ * saved over; one from a newer layout than this device's download waits for it with its placements held; which plan the
+ * board saves as lives with the board, since this section remounts between phone and wide.
  */
 export function SavedPlans({
   rosterId,
@@ -50,10 +45,7 @@ export function SavedPlans({
   sideName: (side: string) => string
   /** The placements the board shows: a unit hidden until it's placed again is left out. */
   placed: readonly DeploymentPlacements['units'][number][]
-  /**
-   * Whether the board holds placements of a unit whose bases are still loading or couldn't be read. The board hides
-   * them until it can check them, so a save then would drop placements that may still fit.
-   */
+  /** The board hides placements it can't check until the units' bases load, so a save then would drop ones that may still fit. */
   unresolved: boolean
   /** The roster's units, undefined until its price is in. */
   units: readonly PlannerUnit[] | undefined
@@ -61,12 +53,7 @@ export function SavedPlans({
   rosterUnits: ReturnType<typeof usePlannedUnits>
   /** The fingerprint of the battlefield the board draws, which every save sends; undefined until it's worked out. */
   drawn: string | undefined
-  /** Whether the board holds placements made on another battlefield, which it doesn't show. */
   hidden: boolean
-  /**
-   * Bumped whenever the board moves on to another plan, so an open that answers after it is dropped. Held by the board,
-   * which outlives this section's remount, so a New pressed after the layout switches still drops an earlier open.
-   */
   turnRef: RefObject<number>
   identity: PlanIdentity
   onIdentity: (next: (current: PlanIdentity) => PlanIdentity) => void
@@ -80,12 +67,12 @@ export function SavedPlans({
   const [opening, setOpening] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<DeploymentPlanSummary | null>(null)
   const saved = plans.list.data ?? []
-  // A held plan a fresh list doesn't have was never stored, as when its save failed after the planner closed: there's
-  // nothing to write over. Until the list is fresh, or when it fails to load, the plan counts as stored.
+  // A held plan missing from a fresh list was never stored, as when its save failed after the planner closed; until the
+  // list is fresh the plan counts as stored.
   const stored = !plans.list.isFetchedAfterMount || plans.list.isFetching || plans.list.isError || saved.some((each) => each.id === planId)
   const held = opened?.id === planId && stored ? opened : null
-  // Known from the plan alone, so it never waits on the roster's bases. The list's verdict is the fresher one once it's
-  // read afresh: a board the editor kept can hold a plan opened before its layout changed.
+  // Known from the plan alone until the list is read afresh, whose verdict wins: a kept board can hold a plan opened
+  // before its layout changed.
   const listed = plans.list.isFetchedAfterMount ? saved.find((each) => each.id === planId) : undefined
   const layout = held ? layoutFit(listed ? { ...held, layoutChanged: listed.layoutChanged } : held, drawn) : 'same'
   // A plan waiting for its layout holds its placements off the board until it lands, so nothing saves over it meanwhile.
@@ -95,10 +82,9 @@ export function SavedPlans({
     turnRef.current++
     setOpening(null)
     onIdentity(() => ({ planId: crypto.randomUUID(), name: '', opened: null }))
-    // None of a changed plan's models stand on the board, so everything on it was placed since. A waiting plan's stay held
-    // with it, to stand on the board if their layout loads, while they still fit the roster's units: the new plan has no
-    // guard against units that changed since. Its verdict can be stale, as when a layout revision lands while the planner
-    // is open, so New is never held back: the player can always start over.
+    // Everything on a changed plan's board was placed since, while a waiting plan's placements are held only while they
+    // still fit, as the new plan has no guard against changed units; New is never held back, since the verdict can be
+    // stale.
     const fits = held !== null && units !== undefined && planFit(held, units) === 'fits'
     onNew(layout === 'waiting' && fits ? 'all' : layout === 'changed' || layout === 'waiting' ? 'shown' : 'none')
   }
@@ -133,9 +119,8 @@ export function SavedPlans({
       name: name.trim() || `Plan ${saved.length + 1}`,
       placements: { units: [...placed] },
     }
-    // The board holds the plan as it saves it, so a later change to the roster's units reads it as stale rather than
-    // letting the next save write over it. Held before the save answers: the planner can close or change layout while it
-    // saves, and a callback given to a closed planner never runs. A failed save puts back what the board held before.
+    // Held before the save answers, as a closed planner's callback never runs, so a later change to the roster's units
+    // reads the plan as stale; a failed save puts back what was held.
     const saving = { ...plan, savedAt: Date.now(), unitsChanged: false, layoutChanged: false }
     onIdentity((current) => (current.planId === plan.id ? { ...current, name: plan.name, opened: saving } : current))
     plans.save.mutate(plan, {

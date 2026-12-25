@@ -5,7 +5,6 @@ import { rosterChangesQuery } from '../../queries'
 
 const NAMED = 5
 
-/** The data updates since this list was saved that changed something it holds, by name. */
 export function RosterDataChanges({ rosterId }: { rosterId: string }) {
   const { data: changes } = useQuery(rosterChangesQuery(rosterId))
   if (!changes?.length) return null

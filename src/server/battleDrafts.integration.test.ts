@@ -32,18 +32,19 @@ describe.skipIf(!process.env.DATABASE_URL)('battle drafts', () => {
     }
   }
 
+  const draft = (operator: ProductOperator, userId: string, places: [number, number] = [1, 1], now = Date.now()) =>
+    operator.createBattle({ id: randomUUID(), token: randomUUID(), userId, draft: true, initialCommands: [configure(places)], now })
+
   it('keeps a draft out of every list until its last army is chosen', async () => {
     const operator = new ProductOperator(fresh.database)
     const creatorId = randomUUID()
     const joinerId = randomUUID()
+    const { battle } = await draft(operator, creatorId)
     const now = Date.now()
-    const draft = () =>
-      operator.createBattle({ id: randomUUID(), token: randomUUID(), userId: creatorId, draft: true, initialCommands: [configure()], now })
-    const { battle } = await draft()
     const listed = async () =>
       (await operator.battleFeed({ scope: 'user', userId: creatorId, limit: 10 })).battles.map((row) => row.battle.id)
     expect({
-      reused: (await draft()).battle.id,
+      reused: (await draft(operator, creatorId)).battle.id,
       listed: await listed(),
       count: (await operator.productStats([creatorId])).get(creatorId)?.battleCount,
       drafts: (await operator.draftsByUser(creatorId)).map((row) => row.battle.id),
@@ -77,15 +78,8 @@ describe.skipIf(!process.env.DATABASE_URL)('battle drafts', () => {
     const operator = new ProductOperator(fresh.database)
     const creatorId = randomUUID()
     const joinerId = randomUUID()
+    const { battle } = await draft(operator, creatorId)
     const now = Date.now()
-    const { battle } = await operator.createBattle({
-      id: randomUUID(),
-      token: randomUUID(),
-      userId: creatorId,
-      draft: true,
-      initialCommands: [configure()],
-      now,
-    })
     const link = await operator.battleInvite(battle.id, creatorId, randomUUID())
     const send = (expectedSeq: number, command: Command) =>
       operator.submit({ battleId: battle.id, userId: creatorId, expectedSeq, command, now })
@@ -118,14 +112,7 @@ describe.skipIf(!process.env.DATABASE_URL)('battle drafts', () => {
     const operator = new ProductOperator(fresh.database)
     const creatorId = randomUUID()
     const joinerId = randomUUID()
-    const { battle } = await operator.createBattle({
-      id: randomUUID(),
-      token: randomUUID(),
-      userId: creatorId,
-      draft: true,
-      initialCommands: [configure()],
-      now: Date.now(),
-    })
+    const { battle } = await draft(operator, creatorId)
     const link = await operator.battleInvite(battle.id, creatorId, randomUUID())
     await operator.seatBattlePlayer({ battleId: battle.id, userId: joinerId, side: 1, by: joinerId, invite: link!.invite, now: Date.now() })
     expect([
@@ -165,15 +152,8 @@ describe.skipIf(!process.env.DATABASE_URL)('battle drafts', () => {
     const creatorId = randomUUID()
     const firstId = randomUUID()
     const secondId = randomUUID()
+    const { battle } = await draft(operator, creatorId)
     const now = Date.now()
-    const { battle } = await operator.createBattle({
-      id: randomUUID(),
-      token: randomUUID(),
-      userId: creatorId,
-      draft: true,
-      initialCommands: [configure()],
-      now,
-    })
     const join = async (userId: string) => {
       const link = await operator.battleInvite(battle.id, creatorId, randomUUID())
       await operator.seatBattlePlayer({ battleId: battle.id, userId, side: 1, by: userId, invite: link!.invite, now })
@@ -212,18 +192,9 @@ describe.skipIf(!process.env.DATABASE_URL)('battle drafts', () => {
     const operator = new ProductOperator(fresh.database)
     const creatorId = randomUUID()
     const joinerId = randomUUID()
-    const old = () =>
-      operator.createBattle({
-        id: randomUUID(),
-        token: randomUUID(),
-        userId: creatorId,
-        draft: true,
-        initialCommands: [configure()],
-        now: 1_000,
-      })
-    const { battle: idle } = await old()
+    const { battle: idle } = await draft(operator, creatorId, [1, 1], 1_000)
     const link = await operator.battleInvite(idle.id, creatorId, randomUUID())
-    const { battle: joined } = await old()
+    const { battle: joined } = await draft(operator, creatorId, [1, 1], 1_000)
     const joinedLink = await operator.battleInvite(joined.id, creatorId, randomUUID())
     await operator.seatBattlePlayer({
       battleId: joined.id,
@@ -319,14 +290,7 @@ describe.skipIf(!process.env.DATABASE_URL)('battle drafts', () => {
         createdAt: created,
         updatedAt: created,
       })
-      const { battle } = await operator.createBattle({
-        id: randomUUID(),
-        token: randomUUID(),
-        userId: creatorId,
-        draft: true,
-        initialCommands: [configure([2, 2])],
-        now: Date.now(),
-      })
+      const { battle } = await draft(operator, creatorId, [2, 2])
       await service.playBothSides(battle.token, creatorId)
       const { seats } = await operator.battleForOperator(battle.id)
       // The creator holds one place and plays the other three, so the battle can start once every army is chosen.

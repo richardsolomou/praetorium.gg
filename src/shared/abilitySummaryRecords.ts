@@ -11,12 +11,10 @@ import { vsUnitIdOf } from './vsDataBuild'
 type HeldAbility = { id: string; name: string; kind: string; vsDataId?: string }
 
 /**
- * The VS Data ability record a list's copy of a datasheet ability reads its summary by: the one its datasheet holds, the
- * one VS Data froze for its profile on that datasheet, the record of the datasheet's own unit its profile stands for, the
- * army rule a rule grants it as, or the Detachment's record of an Upgrade. A profile's alias to another unit's record is
- * shared across books, as an Imperial Titan's profile a chaos book's Titan prints, so it names none here. An Upgrade is
- * the one record of its name as VS Data spells it (`unitAbilitySlug`), as "Furious Assault (Upgrade)", across the
- * Detachments the list buys.
+ * The VS Data ability record a list's copy of a datasheet ability reads its summary by: its
+ * datasheet's, the one VS Data froze for its profile there, its own unit's, the army rule a rule
+ * grants it as, or an Upgrade's; a profile's alias to another unit's record is shared across books,
+ * so it names none here.
  */
 export function abilitySummaryRecords(
   loaded: LoadedCatalogue,
@@ -36,8 +34,8 @@ export function abilitySummaryRecords(
 }
 
 /**
- * The Detachment record of an Upgrade ability: the one record of its name as VS Data spells it (`unitAbilitySlug`), as
- * "Furious Assault (Upgrade)", across the Detachments `detachmentIds` names. Undefined for any other ability.
+ * The one record of its name as VS Data spells it (`unitAbilitySlug`), as "Furious Assault
+ * (Upgrade)", across `detachmentIds`; undefined for any ability but an Upgrade.
  */
 export function detachmentUpgradeRecords(loaded: LoadedCatalogue, rules: LoadedRules | null, detachmentIds: readonly string[]) {
   const enhancementRecords = detachmentIds.flatMap((id) => vsDetachmentRecord(loaded, rules, id)?.enhancements ?? [])

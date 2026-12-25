@@ -29,7 +29,6 @@ import { RosterAppImport } from './RosterAppImport'
 import { hasLocalChanges, localEngine } from '../../offline/localRuntime'
 import { prepareImported } from './prepareImported'
 import { reportImportFailure } from './importReport'
-
 import { importedSetup, isMatchedImport, type MatchedImport } from './importedSetup'
 
 const CODE_HASH = 'code='
@@ -49,6 +48,19 @@ const LINK_SITES = new Map([
 
 type Submission = { file: string; link?: { name: string | null; site: string | null } }
 
+const inputOf = (file: string) => (isRosterExchangeCode(file) ? 'exchange-code' : 'text')
+const formatOf = (file: string) => (isRosterExchangeCode(file) ? 'praetorium' : importRosterFormat(file))
+
+function refuseLink(file: string, format: string, problem: string) {
+  posthog.capture('roster_import_failed', { reason: 'share_link', input: inputOf(file), format })
+  return new Error(problem)
+}
+
+/** A published list can predate a data update, which says nothing about the importer, so a list a link sent is not reported. */
+function reportSubmission({ file, link }: Submission, failure: Omit<Parameters<typeof reportImportFailure>[0], 'inputKind' | 'input'>) {
+  if (!link) reportImportFailure({ ...failure, inputKind: inputOf(file), input: file })
+}
+
 /** Counts a structured roster file without its contents, so demand for reading one is measured before it is built. */
 function refuseRosterFile(format: StructuredRosterFile, input: 'text' | 'file') {
   posthog.capture('roster_import_failed', { reason: 'structured_file', input, format })
@@ -61,7 +73,6 @@ function refuseRosterFile(format: StructuredRosterFile, input: 'text' | 'file') 
 export const explain = (unknown: readonly { name: string; reason: string }[]) =>
   unknown.map(({ name, reason }) => `Could not match ${name}: ${reason}.`).join('\n')
 
-/** One reading of what the import could not do, so the two halves of it are read the same way. */
 function Shortfall({ title, rows }: { title: string; rows: readonly { key: string; name: string; lines: string[] }[] }) {
   if (!rows.length) return null
   return (
@@ -101,9 +112,127 @@ function ReviewRow({ label, name, warn, children }: { label: string; name: strin
   )
 }
 
+/** What the import made of the list, for the player to check before it is kept. */
+function ImportReview({
+  review,
+  matchedAll,
+  site,
+  reported,
+  fromCode,
+}: {
+  review: MatchedImport
+  matchedAll: boolean
+  /** The site whose link sent the list, where it is one Praetorium names. */
+  site: string | null
+  /** Whether a list that did not match in full was sent to Praetorium. */
+  reported: boolean
+  fromCode: boolean
+}) {
+  const patrol = isPatrolList(review)
+  // An exchange code keeps an entry the rules version cannot build, to replace, which is kept but never matched.
+  const matchedEntries = review.units.length - ('toReplace' in review ? (review.toReplace ?? 0) : 0)
+  // Every entry can match while the prices still disagree with the export's, which is no clean import.
+  const pointsDiffer = importPointsMismatch(review)
+  const reportedPoints = importedReportedPoints(review)
+  return (
+    <div className="space-y-3">
+      <div className="rounded-xl border border-edge bg-sunken">
+        <div className="flex items-start justify-between gap-3 p-4">
+          <div className="min-w-0 space-y-1">
+            <h3 className="rubric wrap-anywhere text-balance text-bone">{review.name}</h3>
+            {review.catalogueName || site ? (
+              <p className="text-sm text-dim">
+                {[review.catalogueName?.split(' - ').at(-1), site ? `Sent from ${site}` : null].filter(Boolean).join(' · ')}
+              </p>
+            ) : null}
+            {patrol ? null : (
+              <p className={`text-xs ${matchedAll ? 'text-achieved' : 'text-dim'}`}>
+                {matchedEntries} of {review.sourceUnitCount} matched {matchedEntries === 1 ? 'entry' : 'entries'}
+              </p>
+            )}
+          </div>
+          {matchedAll && !pointsDiffer ? (
+            <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-achieved/30 bg-achieved/10 text-achieved">
+              <Check className="size-5" aria-label="Everything matched" />
+            </span>
+          ) : null}
+        </div>
+        <dl className="divide-y divide-edge border-t border-edge px-4">
+          {patrol ? null : (
+            <ReviewRow label="Praetorium total" name="current">
+              {review.currentPoints === null ? 'Points unavailable' : `${review.currentPoints} points`}
+            </ReviewRow>
+          )}
+          {reportedPoints !== null && reportedPoints !== review.currentPoints ? (
+            <ReviewRow label="Export total" name="reported" warn={pointsDiffer}>
+              {reportedPoints} points
+            </ReviewRow>
+          ) : null}
+          {'limit' in review && (review.limit || patrol) ? (
+            <ReviewRow label="Battle size" name="size">
+              {listSizeLabel({ ...review, limit: review.limit ?? 0 })}
+            </ReviewRow>
+          ) : null}
+        </dl>
+      </div>
+      {pointsDiffer && 'olderPoints' in review && review.olderPoints ? (
+        <p data-import-older-points className="text-xs text-dim">
+          This list carries the official app's points from data v{review.olderPoints.exported}. Praetorium prices it with{' '}
+          {review.olderPoints.rulesVersion ? `${review.olderPoints.rulesVersion} points` : 'its current points'}, so some units cost
+          differently.
+        </p>
+      ) : null}
+      {!matchedAll && reported ? (
+        <p className="text-xs text-dim">
+          Praetorium received this list to help fix the import.{' '}
+          <button
+            type="button"
+            className="text-info underline-offset-4 hover:underline"
+            onClick={() =>
+              openFeedback({
+                from: 'import',
+                kind: 'Problem',
+                about: `A roster import that matched ${matchedEntries} of ${review.sourceUnitCount} entries`,
+                question: 'Anything we should know about this list?',
+              })
+            }
+          >
+            Add a note
+          </button>
+        </p>
+      ) : null}
+      {fromCode ? <p className="text-xs text-dim">The sender’s preparation and reminders are not included.</p> : null}
+      {review.format === 'listforge-simple' ? (
+        <p className="flex items-start gap-1.5 text-sm text-discarded">
+          <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+          <span>{LISTFORGE_SIMPLE_LOADOUT_NOTICE}</span>
+        </p>
+      ) : null}
+      {'olderData' in review && review.olderData && (review.unknown.length || review.unplaced.length) ? (
+        <p data-import-older-data className="text-xs text-dim">
+          This list was exported from the official app's data v{review.olderData.exported}, and Praetorium reads v{review.olderData.current}
+          . Units and wargear the app has renamed or removed since then won't match; export it again from the app to bring it up to date.
+        </p>
+      ) : null}
+      <Shortfall
+        title="Will not be imported"
+        rows={review.unknown.map((entry, at) => ({ key: `${at}:${entry.name}`, name: entry.name, lines: [entry.reason] }))}
+      />
+      <Shortfall
+        title="Choices to check"
+        rows={review.unplaced.map((entry) => ({
+          key: entry.unit,
+          name: entry.unit,
+          lines: entry.choices.map((choice) => `Could not apply ${choice.name}: ${choice.reason}`),
+        }))}
+      />
+    </div>
+  )
+}
+
 /**
- * `onImport` keeps the list somewhere other than the account, such as a visitor's device; `blocked` replaces importing
- * for a visitor who already keeps their one list there, including an import a scanned code opened. `ref` lets another control on the page open it.
+ * `onImport` keeps the list somewhere other than the account, and `blocked` replaces importing for a visitor who already
+ * keeps their one list, a scanned code's import included.
  */
 export function RosterImport({
   onImport,
@@ -116,7 +245,6 @@ export function RosterImport({
 }) {
   const [open, setOpen] = useState(false)
   const [mode, setMode] = useState<'paste' | 'battlebase'>('paste')
-  /** A list selected from lookup results and opened for review. */
   const [picked, setPicked] = useState<MatchedImport | null>(null)
   const [text, setText] = useState('')
   const [refusal, setRefusal] = useState<Error | null>(null)
@@ -151,8 +279,8 @@ export function RosterImport({
           missing_count: imported.unknown.length,
           unplaced_count: imported.unplaced.length,
         })
-      // The service taking the list refreshed every page that shows it. One this device still holds back opens at once, and
-      // the pages read it from here; a device that keeps no lists reads them before it opens.
+      // A list this device holds back opens at once, as the pages read it from here; a device that keeps no lists reads
+      // them before it opens.
       if (!localEngine()) await invalidateSavedRosters(queryClient)
       else if (await hasLocalChanges(`roster:${id}`)) void invalidateSavedRosters(queryClient)
       setOpen(false)
@@ -176,38 +304,42 @@ export function RosterImport({
     },
   })
 
-  const inputOf = (file: string) => (isRosterExchangeCode(file) ? 'exchange-code' : 'text')
-  const formatOf = (file: string) => (isRosterExchangeCode(file) ? 'praetorium' : importRosterFormat(file))
   const bring = useMutation({
     onMutate: ({ file }: Submission) => {
       setText(file)
       posthog.capture('roster_import_submitted', { input: inputOf(file) })
     },
-    mutationFn: async ({ file, link }: Submission): Promise<MatchedImport> => {
+    mutationFn: async (submission: Submission): Promise<MatchedImport> => {
+      const { file } = submission
       if (isNewRecruitLink(file)) {
         const found = newRecruitShareId(file)
           ? await findImportableRosters({ data: { source: 'newrecruit', links: [file] } }).catch(() => null)
           : null
         const shared = found?.found ? await found.rosters[0]?.catch(() => undefined) : undefined
         if (shared?.kind === 'read' && isMatchedImport(shared.imported)) return shared.imported
-        posthog.capture('roster_import_failed', { reason: 'share_link', input: inputOf(file), format: 'newrecruit' })
-        throw new Error(
+        throw refuseLink(
+          file,
+          'newrecruit',
           'That New Recruit link could not be opened. Copy the share link from the list in New Recruit, or export the list as text and paste the text here.',
         )
       }
-      if (isWarscribeLink(file)) {
-        posthog.capture('roster_import_failed', { reason: 'share_link', input: inputOf(file), format: 'warscribe' })
-        throw new Error("Warscribe links can't be read. In Warscribe, open Share, copy the list as text, and paste that here.")
-      }
-      if (isListhammerLink(file)) {
-        posthog.capture('roster_import_failed', { reason: 'share_link', input: inputOf(file), format: 'listhammer' })
-        throw new Error("Listhammer links can't be read. Open the list on Listhammer, copy its text, and paste that here.")
-      }
+      if (isWarscribeLink(file))
+        throw refuseLink(
+          file,
+          'warscribe',
+          "Warscribe links can't be read. In Warscribe, open Share, copy the list as text, and paste that here.",
+        )
+      if (isListhammerLink(file))
+        throw refuseLink(
+          file,
+          'listhammer',
+          "Listhammer links can't be read. Open the list on Listhammer, copy its text, and paste that here.",
+        )
       const structured = structuredRosterFile(file)
       if (structured) throw refuseRosterFile(structured, 'text')
       const imported = await importRoster({ data: { file } }).catch((error: unknown) => {
         posthog.capture('roster_import_failed', { reason: 'request', input: inputOf(file), format: formatOf(file) })
-        if (!link) reportImportFailure({ reason: 'request', inputKind: inputOf(file), unknown: [], unplaced: [], input: file })
+        reportSubmission(submission, { reason: 'request', unknown: [], unplaced: [] })
         throw error
       })
       if (!isMatchedImport(imported)) {
@@ -216,35 +348,24 @@ export function RosterImport({
           input: inputOf(file),
           format: imported.format ?? 'unrecognized',
         })
-        if (!link)
-          reportImportFailure({
-            reason: 'catalogue_unmatched',
-            inputKind: inputOf(file),
-            unknown: imported.unknown,
-            unplaced: imported.unplaced,
-            input: file,
-          })
+        reportSubmission(submission, { reason: 'catalogue_unmatched', unknown: imported.unknown, unplaced: imported.unplaced })
         throw new Error(explain(imported.unknown) || `Could not match ${imported.catalogueName || 'the faction'}`)
       }
       return imported
     },
-    onSuccess: (imported, { file, link }) => {
+    onSuccess: (imported, submission) => {
       advanceOnboarding('roster-tools', 'tools-input', 'tools-review')
       if (imported.unknown.length || imported.unplaced.length) {
         posthog.capture('roster_import_review_required', {
           missing_count: imported.unknown.length,
           unplaced_count: imported.unplaced.length,
         })
-        // A published list can predate a data update, which says nothing about the importer.
-        if (!link)
-          reportImportFailure({
-            reason: 'review_required',
-            inputKind: inputOf(file),
-            unknown: imported.unknown,
-            unplaced: imported.unplaced,
-            olderData: 'olderData' in imported ? imported.olderData : null,
-            input: file,
-          })
+        reportSubmission(submission, {
+          reason: 'review_required',
+          unknown: imported.unknown,
+          unplaced: imported.unplaced,
+          olderData: 'olderData' in imported ? imported.olderData : null,
+        })
       }
     },
   })
@@ -260,13 +381,7 @@ export function RosterImport({
     if (reviewed) void prepareImported(queryClient, reviewed).catch(() => {})
   }, [reviewed, queryClient])
   const fromCode = !picked && bring.variables !== undefined && isRosterExchangeCode(bring.variables.file)
-  const patrol = isPatrolList(review)
   const matchedAll = Boolean(review) && !review?.unknown.length && !review?.unplaced.length
-  // An exchange code keeps an entry the rules version cannot build, to replace, which is kept but never matched.
-  const matchedEntries = review ? review.units.length - ('toReplace' in review ? (review.toReplace ?? 0) : 0) : 0
-  // Every entry can match while the prices still disagree with the export's, which is no clean import.
-  const pointsDiffer = review ? importPointsMismatch(review) : false
-  const reportedPoints = review ? importedReportedPoints(review) : null
   const fillPaste = !review && mode === 'paste'
   const working = bring.isPending || keep.isPending || keepAll.isPending || findingLists
   const failure = refusal ?? bring.error ?? keep.error ?? keepAll.error
@@ -371,101 +486,13 @@ export function RosterImport({
 
           <DialogBody className={fillPaste ? 'grid-rows-[minmax(0,1fr)] content-stretch' : undefined}>
             {review ? (
-              <div className="space-y-3">
-                <div className="rounded-xl border border-edge bg-sunken">
-                  <div className="flex items-start justify-between gap-3 p-4">
-                    <div className="min-w-0 space-y-1">
-                      <h3 className="rubric wrap-anywhere text-balance text-bone">{review.name}</h3>
-                      {review.catalogueName || link?.site ? (
-                        <p className="text-sm text-dim">
-                          {[review.catalogueName?.split(' - ').at(-1), link?.site ? `Sent from ${link.site}` : null]
-                            .filter(Boolean)
-                            .join(' · ')}
-                        </p>
-                      ) : null}
-                      {patrol ? null : (
-                        <p className={`text-xs ${matchedAll ? 'text-achieved' : 'text-dim'}`}>
-                          {matchedEntries} of {review.sourceUnitCount} matched {matchedEntries === 1 ? 'entry' : 'entries'}
-                        </p>
-                      )}
-                    </div>
-                    {matchedAll && !pointsDiffer ? (
-                      <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-achieved/30 bg-achieved/10 text-achieved">
-                        <Check className="size-5" aria-label="Everything matched" />
-                      </span>
-                    ) : null}
-                  </div>
-                  <dl className="divide-y divide-edge border-t border-edge px-4">
-                    {patrol ? null : (
-                      <ReviewRow label="Praetorium total" name="current">
-                        {review.currentPoints === null ? 'Points unavailable' : `${review.currentPoints} points`}
-                      </ReviewRow>
-                    )}
-                    {reportedPoints !== null && reportedPoints !== review.currentPoints ? (
-                      <ReviewRow label="Export total" name="reported" warn={pointsDiffer}>
-                        {reportedPoints} points
-                      </ReviewRow>
-                    ) : null}
-                    {'limit' in review && (review.limit || patrol) ? (
-                      <ReviewRow label="Battle size" name="size">
-                        {listSizeLabel({ ...review, limit: review.limit ?? 0 })}
-                      </ReviewRow>
-                    ) : null}
-                  </dl>
-                </div>
-                {pointsDiffer && 'olderPoints' in review && review.olderPoints ? (
-                  <p data-import-older-points className="text-xs text-dim">
-                    This list carries the official app's points from data v{review.olderPoints.exported}. Praetorium prices it with{' '}
-                    {review.olderPoints.rulesVersion ? `${review.olderPoints.rulesVersion} points` : 'its current points'}, so some units
-                    cost differently.
-                  </p>
-                ) : null}
-                {!matchedAll && !picked && !link ? (
-                  <p className="text-xs text-dim">
-                    Praetorium received this list to help fix the import.{' '}
-                    <button
-                      type="button"
-                      className="text-info underline-offset-4 hover:underline"
-                      onClick={() =>
-                        openFeedback({
-                          from: 'import',
-                          kind: 'Problem',
-                          about: `A roster import that matched ${matchedEntries} of ${review.sourceUnitCount} entries`,
-                          question: 'Anything we should know about this list?',
-                        })
-                      }
-                    >
-                      Add a note
-                    </button>
-                  </p>
-                ) : null}
-                {fromCode ? <p className="text-xs text-dim">The sender’s preparation and reminders are not included.</p> : null}
-                {review.format === 'listforge-simple' ? (
-                  <p className="flex items-start gap-1.5 text-sm text-discarded">
-                    <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-                    <span>{LISTFORGE_SIMPLE_LOADOUT_NOTICE}</span>
-                  </p>
-                ) : null}
-                {'olderData' in review && review.olderData && (review.unknown.length || review.unplaced.length) ? (
-                  <p data-import-older-data className="text-xs text-dim">
-                    This list was exported from the official app's data v{review.olderData.exported}, and Praetorium reads v
-                    {review.olderData.current}. Units and wargear the app has renamed or removed since then won't match; export it again
-                    from the app to bring it up to date.
-                  </p>
-                ) : null}
-                <Shortfall
-                  title="Will not be imported"
-                  rows={review.unknown.map((entry, at) => ({ key: `${at}:${entry.name}`, name: entry.name, lines: [entry.reason] }))}
-                />
-                <Shortfall
-                  title="Choices to check"
-                  rows={review.unplaced.map((entry) => ({
-                    key: entry.unit,
-                    name: entry.unit,
-                    lines: entry.choices.map((choice) => `Could not apply ${choice.name}: ${choice.reason}`),
-                  }))}
-                />
-              </div>
+              <ImportReview
+                review={review}
+                matchedAll={matchedAll}
+                site={link?.site ?? null}
+                reported={!picked && !link}
+                fromCode={fromCode}
+              />
             ) : null}
             {/* Kept mounted under a review, so the lists found are still there to go back to. */}
             <div hidden={Boolean(review)} className={fillPaste ? 'flex min-h-0 flex-col gap-3' : 'space-y-3'}>

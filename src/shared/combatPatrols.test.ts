@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { fieldedPatrolUnit, patrolListText, patrolPick } from '../core/combatPatrol'
 import type { CombatPatrolData } from '../core/vsDataConstruction'
-import { bookOf, onRoster, testVsRoster, vsRecord } from '../server/catalogue.fixtures'
+import { bookOf, onRoster, testVsRoster } from '../server/catalogue.fixtures'
+import { record } from '../core/vsRecord.fixtures'
 import { combatPatrolsFor, fieldedPatrol, listPatrol } from './combatPatrols'
 import { factionIndexFor, factionsFor } from './factionReferences'
 import { calculateRosterPrice, savedRosterPriceInput } from './pricing'
@@ -46,9 +47,9 @@ const loadedAs = (
     testVsRoster(
       {
         definitions: {
-          faction: { marines: vsRecord('Marines', {}), scars: vsRecord('Scars', { parent: 'marines' }), knights: vsRecord('Knights', {}) },
-          detachment: { 'marines.strike': vsRecord('Strike Patrol', { faction: 'marines' }) },
-          'combat-patrol': { 'marines.strike': vsRecord('Strike Patrol', { ...patrol(enhancements), units, ...(rules ? { rules } : {}) }) },
+          faction: { marines: record('Marines', {}), scars: record('Scars', { parent: 'marines' }), knights: record('Knights', {}) },
+          detachment: { 'marines.strike': record('Strike Patrol', { faction: 'marines' }) },
+          'combat-patrol': { 'marines.strike': record('Strike Patrol', { ...patrol(enhancements), units, ...(rules ? { rules } : {}) }) },
         },
       },
       { books: { cat: faction } },

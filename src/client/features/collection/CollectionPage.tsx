@@ -1,17 +1,10 @@
-import {
-  boundedProgress,
-  collectionDatasheets,
-  MAX_COLLECTION_MODELS,
-  usableDatasheets,
-  type CollectionEntry as ShelfEntry,
-} from '../../../core/collection'
+import { boundedProgress, collectionDatasheets, usableDatasheets, type CollectionEntry as ShelfEntry } from '../../../core/collection'
 import { useQuery } from '@tanstack/react-query'
 import { Boxes, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { HobbyKitCard } from '../../components/HobbyKitCard'
-import { ModelCounter } from '../../components/ModelCounter'
 import { PageContent, PageHeader } from '../../components/Page'
 import { PageState } from '../../components/PageState'
 import { SectionHeading } from '../../components/SectionHeading'
@@ -42,6 +35,7 @@ import { CollectionExchange } from './CollectionExchange'
 import { CountsAsDialog } from './CollectionCountsAs'
 import { RemoveFromCollection } from './RemoveFromCollection'
 import { ShelfLine } from './ShelfLine'
+import { WantedCounter } from './WantedCounter'
 import { WishToCollection } from './WishToCollection'
 import { groupBy } from '../../../core/collections'
 import { countLabel, percentLabel } from '../../text'
@@ -52,9 +46,7 @@ type Army = {
   catalogueId: string
   faction: string
   presentation?: Datasheet['presentation']
-  /** On the shelf. */
   entries: Datasheet[]
-  /** Wanted with none on the shelf. */
   wishes: Wish[]
   suggestions: Suggestion[]
 }
@@ -283,10 +275,8 @@ export function CollectionPage() {
                     totals={{ ...(ownedHere.length ? totals(ownedHere) : {}), ...(wantedHere ? { wanted: wantedHere } : {}) }}
                     pending={countsPending}
                   />
-                  {/* Each datasheet sits beside a square of the player's photo. A column needs room for the photo, a caption
-                      and a counter side by side, so columns start at a wider shelf than a card alone would need; three fit only
-                      the page at its widest. Where a card is too narrow for both, as on the smallest phones or with large
-                      text, its details wrap under the photo. */}
+                  {/* Columns start wide enough for a photo, a caption and a counter side by side; a card too narrow for that
+                      wraps its details under the photo. */}
                   {army.entries.length ? (
                     <ul className="phone-bleed grid grid-cols-1 gap-x-6 @2xl/army:grid-cols-2 @[61rem]/army:grid-cols-3">
                       {army.entries.map((sheet) => (
@@ -331,14 +321,11 @@ export function CollectionPage() {
                       {wanted[entryId] ? (
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="text-xs text-info">Wanted</span>
-                          <ModelCounter
-                            count={wanted[entryId]}
+                          <WantedCounter
+                            entryId={entryId}
+                            wanted={wanted[entryId]}
                             label="wanted models of this datasheet"
                             inputLabel="Models of this datasheet wanted"
-                            min={0}
-                            max={MAX_COLLECTION_MODELS}
-                            blocked={`Up to ${MAX_COLLECTION_MODELS.toLocaleString()} models`}
-                            onChange={(next) => want.mutateAsync({ entryId, wanted: next })}
                           />
                           <WishToCollection
                             entryId={entryId}
@@ -391,16 +378,14 @@ export function CollectionPage() {
 }
 
 /**
- * The books a picker offers, without what the player has. A unit only VS Data defines (`vs`) is the simulator's alone; a
- * collection holds datasheets. A download saved before the collection had its own list still reads the simulator's shelves,
- * which hold them (`collectionUnits`).
+ * A unit only VS Data defines (`vs`) is the simulator's alone, and a download saved before the collection had its own list
+ * still reads the simulator's shelves (`collectionUnits`).
  */
 const pickable = (books: Awaited<ReturnType<typeof collectionUnits>> = [], leaveOut: (entryId: string) => boolean) =>
   books.map((book) => ({ ...book, units: book.units.filter((unit) => !unit.vs && !leaveOut(unit.id)) }))
 
 const share = (part: number, whole: number) => (whole ? percentLabel(part / whole) : null)
 
-/** One stage of the shelf, from sprue to painted, with its figure rising into place as it changes. */
 function Stage({ label, value, detail, tally }: { label: string; value: number | null; detail: string | null; tally?: string }) {
   return (
     <div className="min-w-0 px-3 pt-3 first:pl-1 max-sm:first:pl-(--phone-bleed) max-sm:last:pr-(--phone-bleed)">

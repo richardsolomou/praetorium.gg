@@ -133,8 +133,7 @@ async function expectLoadout(page: Page) {
 }
 
 test('faction index cards work with touch', async ({ browser }) => {
-  const context = await browser.newContext({ viewport: PHONE, isMobile: true, hasTouch: true })
-  const page = await context.newPage()
+  const page = await (await browser.newContext({ viewport: PHONE, isMobile: true, hasTouch: true })).newPage()
   await page.goto('/factions')
   const row = page.locator('[data-faction="Adeptus Custodes"]')
   await row.scrollIntoViewIfNeeded()
@@ -146,5 +145,4 @@ test('faction index cards work with touch', async ({ browser }) => {
   await page.goto('/factions/adeptus-custodes/rules/unknown-version')
   await expect(page).toHaveURL(/\/factions\/adeptus-custodes$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Adeptus Custodes', exact: true })).toBeVisible()
-  await context.close()
 })

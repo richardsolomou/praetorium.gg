@@ -22,11 +22,8 @@ const SIZES = {
 const ACTIONS_INSET = ['[--dialog-actions:1rem]', '[--dialog-actions:3rem]', '[--dialog-actions:5.5rem]']
 
 /**
- * A dialog that keeps its header, header actions and footer in place while only its body scrolls.
- *
- * Compact screens show it full screen; `src/styles.css` owns that geometry. `fill` holds the
- * full height on wide screens too, for a body that lays out its own scrolling regions. `fit`
- * keeps a short dialog sized to its content on compact screens as well, as a confirmation is.
+ * Compact screens show it full screen (`src/styles.css` owns that geometry) unless `fit`; `fill` holds the full height
+ * on wide screens for a body with its own scrolling regions.
  */
 export function DialogContent({
   size = 'sm',
@@ -48,7 +45,8 @@ export function DialogContent({
       {...props}
       data-fit={fit || undefined}
       showCloseButton={false}
-      // Clipped rather than hidden: a hidden box still scrolls when focus or scrollIntoView reaches past it, shifting the header and footer.
+      // Clipped rather than hidden: a hidden box still scrolls on focus or scrollIntoView, shifting the header and
+      // footer.
       className={cn(
         'flex flex-col gap-0 overflow-clip p-0 sm:max-h-[calc(100dvh-4rem)]',
         fill && 'sm:h-[calc(100dvh-4rem)]',
@@ -76,10 +74,7 @@ export function DialogHeader({ className, ...props }: ComponentProps<typeof Gene
   return <GeneratedDialogHeader className={cn('shrink-0 border-b border-edge py-4 pr-(--dialog-actions) pl-4', className)} {...props} />
 }
 
-/**
- * The scrolling body between a dialog's header and footer. It names its padding as `--gutter`, so a `phone-bleed` list
- * inside runs to the dialog's own edges, not the screen's, with its rows' text kept on the padding.
- */
+/** Names its padding as `--gutter`, so a `phone-bleed` list inside runs to the dialog's own edges, not the screen's. */
 export function DialogBody({ className, ...props }: ComponentProps<'div'>) {
   return (
     <div

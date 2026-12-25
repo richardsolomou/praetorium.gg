@@ -4,7 +4,6 @@ import { countLabel } from '../../../text'
 import { BaseSizes } from './BaseSizes'
 import type { BaseNeed } from './baseNeeds'
 
-/** How many models a unit fields, stepping through the sizes its datasheet allows. */
 export function UnitSizeStepper({
   name,
   size,
@@ -13,9 +12,7 @@ export function UnitSizeStepper({
 }: {
   name: string
   size: { models: number; min: number; max: number; options?: readonly number[] }
-  /** The size to field given the current one. */
   onResize: (step: (models: number) => number) => void
-  /** The bases these models need, which the count's word opens. */
   bases?: BaseNeed[] | null
 }) {
   return (

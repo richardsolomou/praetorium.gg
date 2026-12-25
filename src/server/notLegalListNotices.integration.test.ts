@@ -11,8 +11,8 @@ import { ProductOperator } from './productOperator'
 import { ProductRepository } from './productRepository'
 import { pushNotifier, storeThenPush } from './pushNotifier'
 import { gladiusList, intercessorSquad, spaceMarines, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
+import { record } from '../core/vsRecord.fixtures'
 
-const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
 const captain = 'space-marines.captain-in-gravis-armour'
 /** The saved datasheet entry the frozen maps read as the Captain. */
 const captainEntry = '152d-fdb1-dfcd-2251'

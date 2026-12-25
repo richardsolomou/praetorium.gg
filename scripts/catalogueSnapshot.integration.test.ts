@@ -61,34 +61,34 @@ function completeCatalogue(root: string) {
   return catalogue
 }
 
-it('assigns distinct immutable release IDs to identical sources from different authoring commits', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-authoring-release-'))
+function temporaryRoot() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-snapshot-'))
   roots.push(root)
+  return root
+}
+
+/** A complete catalogue packed as a release of `authoringRevision`. */
+function packed(authoringRevision?: string) {
+  const root = temporaryRoot()
   const source = completeCatalogue(root)
   const archive = path.join(root, 'snapshot.zip')
-  const pointer = path.join(root, 'pointer.json')
-  const first = packCatalogueSnapshot(source, archive, pointer, undefined, 'a'.repeat(40))
-  const second = packCatalogueSnapshot(source, archive, pointer, undefined, 'b'.repeat(40))
-  expect(second.id).not.toBe(first.id)
+  const pointerFile = path.join(root, 'pointer.json')
+  const pointer = packCatalogueSnapshot(source, archive, pointerFile, undefined, authoringRevision)
+  return { root, source, archive, pointerFile, pointer }
+}
+
+it('assigns distinct immutable release IDs to identical sources from different authoring commits', () => {
+  const { source, archive, pointerFile, pointer } = packed('a'.repeat(40))
+  expect(packCatalogueSnapshot(source, archive, pointerFile, undefined, 'b'.repeat(40)).id).not.toBe(pointer.id)
 })
 
 it('repeats the same release ID for the same sources and authoring commit', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-authoring-repeat-'))
-  roots.push(root)
-  const source = completeCatalogue(root)
-  const archive = path.join(root, 'snapshot.zip')
-  const pointer = path.join(root, 'pointer.json')
-  const first = packCatalogueSnapshot(source, archive, pointer, undefined, 'a'.repeat(40))
-  expect(packCatalogueSnapshot(source, archive, pointer, undefined, 'a'.repeat(40))).toEqual(first)
+  const { source, archive, pointerFile, pointer } = packed('a'.repeat(40))
+  expect(packCatalogueSnapshot(source, archive, pointerFile, undefined, 'a'.repeat(40))).toEqual(pointer)
 })
 
 it('pins an older source release in the application lock', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-authoring-pin-'))
-  roots.push(root)
-  const source = completeCatalogue(root)
-  const archive = path.join(root, 'snapshot.zip')
-  const pointer = path.join(root, 'pointer.json')
-  const release = packCatalogueSnapshot(source, archive, pointer, undefined, 'a'.repeat(40))
+  const { root, archive, pointerFile, pointer } = packed('a'.repeat(40))
   const application = path.join(root, 'application')
   fs.mkdirSync(path.join(application, 'scripts'), { recursive: true })
   fs.writeFileSync(path.join(application, 'package.json'), '{"type":"module"}')
@@ -112,19 +112,16 @@ globalThis.fetch = async (url) => new Response(fs.readFileSync(String(url).endsW
       preload,
       path.join(application, 'scripts/catalogueSnapshot.ts'),
       'lock',
-      release.id,
+      pointer.id,
     ],
-    { env: { ...process.env, CATALOGUE_BASE_URL: 'https://catalogue.test', TEST_ARCHIVE: archive, TEST_POINTER: pointer } },
+    { env: { ...process.env, CATALOGUE_BASE_URL: 'https://catalogue.test', TEST_ARCHIVE: archive, TEST_POINTER: pointerFile } },
   )
 
-  expect(JSON.parse(fs.readFileSync(path.join(application, 'catalogue.json'), 'utf8')).pointer.id).toBe(release.id)
+  expect(JSON.parse(fs.readFileSync(path.join(application, 'catalogue.json'), 'utf8')).pointer.id).toBe(pointer.id)
 })
 
 it('rejects a release descriptor that substitutes a different authoring commit', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-authoring-mismatch-'))
-  roots.push(root)
-  const archive = path.join(root, 'snapshot.zip')
-  const pointer = packCatalogueSnapshot(completeCatalogue(root), archive, path.join(root, 'pointer.json'), undefined, 'a'.repeat(40))
+  const { root, archive, pointer } = packed('a'.repeat(40))
   expect(() =>
     installSnapshotArchive(path.join(root, 'installed'), archive, { ...pointer, authoringRevision: 'b'.repeat(40) }, null),
   ).toThrow('authoring revision does not match')
@@ -132,8 +129,7 @@ it('rejects a release descriptor that substitutes a different authoring commit',
 
 // A directory materialized before the cut still holds the tree, which would ride into the package and its reference catalogue.
 it('refuses to pack a catalogue directory that still holds the retired BSData tree', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-snapshot-'))
-  roots.push(root)
+  const root = temporaryRoot()
   const catalogue = completeCatalogue(root)
   fs.mkdirSync(path.join(catalogue, 'definitions'))
   fs.writeFileSync(path.join(catalogue, 'definitions', 'test.json'), '{"catalogue":{"id":"cat","name":"Test"}}\n')
@@ -154,8 +150,7 @@ it('refuses to pack a catalogue directory that still holds the retired BSData tr
 })
 
 it('attributes retained source data to its authored original repository', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-snapshot-'))
-  roots.push(root)
+  const root = temporaryRoot()
   const directory = completeCatalogue(root)
   fs.writeFileSync(
     path.join(directory, 'composition.json'),
@@ -173,11 +168,7 @@ it('attributes retained source data to its authored original repository', () => 
 })
 
 it('installs a published snapshot using its explicit pointer', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-snapshot-'))
-  roots.push(root)
-  const archive = path.join(root, 'snapshot.zip')
-  const pointerFile = path.join(root, 'pointer.json')
-  const pointer = packCatalogueSnapshot(completeCatalogue(root), archive, pointerFile)
+  const { root, archive, pointerFile, pointer } = packed()
   const destination = path.join(root, 'installed')
 
   execFileSync('pnpm', ['catalogue:snapshot', 'install'], {
@@ -193,12 +184,7 @@ it('installs a published snapshot using its explicit pointer', () => {
 })
 
 it('rejects a changed file in an installed snapshot', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-snapshot-'))
-  roots.push(root)
-  const source = completeCatalogue(root)
-  const archive = path.join(root, 'snapshot.zip')
-  const pointerFile = path.join(root, 'pointer.json')
-  const pointer = packCatalogueSnapshot(source, archive, pointerFile)
+  const { root, archive, pointer } = packed()
   const destination = path.join(root, 'installed')
   for (const [name, bytes] of Object.entries(snapshotEntries(fs.readFileSync(archive)))) {
     if (!name.startsWith('catalogue/')) continue
@@ -214,21 +200,15 @@ it('rejects a changed file in an installed snapshot', () => {
 })
 
 it('rejects an archive that does not match its pointer', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-snapshot-'))
-  roots.push(root)
-  const archive = path.join(root, 'snapshot.zip')
-  const pointerFile = path.join(root, 'pointer.json')
-  const catalogue = completeCatalogue(root)
-  packCatalogueSnapshot(catalogue, archive, pointerFile)
-  fs.writeFileSync(path.join(catalogue, 'translations', 'es.json'), '{"changed":true}\n')
-  packCatalogueSnapshot(catalogue, archive, path.join(root, 'other-pointer.json'))
+  const { root, source, archive, pointerFile } = packed()
+  fs.writeFileSync(path.join(source, 'translations', 'es.json'), '{"changed":true}\n')
+  packCatalogueSnapshot(source, archive, path.join(root, 'other-pointer.json'))
 
   expect(() => verifySnapshotArchive(archive, pointerFile)).toThrow('catalogue snapshot archive checksum does not match')
 })
 
 it('installs the previous snapshot format during the source rollout', async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-snapshot-'))
-  roots.push(root)
+  const root = temporaryRoot()
   const files = {
     'revision.json': JSON.stringify({
       definitions: 'definitions-revision',
@@ -273,8 +253,7 @@ it('omits source paths that no product or catalogue check reads', () => {
 })
 
 it('omits unused files from a packed snapshot', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-snapshot-'))
-  roots.push(root)
+  const root = temporaryRoot()
   const catalogue = completeCatalogue(root)
   const archiveFile = path.join(root, 'snapshot.zip')
   const pointerFile = path.join(root, 'pointer.json')
@@ -291,8 +270,7 @@ it('omits unused files from a packed snapshot', () => {
 })
 
 it('packs the data-update history and hashes it in the manifest', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-snapshot-'))
-  roots.push(root)
+  const root = temporaryRoot()
   const catalogue = completeCatalogue(root)
   const archiveFile = path.join(root, 'snapshot.zip')
   const pointerFile = path.join(root, 'pointer.json')
@@ -308,13 +286,8 @@ it('packs the data-update history and hashes it in the manifest', () => {
 })
 
 it('refuses a revoked snapshot before installing it', async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-snapshot-'))
-  roots.push(root)
-  const archiveFile = path.join(root, 'snapshot.zip')
-  const pointerFile = path.join(root, 'pointer.json')
-  const pointer = packCatalogueSnapshot(completeCatalogue(root), archiveFile, pointerFile)
-  const archive = fs.readFileSync(archiveFile)
-  globalThis.fetch = async () => new Response(archive)
+  const { root, archive, pointer } = packed()
+  globalThis.fetch = async () => new Response(fs.readFileSync(archive))
 
   const target = path.join(root, 'installed')
   await expect(
@@ -326,13 +299,8 @@ it('refuses a revoked snapshot before installing it', async () => {
 })
 
 it('activates one immutable cached snapshot for a worktree', async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-snapshot-'))
-  roots.push(root)
-  const archiveFile = path.join(root, 'snapshot.zip')
-  const pointerFile = path.join(root, 'pointer.json')
-  const pointer = packCatalogueSnapshot(completeCatalogue(root), archiveFile, pointerFile)
-  const archive = fs.readFileSync(archiveFile)
-  globalThis.fetch = async () => new Response(archive)
+  const { root, archive, pointer } = packed()
+  globalThis.fetch = async () => new Response(fs.readFileSync(archive))
   const cached = path.join(root, 'cache', pointer.id)
   await fetchSnapshot(cached, 'https://example.test', pointer)
 
@@ -344,10 +312,7 @@ it('activates one immutable cached snapshot for a worktree', async () => {
 })
 
 it('reuses a cached private snapshot without credentials or network access', async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-cached-private-'))
-  roots.push(root)
-  const archive = path.join(root, 'snapshot.zip')
-  const pointer = packCatalogueSnapshot(completeCatalogue(root), archive, path.join(root, 'pointer.json'))
+  const { root, archive, pointer } = packed()
   const cached = path.join(root, 'cached')
   installSnapshotArchive(cached, archive, pointer, null)
   for (const name of ['R2_ACCOUNT_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY']) vi.stubEnv(name, undefined)
@@ -370,8 +335,7 @@ it('normalizes an explicit catalogue mirror independently of object storage', ()
 })
 
 it('refuses a latest snapshot when the withdrawal policy is invalid', async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-snapshot-'))
-  roots.push(root)
+  const root = temporaryRoot()
   globalThis.fetch = async () => new Response('{}')
 
   await expect(fetchCurrentSnapshot(path.join(root, 'catalogue'), 'https://example.test')).rejects.toThrow(
@@ -380,8 +344,7 @@ it('refuses a latest snapshot when the withdrawal policy is invalid', async () =
 })
 
 it('stores duplicate content once and shares its installed disk blocks', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-dedup-'))
-  roots.push(root)
+  const root = temporaryRoot()
   const source = completeCatalogue(root)
   fs.writeFileSync(path.join(source, 'summaries', 'copy.json'), '{"catalogue":true}\n')
   const archive = path.join(root, 'snapshot.zip')
@@ -396,8 +359,7 @@ it('stores duplicate content once and shares its installed disk blocks', () => {
 })
 
 it('preserves a ZIP header spanning input chunks', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-stream-chunks-'))
-  roots.push(root)
+  const root = temporaryRoot()
   const source = completeCatalogue(root)
   const content = Buffer.alloc(65536 - 102 - 10, ' ')
   content[0] = 34
@@ -417,10 +379,7 @@ it('preserves a ZIP header spanning input chunks', () => {
 })
 
 it('reads the private bucket with signed requests', async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-private-'))
-  roots.push(root)
-  const archive = path.join(root, 'snapshot.zip')
-  const pointer = packCatalogueSnapshot(completeCatalogue(root), archive, path.join(root, 'pointer.json'))
+  const { root, archive, pointer } = packed()
   vi.stubEnv('R2_ACCOUNT_ID', 'a'.repeat(32))
   vi.stubEnv('R2_ACCESS_KEY_ID', 'key')
   vi.stubEnv('R2_SECRET_ACCESS_KEY', 'secret')
@@ -442,11 +401,11 @@ it('refuses to read the private bucket without its credentials', async () => {
   await expect(fetchCurrentPointer('r2://praetorium-catalogue/catalogue')).rejects.toThrow(/Catalogue snapshots are private/)
 })
 
-it('downloads the archive again when the connection drops mid-body', async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-dropped-'))
-  roots.push(root)
-  const archive = path.join(root, 'snapshot.zip')
-  const pointer = packCatalogueSnapshot(completeCatalogue(root), archive, path.join(root, 'pointer.json'))
+it.each([
+  ['the connection drops mid-body', 64, new TypeError('terminated')],
+  ['its body stalls past the request timeout', 0, new DOMException('The operation was aborted due to timeout', 'TimeoutError')],
+])('downloads the archive again when %s', async (_, received, failure) => {
+  const { root, archive, pointer } = packed()
   let attempts = 0
   globalThis.fetch = async () => {
     attempts += 1
@@ -454,29 +413,8 @@ it('downloads the archive again when the connection drops mid-body', async () =>
     const bytes = fs.readFileSync(archive)
     const body = new ReadableStream({
       start(controller) {
-        controller.enqueue(bytes.subarray(0, 64))
-        controller.error(new TypeError('terminated'))
-      },
-    })
-    return new Response(body)
-  }
-  const installed = path.join(root, 'installed')
-  await fetchSnapshot(installed, 'https://r2.example.test', pointer)
-  expect(verifyInstalledSnapshot(installed)).toEqual(pointer)
-})
-
-it('downloads the archive again when its body stalls past the request timeout', async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-stalled-'))
-  roots.push(root)
-  const archive = path.join(root, 'snapshot.zip')
-  const pointer = packCatalogueSnapshot(completeCatalogue(root), archive, path.join(root, 'pointer.json'))
-  let attempts = 0
-  globalThis.fetch = async () => {
-    attempts += 1
-    if (attempts > 1) return new Response(fs.readFileSync(archive))
-    const body = new ReadableStream({
-      start(controller) {
-        controller.error(new DOMException('The operation was aborted due to timeout', 'TimeoutError'))
+        if (received) controller.enqueue(bytes.subarray(0, received))
+        controller.error(failure)
       },
     })
     return new Response(body)
@@ -487,10 +425,7 @@ it('downloads the archive again when its body stalls past the request timeout', 
 })
 
 it('does not hide checksum failures by trying a different mirror', async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-corrupt-'))
-  roots.push(root)
-  const archive = path.join(root, 'snapshot.zip')
-  const pointer = packCatalogueSnapshot(completeCatalogue(root), archive, path.join(root, 'pointer.json'))
+  const { root, archive, pointer } = packed()
   const requests: string[] = []
   globalThis.fetch = async (input) => {
     requests.push(input instanceof Request ? input.url : input.toString())
@@ -503,10 +438,7 @@ it('does not hide checksum failures by trying a different mirror', async () => {
 })
 
 it('leaves an installed snapshot intact when a replacement is corrupt', async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-replace-'))
-  roots.push(root)
-  const archive = path.join(root, 'snapshot.zip')
-  const pointer = packCatalogueSnapshot(completeCatalogue(root), archive, path.join(root, 'pointer.json'))
+  const { root, archive, pointer } = packed()
   const installed = path.join(root, 'installed')
   installSnapshotArchive(installed, archive, pointer, null)
   globalThis.fetch = async () => new Response(fs.readFileSync(archive))
@@ -515,10 +447,7 @@ it('leaves an installed snapshot intact when a replacement is corrupt', async ()
 })
 
 it('rejects traversal paths even when the manifest and archive hashes match', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-path-'))
-  roots.push(root)
-  const archive = path.join(root, 'snapshot.zip')
-  const pointer = packCatalogueSnapshot(completeCatalogue(root), archive, path.join(root, 'pointer.json'))
+  const { root, archive, pointer } = packed()
   const entries = unzipSync(fs.readFileSync(archive))
   const manifest = JSON.parse(Buffer.from(entries['manifest.json']!).toString('utf8'))
   manifest.files['../escape.json'] = manifest.files['summaries/test.json']
@@ -540,12 +469,7 @@ it('rejects traversal paths even when the manifest and archive hashes match', ()
 })
 
 it('downloads only missing content when another snapshot is installed', async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-incremental-'))
-  roots.push(root)
-  const source = completeCatalogue(root)
-  const archive = path.join(root, 'snapshot.zip')
-  const pointerFile = path.join(root, 'pointer.json')
-  const prior = packCatalogueSnapshot(source, archive, pointerFile)
+  const { root, source, archive, pointerFile, pointer: prior } = packed()
   const installed = path.join(root, 'installed')
   installSnapshotArchive(installed, archive, prior, null)
   fs.writeFileSync(path.join(source, 'summaries/test.json'), '{"changed":true}')
@@ -564,10 +488,7 @@ it('downloads only missing content when another snapshot is installed', async ()
 })
 
 it('falls back to an archive when the object pool is unavailable', async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-pool-fallback-'))
-  roots.push(root)
-  const archive = path.join(root, 'snapshot.zip')
-  const pointer = packCatalogueSnapshot(completeCatalogue(root), archive, path.join(root, 'pointer.json'))
+  const { root, archive, pointer } = packed()
   fs.mkdirSync(path.join(root, '.catalogue-objects'))
   globalThis.fetch = async (input) =>
     (input instanceof Request ? input.url : input.toString()).endsWith('.zip')
@@ -579,8 +500,7 @@ it('falls back to an archive when the object pool is unavailable', async () => {
 })
 
 it('keeps the old snapshot when a downloaded shared object has the wrong hash', async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-pool-corrupt-'))
-  roots.push(root)
+  const root = temporaryRoot()
   const source = completeCatalogue(root)
   // An unchanged file whose object the next snapshot still holds, served in place of the changed one.
   fs.writeFileSync(path.join(source, 'summaries/kept.json'), '{"catalogue":true}\n')

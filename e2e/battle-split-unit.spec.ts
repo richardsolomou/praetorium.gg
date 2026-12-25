@@ -5,7 +5,7 @@ import {
   chooseBattlefield,
   closeSetup,
   openSetup,
-  playerPanel,
+  openUnits,
   practiceBattle,
   seededRoster,
   signUp,
@@ -68,9 +68,7 @@ test('a squad splits between a Venom and the table, changes, rejoins, and plays 
 
   await closeSetup(reserves)
   await startBattle(page)
-  await playerPanel(page, 0)
-    .getByRole('button', { name: `Units: ${roster}`, exact: true })
-    .click()
+  await openUnits(page, 0, roster)
   const fielded = page.locator('[data-army-roster]')
   const half = (at: 1 | 2) => fielded.locator(`[data-unit="${SQUAD}, half ${at}"]`)
   await half(2)

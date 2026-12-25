@@ -1,6 +1,6 @@
 /**
- * A least-recently-used cache bounded by entry count and by an estimate of its UTF-16
- * size. Values are cloned in and out so no caller can change what another reads.
+ * Least recently used first out, bounded by entries and an estimate of UTF-16 size; values are
+ * cloned in and out so no caller can change what another reads.
  */
 export class BoundedCache<K, V> {
   private entries = new Map<string, { value: V; bytes: number }>()

@@ -5,9 +5,8 @@ import { currentCatalogueFamilyId } from '../../../core/retiredCatalogueIds'
 type Option = { id: string; edition?: Pick<CatalogueEdition, 'status'> | null; isDefault?: boolean }
 
 /**
- * The rules versions a roster's setup offers for the draft's army, the default first. Lists always move to the latest
- * rules, so a retired version is offered only as the one the list is saved on: its source's, else its own. A roster saved
- * on a folded version reads on the version it folded into, so that one is never offered.
+ * Lists always move to the latest rules, so a retired version is offered only as the one the list is saved on, and a
+ * folded version never is.
  */
 export function rulesVersionChoices<T extends Option>(
   options: readonly T[],

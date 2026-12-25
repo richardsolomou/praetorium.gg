@@ -13,7 +13,7 @@ export function migrateStoredRoster<
     picks: string
     prep?: string | null
     updatedAt?: bigint | number
-    /** Saved by code that starts a choice on its printed default; a row without it gets `floor` on every unit, once. */
+    /** A row without this gets `floor` on every unit, once. */
     printedDefaults?: boolean | null
   },
 >(row: T) {
@@ -27,8 +27,7 @@ export function migrateStoredRoster<
       : [row.detachmentId]
     : []
   const picks = row.printedDefaults ? savedPicks : flooredPicks(savedPicks)
-  // Stored IDs are current (`scripts/rewriteRosterIds.ts`), so the book and picks stay as stored; a row saved before
-  // printed defaults gets its units' cheapest choices, once.
+  // Stored IDs are already current (`scripts/rewriteRosterIds.ts`), so the book and picks stay as stored.
   return {
     ...row,
     printedDefaults: true,

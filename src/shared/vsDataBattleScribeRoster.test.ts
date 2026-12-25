@@ -1,59 +1,55 @@
 import { expect, it } from 'vitest'
-import { type VsDataConstruction, vsDataDefinitions } from '../core/vsDataConstruction'
+import { vsDataDefinitions } from '../core/vsDataConstruction'
 import { rosterXml } from './battleScribeXml'
 import { vsDataUnitXml } from './vsDataBattleScribeRoster'
+import { record, releaseOf } from '../core/vsRecord.fixtures'
 
-const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 const weapon = (name: string, wargear: string) =>
   record(name, { unit: 'host.squad', wargear, range: 24, attacks: 1, skill: 3, strength: 4, armourPenetration: 0, damage: 1 })
-const construction: VsDataConstruction = {
-  release: 'test',
-  rulesVersion: { edition: '11th', update: 'test' },
-  unavailable: [],
-  points: [],
-  definitions: {
-    faction: { host: record('Host', {}) },
-    allegiance: { nurgle: record('Nurgle', {}) },
-    unit: {
-      'host.squad': record('Squad', {
-        faction: 'host',
-        keywords: ['INFANTRY', 'HOST'],
-        factionKeywords: ['HOST'],
-        sizes: [5],
-        wargear: { 'host.squad.turret': 1 },
-      }),
-    },
-    model: {
-      'host.squad.sergeant': record('Sergeant', { unit: 'host.squad', min: 1, max: 1, wargear: { 'host.squad.rifle': 1 } }),
-      'host.squad.trooper': record('Trooper', { unit: 'host.squad', min: 4, max: 4, wargear: { 'host.squad.rifle': 1 } }),
-    },
-    'roster-option': {
-      'host.squad.special': record('Special', {
-        unit: 'host.squad',
-        carrier: 'host.squad.trooper',
-        choose: { min: 0, max: 1 },
-        replaces: { 'host.squad.rifle': 1 },
-        choices: ['host.squad.flamer'],
-      }),
-    },
-    wargear: {
-      'host.squad.rifle': record('Rifle', {}),
-      'host.squad.flamer': record('Flamer', {}),
-      'host.squad.turret': record('Turret', {}),
-    },
-    'weapon-profile': {
-      'host.squad.rifle': weapon('Rifle', 'host.squad.rifle'),
-      'host.squad.flamer': weapon('Flamer', 'host.squad.flamer'),
-      'host.squad.turret': weapon('Turret', 'host.squad.turret'),
-    },
+const construction = releaseOf({
+  faction: { host: record('Host', {}) },
+  allegiance: { nurgle: record('Nurgle', {}) },
+  unit: {
+    'host.squad': record('Squad', {
+      faction: 'host',
+      keywords: ['INFANTRY', 'HOST'],
+      factionKeywords: ['HOST'],
+      sizes: [5],
+      wargear: { 'host.squad.turret': 1 },
+    }),
   },
-}
+  model: {
+    'host.squad.sergeant': record('Sergeant', { unit: 'host.squad', min: 1, max: 1, wargear: { 'host.squad.rifle': 1 } }),
+    'host.squad.trooper': record('Trooper', { unit: 'host.squad', min: 4, max: 4, wargear: { 'host.squad.rifle': 1 } }),
+  },
+  'roster-option': {
+    'host.squad.special': record('Special', {
+      unit: 'host.squad',
+      carrier: 'host.squad.trooper',
+      choose: { min: 0, max: 1 },
+      replaces: { 'host.squad.rifle': 1 },
+      choices: ['host.squad.flamer'],
+    }),
+  },
+  wargear: {
+    'host.squad.rifle': record('Rifle', {}),
+    'host.squad.flamer': record('Flamer', {}),
+    'host.squad.turret': record('Turret', {}),
+  },
+  'weapon-profile': {
+    'host.squad.rifle': weapon('Rifle', 'host.squad.rifle'),
+    'host.squad.flamer': weapon('Flamer', 'host.squad.flamer'),
+    'host.squad.turret': weapon('Turret', 'host.squad.turret'),
+  },
+})
 const picked = { unit: 'host.squad', options: { 'host.squad.special': { 'host.squad.flamer': 1 } }, allegiance: 'nurgle' }
-const xml = vsDataUnitXml(
-  { picked, entryId: 'bs-squad', points: 100, abilities: [] },
-  { faction: 'host', detachments: [], units: [picked] },
-  vsDataDefinitions(construction),
-)!
+const xmlOf = (release = construction) =>
+  vsDataUnitXml(
+    { picked, entryId: 'bs-squad', points: 100, abilities: [] },
+    { faction: 'host', detachments: [], units: [picked] },
+    vsDataDefinitions(release),
+  )!
+const xml = xmlOf()
 
 it('names the BSData game system Yellowscribe picks its 11th edition reader by', () => {
   expect(rosterXml({ name: 'List', catalogueId: 'book', catalogueName: 'Host', points: 100, units: [xml] })).toContain(
@@ -92,13 +88,8 @@ it('marks a save against only some attacks as BSData does, so a reader never tak
       invulnerableSave,
     })
   const insv = (save: Record<string, unknown>) =>
-    vsDataUnitXml(
-      { picked, entryId: 'bs-squad', points: 100, abilities: [] },
-      { faction: 'host', detachments: [], units: [picked] },
-      vsDataDefinitions({
-        ...construction,
-        definitions: { ...construction.definitions, 'unit-profile': { 'host.squad.line': line(save) } },
-      }),
-    )!.match(/<characteristic name="InSv">([^<]*)</)?.[1]
+    xmlOf(releaseOf({ ...construction.definitions, 'unit-profile': { 'host.squad.line': line(save) } })).match(
+      /<characteristic name="InSv">([^<]*)</,
+    )?.[1]
   expect([insv({ roll: 4 }), insv({ roll: 5, against: 'ranged' })]).toEqual(['4+', '5+*'])
 })

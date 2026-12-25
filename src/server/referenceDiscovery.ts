@@ -35,8 +35,8 @@ export async function referenceSitemap(request: Request) {
   const corpus = await activeReferenceCorpus()
   if (!corpus) return new Response('Reference data is unavailable', { status: 503, headers: { 'Cache-Control': 'no-store' } })
   const origin = publicOrigin(request)
-  // A page's last modification is stated only where the history records one: its points or its
-  // arrival. Nothing records when rules text changed, and a guessed date teaches crawlers to ignore it.
+  // A last modification is stated only where the history records one, since nothing records when rules text changed and
+  // a guessed date teaches crawlers to ignore it.
   const paths = new Map<string, number | null>(PUBLIC_PAGES.map((path) => [path, null]))
   const add = (path: string) => {
     if (path !== '/missions') paths.set(path, paths.get(path) ?? null)
@@ -67,8 +67,7 @@ export async function referenceSitemap(request: Request) {
     add(`/rules/${document.slug}`)
     for (const section of document.sections) add(`/rules/${document.slug}/${section.slug}`)
   }
-  // The history rides in the snapshot but is not part of the corpus revision, so the updates
-  // it carries are part of the cache key.
+  // The history is not part of the corpus revision, so the updates it carries are part of the cache key.
   const history = (await app().catalogueHistoryFor()) ?? []
   const updates = history.map(updateId)
   const listed = listedHistory(history)
@@ -102,7 +101,7 @@ export async function referenceSitemap(request: Request) {
 
 export function referenceRobots(request: Request) {
   const origin = publicOrigin(request)
-  // Sign-in carries a return address per page, so following its links would crawl one copy of it per page.
+  // Sign-in carries a return address per page, so its links would be crawled once per page.
   return new Response(`User-agent: *\nAllow: /\nDisallow: /sign-in\nDisallow: /signin\n\nSitemap: ${origin}/sitemap.xml\n`, {
     headers: { 'Cache-Control': 'public, max-age=86400', 'Content-Type': 'text/plain; charset=utf-8' },
   })

@@ -15,7 +15,7 @@ export const Route = createFileRoute('/api/support-replies')({
         const secret = process.env.SUPPORT_REPLY_WEBHOOK_SECRET
         // An instance that does not tell players about replies answers as if the route did not exist.
         if (!readTicket || !delivery || !appUrl || !secret) return new Response(null, { status: 404 })
-        // Answers by email go in as the player, which only an instance that proves identities to Support can do.
+        // Answers by email go in as the player, which needs an instance that proves identities to Support.
         const emailReplies = posthogSupportInbox() ? supportEmailReplySettings() : undefined
         return supportReplyResponse(request, {
           secret,

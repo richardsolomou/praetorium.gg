@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { createHash } from 'node:crypto'
+import { hash } from 'node:crypto'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { readCatalogueRuntime, type RuntimeConstruction, type RuntimeStartup } from './catalogueRuntime'
 import { writeCatalogueRuntime } from '../../scripts/lib/catalogueRuntime'
@@ -154,7 +154,7 @@ function replaceRuntimeFile(key: string, content: string) {
   fs.writeFileSync(path.join(output, `${key}.json`), content)
   const manifestFile = path.join(output, 'manifest.json')
   const manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'))
-  manifest.files[key] = { bytes: Buffer.byteLength(content), sha256: createHash('sha256').update(content).digest('hex') }
+  manifest.files[key] = { bytes: Buffer.byteLength(content), sha256: hash('sha256', content) }
   fs.writeFileSync(manifestFile, JSON.stringify(manifest))
 }
 

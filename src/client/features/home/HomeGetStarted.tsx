@@ -3,12 +3,7 @@ import { Check, ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { SectionHeading } from '../../components/SectionHeading'
 
-/**
- * The three things that make Praetorium worth coming back to, for a player who has not finished a battle yet: a list,
- * a first game and a group to play it with. Each step is ticked by what the player has actually done.
- *
- * A game needs a list and an opponent at the table, so its step says so and only offers setup once there is a list.
- */
+/** A game needs a list, so its step offers setup only once there is one. */
 export function HomeGetStarted({ hasRoster, inGroup, newBattle }: { hasRoster: boolean; inGroup: boolean; newBattle?: ReactNode }) {
   return (
     <section data-home-get-started>

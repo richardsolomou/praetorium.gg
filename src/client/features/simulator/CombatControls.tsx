@@ -27,7 +27,6 @@ export function Choice<T extends string | number>({
   ariaLabel?: string
   labelContent?: ReactNode
   disabled?: boolean
-  /** The label beside the choice rather than over it. */
   inline?: boolean
 }) {
   return (
@@ -139,7 +138,6 @@ export function NoEffect({ reason, children }: { reason?: string; children: Reac
 
 export const PHASE_TITLES = { ranged: 'Shooting', melee: 'Melee' } as const
 
-/** Lets a picker's list grow past a narrow trigger so unit and roster names stay readable. */
 export const PICKER_POPUP = 'min-w-[min(20rem,var(--available-width))]'
 
 export function PhaseIcon({ phase, className = 'size-3.5' }: { phase: CombatPhase; className?: string }) {

@@ -30,7 +30,6 @@ type FieldedUnit = {
   fixedEnhancements?: readonly { id: string; description?: string | null; vsDataId?: string; mergedIds?: readonly string[] }[]
 }
 
-/** Each unit pick of a roster, with the datasheet it fields as: its position, catalogue, entry and context. */
 function pickSheets(loaded: LoadedCatalogue, roster: ReminderRoster) {
   const data = { catalogueId: roster.catalogueId, detachmentIds: [...roster.detachmentIds], picks: [...roster.picks] }
   const prepared = rosterDatasheetSelections(loaded, data)
@@ -41,7 +40,7 @@ function pickSheets(loaded: LoadedCatalogue, roster: ReminderRoster) {
   })
 }
 
-/** The alert keys of the abilities each pick's datasheet shows in this roster, by pick position, kinded as the builder shows them. */
+/** By pick position, kinded as the builder shows them. */
 export function datasheetReminderAbilities(
   loaded: LoadedCatalogue,
   rules: LoadedRules | null,
@@ -58,8 +57,8 @@ const shownKeys = ([pickIndex, held]: [number, HeldAbility[]]): [number, string[
 ]
 
 /**
- * Each pick's datasheet abilities by their alert keys, each with the VS Data record its summary reads by where it has one
- * (`abilitySummaryRecords`), the record a fielded alert freezes.
+ * Each with the VS Data record its summary reads by (`abilitySummaryRecords`), which a fielded
+ * alert freezes.
  */
 function heldReminderAbilities(loaded: LoadedCatalogue, rules: LoadedRules | null, roster: ReminderRoster): [number, HeldAbility[]][] {
   const recordOf = abilitySummaryRecords(loaded, rules, roster)
@@ -74,8 +73,8 @@ function heldReminderAbilities(loaded: LoadedCatalogue, rules: LoadedRules | nul
 }
 
 /**
- * The list's picks built in their own books (`picksInOwnBook`), which every pick that reads its own sheet reads the same:
- * built once per read of the roster, at the first such pick, rather than once per pick.
+ * Built once per read of the roster, at the first pick that reads its own sheet, rather than once
+ * per pick.
  */
 function ownRosterOnce(loaded: LoadedCatalogue, roster: ReminderRoster) {
   let built: ReturnType<typeof rosterDatasheetSelections> | undefined
@@ -87,7 +86,7 @@ function ownRosterOnce(loaded: LoadedCatalogue, roster: ReminderRoster) {
     ))
 }
 
-/** The sheet a pick shows in its loadout, whose abilities its alerts are set on; null for one VS Data builds nothing for. */
+/** Null for a pick VS Data builds nothing for. */
 function ownVsSheet(
   loaded: LoadedCatalogue,
   rules: LoadedRules | null,
@@ -106,7 +105,7 @@ function ownVsSheet(
   return rosterLoadoutDatasheets(loaded, data, rules, ownRosterOf()).selected
 }
 
-/** Every alert key a shown ability answers to: its own, and those of the copies and chips it shows for (`subjectReminder`). */
+/** Its own, and those of the copies and chips it shows for (`subjectReminder`). */
 const alertKeysOf = (ability: ReminderSubject & { id: string }) => [
   reminderKey(ability),
   ...(ability.mergedIds ?? []).map((id) => reminderKey({ ...ability, id })),
@@ -114,8 +113,8 @@ const alertKeysOf = (ability: ReminderSubject & { id: string }) => [
 ]
 
 /**
- * The VS Data record each unit's alerts freeze, by unit and alert key: its datasheet abilities' (`heldReminderAbilities`)
- * and those of the Enhancements and Upgrades it takes, which pricing files by their records.
+ * By unit and alert key, those of the Enhancements and Upgrades it takes among them, which pricing
+ * files by their records.
  */
 function unitReminderRecords(held: readonly [number, readonly HeldAbility[]][], units: readonly FieldedUnit[]) {
   const records = new Map<number, Map<string, string>>()
@@ -137,8 +136,8 @@ function unitReminderRecords(held: readonly [number, readonly HeldAbility[]][], 
 }
 
 /**
- * What each ability a roster fields prints now, by alert key. An alert keeps the text its ability printed when it was
- * set, as tokens naming that snapshot's files, which stop resolving once the catalogue moves on.
+ * An alert keeps its text as tokens naming the snapshot it was set in, which stop resolving once
+ * the catalogue moves on.
  */
 function currentDescriptions(
   loaded: LoadedCatalogue,
@@ -169,7 +168,7 @@ function currentDescriptions(
   return descriptions
 }
 
-/** A player's alerts frozen for one roster's units, in the pick positions `rosterSnapshot` reads, with their abilities' current text. */
+/** In the pick positions `rosterSnapshot` reads, with their abilities' current text. */
 export function fieldingReminders(
   loaded: LoadedCatalogue,
   rules: LoadedRules | null,
@@ -180,8 +179,8 @@ export function fieldingReminders(
   if (!settings.length) return []
   const detachments = fieldedDetachments(loaded, rules, roster)
   const descriptions = currentDescriptions(loaded, rules, roster, units, detachments)
-  // A Detachment's alert fields only for a rule its page still lists, where the builder offers the alert: one saved for a
-  // row the page no longer shows, as a Drukhari Detachment's Corsairs and Travelling Players, has no row to turn it off.
+  // An alert saved for a rule the Detachment's page no longer lists, as Corsairs and Travelling
+  // Players, has no row to turn it off, so it does not field.
   const unlisted = (key: string) =>
     detachments.some(
       ({ id, cards, read }) =>
@@ -192,7 +191,7 @@ export function fieldingReminders(
   const current = settings
     .filter((setting) => !unlisted(setting.key))
     .map((setting) => ({ ...setting, description: descriptions.get(setting.key) ?? setting.description }))
-  // The army rules the list's Warlord gains CP by, which alert as that unit (`fieldedReminders`).
+  // These alert as the Warlord's unit (`fieldedReminders`).
   const warlordRules = new Map(
     [...pickCpGains(loaded, roster)].flatMap(([pick, held]) =>
       held.warlord ? held.warlordArmyRules.map((key) => [key, pick] as const) : [],
@@ -217,8 +216,8 @@ type FieldedDetachment = {
 }
 
 /**
- * The Detachments a roster fields, only those it buys (`boughtDetachmentIds`), so one it only stores, as a Titan army's
- * borrowed one on a version that buys none, alerts nothing; each with the rules its reference prints.
+ * Only those it buys (`boughtDetachmentIds`), so one it only stores, as a Titan army's borrowed
+ * one, alerts nothing.
  */
 function fieldedDetachments(loaded: LoadedCatalogue, rules: LoadedRules | null, roster: ReminderRoster): FieldedDetachment[] {
   const options = loaded.detachments.get(roster.catalogueId)?.options ?? []
@@ -230,11 +229,8 @@ function fieldedDetachments(loaded: LoadedCatalogue, rules: LoadedRules | null, 
 }
 
 /**
- * The VS Data record of each fielded Detachment rule, by the alert key a player saves it under (`detachmentRuleSubject`,
- * a name's slug), from the rules VS Data gives the Detachment under the book's Army Faction (`vsDetachmentRules`). A card
- * freezes the record its reference names (`withVsDetachmentRecord` is the one join of a Detachment's cards to its record,
- * and lends every rule the record lists a card), the first card naming it where two do. Each record no card names then
- * keys by its own name, as a list read without its rules has no cards. A rule no record matches freezes none.
+ * By the alert key a player saves the rule under, a name's slug: a card freezes the record its
+ * reference names, the first card winning, and a record no card names keys by its own name.
  */
 function detachmentRuleRecords(loaded: LoadedCatalogue, catalogueId: string, detachments: readonly FieldedDetachment[]) {
   const records = new Map<string, string>()

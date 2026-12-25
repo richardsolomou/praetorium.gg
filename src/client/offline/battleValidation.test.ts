@@ -11,7 +11,7 @@ import {
   vsOnlyProfiled,
   type VsOnlyRecords,
 } from '../../server/vsOnly.fixtures'
-import { vsRecord } from '../../server/catalogue.fixtures'
+import { record } from '../../core/vsRecord.fixtures'
 import { vsFirstPickOf } from '../../shared/vsDataPicks'
 import type { AbilityReminder } from '../../core/reminders'
 import { emptyLocalState, queryResource, type LocalState } from '../../contracts/localState'
@@ -206,9 +206,9 @@ it('fields a Combat Patrol offline with its own units and Enhancement, and captu
   const relic = `${patrol}.relic`
   prepare(80, 1, undefined, {
     definitions: {
-      detachment: { [patrol]: vsRecord('Assault Force', { faction: spaceMarines.faction }) },
+      detachment: { [patrol]: record('Assault Force', { faction: spaceMarines.faction }) },
       'combat-patrol': {
-        [patrol]: vsRecord('Assault Force', {
+        [patrol]: record('Assault Force', {
           units: [{ id: 'captain', name: 'Assault Force Captain', warlord: true, models: [{ name: 'Captain', count: 1, wargear: [] }] }],
           enhancements: [
             { id: `${patrol}.ward`, name: 'Ward', default: true },
@@ -249,7 +249,7 @@ it('freezes the army’s pick limits on a roster fielded offline, as the service
   const doctrines = 'space-marines.combat-doctrines'
   const selection = { choose: 1, at: [{ at: 'round-start' }], repeat: 'once-per-battle', lasts: 'battle-round' }
   prepare(80, 1, undefined, {
-    definitions: { faction: { [spaceMarines.faction]: vsRecord('Adeptus Astartes', { armyRules: [doctrines] }) } },
+    definitions: { faction: { [spaceMarines.faction]: record('Adeptus Astartes', { armyRules: [doctrines] }) } },
     rules: [
       {
         kind: 'ability',

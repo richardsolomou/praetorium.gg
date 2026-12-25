@@ -2,12 +2,10 @@ import { editionFamilyId } from './catalogueEdition'
 import { historyFamilyId } from './historyIds'
 import { battleOutcome, type BattleOutcome, type StandingBattle } from './standings'
 
-/** How often a saved list has been played to the end and how those battles went for its owner. */
 export type RosterPlays = Record<BattleOutcome, number> & { played: number; lastPlayedAt: number }
 
 export type RosterPlayHistory = { id: string; plays: RosterPlays | null }
 
-/** A finished battle with, for each seat, its player, side, score, army and the saved list it fielded. */
 export type PlayedBattle = Pick<StandingBattle, 'playerIds' | 'sides' | 'scores' | 'result' | 'lastActivity'> & {
   built: readonly ({ catalogueId: string } | null)[]
   rosterIds?: readonly (string | null)[]
@@ -19,11 +17,8 @@ export type PlayedBattle = Pick<StandingBattle, 'playerIds' | 'sides' | 'scores'
 type OwnList = { id: string; name: string; catalogueId: string }
 
 /**
- * Each of a player's saved lists with the finished battles that fielded it.
- *
- * A sealed list leaves its saved list's id out of the battle, so `sealedFrom` names it by the battle's event. A battle
- * from before battles named their saved list counts for the one list of the same name and army, and for none when the
- * name is ambiguous.
+ * A sealed list leaves its saved list's id out of the battle, so `sealedFrom` names it by the event; a battle from before
+ * lists were named counts for the one list of the same name and army, and for none when ambiguous.
  */
 export function rosterPlayHistory(
   userId: string,

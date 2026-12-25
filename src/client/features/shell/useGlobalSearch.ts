@@ -10,10 +10,8 @@ const downloadIsCurrent = () => Boolean(currentReference())
 const searchIsDecoded = () => Boolean(currentReference() && decodedSearch())
 
 /**
- * Global search results for what the player typed. A download the service still publishes answers on
- * every keystroke, with the player's own rosters and battles from their loaded lists; anything else asks
- * the service once typing settles. Online, the service's answer replaces the download's once typing
- * settles, because only the service searches what abilities and cards say.
+ * Online, the service's answer replaces the download's once typing settles, because only the service searches what abilities
+ * and cards say.
  */
 export function useGlobalSearch(trimmed: string, open = true) {
   const current = useSyncExternalStore(subscribeReference, downloadIsCurrent, () => false)

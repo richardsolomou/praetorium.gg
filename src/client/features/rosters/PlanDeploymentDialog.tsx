@@ -38,11 +38,7 @@ const MATCHUP_ROW =
 const MATCHUP_CARD =
   'group flex w-full flex-col items-start gap-2 rounded-lg border border-edge bg-panel p-3 text-left transition-colors hover:border-info/60 hover:bg-raised focus-visible:ring-2 focus-visible:ring-info focus-visible:outline-none'
 
-/**
- * The roster editor's deployment planner: the player picks the pairing they play, then one of its terrain layouts, and
- * places the roster on it. It reopens on the layout the roster was last planned on, with that plan; a saved roster
- * reopens on the layout it was last saved on, with its newest plan there.
- */
+/** Reopens on the layout the roster was last planned on, or for a saved roster last saved on, with its newest plan there. */
 export function PlanDeploymentDialog({
   roster,
   priceFailed,
@@ -249,18 +245,13 @@ export function PlanDeploymentDialog({
   )
 }
 
-/**
- * One layout's board with the roster's units to place, kept with the saved plan it saves as once the player works on
- * it. A board the player hasn't worked on this session opens with the roster's newest saved plan there. Either shows its
- * placements only while the board draws the battlefield they were placed on.
- */
+/** Opens with the roster's newest saved plan, showing placements only while the board draws the battlefield they were placed on. */
 function PlanBoard(props: PlanBoardProps) {
   const { planned, plans } = props
   const kept = plans.plan(planned)
   const newest = useNewestPlan(plans.rosterId, plannedLayoutKey(planned), !kept)
   const { drawn, known } = useDrawnBattlefield(props.layout, props.deployment, props.templates)
-  // A board with placements opens once it's known which battlefield it draws, so they never show on another for a moment.
-  // Only the first wait shows here: one for refreshed geometry leaves the open board up, holding what it placed.
+  // Waits until its battlefield is known so placements never show on another, while refreshed geometry leaves the open board up.
   if (!newest.ready || ((kept || newest.plan) && !known))
     return (
       <PageState
@@ -307,7 +298,6 @@ function PlannedBoard({
 }: PlanBoardProps & {
   initial: Omit<KeptBoard, 'plan'> & { plan: DeploymentPlan | undefined }
   worked: boolean
-  /** The battlefield the board draws, undefined until it's worked out. */
   drawn: string | undefined
 }) {
   // The bases fill the board, so measurements start off.

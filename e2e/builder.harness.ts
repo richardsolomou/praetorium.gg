@@ -2,25 +2,16 @@ import { expect, type Locator, type Page } from '@playwright/test'
 import { fitsBesideBleed, seededRoster, signUp, waitForRosterSave, type Army, spelled } from './account'
 import { screenshot } from './screenshots'
 
-/** The narrowest window that opens a unit beside the roster rather than over it: `roster-split` in styles.css. */
-export const ROSTER_SPLIT = 860
 /** The narrowest window that shows the roster builder's picker as a third column: `roster-wide` in styles.css. */
 export const ROSTER_WIDE = 1172
 
-/**
- * A picture of one element, taken again if the page moved under it.
- *
- * A panel re-renders as its deferred pricing arrives, which replaces the node a
- * locator resolved to a moment before — so on a cold first run the element a passing
- * assertion just read could be gone by the time it is photographed.
- */
+/** Retried because a panel re-renders as its deferred pricing arrives, replacing the node a locator just resolved to. */
 export async function shot(element: Locator, name: string) {
   await expect(async () => {
     await screenshot(element, name)
   }).toPass({ timeout: 10_000 })
 }
 
-/** The one element the locator matches fits its own width, beyond a `phone-bleed` list's run to the screen's edge. */
 export async function expectNoHorizontalOverflow(element: Locator) {
   expect(await element.evaluate(fitsBesideBleed)).toBe(true)
 }
@@ -42,7 +33,6 @@ export async function fadedEdges(element: Locator) {
   return { start: mask.includes('to right, rgba(0, 0, 0, 0)'), end: mask.endsWith('rgba(0, 0, 0, 0) 100%)') }
 }
 
-/** Pans only up and down, while a pinch still zooms the page. */
 export async function expectVerticalPanOnly(element: Locator) {
   const style = await element.evaluate((node) => {
     const computed = getComputedStyle(node)
@@ -51,7 +41,6 @@ export async function expectVerticalPanOnly(element: Locator) {
   expect(style).toEqual({ overflowX: 'hidden', overscrollX: 'none', touchAction: 'pan-y pinch-zoom' })
 }
 
-/** Signs up and opens a new roster in the builder. */
 export async function openBuilder(page: Page, faction: Army = 'Necrons', detachment = 'Awakened Dynasty') {
   await signUp(page, 'Richard')
   await seededRoster(page, { faction, detachment })
@@ -65,13 +54,11 @@ export async function add(page: Page, name: string) {
     .click()
 }
 
-/** Closes the unit picker where it opens as a dialog over the roster. */
 export async function closePicker(page: Page) {
   const picker = page.getByRole('dialog', { name: 'Add units' })
   if (await picker.isVisible()) await picker.getByRole('button', { name: 'Close', exact: true }).click()
 }
 
-/** Opens the selected unit's custom name and note, which wait behind a button among the unit pane's tools. */
 export async function openUnitAnnotations(page: Page) {
   const fields = page.getByRole('dialog', { name: 'Custom name and note' })
   if (!(await fields.isVisible())) {
@@ -89,7 +76,6 @@ export async function openUnitAnnotations(page: Page) {
   return fields
 }
 
-/** Fills the selected unit's custom name or note, waits for the roster to save it, and folds the fields away again. */
 export async function annotateUnit(page: Page, field: 'Custom name' | 'Note', value: string) {
   const fields = await openUnitAnnotations(page)
   await waitForRosterSave(page, () => fields.getByRole('textbox', { name: field, exact: true }).fill(value), value)

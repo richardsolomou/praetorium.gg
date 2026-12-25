@@ -58,8 +58,7 @@ test('Terms account requirements match public guest tools', async ({ page }) => 
 })
 
 test('public product pages deliver their own metadata and canonical URLs without JavaScript', async ({ browser, baseURL }) => {
-  const context = await browser.newContext({ javaScriptEnabled: false })
-  const page = await context.newPage()
+  const page = await (await browser.newContext({ javaScriptEnabled: false })).newPage()
   for (const details of pages) {
     await page.goto(new URL(details.path, baseURL).href)
     await expect(page).toHaveTitle(`${details.title} — Praetorium`)
@@ -72,12 +71,10 @@ test('public product pages deliver their own metadata and canonical URLs without
     await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /\S/)
     await expect(page.locator('meta[name="robots"]')).toHaveCount(0)
   }
-  await context.close()
 })
 
 test('faction datasheet indexes deliver their own canonical metadata without JavaScript', async ({ browser, baseURL }) => {
-  const context = await browser.newContext({ javaScriptEnabled: false })
-  const page = await context.newPage()
+  const page = await (await browser.newContext({ javaScriptEnabled: false })).newPage()
   await page.goto(new URL('/factions/space-marines/datasheets', baseURL).href)
   const destination = page.url()
   for (const width of [1440, 390]) {
@@ -93,7 +90,6 @@ test('faction datasheet indexes deliver their own canonical metadata without Jav
   await page.locator('main a[href*="/datasheets/"]').first().click()
   await expect(page).not.toHaveTitle('Space Marines datasheets — Praetorium')
   await expect(page.locator('link[rel="canonical"]')).toHaveCount(1)
-  await context.close()
 })
 
 test('every doc is readable without JavaScript on desktop and phone', async ({ browser, baseURL }) => {
@@ -131,7 +127,6 @@ test('every doc is readable without JavaScript on desktop and phone', async ({ b
         await expectNoPageOverflow(page)
       }
     })
-  await context.close()
 })
 
 test('docs can be discovered from the home page, sitemap and agent text', async ({ page, request }) => {

@@ -1,17 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { vsDataDefinitions } from '../core/vsDataConstruction'
-import { vsAttachmentView, vsDecidesUnitHost } from './vsAttachmentView'
+import { record, releaseOf } from '../core/vsRecord.fixtures'
+import { vsAttachmentView, vsLetsJoin } from './vsAttachmentView'
 import { vsCurrentOf } from './vsCurrent'
 import { vsRosterData } from './vsDataLegality'
 
-const record = (name: string, data: Record<string, unknown>) => ({ name, data })
 const unit = (name: string, keywords: string[] = []) => record(name, { faction: 'test', keywords, sizes: [1] })
 const construction = {
-  release: 'test',
-  rulesVersion: { edition: '11th', update: 'MFM 1.6' },
-  unavailable: ['test.retired'],
-  points: [],
-  definitions: {
+  ...releaseOf({
     unit: {
       'test.lord': unit('Lord'),
       'test.chosen': unit('Chosen', ['INFANTRY']),
@@ -44,7 +40,8 @@ const construction = {
       'test.judiciar': record('Judiciar', { unit: 'test.judiciar', leads: ['test.chosen'], supports: ['test.raiders'] }),
       'test.retired': record('Retired', { unit: 'test.retired', leads: ['test.chosen'] }),
     },
-  },
+  }),
+  unavailable: ['test.retired'],
 }
 const definitions = vsDataDefinitions(construction)
 const view = vsAttachmentView(definitions)
@@ -81,42 +78,42 @@ describe("a unit's attachment record by VS Data IDs", () => {
   })
 })
 
-describe('whether VS Data decides a host by VS Data IDs', () => {
+describe('whether VS Data lets a unit join a host by VS Data IDs', () => {
   it('admits a host its record names in some roster and refuses a fielded one it does not', () => {
     expect([
-      vsDecidesUnitHost(definitions, 'test.lord', 'test.chosen'),
-      vsDecidesUnitHost(definitions, 'test.lord', 'test.veterans'),
-      vsDecidesUnitHost(definitions, 'test.lord', 'test.terminators'),
-      vsDecidesUnitHost(definitions, 'test.lord', 'test.drones'),
+      vsLetsJoin(definitions, 'test.lord', 'test.chosen'),
+      vsLetsJoin(definitions, 'test.lord', 'test.veterans'),
+      vsLetsJoin(definitions, 'test.lord', 'test.terminators'),
+      vsLetsJoin(definitions, 'test.lord', 'test.drones'),
     ]).toEqual([true, true, true, false])
   })
 
-  it('leaves a host to the catalogue where the record does not list every host, or the joiner has none', () => {
-    expect([
-      vsDecidesUnitHost(definitions, 'test.priest', 'test.raiders'),
-      vsDecidesUnitHost(definitions, 'test.chosen', 'test.lord'),
-    ]).toEqual([undefined, undefined])
+  it('joins no host where the record does not list every host, or the joiner has none', () => {
+    expect([vsLetsJoin(definitions, 'test.priest', 'test.raiders'), vsLetsJoin(definitions, 'test.chosen', 'test.lord')]).toEqual([
+      false,
+      false,
+    ])
   })
 
-  it('leaves every host to the catalogue for a record that names none', () => {
-    // The Veterans' record only says they stand in for Chosen, so who they join stays the catalogue's.
-    expect([
-      vsDecidesUnitHost(definitions, 'test.veterans', 'test.lord'),
-      vsDecidesUnitHost(definitions, 'test.veterans', 'test.chosen'),
-    ]).toEqual([undefined, undefined])
+  it('joins no host for a record that names none', () => {
+    // The Veterans' record only says they stand in for Chosen, never who they join.
+    expect([vsLetsJoin(definitions, 'test.veterans', 'test.lord'), vsLetsJoin(definitions, 'test.veterans', 'test.chosen')]).toEqual([
+      false,
+      false,
+    ])
   })
 
-  it('leaves every host to the catalogue for a record that both leads and supports', () => {
-    // An attachment takes one role in an army, which the record doesn't say, so it vetoes none of the catalogue's hosts.
+  it('joins no host for a record that both leads and supports', () => {
+    // An attachment takes one role in an army, which the record doesn't say.
     expect([
-      vsDecidesUnitHost(definitions, 'test.judiciar', 'test.chosen'),
-      vsDecidesUnitHost(definitions, 'test.judiciar', 'test.raiders'),
-      vsDecidesUnitHost(definitions, 'test.judiciar', 'test.terminators'),
-    ]).toEqual([undefined, undefined, undefined])
+      vsLetsJoin(definitions, 'test.judiciar', 'test.chosen'),
+      vsLetsJoin(definitions, 'test.judiciar', 'test.raiders'),
+      vsLetsJoin(definitions, 'test.judiciar', 'test.terminators'),
+    ]).toEqual([false, false, false])
   })
 
   it('admits any host for a joiner that joins any', () => {
-    expect(vsDecidesUnitHost(definitions, 'test.drones', 'test.lord')).toBe(true)
+    expect(vsLetsJoin(definitions, 'test.drones', 'test.lord')).toBe(true)
   })
 })
 

@@ -5,7 +5,6 @@ type Imported = Awaited<ReturnType<typeof importRoster>>
 type Matched<T> = T extends { catalogueId: string | null; source: string | null }
   ? T & { catalogueId: string; source: NonNullable<T['source']> }
   : never
-/** A list whose faction was recognised, which is the only thing an import cannot do without. */
 export type MatchedImport = Matched<Imported>
 export const isMatchedImport = (imported: Imported): imported is MatchedImport => Boolean(imported.catalogueId && imported.source)
 

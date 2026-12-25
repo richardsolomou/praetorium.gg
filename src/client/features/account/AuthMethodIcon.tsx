@@ -1,7 +1,6 @@
 import { KeyRound } from 'lucide-react'
 import type { SocialAuthProvider } from '../../../authConfig'
 
-/** A sign-in method's mark, by its auth provider id. */
 export function AuthMethodIcon({ method }: { method: 'credential' | SocialAuthProvider }) {
   if (method === 'credential') return <KeyRound className="size-4" aria-hidden />
   if (method === 'apple') return <AppleIcon />

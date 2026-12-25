@@ -7,7 +7,7 @@ import { byId } from '../../core/collections'
 
 export type AdminPerson = { id: string; name: string; image: string | null }
 
-/** Chooses up to `max` admins from `candidates`; `people` also names admins who are no longer candidates. */
+/** `people` also names admins who are no longer candidates. */
 export function AdminsField({
   id,
   people,

@@ -33,12 +33,8 @@ import { rosterLegalityProblem } from '../../../core/rosterLegality'
 import { NO_PREP } from './rosterDraft'
 
 /**
- * A visitor's list, read once the page is in the browser, the only place it lives.
- *
- * The server cannot see browser storage, so it draws the page from the cookie hint;
- * the list arrives as soon as the page mounts. Another tab's edit or claim replaces
- * this tab's copy, and `revision` counts those so the builder can start again from
- * the list that is now kept.
+ * A visitor's list lives only in browser storage, so the server draws the page from the cookie hint, and `revision`
+ * counts another tab's edits or claims so the builder starts again from the list now kept.
  */
 export function useGuestDraft(hinted: boolean) {
   const router = useRouter()
@@ -62,7 +58,6 @@ export function useGuestDraft(hinted: boolean) {
   return [{ ready, guest, revision: changed?.revision ?? 0 }, set] as const
 }
 
-/** Points, name and legality for the visitor's row on the rosters page, priced as the builder prices the list. */
 export function useGuestRosterRow(guest: GuestDraft | null) {
   const draft = guest?.draft
   const price = useQuery({
@@ -179,13 +174,9 @@ export function GuestRoster({
 const unitCount = (guest: GuestDraft) => listUnitCount(guest.draft.picks)
 
 /**
- * Saving a visitor's list to the account they have just signed in to.
- *
- * Arriving from the save prompt saves it at once; a list found on the device later,
- * perhaps left by someone else, is saved only when the player says so. The list is
- * sent under the id it was built with, so a claim that reloads halfway, or runs in
- * two tabs, updates the one row rather than making another. The draft is kept until
- * the save has landed, and only then forgotten.
+ * Arriving from the save prompt saves the list at once, but one found later may be someone else's and waits for the
+ * player; sent under the id it was built with, a repeated claim updates one row, and the draft is forgotten only once
+ * the save lands.
  */
 export function ClaimGuestRoster({ guest, onDiscard }: { guest: GuestDraft; onDiscard: () => void }) {
   const navigate = useNavigate()

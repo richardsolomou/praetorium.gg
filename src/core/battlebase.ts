@@ -11,25 +11,22 @@ import {
 } from './textRoster'
 
 /**
- * A points figure grouped in any locale's style, read as "(1 995 Punkte)", "(1'995 Punkte)" or "(2 Detachment Points)":
- * the name before it, the number, and its unit, whole because Spanish prices both in "puntos" and a detachment in
- * "puntos de destacamento". Text pasted through some apps loses the brackets and
- * the space before a unit's price, as in "Rhino70 points". A unit's "*", after its price bracketed or not, refers to a
- * footnote naming a keyword it gains.
+ * A name, then a points figure in any locale's grouping and its unit, as "(1 995 Punkte)" or "(2 Detachment Points)": the unit is read
+ * whole because Spanish prices detachments in "puntos de destacamento", pasted text can lose the brackets or space, and a "*" refers to a
+ * footnote naming a keyword.
  */
 const pricePattern =
   /^(.*?)\s*(?:\((\d{1,3}(?:[\s.,'’]\d{3})+|\d+)\s+([^;)]*[^\s;)])[^)]*\)\*?|(?<=.)(\d{1,3}(?:[\s.,'’]\d{3})+|\d+)\s+(\S+?)\*?)$/
-// The app lists each further piece of a model's wargear under the same bullet, on an unbulleted counted line.
-// Some of its translations write the count without the "x", as the Spanish "1 Mass gauntlet".
+// Further pieces of a model's wargear come on an unbulleted counted line, and some translations drop the "x", as the Spanish "1 Mass
+// gauntlet".
 const selection = /^(?=[•◦]|\d+x?\s)(?:[•◦]\s*)?(?:(\d+)x?\s+)?(.+?)$/
 const labelled = /^([^:]+):\s*(.+)$/
 const game = /^Warhammer 40,?000$/i
 const appVersion = /\bv\d+(?:\.\d+)+\s+\(\d+\)/
 
 /**
- * Whether a text is Praetorium's own export in the official app's layout, which an import reads with the current rules.
- * Earlier Praetorium copies end in the same footer: the official app's layout with four-space bullets, a compact layout
- * under "+" lines and Warmind's, none naming a rules version, then from October 2026 each with one after the footer.
+ * An import reads these with the current rules; earlier Praetorium copies share the footer without naming a rules version, and since
+ * October 2026 each names one after it.
  */
 export function isPraetoriumFamilyText(text: string) {
   const lines = text.replaceAll('\r', '').split('\n')
@@ -40,20 +37,18 @@ export function isPraetoriumFamilyText(text: string) {
     // A compact layout's title is its "+++" rule, which names no points.
     /^.* \(\d[\d,]* Points\)$/.test(title) &&
     !lines.slice(footer + 1).some((line) => /^(?:Ruleset|Codex):/.test(line)) &&
-    // Warmind's layout titles a list by its bare name, which can itself end in points, so its rule, a line of "─" alone,
-    // tells it apart; a list name that merely starts with one is still this layout's. The earlier copy numbered its units
-    // on "Roster entry" and "Attached to entry" bullets, which this layout never writes; pasted with its bullets
-    // de-indented, it still goes to the reader that keeps those numbers rather than renumbering units by their place.
+    // Warmind's layout is told apart by a line of "─" alone, since its bare title can end in points; the earlier copy by its numbered
+    // "Roster entry" and "Attached to entry" bullets, which only its own reader keeps.
     !lines.some(
       (line) =>
         /^ {4}•/.test(line) || /^─{3,}$/.test(line.trim()) || /^\s*(?:[•*]\s*)?(?:Roster entry|Attached to entry):\s*\d+\s*$/i.test(line),
     )
   )
 }
-/** The headings Praetorium writes its units under; the army's setup is everything above the first. */
+/** Everything above the first of these is the army's setup. */
 const OWN_SECTION = /^(?:CHARACTERS|BATTLELINE|DEDICATED TRANSPORTS|OTHER DATASHEETS|ALLIED UNITS)$/
 
-// The battle size Praetorium writes for a list with a custom budget, as "Strike Force (2,000 Points, budget 1,750)".
+// As "Strike Force (2,000 Points, budget 1,750)".
 const budgeted = /^(\s*)(.+?) \((\d[\d,]*) Points, budget (\d[\d,]*)\)$/
 const occurrence = /^(.+?) \((\d+)\)$/
 const OWN_LABELS = /^(?:Leading|Supporting|Joining|Leader|Support|Embarked in|Allied from|Allegiance|Custom)$/i
@@ -70,28 +65,15 @@ function price(line: string) {
     : null
 }
 
-/**
- * The official app's layout, which BattleBase, New Recruit, Warmind and Praetorium also write.
- *
- * The app translates its labels, so the layout is read by structure: the commonest points word prices the title, the
- * battle size and each unit, the setup paragraph holding the detachments names the faction, a line ending in a number heads an
- * attached group whose last unit is the bodyguard, and any other line over a unit or alone in its paragraph is a section
- * heading. The labels of other tools, which write only English, are still read by name.
- */
-export function fromBattleBaseText(input: string, { setupOptional = false } = {}): TextRoster | null {
-  // Some apps a list is pasted through write the app's "•" as "*", as "* 6x Canoptek Wraith" with "◦" nested under it. Only
-  // a counted "*" line is a bullet, even one cut off after its count: an uncounted one, as "* Warlord", can't be told from a
-  // footnote or a heading the player marked, as "* Reserves", so it stays unread and is reported.
+/** The printed lines with one bullet to each and no error notes or wrapped detachment names, and what only an own copy states of its setup. */
+function printedList(input: string, own: boolean) {
+  // Some apps paste "•" as "*"; only a counted "*" line is a bullet, since an uncounted one can't be told from a footnote or a heading,
+  // so it is reported.
   const starred = /^(\s*)\*\s*(?=\d+x?(?:\s|$))/
-  // The app can print a model's first piece of wargear on the model's own line, as "• 4x Prosecutors     • 4x Boltgun",
-  // whose second bullet such an app writes as "*" too; a footnote's "*" carries no count. A line whose own bullet was a
-  // "*" splits only before a counted piece, as the app counts every one: an uncounted piece split off would be read as
-  // the Warlord. The piece goes under the model as a "◦", so it never carries the deeper pieces printed after it.
+  // A model's first piece of wargear can share its line, as "• 4x Prosecutors • 4x Boltgun"; after a "*" bullet only a counted piece
+  // splits off, or it would read as the Warlord, and it goes under the model as "◦" so it never takes the deeper pieces after it.
   const joinedAfterBullet = /^(\s*)(•\s*\d+x?\s.*?\S)\s{2,}(?:•|\*(?=\s*\d+x?\s+\S))\s*(.+)$/
   const joinedAfterStar = /^(\s*)(•\s*\d+x?\s.*?\S)\s{2,}[•*](?=\s*\d+x?\s+\S)\s*(.+)$/
-  // Praetorium's own copy states what the app's layout can't: a custom budget beside the battle size, a borrowed Force
-  // Disposition under the detachments, and a unit's joins, transport, book and allegiance on bullets of its own.
-  const own = isPraetoriumFamilyText(input)
   let budget: number | undefined
   let borrowedDetachment: string | undefined
   const printedLines = input.replaceAll('\r', '').split('\n')
@@ -99,7 +81,7 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
   const printedUnitsAt = printedLines.findIndex((line) => OWN_SECTION.test(line.trim()))
   const raw = printedLines
     .flatMap((printed, at) => {
-      // Only the army's setup, under the title, holds the borrowed detachment and the budget.
+      // Only the setup under the title holds the borrowed detachment and the budget.
       if (!own || at <= printedTitleAt || (printedUnitsAt >= 0 && at >= printedUnitsAt)) return [printed]
       const borrowed = printed.match(/^\s*Borrowed detachment:\s*(.+?)\s*$/)
       if (borrowed && borrowedDetachment === undefined) {
@@ -117,22 +99,65 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
       const joined = line.match(line === bulleted ? joinedAfterBullet : joinedAfterStar)
       return joined ? [`${joined[1]}${joined[2]}`, `${joined[1]}  ◦ ${joined[3]}`] : [line]
     })
-  // The app lists what keeps the list from being legal under "ERRORS" above the units, as points over the battle size,
-  // one bullet each, so a paste that lost its blank lines still keeps the units after them.
+  // The app lists what makes the list illegal under "ERRORS" above the units, one bullet each, so a paste that lost its blank lines keeps
+  // the units after them.
   const errorsAt = raw.findIndex((line) => line.trim() === 'ERRORS')
   if (errorsAt >= 0) {
     let end = errorsAt + 1
     while (end < raw.length && /^\s*•/.test(raw[end]!)) end++
     raw.splice(errorsAt, end - errorsAt)
   }
-  // A long detachment name can wrap above the units, as the German "Eine Legende, / die der Skalden würdig ist und … (3 Kontingentspunkte)":
-  // its second line opens in lower case under a line of its own that names no price.
+  // A long detachment name can wrap above the units, as the German "Eine Legende, / die der Skalden würdig ist und … (3
+  // Kontingentspunkte)": its second line opens in lower case under one that names no price.
   const firstBullet = raw.findIndex((line) => /^\s*[•◦]/.test(line))
   for (let at = (firstBullet < 0 ? raw.length : firstBullet) - 1; at > 0; at--) {
     const above = raw[at - 1]!.trim()
     if (/^\p{Ll}/u.test(raw[at]!.trim()) && price(raw[at]!.trim())?.bracketed && above && !price(above))
       raw.splice(at - 1, 2, `${above} ${raw[at]!.trim()}`)
   }
+  return { raw, budget, borrowedDetachment }
+}
+
+type Selection = TextRosterUnit['selections'][number]
+
+/** Tells the enhancements, the attachment labels and the Warlord apart, which one line alone cannot. */
+function settleLabels(
+  units: readonly TextRosterUnit[],
+  groups: readonly (readonly TextRosterUnit[])[],
+  labels: ReadonlyMap<TextRosterUnit, readonly { label: string; selection: Selection }[]>,
+  bare: readonly { unit: TextRosterUnit; selection: Selection }[],
+) {
+  // The bodyguard's first label that every unit of its group carries says how each is attached; every other names an enhancement, even
+  // one listed above it.
+  const attachmentLabels = new Set(
+    groups.flatMap((members) => {
+      const carried = members.map((member) => new Set(labels.get(member)?.map(({ label }) => label)))
+      const first = labels.get(members.at(-1)!)?.find(({ label }) => carried.every((held) => held.has(label)))
+      return first ? [first.label] : []
+    }),
+  )
+  for (const [unit, stated] of labels)
+    for (const { label, selection: chosen } of stated) {
+      if (attachmentLabels.has(label)) unit.selections.splice(unit.selections.indexOf(chosen), 1)
+      else chosen.name = `Enhancements: ${chosen.name}`
+    }
+  // The official app counts every piece of wargear, so its one uncounted, unlabelled line is the Warlord.
+  const [warlord] = bare
+  if (warlord && bare.length === 1 && !units.some((unit) => unit.warlord)) {
+    warlord.unit.selections.splice(warlord.unit.selections.indexOf(warlord.selection), 1)
+    warlord.unit.warlord = true
+  }
+}
+
+/**
+ * Also written by BattleBase, New Recruit, Warmind and Praetorium. The app translates its labels, so it is read by structure (the
+ * commonest points word, the setup paragraph, line endings and spacing); other tools write only English and are read by name.
+ */
+export function fromBattleBaseText(input: string, { setupOptional = false } = {}): TextRoster | null {
+  // Praetorium's own copy states what the app's layout can't: a custom budget, a borrowed Force Disposition, and a unit's joins,
+  // transport, book and allegiance.
+  const own = isPraetoriumFamilyText(input)
+  const { raw, budget, borrowedDetachment } = printedList(input, own)
   const lines = raw.map((line) => line.trim())
   const prices = lines.map((line) => (selection.test(line) ? null : price(line)))
   // Units outnumber the title, the battle size and the detachments, so the commonest points word is the one they share.
@@ -140,12 +165,10 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
     prices.flatMap((priced) => (priced ? [priced.unit] : [])),
     (unit) => unit,
   )
-  // Praetorium writes "Points" alone, so in its own copy a list with no units, whose Detachments' "Detachment Points" can
-  // outnumber the title and battle size, keeps its setup.
+  // In a Praetorium copy with no units, "Detachment Points" can outnumber the title and battle size.
   const pointsWord = own ? 'point' : [...tally].reduce((best, next) => (next[1] > best[1] ? next : best), ['points', 0])[0]
   const inPoints = (at: number) => prices[at]?.unit === pointsWord
-  // No app writes a unit on a "- " bullet or its bare price after a dash, as "- Immortals (10) – 140 pts": that is a list
-  // typed by hand, which its own reader takes.
+  // No app writes a unit on a "- " bullet or its bare price after a dash: that is a list typed by hand, which its own reader takes.
   const isUnit = (line: string) => {
     const priced = selection.test(line) || /^-\s/.test(line) ? null : price(line)
     return priced?.unit === pointsWord && (priced.bracketed || !/[–—-]$/.test(priced.name))
@@ -157,9 +180,8 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
   }
   const firstAt = lines.findIndex(Boolean)
   const firstUnitAt = prices.findIndex((_, at) => inPoints(at) && selection.test(lines[nextAt(at)] ?? ''))
-  // Detachments are priced in brackets in their own points, so the last such line above the first unit anchors the setup
-  // wherever the title and any note above it end. The faction is the line above the detachments and any battle size printed between
-  // them, after a chapter's parent faction. Older layouts price no detachment and put the setup in the paragraph under the title.
+  // The last line above the units priced in detachment points anchors the setup, with the faction above it and any battle size between;
+  // older layouts price no detachment and put the setup in the paragraph under the title.
   const detachmentAt = prices
     .slice(0, firstUnitAt < 0 ? lines.length : firstUnitAt)
     .findLastIndex((priced) => priced?.bracketed && priced.unit !== pointsWord)
@@ -174,9 +196,8 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
     while (setupStart < lines.length && (!lines[setupStart] || game.test(lines[setupStart]!))) setupStart++
     factionAt = setupStart
   }
-  // The title is the last line priced in points above the faction, or the line above it when the title's points wrapped
-  // onto a line of their own. Without one, the first line names the list.
-  // No wargear comes above the setup, so a title can open with a number, as "1 - Imperialis Fleet (2000 points)".
+  // The last line priced in points above the faction, or the line above it when the points wrapped, else the first line; it can open with
+  // a number, as "1 - Imperialis Fleet (2000 points)".
   const titleAt = lines.slice(0, Math.max(0, factionAt)).findLastIndex((line) => price(line)?.unit === pointsWord)
   const titlePrice = titleAt >= 0 ? price(lines[titleAt]!) : null
   const title =
@@ -188,8 +209,8 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
   let setupEnd = paragraphEnd(Math.max(setupStart, detachmentAt))
   const headingAt = lines.slice(factionAt + 1, setupEnd).findIndex((line) => WTC_SECTION.test(line))
   if (headingAt >= 0) setupEnd = factionAt + 1 + headingAt
-  // A paste that lost its blank lines runs on into the units, so its setup ends at the battle size, or before the first
-  // unit where the battle size comes first.
+  // A paste that lost its blank lines runs on into the units, so its setup ends at the battle size, or before the first unit where the
+  // battle size comes first.
   const pricedInSetup = lines.slice(factionAt + 1, setupEnd).flatMap((_, at) => (inPoints(factionAt + 1 + at) ? [factionAt + 1 + at] : []))
   if (pricedInSetup.length > 1)
     setupEnd = pricedInSetup[0]! > detachmentAt ? pricedInSetup[0]! + 1 : (pricedInSetup.find((at) => at > detachmentAt) ?? setupEnd)
@@ -210,7 +231,7 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
   const body = lines.slice(setupEnd)
   if (!exportedBy && ((detachmentAt < 0 && (!titlePrice || !faction || !sizeLine) && !headless) || !body.some(isUnit))) return null
   const size = sizeLine && !headless ? price(sizeLine) : null
-  // Detachments are priced in their own points; Warmind gives each one a line.
+  // Warmind gives each detachment a line.
   const pricedDetachments = armySetup.filter((line) => line !== sizeLine && price(line))
   const statedDisposition = armySetup.find((line) => labelled.test(line))
   // New Recruit and the official app write the disposition alone on the line after a priced detachment.
@@ -224,9 +245,9 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
   // Nothing above the units was read, so each line of it is reported rather than dropped.
   const unread = headless ? lines.slice(firstAt, firstSection).filter((line) => line && !/^[\p{P}\p{S}]+$/u.test(line)) : []
   const groups: TextRosterUnit[][] = []
-  const labels = new Map<TextRosterUnit, { label: string; selection: TextRosterUnit['selections'][number] }[]>()
-  const bare: { unit: TextRosterUnit; selection: TextRosterUnit['selections'][number] }[] = []
-  // Praetorium's own relations, each naming the unit it points at, numbered where several share its name.
+  const labels = new Map<TextRosterUnit, { label: string; selection: Selection }[]>()
+  const bare: { unit: TextRosterUnit; selection: Selection }[] = []
+  // Each names the unit it points at, numbered where several share its name.
   const joins = new Map<TextRosterUnit, string>()
   const hosted = new Map<TextRosterUnit, string[]>()
   const embarks = new Map<TextRosterUnit, string>()
@@ -235,7 +256,7 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
   const nesting = modelNesting(raw)
   const next = (from: number) => body.findIndex((line, at) => at > from && line)
   const isUnitAt = (at: number) => at >= 0 && isUnit(body[at]!)
-  // French puts the number before a last word, as "Unité 1 Attachée". Under the "ATTACHED UNITS" heading, a player can name a group.
+  // French puts the number before a last word, as "Unité 1 Attachée", and under "ATTACHED UNITS" a player can name a group.
   let attachedSection = false
   const isGroupHeadingAt = (at: number) =>
     at >= 0 && !WTC_SECTION.test(body[at]!) && (attachedSection || /\s\d+(?:\s\S+)?$/.test(body[at]!)) && isUnitAt(next(at))
@@ -288,9 +309,8 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
     }
     const name = picked[2]!
     const model = nesting.modelAt(setupEnd + at, name, Boolean(picked[1]))
-    // A line cut off after its count, as "• 1x ", names nothing: it is reported, never read as the uncounted Warlord line.
-    // Nesting places it by its indent like any line; without nesting a "•" one may be a cut model line, so the pieces
-    // after it go on no model rather than the wrong one.
+    // A line cut off after its count, as "• 1x ", is reported rather than read as the Warlord; without nesting it may be a cut model
+    // line, so the pieces after it go on no model rather than the wrong one.
     if (/^[•◦]?\s*\d+x?$/.test(line)) {
       ;(current.unread ??= []).push(line)
       if (line.startsWith('•')) nesting.cut()
@@ -308,7 +328,7 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
       const value = label[2]!.trim()
       const field = label[1]!.toLowerCase()
       if (field === 'custom') {
-        // A unit's customisation is the player's own; the line only says so, and the list it reads into holds none.
+        // A unit's customisation is the player's own, so the list it reads into holds none.
       } else if (field === 'embarked in') embarks.set(current, value)
       else if (field === 'allied from') current.alliedFaction = value
       else if (field === 'allegiance') current.allegiance = value
@@ -331,30 +351,11 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
     }
   }
 
-  // The bodyguard's first label that every unit of its group carries says how each is attached; every other label names
-  // an enhancement, even one listed above it.
-  const attachmentLabels = new Set(
-    groups.flatMap((members) => {
-      const carried = members.map((member) => new Set(labels.get(member)?.map(({ label }) => label)))
-      const first = labels.get(members.at(-1)!)?.find(({ label }) => carried.every((held) => held.has(label)))
-      return first ? [first.label] : []
-    }),
-  )
-  for (const [unit, stated] of labels)
-    for (const { label, selection: chosen } of stated) {
-      if (attachmentLabels.has(label)) unit.selections.splice(unit.selections.indexOf(chosen), 1)
-      else chosen.name = `Enhancements: ${chosen.name}`
-    }
-  // The official app counts every piece of wargear, so its one uncounted, unlabelled line is the Warlord.
-  const [warlord] = bare
-  if (warlord && bare.length === 1 && !units.some((unit) => unit.warlord)) {
-    warlord.unit.selections.splice(warlord.unit.selections.indexOf(warlord.selection), 1)
-    warlord.unit.warlord = true
-  }
+  settleLabels(units, groups, labels, bare)
   if (own) resolveOwnRelations(units, joins, hosted, embarks)
   attachGroups(units, groups.filter((members) => members.length > 1).map(bodyguardLast))
 
-  // The footer names the app's data version last, in the export's language: "Data Version: v995", "versión de los datos v925".
+  // The footer names the app's data version last, in the export's language, as "versión de los datos v925".
   const dataVersion = Number(lines.find((line) => appVersion.test(line))?.match(/\bv(\d+)\s*$/)?.[1])
   return {
     name: title,
@@ -376,9 +377,8 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
 }
 
 /**
- * Points each of Praetorium's relations at the unit it names: a name alone where only one unit has it, else the name
- * numbered by its place among them, as "Rhino (2)". A join that names no one unit is left for the import to pair by name
- * and report; a transport that names none is reported.
+ * By name alone where only one unit has it, else numbered as "Rhino (2)"; a join that names no one unit is left for the import to pair,
+ * and a transport that names none is reported.
  */
 function resolveOwnRelations(
   units: readonly TextRosterUnit[],

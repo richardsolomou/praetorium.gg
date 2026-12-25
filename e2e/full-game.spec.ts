@@ -5,9 +5,8 @@ import { recordEvents } from './telemetry.harness'
 
 test('two phones finish a five-round battle in step', async ({ browser }) => {
   test.setTimeout(300_000)
-  const aliceContext = await browser.newContext({ viewport: PHONE })
   const bobContext = await browser.newContext({ viewport: PHONE })
-  const alice = await aliceContext.newPage()
+  const alice = await (await browser.newContext({ viewport: PHONE })).newPage()
   // Bob's phone sums up each round; Alice's, like every other spec's, has already seen them.
   await bobContext.addInitScript(() => Object.assign(window, { showRoundSummaries: true }))
   const bob = await bobContext.newPage()
@@ -71,5 +70,4 @@ test('two phones finish a five-round battle in step', async ({ browser }) => {
   await alice.reload()
   await expect(scoreboard(alice).getByRole('heading')).toBeVisible()
   await expect(ask).toHaveCount(0)
-  await Promise.all([aliceContext.close(), bobContext.close()])
 })

@@ -72,7 +72,6 @@ export function SetupConsequences({ review, guest }: { review: Review; guest: bo
     ...blocking.map((entry) => `${entry.entryName}: ${entry.message}`),
   ].filter(Boolean)
   const keptUnits = new Map(after.units.map((unit) => [unit.key, unit]))
-  // An unbuilt datasheet's error says which picks it stands for, as copies of one datasheet can differ in name and state.
   const unbuiltAt = (error: { entryId: string; message: string; picks?: readonly number[] }, key: number, entryId: string) =>
     error.message === SAVED_DATASHEET_UNAVAILABLE && (error.picks ? error.picks.includes(key) : error.entryId === entryId)
   // A pick neither price could build is named as pricing names it, never by its ID.
@@ -91,8 +90,7 @@ export function SetupConsequences({ review, guest }: { review: Review; guest: bo
             if (!choice.chosen || savedUnit?.choices.find((kept) => kept.key === choice.key)?.chosen === choice.chosen) return []
             return [choice.options.find((option) => option.id === choice.chosen)?.name ?? choice.chosen]
           }) ?? [])
-    // A pick the data no longer builds is matched by its own position: a built copy may share its ID, and the name recovered
-    // for it may be another built unit's. The catalogue's other errors keep matching by ID or name.
+    // A pick the data no longer builds is matched by position, since a built copy may share its ID or recovered name.
     const illegal = blocking.some((error) =>
       error.message === SAVED_DATASHEET_UNAVAILABLE
         ? unbuiltAt(error, key, prior.entryId)

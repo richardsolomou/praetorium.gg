@@ -32,17 +32,10 @@ type Props = {
   problem: string | null
 }
 
-/** Choosing the list for an army, opened from its card or its row on the checklist by `useHistoryDialog('choose-roster')`. */
 export function ArmyChooser({ view, sides, attachRoster, onChangeSize, pending, problem }: Props) {
-  /** The army the chooser is picking for, your own or one the table plays, by player id. */
   const [choosingId, , closeChooser] = useHistoryDialog('choose-roster')
   const choosing = sides.flatMap((side) => side.armies).find((army) => army.playerId === choosingId) ?? null
-  /**
-   * A chosen list that is not playing all of its format, held back for a confirmation.
-   *
-   * Attaching one is the moment it stops being the owner's own business: from here the
-   * opponent is facing it, so the player who brings it says so on purpose.
-   */
+  /** Attaching a list that is short of its format is confirmed, as from here the opponent is facing it. */
   const [confirming, setConfirming] = useState<SavedRoster | null>(null)
   /** A chosen list the library already prices over its limit, held back instead of sent for the server to refuse. */
   const [overLimit, setOverLimit] = useState<SavedRoster | null>(null)
@@ -80,8 +73,7 @@ export function ArmyChooser({ view, sides, attachRoster, onChangeSize, pending, 
     setBringing(null)
     if (attached) closeChooser()
   }
-  // The confirmation closes as it is answered, so a refused attach reports itself in
-  // the chooser behind it rather than under a dialog that has nowhere to say it.
+  // Closed as it is answered, so a refused attach reports itself in the chooser behind it.
   const confirm = (chosen: SavedRoster) => {
     setConfirming(null)
     void attach(chosen)

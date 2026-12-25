@@ -22,7 +22,7 @@ declare global {
 }
 type StoredState = { epoch: string; state: LocalState | null }
 let cachedStored: { owner: string; value: StoredState } | undefined
-/** A read under way, which reads asked for meanwhile share: a native shell parses and sends all the saved work for each. */
+/** Shared by reads asked for meanwhile, since a native shell parses and sends all the saved work for each. */
 let reading: { owner: string; value: Promise<StoredState> } | undefined
 function forgetStored() {
   cachedStored = undefined
@@ -41,9 +41,8 @@ function watchStorage() {
 }
 const store = createStore('praetorium-work', 'state')
 export const LOCAL_STATE_EVENT = 'praetorium-local-work'
-/** Says a save nothing was waiting on failed, with the error as its detail, so the page can still show the problem. */
+/** A save nothing was waiting on failed; the detail is the error, for the page to show. */
 export const LOCAL_SAVE_FAILED_EVENT = 'praetorium-local-save-failed'
-/** How long a deferred change waits for another save to join. */
 export const DEFERRED_SAVE_MS = 2_000
 
 async function readStoredState(owner: string, allowCached = false): Promise<StoredState> {
@@ -91,7 +90,8 @@ function nativeWrite<T>(owner: string, write: () => Promise<T>): Promise<T> {
 
 function notify(owner: string, state: StoredState) {
   window.PraetoriumLocalState = state
-  // Before anything hears of the save: whoever it wakes reads the work at once, and would otherwise ask storage for all of it.
+  // Cleared before anything hears of the save, since whoever it wakes reads the work at once and would otherwise ask
+  // storage for all of it.
   reading = undefined
   cachedStored = { owner, value: state }
   window.dispatchEvent(new Event(LOCAL_STATE_EVENT))
@@ -108,8 +108,8 @@ export function localStateStorage(owner: string): LocalStateStorage {
   const verify = (saved: StoredState) => {
     if (verified?.saved === saved) return verified.state
     if (epoch && epoch !== saved.epoch) throw new Error(ACCOUNT_CHANGED_MESSAGE)
-    // Every write raises the revision, so a copy read again at the verified revision holds the same work; checking it
-    // again would parse and measure all of it on every write.
+    // Every write raises the revision, so a copy at the verified revision holds the same work and need not be parsed
+    // and measured again.
     if (verified && saved.state && verified.saved.epoch === saved.epoch && verified.saved.state?.revision === saved.state.revision) {
       verified = { saved, state: verified.state }
       return verified.state
@@ -121,7 +121,7 @@ export function localStateStorage(owner: string): LocalStateStorage {
     verified = { saved, state }
     return state
   }
-  /** Changes made here and not yet saved (`defer`), which every read shows and the next save takes along. */
+  /** Changes not yet saved (`defer`), which every read shows and the next save takes along. */
   let deferred: readonly LocalChange[] = []
   let shown: { saved: LocalState; deferred: readonly LocalChange[]; state: LocalState } | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -158,7 +158,7 @@ export function localStateStorage(owner: string): LocalStateStorage {
     if (error instanceof Error && error.message === ACCOUNT_CHANGED_MESSAGE) return drop(new Set(deferred))
     window.dispatchEvent(new CustomEvent(LOCAL_SAVE_FAILED_EVENT, { detail: error }))
   }
-  /** Saves `change` on top of the deferred changes. One that changes nothing leaves them waiting, unless `all` saves them now. */
+  /** A change that changes nothing leaves the deferred ones waiting, unless `all` saves them now. */
   async function save(change: LocalChange, all = false): Promise<LocalState> {
     let taken: readonly LocalChange[] = []
     const together: LocalChange = (saved) => {
@@ -265,7 +265,7 @@ export function localStateStorage(owner: string): LocalStateStorage {
   }
 }
 
-/** Forgets this account's saved state on the device, unless any of its work has yet to sync. */
+/** Kept while any of its work has yet to sync. */
 export async function clearLocalState(owner: string) {
   if (supportsNativeLocalState())
     return nativeWrite(owner, async () => {

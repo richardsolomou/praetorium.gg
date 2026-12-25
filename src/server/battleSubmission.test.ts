@@ -5,12 +5,13 @@ import { submitBattleCommand, submittedBattleCommand } from './battleSubmission'
 import { ANNA, BEN, REFEREE, begun, refereed } from './referee.fixtures'
 import { ALICE, BOB, log } from '../core/battle.fixtures'
 import type { Command } from '../core/battle'
-import { vsRosterData, type VsRosterData } from '../shared/vsDataLegality'
-import { bookOf } from './catalogue.fixtures'
+import { type VsRosterData } from '../shared/vsDataLegality'
+import { bookOf, detachmentWrapper, testVsRoster } from './catalogue.fixtures'
 import type { RepositoryPort } from './productRepository'
 import { PraetoriumService } from './service'
 import { ROSTER_NOT_USABLE } from '../core/rosterUse'
 import { submitSchema } from '../contracts/schemas'
+import { record } from '../core/vsRecord.fixtures'
 
 vi.mock('./app', () => ({ app: vi.fn() }))
 
@@ -125,22 +126,11 @@ function duel(
     name: 'Adeptus Mechanicus',
     selectionEntries: [{ id: 'skitarii', name: 'Skitarii', type: 'unit' }],
     sharedSelectionEntries: [
-      {
-        id: 'wrapper',
-        name: 'Detachment',
-        type: 'upgrade',
-        selectionEntryGroups: [
-          {
-            id: 'choices',
-            name: 'Detachment',
-            selectionEntries: [
-              { id: 'one', name: 'One', type: 'upgrade' },
-              { id: 'two', name: 'Two', type: 'upgrade' },
-              { id: 'three', name: 'Three', type: 'upgrade' },
-            ],
-          },
-        ],
-      },
+      detachmentWrapper([
+        { id: 'one', name: 'One' },
+        { id: 'two', name: 'Two' },
+        { id: 'three', name: 'Three' },
+      ]),
     ],
   })
   catalogue.vsPoints = {
@@ -266,13 +256,8 @@ it('refuses a faction-only army whose Detachments cost more than the battle size
 })
 
 it('refuses a faction-only army two of whose Detachments VS Data keeps apart, or one taken twice, though their points fit', async () => {
-  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
-  const vsRoster = vsRosterData(
+  const vsRoster = testVsRoster(
     {
-      release: 'test',
-      rulesVersion: { edition: '11th', update: 'test' },
-      unavailable: [],
-      points: [],
       definitions: {
         faction: { host: record('Host', {}) },
         detachment: {
@@ -287,9 +272,7 @@ it('refuses a faction-only army two of whose Detachments VS Data keeps apart, or
       books: { cat: 'host' },
       detachments: { one: 'host.one', two: 'host.two', three: 'host.three' },
       units: { skitarii: 'host.skitarii' },
-      enhancements: {},
     },
-    null,
     () => 'Skitarii',
   )
   const field = duel([{ id: ALICE }, { id: PRACTICE, automated: true }], 2000, { vsRoster })

@@ -1,9 +1,6 @@
 import type { ReactNode } from 'react'
 
-/**
- * How far a long task has got, a solid line drawn along the runner toward `max`; without one it only shows the task is under way.
- * A `status` is announced above the bar as it changes.
- */
+/** Without `max` it only shows the task is under way; `status` is announced as it changes. */
 export function ProgressBar({ label, value, max, status }: { label: string; value?: number; max?: number; status?: ReactNode }) {
   const bar = (
     <progress

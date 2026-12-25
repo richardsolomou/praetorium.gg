@@ -35,23 +35,22 @@ const summaryOf = ({ points, verdict, fielded }: Awaited<ReturnType<typeof cache
 })
 
 /**
- * A list to summarise: where its summary is kept, what pricing reads of it now, and whether that input is whole; a played
- * army whose log moved past the digest it was listed from is not, so it is priced without the cache and never stored.
+ * `whole` is false for a played army whose log moved past the digest it was listed from, so it is priced without the
+ * cache and never stored.
  */
 export type ArmyPricing = { listing: ArmyListing; priceable: Priceable; whole: boolean }
 
 /**
- * What a read of summaries may do: a warm-up loads no rules version that is not the default, so a list on one with no
- * stored summary is left for a reader's request to price.
+ * A warm-up loads no rules version that is not the default, so a list on one with no stored summary is left for a
+ * reader's request to price.
  */
 export type SummaryReading = { warm?: boolean }
 
 type VersionOf = (catalogueId: string) => SummarisedVersion
 
 /**
- * What a list's stored summary is kept under: a hash of a roster's pricing input, or of a battle's army's battle revision and
- * prices (`playedFingerprint`), which needs no picks; a roster on the current rules version has its own (`currentFingerprint`).
- * Null for a list whose version names no prices revision.
+ * A battle's army hashes its battle revision and prices (`playedFingerprint`), which needs no picks; null for a list
+ * whose version names no prices revision.
  */
 export const fingerprintOf = ({ listing, priceable }: { listing: ArmyListing; priceable: Priceable }, versions: VersionOf) => {
   if (listing.battleId !== null) return playedFingerprint(listing, priceRevisionFor(listing.catalogueId))
@@ -59,16 +58,15 @@ export const fingerprintOf = ({ listing, priceable }: { listing: ArmyListing; pr
   return pricingFingerprint(priceable, app().pricesRevision(priceable.catalogueId))
 }
 
-/** Everything but the roster itself that `fingerprintOf` reads for one on this catalogue, so its fingerprint stands while this does. */
+/** Everything but the roster itself that `fingerprintOf` reads. */
 export const fingerprintedUnder = (catalogueId: string, versions: VersionOf) =>
   [versions(catalogueId), priceRevisionFor(catalogueId), app().pricesRevision(catalogueId)].join('|')
 
 export const versionsNow = async () => summarisedVersions((await app().factionIndexFor())?.factions ?? [])
 
 /**
- * The current version's rosters' summaries this process knows are stored. Discover's counts read every public list each
- * minute, nearly all of them on this version, and would otherwise read all their rows each time. It holds as many as the
- * counts read, since a smaller one would drop each before its next read.
+ * Discover's counts read nearly every public list each minute and would otherwise read all their rows each time; it
+ * holds as many as the counts read, since a smaller one would drop each before its next read.
  */
 const knownStored = new RecentlyUsed<string, ArmySummary>(20_000)
 const storedKey = (listing: { id: string; userId: string }, fingerprint: string) => `${listing.id}:${listing.userId}:${fingerprint}`
@@ -80,7 +78,7 @@ async function storeRows(rows: readonly StoredArmySummary[], versions: VersionOf
       knownStored.set(storedKey({ id, userId }, fingerprint), { points, problem, fielded })
 }
 
-/** The stored summary that answers for each list now, by position, or undefined for one with none for its fingerprint. */
+/** By position, undefined for a list with none for its fingerprint. */
 export async function storedSummaries(lists: readonly { listing: ArmyListing; fingerprint: string | null }[], versions: VersionOf) {
   const summaries: (ArmySummary | undefined)[] = Array(lists.length)
   const kept = lists.flatMap(({ listing, fingerprint }, index) => {
@@ -106,7 +104,7 @@ export async function storedSummaries(lists: readonly { listing: ArmyListing; fi
   return summaries
 }
 
-/** Each list's summary by position, and the rows to store for those priced or held with none stored for their input. */
+/** By position, with the rows to store for those that had none stored. */
 async function summarise(lists: readonly ArmyPricing[], { warm = false }: SummaryReading) {
   const versions = await versionsNow()
   const fingerprints = lists.map((list) => fingerprintOf(list, versions))
@@ -159,18 +157,15 @@ function writeInTurn(rows: readonly StoredArmySummary[], versions: VersionOf) {
 }
 
 /**
- * Each list's summary, by position. A public roster on the current rules version or an earlier one, and a finished battle's
- * army on any, reads the summary stored for the same fingerprint, and is priced when none is: so a new server prices no
- * list again, and showing one on an earlier version never loads that version. A roster on a preview is priced, since the
- * preview changes in place. A roster's is then stored; a battle's army's is left to the job, its only writer, so a slow
- * read can never replace the row the job stored for a battle that changed since. Null only for a list a warm-up leaves
- * unpriced.
+ * By position, priced only where no summary is stored, so a new server prices no list again; a preview's roster is
+ * always priced, as a preview changes in place, and a battle's army is stored only by the job, so a slow read can never
+ * replace the row the job stored since.
  */
 export async function armySummariesFor(lists: readonly ArmyPricing[], reading: SummaryReading = {}): Promise<(ArmySummary | null)[]> {
   if (!lists.length) return []
   const { summaries, rows, versions } = await summarise(lists, reading)
-  // A read writing is a deliberate exception: the rows are derived on the server from stored lists, with nothing taken from
-  // the request, rewriting one changes nothing, and the write checks in its own transaction that each list is still public.
+  // A read writing is a deliberate exception: the rows derive from stored lists with nothing taken from the request,
+  // and the write checks in its own transaction that each list is still public.
   const rosters = rows.filter(({ battleId }) => battleId === null)
   for (const batch of chunks(rosters, ARMY_SUMMARIES_MAX))
     void writeInTurn(batch, versions).catch((error: unknown) =>
@@ -180,37 +175,31 @@ export async function armySummariesFor(lists: readonly ArmyPricing[], reading: S
 }
 
 /**
- * How long after its start the recheck waits. The server it replaces runs until the first health probe the new one
- * answers, at most 20 seconds, and Docker's ten-second grace period. It may price as an older release did, so what it
- * stored last is there to correct once this has passed, and it stores nothing after.
+ * The server this one replaces runs at most 20 seconds plus Docker's ten-second grace period and may price as an older
+ * release did, so what it stored last is there to correct once this has passed.
  */
 const RECHECK_AFTER_MS = 2 * 60_000
 
-/** How long the recheck pauses after each page of lists, so requests are served in between. */
+/** Lets requests be served between pages. */
 const RECHECK_PAUSE_MS = 100
 
-/** How many lists of each current book a recheck prices before it has found a wrong one, so a change to any faction shows. */
+/** Lists of each current book priced before a wrong one is found, so a change to any faction shows. */
 const RECHECK_SAMPLE = 10
 
-/** How often a recheck that failed runs again, and how long after, so a short database outage doesn't end it. */
+/** So a short database outage doesn't end the recheck. */
 const RECHECK_RETRIES = 2
 const RECHECK_RETRY_MS = 5 * 60_000
 
 /**
- * Prices a sample of the public lists on the current rules version once per process (`RECHECK_SAMPLE`), from the list
- * alone, and every one of them once the stored summary of one differs, storing again each that does: a release that
- * changes how a list prices without a new `ASSESSMENT_VERSION` keeps every key, so its rows would otherwise answer until
- * the list or the prices change. How many differed is reported as one warning, since each is a missed version. A list with
- * no row that answers is left to its next reader. It stops once `current` says a newer catalogue replaced its own, whose
- * warm-up then runs it again. Without `built`, its catalogue's build failed and may price a list wrongly without an error,
- * so it leaves the rows to the first later build that succeeds.
- * A walk that failed, or could not price every list, runs again `RECHECK_RETRIES` times before it fails.
+ * A release that changes how a list prices without a new `ASSESSMENT_VERSION` keeps every key, so this prices a sample
+ * once per process and every list once a sample differs, reporting how many as one warning; it leaves the rows alone
+ * without `built`, since a failed build may price a list wrongly without an error.
  */
 export function currentSummariesRecheck() {
   let done = false
-  /** Set by the first wrong summary a sample finds, and kept, so a whole walk that fails is a whole one again. */
+  /** Kept once a sample finds a wrong summary, so a whole walk that fails is a whole one again. */
   let whole = false
-  /** Walks the lists once: true when a sample found a wrong summary, which it leaves to a whole walk. */
+  /** True when a sample found a wrong summary, which it leaves to a whole walk. */
   const run = async (current: () => boolean): Promise<boolean> => {
     const startedAt = performance.now()
     const sampled = !whole
@@ -230,7 +219,7 @@ export function currentSummariesRecheck() {
         // A catalogue swapped in meanwhile may have priced some of these.
         if (!current()) return false
         checked += priced.length
-        // A row found right may have been corrected by another server after this process read it, and more with it.
+        // A row found right may have been corrected by another server after this process read it.
         const known = priced.map(({ row, summary }) => ({ key: storedKey({ id: row.key, userId: row.userId }, row.fingerprint), summary }))
         const outdated = known.some(({ key, summary }) => knownStored.has(key) && !isDeepStrictEqual(knownStored.get(key), summary))
         if (sampled && (rows.length || outdated)) return (whole = true)
@@ -271,8 +260,8 @@ export function currentSummariesRecheck() {
 }
 
 /**
- * Each list with its summary as it prices now, uncached, so no price held or stored answers for the one being checked. Lists
- * that fail to price together are priced one at a time, and `onFailure` takes the error of each that still fails.
+ * Uncached, so no price held or stored answers for the one being checked; lists that fail to price together are priced
+ * one at a time, and `onFailure` takes the error of each that still fails.
  */
 async function pricedNow<L extends { priceable: Priceable }>(
   lists: readonly L[],
@@ -296,9 +285,8 @@ async function pricedNow<L extends { priceable: Priceable }>(
 }
 
 /**
- * Each of these lists that a stored summary answers for with its summary as it prices now, and the row to store for each
- * whose stored one differs. A list with no total could not be priced at all, which says nothing of the one stored, so it is
- * left out. One that fails to price leaves the others checked, and `failed` holds the first error.
+ * A list with no total could not be priced at all, which says nothing of the one stored, so it is left out; `failed`
+ * holds the first error, and the others are still checked.
  */
 async function recheckedSummaries(lists: readonly SummarisedArmy[], versions: VersionOf) {
   const lookups = lists.map(({ listing }) => ({ key: listing.id, userId: listing.userId }))
@@ -322,8 +310,8 @@ async function recheckedSummaries(lists: readonly SummarisedArmy[], versions: Ve
 }
 
 /**
- * Each army as its battle's log builds it now, by position, or null for one whose battle the public feed no longer shows
- * `viewerId` as played, which a caller drops.
+ * By position, null for an army whose battle the public feed no longer shows `viewerId` as played, which a caller
+ * drops.
  */
 export async function playedPicks(armies: PlayedArmies, viewerId: string | null) {
   const picks = []
@@ -331,10 +319,7 @@ export async function playedPicks(armies: PlayedArmies, viewerId: string | null)
   return picks
 }
 
-/**
- * Each army's summary, by position, read from its stored summary or else priced from what one read of its battle's log
- * built (`playedPicks`).
- */
+/** By position, priced from one read of each battle's log where no summary is stored. */
 export async function pickedSummariesFor(armies: PlayedArmies, picked: readonly FieldedPicks[], reading?: SummaryReading) {
   return armySummariesFor(
     armies.map((army, index) => ({
@@ -347,8 +332,8 @@ export async function pickedSummariesFor(armies: PlayedArmies, picked: readonly 
 }
 
 /**
- * Each finished battle's army's stored summary that answers for it now, by position, read from its digest without its
- * battle's log; undefined for one with none, which the job prices once it reaches it.
+ * By position, read from its digest without its battle's log; undefined for one with none, which the job prices once it
+ * reaches it.
  */
 export async function storedPlayedSummaries(armies: PlayedArmies) {
   const listings = armies.map((army) => playedListing(army))
@@ -359,17 +344,15 @@ export async function storedPlayedSummaries(armies: PlayedArmies) {
 }
 
 /**
- * How often the job walks every army even when nothing it keys on moved, so a row a stale write replaced, or one a
- * digest rebuilt without a battle change left out, is stored again.
+ * Walks every army this often even when nothing it keys on moved, so a row a stale write replaced, or one a digest
+ * rebuilt without a battle change left out, is stored again.
  */
 const PLAYED_WALK_MS = 60 * 60_000
 
-/** Lists one pass of the job prices and stores at once. */
 const JOB_BATCH = 25
 
 const versionOf = (catalogueId: string) => catalogueEditionId(catalogueId) ?? ''
 
-/** Prices and stores these lists' summaries, a batch at a time. */
 async function storeSummaries(lists: readonly ArmyPricing[]) {
   for (const batch of chunks(lists, JOB_BATCH)) {
     const { rows, versions } = await summarise(batch, {})
@@ -378,9 +361,8 @@ async function storeSummaries(lists: readonly ArmyPricing[]) {
 }
 
 /**
- * Prices and stores these battles' armies' summaries as `storeSummaries` does, but tries a batch that fails one army at a
- * time, and reports an army that still fails and leaves it for the next walk, so one army that cannot be priced or stored
- * never holds up the others or the battles that change after it.
+ * Tries a batch that fails one army at a time and leaves one that still fails for the next walk, so it never holds up
+ * the others or the battles that change after it.
  */
 async function storePlayedSummaryLists(lists: readonly ArmyPricing[]) {
   for (const batch of chunks(lists, JOB_BATCH)) {
@@ -400,8 +382,8 @@ async function storePlayedSummaryLists(lists: readonly ArmyPricing[]) {
 }
 
 /**
- * Prices and stores these lists' summaries with `store` one rules version at a time, so the job holds at most one cold
- * build in the queue and never evicts a version it still has lists for.
+ * One rules version at a time, so the job holds at most one cold build in the queue and never evicts a version it still
+ * has lists for.
  */
 async function storeByVersion(lists: readonly ArmyPricing[], store = storeSummaries) {
   for (const versionLists of groupBy(lists, ({ priceable }) => versionOf(priceable.catalogueId)).values()) {
@@ -418,18 +400,15 @@ async function storeEarlierRosterSummaries(earlier: (catalogueId: string) => boo
   await storeByVersion(lists)
 }
 
-/**
- * Which of these armies, read from digests, no stored summary answers for; an army whose version names no prices revision
- * is never stored, so it is left for readers to price.
- */
+/** An army whose version names no prices revision is never stored, so it is left for readers to price. */
 async function unstored(armies: PlayedArmies) {
   const stored = await storedPlayedSummaries(armies)
   return armies.flatMap((army, index) => (!stored[index] && priceRevisionFor(army.copied.catalogueId) !== null ? [index] : []))
 }
 
 /**
- * Prices and stores every finished public battle's army whose digest no stored summary answers for. Only their digests are
- * held across the walk; their logs are read a batch at a time, one rules version after another, as they are priced.
+ * Only digests are held across the walk; logs are read a batch at a time, one rules version after another, as they are
+ * priced.
  */
 async function storePlayedSummaries() {
   const battles = app().service.battleFeedService
@@ -447,7 +426,7 @@ async function storePlayedSummaries() {
   }
 }
 
-/** Prices and stores the armies of these battles that no stored summary answers for, read straight from their logs. */
+/** Read straight from their logs. */
 async function storeChangedPlayedSummaries(battleIds: readonly string[]) {
   for (const ids of chunks(battleIds, PICKS_BATCH)) {
     const read = await app().service.battleFeedService.playedArmiesIn(ids)
@@ -463,13 +442,9 @@ async function storeChangedPlayedSummaries(battleIds: readonly string[]) {
 }
 
 /**
- * A job that keeps stored summaries caught up, so readers find them rather than price or load a rules version: every public
- * list on an earlier rules version, and every finished public battle's army on any. Only lists no stored summary answers
- * for are priced. The lists are walked again only when the faction index revision or an earlier version's prices
- * revision moved since this job last finished them. Each run reads the battles `battle_changes` names since the last
- * one, and walks every army when the faction index or any version's prices moved or an hour has passed
- * (`PLAYED_WALK_MS`). A run while one is going does nothing. A roster pass that fails is reported and retried next run,
- * and a Played army that cannot be priced or stored is reported and left for the next walk, so neither holds up the rest.
+ * Keeps stored summaries caught up for public lists on earlier rules versions and every finished public battle's army,
+ * so readers never load a version; lists are walked again only when the faction index or an earlier version's prices
+ * moved, armies then or after `PLAYED_WALK_MS`, and neither pass's failure holds up the other.
  */
 export function armySummariesJob() {
   let running = false
@@ -492,7 +467,6 @@ export function armySummariesJob() {
           if (versions.length) await storeEarlierRosterSummaries(earlier)
           rostersOn = rosters
         } catch (error) {
-          // Retried next run, without holding up the battles' armies below.
           reportServerFailure({ event: 'army_summaries_job_failed', error })
         }
       }

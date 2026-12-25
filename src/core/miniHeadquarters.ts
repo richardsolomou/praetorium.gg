@@ -1,5 +1,13 @@
 import { GAME_SIZES } from './battleFormat'
-import { addCountedPieces, attachGroups, joinGroup, type AttachedGroup, type TextRoster, type TextRosterUnit } from './textRoster'
+import {
+  addCountedPieces,
+  attachGroups,
+  joinGroup,
+  type AttachedGroup,
+  type TextRoster,
+  type TextRosterUnit,
+  trimmedLines,
+} from './textRoster'
 
 const field = (label: string) => new RegExp(`^${label}\\s*:\\s*(.*)$`, 'i')
 const faction = field('Factions utilisées')
@@ -15,17 +23,12 @@ const separator = /^[+-]{6,}$/
 const labelled = /^[^:]{2,40}\s:\s?/
 
 /**
- * Mini Headquarters' own list layout, which French events publish: labelled setup lines between rules of plus signs,
- * then one line per unit under a role and number, as "Infanterie 3 : 10 Véroleux [65pts]", with its wargear after the
- * cost or on the next line. A "---" line names a model with its own wargear, or an enhancement as "--- Optimisations :",
- * and a line indented with "|" is a character attached to the unit above it. Names are the French ones the official
- * app prints, which the importer matches through the catalogue's translations.
+ * One line per unit under a role and number, "|" for a character attached to the unit above and "---" for a model's own
+ * wargear or an "Optimisations :" enhancement; names are the official app's French ones, matched through the catalogue's
+ * translations.
  */
 export function fromMiniHeadquartersText(input: string): TextRoster | null {
-  const lines = input
-    .replaceAll('\r', '')
-    .split('\n')
-    .map((line) => line.trim())
+  const lines = trimmedLines(input)
   const factionLine = lines.find((line) => faction.test(line))
   if (!factionLine || !lines.some((line) => unitLine.test(line))) return null
 
@@ -124,7 +127,7 @@ export function fromMiniHeadquartersText(input: string): TextRoster | null {
         .find((line) => disposition.test(line))
         ?.match(disposition)?.[1]
         ?.trim() || null,
-    // The army's points, which a list a few points short prints as they are, so the battle size is the smallest that holds them.
+    // A list a few points short prints its own total, so the battle size is the smallest that holds it.
     limit: armyPoints && (GAME_SIZES.find((size) => size.limit >= armyPoints)?.limit ?? armyPoints),
     ...(armyPoints ? { reportedPoints: armyPoints } : {}),
     units,
@@ -132,5 +135,5 @@ export function fromMiniHeadquartersText(input: string): TextRoster | null {
   }
 }
 
-/** A piece's name without the cost Mini Headquarters prints after it, as "(0)", or a cost cut off at "(0". */
+/** Mini Headquarters prints a cost after it, as "(0)", sometimes cut off at "(0". */
 const withoutCost = (piece: string) => piece.replace(/\s*\(\d*\)?\s*$/, '').trim()

@@ -1,8 +1,6 @@
 /**
- * Delivery through Expo's push service, which fronts APNs and FCM for the shipped app.
- *
- * Nothing here throws into its caller: a notice is a courtesy, and a push
- * service that is slow or down must not fail or delay the write that caused it.
+ * Nothing here throws into its caller: a push service that is slow or down must not fail or delay the write that caused
+ * the notice.
  */
 import pRetry from 'p-retry'
 import { chunks } from '../core/collections'

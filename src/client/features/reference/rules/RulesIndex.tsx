@@ -10,13 +10,6 @@ import { FullPageState, PageState } from '../../../components/PageState'
 import { SearchField } from '../../../components/SearchField'
 import { matchesSearch } from '../../../text'
 
-/**
- * Every rules document the community data carries, and a way into any one rule.
- *
- * The documents each hold too much to put on one page, so this is their contents:
- * a reader either walks down to the section they want or names the rule they are
- * after, which is what the filter answers across all five at once.
- */
 export function RulesIndex() {
   const { data } = useQuery(ruleIndexQuery())
   const [wanted, setWanted] = useState('')

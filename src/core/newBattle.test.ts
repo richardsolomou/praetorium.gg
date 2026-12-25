@@ -14,15 +14,11 @@ describe('guest seats', () => {
     expect(isGuestSeat('practice-opponent-1')).toBe(false)
   })
 
-  it('treats a seat nobody signs in to as practice', () => {
-    expect(isPracticeSeat({ id: 'practice-opponent-1', automated: true })).toBe(true)
-  })
-
-  it('does not treat a guest as practice', () => {
-    expect(isPracticeSeat({ id: guestSeatId('battle', 0), automated: true })).toBe(false)
-  })
-
-  it('does not treat a signed-in player as practice', () => {
-    expect(isPracticeSeat({ id: 'bob', automated: false })).toBe(false)
+  it.each([
+    ['a seat nobody signs in to', { id: 'practice-opponent-1', automated: true }, true],
+    ['a guest', { id: guestSeatId('battle', 0), automated: true }, false],
+    ['a signed-in player', { id: 'bob', automated: false }, false],
+  ])('says whether %s is practice', (_, seat, practice) => {
+    expect(isPracticeSeat(seat)).toBe(practice)
   })
 })

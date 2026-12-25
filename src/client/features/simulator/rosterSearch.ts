@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery, type QueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { rosterSourceKey, type SimulatorRosterSource } from '../../../contracts/simulatorState'
 import { ROSTER_SEARCH_MAX_LENGTH } from '../../../core/rosterDiscovery'
 import { battleQuery, discoveredRostersQuery, playedArmiesQuery, sealedEventRosterQuery, sharedRosterQuery } from '../../queries'
@@ -8,6 +8,7 @@ import { fieldedCombatRoster, sealedCombatRoster } from './rosterCombat'
 import type { CombatRoster } from './useCombatant'
 import { formatAgo } from '../../dates'
 import { formatList } from '../../text'
+import { useSettled } from '../../useSettled'
 
 const SEARCH_DELAY_MS = 300
 const SEARCH_MIN_LENGTH = 2
@@ -25,7 +26,6 @@ export function loadRosterSource(queryClient: QueryClient, source: SimulatorRost
   return loading.catch(() => null)
 }
 
-/** A roster's address, or a list's address in a battle, pasted from anywhere the app runs. */
 export function linkedRosterSource(text: string): SimulatorRosterSource | null {
   // Anything pasted is read here on every keystroke, so text that is not a usable address reads as no link rather than throwing.
   try {
@@ -40,17 +40,12 @@ export function linkedRosterSource(text: string): SimulatorRosterSource | null {
 }
 
 /**
- * Rosters a picker finds beyond the ones it lists: public rosters and armies from finished battles matching what was
- * typed, or the roster a pasted link opens, which also reaches unlisted rosters and lists in a running battle.
- * `listed` keys are left out, since the picker already offers them.
+ * A pasted link also reaches unlisted rosters and lists in a running battle; `listed` keys are left out,
+ * since the picker already offers them.
  */
 export function useRosterSearch(listed: ReadonlySet<string>, enabled: boolean) {
   const [typed, setTyped] = useState('')
-  const [text, setText] = useState('')
-  useEffect(() => {
-    const wait = setTimeout(() => setText(typed.trim()), SEARCH_DELAY_MS)
-    return () => clearTimeout(wait)
-  }, [typed])
+  const text = useSettled(typed.trim(), SEARCH_DELAY_MS)
   const linked = linkedRosterSource(text)
   const query = !linked && text.length >= SEARCH_MIN_LENGTH ? text.slice(0, ROSTER_SEARCH_MAX_LENGTH) : null
   // Before anything is typed, the newest few are listed, so a reader with no rosters of their own still has some to pick.
@@ -112,7 +107,6 @@ export function useRosterSearch(listed: ReadonlySet<string>, enabled: boolean) {
   const searching = typed.trim() !== text || linkedRoster.isFetching || linkedBattle.isFetching || rosters.isFetching || armies.isFetching
   return {
     groups,
-    /** What a searchable picker passes its list, so the reader learns what typing finds and what a link adds. */
     props: {
       onSearchChange: setTyped,
       searchPlaceholder: 'Search rosters or players, or paste a link…',

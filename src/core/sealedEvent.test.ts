@@ -88,58 +88,28 @@ it('detects a different unit even when the roster name is unchanged', () => {
   expect(matchesSealedRoster({ ...savedSealedEventRoster, picks: [{ entryId: 'other-unit' }] }, sealedRoster)).toBe(false)
 })
 
-const entries: SealedEventEntryView[] = [
-  {
-    userId: 'accepted',
-    name: 'Accepted',
-    image: null,
-    colour: null,
-    status: 'accepted',
-    joinedAt: 1,
-    submitted: true,
-    dropped: false,
-    checkedIn: false,
-    rosterName: 'Army',
-    requiredLimit: 2_000,
-    sealedLimit: 2_000,
-    teamId: null,
-    dispositionOwed: false,
-    warlordOwed: false,
-  },
-  {
-    userId: 'pending',
-    name: 'Pending',
-    image: null,
-    colour: null,
-    status: 'pending',
-    joinedAt: 2,
-    submitted: false,
-    dropped: false,
-    checkedIn: false,
-    rosterName: null,
-    requiredLimit: null,
-    sealedLimit: null,
-    teamId: null,
-    dispositionOwed: false,
-    warlordOwed: false,
-  },
-  {
-    userId: 'rejected',
-    name: 'Rejected',
-    image: null,
-    colour: null,
-    status: 'rejected',
-    joinedAt: 3,
-    submitted: false,
-    dropped: false,
-    checkedIn: false,
-    rosterName: null,
-    requiredLimit: null,
-    sealedLimit: null,
-    teamId: null,
-    dispositionOwed: false,
-    warlordOwed: false,
-  },
+const entryView = (userId: string, over: Partial<SealedEventEntryView> = {}): SealedEventEntryView => ({
+  userId,
+  name: userId,
+  image: null,
+  colour: null,
+  status: 'accepted',
+  joinedAt: 1,
+  submitted: false,
+  dropped: false,
+  checkedIn: false,
+  rosterName: null,
+  requiredLimit: null,
+  sealedLimit: null,
+  teamId: null,
+  dispositionOwed: false,
+  warlordOwed: false,
+  ...over,
+})
+const entries = [
+  entryView('accepted', { submitted: true, rosterName: 'Army', requiredLimit: 2_000, sealedLimit: 2_000 }),
+  entryView('pending', { status: 'pending', joinedAt: 2 }),
+  entryView('rejected', { status: 'rejected', joinedAt: 3 }),
 ]
 
 it('treats a missing legacy format as 1v1', () => {
@@ -254,63 +224,67 @@ describe('readsSealedRoster', () => {
     expect(readsSealedRoster('1v1', entry('alice'), entry('bob'))).toBe(false)
   })
 })
+
 describe('sealedEventRegistrationFull', () => {
-  it('fills an automatic event at its player limit', () => {
-    expect(sealedEventRegistrationFull({ admission: 'automatic', playerLimit: 4 }, 4, 4)).toBe(true)
-  })
-
-  it('keeps an automatic event without a limit open below the member cap', () => {
-    expect(sealedEventRegistrationFull({ admission: 'automatic', playerLimit: null }, 127, 127)).toBe(false)
-  })
-
-  it('lets requests wait beyond the places of an approval event', () => {
-    expect(sealedEventRegistrationFull({ admission: 'approval', playerLimit: 4 }, 3, 10)).toBe(false)
-  })
-
-  it('closes an approval event once every place is accepted', () => {
-    expect(sealedEventRegistrationFull({ admission: 'approval', playerLimit: 4 }, 4, 4)).toBe(true)
-  })
-
-  it('closes an approval event whose requests reach the member cap', () => {
-    expect(sealedEventRegistrationFull({ admission: 'approval', playerLimit: 4 }, 3, 128)).toBe(true)
-  })
-
-  it('closes an automatic event without a limit at the member cap', () => {
-    expect(sealedEventRegistrationFull({ admission: 'automatic', playerLimit: null }, 128, 128)).toBe(true)
+  it.each([
+    { event: 'an automatic event at its player limit', admission: 'automatic', playerLimit: 4, accepted: 4, members: 4, full: true },
+    {
+      event: 'an automatic event without a limit below the cap',
+      admission: 'automatic',
+      playerLimit: null,
+      accepted: 127,
+      members: 127,
+      full: false,
+    },
+    {
+      event: 'an automatic event without a limit at the cap',
+      admission: 'automatic',
+      playerLimit: null,
+      accepted: 128,
+      members: 128,
+      full: true,
+    },
+    {
+      event: 'an approval event with requests beyond its places',
+      admission: 'approval',
+      playerLimit: 4,
+      accepted: 3,
+      members: 10,
+      full: false,
+    },
+    { event: 'an approval event with every place accepted', admission: 'approval', playerLimit: 4, accepted: 4, members: 4, full: true },
+    {
+      event: 'an approval event whose requests reach the cap',
+      admission: 'approval',
+      playerLimit: 4,
+      accepted: 3,
+      members: 128,
+      full: true,
+    },
+  ] as const)('reads $event as full: $full', ({ admission, playerLimit, accepted, members, full }) => {
+    expect(sealedEventRegistrationFull({ admission, playerLimit }, accepted, members)).toBe(full)
   })
 })
 
 describe('sealedEvent places', () => {
-  it('seats a 2v1 in no fewer than three places', () => {
-    expect(sealedEventMinimumPlaces('2v1')).toBe(3)
+  it.each([
+    ['2v1', undefined, 3],
+    // A legacy event is a duel.
+    [null, undefined, 2],
+    // Entrants already accepted keep their places, and doubles round up to whole teams.
+    ['1v1', 5, 5],
+    ['2v2', 5, 6],
+  ] as const)('needs for a %s with %s accepted at least %i places', (format, accepted, places) => {
+    expect(sealedEventMinimumPlaces(format, accepted)).toBe(places)
   })
 
-  it('never goes below the entrants already accepted', () => {
-    expect(sealedEventMinimumPlaces('1v1', 5)).toBe(5)
-  })
-
-  it('rounds doubles up to whole teams', () => {
-    expect(sealedEventMinimumPlaces('2v2', 5)).toBe(6)
-  })
-
-  it('refuses an odd limit for doubles even when it is large enough', () => {
-    expect(sealedEventPlacesSeat('2v2', 5)).toBe(false)
-  })
-
-  it('accepts an even doubles limit', () => {
-    expect(sealedEventPlacesSeat('2v2', 6)).toBe(true)
-  })
-
-  it('refuses a limit below the shape', () => {
-    expect(sealedEventPlacesSeat('2v1', 2)).toBe(false)
-  })
-
-  it('seats any shape without a limit', () => {
-    expect(sealedEventPlacesSeat('2v2', null)).toBe(true)
-  })
-
-  it('reads a legacy event as a duel', () => {
-    expect(sealedEventMinimumPlaces(null)).toBe(2)
+  it.each([
+    ['refuses an odd limit for doubles even when it is large enough', '2v2', 5, false],
+    ['accepts an even doubles limit', '2v2', 6, true],
+    ['refuses a limit below the shape', '2v1', 2, false],
+    ['seats any shape without a limit', '2v2', null, true],
+  ] as const)('%s', (_title, format, limit, seats) => {
+    expect(sealedEventPlacesSeat(format, limit)).toBe(seats)
   })
 })
 
@@ -485,101 +459,46 @@ describe('seal reminders', () => {
 
 describe('sealedEventStage', () => {
   const open = { format: '1v1' as const, rosterLimit: 2_000, revealedAt: null }
-  const revealed = { ...open, revealedAt: 1 }
+  const doubles = { ...open, format: '2v2' as const }
+  const trial = { ...open, format: '2v1' as const }
+  const team = (teamId: string, ...userIds: string[]) => userIds.map((userId) => entry(userId, { teamId }))
+  const solo = entry('a', { requiredLimit: 2_000 })
+  const allied = (userId: string) => entry(userId, { requiredLimit: 1_000 })
+  const teams = [...team('t1', 'a', 'b'), ...team('t2', 'c', 'd')]
+  const request = entry('e', { status: 'pending', submitted: false })
+  const cases: [string, typeof open | typeof doubles | typeof trial, SealedEventRevealEntry[], ReturnType<typeof sealedEventStage>][] = [
+    ['a duel nobody is in', open, [], 'empty'],
+    ['a duel with only requests waiting', open, [request], 'approving'],
+    ['a duel whose one sealed entrant could otherwise be revealed', open, [entry('a'), request], 'approving'],
+    ['doubles with a request unanswered', doubles, [...teams, request], 'approving'],
+    ['a 2v1 whose rosters are sealed but sizes unassigned', trial, [entry('a'), entry('b'), entry('c')], 'sizing'],
+    ['a 2v1 whose players all have a size but none plays solo', trial, [allied('a'), allied('b'), allied('c')], 'sizing'],
+    ['a 2v1 whose allies are sized but not paired', trial, [solo, allied('b'), allied('c')], 'pairing'],
+    ['doubles whose rosters are sealed but teams unassigned', doubles, ['a', 'b', 'c', 'd'].map((id) => entry(id)), 'pairing'],
+    ['doubles whose only two players are already paired', doubles, team('t1', 'a', 'b'), 'recruiting'],
+    ['doubles with an odd number of players', doubles, [...teams, entry('e')], 'recruiting'],
+    ['a 2v1 of two players with one unsized, since no size unblocks it', trial, [solo, entry('b')], 'recruiting'],
+    ['a 2v1 whose sized players are too few for a solo and two allies', trial, [solo, allied('b')], 'recruiting'],
+    ['a duel still owed a roster', open, [entry('a'), entry('b', { submitted: false })], 'sealing'],
+    [
+      'doubles whose team owes its Force Disposition',
+      doubles,
+      teams.map((row) => ({ ...row, dispositionOwed: row.teamId === 't1' })),
+      'choosing',
+    ],
+    ['a duel whose reveal checklist passes', open, [entry('a')], 'ready'],
+  ]
 
-  it('is empty until someone is accepted', () => {
-    expect(sealedEventStage(open, [], false, 0)).toBe('empty')
+  it.each(cases)('reads the stage of %s', (_title, event, rows, stage) => {
+    expect(sealedEventStage(event, rows, false, 0)).toBe(stage)
   })
 
-  it('is approving while nobody is in but requests are waiting', () => {
-    expect(sealedEventStage(open, [entry('a', { status: 'pending' })], false, 0)).toBe('approving')
-  })
-
-  it('is approving while a doubles request is unanswered', () => {
-    const team = (userId: string) => entry(userId, { teamId: 't1' })
-    const teamTwo = (userId: string) => entry(userId, { teamId: 't2' })
-    expect(
-      sealedEventStage(
-        { ...open, format: '2v2' },
-        [team('a'), team('b'), teamTwo('c'), teamTwo('d'), entry('e', { status: 'pending' })],
-        false,
-        0,
-      ),
-    ).toBe('approving')
-  })
-
-  it('is sizing a 2v1 whose rosters are sealed but sizes unassigned', () => {
-    expect(sealedEventStage({ ...open, format: '2v1' }, [entry('a'), entry('b'), entry('c')], false, 0)).toBe('sizing')
-  })
-
-  it('is pairing a 2v1 whose allies are sized but not paired', () => {
-    const allied = (userId: string) => entry(userId, { requiredLimit: 1_000 })
-    expect(sealedEventStage({ ...open, format: '2v1' }, [entry('a', { requiredLimit: 2_000 }), allied('b'), allied('c')], false, 0)).toBe(
-      'pairing',
-    )
-  })
-
-  it('is pairing doubles whose rosters are sealed but teams unassigned', () => {
-    expect(sealedEventStage({ ...open, format: '2v2' }, [entry('a'), entry('b'), entry('c'), entry('d')], false, 0)).toBe('pairing')
-  })
-
-  it('is approving an approval duel whose one sealed entrant could otherwise be revealed', () => {
-    expect(sealedEventStage(open, [entry('a'), entry('b', { status: 'pending', submitted: false })], false, 0)).toBe('approving')
-  })
-
-  it('is recruiting doubles whose only two players are already paired', () => {
-    const team = (userId: string) => entry(userId, { teamId: 't1' })
-    expect(sealedEventStage({ ...open, format: '2v2' }, [team('a'), team('b')], false, 0)).toBe('recruiting')
-  })
-
-  it('is recruiting doubles with an odd number of players', () => {
-    const team = (userId: string, teamId: string) => entry(userId, { teamId })
-    expect(
-      sealedEventStage(
-        { ...open, format: '2v2' },
-        [team('a', 't1'), team('b', 't1'), team('c', 't2'), team('d', 't2'), entry('e')],
-        false,
-        0,
-      ),
-    ).toBe('recruiting')
-  })
-
-  it('is recruiting a 2v1 of two players with one unsized, since no size unblocks it', () => {
-    expect(sealedEventStage({ ...open, format: '2v1' }, [entry('a', { requiredLimit: 2_000 }), entry('b')], false, 0)).toBe('recruiting')
-  })
-
-  it('is recruiting a 2v1 whose sized players are too few for a solo and two allies', () => {
-    expect(
-      sealedEventStage({ ...open, format: '2v1' }, [entry('a', { requiredLimit: 2_000 }), entry('b', { requiredLimit: 1_000 })], false, 0),
-    ).toBe('recruiting')
-  })
-
-  it('is sizing a 2v1 whose players all have a size but none plays solo', () => {
-    const allied = (userId: string) => entry(userId, { requiredLimit: 1_000 })
-    expect(sealedEventStage({ ...open, format: '2v1' }, [allied('a'), allied('b'), allied('c')], false, 0)).toBe('sizing')
-  })
-
-  it('is sealing while a roster is still owed', () => {
-    expect(sealedEventStage(open, [entry('a'), entry('b', { submitted: false })], false, 0)).toBe('sealing')
-  })
-
-  it('is choosing while a team owes its Force Disposition', () => {
-    const team = (userId: string, teamId: string) => entry(userId, { teamId, dispositionOwed: teamId === 't1' })
-    expect(
-      sealedEventStage({ ...open, format: '2v2' }, [team('a', 't1'), team('b', 't1'), team('c', 't2'), team('d', 't2')], false, 0),
-    ).toBe('choosing')
-  })
-
-  it('is ready whenever the reveal checklist passes, as the reveal command decides', () => {
-    expect(sealedEventStage(open, [entry('a')], false, 0)).toBe('ready')
-  })
-
-  it('is playing once revealed with no finished battle', () => {
-    expect(sealedEventStage(revealed, [entry('a'), entry('b')], false, 0)).toBe('playing')
-  })
-
-  it('has results once a battle has finished', () => {
-    expect(sealedEventStage(revealed, [entry('a'), entry('b')], true, 0)).toBe('results')
+  it('is playing once revealed, and has results once a battle has finished', () => {
+    const revealed = { ...open, revealedAt: 1 }
+    expect([false, true].map((finished) => sealedEventStage(revealed, [entry('a'), entry('b')], finished, 0))).toEqual([
+      'playing',
+      'results',
+    ])
   })
 })
 
@@ -805,24 +724,14 @@ describe('what an event allows', () => {
 })
 
 describe('mayRevealSealedEvent', () => {
-  it('lets the organizer reveal without playing', () => {
-    expect(mayRevealSealedEvent(true, null, true)).toBe(true)
-  })
-
-  it('lets anyone playing a hidden-list game reveal', () => {
-    expect(mayRevealSealedEvent(false, { status: 'accepted' }, false)).toBe(true)
-  })
-
-  it('leaves a tournament’s reveal to its organizer', () => {
-    expect(mayRevealSealedEvent(false, { status: 'accepted' }, true)).toBe(false)
-  })
-
-  it('keeps a waiting request from revealing', () => {
-    expect(mayRevealSealedEvent(false, { status: 'pending' }, false)).toBe(false)
-  })
-
-  it('keeps a reader outside the sealed event from revealing', () => {
-    expect(mayRevealSealedEvent(false, null, false)).toBe(false)
+  it.each([
+    ['lets the organizer reveal without playing', true, null, true, true],
+    ['lets anyone playing a hidden-list game reveal', false, { status: 'accepted' }, false, true],
+    ['leaves a tournament’s reveal to its organizer', false, { status: 'accepted' }, true, false],
+    ['keeps a waiting request from revealing', false, { status: 'pending' }, false, false],
+    ['keeps a reader outside the sealed event from revealing', false, null, false, false],
+  ] as const)('%s', (_title, organizer, own, tournament, may) => {
+    expect(mayRevealSealedEvent(organizer, own, tournament)).toBe(may)
   })
 })
 
@@ -879,22 +788,13 @@ describe('sealedEventArmy', () => {
 })
 
 describe('isSealedEventOrganizer', () => {
-  const sealedEvent = { ownerId: 'owner' }
-
-  it('counts the owner', () => {
-    expect(isSealedEventOrganizer(sealedEvent, [], 'owner')).toBe(true)
-  })
-
-  it('counts an admin the owner chose', () => {
-    expect(isSealedEventOrganizer(sealedEvent, ['admin'], 'admin')).toBe(true)
-  })
-
-  it('leaves out everyone else', () => {
-    expect(isSealedEventOrganizer(sealedEvent, ['admin'], 'player')).toBe(false)
-  })
-
-  it('leaves out a signed-out reader', () => {
-    expect(isSealedEventOrganizer(sealedEvent, ['admin'], null)).toBe(false)
+  it.each([
+    ['counts the owner', 'owner', true],
+    ['counts an admin the owner chose', 'admin', true],
+    ['leaves out everyone else', 'player', false],
+    ['leaves out a signed-out reader', null, false],
+  ])('%s', (_title, reader, organizes) => {
+    expect(isSealedEventOrganizer({ ownerId: 'owner' }, ['admin'], reader)).toBe(organizes)
   })
 })
 

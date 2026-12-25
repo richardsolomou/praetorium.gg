@@ -8,6 +8,8 @@ const WEBP = await sharp({ create: { width: 960, height: 1280, channels: 3, back
   .webp()
   .toBuffer()
 const image = `data:image/webp;base64,${WEBP.toString('base64')}`
+const thumbnailRequest = (photoId: string, headers: Record<string, string> = {}) =>
+  new Request(`https://praetorium.gg/api/collection-photos/${photoId}?size=thumbnail`, { headers })
 const conditional = (photoId: string, etag = `"${photoId}"`) =>
   new Request(`https://praetorium.gg/api/collection-photos/${photoId}`, { headers: { 'If-None-Match': etag } })
 
@@ -76,6 +78,23 @@ function fakeRepository({ refuse = false } = {}) {
   }
 }
 
+async function uploaded() {
+  const { stored, objects } = memoryObjects()
+  const repository = fakeRepository()
+  const store = collectionPhotoStore(repository, () => objects)
+  return { stored, objects, repository, store, photoId: await store.upload('owner', 'warriors', image) }
+}
+
+/** A photo stored before thumbnails were. */
+function withoutThumbnail() {
+  const { stored, objects } = memoryObjects()
+  const repository = fakeRepository()
+  const photoId = randomUUID()
+  repository.photos.set(photoId, { userId: 'owner', entryId: 'warriors' })
+  stored.set(`collection-photos/${photoId}`, WEBP)
+  return { stored, objects, repository, photoId }
+}
+
 describe('collectionPhotoStore', () => {
   it('stores an uploaded photo privately and records it on the collection row', async () => {
     const { stored, objects } = memoryObjects()
@@ -124,11 +143,8 @@ describe('collectionPhotoStore', () => {
   })
 
   it('serves thumbnail bytes with a distinct validator', async () => {
-    const { stored, objects } = memoryObjects()
-    const store = collectionPhotoStore(fakeRepository(), () => objects)
-    const photoId = await store.upload('owner', 'warriors', image)
-    const request = new Request(`https://praetorium.gg/api/collection-photos/${photoId}?size=thumbnail`)
-    const response = await store.response(photoId, null, false, request)
+    const { stored, store, photoId } = await uploaded()
+    const response = await store.response(photoId, null, false, thumbnailRequest(photoId))
     expect([response.headers.get('etag'), Buffer.from(await response.arrayBuffer())]).toEqual([
       `"${photoId}-thumbnail-v1"`,
       Buffer.from(stored.get(`collection-photos/${photoId}.thumbnail.webp`)!),
@@ -152,22 +168,14 @@ describe('collectionPhotoStore', () => {
   })
 
   it('never rewrites the original while it backfills a thumbnail', async () => {
-    const { stored, objects } = memoryObjects()
-    const repository = fakeRepository()
-    const photoId = randomUUID()
-    repository.photos.set(photoId, { userId: 'owner', entryId: 'warriors' })
-    stored.set(`collection-photos/${photoId}`, WEBP)
+    const { objects, repository, photoId } = withoutThumbnail()
     const put = vi.spyOn(objects, 'put')
     await collectionPhotoStore(repository, () => objects).backfillThumbnails()
     expect(put.mock.calls.map(([key]) => key)).toEqual([`collection-photos/${photoId}.thumbnail.webp`])
   })
 
   it('removes a backfilled thumbnail when the photo was deleted during its write', async () => {
-    const { stored, objects } = memoryObjects()
-    const repository = fakeRepository()
-    const photoId = randomUUID()
-    repository.photos.set(photoId, { userId: 'owner', entryId: 'warriors' })
-    stored.set(`collection-photos/${photoId}`, WEBP)
+    const { stored, objects, repository, photoId } = withoutThumbnail()
     const put = objects.put
     objects.put = async (...args) => {
       await put(...args)
@@ -179,11 +187,7 @@ describe('collectionPhotoStore', () => {
   })
 
   it('queues a racing deletion when thumbnail cleanup fails after the original was removed', async () => {
-    const { stored, objects } = memoryObjects()
-    const repository = fakeRepository()
-    const photoId = randomUUID()
-    repository.photos.set(photoId, { userId: 'owner', entryId: 'warriors' })
-    stored.set(`collection-photos/${photoId}`, WEBP)
+    const { stored, objects, repository, photoId } = withoutThumbnail()
     const put = objects.put
     const remove = objects.delete
     objects.put = async (...args) => {
@@ -208,59 +212,29 @@ describe('collectionPhotoStore', () => {
   })
 
   it('generates a missing thumbnail on its first authorized read', async () => {
-    const { stored, objects } = memoryObjects()
-    const repository = fakeRepository()
-    const store = collectionPhotoStore(repository, () => objects)
-    const photoId = await store.upload('owner', 'warriors', image)
+    const { stored, store, photoId } = await uploaded()
     stored.delete(`collection-photos/${photoId}.thumbnail.webp`)
-    const response = await store.response(
-      photoId,
-      null,
-      false,
-      new Request(`https://praetorium.gg/api/collection-photos/${photoId}?size=thumbnail`),
-    )
+    const response = await store.response(photoId, null, false, thumbnailRequest(photoId))
     expect([response.status, stored.has(`collection-photos/${photoId}.thumbnail.webp`)]).toEqual([200, true])
   })
 
   it('revalidates a cached thumbnail without reading stored bytes', async () => {
-    const { objects } = memoryObjects()
-    const store = collectionPhotoStore(fakeRepository(), () => objects)
-    const photoId = await store.upload('owner', 'warriors', image)
+    const { objects, store, photoId } = await uploaded()
     vi.spyOn(objects, 'get').mockRejectedValue(new Error('read cached thumbnail'))
-    const response = await store.response(
-      photoId,
-      null,
-      false,
-      new Request(`https://praetorium.gg/api/collection-photos/${photoId}?size=thumbnail`, {
-        headers: { 'If-None-Match': `"${photoId}-thumbnail-v1"` },
-      }),
-    )
+    const response = await store.response(photoId, null, false, thumbnailRequest(photoId, { 'If-None-Match': `"${photoId}-thumbnail-v1"` }))
     expect([response.status, await response.text()]).toEqual([304, ''])
   })
 
   it.each(['held', 'removed'] as const)('revokes a cached thumbnail when the photo becomes %s', async (state) => {
-    const { objects } = memoryObjects()
-    const repository = fakeRepository()
-    const store = collectionPhotoStore(repository, () => objects)
-    const photoId = await store.upload('owner', 'warriors', image)
+    const { repository, store, photoId } = await uploaded()
     if (state === 'held') repository.photos.get(photoId)!.held = true
     if (state === 'removed') repository.photos.delete(photoId)
-    const response = await store.response(
-      photoId,
-      null,
-      false,
-      new Request(`https://praetorium.gg/api/collection-photos/${photoId}?size=thumbnail`, {
-        headers: { 'If-None-Match': `"${photoId}-thumbnail-v1"` },
-      }),
-    )
+    const response = await store.response(photoId, null, false, thumbnailRequest(photoId, { 'If-None-Match': `"${photoId}-thumbnail-v1"` }))
     expect([response.status, response.headers.get('cache-control')]).toEqual([404, 'no-store'])
   })
 
   it('keeps deletion records until both objects have been removed', async () => {
-    const { stored, objects } = memoryObjects()
-    const repository = fakeRepository()
-    const store = collectionPhotoStore(repository, () => objects)
-    const photoId = await store.upload('owner', 'warriors', image)
+    const { stored, objects, repository, store, photoId } = await uploaded()
     repository.deletions.push(photoId)
     const remove = objects.delete
     objects.delete = async (key) => {
@@ -300,11 +274,7 @@ describe('collectionPhotoStore', () => {
   })
 
   it('reports a thumbnail failure as an error only when the same photo fails on the next pass', async () => {
-    const { stored, objects } = memoryObjects()
-    const repository = fakeRepository()
-    const photoId = randomUUID()
-    repository.photos.set(photoId, { userId: 'owner', entryId: 'warriors' })
-    stored.set(`collection-photos/${photoId}`, WEBP)
+    const { objects, repository, photoId } = withoutThumbnail()
     repository.collectionPhotoIds = async (after) => (after === null ? [photoId] : [])
     objects.put = async () => {
       throw new Error('storage unavailable')
@@ -331,9 +301,7 @@ describe('collectionPhotoStore', () => {
   })
 
   it('lets browsers store a photo but requires access revalidation before reuse', async () => {
-    const { objects } = memoryObjects()
-    const store = collectionPhotoStore(fakeRepository(), () => objects)
-    const photoId = await store.upload('owner', 'warriors', image)
+    const { store, photoId } = await uploaded()
     const response = await store.response(photoId, null)
     expect([
       response.status,
@@ -344,9 +312,7 @@ describe('collectionPhotoStore', () => {
   })
 
   it('revalidates a cached photo without reading or sending its stored bytes again', async () => {
-    const { objects } = memoryObjects()
-    const store = collectionPhotoStore(fakeRepository(), () => objects)
-    const photoId = await store.upload('owner', 'warriors', image)
+    const { objects, store, photoId } = await uploaded()
     await store.response(photoId, null)
     vi.spyOn(objects, 'get').mockRejectedValue(new Error('read cached image'))
     const response = await store.response(photoId, null, false, conditional(photoId))
@@ -359,18 +325,13 @@ describe('collectionPhotoStore', () => {
   })
 
   it('sends the image when the cached validator differs', async () => {
-    const { objects } = memoryObjects()
-    const store = collectionPhotoStore(fakeRepository(), () => objects)
-    const photoId = await store.upload('owner', 'warriors', image)
+    const { store, photoId } = await uploaded()
     const response = await store.response(photoId, null, false, conditional(photoId, '"other"'))
     expect([response.status, Buffer.from(await response.arrayBuffer())]).toEqual([200, WEBP])
   })
 
   it.each(['held', 'removed'] as const)('refuses a cached photo after it becomes %s', async (state) => {
-    const { objects } = memoryObjects()
-    const repository = fakeRepository()
-    const store = collectionPhotoStore(repository, () => objects)
-    const photoId = await store.upload('owner', 'warriors', image)
+    const { repository, store, photoId } = await uploaded()
     await store.response(photoId, 'reader')
     if (state === 'held') await store.report('reader', photoId)
     if (state === 'removed') repository.photos.delete(photoId)
@@ -379,28 +340,21 @@ describe('collectionPhotoStore', () => {
   })
 
   it('checks the current viewer before revalidating a held photo cached by its owner', async () => {
-    const { objects } = memoryObjects()
-    const repository = fakeRepository()
-    const store = collectionPhotoStore(repository, () => objects)
-    const photoId = await store.upload('owner', 'warriors', image)
+    const { repository, store, photoId } = await uploaded()
     repository.photos.get(photoId)!.held = true
     await store.response(photoId, 'owner')
     expect((await store.response(photoId, null, false, conditional(photoId))).status).toBe(404)
   })
 
   it('keeps a missing object response uncacheable', async () => {
-    const { objects, stored } = memoryObjects()
-    const store = collectionPhotoStore(fakeRepository(), () => objects)
-    const photoId = await store.upload('owner', 'warriors', image)
+    const { stored, store, photoId } = await uploaded()
     stored.clear()
     const response = await store.response(photoId, 'owner')
     expect([response.status, response.headers.get('cache-control'), response.headers.get('etag')]).toEqual([404, 'no-store', null])
   })
 
   it('shows a photo a report holds to administrators only', async () => {
-    const { objects } = memoryObjects()
-    const store = collectionPhotoStore(fakeRepository(), () => objects)
-    const photoId = await store.upload('owner', 'warriors', image)
+    const { store, photoId } = await uploaded()
     await store.report('reader', photoId)
     expect([(await store.response(photoId, 'reader')).status, (await store.response(photoId, 'admin', true)).status]).toEqual([404, 200])
   })
@@ -426,10 +380,7 @@ describe('collectionPhotoStore', () => {
   })
 
   it('deletes the objects of dropped photos and clears their records', async () => {
-    const { stored, objects } = memoryObjects()
-    const repository = fakeRepository()
-    const store = collectionPhotoStore(repository, () => objects)
-    const photoId = await store.upload('owner', 'warriors', image)
+    const { stored, repository, store, photoId } = await uploaded()
     repository.deletions.push(photoId)
     expect([await store.drainDeletions(), stored.size, repository.deletions]).toEqual([1, 0, []])
   })

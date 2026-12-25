@@ -13,11 +13,10 @@ import { keywordsOf, type VsRoster, vsUnitAllowance } from '../core/vsDataRoster
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import { vsShelfKeywords } from '../core/vsDataShelf'
 import { vsOnlyLines, vsOnlySearchFields, vsUnitLineProfile } from './vsOnlySheet'
-import { battleSizesOf, vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
+import { battleSizesOf, vsUnitDefinitionOf } from './vsDataBuild'
 import { listPriceOf, nonMatchedPlayKindIn, rosterPrices, seedListPrice } from './catalogueUnit'
 import { completeSteps, type Steps, type Stepwise, stepwise } from './steps'
 
-/** Derived from one immutable catalogue snapshot. Search filters this list in memory. */
 const unitSummaryCache = new WeakMap<LoadedCatalogue, Map<string, Stepwise<UnitSummary[]>>>()
 
 const GROUP_BY_CATEGORY = new Map<string, UnitGroup>([
@@ -37,28 +36,20 @@ const GROUP_BY_CATEGORY = new Map<string, UnitGroup>([
   ['fortification', 'fortification'],
 ])
 
-/** The shelf a unit's category or keyword names put it on, the most telling first. */
+/** The most telling keyword wins. */
 export function shelfOfNames(names: readonly (string | undefined)[]): UnitGroup {
   const shelves = names.flatMap((name) => shelfOfCategory(name) ?? [])
   return (['epic-hero', 'character', 'battleline', 'transport'] as const).find((shelf) => shelves.includes(shelf)) ?? shelves[0] ?? 'other'
 }
 
-/** The shelf of a VS Data unit with no catalogue entry, the picker and a roster alike (`vsShelfKeywords`). */
 export const vsShelfOf = (definitions: VsDataDefinitions, unitId: string, own: readonly string[]): UnitGroup =>
   shelfOfNames(vsShelfKeywords(definitions, unitId, own))
 
 const shelfOfCategory = (name: string | undefined) => GROUP_BY_CATEGORY.get((name ?? '').trim().toLowerCase())
 
 /**
- * The pickable datasheets in a book, with the price of the smallest legal version
- * of each. Points are derived here and never stored: the data revision is what a
- * roster pins, and the number follows from it.
- *
- * Pricing is the same `buildUnit` the roster itself goes through, so a number in
- * the picker cannot disagree with the number the unit costs once added. Every
- * datasheet the book offers is priced: the largest is under two hundred and the
- * whole of it costs a fraction of a second, which is a great deal cheaper than a
- * page that silently ends at the letter I.
+ * Points come from the same `buildUnit` the roster goes through and are never stored, so the picker
+ * cannot disagree with what the unit costs once added.
  */
 export function unitsIn(loaded: LoadedCatalogue, catalogueId: string, query: string, options: UnitListOptions = {}): UnitSummary[] {
   return searchDatasheetEntries(unitSummaries(loaded, catalogueId, options).get(), query.trim().toLowerCase(), (unit) =>
@@ -66,7 +57,6 @@ export function unitsIn(loaded: LoadedCatalogue, catalogueId: string, query: str
   )
 }
 
-/** What search reads of a datasheet, by its VS Data records (`vsOnlySearchFields`). */
 export function searchFieldsOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string): DatasheetSearchFields | null {
   return vsOnlySearchFields(loaded, catalogueId, entryId)
 }
@@ -76,18 +66,16 @@ export type UnitListOptions = {
   battleSize?: number
   waivedRules?: readonly string[]
   detachmentIds?: readonly string[]
-  /** Also list Legends and Crucible datasheets, as the roster picker does. */
+  /** As the roster picker does. */
   nonMatchedPlay?: boolean
 }
 
-/** Whether a faction page narrows the book to its own faction, which VS Data's records say wherever it places the book. */
 const narrowsToFaction = (loaded: LoadedCatalogue, catalogueId: string, factionCards = false) =>
   Boolean(factionCards && vsDataOffer(loaded, catalogueId))
 
 /**
- * The detachments that would offer a datasheet the roster's own detachments hide, or null when they offer it or VS Data
- * doesn't read it: the ones VS Data's ally entries name where VS Data places the list and reads the datasheet, as its
- * checker reads them (`vsDataDetachmentsOffering`).
+ * Null when the roster's own detachments offer it or VS Data doesn't read it
+ * (`vsDataDetachmentsOffering`).
  */
 export function detachmentsUnlocking(loaded: LoadedCatalogue, catalogueId: string, entryId: string, detachmentIds: readonly string[]) {
   const name = unitNameOf(loaded, catalogueId, entryId)
@@ -118,7 +106,7 @@ function listOptions(
   return { included, battleSize, waivedRules, detachments, nonMatchedPlay }
 }
 
-/** The complete priced list `unitsIn` searches, built a datasheet per step and shared by every reader of the same list. */
+/** Built a datasheet per step and shared by every reader of the same list. */
 export function unitSummaries(loaded: LoadedCatalogue, catalogueId: string, options: UnitListOptions = {}): Stepwise<UnitSummary[]> {
   const listed = listOptions(loaded, catalogueId, options)
   return cachedIn(unitSummaryCache, loaded, summaryKey(catalogueId, listed), () =>
@@ -126,10 +114,7 @@ export function unitSummaries(loaded: LoadedCatalogue, catalogueId: string, opti
   )
 }
 
-/**
- * Supplies what `unitSummaries` would build for `options` from a list built earlier from the same snapshot, and the
- * list prices in it, unless a reader built them first.
- */
+/** Keeps a list a reader already built. */
 export function seedUnitSummaries(loaded: LoadedCatalogue, catalogueId: string, options: UnitListOptions, summaries: UnitSummary[]) {
   const listed = listOptions(loaded, catalogueId, options)
   cachedIn(unitSummaryCache, loaded, summaryKey(catalogueId, listed), () => ({ get: () => summaries, step: () => true }))
@@ -137,12 +122,12 @@ export function seedUnitSummaries(loaded: LoadedCatalogue, catalogueId: string, 
   for (const unit of summaries) seedListPrice(loaded, catalogueId, unit.id, unit.points)
 }
 
-// The complete, priced list is cached so each search filters in memory. Waived rules
-// change which datasheets the book offers and how many of each, so they belong in the key.
+// Waived rules change which datasheets the book offers and how many of each, so they belong in the
+// key.
 const summaryKey = (catalogueId: string, listed: ListOptions) =>
   `${JSON.stringify(listed.detachments.chosen.map((option) => option.id))}:${catalogueId}:${listed.included ? 'included' : 'all'}:${listed.battleSize ?? 'all'}:${[...listed.waivedRules].toSorted().join(',')}:${listed.nonMatchedPlay}`
 
-/** The datasheets `unitsIn` lists, in its order, without pricing each of them. */
+/** In `unitsIn`'s order, without pricing each of them. */
 export function unitIdsIn(loaded: LoadedCatalogue, catalogueId: string, options: UnitListOptions = {}): string[] {
   return completeSteps(listUnits(loaded, catalogueId, listOptions(loaded, catalogueId, options))).map((unit) => unit.id)
 }
@@ -165,10 +150,9 @@ function* listUnits(
   const chosenIds = detachments.chosen.map((option) => option.id)
   const refused = vsDataRefused(loaded, catalogueId, chosenIds)
 
-  // A unit's shelf is read from the keywords it holds in the list (`keywordsOf`), as a roster reads them: those its Detachments give it, as Runt Swarm's BATTLELINE Gretchin, and
-  // the conditional ones they meet, as Phobos Shadow Force's BATTLELINE Reivers. As above, a faction page leaves allies to
-  // the builder, and a list's Detachments hide what VS Data allies only to others. A faction page also lists the Legends
-  // units VS Data gives no points, which the builder never offers (`vsPageUnitsIn`).
+  // Shelved by the keywords held in the list, as Runt Swarm's BATTLELINE Gretchin; a faction page
+  // also lists the Legends units VS Data gives no points, which the builder never offers
+  // (`vsPageUnitsIn`).
   const vsShelved = loaded.vsRoster && vsRosterDefinitions(loaded.vsRoster)
   const vsList = vsShelved ? emptyVsRoster(loaded, catalogueId, { battleSize, detachmentIds: chosenIds }) : null
   const vsShelfKeywordsOf = (unitId: string, keywords: readonly string[]) =>
@@ -196,7 +180,8 @@ function* listUnits(
     .toSorted((left, right) => left.alliedOrder - right.alliedOrder || left.name.localeCompare(right.name))
   const units = []
   const kotc = battleSize !== undefined && isKotcLimit(battleSize)
-  // A VS unit's King of the Colosseum keywords are read in the list's Detachments, which can make it BATTLELINE.
+  // A VS unit's King of the Colosseum keywords are read in the list's Detachments, which can make
+  // it BATTLELINE.
   const kotcRead = kotc ? (vsList ?? emptyVsRoster(loaded, catalogueId, { battleSize, detachmentIds: chosenIds })) : null
   for (const unit of [...primary, ...allies]) {
     yield
@@ -210,16 +195,13 @@ function* listUnits(
 }
 
 /**
- * What King of the Colosseum reads of a datasheet: its keywords and printed Toughness, from its VS Data unit's keywords
- * and stat lines. Given the list
- * VS Data checks, the unit's keywords are those it holds there (`keywordsOf`): the conditional ones its Detachments meet,
- * as Troupe are BATTLELINE in two, and those their rules give it.
+ * Given the list VS Data checks, its keywords are those it holds there, as Troupe are BATTLELINE in
+ * two Detachments.
  */
 export function constructionFactsOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string, list: VsCheckedRoster = null) {
-  const definitions = vsDefinitionsOf(loaded)
-  const unitId = vsUnitIdOf(loaded, catalogueId, entryId)
-  const unit = unitId ? definitions?.get('unit', unitId) : undefined
-  if (!definitions || !unit) return null
+  const found = vsUnitDefinitionOf(loaded, catalogueId, entryId)
+  if (!found) return null
+  const { definitions, unit } = found
   const lines = vsOnlyLines(loaded, catalogueId, entryId, unit.id) ?? []
   // Read by its size alone, as the picker offers a unit before any wargear is chosen.
   const own = list?.definitions.get('unit', unit.id)
@@ -264,16 +246,12 @@ function* summarizeUnits(loaded: LoadedCatalogue, catalogueId: string, options: 
 
 const pickerLimits = new WeakMap<LoadedCatalogue, Map<string, number | null>>()
 
-/** A list's units as VS Data checks them, and its definitions; null where VS Data cannot place the list. */
+/** Null where VS Data cannot place the list. */
 export type VsCheckedRoster = { definitions: VsDataDefinitions; roster: VsRoster } | null
 
 /**
- * How many of one datasheet the roster may hold, or null when nothing limits it: VS Data's count where it checks the
- * datasheet in a list it can place.
- *
- * Asked with the battle size in hand, because the number the data carries is the
- * largest game's until a force says which game this is. A page with no roster
- * behind it — a faction's own datasheet list — has no battle size to give.
+ * Null when nothing limits it; the battle size matters because the number the data carries is the
+ * largest game's.
  */
 function limitOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string, checked: VsCheckedRoster) {
   const read = vsLimitsRoster(checked)
@@ -287,14 +265,10 @@ function limitOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string, 
   )
 }
 
-/** A list with no units yet as VS Data reads it. */
 const emptyVsRoster = (loaded: LoadedCatalogue, catalogueId: string, list: { battleSize?: number; detachmentIds: readonly string[] }) =>
   vsDataCheck(loaded.vsRoster, { catalogueId, detachmentIds: list.detachmentIds, limit: list.battleSize ?? 0 }, [])
 
-/**
- * The checked list VS Data's limits are read from. A list whose points name no battle size, as King of the Colosseum's
- * or a faction page with none, is read at the largest.
- */
+/** A list whose points name no battle size, as King of the Colosseum's, is read at the largest. */
 function vsLimitsRoster(checked: VsCheckedRoster): VsCheckedRoster {
   if (!checked) return null
   if (checked.roster.battleSize) return checked
@@ -302,16 +276,12 @@ function vsLimitsRoster(checked: VsCheckedRoster): VsCheckedRoster {
   return { ...checked, roster: { ...checked.roster, ...(largest ? { battleSize: largest.id } : {}) } }
 }
 
-/** A datasheet's name as a list shows it, its VS Data unit's. */
 function unitNameOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
   const unit = vsOnlyUnitOf(loaded, catalogueId, entryId)
   return unit && vsUnitName(unit)
 }
 
-/**
- * VS Data's allowance for a datasheet it checks and defines, in the list VS Data's limits are read from; null where it
- * reads none.
- */
+/** Null where VS Data does not define the datasheet. */
 function vsAllowanceOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string, read: VsCheckedRoster) {
   const name = unitNameOf(loaded, catalogueId, entryId)
   const unit = read && name ? vsDataChecks(loaded.vsRoster, catalogueId, { entryId, name }) : undefined
@@ -330,10 +300,10 @@ export function contextualUnitLimit(
 ) {
   const ruled = vsAllowanceOf(loaded, catalogueId, entryId, vsLimitsRoster(checked))
   if (!ruled) return { limit: 0, unlockedBy: null }
-  // A list playing without the list rules takes any number of a datasheet its army offers it, whatever else it holds.
+  // A list playing without the list rules takes any number of a datasheet its army offers it,
+  // whatever else it holds.
   const allowance = !enforces(waivedRules, 'list-rules') ? { limit: null, unlockedBy: null } : ruled
   if (!isKotcLimit(battleSize)) return allowance
-  // Read by its VS Data unit in the list, as the picker reads it (`constructionFactsOf`).
   const listed = constructionFactsOf(loaded, catalogueId, entryId, checked)
   const limit = minimumLimit(
     allowance.limit,

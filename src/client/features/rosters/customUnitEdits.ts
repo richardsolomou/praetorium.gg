@@ -52,10 +52,7 @@ const printedNumber = (value: string | undefined) => {
   return match ? Number(match[0]) : undefined
 }
 
-/**
- * A number stat's choices, worst to best, as the simulator's steppers run: the printed value as `undefined`, then
- * every value within reach of it inside the schema's bounds, with the stored one kept wherever an agent put it.
- */
+/** Worst to best, as the simulator's steppers run, with the stored value kept even outside the schema's bounds or the reach. */
 export function numberSteps(stat: keyof typeof NUMBERS, printed: string | undefined, current: number | undefined): Step<number>[] {
   const {
     min,
@@ -79,7 +76,6 @@ export function numberSteps(stat: keyof typeof NUMBERS, printed: string | undefi
 const diceText = ({ dice, sides, bonus }: { dice: number; sides: number; bonus: number }) =>
   dice ? `${dice > 1 ? dice : ''}D${sides}${bonus ? `+${bonus}` : ''}` : String(bonus)
 
-/** The dice an Attacks or Damage figure rolls, as the simulator reads them, or none for a flat number. */
 export const DICE_KINDS = [
   [0, 'Flat'],
   [3, 'D3'],
@@ -142,12 +138,9 @@ export function diceCountSteps(printed: string | undefined, current: string | un
 }
 
 /**
- * A line's invulnerable save: none, then each roll from worst to best, the printed one (or none) as `undefined`. A line
- * the statline prints no save for may still hold saves against some attacks or on a condition (`typedSaves`): those
- * are its printed ones, which none takes away and a roll replaces, as `withCustomLines` applies them. Their choice reads
- * as the best of them, starred, as the stepper has room for no more; a note beside it names them. Only the line's own
- * save: an Enhancement's or wargear's, which still apply where better, show in the pane's saves beside it, so every roll
- * stays on offer, the stored one among them.
+ * Printed saves some lines hold only against some attacks (`typedSaves`) read as the best of them, starred, which none
+ * takes away and a roll replaces (`withCustomLines`); a wargear's or Enhancement's save is shown apart, so every roll
+ * stays on offer.
  */
 export function invulnerableSteps(printed: string | undefined, typed?: { best: number }): Step<number | null>[] {
   const base = printedNumber(printed)
@@ -166,7 +159,7 @@ export function typedSaves(saves: readonly VsDataInvulnerableSave[], ids: readon
   }
 }
 
-/** `lines` with `field` set on each of `ids`, or cleared where `value` is `undefined`, dropping what ends up empty. */
+/** Clears the field where `value` is `undefined`, dropping what ends up empty. */
 function withField<T extends object>(lines: Record<string, T> | undefined, ids: readonly string[], field: keyof T, value: unknown) {
   const next: Record<string, T> = { ...lines }
   for (const id of ids) {
@@ -183,7 +176,6 @@ const withLines = <K extends 'units' | 'weapons'>(custom: CustomUnit, key: K, li
   return lines ? { ...rest, [key]: lines } : rest
 }
 
-/** A custom unit with one stat set on unit lines, or put back as printed where `value` is `undefined`. */
 export const withUnitStat = <S extends UnitStat>(custom: CustomUnit, ids: readonly string[], stat: S, value: UnitStats[S] | undefined) =>
   withLines(custom, 'units', withField(custom.units, ids, stat, value))
 
@@ -200,8 +192,8 @@ export function withWeaponKeywords(custom: CustomUnit, id: string, printed: read
 export const unitLineOf = (profileId: string) => (profileId.startsWith('vs:') ? profileId.slice(3).split('|')[0]! : null)
 
 /**
- * The lines `custom` changes that `available`, every line the datasheet prints, no longer has, as after a data update
- * retires one: they change nothing (`withCustomLines`). None where the sheet names no VS Data line to tell by.
+ * A data update can retire a line, whose changes then do nothing (`withCustomLines`); none where the sheet names no VS
+ * Data line to tell by.
  */
 export function staleLines(custom: CustomUnit, available: { profiles: readonly { id: string }[] }) {
   const lines = available.profiles.flatMap((profile) => unitLineOf(profile.id) ?? [])
@@ -210,7 +202,6 @@ export function staleLines(custom: CustomUnit, available: { profiles: readonly {
   return [...Object.keys(custom.units ?? {}), ...Object.keys(custom.weapons ?? {})].filter((id) => !known.has(id))
 }
 
-/** `custom` without the changes it makes to `ids`. */
 export function withoutLines(custom: CustomUnit, ids: readonly string[]): CustomUnit {
   const drop = <T>(lines: Record<string, T> | undefined) => {
     const kept = Object.entries(lines ?? {}).filter(([id]) => !ids.includes(id))
@@ -219,20 +210,14 @@ export function withoutLines(custom: CustomUnit, ids: readonly string[]): Custom
   return withLines(withLines(custom, 'units', drop(custom.units)), 'weapons', drop(custom.weapons))
 }
 
-// One empty customisation, so a pane customising a unit with none yet keeps reading the same one.
 const NO_CUSTOM: CustomUnit = {}
 
-/**
- * What the loadout pane does with a unit's customisation. While customise mode is on (`onChange`), it shows the controls,
- * starting from no customisation, and nothing is written until a figure changes. Outside the mode it marks a customised
- * unit's changed figures and offers nothing to change them, as its readers see it.
- */
+/** Outside customise mode (without `onChange`) a customised unit's changed figures are marked and nothing offers to change them. */
 export function paneCustomStats(custom: CustomUnit | undefined, onChange: ((custom: CustomUnit) => void) | undefined) {
   if (onChange) return { custom: custom ?? NO_CUSTOM, onChange }
   return custom && isCustomPick({ custom: { units: custom.units, weapons: custom.weapons } }) ? { custom } : undefined
 }
 
-/** The statline's stats and the invulnerable save beside it, each marked where a customisation changes it. */
 const MARKED_UNIT_STATS: Partial<Record<DatasheetCharacteristicKind, UnitStat>> = {
   ...UNIT_STAT_OF,
   'invulnerable-save': 'invulnerable',
@@ -256,9 +241,8 @@ const kindsOf = <S extends string>(of: Partial<Record<DatasheetCharacteristicKin
   )
 
 /**
- * `sheet` with each figure `custom` changes marked as modified from the one `printed`, the sheet without the changes,
- * prints: so the pane reads as main's, with the changed figures shown as an Enhancement's are. What else modifies a
- * figure stays named after the customisation.
+ * So the pane reads as main's, with changed figures shown as an Enhancement's are, and whatever else modifies a figure
+ * stays named after the customisation.
  */
 export function markedCustomFigures<S extends Pick<Datasheet, 'profiles'>>(
   sheet: S,

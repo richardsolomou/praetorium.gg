@@ -1,18 +1,10 @@
 /**
- * Imports a corpus of army lists and ranks what the importer could not read.
- *
- * Tournament lists that placed are legal, so anything they lose on import is the importer's
- * or the catalogue's fault, or a list the player edited by hand. `fetch` adds the lists each
- * source publishes to its cache outside the repository (see `lib/importCorpusSources.ts`);
- * `run` reads a source's cache, or any directory of `.txt` lists, with its `index.json` naming
- * each list's faction and date.
+ * Ranks what the importer could not read of real lists; ones that placed are legal, so a loss is the importer's or the
+ * catalogue's fault, or a hand edit. `--live` imports against the upstream catalogue production serves, which takes minutes
+ * whenever upstream has moved.
  *
  *   pnpm exec tsx scripts/importCorpus.ts fetch [40kstats | lexmechanic | listforge | all]
  *   pnpm exec tsx scripts/importCorpus.ts run [directory] [--source 40kstats] [--since 2026-06-20] [--out results.json] [--live]
- *
- * `--live` imports against the catalogue a release would serve: production follows upstream sources past the pinned
- * snapshot, so a list can fail against the pin and import cleanly there. It follows them from the pin into a cache
- * beside the corpus, which takes a few minutes the first time and whenever upstream has moved.
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -86,8 +78,8 @@ function run(directory: string, since: string | undefined, out: string | undefin
   const newest = Math.max(0, ...results.map((result) => result.dataVersion ?? 0))
   const current = results.filter((result) => result.dataVersion === newest)
   if (newest) console.log(`${current.length} on the official app's newest data (v${newest}), ${current.filter(isClean).length} clean`)
-  // Why each unit that stays a catalogue pick does, by `ImportFallback`, in a fixed order so two runs compare line by line.
-  // Every such unit is heard with a reason, so `unreached` stays 0 unless that breaks; a list with no faction holds none.
+  // In a fixed order so two runs compare line by line; every such unit is heard with a reason, so `unreached` stays 0 unless
+  // that breaks.
   const why = new Map<string, number>(FALLBACKS.map((fallback) => [fallback, 0]))
   for (const result of results) for (const { fallback } of result.fallbacks) why.set(fallback, why.get(fallback)! + 1)
   const reported = [...why.values()].reduce((total, n) => total + n, 0)

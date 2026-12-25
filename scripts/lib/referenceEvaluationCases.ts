@@ -60,8 +60,8 @@ const referenceEvaluationFixtures: readonly Fixture[] = [
     name: 'referenced keyword name',
     expectedDocumentId: 'datasheet:adepta-sororitas:battle-sisters-squad',
     expectedSectionId: 'keyword-rules',
-    // Every datasheet has a section titled "Keyword rules", so its title alone ties them all; these are keyword names it
-    // lists, more than any one of its weapons has, whose profile would answer as well.
+    // Every datasheet has a "Keyword rules" section, so its title alone ties them all; six names are more than any weapon
+    // profile holds, which would answer as well.
     query: { kind: 'document-title-and-section-text', start: 3, words: 6 },
     kinds: ['datasheet'],
     faction: 'Adepta Sororitas',
@@ -127,7 +127,6 @@ const referenceEvaluationFixtures: readonly Fixture[] = [
     kinds: ['terrain'],
   },
   {
-    // A Legends datasheet's ability, found by its section ID alone.
     name: 'Legends ability by section ID',
     expectedDocumentId: 'datasheet:astra-militarum:iron-hand-straken-legends',
     expectedSectionId: 'ability-vs:astra-militarum.iron-hand-straken.cold-steel-and-courage',

@@ -11,7 +11,7 @@ const standingTotals = {
   points: z.number(),
 }
 
-/** A finished battle as `battle_results` holds it: what the leaderboard and achievements need, without folding its log. */
+/** What the leaderboard and achievements need of a finished battle, without folding its log. */
 export const battleResultSchema = z.object({
   token: z.string(),
   playerIds: z.array(z.string()),
@@ -19,15 +19,18 @@ export const battleResultSchema = z.object({
   scores: z.array(z.number()),
   concededBy: z.string().nullable(),
   manual: z.boolean(),
-  /** Set where the score was entered for a game not tracked here, which the leaderboard never counts. */
+  /**
+   * Set where the score was entered for a game not tracked here, which the leaderboard never
+   * counts.
+   */
   reported: z.literal(true).optional(),
-  /** The catalogue list each seat brought, so its army is named from whichever catalogue reads it. */
+  /** Its army is named from whichever catalogue reads the list. */
   built: z.array(
     z
       .object({ catalogueId: z.string(), edition: catalogueEditionSummarySchema.pick({ id: true, name: true, status: true }).optional() })
       .nullable(),
   ),
-  /** The saved list each seat fielded and its name then, which tell a player's lists' play history. */
+  /** A player's lists' play history reads these. */
   rosterIds: z.array(z.string().nullable()).optional(),
   rosterNames: z.array(z.string().nullable()).optional(),
   eventToken: z.string().nullable().optional(),
@@ -37,13 +40,13 @@ export type BattleResult = z.infer<typeof battleResultSchema>
 
 export const storedBattleResultSchema = z.object({ battleId: z.string(), finishedAt: time, result: z.string() })
 
-/** A result as the refresh writes it, with what the administrators' leaderboard check reads beside it. */
+/** Adds what the administrators' leaderboard check reads. */
 export const battleResultWriteSchema = storedBattleResultSchema.extend({
   handPoints: z.number().int().nonnegative().nullable().default(null),
   playedMs: time.nullable().default(null),
 })
 
-/** What administrators keep off the leaderboard, who decided it and when; for administrators only beyond the IDs. */
+/** Only the IDs are shown beyond administrators. */
 export const leaderboardExclusionSchema = z.object({
   kind: z.enum(['battle', 'player']),
   subjectId: z.string(),
@@ -52,7 +55,7 @@ export const leaderboardExclusionSchema = z.object({
 })
 export type LeaderboardExclusion = z.infer<typeof leaderboardExclusionSchema>
 
-/** A battle an administrator judged fine, and the reasons (`hintKey`) it was listed for then. */
+/** With the reasons (`hintKey`) it was listed for then. */
 export const leaderboardReviewSchema = z.object({
   battleId: z.string(),
   reasons: z.array(z.string()),
@@ -74,7 +77,7 @@ export const leaderboardCheckFactsSchema = z.object({
   ),
 })
 
-/** One seat's standing in one table after a battle: `table` is '' overall, or an army's slug. */
+/** `table` is '' overall, or an army's slug. */
 export const standingStepSchema = z.object({
   table: z.string(),
   playerId: z.string(),

@@ -4,9 +4,8 @@ import { NATIVE_EVENTS } from '../../src/contracts/nativeBridge'
 type AppLifecycle = { backgrounded: boolean }
 
 /**
- * Tells the page the app is back in the foreground, after the system may have dropped its connections without closing
- * them. The realtime client reconnects on the event. The `visibilitychange` bubbles like the browser's own, so focus
- * listeners on `window` hear it too, such as TanStack Query's, which refetches the screen in view.
+ * The realtime client reconnects on the event, and `visibilitychange` bubbles as the browser's own does so `window`
+ * focus listeners such as TanStack Query's hear it.
  */
 export const WEB_RESUME_SCRIPT = `window.dispatchEvent(new Event('${NATIVE_EVENTS.appResume}'));
 document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));

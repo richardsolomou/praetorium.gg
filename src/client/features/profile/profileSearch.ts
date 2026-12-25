@@ -25,10 +25,8 @@ function parsePlayerRosterSearch(search: Record<string, unknown>): PlayerRosterS
 }
 
 /**
- * The address carries the tab and that tab's own narrowing, so the record's and the battle list's filters never share a key.
- *
- * `tab` is deliberately not a loader dependency: every tab's data is fetched for
- * the first frame, so switching one is a render rather than a request.
+ * The record's and the battle list's filters never share a key, and `tab` is not a loader dependency, since every tab's data
+ * is fetched for the first frame.
  */
 export const readSearch = (search: Record<string, unknown>): ProfileSearch => {
   const size = Number(search.limit)

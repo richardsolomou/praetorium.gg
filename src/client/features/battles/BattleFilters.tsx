@@ -22,7 +22,7 @@ import { facetsOf, periodSearch } from '../../searchParams'
 import { localWorkQuery, useOnline } from '../../offline/reads'
 import { holdsBattleWork } from '../../../contracts/localState'
 import { factionFamilies } from '../../../core/factionFamilies'
-import { factionSelectGroups } from '../rosters/builder/factions'
+import { factionSlugGroups } from '../rosters/builder/factions'
 import { battleFilterOf, type BattleListSearch } from './battleSearch'
 import { DropdownMenuRadioItem } from '../../components/Menu'
 
@@ -87,9 +87,8 @@ export function BattleFilters({
   people: listed,
 }: {
   /**
-   * Which list the bar narrows and counts: one of the battles page's feeds, or the battles of one player, group or
-   * tournament. The battles page's own and a profile's are read from a seat, so they offer a result and name the other
-   * side the opponent.
+   * The battles page's own feeds and a profile's are read from a seat, so they offer a result and name the
+   * other side the opponent.
    */
   feed: BattleCountFeed
   search: BattleListSearch
@@ -119,17 +118,12 @@ export function BattleFilters({
     ...battleCountsQuery(feed, battleFilterOf(search)),
     enabled: online && (signedIn || (view !== 'mine' && view !== 'friends')),
   })
-  // The previous filter's counts stay while this one's load, but they could refuse a choice this filter finds: no numbers
-  // meanwhile. Offline, or with a battle change still to sync, the list holds battles the service's count has not seen.
+  // The previous filter's counts could refuse a choice this filter finds, and offline or unsynced battles
+  // are ones the service's count has not seen, so there are no numbers meanwhile.
   const counts = !online || holdsBattleWork(localWork) || counted.isPlaceholderData ? undefined : (counted.data ?? undefined)
 
   const factions = index?.factions ?? []
-  const families = factionFamilies(factions)
-  const factionGroups = factionSelectGroups(
-    families.map((faction) => ({ ...faction, id: faction.slug })),
-    new Set(families.filter((faction) => favourites.has(faction.id)).map((faction) => faction.slug)),
-  )
-  /** The detachments of the armies chosen, by the name a battle records. */
+  const factionGroups = factionSlugGroups(factionFamilies(factions), favourites)
   const detachmentsOf = (chosen: readonly string[] | undefined): SearchableGroup[] => {
     const names = new Set(
       factions
@@ -151,16 +145,13 @@ export function BattleFilters({
       key: 'player',
       label: seated ? 'Opponent' : view === 'friends' ? 'Friend' : 'Player',
       pinned: organised,
-      groups: [
-        {
-          label: '',
-          items: (people ?? []).map((person) => ({
-            label: person.name,
-            value: person.id,
-            icon: <PlayerAvatar name={person.name} image={person.image} className="size-5 text-3xs" />,
-          })),
-        },
-      ],
+      groups: ungrouped(
+        (people ?? []).map((person) => ({
+          label: person.name,
+          value: person.id,
+          icon: <PlayerAvatar name={person.name} image={person.image} className="size-5 text-3xs" />,
+        })),
+      ),
     },
     { key: 'size', label: 'Battle size', groups: SIZE, pinned: true },
     // Every battle of a group or tournament is organised, so asking for one would narrow nothing.

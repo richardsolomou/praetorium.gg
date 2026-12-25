@@ -29,7 +29,7 @@ import { RETIRED_RULES_VERSION } from '../../core/catalogueEdition'
 
 type SyncKind = OfflineActionKind | 'roster' | 'battle-command'
 
-/** Answers a sync the player has to review on their device, which the request metrics would otherwise count as a success. */
+/** The request metrics would otherwise count such a sync as a success. */
 async function unsynced<T extends { outcome: string }>(userId: string, kind: SyncKind, answer: T, cause?: string) {
   if (answer.outcome === 'refused' || answer.outcome === 'conflict')
     app().telemetry.posthog.capture({
@@ -60,7 +60,7 @@ async function syncRefusal(userId: string, kind: SyncKind, error: unknown) {
   throw error
 }
 
-/** The signed-in player, refused unless they queued the work themselves rather than while impersonated. */
+/** Refused while impersonated, unless the player queued the work themselves. */
 async function requireOwner(owner: string) {
   const player = await requireUser()
   if (player.id !== owner || player.impersonatedBy) throw new Response('Sign in to the account that saved these changes', { status: 401 })
@@ -212,8 +212,7 @@ export const syncBattleCommand = createServerFn({ method: 'POST' })
               { outcome: 'refused' as const, message: 'You do not own the captured roster.' },
               'roster-not-owned',
             )
-          // A referee's list fielded for a player, named or the seat they act from, carries that player's alerts and none of
-          // the list's notes, as online.
+          // A referee's list fielded for a player carries that player's alerts and none of the list's notes, as online.
           const fieldedFor = await instance.service.refereeFieldsFor(data.token, player.id, command.playerId)
           // A device that predates custom budgets captured none; the saved roster's own budget applies.
           const draft = { ...captured, pointsBudget: captured.pointsBudget === undefined ? owned.pointsBudget : captured.pointsBudget }

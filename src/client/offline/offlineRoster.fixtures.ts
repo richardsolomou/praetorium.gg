@@ -5,13 +5,13 @@ import { packRuntimeData } from '../../contracts/runtimeData'
 import { TREELESS_FILES } from '../../contracts/offlineReference'
 import { vsRosterData } from '../../shared/vsDataLegality'
 import type { VsLoaded } from '../../shared/vsLoaded'
+import { record } from '../../core/vsRecord.fixtures'
 
 /**
  * Roster data carrying its release's construction, as every download's does since its roster data carried it: one unit
  * for a book's `unit` datasheet, marked an exact copy, so the device reads the download (`readsVsData`).
  */
 export function offlineRoster() {
-  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const roster = vsRosterData(
     {
       release: 'test',

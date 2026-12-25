@@ -8,9 +8,8 @@ export type PreviewDrawn = { id: number; png: Uint8Array<ArrayBuffer> } | { id: 
 const DRAWING_MS = 15_000
 
 /**
- * Draws preview images in one worker, started with the first: a picture takes up to a second of its thread, which on the
- * server's own would hold every other request. A worker that stops, or is stopped for taking too long, fails the drawings
- * it held, and the next drawing starts another.
+ * A picture takes up to a second of its thread, so one worker draws them all; one that stops, or is stopped for taking
+ * too long, fails the drawings it held, and the next drawing starts another.
  */
 export function previewDrawer(start: () => Worker, timeoutMs = DRAWING_MS) {
   type Held = Map<number, { resolve: (png: Uint8Array<ArrayBuffer>) => void; reject: (error: unknown) => void }>

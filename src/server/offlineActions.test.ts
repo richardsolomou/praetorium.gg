@@ -6,19 +6,26 @@ import { sealedEventRosterFixture } from './sealedEventRoster.fixtures'
 
 vi.mock('./app', () => ({ app: vi.fn() }))
 
-it.each(['preview', 'released', 'retired'] as const)('submits a queued %s sealed event seal with frozen rules metadata', async (status) => {
-  const { saved, catalogue, rules, edition } = sealedEventRosterFixture(status)
+type Fixture = ReturnType<typeof sealedEventRosterFixture>
+function sealing(roster: Fixture['saved'], { catalogue, rules }: Fixture) {
   const submit = vi.fn().mockResolvedValue({ format: '1v1', requiredLimit: 1000 })
   vi.mocked(app).mockReturnValue({
     telemetry: { posthog: { capture: vi.fn() } },
     repository: { abilityRemindersByUser: async () => [] },
     service: {
-      rosterService: { usableRoster: async () => ({ roster: saved, lentBy: null }) },
+      rosterService: { usableRoster: async () => ({ roster, lentBy: null }) },
       sealedEventService: { submitSealedEventRoster: submit },
     },
     catalogueFor: async () => catalogue,
     rulesFor: async () => rules,
   } as never)
+  return submit
+}
+
+it.each(['preview', 'released', 'retired'] as const)('submits a queued %s sealed event seal with frozen rules metadata', async (status) => {
+  const fixture = sealedEventRosterFixture(status)
+  const { saved, catalogue, edition } = fixture
+  const submit = sealing(saved, fixture)
   await offlineActions.submitSealedEventRoster('player', {
     token: 'tournament',
     rosterId: saved.id,
@@ -36,19 +43,10 @@ it.each(['preview', 'released', 'retired'] as const)('submits a queued %s sealed
 })
 
 it('seals a roster a device captured before its alerts moved to the account', async () => {
-  const { saved, catalogue, rules } = sealedEventRosterFixture('released')
-  const submit = vi.fn().mockResolvedValue({ format: '1v1', requiredLimit: 1000 })
+  const fixture = sealedEventRosterFixture('released')
+  const { saved, catalogue } = fixture
   const prep = { stratagems: [], secondaries: [], remindersEnabled: true }
-  vi.mocked(app).mockReturnValue({
-    telemetry: { posthog: { capture: vi.fn() } },
-    repository: { abilityRemindersByUser: async () => [] },
-    service: {
-      rosterService: { usableRoster: async () => ({ roster: { ...saved, prep }, lentBy: null }) },
-      sealedEventService: { submitSealedEventRoster: submit },
-    },
-    catalogueFor: async () => catalogue,
-    rulesFor: async () => rules,
-  } as never)
+  const submit = sealing({ ...saved, prep }, fixture)
   const reminder = {
     key: 'datasheet:charge:0',
     ability: 'Charge',

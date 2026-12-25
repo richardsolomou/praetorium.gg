@@ -5,10 +5,9 @@ import type { DueCard } from '../../scoring'
 export type ScoringAnswers = Record<string, number[]>
 
 /**
- * A card as the sheet asks it. A primary's end-of-battle payouts are asked apart from
- * the round's, under a key of their own, since the round's cap does not hold them back
- * and a press on one of the round's rows would otherwise answer them too. A part keeps
- * the card it came from and its rows' places in it, since drafts are saved in that shape.
+ * A primary's end-of-battle payouts are asked apart from the round's, as the round's cap does not hold
+ * them back; a part keeps the card it came from and its rows' places in it, since drafts are saved in that
+ * shape.
  */
 export type SheetCard = DueCard & { cardKey: string; endOfBattle?: true; whole?: { awards: readonly MissionAward[]; at: number[] } }
 
@@ -33,11 +32,8 @@ export function askFinalApart(cards: readonly DueCard[]): SheetCard[] {
 }
 
 /**
- * The sheet's answers from a saved draft. A split card's draft stays in the unsplit card's
- * shape under its own key, as clients from before the split save and read it, so every
- * client at the battle reads the same presses; the end-of-battle key only marks that part
- * answered while the round's rows are not. An answer counts while its card asks the same
- * number of payouts.
+ * A split card's draft stays in the unsplit card's shape under its own key, as clients from before the
+ * split save and read it; an answer counts only while its card asks the same number of payouts.
  */
 export function sheetAnswers(cards: readonly SheetCard[], saved: ScoringAnswers | undefined): ScoringAnswers {
   if (!saved) return {}

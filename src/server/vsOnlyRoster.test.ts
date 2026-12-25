@@ -6,23 +6,27 @@ import { datasheetReminderAbilities, fieldingReminders } from '../shared/reminde
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { rosterLoadoutDatasheets, savedPickRead } from '../shared/rosterReads'
 import { textFactsOfVsData } from '../shared/vsDataEffects'
-import { vsRosterDefinitions } from '../shared/vsDataLegality'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
-import { vsProfilesIndex } from '../shared/vsDataProfiles'
 import {
+  characterRecord,
   gladiusList,
   gladiusTaskForce,
+  gravisCaptain,
+  gravisCaptainPoints,
   intercessorSquad,
   pickRecords,
+  pricedUnit,
   spaceMarines,
   squadPick,
+  squadProfileRecords,
   vsOnlyCatalogue,
   vsOnlyLoaded,
   vsOnlyProfiled,
+  withEarlier,
 } from './vsOnly.fixtures'
+import { record } from '../core/vsRecord.fixtures'
 
-const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
-const captain = 'space-marines.captain-in-gravis-armour'
+const { unit: captain, entryId: captainEntry } = gravisCaptain
 const enhancement = (name: string) => `${gladiusTaskForce.id}.${name}`
 const [adept, armour, laurels] = [enhancement('adept-of-the-codex'), enhancement('artificer-armour'), enhancement('laurels-of-triumph')]
 
@@ -30,13 +34,7 @@ const [adept, armour, laurels] = [enhancement('adept-of-the-codex'), enhancement
 const captainRecords = {
   definitions: {
     unit: {
-      [captain]: record('Captain in Gravis Armour', {
-        faction: spaceMarines.faction,
-        coreAbilities: [],
-        factionKeywords: ['ADEPTUS ASTARTES'],
-        keywords: ['CHARACTER', 'IMPERIUM', 'INFANTRY', 'GRAVIS', 'ADEPTUS ASTARTES', 'CAPTAIN'],
-        sizes: [1],
-      }),
+      [captain]: characterRecord('Captain in Gravis Armour', ['CHARACTER', 'GRAVIS', 'CAPTAIN']),
     },
     model: { [`${captain}.captain`]: record('Captain in Gravis Armour', { unit: captain, min: 1, max: 1, wargear: {} }) },
     enhancement: Object.fromEntries(
@@ -64,14 +62,11 @@ const captainRecords = {
           ],
         },
       ],
-      units: [{ id: captain, name: 'Captain in Gravis Armour', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 90 }] }] }],
+      units: [gravisCaptainPoints],
     },
   ],
 } satisfies Parameters<typeof vsOnlyLoaded>[0]
 const loaded = vsOnlyCatalogue(vsOnlyLoaded(captainRecords))
-
-/** The saved datasheet entry the frozen maps read as the Captain. */
-const captainEntry = '152d-fdb1-dfcd-2251'
 
 /** A list of picks as the builder first adds them, each with `held` on top, priced and checked as the list is. */
 function listed(
@@ -211,26 +206,7 @@ it('names the Enhancement a Detachment gives a pick with no tree on its own, on 
 
 describe('a King of the Colosseum list with no BSData definitions', () => {
   // The squad with the stat line VS Data prints for it, which no catalogue tree prints.
-  const released = vsOnlyLoaded({
-    definitions: {
-      'unit-profile': {
-        [`${intercessorSquad.unit}.line`]: record('Intercessor Squad', {
-          unit: intercessorSquad.unit,
-          movement: 6,
-          toughness: 4,
-          save: 3,
-          wounds: 2,
-          leadership: 6,
-          objectiveControl: 2,
-        }),
-      },
-    },
-  })
-  const lined: LoadedCatalogue = {
-    ...vsOnlyCatalogue(released),
-    // VS Data's stat lines by its own unit IDs, as the release loader indexes every unit it prices.
-    vsProfiles: vsProfilesIndex(vsRosterDefinitions(released.vsRoster!), {}, null, [], () => undefined),
-  }
+  const lined = vsOnlyProfiled(vsOnlyLoaded(squadProfileRecords))
 
   it('reads a unit’s Toughness from its VS Data stat line, so the format can check it', () => {
     const list = { ...gladiusList, limit: 600 }
@@ -251,7 +227,7 @@ describe('a VS pick kept in the release it was saved in', () => {
     },
   })
   const current = vsOnlyCatalogue()
-  const kept = { ...current, vsRosterIn: (version: string) => (version === 'earlier' ? (earlier.vsRoster ?? null) : null) }
+  const kept = withEarlier(current, earlier)
 
   it('is shelved by that release, where its models make it a Character’s, not by the current one’s Battleline', () => {
     const pick: RosterPick = {
@@ -375,19 +351,16 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
       {
         id: spaceMarines.faction,
         detachments: [],
-        units: [
-          { id: veteran, name: 'Test Veteran', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 50 }] }] },
-          { id: herald, name: 'Test Herald', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 50 }] }] },
-        ],
+        units: [pricedUnit(veteran, 'Test Veteran', 1, 50), pricedUnit(herald, 'Test Herald', 1, 50)],
       },
       {
         id: sororitas.faction,
         detachments: [],
-        units: [{ id: priest.unit, name: 'Ministorum Priest', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 50 }] }] }],
+        units: [pricedUnit(priest.unit, 'Ministorum Priest', 1, 50)],
       },
     ],
   })
-  const catalogue = vsOnlyCatalogue(released)
+  const catalogue = vsOnlyProfiled(released)
   const read: LoadedCatalogue = {
     ...catalogue,
     vsRoster: {
@@ -411,8 +384,6 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
         }),
       },
     },
-    // VS Data's stat lines by its own unit IDs, as the release loader indexes every unit it prices.
-    vsProfiles: vsProfilesIndex(vsRosterDefinitions(released.vsRoster!), {}, null, [], () => undefined),
   }
   const list = { catalogueId: spaceMarines.catalogueId, detachmentIds: [...gladiusList.detachmentIds] }
   const picked = (entryId: string, book: string = list.catalogueId): RosterPick => ({
@@ -473,7 +444,7 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
         },
       },
     })
-    const kept = { ...read, vsRosterIn: (version: string) => (version === 'earlier' ? (earlier.vsRoster ?? null) : null) }
+    const kept = withEarlier(read, earlier)
     const pick: RosterPick = {
       entryId: intercessorSquad.entryId,
       rulesVersion: 'earlier',
@@ -537,11 +508,11 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
         {
           id: spaceMarines.faction,
           detachments: [],
-          units: [{ id: herald, name: 'Test Herald', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 50 }] }] }],
+          units: [pricedUnit(herald, 'Test Herald', 1, 50)],
         },
       ],
     })
-    const kept = { ...read, vsRosterIn: (version: string) => (version === 'earlier' ? (earlier.vsRoster ?? null) : null) }
+    const kept = withEarlier(read, earlier)
     const pick: RosterPick = {
       entryId: `vs:${herald}`,
       rulesVersion: 'earlier',
@@ -791,7 +762,7 @@ describe('the army rules a VS-only sheet prints', () => {
     factions: units.map(({ id, name }) => ({
       id: id.slice(0, id.indexOf('.')),
       detachments: [],
-      units: [{ id, name, tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 50 }] }] }],
+      units: [pricedUnit(id, name, 1, 50)],
     })),
   })
   const catalogue = vsOnlyCatalogue(released)
@@ -846,17 +817,13 @@ describe('a unit only VS Data defines, in a book with no tree', () => {
   const priced = (unit: string, name: string, points: number) => ({
     id: spaceMarines.faction,
     detachments: [],
-    units: [{ id: unit, name, tiers: [{ copies: { from: 1 }, costs: [{ models: 5, points }] }] }],
-  })
-  const catalogueOf = (released: ReturnType<typeof vsOnlyLoaded>): LoadedCatalogue => ({
-    ...vsOnlyCatalogue(released),
-    vsProfiles: vsProfilesIndex(vsRosterDefinitions(released.vsRoster!), {}, null, [], () => undefined),
+    units: [pricedUnit(unit, name, 5, points)],
   })
   const list = { catalogueId: spaceMarines.catalogueId, detachmentIds: [...gladiusList.detachmentIds] }
 
   it('names the wounds of each model line where its stat lines differ, as a battle tracks a Tempestor Prime among Scions', () => {
     const command = 'space-marines.vs-only-command-squad'
-    const read = catalogueOf(
+    const read = vsOnlyProfiled(
       vsOnlyLoaded({
         definitions: {
           unit: {
@@ -910,7 +877,7 @@ describe('a unit only VS Data defines, in a book with no tree', () => {
       },
       factions: [priced(cryptek, 'Test Cryptek', 50)],
     })
-    const catalogue = catalogueOf(released)
+    const catalogue = vsOnlyProfiled(released)
     const links = catalogue.vsRoster!.abilities ?? { records: { byId: {}, bySheet: {} }, names: {} }
     // VS Data names the record as the core ability it stands for.
     const read: LoadedCatalogue = {

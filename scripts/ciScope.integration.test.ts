@@ -128,18 +128,17 @@ function imageBuilt(jobs: { name: string; conclusion: string }[], apiFails = fal
   return { status: result.status, output: fs.existsSync(output) ? fs.readFileSync(output, 'utf8') : '' }
 }
 
-it('does not deploy an image skipped for documentation', () => {
-  expect(imageBuilt([{ name: 'build', conclusion: 'skipped' }])).toEqual({ status: 0, output: 'built=false\n' })
-})
-
-it('deploys the image produced by the reusable workflow', () => {
-  expect(imageBuilt([{ name: 'build / Preview image / build', conclusion: 'success' }])).toEqual({ status: 0, output: 'built=true\n' })
-})
-
-it('fails closed when no preview build job can be found', () => {
-  expect(imageBuilt([{ name: 'changes / changes', conclusion: 'success' }])).toEqual({ status: 5, output: '' })
-})
-
-it('fails closed when the preview build API cannot be read', () => {
-  expect(imageBuilt([], true)).toEqual({ status: 23, output: '' })
+it.each([
+  ['deploys no image when documentation skipped its build', [{ name: 'build', conclusion: 'skipped' }], false, 0, 'built=false\n'],
+  [
+    'deploys the image the reusable workflow produced',
+    [{ name: 'build / Preview image / build', conclusion: 'success' }],
+    false,
+    0,
+    'built=true\n',
+  ],
+  ['fails closed when no preview build job can be found', [{ name: 'changes / changes', conclusion: 'success' }], false, 5, ''],
+  ['fails closed when the preview build API cannot be read', [], true, 23, ''],
+])('%s', (_, jobs, apiFails, status, output) => {
+  expect(imageBuilt(jobs, apiFails)).toEqual({ status, output })
 })

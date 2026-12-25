@@ -9,7 +9,7 @@ type Item = HomeWidget['items'][number]
 
 const clip = (text: string) => clipped(text, 120)
 
-/** Campaign tags on the page a widget line opens, so the landing pageview records that the widget brought the player back. */
+/** The landing pageview then records that the widget brought the player back. */
 function widgetPath(path: string, kind: Item['kind']) {
   const url = new URL(path, 'https://praetorium.gg')
   url.searchParams.append('utm_source', 'praetorium-app')
@@ -18,7 +18,6 @@ function widgetPath(path: string, kind: Item['kind']) {
   return `${url.pathname}${url.search}${url.hash}`
 }
 
-/** The other side's names in one of the player's games, as the battle cards name them. */
 function opponents(battle: Battle, viewerId: string) {
   const seat = battle.playerIds.indexOf(viewerId)
   const side = battle.sides[seat]
@@ -26,10 +25,7 @@ function opponents(battle: Battle, viewerId: string) {
   return names.join(' & ') || 'your opponent'
 }
 
-/**
- * What waits on the player, in the order Home's In progress lists it: games under way, league games past their deadline,
- * lists an event needs, league games still to play, then tournaments entered. Only the first few fit on a widget.
- */
+/** In the order Home's In progress lists them; only the first few fit on a widget. */
 export function homeWidget(
   viewerId: string,
   {
@@ -75,7 +71,7 @@ export function homeWidget(
       kind: 'roster',
       title: clip(`${eventFullName(sealedEvent)} needs your roster`),
       detail: 'Seal your roster',
-      // The group page itself, not the game's address that redirects there: the redirect would drop the campaign tags.
+      // The group page itself, because the redirect from the game's address would drop the campaign tags.
       path: sealedEvent.group
         ? `/groups/${encodeURIComponent(sealedEvent.group.token)}?game=${encodeURIComponent(sealedEvent.token)}#game-${encodeURIComponent(sealedEvent.token)}`
         : `/tournaments/${encodeURIComponent(sealedEvent.token)}`,

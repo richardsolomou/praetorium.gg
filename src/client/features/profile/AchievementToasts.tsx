@@ -10,9 +10,8 @@ import { AchievementBadge } from './AchievementBadge'
 import { useRoundSummaryShowing } from '../battle/roundSummaryShowing'
 
 /**
- * Toasts each medal the signed-in player earns, with a way to their achievements tab. The server remembers which they
- * have been told of, so a medal is announced once across every device. A battle's medals arrive as its final summary
- * opens, so they wait until it closes rather than stacking over its button.
+ * The server remembers which medals were announced, so each shows once across every device; a battle's wait until its final
+ * summary closes rather than stacking over its button.
  */
 export function AchievementToasts({ userId }: { userId: string }) {
   const { data } = useQuery(newAchievementsQuery())

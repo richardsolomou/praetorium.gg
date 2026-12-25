@@ -12,7 +12,6 @@ import { battleOutcome, type BattleOutcome, opponentScore, sideScore, type Stand
 
 type Built = NonNullable<Roster['built']>
 
-/** One army a finished battle fielded, as discovery lists it: who played it, when, and under which rules. */
 export type PlayedArmy = {
   battle: string
   player: { id: string; name: string; colour?: string | null }
@@ -27,28 +26,25 @@ export type PlayedArmy = {
   waivedRules: NonNullable<Built['waivedRules']>
   /** What a copy would be saved under today, which discovery filters by. */
   copied: { catalogueId: string; detachmentIds: string[]; familyId: string }
-  /** The faction families it played against, whichever rules version each fielded, which the Against filter reads. */
+  /** Families, whichever rules version each fielded. */
   against: string[]
   unitCount: number
   playedAt: number
   outcome: PlayedOutcome
 }
 
-/** How the battle went for the side an army stood on, as standings count it. */
+/** For the side the army stood on, as standings count it. */
 type PlayedOutcome = {
   result: BattleOutcome
   conceded: boolean
   score: number
-  /** The best total among the opposing sides. */
   opponentScore: number
   opponents: StandingFaction[]
 }
 
 /**
- * The catalogue armies a finished battle fielded, one per seat that brought one.
- *
- * A pasted list names no catalogue army and a practice opponent is nobody's, so neither is listed, nor is an army that
- * fielded a custom unit or is a Combat Patrol, which Discover never shows. Who may read the battle is the caller's question: this reads only what was fielded.
+ * Leaves out pasted lists, practice opponents, custom units and Combat Patrols, which Discover never shows; who may read
+ * the battle is the caller's question.
  */
 export function playedArmies(
   history: { battle: { token: string; createdAt: number }; players: readonly { id: string; name: string; colour?: string | null }[] },
@@ -111,10 +107,7 @@ const PLAYED_FACETS = ['faction', 'detachment', 'rules', 'size', 'disposition', 
 export const playedArmyFilterActive = (filter: PlayedArmyFilter) =>
   Boolean(filter.q || filter.period || filter.from || filter.to || PLAYED_FACETS.some((key) => facetActive(filter[key])))
 
-/**
- * The parts of a played-army filter that are not about its catalogue, which `inDiscoveryScope` answers. The search also
- * reads the army's faction, named by the caller, and each opponent as "vs Orks".
- */
+/** Its catalogue is `inDiscoveryScope`'s to check; the search also reads `faction`, and each opponent as "vs Orks". */
 export function matchesPlayedArmy(army: PlayedArmy, filter: PlayedArmyFilter, now: number, faction?: string) {
   return (
     withinPeriod(army.playedAt, periodBounds(filter, now)) &&
@@ -136,9 +129,8 @@ function matchesArmySearch(army: PlayedArmy, q: string, faction: string | undefi
 }
 
 /**
- * A played army as a saved roster prices, under the ID its assessment and stored summary are kept by, with every input
- * pricing reads taken from the one fold of its battle's log its picks were read from, so a log that moved past the army's
- * digest never mixes the two. `fielded` is already that fold's copy (`playedCopy`), which the Unit filter read too.
+ * Every input comes from the one fold its picks were read from, so a log that moved past the army's digest never mixes the
+ * two; `fielded` is that fold's copy (`playedCopy`).
  */
 export const playedPriceable = (
   army: { battle: string; player: { id: string } },
@@ -166,10 +158,7 @@ export const playedPriceable = (
   }
 }
 
-/**
- * What a battle seat fielded, as a copy of it reads today (`copiedArmy`, the history reader): its book, Detachments and
- * picks. The Unit and loadout filters and pricing all read this one copy, never the IDs the log stored.
- */
+/** The Unit and loadout filters and pricing all read this one copy, never the IDs the log stored. */
 export function playedCopy(
   built: { catalogueId: string; detachmentIds?: readonly string[]; picks: readonly RosterPick[] },
   playedAt: number,

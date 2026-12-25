@@ -30,10 +30,7 @@ type AdminPhoto = {
 
 const NO_PHOTOS: AdminPhoto[] = []
 
-/**
- * Reported photos, hidden from everyone but their owners until an administrator keeps or removes each one, above every
- * unreported upload, newest first, so one nobody has reported yet can still be removed.
- */
+/** Reported photos lead, above every unreported upload, so one nobody has reported yet can still be removed. */
 export function AdminPhotos() {
   const queryClient = useQueryClient()
   const held = useQuery(heldCollectionPhotosQuery())
@@ -152,7 +149,6 @@ export function AdminPhotos() {
   )
 }
 
-/** Whose photo it is, linking to their collection, and when it was uploaded. */
 function PhotoCredit({ photo, stacked = false }: { photo: AdminPhoto; stacked?: boolean }) {
   const moment = useMoment()
   return (
@@ -171,7 +167,6 @@ function PhotoCredit({ photo, stacked = false }: { photo: AdminPhoto; stacked?: 
   )
 }
 
-/** The photo's review history and how many like it. */
 function PhotoFacts({ photo }: { photo: AdminPhoto }) {
   return (
     <span className="flex flex-wrap items-center gap-1.5">

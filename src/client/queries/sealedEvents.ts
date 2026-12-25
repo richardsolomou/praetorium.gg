@@ -27,7 +27,6 @@ import {
 export const sealedEventsQuery = () =>
   queryOptions({ queryKey: sealedEventsKey(), queryFn: () => listSealedEvents(), staleTime: SSR_STALE_TIME })
 
-/** Friends' sealed lists from revealed events the player can open. */
 export const friendSealedEventRostersQuery = () =>
   queryOptions({ queryKey: friendSealedEventRostersKey(), queryFn: () => listFriendSealedEventRosters(), staleTime: SSR_STALE_TIME })
 
@@ -43,7 +42,7 @@ export const outdatedSealedEventEntriesQuery = (rosterId: string) =>
     queryFn: () => outdatedSealedEventEntriesForRoster({ data: { rosterId } }),
     staleTime: SSR_STALE_TIME,
   })
-/** Whether the reader is waiting on a team meeting's next reveal: their own team's, or any while they run the event. */
+/** Their own team's reveal, or any while they run the event. */
 const awaitingPicks = (sealedEvent: {
   organizer: boolean
   teams: { size: number } | null
@@ -77,7 +76,7 @@ export const sealedEventBattlesQuery = (token: string, eventToken: string, filte
     battleFilterActive(filter) || order ? undefined : 5_000,
   )
 
-/** Under the sealed event's key, so every sealed event refresh also refreshes its table; battles finish less often than the list polls. */
+/** Under the sealed event's key, so every refresh of it also refreshes its table. */
 export const sealedEventResultsQuery = (token: string, eventToken: string) =>
   queryOptions({
     queryKey: sealedEventResultsKey(token, eventToken),

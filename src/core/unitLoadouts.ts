@@ -9,15 +9,15 @@ export const UNIT_LOADOUTS_MAX = 100
 const UNIT_LOADOUT_JOINED_MAX = 4
 
 /**
- * What a saved loadout keeps of a unit: its datasheet, squad size, wargear and nickname, by VS Data IDs where it has them,
- * read on the earlier rules version its wargear was chosen on where it moved from one.
+ * By VS Data IDs where the unit has them, read on the rules version its wargear was chosen on where it moved from an
+ * earlier one.
  */
 const unitLoadoutPickSchema = rosterPickSchema
   .pick({ entryId: true, models: true, choices: true, spreads: true, nickname: true, rulesVersion: true })
   .extend({ vs: vsPickSchema.pick({ models: true, options: true }).strict().optional() })
   .strict()
 
-/** A unit attached within the loadout, joining the loadout's own unit (0) or an earlier joined unit (1 onwards). */
+/** Joins the loadout's own unit (0) or an earlier joined unit (1 onwards). */
 const joinedPickSchema = unitLoadoutPickSchema
   .extend({
     attachedTo: z
@@ -32,7 +32,7 @@ export const unitLoadoutNameSchema = z.string().trim().min(1).max(UNIT_LOADOUT_N
 
 export const unitLoadoutSchema = z.object({
   name: unitLoadoutNameSchema,
-  /** The book that owns every datasheet, in the rules version it was saved from. */
+  /** Owns every datasheet, in the rules version it was saved from. */
   catalogueId: idSchema,
   pick: unitLoadoutPickSchema,
   joined: z
@@ -44,10 +44,7 @@ export const unitLoadoutSchema = z.object({
 })
 export type UnitLoadout = z.infer<typeof unitLoadoutSchema>
 
-/**
- * A loadout sent to the server, its book, datasheets and selections read against current IDs as a sent list's are
- * (`sentRosterIds`), so it stores no ID a read of it would still move.
- */
+/** Read against current IDs as a sent list is (`sentRosterIds`), so it stores no ID a read of it would still move. */
 export function sentLoadoutIds<T extends UnitLoadout>(loadout: T): T {
   const read = sentRosterIds({
     catalogueId: loadout.catalogueId,
@@ -77,10 +74,7 @@ function savedPick(pick: RosterPick, unit: PricedUnit): UnitLoadoutPick {
   }
 }
 
-/**
- * The other units of the attached unit `key` stands in, joined units in the order each can
- * name the one it joins. Only units of the same book can share one loadout.
- */
+/** In the order each can name the one it joins; only units of the same book can share one loadout. */
 export function joinedUnits<T extends GroupPick>(picks: readonly T[], key: number, rosterCatalogueId: string): T[] {
   const [host, ...joined] = attachedUnits(picks, key)
   if (!host) return []
@@ -98,11 +92,8 @@ export function joinedUnits<T extends GroupPick>(picks: readonly T[], key: numbe
 }
 
 /**
- * A roster unit, and optionally the units attached with it, as a saved loadout.
- *
- * The note, Warlord, enhancements, detachment upgrades and transport seat belong to the army the
- * unit stood in, so a loadout never carries them into another. Only a priced unit says which
- * choices are enhancements, so an unpriced one cannot be saved.
+ * Leaves out what belongs to the army the unit stood in: note, Warlord, enhancements, upgrades and transport seat; an
+ * unpriced unit cannot be saved, as only pricing says which choices are enhancements.
  */
 export function loadoutOf(
   group: readonly { pick: GroupPick; unit: PricedUnit | undefined }[],

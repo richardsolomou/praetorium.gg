@@ -15,14 +15,10 @@ import {
   pointsRows,
 } from '../../catalogueChanges'
 
-/** How many of a section's changes show before the rest wait behind a reveal; one left over shows too, rather than a reveal of one. */
+/** One left over shows too, rather than a reveal of one. */
 const CHANGE_PEEK = 8
 
-/**
- * Every change one update records, as the body of its row: one block per set of armies that share the same
- * changes, each split by section and set in under its armies. The armies are named on the index, and on an
- * army's page only when its changes differ by version.
- */
+/** The armies are named on the index, and on an army's page only when its changes differ by version. */
 export function UpdateChanges({
   groups,
   named,
@@ -32,7 +28,6 @@ export function UpdateChanges({
   groups: LinkedChangeGroup[]
   named: boolean
   omitted: number
-  /** Each army's mark by its family id, for those the faction index knows. */
   marks: ReadonlyMap<string, FactionPresentation>
 }) {
   const headed = named || groups.length > 1
@@ -60,7 +55,6 @@ export function UpdateChanges({
 
 const slugsOf = (group: LinkedChangeGroup) => [...new Set(group.factions.flatMap((faction) => faction.slug ?? []))].join(' ')
 
-/** The armies a block covers, each by its own mark, which falls back to a lozenge in the army's colour. */
 function GroupHeading({ group, marks }: { group: LinkedChangeGroup; marks: ReadonlyMap<string, FactionPresentation> }) {
   return (
     <h3 className="flex flex-wrap items-center gap-x-5 gap-y-2 font-sans text-base leading-snug font-semibold tracking-normal text-bone normal-case">
@@ -84,14 +78,12 @@ function GroupHeading({ group, marks }: { group: LinkedChangeGroup; marks: Reado
   )
 }
 
-/** Each outcome's chip, in the colour the system already gives it: Signal Amber for a price, Map Green added, red removed. */
 const OUTCOME_CHIP: Record<ChangeOutcome, { label: string; className: string }> = {
   repriced: { label: 'Points', className: 'border-discarded/50 bg-discarded/10 text-discarded' },
   added: { label: 'Added', className: 'border-achieved/50 bg-achieved/10 text-achieved' },
   removed: { label: 'Removed', className: 'border-destructive/50 bg-destructive/10 text-destructive' },
 }
 
-/** One section of a block: its changes, each behind its outcome's chip, the first few showing and the rest on request. */
 function ChangeList({ section, changes }: { section: ChangeSection; changes: LinkedChange[] }) {
   const [all, setAll] = useState(false)
   const peek = all || changes.length <= CHANGE_PEEK + 1 ? changes.length : CHANGE_PEEK

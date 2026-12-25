@@ -7,9 +7,8 @@ import { objectiveTerrainMarkers, pointInPolygon } from '../shared/terrainObject
 import { KIT_LETTERS, vsDataGeometry, vsDataZones, zoneDepths, type VsDataDeploymentMap, type VsDataLayout } from './vsDataTerrain'
 
 /**
- * Sorts a layout's markers into the setup the pack publishes for it: a marker in a deployment zone is that player's home,
- * the ones nearest the board's centre are central, and the rest are expansions owned by the territory they stand in.
- * Null when the markers cannot be read as that setup.
+ * A marker in a deployment zone is that player's home, the ones nearest the board's centre are central, and the rest
+ * are expansions owned by the territory they stand in; null when the markers cannot be read as that setup.
  */
 function missionObjectives(
   setup: VsDataMissionPack['layouts'][number]['objectiveSetup'],
@@ -36,7 +35,7 @@ function missionObjectives(
     const home = homes[index]
     if (home === 'attacker' || home === 'defender') return { id, position, type: 'home', player: home }
     if (central.has(index)) return { id, position, type: 'central' }
-    // The player's territory identifies their expansion marker. Control is decided during play.
+    // Control is decided during play.
     return { id, position, type: 'expansion', player: pointInPolygon(position, territory) ? 'attacker' : 'defender' }
   })
   const matches = (type: 'home' | 'expansion', owners: ObjectivePlayer[]) =>
@@ -51,7 +50,6 @@ function missionObjectives(
     : null
 }
 
-/** Marks each objective's footprints central or not, as the layout's setup sorts it. */
 function withCentral(geometry: TerrainGeometry, objectives: readonly MissionObjective[]): TerrainGeometry {
   const central = new Set(objectives.flatMap((objective) => (objective.type === 'central' ? [objective.id] : [])))
   return {
@@ -64,7 +62,7 @@ function withCentral(geometry: TerrainGeometry, objectives: readonly MissionObje
   }
 }
 
-/** The kit letters that do not mark exactly two of a battlefield's pieces, each with how many it marks. */
+/** Each with how many pieces it marks. */
 export function unpairedKitLetters(geometry: TerrainGeometry) {
   const marked = countBy(
     geometry.areas.flatMap((area) => area.markers),
@@ -73,7 +71,6 @@ export function unpairedKitLetters(geometry: TerrainGeometry) {
   return KIT_LETTERS.map((letter) => ({ letter, pieces: marked.get(letter) ?? 0 })).filter(({ pieces }) => pieces !== 2)
 }
 
-/** Each mission pack's deployments and layouts, by their VS Data IDs, drawn from VS Data's terrain records. */
 export function missionTerrain(packs: readonly VsDataMissionPack[], records: readonly VsDataTerrain[]) {
   const deployments: Deployment[] = []
   const terrainLayouts: TerrainLayout[] = []
@@ -108,7 +105,7 @@ export function missionTerrain(packs: readonly VsDataMissionPack[], records: rea
       let geometry = record ? vsDataGeometry(record) : null
       const objectives = geometry && deployment?.zones.length ? missionObjectives(layout.objectiveSetup, geometry, deployment) : null
       if (geometry && objectives) geometry = withCentral(geometry, objectives)
-      // The layout's card prints how deep its deployment zones run, which VS Data keeps as the zones themselves.
+      // The layout's card prints how deep its deployment zones run, which VS Data keeps only as the zones themselves.
       if (geometry && deployment?.zones.length) geometry = { ...geometry, measurements: zoneDepths(deployment.zones, geometry.board) }
       // The kit letters key the pieces to the instructions only when each letter marks the pair of pieces it names.
       if (geometry && unpairedKitLetters(geometry).length)

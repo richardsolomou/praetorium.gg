@@ -9,12 +9,11 @@ import { Button } from '@/components/ui/button'
 import { buttonClass } from '../../components/buttonClass'
 import { ROSTER_SEARCH_MAX_LENGTH, type RosterAudience } from '../../../core/rosterDiscovery'
 import { type Facet, facetText, parseFacet } from '../../../core/listFilter'
-import { byId, chunks, groupBy, uniqueBy } from '../../../core/collections'
-import { ROSTER_PICKS_MAX } from '../../../core/roster'
-import { detachmentRefusal } from '../../components/rosterSetup'
+import { uniqueBy } from '../../../core/collections'
 import { GAME_SIZES, battleSizeOptionLabel } from '../../../core/battle'
 import { tallyOf } from '../../../core/facetCounts'
 import { PageContent, PageHeader } from '../../components/Page'
+import { LoadFailed } from '../../components/LoadFailed'
 import { PageState } from '../../components/PageState'
 import { ungrouped } from '../../components/SearchableSelect'
 import { copyPlayedArmy, copyRoster, recordDiscoveryCopy, recordDiscoveryOpen } from '../../functions'
@@ -30,7 +29,6 @@ import {
   invalidateSavedRosters,
   meQuery,
   playedArmiesQuery,
-  priceQuery,
   type QueryData,
   rosterViewCountsQuery,
   discoverCountsQuery,
@@ -40,8 +38,7 @@ import {
 } from '../../queries'
 import { useListFactions } from '../../listFactions'
 import { errorMessage } from '../../queryClient'
-import { showsOptionalDatasheet, useHiddenDatasheetSources } from '../../datasheetSources'
-import { factionSelectGroups } from './builder/factions'
+import { factionSlugGroups } from './builder/factions'
 import { CreateRoster } from './CreateRoster'
 import { DiscoverSortMenu, NO_MATCHES_BESIDE_FILTERS, RosterSortMenu, ROSTER_ASSESSMENT_DIMENSIONS } from './RosterFilters'
 import { factionFamilies } from '../../../core/factionFamilies'
@@ -95,8 +92,8 @@ import { ROSTER_ACTIVITY_BATCH_SIZE, ROSTER_ENGAGEMENT_DAYS, type DiscoverList, 
 import { LiveRosterActivity, RosterActivityCounts } from './RosterActivityCounts'
 import { useDiscoverReloadScroll } from './discoverScroll'
 import { shortName } from './builder/factions'
-import { loadoutNames, loadoutParts, settableUnits, unitOf, withLoadouts } from './loadoutDimensions'
 import { isLoadout } from '../../../core/fieldedUnits'
+import { detachmentFilter, useUnitFilter } from './discoveryArmyFilters'
 import { UnitLikeDialog } from './UnitLikeDialog'
 import { unitAddressing } from './unitAddress'
 
@@ -136,7 +133,6 @@ export function RosterDiscoveryPage({
   const indexResult = useQuery(factionIndexQuery())
   const factions = indexResult.data?.factions ?? []
   const chosenFactions = chosenFactionsOf(discoveryFilter(address, factions), factions)
-  const hidden = useHiddenDatasheetSources()
   // Keep the full set for resolving unit filters from saved links and offer only the visible sources in the picker.
   const unitLists = useQueries({ queries: chosenFactions.map((faction) => unitsQuery(faction.id)) })
   const offered = unitLists.flatMap(({ data = [] }, index) =>
@@ -169,110 +165,19 @@ export function RosterDiscoveryPage({
   const { data: friendships } = useQuery({ ...friendshipsQuery(), enabled: view === 'friends' && Boolean(me) })
   const families = factionFamilies(factions)
   const details = useQueries({ queries: chosenFactions.map((faction) => factionQuery(faction.id)) })
-  // Each faction's detachments with what its own data says they cost, and the battle sizes that price them.
-  const factionGroups = factionSelectGroups(
-    families.map((faction) => ({ ...faction, id: faction.slug })),
-    new Set(families.filter((faction) => favourites.has(faction.id)).map((faction) => faction.slug)),
-  )
+  const factionGroups = factionSlugGroups(families, favourites)
   const severalArmies = new Set(chosenFactions.map((faction) => editionFamilyId(faction.id))).size > 1
   const emblems = new Map(factionGroups.flatMap(({ items }) => items.map(({ value, faction }) => [value, faction] as const)))
-  const offeredDetachments = byId(
-    chosenFactions.flatMap((faction, index) => {
-      const detail = details[index]?.data
-      const priced = byId(detail?.detachments ?? [])
-      return faction.detachments.map(({ id, name }) => ({
-        ...priced.get(id),
-        id,
-        name,
-        faction: faction.displayName,
-        // Within one faction every choice would wear the same emblem, which tells none apart.
-        emblem: severalArmies ? emblems.get(faction.slug) : undefined,
-        battleSizes: detail?.battleSizes,
-      }))
-    }),
+  const emblemOf = (slug: string) => (severalArmies ? emblems.get(slug) : undefined)
+  const detachments = detachmentFilter(
+    chosenFactions,
+    details.map(({ data }) => data),
+    facets.size,
+    emblemOf,
   )
-  // A list at any battle size the filter allows could take a combination, so it is refused only when every one refuses
-  // it, with the reason the largest gives. A list is one faction's, so only that faction's choices limit it.
-  const sizeLimits = facets.size?.in.length ? facets.size.in.map(Number) : GAME_SIZES.map(({ limit }) => limit)
-  const refuseDetachment = (value: string, others: readonly string[]) => {
-    const detachment = offeredDetachments.get(value)
-    const chosen = others.flatMap((id) => offeredDetachments.get(id) ?? []).filter((other) => other.faction === detachment?.faction)
-    if (!detachment || !chosen.length) return null
-    const refusals = sizeLimits.map((limit) => detachmentRefusal(detachment, chosen, limit, [], detachment.battleSizes))
-    return refusals.every(Boolean) ? refusals.at(-1)!.reason : null
-  }
-  const detachmentGroups = [...groupBy(offeredDetachments.values(), (detachment) => detachment.faction)].map(([label, detachments]) => ({
-    label,
-    items: detachments
-      .toSorted((left, right) => (left.points ?? Infinity) - (right.points ?? Infinity) || left.name.localeCompare(right.name))
-      .map(({ id, name, points, emblem }) => ({
-        label: name,
-        value: id,
-        faction: emblem,
-        ...(points == null
-          ? {}
-          : {
-              content: (
-                <>
-                  {name}
-                  <span className="text-faint"> · {points} DP</span>
-                </>
-              ),
-            }),
-      })),
-  }))
-  const chosenUnits = facets.unit?.in ?? []
-  const unitValues = [...chosenUnits, ...(facets.unit?.out ?? [])]
-  // Keep a saved filter editable even when its unit's source is hidden for new choices, or no row lists it (`unitAddressing`).
-  const selectedUnitIds = new Set(unitValues.map(unitOf))
-  const availableUnits = unique.filter((unit) => selectedUnitIds.has(unit.id) || (!unit.listedAs && showsOptionalDatasheet(unit, hidden)))
-  const listedUnits = unique.filter((unit) => !unit.listedAs || selectedUnitIds.has(unit.id))
-  const unitName = (id: string) => unique.find((unit) => unit.id === id)?.name
-  // The Detachments chosen for one faction, which offer its Enhancements.
-  const detachmentsOf = (catalogueId: string) =>
-    (facets.detachment?.in ?? []).filter((id) =>
-      chosenFactions.find((faction) => faction.id === catalogueId)?.detachments.some((detachment) => detachment.id === id),
-    )
-  // The empty list's limits say what a unit VS Data fields starts as, as the builder adds it: a datasheet no catalogue tree
-  // builds, as every one of a rules version VS Data alone holds, prices only from that first pick.
-  const emptyLists = useQueries({
-    queries: chosenFactions.map((faction) => priceQuery(faction.id, detachmentsOf(faction.id), null, 2_000, [], [], null, [], true)),
-  })
-  // Price the visible units in roster-sized batches. This supplies loadout choices and names, not a playable roster.
-  const priceBatches = chosenFactions.flatMap((faction, index) => {
-    const empty = emptyLists[index]
-    const firstPicks = new Map(empty?.data?.unitLimits?.flatMap((unit) => (unit.vs ? [[unit.id, unit.vs] as const] : [])))
-    const picks = availableUnits.filter((unit) => unit.catalogueId === faction.id && !unit.alliedFaction)
-    return chunks(picks, ROSTER_PICKS_MAX).map((batch) => ({
-      faction: faction.id,
-      query: {
-        ...priceQuery(
-          faction.id,
-          detachmentsOf(faction.id),
-          null,
-          2_000,
-          batch.map(({ id }) => ({ entryId: id, ...(firstPicks.has(id) ? { vs: firstPicks.get(id)! } : {}) })),
-        ),
-        enabled: Boolean(empty?.isSuccess),
-      },
-    }))
-  })
-  const priced = useQueries({ queries: priceBatches.map(({ query }) => query) })
-  const settable = new Set(
-    priced.flatMap(({ data }, index) => (data ? settableUnits(data.units, availableUnits, priceBatches[index]!.faction) : [])),
-  )
-  const likeNames = loadoutNames(priced.flatMap(({ data }) => data?.units ?? []))
+  const units = useUnitFilter({ factions: chosenFactions, units: unique, unit: facets.unit, detachment: facets.detachment, emblemOf })
   /** The Unit filter value whose loadout the dialog is setting. */
   const [refining, setRefining] = useState<string | null>(null)
-  const own = new Map(chosenFactions.map((faction) => [faction.displayName, severalArmies ? emblems.get(faction.slug) : undefined]))
-  const unitGroups = [...groupBy(availableUnits, (unit) => unit.from)]
-    .toSorted(([left], [right]) => Number(own.has(right)) - Number(own.has(left)) || left.localeCompare(right))
-    .map(([label, units]) => ({
-      label,
-      items: units
-        .map(({ id, name }) => ({ label: name, value: id, faction: own.get(label) }))
-        .toSorted((left, right) => left.label.localeCompare(right.label)),
-    }))
   const dimensions: FilterDimension[] = [
     ...(discover ? [{ key: 'source', label: 'Source', groups: ungrouped([...DISCOVER_SOURCES]), pinned: true }] : []),
     { key: 'faction', label: 'Faction', groups: factionGroups, pinned: true },
@@ -281,19 +186,19 @@ export function RosterDiscoveryPage({
       label: 'Detachment',
       pinned: true,
       multiple: true,
-      refuse: refuseDetachment,
-      groups: detachmentGroups,
+      refuse: detachments.refuse,
+      groups: detachments.groups,
     },
     {
       key: 'unit',
       label: 'Unit',
       pinned: true,
       multiple: true,
-      groups: withLoadouts(unitGroups, unitValues, (text) => loadoutParts(text, unitName, likeNames)),
+      groups: units.groups,
       edit: {
         label: (option) => (isLoadout(option.value) ? `Edit loadout: ${option.label}` : `Set a loadout for ${option.label}`),
         onEdit: setRefining,
-        offers: (value) => isLoadout(value) || settable.has(value),
+        offers: units.settable,
       },
     },
     { key: 'size', label: 'Battle size', groups: SIZE_GROUPS, pinned: true },
@@ -348,9 +253,8 @@ export function RosterDiscoveryPage({
   // Faction choices are slugs, and a tab counts the family, whichever rules version each list used.
   const bySlug = (tally: Readonly<Record<string, number>>) =>
     Object.fromEntries(families.map((faction) => [faction.slug, tallyOf(tally, faction.family)]))
-  // Every choice says how many lists it finds, nought included, and one that finds none cannot be chosen. A filter the
-  // tally leaves uncounted, while a list it could count is not priced yet, says no number and refuses nothing.
-  // In the filters, published lists alone also say what share takes each choice; the most taken lines do for any source.
+  // A choice that finds no lists cannot be chosen, while one the tally leaves uncounted says no number and refuses
+  // nothing; only published lists say shares.
   const countedUnder = (
     tallies: Partial<Record<string, Record<string, number>>> | null | undefined,
     totals: Partial<Record<string, number>> | undefined,
@@ -408,56 +312,26 @@ export function RosterDiscoveryPage({
     shown.map((entry) => entry.roster.catalogueId),
   )
   const total = result.data?.pages[0]?.total ?? null
-  // Only feeds these filters read can be updating; one they leave out keeps its last results until it is read again.
-  const updating = // Neither tab reads a feed here, and a feed not being read holds its last answer for good.
-    (
-      saved || signedOutFriends
-        ? []
-        : discover
-          ? [sources.community && result, sources.played && playedResult, sources.tournament && tournament, trending && trendingRows]
-          : [played ? playedResult : result]
-    ).some((query) => query && query.isPlaceholderData)
-  const listed = played ? 'played armies' : view === 'friends' ? "friends' public rosters" : 'public rosters'
+  // Only feeds this tab and its filters read can be updating; one they leave out holds its last answer until it is read again.
+  const updating = (
+    saved || signedOutFriends
+      ? []
+      : discover
+        ? [sources.community && result, sources.played && playedResult, sources.tournament && tournament, trending && trendingRows]
+        : [played ? playedResult : result]
+  ).some((query) => query && query.isPlaceholderData)
 
-  const queryClient = useQueryClient()
   const create = useNewRoster()
   const draft = useClientValue(peekGuestDraft, null)
   const account = useAccountPrompt()
   // A visitor keeps one list; making another asks them to sign up first.
   const another = !me && draft ? () => account.ask('another-roster') : undefined
-  const duplicate = useMutation({
-    mutationFn: (entry: Discovered) =>
-      me ? copyRoster({ data: { id: entry.roster.id, variant: false } }) : copyRosterToDevice(entry.roster.id),
-    onSuccess: async ({ id }, entry) => {
-      posthog.capture('roster_duplicated', {
-        unit_count: entry.roster.unitCount,
-        discovered: true,
-        guest: !me,
-        discovery_source: discover ? 'community' : undefined,
-      })
-      void recordDiscoveryCopy({ data: { source: 'community', id: entry.roster.id } }).catch(() => undefined)
-      await invalidateSavedRosters(queryClient)
-      await navigate({ to: '/rosters/$id', params: { id }, state: discover ? { discoverySource: 'community' } : {} })
-      toast.success("You're editing the copy. The original is unchanged.")
-    },
-  })
-  const copyPlayed = useMutation({
-    mutationFn: (army: PlayedArmy) => {
-      const data = { token: army.battle, playerId: army.player.id }
-      return me ? copyPlayedArmy({ data }) : copyPlayedArmyToDevice(data)
-    },
-    onSuccess: async ({ id }, army) => {
-      posthog.capture('roster_duplicated', {
-        unit_count: army.unitCount,
-        played: true,
-        guest: !me,
-        discovery_source: discover ? 'played' : undefined,
-      })
-      void recordDiscoveryCopy({ data: { source: 'played', id: army.battle, playerId: army.player.id } }).catch(() => undefined)
-      await invalidateSavedRosters(queryClient)
-      await navigate({ to: '/rosters/$id', params: { id }, state: discover ? { discoverySource: 'played' } : {} })
-    },
-  })
+  const { duplicate, copyPlayed } = useDiscoveryCopies(Boolean(me), discover)
+  const duplicating = duplicate.isPending ? duplicate.variables : null
+  const copying = copyPlayed.isPending ? copyPlayed.variables : null
+  const onDuplicate = (entry: Discovered) => (another ? another() : duplicate.mutate(entry))
+  const onCopy = (army: PlayedArmy) => (another ? another() : copyPlayed.mutate(army))
+  const dispositionName = (id: string) => references?.dispositions.find((disposition) => disposition.id === id)?.name
 
   return (
     <main className="w-full">
@@ -537,134 +411,40 @@ export function RosterDiscoveryPage({
               signedIn={Boolean(me)}
               path={path}
               factions={factions}
-              dispositionName={(id) => references?.dispositions.find((disposition) => disposition.id === id)?.name}
-              duplicating={duplicate.isPending ? duplicate.variables : null}
-              copying={copyPlayed.isPending ? copyPlayed.variables : null}
-              onDuplicate={(entry) => duplicate.mutate(entry)}
-              onCopy={(army) => copyPlayed.mutate(army)}
+              dispositionName={dispositionName}
+              duplicating={duplicating}
+              copying={copying}
+              onDuplicate={onDuplicate}
+              onCopy={onCopy}
             />
           ) : discover ? (
             <DiscoverResults
               search={address}
               factions={factions}
-              dispositionName={(id) => references?.dispositions.find((disposition) => disposition.id === id)?.name}
+              dispositionName={dispositionName}
               community={result}
               battles={playedResult}
               tournament={tournament}
               ranked={trendingRows}
-              duplicating={duplicate.isPending ? duplicate.variables : null}
-              copying={copyPlayed.isPending ? copyPlayed.variables : null}
-              onDuplicate={(entry) => (another ? another() : duplicate.mutate(entry))}
-              onCopy={(army) => (another ? another() : copyPlayed.mutate(army))}
+              duplicating={duplicating}
+              copying={copying}
+              onDuplicate={onDuplicate}
+              onCopy={onCopy}
               beforeDuplicate={another}
             />
           ) : played ? (
-            <PlayedArmies
-              result={playedResult}
-              factions={factions}
-              filtered={active > 0}
-              copying={copyPlayed.isPending ? copyPlayed.variables : null}
-              onCopy={(army) => (another ? another() : copyPlayed.mutate(army))}
-            />
+            <PlayedArmies result={playedResult} factions={factions} filtered={active > 0} copying={copying} onCopy={onCopy} />
           ) : (
-            <section>
-              <SectionHeading
-                title={view === 'friends' ? "Friends' public rosters" : 'Public rosters'}
-                count={total ?? undefined}
-                className="mb-1"
-              />
-              <p className="text-xs text-dim">
-                {view === 'friends'
-                  ? 'Rosters your friends made public, to open or duplicate as your own.'
-                  : 'Rosters players made public, to open or duplicate as your own.'}
-              </p>
-              <div className="mt-3 space-y-3">
-                {signedOutFriends ? (
-                  <PageState
-                    headingLevel={2}
-                    title="See what your friends are building"
-                    explanation="With a free account, your friends' public rosters appear here, ready to open or duplicate."
-                    icon={Users}
-                    action={
-                      <div className="flex flex-wrap justify-center gap-2">
-                        <Link to="/sign-in" search={{ next: path, join: true }} className={buttonClass()}>
-                          Create an account
-                        </Link>
-                        <Link to="/sign-in" search={{ next: path }} className={buttonClass({ variant: 'ghost' })}>
-                          I already have an account
-                        </Link>
-                      </div>
-                    }
-                  />
-                ) : result.isError && !shown.length ? (
-                  <PageState
-                    headingLevel={2}
-                    title="Could not load rosters"
-                    explanation={`The ${listed} could not be loaded. Try again.`}
-                    action={
-                      <Button variant="outline" onClick={() => void result.refetch()} disabled={result.isFetching}>
-                        Try again
-                      </Button>
-                    }
-                  />
-                ) : result.isPending ? (
-                  <div aria-busy="true" className={BLED_ROWS}>
-                    <output className="sr-only">Loading {listed}…</output>
-                    <DiscoveredRosterSkeleton />
-                  </div>
-                ) : shown.length || result.hasNextPage ? (
-                  <>
-                    {shown.length ? null : <NoFilterMatches>None of the rosters searched so far match.</NoFilterMatches>}
-                    {shown.length ? (
-                      <div className={BLED_ROWS}>
-                        {shown.map((entry) => (
-                          <DiscoveredRoster
-                            key={entry.roster.id}
-                            entry={entry}
-                            faction={shownFactions.factionOf(entry.roster.catalogueId)}
-                            duplicating={duplicate.isPending && duplicate.variables?.roster.id === entry.roster.id}
-                            onDuplicate={another ?? (() => duplicate.mutate(entry))}
-                            disabled={duplicate.isPending}
-                          />
-                        ))}
-                      </div>
-                    ) : null}
-                    {result.hasNextPage ? (
-                      <Button variant="outline" disabled={result.isFetchingNextPage} onClick={() => void result.fetchNextPage()}>
-                        {result.isFetchingNextPage ? 'Loading…' : 'Show more rosters'}
-                      </Button>
-                    ) : null}
-                  </>
-                ) : active ? (
-                  <NoFilterMatches>No {listed} match these filters</NoFilterMatches>
-                ) : view === 'friends' ? (
-                  <div data-friends-empty>
-                    <PageState
-                      headingLevel={2}
-                      title="No friends' rosters yet."
-                      explanation="Rosters your friends make public appear here."
-                      icon={Users}
-                      action={
-                        <Link to="/friends" className={buttonClass({ variant: 'outline' })}>
-                          <Users /> Your friends
-                        </Link>
-                      }
-                    />
-                  </div>
-                ) : (
-                  <PageState
-                    headingLevel={2}
-                    title={me ? 'No other public rosters yet.' : 'No public rosters yet.'}
-                    explanation={
-                      me
-                        ? "Other players' public rosters appear here; your own are under Mine."
-                        : 'Players list a roster here by choosing Public in its roster setup.'
-                    }
-                    icon={ScrollText}
-                  />
-                )}
-              </div>
-            </section>
+            <PublicRosters
+              friends={view === 'friends'}
+              signedIn={Boolean(me)}
+              path={path}
+              filtered={active > 0}
+              result={result}
+              factionOf={shownFactions.factionOf}
+              duplicating={duplicating}
+              onDuplicate={onDuplicate}
+            />
           )}
         </div>
       </PageContent>
@@ -678,10 +458,10 @@ export function RosterDiscoveryPage({
           catalogueId: faction.id,
           name: faction.displayName,
           // An allied unit prices only within its own army, so its loadout cannot be built here.
-          units: listedUnits.filter((unit) => unit.catalogueId === faction.id && !unit.alliedFaction),
+          units: units.listed.filter((unit) => unit.catalogueId === faction.id && !unit.alliedFaction),
         }))}
-        offered={listedUnits}
-        detachmentsOf={detachmentsOf}
+        offered={units.listed}
+        detachmentsOf={units.detachmentsOf}
         counting={discover ? discoverCountsFilter(search, factions) : undefined}
         initial={refining ?? ''}
         onFind={(value) => {
@@ -701,11 +481,247 @@ export function RosterDiscoveryPage({
   )
 }
 
-type DiscoverRow = { key: string; at: number; activity?: RosterActivity } & (
+/** Copies of other players' lists, which open as the player's own, or on this device for a visitor. */
+function useDiscoveryCopies(signedIn: boolean, discover: boolean) {
+  const queryClient = useQueryClient()
+  const navigate = useNavigate()
+  const duplicate = useMutation({
+    mutationFn: (entry: Discovered) =>
+      signedIn ? copyRoster({ data: { id: entry.roster.id, variant: false } }) : copyRosterToDevice(entry.roster.id),
+    onSuccess: async ({ id }, entry) => {
+      posthog.capture('roster_duplicated', {
+        unit_count: entry.roster.unitCount,
+        discovered: true,
+        guest: !signedIn,
+        discovery_source: discover ? 'community' : undefined,
+      })
+      void recordDiscoveryCopy({ data: { source: 'community', id: entry.roster.id } }).catch(() => undefined)
+      await invalidateSavedRosters(queryClient)
+      await navigate({ to: '/rosters/$id', params: { id }, state: discover ? { discoverySource: 'community' } : {} })
+      toast.success("You're editing the copy. The original is unchanged.")
+    },
+  })
+  const copyPlayed = useMutation({
+    mutationFn: (army: PlayedArmy) => {
+      const data = { token: army.battle, playerId: army.player.id }
+      return signedIn ? copyPlayedArmy({ data }) : copyPlayedArmyToDevice(data)
+    },
+    onSuccess: async ({ id }, army) => {
+      posthog.capture('roster_duplicated', {
+        unit_count: army.unitCount,
+        played: true,
+        guest: !signedIn,
+        discovery_source: discover ? 'played' : undefined,
+      })
+      void recordDiscoveryCopy({ data: { source: 'played', id: army.battle, playerId: army.player.id } }).catch(() => undefined)
+      await invalidateSavedRosters(queryClient)
+      await navigate({ to: '/rosters/$id', params: { id }, state: discover ? { discoverySource: 'played' } : {} })
+    },
+  })
+  return { duplicate, copyPlayed }
+}
+
+function AccountLinks({ next }: { next: string }) {
+  return (
+    <div className="flex flex-wrap justify-center gap-2">
+      <Link to="/sign-in" search={{ next, join: true }} className={buttonClass()}>
+        Create an account
+      </Link>
+      <Link to="/sign-in" search={{ next }} className={buttonClass({ variant: 'ghost' })}>
+        I already have an account
+      </Link>
+    </div>
+  )
+}
+
+/** Every player's public rosters, or only the ones a signed-in player's friends made public. */
+function PublicRosters({
+  friends,
+  signedIn,
+  path,
+  filtered,
+  result,
+  factionOf,
+  duplicating,
+  onDuplicate,
+}: {
+  friends: boolean
+  signedIn: boolean
+  path: string
+  filtered: boolean
+  result: ReturnType<typeof useInfiniteQuery<DiscoveredPage>>
+  factionOf: (catalogueId: string) => IndexedFactions[number] | undefined
+  duplicating: Discovered | null
+  onDuplicate: (entry: Discovered) => void
+}) {
+  const shown = result.data?.pages.flatMap((page) => page.rosters) ?? []
+  const total = result.data?.pages[0]?.total
+  const listed = friends ? "friends' public rosters" : 'public rosters'
+  return (
+    <section>
+      <SectionHeading title={friends ? "Friends' public rosters" : 'Public rosters'} count={total ?? undefined} className="mb-1" />
+      <p className="text-xs text-dim">
+        {friends
+          ? 'Rosters your friends made public, to open or duplicate as your own.'
+          : 'Rosters players made public, to open or duplicate as your own.'}
+      </p>
+      <div className="mt-3 space-y-3">
+        {friends && !signedIn ? (
+          <PageState
+            headingLevel={2}
+            title="See what your friends are building"
+            explanation="With a free account, your friends' public rosters appear here, ready to open or duplicate."
+            icon={Users}
+            action={<AccountLinks next={path} />}
+          />
+        ) : result.isError && !shown.length ? (
+          <LoadFailed title="Could not load rosters" explanation={`The ${listed} could not be loaded. Try again.`} result={result} />
+        ) : result.isPending ? (
+          <div aria-busy="true" className={BLED_ROWS}>
+            <output className="sr-only">Loading {listed}…</output>
+            <DiscoveredRosterSkeleton />
+          </div>
+        ) : shown.length || result.hasNextPage ? (
+          <>
+            {shown.length ? null : <NoFilterMatches>None of the rosters searched so far match.</NoFilterMatches>}
+            {shown.length ? (
+              <div className={BLED_ROWS}>
+                {shown.map((entry) => (
+                  <DiscoveredRoster
+                    key={entry.roster.id}
+                    entry={entry}
+                    faction={factionOf(entry.roster.catalogueId)}
+                    duplicating={duplicating?.roster.id === entry.roster.id}
+                    onDuplicate={() => onDuplicate(entry)}
+                    disabled={duplicating !== null}
+                  />
+                ))}
+              </div>
+            ) : null}
+            {result.hasNextPage ? (
+              <Button variant="outline" disabled={result.isFetchingNextPage} onClick={() => void result.fetchNextPage()}>
+                {result.isFetchingNextPage ? 'Loading…' : 'Show more rosters'}
+              </Button>
+            ) : null}
+          </>
+        ) : filtered ? (
+          <NoFilterMatches>No {listed} match these filters</NoFilterMatches>
+        ) : friends ? (
+          <div data-friends-empty>
+            <PageState
+              headingLevel={2}
+              title="No friends' rosters yet."
+              explanation="Rosters your friends make public appear here."
+              icon={Users}
+              action={
+                <Link to="/friends" className={buttonClass({ variant: 'outline' })}>
+                  <Users /> Your friends
+                </Link>
+              }
+            />
+          </div>
+        ) : (
+          <PageState
+            headingLevel={2}
+            title={signedIn ? 'No other public rosters yet.' : 'No public rosters yet.'}
+            explanation={
+              signedIn
+                ? "Other players' public rosters appear here; your own are under Mine."
+                : 'Players list a roster here by choosing Public in its roster setup.'
+            }
+            icon={ScrollText}
+          />
+        )}
+      </div>
+    </section>
+  )
+}
+
+/** A list as Discover and Saved show it, from whichever source it came. */
+type ListRow =
   | { source: 'community'; entry: Discovered }
   | { source: 'played'; army: PlayedArmy }
   | { source: 'tournament'; list: WinningList }
-)
+
+const catalogueOf = (row: ListRow) =>
+  (row.source === 'community' ? row.entry.roster : row.source === 'played' ? row.army : row.list).catalogueId
+
+function ListRowCard({
+  row,
+  faction,
+  dispositionName,
+  duplicating,
+  copying,
+  duplicatingWinning,
+  onDuplicate,
+  onCopy,
+  onDuplicateWinning,
+  onOpen,
+  activity,
+  discoverySearch,
+  fromSaved,
+}: {
+  row: ListRow
+  faction: IndexedFactions[number] | undefined
+  dispositionName: (id: string) => string | undefined
+  duplicating: Discovered | null
+  copying: PlayedArmy | null
+  /** The ID of the tournament list being duplicated. */
+  duplicatingWinning: string | null
+  onDuplicate: (entry: Discovered) => void
+  onCopy: (army: PlayedArmy) => void
+  onDuplicateWinning: (list: WinningList) => void
+  onOpen: (list: DiscoverList) => void
+  /** Null leaves the counts out, for a row shown outside Discover's feed. */
+  activity: RosterActivity | null | undefined
+  discoverySearch: DiscoverSearch
+  fromSaved?: boolean
+}) {
+  switch (row.source) {
+    case 'community':
+      return (
+        <DiscoveredRoster
+          entry={row.entry}
+          faction={faction}
+          duplicating={duplicating?.roster.id === row.entry.roster.id}
+          disabled={duplicating !== null}
+          onDuplicate={() => onDuplicate(row.entry)}
+          onOpen={() => onOpen({ source: 'community', id: row.entry.roster.id })}
+          showSource
+          activity={activity}
+        />
+      )
+    case 'played':
+      return (
+        <PlayedArmyRow
+          army={row.army}
+          faction={faction}
+          copying={copying}
+          onCopy={() => onCopy(row.army)}
+          onOpen={() => onOpen({ source: 'played', id: row.army.battle, playerId: row.army.player.id })}
+          showSource
+          activity={activity}
+        />
+      )
+    case 'tournament':
+      return (
+        <WinningListCard
+          list={row.list}
+          faction={faction}
+          dispositionName={row.list.disposition ? dispositionName(row.list.disposition) : undefined}
+          duplicating={duplicatingWinning === row.list.id}
+          disabled={duplicatingWinning !== null}
+          onDuplicate={() => onDuplicateWinning(row.list)}
+          discoverySearch={discoverySearch}
+          fromSaved={fromSaved}
+          onOpen={() => onOpen({ source: 'tournament', id: row.list.id })}
+          activity={activity}
+        />
+      )
+  }
+}
+
+type DiscoverRow = ListRow & { key: string; at: number; activity?: RosterActivity }
 
 function wrapDiscoverRows(rows: readonly DiscoverRow[], content: ReactNode) {
   const keys = rows.flatMap(({ activity }) => (activity ? [activity.key] : [])).slice(0, ROSTER_ACTIVITY_BATCH_SIZE)
@@ -785,24 +801,21 @@ function DiscoverResults({
   ]
   const rankedRows = trending ? (ranked.data?.pages.flatMap((page) => page.rows) ?? []) : []
   const rankFirst = trending && (ranked.isPending || ranked.hasNextPage)
-  // Finish reading the ranked pages before appending unranked rows, so new pages cannot insert ahead of them.
-  // Wait for any pages that could still insert rows at or above the newest unread time.
+  // Pages of ranked rows are read out before unranked ones are appended, and pages that could insert at or above the
+  // newest unread time are waited for.
   const visible = rankFirst
     ? rankedRows
     : [...rankedRows, ...rows.filter((row) => row.at > before).sort((left, right) => right.at - left.at)]
   const merged = uniqueBy(visible, (row) => row.key)
-  const rowFactions = useListFactions(
-    { factions },
-    merged.map((row) => (row.source === 'community' ? row.entry.roster : row.source === 'played' ? row.army : row.list).catalogueId),
-  )
+  const rowFactions = useListFactions({ factions }, merged.map(catalogueOf))
   const pending = rankFirst
     ? ranked.isPending
     : (sources.community && community.isPending) || (sources.played && battles.isPending) || (sources.tournament && tournament.isPending)
   const fetching = rankFirst
     ? ranked.isFetching
     : (sources.community && community.isFetching) || (sources.played && battles.isFetching) || (sources.tournament && tournament.isFetching)
-  // Rows still showing the last filters' results hold their place until the new ones arrive, so they load no more. A feed
-  // these filters leave out never fetches again and keeps its last results as a placeholder, so only the feeds read count.
+  // Rows still showing the last filters' results load no more; a feed these filters leave out keeps its last results as
+  // a placeholder forever, so only feeds read count.
   const updating = [sources.community && community, sources.played && battles, sources.tournament && tournament, trending && ranked].some(
     (query) => query && query.isPlaceholderData,
   )
@@ -810,8 +823,8 @@ function DiscoverResults({
   // Continue the source with the newest unread activity. A sparse page still advances its cursor.
   const next = rankFirst ? ranked : before === communityBefore ? community : before === battleBefore ? battles : tournament
   const loadMore = () => void next.fetchNextPage({ cancelRefetch: false })
-  // The feeds merge by date, so a new answer can show only its newest few rows until each feed reads further. The rows on
-  // screen stay until the new ones fill a screen, or are all there are, so the list never shrinks to a row and regrows.
+  // The feeds merge by date, so rows on screen stay until the new ones fill a screen or are all there are, or the list
+  // would shrink to a row and regrow.
   const filled = !pending && !updating && (merged.length >= SCREEN_ROWS || !canFetch)
   const mergedKey = merged.map((row) => row.key).join(' ')
   const [held, setHeld] = useState({ key: '', rows: [] as DiscoverRow[] })
@@ -864,49 +877,22 @@ function DiscoverResults({
           restoreIndex={scroll.restoreIndex}
           onRestored={scroll.finishRestore}
         >
-          {(row) => {
-            switch (row.source) {
-              case 'community':
-                return (
-                  <DiscoveredRoster
-                    entry={row.entry}
-                    faction={rowFactions.factionOf(row.entry.roster.catalogueId)}
-                    duplicating={duplicating?.roster.id === row.entry.roster.id}
-                    disabled={duplicating !== null}
-                    onDuplicate={() => onDuplicate(row.entry)}
-                    onOpen={() => open({ source: 'community', id: row.entry.roster.id })}
-                    showSource
-                    activity={row.activity}
-                  />
-                )
-              case 'played':
-                return (
-                  <PlayedArmyRow
-                    army={row.army}
-                    faction={rowFactions.factionOf(row.army.catalogueId)}
-                    copying={copying}
-                    onCopy={() => onCopy(row.army)}
-                    onOpen={() => open({ source: 'played', id: row.army.battle, playerId: row.army.player.id })}
-                    showSource
-                    activity={row.activity}
-                  />
-                )
-              case 'tournament':
-                return (
-                  <WinningListCard
-                    list={row.list}
-                    faction={rowFactions.factionOf(row.list.catalogueId)}
-                    dispositionName={row.list.disposition ? dispositionName(row.list.disposition) : undefined}
-                    duplicating={duplicateWinning.isPending && duplicateWinning.variables.id === row.list.id}
-                    disabled={duplicateWinning.isPending}
-                    onDuplicate={() => (beforeDuplicate ? beforeDuplicate() : duplicateWinning.mutate(row.list))}
-                    discoverySearch={search}
-                    onOpen={() => open({ source: 'tournament', id: row.list.id })}
-                    activity={row.activity}
-                  />
-                )
-            }
-          }}
+          {(row) => (
+            <ListRowCard
+              row={row}
+              faction={rowFactions.factionOf(catalogueOf(row))}
+              dispositionName={dispositionName}
+              duplicating={duplicating}
+              copying={copying}
+              duplicatingWinning={duplicateWinning.isPending ? duplicateWinning.variables.id : null}
+              onDuplicate={onDuplicate}
+              onCopy={onCopy}
+              onDuplicateWinning={(list) => (beforeDuplicate ? beforeDuplicate() : duplicateWinning.mutate(list))}
+              onOpen={open}
+              activity={row.activity}
+              discoverySearch={search}
+            />
+          )}
         </VirtualRosterRows>
       ) : !canFetch && !checking && !failures.length ? (
         <NoFilterMatches>No lists match these filters</NoFilterMatches>
@@ -936,12 +922,8 @@ const SAVED_SOURCE: Record<DiscoverList['source'], { label: string; gone: string
 }
 
 /**
- * Keeps keyboard focus in Saved when the row that held it goes, as a removed list's does: on the row that took its
- * place, else the one above, else the section's heading. A removal disables its button first, which drops focus to the
- * page, so the row is remembered from the last focus inside the list.
- *
- * The row is remembered by its key, not by how many rows there were: with more lists than one page holds, the refetch
- * after a removal fills the page back up, so the count stays the same while the row is gone.
+ * Keeps keyboard focus in Saved when a removed list's row goes, remembering the row by key: its button is disabled
+ * first, dropping focus, and a refetch can refill the page to the same count.
  */
 function useFocusAfterRemoval(section: RefObject<HTMLElement | null>, list: RefObject<HTMLDivElement | null>, keys: readonly string[]) {
   const last = useRef<{ key: string; index: number } | null>(null)
@@ -985,10 +967,7 @@ function useFocusAfterRemoval(section: RefObject<HTMLElement | null>, list: RefO
   }, [keys, section, list])
 }
 
-/**
- * The lists a player saved from Discover, newest save first, each drawn as Discover draws its source and read as that
- * source shows it now. One its source no longer shows them stays as a row they can remove, so they can see it went.
- */
+/** A list its source no longer shows stays as a row the player can remove. */
 function SavedLists({
   signedIn,
   path,
@@ -1013,15 +992,7 @@ function SavedLists({
   const rows = result.data?.pages.flatMap((page) => page.rows) ?? []
   const rowFactions = useListFactions(
     { factions },
-    rows.flatMap((row) =>
-      row.source === 'community'
-        ? [row.entry.roster.catalogueId]
-        : row.source === 'played'
-          ? [row.army.catalogueId]
-          : row.source === 'tournament'
-            ? [row.list.catalogueId]
-            : [],
-    ),
+    rows.flatMap((row) => (row.source === 'unavailable' ? [] : [catalogueOf(row)])),
   )
   const open = () => posthog.capture('roster_discovery_opened', { source: 'saved' })
   const duplicateWinning = useDuplicateWinningList()
@@ -1033,8 +1004,7 @@ function SavedLists({
     rows.map((row) => row.key),
   )
   return (
-    // Saved can list unlisted rosters' links, which grant read access, so replay and autocapture leave it out; opens
-    // still send their own event.
+    // Unlisted rosters' links grant read access, so replay and autocapture leave this section out.
     <section ref={sectionRef} className="ph-no-capture space-y-3">
       <div>
         <SectionHeading title="Saved" className="mb-1" />
@@ -1049,28 +1019,10 @@ function SavedLists({
           title="Keep lists to come back to"
           explanation="With a free account, the lists you save from Discover appear here without filling your own rosters."
           icon={Bookmark}
-          action={
-            <div className="flex flex-wrap justify-center gap-2">
-              <Link to="/sign-in" search={{ next: path, join: true }} className={buttonClass()}>
-                Create an account
-              </Link>
-              <Link to="/sign-in" search={{ next: path }} className={buttonClass({ variant: 'ghost' })}>
-                I already have an account
-              </Link>
-            </div>
-          }
+          action={<AccountLinks next={path} />}
         />
       ) : result.isError && !rows.length ? (
-        <PageState
-          headingLevel={2}
-          title="Could not load saved lists"
-          explanation="Your saved lists could not be loaded. Try again."
-          action={
-            <Button variant="outline" onClick={() => void result.refetch()} disabled={result.isFetching}>
-              Try again
-            </Button>
-          }
-        />
+        <LoadFailed title="Could not load saved lists" explanation="Your saved lists could not be loaded. Try again." result={result} />
       ) : result.isPending ? (
         <div aria-busy="true" className={BLED_ROWS}>
           <output className="sr-only">Loading saved lists…</output>
@@ -1080,76 +1032,48 @@ function SavedLists({
         <>
           <div ref={rowsRef} className={BLED_ROWS}>
             {rows.map((row) => {
-              switch (row.source) {
-                case 'community':
-                  return (
-                    <DiscoveredRoster
-                      key={row.key}
-                      entry={row.entry}
-                      faction={rowFactions.factionOf(row.entry.roster.catalogueId)}
-                      duplicating={duplicating?.roster.id === row.entry.roster.id}
-                      disabled={duplicating !== null}
-                      onDuplicate={() => onDuplicate(row.entry)}
-                      onOpen={open}
-                      showSource
-                      activity={null}
-                    />
-                  )
-                case 'played':
-                  return (
-                    <PlayedArmyRow
-                      key={row.key}
-                      army={row.army}
-                      faction={rowFactions.factionOf(row.army.catalogueId)}
-                      copying={copying}
-                      onCopy={() => onCopy(row.army)}
-                      onOpen={open}
-                      showSource
-                      activity={null}
-                    />
-                  )
-                case 'tournament':
-                  return (
-                    <WinningListCard
-                      key={row.key}
-                      list={row.list}
-                      faction={rowFactions.factionOf(row.list.catalogueId)}
-                      dispositionName={row.list.disposition ? dispositionName(row.list.disposition) : undefined}
-                      duplicating={duplicateWinning.isPending && duplicateWinning.variables.id === row.list.id}
-                      disabled={duplicateWinning.isPending}
-                      onDuplicate={() => duplicateWinning.mutate(row.list)}
-                      discoverySearch={{}}
-                      fromSaved
-                      onOpen={open}
-                      activity={null}
-                    />
-                  )
-                case 'unavailable': {
-                  const source = SAVED_SOURCE[row.saved.source]
-                  return (
-                    <article key={row.key} data-saved-unavailable className={ROSTER_ROW} style={rosterCardStyle()}>
-                      <div className={ROSTER_ROW_LINK}>
-                        <p className="font-semibold text-dim">No longer available</p>
-                      </div>
-                      <div className={ROSTER_ROW_FOOT}>
-                        <span className="chip shrink-0">{source.label}</span>
-                        <span className="min-w-0">{source.gone}</span>
-                        <span className={ROSTER_ROW_ACTIONS}>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            disabled={pendingKey === row.key}
-                            onClick={() => remove(row.saved)}
-                            aria-label="Remove this list from Saved"
-                          >
-                            <X /> Remove
-                          </Button>
-                        </span>
-                      </div>
-                    </article>
-                  )
-                }
-              }
+              if (row.source !== 'unavailable')
+                return (
+                  <ListRowCard
+                    key={row.key}
+                    row={row}
+                    faction={rowFactions.factionOf(catalogueOf(row))}
+                    dispositionName={dispositionName}
+                    duplicating={duplicating}
+                    copying={copying}
+                    duplicatingWinning={duplicateWinning.isPending ? duplicateWinning.variables.id : null}
+                    onDuplicate={onDuplicate}
+                    onCopy={onCopy}
+                    onDuplicateWinning={duplicateWinning.mutate}
+                    onOpen={open}
+                    activity={null}
+                    discoverySearch={{}}
+                    fromSaved
+                  />
+                )
+              const source = SAVED_SOURCE[row.saved.source]
+              return (
+                <article key={row.key} data-saved-unavailable className={ROSTER_ROW} style={rosterCardStyle()}>
+                  <div className={ROSTER_ROW_LINK}>
+                    <p className="font-semibold text-dim">No longer available</p>
+                  </div>
+                  <div className={ROSTER_ROW_FOOT}>
+                    <span className="chip shrink-0">{source.label}</span>
+                    <span className="min-w-0">{source.gone}</span>
+                    <span className={ROSTER_ROW_ACTIONS}>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={pendingKey === row.key}
+                        onClick={() => remove(row.saved)}
+                        aria-label="Remove this list from Saved"
+                      >
+                        <X /> Remove
+                      </Button>
+                    </span>
+                  </div>
+                </article>
+              )
             })}
           </div>
           {result.isFetchNextPageError ? <Problem>Could not load more saved lists: {errorMessage(result.error)}</Problem> : null}
@@ -1180,12 +1104,7 @@ function SavedLists({
   )
 }
 
-/**
- * Armies as their finished battles fielded them, under the rules version recorded then.
- *
- * A card opens the frozen army in its battle, which copying never changes; the points and
- * legality beside it are today's answer for that rules version, which a copy starts from.
- */
+/** The card opens the army frozen in its battle, while the points and legality beside it are today's answer for that rules version. */
 function PlayedArmies({
   result,
   factions,
@@ -1213,15 +1132,10 @@ function PlayedArmies({
       </p>
       <div className="mt-3 space-y-3">
         {result.isError && !armies.length ? (
-          <PageState
-            headingLevel={2}
+          <LoadFailed
             title="Could not load played armies"
             explanation="The played armies could not be loaded. Try again."
-            action={
-              <Button variant="outline" onClick={() => void result.refetch()} disabled={result.isFetching}>
-                Try again
-              </Button>
-            }
+            result={result}
           />
         ) : result.isPending ? (
           <div aria-busy="true" className={BLED_ROWS}>
@@ -1351,8 +1265,10 @@ function PlayedOutcome({
         {showSource ? 'Fielded by' : 'By'} <OwnerLink owner={owner} />
       </span>
       <span className={ROSTER_ROW_ACTIONS}>
-        {/* Kept together, so Open battle stays beside Duplicate when a phone wraps the line. A phone shows only its icon,
-            so the three buttons fit beside the counts, as a community card's two do. */}
+        {/*
+         * Kept together, so Open battle stays beside Duplicate when a phone wraps the line, and shown there as icons so
+         * all three fit beside the counts.
+         */}
         <span className="flex items-center gap-1">
           <Link
             to="/battles/$token"

@@ -34,8 +34,8 @@ const BLOCKED: Record<ChoiceBlock, string> = {
 const ADD = 'add'
 
 /**
- * What a later step of a correction relies on: the army's picks and list, and the moment. The other seat writing
- * anything else first leaves these as they were, so the step is sent again (`holds`); a write that changes them stops it.
+ * A write that leaves the army's picks, list and moment as they were resends the step (`holds`); one that
+ * changes them stops it.
  */
 const pickStanding = (army: Army) => (view: BattleView) => {
   const player = view.players.find(({ id }) => id === army.playerId)
@@ -46,13 +46,11 @@ const sentence = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(
 const timedOrder = (clock: ChoiceClock, { round, phase, turn }: ArmyChoiceUse) =>
   phase !== undefined && typeof turn === 'string' ? clock.order({ round, phase, turn }) : undefined
 
-/** The options of one part of a pick made of parts, as Code Chivalric's Deed, or every option of the rule. */
 const ofPart = (part: ChoicePart | undefined) => (option: string) => !part || inPart(part, option)
 
 /**
- * Whether the army has a pick of `choice`, or of one `part` of it, a press can't put right, or an earlier moment to add a
- * forgotten one at: a rule that spends its options, holds a pick for the battle or builds up. A rule that repeats freely
- * is put right by pressing.
+ * Whether a press can't put the army's pick right: the rule spends its options, holds a pick for the
+ * battle or builds up, or an earlier moment is open to a forgotten one.
  */
 export function armyPickCorrectable(army: Army, choice: BattleChoice, battle: ChoiceBattle, clock: ChoiceClock, part?: ChoicePart) {
   const limits = army.roster?.built?.choiceLimits
@@ -69,12 +67,9 @@ export function armyPickCorrectable(army: Army, choice: BattleChoice, battle: Ch
 }
 
 /**
- * The earlier moments a forgotten pick, of one `part` where named, could be added at: none while a pick holds so no other
- * may be made, as the authority reads it (`armyChoiceStanding`), and only moments whose pick window has no pick yet where
- * the rule takes one at a time, so a Hyper-adaptation already picked offers nothing to add. A part holds on its own, so a
- * forgotten Quality is added while the Deed stands. A moment where the authority would refuse every option is no place to
- * add one either, as round 1 once a Hyper-adaptation was first recorded in round 2: its pick there would come before the
- * one that holds.
+ * Leaves out moments whose window already has a pick where the rule takes one at a time, and those where
+ * the authority would refuse every option, as round 1 once a Hyper-adaptation was first recorded in round
+ * 2; a part holds on its own, so a forgotten Quality is added while the Deed stands.
  */
 function addMoments(
   army: Army,
@@ -94,7 +89,6 @@ function addMoments(
   const several = selection.stacks || selection.choose > 1 || selection.roll !== undefined
   const now = clock.order(clock.now)
   const hows = selection.roll ? [false, true] : [undefined]
-  // Only the part's own options can be added to it.
   const addable = (at: PickMoment['moment']) =>
     labels
       .filter(ofPart(part))
@@ -110,11 +104,7 @@ function addMoments(
   )
 }
 
-/**
- * **Correct** for an army pick whose list froze its limits: asks first, as it rewrites the record both players read,
- * then changes a recorded pick to another option or the other way it was picked, takes it back, moves it to the moment
- * it was really picked, or adds one never recorded. Reachable for a spent or locked pick, as only a mistake gets here.
- */
+/** Reachable for a spent or locked pick, and asks first, as it rewrites the record both players read. */
 export function CorrectArmyPick({
   army,
   choice,
@@ -131,9 +121,7 @@ export function CorrectArmyPick({
   clock: ChoiceClock
   onSend: SendPick
   className?: string
-  /** The one part of a pick made of parts it corrects, as Code Chivalric's Deed. */
   part?: ChoicePart
-  /** While a command is on its way: shown in place, not pressable. */
   disabled?: boolean
 }) {
   const [open, setOpen] = useState(false)
@@ -191,7 +179,6 @@ function CorrectDialog({
   const rule = choice.rule.name
   const limits = army.roster?.built?.choiceLimits
   const whole = choiceLimitOf(limits, rule)!.selection!
-  // One part is corrected as a rule of its own: its options, and its own choose or roll.
   const selection = part ? partSelection(whole, part) : whole
   const labels = choice.options.map(({ label }) => label).filter(ofPart(part))
   const short = battleChipLabels(rule, choice.options)
@@ -203,12 +190,11 @@ function CorrectDialog({
   const roundly = new Set(moments.map(({ moment }) => moment.round)).size === moments.length
   const momentName = ({ moment, own }: PickMoment) =>
     roundly ? `Round ${moment.round}` : `Round ${moment.round}, ${own ? 'your' : 'their'} ${moment.phase} phase`
-  // A correction names its pick by round and option, which the battle reads as the latest of them, so an earlier pick of
-  // the same option that round, as a Contract completed and picked again, isn't offered.
+  // The battle reads a correction's round and option as the latest such pick, so an earlier pick of the
+  // same option that round, as a Contract completed and picked again, isn't offered.
   const picks = uses.filter(
     (use, index) => !uses.slice(index + 1).some((later) => later.round === use.round && labelOf(later.option) === labelOf(use.option)),
   )
-  // The option names a pick; its round only where two picks share the option.
   const useName = (use: ArmyChoiceUse) =>
     picks.some((each) => each !== use && labelOf(each.option) === labelOf(use.option))
       ? `${shortOf(use.option)} · R${use.round}`
@@ -220,7 +206,6 @@ function CorrectDialog({
   const [option, setOption] = useState<string | null | undefined>(undefined)
   const [rolled, setRolled] = useState<boolean | undefined>(undefined)
   const [when, setWhen] = useState<number | undefined>(undefined)
-  // A pick marked completed by mistake is put back as not completed, on its own.
   const [reopen, setReopen] = useState(false)
   const reopening = (next: boolean) => {
     setReopen(next)
@@ -256,8 +241,8 @@ function CorrectDialog({
   const result = fixed(option)
   const reopenBlocked =
     use?.completed !== undefined ? armyChoiceFix(limits, choice, army.choiceUses, clock, { kind: 'reopen', use }).blocked : undefined
-  // A move is one change on its own: offered while the option and how it was picked stand as recorded, wherever another
-  // moment is open to it, a pick recorded later than its only moment too.
+  // Offered only while the option and how it was picked stand as recorded, as a move is one change on its
+  // own.
   const moving = use !== undefined && !changes(option) && moments.some(({ moment }) => clock.order(moment) !== recorded)
   const whenChoices = target === ADD ? earlier : moving && !reopen ? moments : []
   const swappedWith = result?.swapped
@@ -277,7 +262,6 @@ function CorrectDialog({
       {note ? <span className="text-[0.6875rem] opacity-75">{note}</span> : null}
     </Button>
   )
-  // One group reads on its own, as the mock-up's; beside another, each says what it sets.
   const choosing = picks.length > 1 || (picks.length > 0 && earlier.length > 0)
   const captioned = choosing || Boolean(selection.roll) || whenChoices.length > 0 || use?.completed !== undefined
   const group = (label: string, caption: string, children: ReactNode) => (
@@ -302,12 +286,12 @@ function CorrectDialog({
       disabled={!result || result.blocked !== undefined}
       onClose={onClose}
       onConfirm={() => {
-        // In order: a swap takes one pick back before the other can take its option. Each later step goes only while the
-        // army's picks, list and moment read as the step ahead of it left them, and says what was saved if it doesn't land.
+        // A swap takes one pick back before the other can take its option, and each later step goes only
+        // while the picks, list and moment read as the step ahead left them.
         const sends = result?.sends ?? []
-        // Once the other round's pick is taken back, this option is no longer spent, so correcting again is a plain change
-        // and never restores that round. Its pick comes back as the swap's last step would have sent it: through "Add a
-        // forgotten pick" for an earlier moment, or a press in the row where that moment is now, which Add never offers.
+        // Once the other round's pick is taken back this option is no longer spent, so correcting again
+        // never restores that round; its pick comes back through "Add a forgotten pick", or a press in the
+        // row where that moment is now, which Add never offers.
         const late = sends.at(-1)?.missed !== undefined
         const notes =
           swappedWith && use

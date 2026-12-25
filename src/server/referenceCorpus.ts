@@ -46,41 +46,33 @@ import {
 } from './referenceSummaries'
 
 export type ReferenceSources = {
-  /** The reference the corpus keeps, which keys its cache. */
+  /** Keys the corpus cache. */
   canonicalCatalogue: () => ServingCatalogue | null
   /**
-   * The same reference with every record in full, read only while the corpus builds; required when the kept one holds
-   * lookups, as the server's combined reference does.
+   * Every record in full, read only while the corpus builds; required when the kept one holds lookups, as the server's
+   * combined reference does.
    */
   fullCatalogue?: () => CanonicalCatalogue | null
-  /** A rules version's own reference, read without loading or keeping the version, for the records its lookups stand for. */
+  /** Read without loading or keeping the version. */
   versionReference?: (editionId: string) => CanonicalCatalogue | null
   catalogue: () => LoadedCatalogue | null
   rules: () => LoadedRules | null
   /**
-   * The default rules' reference, which holds the pages a record of another rules version can open; needed when the corpus
-   * is built from that version's own reference, which holds none of them.
+   * Needed when the corpus is built from another rules version's own reference, which holds none of the base pages its
+   * records can open.
    */
   baseCatalogue?: () => ServingCatalogue | null
-  /**
-   * Each faction's route and detachments, which file detachments under their pages and say which offer a force disposition,
-   * and the VS Data faction it plays, which an agent can name it by.
-   */
   factions?: readonly (ReferenceFaction &
     DispositionFaction & {
       vsFaction?: { id: string; name: string } | null
       isDefault?: boolean
-      /** The army rules its page lists (`vsArmyRules`), a parent faction's among them, each a document of its own. */
+      /** A parent faction's among them, each a document of its own. */
       armyRules?: readonly { name: string; description: string; vsDataId?: string }[]
     })[]
-  /** The VS Data summaries the pages show, which stand in for the words they withhold. */
   summaries?: VsDataSummaries | null
 }
 
-/**
- * A reference document by its id, or by the id it had when it named a mission, deployment or layout by its Game Datacards
- * ID, or a rule's document by the Game Datacards id that document had, so every surface answers an old id alike.
- */
+/** Also answers the ids a mission, deployment, layout or rule had when it was named by its Game Datacards ID. */
 export function referenceDocument(corpus: Pick<ReferenceCorpus, 'byId'>, id: string) {
   const at = id.lastIndexOf(':')
   return (
@@ -88,41 +80,34 @@ export function referenceDocument(corpus: Pick<ReferenceCorpus, 'byId'>, id: str
   )
 }
 
-/** A `rule:` id naming its document by the Game Datacards id it had (`rule-pages.json`), by the document's slug now. */
+/** Through `rule-pages.json`. */
 function formerRuleDocument(corpus: Pick<ReferenceCorpus, 'byId'>, id: string) {
   const [kind, document, ...anchor] = id.split(':')
   if (kind !== 'rule' || !document || !anchor.length) return undefined
-  // Only a legacy document's mapping names a document; a section's (`document/section`) or an unmapped id names none.
+  // A section's mapping (`document/section`) or an unmapped id names no document.
   const slug = currentRulePage(document)
   return slug === document || slug.includes('/') ? undefined : corpus.byId.get(`rule:${slug}:${anchor.join(':')}`)
 }
 
 export type ReferenceCorpus = {
-  /** Read a reader's full records through `versionRecords`: of a rules version that loads on demand it keeps only lookups. */
+  /** Keeps only lookups of a rules version that loads on demand, whose full records come through `versionRecords`. */
   catalogue: ServingCatalogue
   versionReference?: ReferenceSources['versionReference']
   documents: ReferenceDocument[]
   byId: ReadonlyMap<string, ReferenceDocument>
   revision: string
-  /** The summaries its sections show, which its records' data shows the same way. */
   summaries: RuleSummaryFinder
-  /** The factions it was built with, which answer to their VS Data faction's names. */
   factions?: ReferenceSources['factions']
-  /** A Detachment with who may take each of its Enhancements, by the rules version it was built with (`withEnhancementBearers`). */
   bearers?: EnhancementBearers
   /**
-   * The army rule documents that repeat another faction's of the same rules version, as each Space Marine chapter's
-   * Combat Doctrines repeats the Space Marines': a search naming no faction finds only that one.
+   * As each Space Marine chapter's Combat Doctrines repeats the Space Marines', so a search naming no faction finds
+   * only that one.
    */
   repeatedArmyRules?: ReadonlySet<string>
 }
 
 export type EnhancementBearers = (detachment: CanonicalDetachment) => CanonicalDetachment
 
-/**
- * The summaries that stand in for a corpus's withheld words, who may take each Enhancement, and the VS Data revision a
- * record that reads VS Data names.
- */
 type CorpusFiles = { summaries: RuleSummaryFinder; bearers: EnhancementBearers; vsData: Record<string, string> }
 type CachedCorpus = {
   catalogue: LoadedCatalogue | null
@@ -143,7 +128,6 @@ const isCurrent = (cached: CachedCorpus, sources: ReferenceSources, loaded: Load
 
 export const referenceCorpusFor = (sources: ReferenceSources) => completeSteps(referenceCorpusSteps(sources))
 
-/** `canonical` with every record in full, as its sources give it or, when it holds no lookups, itself. */
 function completeCatalogue(sources: ReferenceSources, canonical: ServingCatalogue): CanonicalCatalogue {
   const full = sources.fullCatalogue?.()
   if (full) return full
@@ -157,9 +141,8 @@ function completeCatalogue(sources: ReferenceSources, canonical: ServingCatalogu
 let recentRecords: { catalogue: ServingCatalogue; editionId: string | null; records: ReturnType<typeof withVersionRecords> } | undefined
 
 /**
- * The full datasheets and Detachments a reader of `catalogueId` can pick, in the corpus's order: every record it holds in
- * full and, where `catalogueId` reads a rules version it keeps only lookups of, that version's own records in their place.
- * Records of other such versions are left out, which no reader of `catalogueId` picks.
+ * In the corpus's order, with a rules version it keeps only lookups of read from that version's own records; records of
+ * other such versions are left out, which no reader of `catalogueId` picks.
  */
 export function versionRecords(corpus: Pick<ReferenceCorpus, 'catalogue' | 'versionReference'>, catalogueId: string) {
   const editionId = catalogueEditionId(catalogueId)
@@ -169,8 +152,8 @@ export function versionRecords(corpus: Pick<ReferenceCorpus, 'catalogue' | 'vers
     (record) => !isFull(record) && isVersion(record.catalogueId),
   )
   const records = withVersionRecords(corpus.catalogue, held && editionId ? (corpus.versionReference?.(editionId) ?? null) : null, isVersion)
-  // A reader asks up to three times in one synchronous read, as `list_units` does; each peek reads and verifies the
-  // version's file, so the records last until that read ends and are kept no longer.
+  // A reader asks up to three times in one synchronous read and each peek verifies the version's file, so the records
+  // last until that read ends and no longer.
   if (!recentRecords) setImmediate(() => (recentRecords = undefined))
   recentRecords = { catalogue: corpus.catalogue, editionId, records }
   return records
@@ -178,7 +161,7 @@ export function versionRecords(corpus: Pick<ReferenceCorpus, 'catalogue' | 'vers
 
 const building = new WeakMap<ServingCatalogue, Promise<ReferenceCorpus | null>>()
 
-/** Builds a corpus between other requests, sharing one build among concurrent reads of it. */
+/** Concurrent reads share one build. */
 export async function referenceCorpusCooperatively(sources: ReferenceSources): Promise<ReferenceCorpus | null> {
   const canonical = sources.canonicalCatalogue()
   if (!canonical) return null
@@ -199,10 +182,10 @@ export async function referenceCorpusCooperatively(sources: ReferenceSources): P
   })
 }
 
-/** How many entries of a list are hashed between two steps: a few milliseconds' work. */
+/** A few milliseconds' work. */
 const ENTRIES_PER_STEP = 100
 
-/** `hash('sha256', JSON.stringify(value))` of a plain object, its lists and the lists its plain objects hold read in parts. */
+/** Must equal `hash('sha256', JSON.stringify(value))`, while pausing between list entries. */
 export function* jsonHashSteps(value: object): Steps<string> {
   const digest = createHash('sha256')
   function* add(part: object): Steps<void> {
@@ -267,7 +250,7 @@ function* referenceCorpusSteps(sources: ReferenceSources): Steps<ReferenceCorpus
   yield
   if (rules) {
     const references = gameReferencesFor(rules)
-    // A VS Data faction under the name its catalogue gives it, which search's faction filter compares documents by.
+    // Search's faction filter compares documents by the catalogue's name.
     const factionCalled = (vsName: string) => {
       const playing = factionByVsName(vsName, sources.factions ?? [])
       return (playing && catalogue.datasheets.find((sheet) => sheet.catalogueId === playing.id)?.faction) ?? null
@@ -413,7 +396,7 @@ function missionDocuments(
   ]
 }
 
-/** A pack whose primaries go by Detachment, as Combat Patrol: one document for the pack, and one for each primary. */
+/** As Combat Patrol: one document for the pack, and one for each primary. */
 function detachmentPackDocuments(
   files: CorpusFiles,
   pack: GameReferences['detachmentPacks'][number],
@@ -454,7 +437,7 @@ function detachmentPackDocuments(
       ...metadata,
       id: `mission:${pack.id}:${primary.key}`,
       title: primary.name,
-      // Each primary belongs to its Detachment's faction, so a search narrowed to that faction finds it; the pack spans all.
+      // So a search narrowed to that faction finds it; the pack spans all.
       faction: primary.faction && factionCalled(primary.faction.name),
       url: `${url}#primary-${primary.key}`,
       sections: present([primaries[index] ?? null]),
@@ -602,8 +585,8 @@ function missionRevisions(revisions: CanonicalCatalogue['revisions']) {
 }
 
 /**
- * A battlefield's sources: VS Data's, whose terrain records are drawn from the publisher's battlefield maps. King of the
- * Colosseum arenas are measured from their publishers' diagrams, which the terrain dialog links.
+ * King of the Colosseum arenas are measured from their publishers' diagrams, which the terrain dialog links; every
+ * other layout is VS Data's.
  */
 function battlefieldSources(revisions: CanonicalCatalogue['revisions'], matchupId: string | undefined) {
   return {
@@ -615,16 +598,12 @@ function battlefieldSources(revisions: CanonicalCatalogue['revisions'], matchupI
   }
 }
 
-/**
- * The revisions an answer publishes: every source's but the upstream catalogue's and datacards', which answers stopped
- * naming once the reference compiled from VS Data. The catalogue keeps them, as its snapshot pins them.
- */
+/** Without the upstream catalogue's and datacards', which the catalogue keeps only because its snapshot pins them. */
 export function publishedRevisions(revisions: Record<string, string>) {
   const { definitions: _definitions, datacards: _datacards, ...published } = revisions
   return published
 }
 
-/** The sources that pinned a revision, in the order given. */
 function definedRevisions(revisions: Record<string, string | undefined>) {
   return Object.fromEntries(Object.entries(revisions).filter((entry): entry is [string, string] => Boolean(entry[1])))
 }
@@ -662,10 +641,7 @@ function missionReferenceLines(mission: GameReferencePack['missions'][number]): 
   ]
 }
 
-/**
- * A mission card's summary with each award's and action's beneath it, as the card's page shows them: an award under
- * what it pays, an action under its name.
- */
+/** As the card's page shows them: an award under what it pays, an action under its name. */
 function missionCardSummary(finder: RuleSummaryFinder, card: GameReferencePack['missions'][number]['card'] | null): RecordSummary | null {
   if (!card) return null
   const own = finder.mission('mission-card', card.key)
@@ -741,10 +717,9 @@ function missionTiming(trigger: NonNullable<GameReferencePack['missions'][number
   return fields.length ? `Timing: ${fields.join('; ')}` : null
 }
 
-/** Said where a section's only words are rules text, which Praetorium publishes as names and numbers alone. */
+/** Praetorium publishes such rules as names and numbers alone. */
 export const TEXT_NOT_PUBLISHED = 'Rules text not published here, and VS Data has no summary of it yet.'
 
-/** A section, with VS Data's summary of the rule it names where it has one. */
 const section = (
   baseUrl: string,
   id: string,
@@ -764,11 +739,11 @@ const section = (
   return { id, title, text: text || TEXT_NOT_PUBLISHED, url }
 }
 
-/** Several rules' summaries as one, each under its name, for a section that lists them. */
+/** Each under its name, for a section that lists them. */
 export function summariesUnder(named: readonly { name: string; summary: RecordSummary | null }[]): RecordSummary | null {
   const found = named.filter((entry): entry is { name: string; summary: RecordSummary } => Boolean(entry.summary))
   if (!found.length) return null
-  // Each grouped rule keeps what its own summary was checked against, by its name, as one summary's would.
+  // Each grouped rule keeps its own provenance, by its name.
   const grouped = found.flatMap(({ name, summary }) => [...provenanceOf(name, summary), ...(summary.grouped ?? [])])
   return {
     blocks: found.flatMap(({ name, summary }) => [{ paragraph: [{ text: name, bold: true as const }] }, ...ruleSummaryBlocks(summary)]),
@@ -777,7 +752,7 @@ export function summariesUnder(named: readonly { name: string; summary: RecordSu
   }
 }
 
-/** What one rule's summary was checked against, and the VS Data record it is, by the rule's name, where it says anything. */
+/** Undefined where the summary says nothing of its sources. */
 function provenanceOf(name: string, { source, citations, provisional, record }: RecordSummary): ServedRuleProvenance[] {
   if (!source && !citations?.length && !provisional && !record) return []
   return [
@@ -794,12 +769,12 @@ function provenanceOf(name: string, { source, citations, provisional, record }: 
 const present = (sections: (ReferenceSection | null)[]) => sections.filter((entry): entry is ReferenceSection => Boolean(entry))
 const attribution = (value: string | null) => (value ? [value] : [])
 
-/** The page a datasheet is read on, which also keys its reference record. */
+/** Also keys the datasheet's reference record. */
 export const datasheetRoute = (sheet: CanonicalDatasheet) => sheet.referenceRoute ?? { catalogueId: sheet.catalogueId, slug: sheet.slug }
 
 /**
- * The page a record is read on. Reference pages show the base rules only, so a record of another rules version opens the
- * base's page of the same name, or its faction's page where the base has no such record, never an address that 404s.
+ * Reference pages show the base rules only, so a record of another rules version opens the base's page of the same
+ * name, or its faction's where the base has none, never an address that 404s.
  */
 function referencePages(factions: readonly (ReferenceFaction & { slug: string })[], references: readonly (ServingCatalogue | null)[]) {
   const factionPaths = new Map<string, string>()
@@ -857,8 +832,8 @@ function datasheetDocument(files: CorpusFiles, sheet: CanonicalDatasheet, url: s
           ),
         ),
       ),
-      // An ability with no printed text that VS Data summarizes, as a VS pick's wargear rule, says only its summary. An army
-      // rule says so, as every datasheet of the army repeats it, and one named for a keyword says whether the unit holds it.
+      // An ability with no printed text says only its summary; an army rule says it is one, as every datasheet of the
+      // army repeats it.
       ...sheet.abilities.map((ability, at) =>
         section(
           url,
@@ -886,7 +861,6 @@ function datasheetDocument(files: CorpusFiles, sheet: CanonicalDatasheet, url: s
   }
 }
 
-/** Whether the unit holds the keyword an army rule is named for (`withArmyRuleKeywords`), as SYNAPSE for Synapse. */
 function armyRuleKeywordLine({ name, holdsKeyword }: CanonicalDatasheet['abilities'][number]) {
   if (holdsKeyword === undefined) return null
   const keyword = name.toUpperCase()
@@ -898,12 +872,12 @@ function armyRuleKeywordLine({ name, holdsKeyword }: CanonicalDatasheet['abiliti
 const readsVsData = (sheet: CanonicalDatasheet) =>
   Object.values(sheet.provenance.fields).some((field) => field.sources.includes('summaries'))
 
-/** VS Data's credit wherever a field of the sheet comes from it, as its costs, base, loadout and wargear now only do, then the sheet's own. */
+/** VS Data's credit wherever a field of the sheet comes from it, then the sheet's own. */
 function datasheetAttribution(sheet: CanonicalDatasheet) {
   return [...(readsVsData(sheet) ? [VS_DATA_ATTRIBUTION] : []), ...attribution(sheet.attribution)]
 }
 
-/** VS Data's revision where the sheet reads it, as its credit does, and never the upstream catalogue's or datacards'. */
+/** Never the upstream catalogue's or datacards'. */
 function revisionsForDatasheet(files: CorpusFiles, sheet: CanonicalDatasheet) {
   return definedRevisions({ ...(readsVsData(sheet) ? files.vsData : {}), rules: sheet.provenance.rules?.revision })
 }
@@ -939,7 +913,6 @@ function detachmentDocument(files: CorpusFiles, stored: CanonicalDetachment, url
           url,
           `enhancement-${routeSlug(enhancement.name) || index + 1}`,
           enhancement.name,
-          // One VS Data keeps a record of has no words of its own: its summary says what it does, and its bearer who takes it.
           [
             enhancement.points === null ? null : `${enhancement.points} points`,
             enhancement.bearer ? enhancementTakenBy(enhancement.bearer) : null,
@@ -979,14 +952,11 @@ function detachmentDocument(files: CorpusFiles, stored: CanonicalDetachment, url
 }
 
 /**
- * Each faction's army rules as documents of their own, its parent faction's among them, as its page lists them, so a search
- * by faction finds a chapter's Combat Doctrines. Each is read at its rule on its faction's page, with the summary that
- * page shows. A rule several factions of one rules version play by one VS Data record is `repeated` on all but one: the
- * faction whose record it is, else the first by name, so a search naming no faction finds it once.
+ * Its parent faction's among them, so a search by faction finds a chapter's Combat Doctrines; a rule several factions
+ * play by one VS Data record is `repeated` on all but the faction whose record it is, else the first by name.
  */
 function armyRuleDocuments(files: CorpusFiles, factions: NonNullable<ReferenceSources['factions']>, catalogue: CanonicalCatalogue) {
-  // A faction's name as its records give it, which a search's faction filter matches; one with no records here is of
-  // another rules version's corpus.
+  // A faction with no records here is of another rules version's corpus.
   const names = new Map<string, string>()
   for (const record of [...catalogue.datasheets, ...catalogue.detachments])
     if (!names.has(record.catalogueId)) names.set(record.catalogueId, record.faction)
@@ -1090,10 +1060,7 @@ function ruleDocument(
   }
 }
 
-/**
- * What a summary was checked against, for an agent reading Markdown: the official source, or that it has none yet, the
- * publications it cites, and the VS Data record it is; and for a summary grouping several rules, each one's, by its name.
- */
+/** For an agent reading Markdown; a summary grouping several rules names each one's. */
 function summaryProvenance(summary: ServedRuleSummary) {
   const lines = ({ source, provisional, citations, record }: Omit<ServedRuleProvenance, 'name'>, name?: string) => {
     const of = name ? ` (${name})` : ''
@@ -1110,7 +1077,6 @@ function summaryProvenance(summary: ServedRuleSummary) {
   return all.length ? all.join('\n') : null
 }
 
-/** A cited publication as a reader credits it: its title, the app's version and data build, its page, and its address. */
 function citationText({ title, appVersion, dataBuild, page, url }: RuleSummaryCitation) {
   const build = [appVersion && `version ${appVersion}`, dataBuild === undefined ? null : `data build ${dataBuild}`].filter(Boolean)
   return `${title}${build.length ? ` (${build.join(', ')})` : ''}${page ? `, page ${page}` : ''}${url ? ` (${url})` : ''}`

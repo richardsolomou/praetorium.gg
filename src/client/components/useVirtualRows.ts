@@ -70,10 +70,8 @@ function virtualRows<Scroller extends Element | Window>(
 }
 
 /**
- * TanStack Virtual's `useVirtualizer` hands render one mutable instance whose getters change behind a stable
- * reference, which memoization cannot see. This keeps the instance in an external store and renders from an
- * immutable snapshot of the visible rows, replaced after each commit and whenever the instance reports a scroll or
- * measurement. The instance is returned only for commands such as `scrollToIndex` and `measureElement`.
+ * `useVirtualizer` mutates one instance behind a stable reference, which memoization cannot see, so rows render from an
+ * immutable snapshot and the instance is only for commands.
  */
 function useRows<Scroller extends Element | Window>(
   scrolling: Pick<VirtualizerOptions<Scroller, Element>, Scrolling>,
@@ -87,12 +85,11 @@ function useRows<Scroller extends Element | Window>(
   return { items: view.items.filter((item) => item.index < options.count), totalSize: view.totalSize, virtualizer: rows.virtualizer }
 }
 
-/** Rows drawn only as far as their own scroll container shows them. */
 export function useVirtualRows(options: Options<HTMLDivElement>) {
   return useRows(ELEMENT, options)
 }
 
-/** Rows drawn only as far as the page scrolls, for a list that sits in the page rather than in a scroll container. */
+/** For a list that sits in the page rather than in a scroll container. */
 export function useWindowRows({
   list,
   ...options

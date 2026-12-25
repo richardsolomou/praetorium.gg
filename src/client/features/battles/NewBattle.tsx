@@ -13,13 +13,9 @@ import { asSentence } from '../../text'
 import { advanceOnboarding } from '../onboarding/onboarding'
 import { useStartBattle } from './useStartBattle'
 
-/** `source` names the control for telemetry; a roster or friend start without one is named by what it brings. */
 type Start = { rosterId?: string; friendId?: string; source?: string }
 
-/**
- * Opens setup on a draft with only you at the table, reusing your untouched one. From a roster that army is already
- * chosen; from a friend, they are already invited.
- */
+/** Reuses the viewer's untouched draft. */
 export function useNewBattle() {
   const queryClient = useQueryClient()
   const navigate = useNavigate()

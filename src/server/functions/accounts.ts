@@ -49,7 +49,6 @@ import { onboardingAnswer } from '../../contracts/onboarding'
 import { NATIVE_USER_AGENT_PRODUCT } from '../../contracts/nativeBridge'
 import { servedFactionIds } from '../preferenceIds'
 
-/** Favourites and remembered pairings under the IDs the faction index advertises (`servedFactionIds`). */
 const servedFactions = async () => servedFactionIds((await app().factionsFor())?.factions ?? [])
 
 export const me = createServerFn({ method: 'GET' }).handler(() =>
@@ -76,7 +75,6 @@ export const updateOnboardingProgress = createServerFn({ method: 'POST' })
   .validator(onboardingUpdateSchema)
   .handler(({ data }) => signedInAction(productActions.updateOnboardingProgress, data))
 
-/** The filters a player keeps in each list's bar, on every device they sign in on. */
 export const listFilterPreferences = createServerFn({ method: 'GET' }).handler(() =>
   rpc(() => forSignedIn({}, (id) => app().repository.listFilterPreferences(id))),
 )
@@ -87,7 +85,6 @@ export const setListFilterPreferences = createServerFn({ method: 'POST' })
     mutationRpc(async () => app().repository.setListFilterPreferences(await requireUserId(), data.scope, data.preferences, Date.now())),
   )
 
-/** What the player picked for Orders and the like in one list or battle, on every device they sign in on. */
 export const battleChoices = createServerFn({ method: 'GET' })
   .validator(battleChoiceScopeInputSchema)
   .handler(({ data }) => rpc(() => forSignedIn(null, (id) => app().repository.battleChoices(id, data.scope))))
@@ -98,7 +95,6 @@ export const setBattleChoices = createServerFn({ method: 'POST' })
     mutationRpc(async () => app().repository.setBattleChoices(await requireUserId(), data.scope, data.picks, Date.now())),
   )
 
-/** What this player's new rosters and battles start with. */
 export const playerDefaults = createServerFn({ method: 'GET' }).handler(() =>
   rpc(async () => app().repository.playerDefaults(await requireUserId())),
 )
@@ -112,7 +108,7 @@ export const rosterTags = createServerFn({ method: 'GET' }).handler(() =>
   rpc(() => forSignedIn(NO_ROSTER_TAGS, (id) => app().repository.rosterTags(id))),
 )
 
-/** A folder change from a tab opened before tags, which is refused with a call to update. */
+/** Refused with a call to update. */
 export const changeRosterFolders = createServerFn({ method: 'POST' })
   .validator(offlineActionSchemas.changeRosterFolders)
   .handler(({ data }) => signedInAction(productActions.changeRosterFolders, data))
@@ -135,7 +131,7 @@ export const setPlayerDefaults = createServerFn({ method: 'POST' })
   .validator(playerDefaultsSchema)
   .handler(({ data }) => signedInAction(productActions.setPlayerDefaults, data))
 
-/** The player's calendar feed token, or null while they have none or an administrator is impersonating them. */
+/** Null while they have none or an administrator is impersonating them. */
 export const calendarFeedToken = createServerFn({ method: 'GET' }).handler(() =>
   rpc(async () => {
     const player = await currentUser()
@@ -143,7 +139,7 @@ export const calendarFeedToken = createServerFn({ method: 'GET' }).handler(() =>
   }),
 )
 
-/** Gives the player a new calendar feed address, which retires any address they had. */
+/** Retires any address the player had. */
 export const replaceCalendarFeed = createServerFn({ method: 'POST' }).handler(() =>
   mutationRpc(async () => {
     const player = await requireUser()
@@ -181,7 +177,6 @@ export const accountMethods = createServerFn({ method: 'GET' }).handler(() =>
   }),
 )
 
-/** Whether this player's linked GitHub account sponsors the project, for their own settings. */
 export const githubSponsorship = createServerFn({ method: 'GET' }).handler(() =>
   rpc(async () => {
     const userId = await requireUserId()
@@ -198,7 +193,6 @@ export const githubSponsorship = createServerFn({ method: 'GET' }).handler(() =>
   }),
 )
 
-/** Whether this player's linked Discord account supports the project on Ko-fi, for their own settings. */
 export const kofiSupport = createServerFn({ method: 'GET' }).handler(() =>
   rpc(async () => {
     const userId = await requireUserId()
@@ -295,7 +289,6 @@ export const acceptFriendInvite = createServerFn({ method: 'POST' })
   .validator(friendInviteSchema)
   .handler(({ data }) => signedInAction(productActions.acceptFriendInvite, data))
 
-/** The players a name could mean, for someone with a friend to add. */
 export const searchPlayers = createServerFn({ method: 'GET' })
   .validator(playerSearchSchema)
   .handler(({ data }) => rpc(async () => app().service.socialService.searchPlayers(await requireUserId(), data.query)))
@@ -379,7 +372,7 @@ export const collectionPhotos = createServerFn({ method: 'GET' }).handler(() =>
   rpc(() => forSignedIn({}, (id) => app().service.rosterService.collectionPhotos(id))),
 )
 
-/** Photos filed under another datasheet the entry's models count as, by photo id. */
+/** By photo id. */
 export const collectionPhotoShows = createServerFn({ method: 'GET' }).handler(() =>
   rpc(() => forSignedIn({}, (id) => app().service.rosterService.collectionPhotoShows(id))),
 )
@@ -430,7 +423,7 @@ export const likeCollectionPhoto = createServerFn({ method: 'POST' })
 
 const reportRateLimit = fixedWindowRateLimit('too many photo reports', 3)
 
-/** Holds a photo the reporter can see for review and emails every administrator, where this instance sends email. */
+/** Hides the photo until reviewed and emails every administrator, where this instance sends email. */
 export const reportCollectionPhoto = createServerFn({ method: 'POST' })
   .validator(collectionPhotoReportSchema)
   .handler(({ data }) =>

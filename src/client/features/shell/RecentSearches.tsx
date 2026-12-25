@@ -7,8 +7,8 @@ import { clearRecentSearches, forgetSearch, rememberSearch, useRecentSearches } 
 import { SearchResultDetail } from './SearchResultDetail'
 
 /**
- * Results this device opened from search, shown before anything is typed. Removing one moves focus to its neighbour,
- * or to `onEmptied`'s target once none are left, so a keyboard user keeps their place.
+ * Removing one moves focus to its neighbour, or to `onEmptied`'s target once none are left, so a keyboard user keeps their
+ * place.
  */
 export function RecentSearches({ onOpen, onEmptied }: { onOpen?: (result: GlobalSearchResult) => void; onEmptied: () => void }) {
   const recent = useRecentSearches()

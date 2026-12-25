@@ -7,7 +7,6 @@ import {
 } from '../../src/server/catalogueSources'
 import { catalogueCompositionSchema, type CatalogueComposition } from '../../src/server/catalogueComposition'
 
-/** The commit a GitHub branch points at now. */
 export function upstreamHead(repository: string, branch: string) {
   const ref = `refs/heads/${branch}`
   const result = execFileSync('git', ['ls-remote', '--exit-code', `https://github.com/${repository}.git`, ref], {
@@ -24,9 +23,8 @@ export function upstreamHead(repository: string, branch: string) {
 }
 
 /**
- * The sources a live refresh follows, each moved to its branch's head: the icons and the translations. Releases move
- * only when a new one is chosen, and the composition is returned as it is, as no source it could overlay or replace is
- * followed any more.
+ * Moves only the icons and the translations: a release moves when a new one is chosen, and the composition has no followed
+ * source left to replace.
  */
 export async function resolveCatalogueUpstream(
   sources: CatalogueSourceConfig,
@@ -48,7 +46,6 @@ export async function resolveCatalogueUpstream(
   const nextSources = catalogueSourcesSchema.parse({
     icons: resolve(sources.icons, 'icons'),
     ...(sources.translations ? { translations: resolve(sources.translations, 'translations') } : {}),
-    // A release is pinned by its archive and moves only when a new release is chosen.
     ...(sources.summaries ? { summaries: sources.summaries } : {}),
   })
   return { sources: nextSources, composition: composition && catalogueCompositionSchema.parse(composition), changed }

@@ -1,5 +1,5 @@
 import { ArrowLeftRight } from 'lucide-react'
-import { type ReactNode, useLayoutEffect, useRef } from 'react'
+import { type ReactNode, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { PHASES, type Command } from '../../../core/battle'
@@ -10,17 +10,15 @@ import { tint } from './battleTints'
 import { Elapsed } from './Elapsed'
 import { UndoLatest } from './UndoLatest'
 import { useHydrated } from '../../useClientValue'
+import { useHeightVariable } from '../../useHeightVariable'
 
 type Props = {
   view: BattleView
   clock: BattleClock
   send: (command: Command) => void
   pending: boolean
-  /** Why the turn cannot move at all. Disables the control. */
   blockReason: string | null
-  /** Opens the scoring prompt when this advance settles a card, and advances when it does not. */
   onAdvance: () => void
-  /** A control that sits before Undo, such as a phone's command points. */
   before?: ReactNode
   className?: string
 }
@@ -35,13 +33,6 @@ const SHORT: Record<(typeof PHASES)[number], string> = {
   end: 'End',
 }
 
-/**
- * Where the battle moves forward.
- *
- * Advancing belongs to the battle rather than to either side's panel, so the two
- * panels stay the same shape and their numbers line up across the table whichever
- * side is taking the turn.
- */
 export function TurnControl({ view, clock, send, pending, blockReason, onAdvance, before, className = '' }: Props) {
   const active = view.players.find((player) => player.isActive)
   const activeSide = active?.side ?? 0
@@ -51,23 +42,11 @@ export function TurnControl({ view, clock, send, pending, blockReason, onAdvance
   const label = !hydrated ? 'Connecting…' : view.phase === 'end' ? 'Pass the turn' : `End the ${view.phase} phase`
   const section = useRef<HTMLElement>(null)
   // Its height changes with a block reason, the clock button and text size, and phone toasts stand on top of it.
-  useLayoutEffect(() => {
-    const element = section.current
-    if (!element) return
-    const root = document.documentElement.style
-    const observer = new ResizeObserver(() => root.setProperty('--turn-control-height', `${element.offsetHeight}px`))
-    observer.observe(element)
-    return () => {
-      observer.disconnect()
-      root.removeProperty('--turn-control-height')
-    }
-  }, [])
+  useHeightVariable(section, '--turn-control-height')
 
   return (
     <section ref={section} data-onboarding="battle-live-turn" data-turn-control className={cn('space-y-2', className)}>
-      {/* Whose turn is ending, in their colour, so the green button below can stay the one primary action. */}
       <span aria-hidden className={cn('absolute inset-x-0 top-0 h-0.5', tint(activeSide).rail)} />
-      {/* Phases done as full bars, the one being played in green, the rest as hairlines. */}
       <ol className="grid grid-cols-6 gap-1" aria-label={`${view.phase} phase`}>
         {PHASES.map((phase, index) => (
           <li key={phase} className="min-w-0" aria-current={phase === view.phase ? 'step' : undefined}>
@@ -105,10 +84,8 @@ export function TurnControl({ view, clock, send, pending, blockReason, onAdvance
           {label}
         </Button>
       </div>
-      {/*
-       * The chess clock, once the table set a limit. A reaction in the other side's turn
-       * takes time from the side reacting, and ending the phase hands the clock back.
-       */}
+      {/* A reaction in the other side's turn takes time from the side reacting, and ending the phase hands
+          the clock back. */}
       {clock.limitMs && active && clock.holder !== null ? (
         <Button
           variant="outline"

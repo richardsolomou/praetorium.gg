@@ -2,16 +2,18 @@ import { describe, expect, it } from 'vitest'
 import { hiddenNow, stratagemVisibleNow } from './stratagemVisibility'
 
 describe('tracker stratagem visibility', () => {
-  it('hides opponent-turn stratagems during your turn', () => {
-    expect(stratagemVisibleNow({ turn: 'opponent-turn', phases: ['command'] }, 'command', true)).toBe(false)
-  })
-
-  it('shows opponent-turn stratagems during the opponent turn', () => {
-    expect(stratagemVisibleNow({ turn: 'opponent-turn', phases: ['command'] }, 'command', false)).toBe(true)
-  })
-
-  it('hides stratagems for another phase', () => {
-    expect(stratagemVisibleNow({ turn: 'either', phases: ['fight'] }, 'command', true)).toBe(false)
+  it.each([
+    { does: 'hides an opponent-turn stratagem during your turn', turn: 'opponent-turn', phase: 'command', ownTurn: true, shown: false },
+    {
+      does: 'shows an opponent-turn stratagem during the opponent turn',
+      turn: 'opponent-turn',
+      phase: 'command',
+      ownTurn: false,
+      shown: true,
+    },
+    { does: 'hides a stratagem of another phase', turn: 'either', phase: 'fight', ownTurn: true, shown: false },
+  ] as const)('$does', ({ turn, phase, ownTurn, shown }) => {
+    expect(stratagemVisibleNow({ turn, phases: [phase] }, 'command', ownTurn)).toBe(shown)
   })
 
   it('reveals your-turn stratagems during the opponent turn when showing all', () => {

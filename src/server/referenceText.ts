@@ -13,7 +13,7 @@ const clean = (markup: string) =>
     })
     .join('')
 
-/** The known source markup as searchable text, without treating arbitrary angle-bracketed words as HTML. */
+/** Only known source markup is read, so an arbitrary angle-bracketed word is not taken for HTML. */
 export function referenceText(markup: string): string {
   return clean(publishedFacts(markup))
     .replaceAll(/<li>/g, '\n- ')

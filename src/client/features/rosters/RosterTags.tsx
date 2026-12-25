@@ -46,9 +46,8 @@ import { NO_MATCHES_BESIDE_FILTERS } from './RosterFilters'
 type Listed = { id: string; baseRosterId?: string | null }
 
 /**
- * The player's tags on the lists in `groups`, the variant groups the library still holds, so a list deleted on this
- * device takes its tags with it at once. Each change shows at once and is saved on its own, so the server applies it to
- * whatever it holds by then rather than to what this device last read; once the last save settles, the tags are read back.
+ * Each change shows at once and is saved on its own, so the server applies it to whatever it holds by then rather than
+ * to what this device last read.
  */
 export function useRosterTags(ownerId: string | undefined, groups: ReadonlySet<string> | undefined) {
   const signedIn = Boolean(ownerId)
@@ -60,8 +59,8 @@ export function useRosterTags(ownerId: string | undefined, groups: ReadonlySet<s
   const save = useMutation({
     mutationKey: queryKey,
     scope: { id: 'roster-tags' },
-    // A change waits its turn behind the saves before it, so it keeps the account that made it and is never saved for
-    // another account that signed in meanwhile, which may use the same tag names.
+    // A change waits behind the saves before it, so it keeps the account that made it and is never saved for another
+    // that signed in meanwhile.
     mutationFn: ({ change, owner }: { change: RosterTagChange; owner: string }) => {
       if (localOwner()?.id !== owner) throw new Error('Another account signed in, so that tag change was not saved.')
       return changeRosterTags({ data: { ...change, expectedOwner: owner } })
@@ -81,19 +80,13 @@ export function useRosterTags(ownerId: string | undefined, groups: ReadonlySet<s
   return {
     names: rosterTagNames(saved),
     namesOf,
-    /**
-     * What a tag's address knows a list by: its tags whatever their case, so renaming `GT` to `gt` keeps it open,
-     * or Untagged when it has none.
-     */
+    /** Matched whatever the case, so renaming `GT` to `gt` keeps its address open. */
     filterValuesOf: (roster: Listed) => {
       const names = namesOf(roster)
       return names.length ? names.map(tagKey) : [UNTAGGED]
     },
     pending: signedIn && query.isPending,
-    /**
-     * No tags were ever read, so none can be told apart. A failed refresh keeps the last read, and offline with no saved
-     * tags the library still opens, as if the player had none.
-     */
+    /** A failed refresh keeps the last read, and offline with no saved tags the library still opens, as if the player had none. */
     failed: signedIn && query.isError && query.data === undefined && !(query.error instanceof OfflineRefusal),
     retry: () => query.refetch(),
     error: save.error,
@@ -112,12 +105,7 @@ export type TagTarget = { rosterIds: string[]; title: string }
 
 type TagOption = { value: string; label: string; create: boolean }
 
-/**
- * Tags lists in a dialog named for them, as GitHub's labels and Linear's do: one checklist of every tag, the ones the
- * lists carry ticked and first, filtered by a search that offers to make a name it doesn't find. Each change saves as it
- * is made. A tag only some of the lists carry is partly ticked, and ticking it puts it on the rest. The search and its
- * choices are the app's combobox, which keeps the highlighted choice in view and announces it.
- */
+/** Each change saves as it is made, and ticking a tag only some of the lists carry puts it on the rest. */
 export function TagPicker({
   target,
   tags,
@@ -126,7 +114,6 @@ export function TagPicker({
 }: {
   target: TagTarget | null
   tags: RosterTagActions
-  /** How many lists, variants included, carry each tag. */
   usage: ReadonlyMap<string, number>
   onClose: () => void
 }) {
@@ -142,7 +129,6 @@ export function TagPicker({
     return count === 0 ? 'off' : count === rosterIds.length ? 'on' : 'some'
   }
   const room = (id: string) => tags.namesOf({ id }).length < ROSTER_TAGS_PER_LIST_MAX
-  /** Whether every list that lacks the tag has room for another. */
   const fits = (name: string) => rosterIds.every((id) => carries(id, name) || room(id))
   // The tags carried as the picker opened lead it, held there so a row ticked or unticked stays where it was tapped.
   const [opened, setOpened] = useState<{ target: TagTarget; carried: ReadonlySet<string> } | null>(null)
@@ -161,7 +147,6 @@ export function TagPicker({
         (usage.get(right) ?? 0) - (usage.get(left) ?? 0) ||
         left.localeCompare(right),
     )
-  // Why what was typed cannot be added, said rather than refused without a word.
   const refusal = !name
     ? null
     : exact
@@ -201,8 +186,7 @@ export function TagPicker({
           <Combobox<TagOption>
             inline
             open
-            // Only a name typed in full, or a new one, is chosen on Enter; with neither, Enter never picks a longer tag that
-            // contains what was typed.
+            // With neither a full name nor a new one, Enter never picks a longer tag that contains what was typed.
             autoHighlight={Boolean(exact) || lead.length > 0}
             items={options}
             filteredItems={options}
@@ -227,8 +211,7 @@ export function TagPicker({
             <ComboboxInput
               ref={search}
               onKeyDown={(event) => {
-                // A highlight the list set for a name typed earlier can outlast it, so unless what's typed is a tag's full
-                // name or a new one, Enter takes only a choice the player moved to.
+                // A highlight the list set for a name typed earlier can outlast it, so Enter then takes only a choice the player moved to.
                 if (event.key === 'Enter' && !exact && !lead.length && highlightedBy.current === 'none') {
                   event.preventBaseUIHandler()
                 }
@@ -287,10 +270,6 @@ export function TagPicker({
 /** A focused field takes the focus as it opens; stable, so a re-render never pulls focus back. */
 const focusOnMount = (field: HTMLElement | null) => field?.focus()
 
-/**
- * Every tag in use with how many lists carry it, each renamed, merged into another or deleted on all of them at once.
- * Renaming a tag to another's name merges them, so it asks first, as merging and deleting do.
- */
 export function ManageTagsDialog({
   open,
   tags,
@@ -477,16 +456,12 @@ export function ManageTagsDialog({
 }
 
 const CHIP = 'h-8 shrink-0 rounded-full px-3 font-normal text-dim hover:text-bone'
-/** The open chip is marked green, the mark of what is current. */
 const CHIP_OPEN = 'border-parchment bg-raised text-bone'
 
 /** A chip's place in the library: every list, the lists carrying one tag, or the lists with none. */
 export type TagScope = { kind: 'all' } | { kind: 'tag'; name: string } | { kind: 'untagged' }
 
-/**
- * A chip says how many lists it opens once that is known. One opening none cannot be opened, unless it is All or the open
- * chip, which always lead back.
- */
+/** A chip opening no lists cannot be opened, unless it is All or the open chip, which always lead back. */
 function ScopeChip({
   label,
   count,
@@ -559,10 +534,7 @@ function ScopeChip({
   )
 }
 
-/**
- * The player's tags as chips above their lists, there from the start so a player finds them before making one: every
- * list, each tag, then the lists with none. A chip opens its lists; New tag names one and picks the lists it goes on.
- */
+/** Shown even with no tags made, so a player finds them. */
 export function TagStrip({
   names,
   open,
@@ -571,7 +543,6 @@ export function TagStrip({
   onManage,
 }: {
   names: readonly string[]
-  /** The chip the address opens, if one does. */
   open: TagScope | null
   /** How many lists a chip opens beside the search and the other filters, or `undefined` while that is unknown. */
   count: (scope: TagScope) => number | undefined
@@ -622,13 +593,9 @@ export function TagStrip({
   )
 }
 
-/** A list New tag can put a tag on: a base, whose variants follow it. */
 export type Taggable = { id: string; title: string; faction?: FactionPresentation }
 
-/**
- * Names a tag and picks the lists it goes on, as making a folder and filing lists in it did. A name already in use, whatever
- * its case, adds that tag to the lists rather than making another.
- */
+/** A name already in use, whatever its case, adds that tag to the lists rather than making another. */
 export function NewTagDialog({
   open,
   rosters,
@@ -639,7 +606,6 @@ export function NewTagDialog({
   open: boolean
   rosters: readonly Taggable[]
   tags: RosterTagActions
-  /** The tag went on the lists, by the name it now has. */
   onTagged: (name: string) => void
   onClose: () => void
 }) {

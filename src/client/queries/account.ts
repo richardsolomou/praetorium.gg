@@ -71,16 +71,13 @@ export const meQuery = () =>
   })
 export const notificationSettingsQuery = () =>
   queryOptions({ queryKey: notificationSettingsKey(), queryFn: () => notificationSettings(), staleTime: SSR_STALE_TIME })
-/** The signed-in player's notices, which the notifications signal refreshes on every device. */
 export const noticesQuery = () => queryOptions({ queryKey: noticesKey(), queryFn: () => notices(), staleTime: SSR_STALE_TIME })
 export const listFilterPreferencesQuery = () =>
   queryOptions({ queryKey: listFilterPreferencesKey(), queryFn: () => listFilterPreferences(), staleTime: SSR_STALE_TIME })
 
-/** The player's roster tags: the names each list carries. */
 export const rosterTagsQuery = () => queryOptions({ queryKey: rosterTagsKey(), queryFn: () => rosterTags(), staleTime: SSR_STALE_TIME })
 export const playerDefaultsQuery = () =>
   queryOptions({ queryKey: playerDefaultsKey(), queryFn: () => playerDefaults(), staleTime: SSR_STALE_TIME })
-/** The player's ability alerts, which every roster they build and field applies. */
 export const abilityRemindersQuery = () =>
   queryOptions({ queryKey: abilityRemindersKey(), queryFn: () => abilityReminders(), staleTime: SSR_STALE_TIME })
 export const battleChoicesQuery = (scope: string) =>
@@ -109,10 +106,7 @@ export const calendarFeedQuery = () =>
 export const githubSponsorshipQuery = () =>
   queryOptions({ queryKey: ['github-sponsorship'], queryFn: () => githubSponsorship(), staleTime: SSR_STALE_TIME })
 export const kofiSupportQuery = () => queryOptions({ queryKey: ['kofi-support'], queryFn: () => kofiSupport(), staleTime: SSR_STALE_TIME })
-/**
- * Re-reads administration after a change. A fetch already in flight for a query with no data yet would
- * otherwise be reused, and it started before the change it is meant to show.
- */
+/** Cancels a fetch already in flight, which started before the change it is meant to show. */
 export async function refreshAdminQueries(queryClient: QueryClient) {
   await queryClient.cancelQueries({ queryKey: adminKey() })
   await queryClient.invalidateQueries({ queryKey: adminKey() })
@@ -163,7 +157,7 @@ export const userProfileQuery = (userId: string) =>
 
 export const signInOptionsQuery = () => queryOptions({ queryKey: ['sign-in-options'], queryFn: () => signInOptions(), staleTime: Infinity })
 
-/** Reads whether the server verifies this app now, never from a cached or pending answer: it picks the shell's sign-in route. */
+/** Never answers from the cache, since it picks the shell's sign-in route. */
 export const verifiedNativeReader = (queryClient: QueryClient) => () =>
   // The player is waiting on the tap, so a failed read answers at once and they retry.
   queryClient.query({ ...signInOptionsQuery(), staleTime: 0, retry: false }).then((options) => options.verifiedNative)

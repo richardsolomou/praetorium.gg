@@ -19,7 +19,6 @@ import { useAccountPrompt } from './AccountPrompt'
 import { peekGuestDraft } from './guestDraft'
 import type { DiscoverSearch, RostersSearch } from './rosterSearch'
 
-/** A winning list read in the roster screen before anyone copies it, with the way to copy it. */
 export function WinningListRoster({ id }: { id: string }) {
   const router = useRouter()
   // History state is the browser's alone, and a reload keeps it, so the first render reads none, as the server did.

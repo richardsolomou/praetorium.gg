@@ -1,19 +1,18 @@
-import { createHash } from 'node:crypto'
+import { hash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import type { CombatAnswer, CombatRequest } from '../core/combatMatchup'
+import { replaceFile } from './replaceFile'
 
 type Saved = [CombatRequest, CombatAnswer]
 
 /**
- * Combat answers on disk, one JSON line each, in a file named by the hash of the engine bundle that computed them.
- *
- * An answer depends only on its request and the engine, so a restart on the same engine reuses every saved answer and a
- * new engine starts empty. Replicas overlapping during a deploy append to the same file; a line one of them left half
- * written is skipped. Saving starts once `load` has settled, because trimming replaces the file.
+ * One JSON line per answer in a file named by the engine bundle's hash, so a restart on the same engine reuses them;
+ * replicas overlapping during a deploy append to one file, a half-written line is skipped, and saving waits for `load`,
+ * whose trimming replaces the file.
  */
 export function combatAnswerStore(directory: string, engineFile: string, onError: (error: unknown) => void = () => undefined) {
-  const engine = createHash('sha256').update(fs.readFileSync(engineFile)).digest('hex').slice(0, 16)
+  const engine = hash('sha256', fs.readFileSync(engineFile)).slice(0, 16)
   const file = path.join(directory, `${engine}.jsonl`)
   let loaded = false
   let output: fs.WriteStream | null | undefined
@@ -43,15 +42,13 @@ export function combatAnswerStore(directory: string, engineFile: string, onError
     })
     // Only an oversized file is rewritten: a replica still appending keeps writing to the copy a rewrite replaces.
     if (kept.length < lines.length) {
-      const trimmed = `${file}.${process.pid}`
-      await fs.promises.writeFile(trimmed, saved.map((entry) => `${JSON.stringify(entry)}\n`).join(''))
-      await fs.promises.rename(trimmed, file)
+      await replaceFile(file, (temporary) => fs.promises.writeFile(temporary, saved.map((entry) => `${JSON.stringify(entry)}\n`).join('')))
     }
     return saved
   }
 
   return {
-    /** The newest saved answers that fit in `maxBytes`, oldest first, after deleting other engines' files. */
+    /** The newest that fit in `maxBytes`, oldest first; also deletes other engines' files. */
     async load(maxBytes: number): Promise<Saved[]> {
       try {
         return await read(maxBytes)

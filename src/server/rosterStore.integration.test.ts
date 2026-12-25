@@ -16,65 +16,55 @@ import { eq, sql } from 'drizzle-orm'
 import { rosterPrices, rosters } from '../db/schema'
 import { pricingFingerprint } from './pricingFingerprint'
 import { rosterFromRow } from './rosterPersistence'
+import { rosterSave } from './rosterSave.fixtures'
 import { encodeSimulatorState, simulatorPairing } from '../contracts/simulatorState'
 
 describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
   let fresh: Awaited<ReturnType<typeof freshDatabase>>
+  let store: ProductOperator
   beforeAll(async () => {
     fresh = await freshDatabase()
+    store = new ProductOperator(fresh.database)
   })
   afterAll(() => fresh?.close())
 
+  /** The lists Discover answers, public ones on any book unless `changed` says otherwise. */
+  const discover = (changed: Partial<Parameters<ProductOperator['discoverRosters']>[0]> = {}) =>
+    store.discoverRosters({
+      audience: 'public',
+      viewerId: null,
+      sort: 'updated-desc',
+      catalogueIds: null,
+      detachmentIds: null,
+      before: null,
+      limit: 50,
+      ...changed,
+    })
+
+  /** A device's queued save of a list, written against `expectedVersion`. */
+  const syncSave = (row: object, expectedVersion: number | null) =>
+    store.syncRoster({
+      row: JSON.stringify(row),
+      operationId: randomUUID(),
+      fingerprint: 'b'.repeat(64),
+      expectedVersion,
+      deleted: false,
+    })
+
   it('counts a list summary from the picks of its latest save', async () => {
-    const store = new ProductOperator(fresh.database)
     const id = randomUUID()
     const userId = randomUUID()
-    const input = {
-      id,
-      userId,
-      name: 'Counted',
-      catalogueId: 'catalogue-proof',
-      detachmentId: null,
-      disposition: null,
-      limit: 1_000,
-      picks: '[{"entryId":"a"}]',
-      prep: null,
-      tags: '[]',
-      waivedRules: '[]',
-      optionalRules: '[]',
-      borrowedDetachmentId: null,
-      visibility: 'private' as const,
-      source: 'editable' as const,
-      now: Date.now(),
-    }
+    const input = rosterSave({ id, userId, picks: '[{"entryId":"a"}]' })
     await store.saveRoster(input)
     await store.saveRoster({ ...input, picks: '[{"entryId":"a"},{"entryId":"b"},{"entryId":"c","attachedTo":0}]', now: input.now + 1 })
     expect((await store.rosterSummariesByUser(userId))[0]?.unitCount).toBe(2)
   })
 
   it('knows a revision that moved no points mark as an earlier one, so a rollback to it stores nothing', async () => {
-    const store = new ProductOperator(fresh.database)
     const id = randomUUID()
     const userId = randomUUID()
     const now = Date.now()
-    await store.saveRoster({
-      id,
-      userId,
-      name: 'Marked',
-      catalogueId: 'catalogue-proof',
-      detachmentId: null,
-      disposition: null,
-      limit: 1_000,
-      picks: '[]',
-      prep: null,
-      tags: '[]',
-      waivedRules: '[]',
-      optionalRules: '[]',
-      borrowedDetachmentId: null,
-      visibility: 'private',
-      source: 'editable',
-      now,
-    })
+    await store.saveRoster(rosterSave({ id, userId, now }))
     const mark = (points: number) => ({ rosterId: id, userId, revision: `prices-${points}`, updatedAt: now, points })
     const [unmoved, corrected] = [randomUUID(), randomUUID()]
     await store.replaceRosterPointsMarks(unmoved, [])
@@ -84,27 +74,9 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
   })
 
   it('keeps roster writes atomic and owned', async () => {
-    const store = new ProductOperator(fresh.database)
     const id = randomUUID()
     const userId = randomUUID()
-    const input = {
-      id,
-      userId,
-      name: 'Proof roster',
-      catalogueId: 'catalogue-proof',
-      detachmentId: null,
-      disposition: null,
-      limit: 1_000,
-      picks: '[]',
-      prep: null,
-      tags: '[]',
-      waivedRules: '[]',
-      optionalRules: '[]',
-      borrowedDetachmentId: null,
-      visibility: 'private' as const,
-      source: 'editable' as const,
-      now: Date.now(),
-    }
+    const input = rosterSave({ id, userId })
     expect(await store.saveRoster(input)).toBe('inserted')
     expect((await store.roster(id))?.userId).toBe(userId)
     expect(await store.homeRostersByUser(userId)).toMatchObject({ count: 1, rows: [{ id }] })
@@ -122,28 +94,10 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
   })
 
   it('deletes the army summary of a roster made private or deleted, and keeps a racing write from bringing it back', async () => {
-    const store = new ProductOperator(fresh.database)
     const id = randomUUID()
     const userId = randomUUID()
     const now = Date.now()
-    await store.saveRoster({
-      id,
-      userId,
-      name: 'Summarised',
-      catalogueId: 'old~catalogue-proof',
-      detachmentId: null,
-      disposition: null,
-      limit: 1_000,
-      picks: '[]',
-      prep: null,
-      tags: '[]',
-      waivedRules: '[]',
-      optionalRules: '[]',
-      borrowedDetachmentId: null,
-      visibility: 'public',
-      source: 'editable',
-      now,
-    })
+    await store.saveRoster(rosterSave({ id, userId, catalogueId: 'old~catalogue-proof', visibility: 'public', now }))
     const row = {
       key: id,
       userId,
@@ -169,41 +123,12 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
   })
 
   it('lists a roster for discovery only while its owner keeps it public', async () => {
-    const store = new ProductOperator(fresh.database)
     const id = randomUUID()
     const userId = randomUUID()
     const catalogueId = `catalogue-${randomUUID()}`
     const now = Date.now()
-    const discovered = async () =>
-      (
-        await store.discoverRosters({
-          audience: 'public',
-          viewerId: null,
-          sort: 'updated-desc',
-          catalogueIds: [catalogueId],
-          detachmentIds: null,
-          before: null,
-          limit: 10,
-        })
-      ).rows.map((row) => row.id)
-    const input = {
-      id,
-      userId,
-      name: 'Discovered roster',
-      catalogueId,
-      detachmentId: null,
-      disposition: null,
-      limit: 1_000,
-      picks: '[]',
-      prep: null,
-      tags: '[]',
-      waivedRules: '[]',
-      optionalRules: '[]',
-      borrowedDetachmentId: null,
-      visibility: 'private' as const,
-      source: 'editable' as const,
-      now,
-    }
+    const discovered = async () => (await discover({ catalogueIds: [catalogueId] })).rows.map((row) => row.id)
+    const input = rosterSave({ id, userId, catalogueId, now })
     await store.saveRoster(input)
     expect(await discovered()).toEqual([])
     await store.setRosterVisibility(id, userId, 'unlisted', now + 1)
@@ -218,30 +143,22 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
   })
 
   it('walks the same rosters in the same order as discovery, and leaves out one unshared or deleted meanwhile', async () => {
-    const store = new ProductOperator(fresh.database)
     const now = Date.now()
     const save = async (name: string, visibility: 'public' | 'unlisted' | 'private', at: number, picks: unknown[] = []) => {
       const id = randomUUID()
       const userId = randomUUID()
-      await store.saveRoster({
-        id,
-        userId,
-        name,
-        catalogueId: 'walked',
-        detachmentId: null,
-        disposition: null,
-        limit: 1_000,
-        picks: JSON.stringify(picks),
-        prep: null,
-        tags: '[]',
-        waivedRules: '[]',
-        optionalRules: '[]',
-        borrowedDetachmentId: null,
-        visibility,
-        source: 'editable',
-        customUnits: true,
-        now: at,
-      })
+      await store.saveRoster(
+        rosterSave({
+          id,
+          userId,
+          name,
+          catalogueId: 'walked',
+          picks: JSON.stringify(picks),
+          visibility,
+          customUnits: true,
+          now: at,
+        }),
+      )
       return { id, userId }
     }
     const first = await save('Bravo', 'public', now + 10_000)
@@ -252,15 +169,7 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       await save('Linked', 'unlisted', now + 9_000),
       await save('Custom', 'public', now + 9_000, [{ entryId: 'captain', custom: { abilities: [{ name: 'Champion', description: '' }] } }]),
     ]
-    const discovered = await store.discoverRosters({
-      audience: 'public',
-      viewerId: null,
-      sort: 'updated-desc',
-      catalogueIds: null,
-      detachmentIds: null,
-      before: null,
-      limit: 50,
-    })
+    const discovered = await discover()
     const listed = await store.discoverableRosterVersions()
     const ids = listed.map((row) => row.id)
     expect(ids.slice(0, 50)).toEqual(discovered.rows.map((row) => row.id))
@@ -278,45 +187,19 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
   })
 
   it('keeps a public list with a custom unit out of discovery and its counts until its customisation is gone', async () => {
-    const store = new ProductOperator(fresh.database)
     const id = randomUUID()
     const userId = randomUUID()
     const catalogueId = `catalogue-${randomUUID()}`
     const now = Date.now()
     const discovered = async () => {
-      const { rows, groups } = await store.discoverRosters({
-        audience: 'public',
-        viewerId: null,
-        sort: 'updated-desc',
-        catalogueIds: [catalogueId],
-        detachmentIds: null,
-        before: null,
-        limit: 10,
-        tally: true,
-      })
+      const { rows, groups } = await discover({ catalogueIds: [catalogueId], tally: true })
       const counted = (groups ?? []).filter((group) => group.catalogueId === catalogueId).reduce((sum, group) => sum + group.count, 0)
       return { rows: rows.map((row) => row.id), counted }
     }
     const save = (picks: unknown[], at: number) =>
-      store.saveRoster({
-        id,
-        userId,
-        name: 'House-ruled roster',
-        catalogueId,
-        detachmentId: null,
-        disposition: null,
-        limit: 1_000,
-        picks: JSON.stringify(picks),
-        prep: null,
-        tags: '[]',
-        waivedRules: '[]',
-        optionalRules: '[]',
-        borrowedDetachmentId: null,
-        visibility: 'public',
-        source: 'editable',
-        customUnits: true,
-        now: at,
-      })
+      store.saveRoster(
+        rosterSave({ id, userId, catalogueId, picks: JSON.stringify(picks), visibility: 'public', customUnits: true, now: at }),
+      )
     await save([{ entryId: 'squad' }, { entryId: 'captain', custom: { abilities: [{ name: 'Champion', description: '' }] } }], now)
     expect(await discovered()).toEqual({ rows: [], counted: 0 })
     // A customisation that changes nothing is no custom unit.
@@ -335,32 +218,24 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
 
   /** One player's lists on a catalogue of their own, saved at `now`, and the stored prices to write for them. */
   const pricedLists = () => {
-    const store = new ProductOperator(fresh.database)
     const userId = randomUUID()
     const catalogueId = `catalogue-${randomUUID()}`
     const now = Date.now()
     // What each saved list prices from, which a stored price must carry to be kept.
     const inputs = new Map<string, string>()
     const save = async (id: string, at = now, rest: { limit?: number; pointsBudget?: number; visibility?: 'public' | 'private' } = {}) => {
-      await store.saveRoster({
-        id,
-        userId,
-        name: id,
-        catalogueId,
-        detachmentId: null,
-        disposition: null,
-        limit: rest.limit ?? 1_000,
-        pointsBudget: rest.pointsBudget,
-        picks: '[]',
-        prep: null,
-        tags: '[]',
-        waivedRules: '[]',
-        optionalRules: '[]',
-        borrowedDetachmentId: null,
-        visibility: rest.visibility ?? 'public',
-        source: 'editable',
-        now: at,
-      })
+      await store.saveRoster(
+        rosterSave({
+          id,
+          userId,
+          name: id,
+          catalogueId,
+          limit: rest.limit ?? 1_000,
+          pointsBudget: rest.pointsBudget,
+          visibility: rest.visibility ?? 'public',
+          now: at,
+        }),
+      )
       inputs.set(id, pricingFingerprint(rosterFromRow((await store.roster(id))!), null))
       return id
     }
@@ -374,11 +249,11 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       points,
       problem: null,
     })
-    return { store, userId, catalogueId, now, save, price }
+    return { userId, catalogueId, now, save, price }
   }
 
   it('leaves a public list out of the points range only by a stored price at its version under its catalogue revision', async () => {
-    const { store, catalogueId, now, save, price } = pricedLists()
+    const { catalogueId, now, save, price } = pricedLists()
     const suffix = randomUUID()
     const named = (name: string) => `${name}-${suffix}`
     for (const name of ['short', 'floor', 'ceiling', 'over', 'unpriceable', 'budget', 'stale', 'unpriced', 'resaved', 'repicked'].map(
@@ -404,20 +279,7 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       .set({ picks: JSON.stringify([{ entryId: 'translated-entry' }]) })
       .where(eq(rosters.id, named('repicked')))
     const discovered = async (inPointsRangeUnder?: Record<string, string>) =>
-      (
-        await store.discoverRosters({
-          audience: 'public',
-          viewerId: null,
-          sort: 'updated-desc',
-          catalogueIds: [catalogueId],
-          detachmentIds: null,
-          before: null,
-          limit: 50,
-          inPointsRangeUnder,
-        })
-      ).rows
-        .map((row) => row.id)
-        .sort()
+      (await discover({ catalogueIds: [catalogueId], inPointsRangeUnder })).rows.map((row) => row.id).sort()
     expect(await discovered({ [catalogueId]: 'current' })).toEqual(
       ['ceiling', 'floor', 'repicked', 'resaved', 'stale', 'unpriced'].map(named).sort(),
     )
@@ -426,7 +288,7 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
   })
 
   it("reads a stored price only at its roster's version, and a private roster's only for its owner", async () => {
-    const { store, userId, now, save, price } = pricedLists()
+    const { userId, now, save, price } = pricedLists()
     const [open, hidden, resaved] = await Promise.all([
       save(randomUUID()),
       save(randomUUID(), now, { visibility: 'private' }),
@@ -442,7 +304,7 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
   })
 
   it("stores no price for another player's roster, other picks, or a deleted roster, and deletes a roster's price with it", async () => {
-    const { store, save, price } = pricedLists()
+    const { save, price } = pricedLists()
     const id = await save(randomUUID())
     const kept = async () => (await fresh.database.select().from(rosterPrices).where(eq(rosterPrices.rosterId, id))).length
     await store.storeRosterPrices([{ ...price(id, 1_000), userId: randomUUID() }])
@@ -459,7 +321,7 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
   })
 
   it('deletes only the stored prices whose roster is gone', async () => {
-    const { store, save, price } = pricedLists()
+    const { save, price } = pricedLists()
     const id = await save(randomUUID())
     const orphan = randomUUID()
     await store.storeRosterPrices([price(id, 1_000)])
@@ -472,7 +334,7 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
   })
 
   it('walks the rosters whose stored price is missing, moved, or on a catalogue the revisions no longer name', async () => {
-    const { store, catalogueId, save, price } = pricedLists()
+    const { catalogueId, save, price } = pricedLists()
     // Sorted after every other test's roster, so one walk from the prefix reads only these.
     const prefix = `zzzz-${randomUUID()}`
     const named = (name: string) => `${prefix}-${name}`
@@ -487,30 +349,17 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     expect(walked.rows.map((row) => row.id)).toEqual(['folded', 'missing', 'moved'].map(named))
   })
 
+  /** One player's lists, each in `baseRosterId`'s variant group, saved `at` milliseconds after `now`. */
+  const variants =
+    (userId: string, now: number) =>
+    (id: string, baseRosterId: string | null = null, at = 0) =>
+      rosterSave({ id, userId, baseRosterId, now: now + at })
+
   it('keeps roster variants in one flat group owned by one player', async () => {
-    const store = new ProductOperator(fresh.database)
     const userId = randomUUID()
     const [base, variant, nested, stolen] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()]
     const now = Date.now()
-    const input = (id: string, baseRosterId: string | null = null, at = 0) => ({
-      id,
-      userId,
-      name: 'Variant roster',
-      catalogueId: 'catalogue-proof',
-      detachmentId: null,
-      disposition: null,
-      limit: 1_000,
-      picks: '[]',
-      prep: null,
-      tags: '[]',
-      waivedRules: '[]',
-      optionalRules: '[]',
-      borrowedDetachmentId: null,
-      baseRosterId,
-      visibility: 'private' as const,
-      source: 'editable' as const,
-      now: now + at,
-    })
+    const input = variants(userId, now)
     await store.saveRoster(input(base, null, 1))
     await store.saveRoster(input(variant, base, 2))
     expect(await store.saveRoster(input(nested, variant, 3))).toBe('inserted')
@@ -526,29 +375,10 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
   })
 
   it('hands a variant group to its oldest remaining list when its base splits off', async () => {
-    const store = new ProductOperator(fresh.database)
     const userId = randomUUID()
     const [base, first, second] = [randomUUID(), randomUUID(), randomUUID()]
     const now = Date.now()
-    const input = (id: string, baseRosterId: string | null, at: number) => ({
-      id,
-      userId,
-      name: 'Split roster',
-      catalogueId: 'catalogue-proof',
-      detachmentId: null,
-      disposition: null,
-      limit: 1_000,
-      picks: '[]',
-      prep: null,
-      tags: '[]',
-      waivedRules: '[]',
-      optionalRules: '[]',
-      borrowedDetachmentId: null,
-      baseRosterId,
-      visibility: 'private' as const,
-      source: 'editable' as const,
-      now: now + at,
-    })
+    const input = variants(userId, now)
     await store.saveRoster(input(base, null, 1))
     await store.saveRoster(input(first, base, 2))
     await store.saveRoster(input(second, base, 3))
@@ -562,29 +392,10 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
   })
 
   it('keeps a variant group open to its owner after its base is deleted', async () => {
-    const store = new ProductOperator(fresh.database)
     const userId = randomUUID()
     const [base, variant, joined, stolen] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()]
     const now = Date.now()
-    const input = (id: string, baseRosterId: string | null = null, at = 0) => ({
-      id,
-      userId,
-      name: 'Variant roster',
-      catalogueId: 'catalogue-proof',
-      detachmentId: null,
-      disposition: null,
-      limit: 1_000,
-      picks: '[]',
-      prep: null,
-      tags: '[]',
-      waivedRules: '[]',
-      optionalRules: '[]',
-      borrowedDetachmentId: null,
-      baseRosterId,
-      visibility: 'private' as const,
-      source: 'editable' as const,
-      now: now + at,
-    })
+    const input = variants(userId, now)
     await store.saveRoster(input(base, null, 1))
     await store.saveRoster(input(variant, base, 2))
     await store.deleteRoster(base, userId)
@@ -593,31 +404,21 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     expect(await store.saveRoster({ ...input(stolen, base), userId: 'other' })).toBeNull()
   })
 
-  const lockedInput = (userId: string, id = randomUUID(), now = Date.now()) => ({
-    id,
-    userId,
-    name: 'Finished list',
-    automaticName: false,
-    catalogueId: 'catalogue-proof',
-    detachmentId: '["detachment-proof"]',
-    disposition: null,
-    limit: 1_000,
-    picks: '[{"entryId":"unit-proof"}]',
-    prep: null,
-    tags: '[]',
-    waivedRules: '[]',
-    optionalRules: '[]',
-    borrowedDetachmentId: null,
-    baseRosterId: null,
-    visibility: 'private' as const,
-    source: 'editable' as const,
-    // Saved by this server, which starts a choice on its printed default.
-    printedDefaults: true,
-    now,
-  })
+  const lockedInput = (userId: string, id = randomUUID(), now = Date.now()) =>
+    rosterSave({
+      id,
+      userId,
+      name: 'Finished list',
+      automaticName: false,
+      detachmentId: '["detachment-proof"]',
+      picks: '[{"entryId":"unit-proof"}]',
+      baseRosterId: null,
+      // Saved by this server, which starts a choice on its printed default.
+      printedDefaults: true,
+      now,
+    })
 
   it('refuses a save written against an older version of the roster and leaves the roster as it is', async () => {
-    const store = new ProductOperator(fresh.database)
     const userId = randomUUID()
     const input = lockedInput(userId)
     // A roster not saved yet takes any expected version.
@@ -633,7 +434,6 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
   })
 
   it('refuses direct content saves to a locked roster while visibility and deletion stay available', async () => {
-    const store = new ProductOperator(fresh.database)
     const userId = randomUUID()
     const input = lockedInput(userId)
     await store.saveRoster(input)
@@ -661,25 +461,16 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
   })
 
   it('refuses queued edits to a locked roster from stale and current devices', async () => {
-    const store = new ProductOperator(fresh.database)
     const userId = randomUUID()
     const input = lockedInput(userId)
-    const sync = (row: typeof input, expectedVersion: number | null) =>
-      store.syncRoster({
-        row: JSON.stringify(row),
-        operationId: randomUUID(),
-        fingerprint: 'b'.repeat(64),
-        expectedVersion,
-        deleted: false,
-      })
     await store.saveRoster(input)
     const before = (await store.roster(input.id))!.updatedAt
     await store.setRosterLocked(input.id, userId, true, input.now + 1)
     const locked = (await store.roster(input.id))!.updatedAt
     expect({
       lockedVersionAdvanced: locked > before,
-      stale: await sync({ ...input, picks: '[]', now: input.now + 2 }, before),
-      current: await sync({ ...input, picks: '[]', now: input.now + 2 }, locked),
+      stale: await syncSave({ ...input, picks: '[]', now: input.now + 2 }, before),
+      current: await syncSave({ ...input, picks: '[]', now: input.now + 2 }, locked),
       picks: (await store.roster(input.id))?.picks,
     }).toEqual({
       lockedVersionAdvanced: true,
@@ -690,7 +481,6 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
   })
 
   it('saves edits again once unlocked and starts copies of a locked roster unlocked', async () => {
-    const store = new ProductOperator(fresh.database)
     const userId = randomUUID()
     const input = lockedInput(userId)
     const copy = randomUUID()
@@ -709,18 +499,15 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
   describe('kept translations', () => {
     const kept = [{ entryId: 'unit-proof', vs: { models: { 'host.unit-proof': 1 }, options: {} } }]
     /** Runs against a fresh locked list, so a write that skipped the lock shows, given the list as read. */
-    async function held(
-      run: (store: ProductOperator, input: ReturnType<typeof lockedInput>, read: { picks: string; updatedAt: number }) => Promise<unknown>,
-    ) {
-      const store = new ProductOperator(fresh.database)
+    async function held(run: (input: ReturnType<typeof lockedInput>, read: { picks: string; updatedAt: number }) => Promise<unknown>) {
       const input = lockedInput(randomUUID())
       await store.saveRoster(input)
       await store.setRosterLocked(input.id, input.userId, true, input.now + 1)
-      return await run(store, input, (await store.roster(input.id))!)
+      return await run(input, (await store.roster(input.id))!)
     }
 
     it('are stored past the lock', async () => {
-      const outcome = await held(async (store, input, read) => {
+      const outcome = await held(async (input, read) => {
         await store.keepRosterTranslations(input.id, input.userId, kept, read)
         return store.roster(input.id).then((row) => row && { picks: row.picks, locked: row.locked })
       })
@@ -728,7 +515,7 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     })
 
     it('keep the version they were stored at', async () => {
-      const outcome = await held(async (store, input, read) => {
+      const outcome = await held(async (input, read) => {
         await store.keepRosterTranslations(input.id, input.userId, kept, read)
         return (await store.roster(input.id))?.updatedAt === read.updatedAt
       })
@@ -736,7 +523,7 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     })
 
     it('are not stored once the picks changed since they were read', async () => {
-      const outcome = await held(async (store, input, read) => {
+      const outcome = await held(async (input, read) => {
         await store.keepRosterTranslations(input.id, input.userId, kept, read)
         return store.keepRosterTranslations(input.id, input.userId, [], read)
       })
@@ -744,7 +531,7 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     })
 
     it('are not stored once the list moved on since it was read', async () => {
-      const outcome = await held(async (store, input, read) => {
+      const outcome = await held(async (input, read) => {
         await store.setRosterVisibility(input.id, input.userId, 'unlisted', input.now + 2)
         return {
           call: await store.keepRosterTranslations(input.id, input.userId, kept, read),
@@ -757,34 +544,19 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
 
   it('signals public roster changes', async () => {
     const published: Signals[] = []
-    const store = new ProductOperator(fresh.database, (signals: Signals) => published.push(signals))
+    const signalling = new ProductOperator(fresh.database, (signals: Signals) => published.push(signals))
     const id = randomUUID()
     const userId = randomUUID()
-    const input = {
-      id,
-      userId,
-      name: 'Shared roster',
-      catalogueId: 'catalogue-proof',
-      detachmentId: null,
-      disposition: null,
-      limit: 1_000,
-      picks: '[]',
-      prep: null,
-      tags: '[]',
-      waivedRules: '[]',
-      visibility: 'public' as const,
-      source: 'editable' as const,
-      now: Date.now(),
-    }
-    const saved = await store.saveRoster(input)
+    const input = rosterSave({ id, userId, visibility: 'public' })
+    const saved = await signalling.saveRoster(input)
     // Read before the counts are taken, since a read publishes its own empty signals.
-    const read = (await store.roster(id))!
+    const read = (await signalling.roster(id))!
     const afterSave = published.splice(0).flatMap((signals) => (signals.public.size ? [signals.public.has('rosters')] : []))
     // Keeping translations can move a public list into Discover's points range at the same version.
     const translated = [{ entryId: 'unit-proof', vs: { models: { 'host.unit-proof': 1 }, options: {} } }]
-    await store.keepRosterTranslations(id, userId, translated, read)
+    await signalling.keepRosterTranslations(id, userId, translated, read)
     const afterTranslations = published.splice(0).map((signals) => signals.public.has('rosters'))
-    await store.deleteRoster(id, userId)
+    await signalling.deleteRoster(id, userId)
     expect({ saved, afterSave, afterTranslations, afterDelete: published.map((signals) => signals.public.has('rosters')) }).toEqual({
       saved: 'inserted',
       afterSave: [true],
@@ -794,7 +566,6 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
   })
 
   it('keeps collection and favourites idempotent and scoped to one user', async () => {
-    const store = new ProductOperator(fresh.database)
     const userId = randomUUID()
     const entryId = randomUUID()
     const catalogueId = randomUUID()
@@ -824,7 +595,6 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
   })
 
   it('saves a list once per player and removes it once', async () => {
-    const store = new ProductOperator(fresh.database)
     const userId = randomUUID()
     const list = { source: 'played' as const, id: randomUUID(), playerId: randomUUID() }
     expect(await store.saveList(userId, list)).toBe('saved')
@@ -840,7 +610,6 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
   })
 
   it('replaces and removes favourites and recent pairings saved under an earlier rules version’s IDs by the current ones they read as', async () => {
-    const store = new ProductOperator(fresh.database)
     const userId = randomUUID()
     const now = Date.now()
     // Space Marines and its Gladius Task Force, saved on MFM 1.6, which players see as the current book.
@@ -879,7 +648,6 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
   })
 
   it('moves a saved loadout off a retired rules version only while it stores what the conversion read', async () => {
-    const store = new ProductOperator(fresh.database)
     const userId = randomUUID()
     const [kept, moved] = [randomUUID(), randomUUID()]
     const loadout = { name: 'Plasma squad', catalogueId: 'retired~cat', pick: { entryId: 'squad', models: 10 } }
@@ -906,7 +674,6 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
   })
 
   it('keeps saved loadouts to their owner and removes them with the account', async () => {
-    const store = new ProductOperator(fresh.database)
     const userId = randomUUID()
     const id = randomUUID()
     const loadout = { name: 'Plasma squad', catalogueId: 'cat', pick: { entryId: 'squad', models: 10, choices: { weapon: 'plasma' } } }
@@ -923,7 +690,6 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
   })
 
   it('keeps ability alerts to their owner and removes them with the account', async () => {
-    const store = new ProductOperator(fresh.database)
     const userId = randomUUID()
     const alert = {
       key: 'datasheet:lightning',
@@ -941,7 +707,6 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
   })
 
   it('records a model count without duplicating the collection entry', async () => {
-    const store = new ProductOperator(fresh.database)
     const userId = randomUUID()
     const entryId = randomUUID()
     const now = Date.now()
@@ -953,20 +718,11 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
   })
 
   it('stores a queued save from an older app floored and one from this app as it arrives', async () => {
-    const store = new ProductOperator(fresh.database)
     const userId = randomUUID()
     const { printedDefaults: _older, ...older } = lockedInput(userId)
     const current = lockedInput(userId, randomUUID())
-    const sync = (row: object) =>
-      store.syncRoster({
-        row: JSON.stringify(row),
-        operationId: randomUUID(),
-        fingerprint: 'c'.repeat(64),
-        expectedVersion: null,
-        deleted: false,
-      })
-    await sync(older)
-    await sync(current)
+    await syncSave(older, null)
+    await syncSave(current, null)
     expect([(await store.roster(older.id))?.picks, (await store.roster(current.id))?.picks]).toEqual([
       '[{"entryId":"unit-proof","floor":true}]',
       current.picks,
@@ -974,7 +730,6 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
   })
 
   it("keeps each unit's customisation through saves from an older app, which can't read it, and a locked list stays saveable", async () => {
-    const store = new ProductOperator(fresh.database)
     const userId = randomUUID()
     const champion = { points: 20, abilities: [{ name: 'Crucible Champion', description: 'Fights first.' }] }
     const veteran = { points: -10 }
@@ -1044,7 +799,6 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
 
   // An app from before Combat Patrols shows one as a list of a single unavailable unit at 0 points.
   it('keeps what a Combat Patrol fields through a save from an app that can’t read one, and takes its new name', async () => {
-    const store = new ProductOperator(fresh.database)
     const id = 'combat-patrol:necrons.amonhotekhs-guard'
     const patrol = {
       ...lockedInput(randomUUID()),
@@ -1066,24 +820,13 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
   })
 
   it('keeps a public Combat Patrol out of Discover and shows it to its owner’s friends', async () => {
-    const store = new ProductOperator(fresh.database)
     const [userId, friendId] = [randomUUID(), randomUUID()]
     await store.requestFriend(userId, friendId, Date.now())
     await store.acceptFriend(userId, friendId, Date.now())
     const input = { ...lockedInput(userId), combatPatrols: true, detachmentId: '["combat-patrol:necrons.amonhotekhs-guard"]', limit: 0 }
     await store.saveRoster({ ...input, visibility: 'public' })
     const found = async (audience: 'public' | 'friends') =>
-      (
-        await store.discoverRosters({
-          audience,
-          viewerId: friendId,
-          sort: 'updated-desc',
-          catalogueIds: [input.catalogueId],
-          detachmentIds: null,
-          before: null,
-          limit: 10,
-        })
-      ).rows.some((row) => row.id === input.id)
+      (await discover({ audience, viewerId: friendId, catalogueIds: [input.catalogueId] })).rows.some((row) => row.id === input.id)
     expect([await found('public'), await found('friends')]).toEqual([false, true])
     // What Discover's counts read.
     const listed = (await store.discoverableRosterVersions()).some((row) => row.id === input.id)
@@ -1091,7 +834,6 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
   })
 
   it('keeps the abilities a customisation takes away through saves from an app that reads the rest of it', async () => {
-    const store = new ProductOperator(fresh.database)
     const removed = [{ id: 'core-ability:deep-strike', name: 'Deep Strike' }]
     const picks = (captain?: object, squad?: object) =>
       JSON.stringify([
@@ -1124,20 +866,16 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
   })
 
   it("keeps each unit's customisation through a device's queued save that can't read it, past a locked list's check", async () => {
-    const store = new ProductOperator(fresh.database)
     const userId = randomUUID()
     const champion = { points: 20, abilities: [{ name: 'Crucible Champion', description: 'Fights first.' }] }
     const input = { ...lockedInput(userId), customUnits: true, picks: JSON.stringify([{ entryId: 'captain', custom: champion }]) }
     await store.saveRoster(input)
     expect(await store.setRosterLocked(input.id, userId, true, input.now + 1)).toBe(true)
     const { customUnits: _reads, ...unread } = input
-    const synced = await store.syncRoster({
-      row: JSON.stringify({ ...unread, picks: JSON.stringify([{ entryId: 'captain' }]), now: input.now + 2 }),
-      operationId: randomUUID(),
-      fingerprint: 'e'.repeat(64),
-      expectedVersion: (await store.roster(input.id))!.updatedAt,
-      deleted: false,
-    })
+    const synced = await syncSave(
+      { ...unread, picks: JSON.stringify([{ entryId: 'captain' }]), now: input.now + 2 },
+      (await store.roster(input.id))!.updatedAt,
+    )
     expect({ outcome: synced.outcome, picks: JSON.parse((await store.roster(input.id))!.picks) }).toEqual({
       outcome: 'applied',
       picks: [{ entryId: 'captain', custom: champion }],
@@ -1146,7 +884,6 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
 
   it('stores a save on a folded rules version with the IDs the maps give, as stored rosters read as stored', async () => {
     // An older device's MFM 1.5 Ultramarines list: its book folds into a retired book ID the retired-ID map moves again.
-    const store = new ProductOperator(fresh.database)
     const model = 'space-marines.captain-on-bike-legends.captain-on-bike'
     const vs = { models: { [model]: 1 }, options: {}, warlord: model }
     const input = {
@@ -1178,10 +915,10 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       ],
     })
   })
+
   it('refuses a save whose mapped picks would not read, and still deletes and replays the same list by sync', async () => {
     // The Kill Tank's old rokkit launcha choice, which roster-migrations.json counts as two of an option the pick already
     // holds 60 of: mapped, the spread passes the 60 the reader takes.
-    const store = new ProductOperator(fresh.database)
     const key = 'bede-984a-c688-c3ca/db6a-f4c0-ff50-0154'
     const input = lockedInput(randomUUID())
     const overflowing = {
@@ -1218,33 +955,22 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     sends = 1,
   }: {
     read?: (saved: { picks: string }) => string
-    between?: (store: ProductOperator, input: Parameters<ProductOperator['saveRoster']>[0]) => Promise<unknown>
+    between?: (input: ReturnType<typeof rosterSave>) => Promise<unknown>
     sends?: number
   } = {}) {
-    const store = new ProductOperator(fresh.database)
     const id = randomUUID()
     const userId = randomUUID()
-    const input = {
+    const input = rosterSave({
       id,
       userId,
-      name: 'Rewritten',
       catalogueId: 'retired-book',
       detachmentId: '["retired-detachment"]',
-      disposition: null,
-      limit: 1_000,
       picks: '[{"entryId":"retired-unit"}]',
-      prep: null,
-      tags: '[]',
-      waivedRules: '[]',
-      optionalRules: '[]',
       borrowedDetachmentId: 'retired-borrowed',
-      visibility: 'private' as const,
-      source: 'editable' as const,
-      now: Date.now(),
-    }
+    })
     await store.saveRoster(input)
     const saved = (await store.roster(id))!
-    await between?.(store, input)
+    await between?.(input)
     const published: Signals[] = []
     const batch = JSON.stringify([
       {
@@ -1278,7 +1004,7 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
 
   it('leaves a stored roster saved since the read even where its IDs are still byte-equal, as after a rename', async () => {
     const { answers, after } = await rewritten({
-      between: (store, input) => store.saveRoster({ ...input, name: 'Renamed', now: input.now + 1 }),
+      between: (input) => store.saveRoster({ ...input, name: 'Renamed', now: input.now + 1 }),
     })
     expect({ answers, catalogueId: after.catalogueId, name: after.name }).toEqual({
       answers: [{ rewritten: 0, sealed: 0, skipped: 1 }],
@@ -1321,33 +1047,14 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       { rewritten: 0, sealed: 0, skipped: 1 },
     ])
   })
-  const taggedInput = (userId: string, id: string, baseRosterId: string | null, now: number) => ({
-    id,
-    userId,
-    name: 'Tagged roster',
-    catalogueId: 'catalogue-proof',
-    detachmentId: null,
-    disposition: null,
-    limit: 1_000,
-    picks: '[]',
-    prep: null,
-    tags: '[]',
-    waivedRules: '[]',
-    optionalRules: '[]',
-    borrowedDetachmentId: null,
-    baseRosterId,
-    visibility: 'private' as const,
-    source: 'editable' as const,
-    now,
-  })
 
   it('tags a variant group by the id of its deleted base', async () => {
-    const store = new ProductOperator(fresh.database)
     const userId = randomUUID()
     const [base, variant] = [randomUUID(), randomUUID()]
     const now = Date.now()
-    await store.saveRoster(taggedInput(userId, base, null, now + 1))
-    await store.saveRoster(taggedInput(userId, variant, base, now + 2))
+    const input = variants(userId, now)
+    await store.saveRoster(input(base, null, 1))
+    await store.saveRoster(input(variant, base, 2))
     await store.deleteRoster(base, userId)
     // The variant keeps the deleted base's id as its group, which the library's pickers send.
     await store.changeRosterTags(userId, { kind: 'add', rosterIds: [base], names: ['GT'] }, now + 3)
@@ -1355,10 +1062,9 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
   })
 
   it('refuses a tag on a roster the player does not have', async () => {
-    const store = new ProductOperator(fresh.database)
     const userId = randomUUID()
     const roster = randomUUID()
-    await store.saveRoster(taggedInput(userId, roster, null, Date.now()))
+    await store.saveRoster(rosterSave({ id: roster, userId }))
     await expect(store.changeRosterTags(userId, { kind: 'add', rosterIds: [randomUUID()], names: ['GT'] }, Date.now())).rejects.toThrow(
       'That roster is not yours, or was deleted.',
     )
@@ -1366,7 +1072,7 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
   })
 
   describe('a record as last built through a save', () => {
-    // A unit allied in from another book on a preview rules version, as the capture keeps it (`scripts/freezeSavedPicks.ts`).
+    // A unit allied in from another book on a preview rules version.
     const allied: RosterPick = {
       entryId: 'captain-entry',
       catalogueId: 'preview~allied-book',
@@ -1388,7 +1094,7 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     })
 
     /** The capture's write of a record on each pick of a stored list, at the version it reads. */
-    async function captureOn(store: ProductOperator, id: string, userId: string) {
+    async function captureOn(id: string, userId: string) {
       const read = (await store.roster(id))!
       const picks = JSON.stringify((JSON.parse(read.picks) as RosterPick[]).map((pick) => ({ ...pick, frozen: record(pick) })))
       const rewrite = {
@@ -1418,7 +1124,6 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
 
     /** A player's saved list, and the capture's write of a record on each of its picks, at the version it reads. */
     async function savedList() {
-      const store = new ProductOperator(fresh.database)
       const repository = new ProductRepository(new AccountRepository(fresh.database), store)
       const service = new RosterService(repository, Date.now)
       const userId = randomUUID()
@@ -1434,7 +1139,7 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
         source: 'editable' as const,
       }
       const { id } = await service.saveRoster(userId, list)
-      const capture = () => captureOn(store, id, userId)
+      const capture = () => captureOn(id, userId)
       const stored = async () => rosterFromRow((await store.roster(id))!)
       return { service, repository, userId, list: { ...list, id }, capture, stored }
     }
@@ -1481,21 +1186,14 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     })
 
     it('syncs a locked list unchanged from a device that read it before the capture, keeping the record', async () => {
-      const store = new ProductOperator(fresh.database)
       const userId = randomUUID()
       const input = lockedInput(userId)
       await store.saveRoster(input)
       await store.setRosterLocked(input.id, userId, true, input.now + 1)
       const version = (await store.roster(input.id))!.updatedAt
-      await captureOn(store, input.id, userId)
+      await captureOn(input.id, userId)
 
-      const synced = await store.syncRoster({
-        row: JSON.stringify({ ...input, now: input.now + 2 }),
-        operationId: randomUUID(),
-        fingerprint: 'c'.repeat(64),
-        expectedVersion: version,
-        deleted: false,
-      })
+      const synced = await syncSave({ ...input, now: input.now + 2 }, version)
       expect({ outcome: synced.outcome, picks: rosterFromRow((await store.roster(input.id))!).picks }).toEqual({
         outcome: 'applied',
         picks: [{ entryId: 'unit-proof', frozen: record({ entryId: 'unit-proof' }) }],
@@ -1503,11 +1201,10 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     })
 
     it('stores only the record the list holds for each build, whatever a written row brings', async () => {
-      const store = new ProductOperator(fresh.database)
       const userId = randomUUID()
       const input = lockedInput(userId)
       await store.saveRoster(input)
-      await captureOn(store, input.id, userId)
+      await captureOn(input.id, userId)
       const kept = { entryId: 'unit-proof' }
       const added = { entryId: 'unit-added' }
 

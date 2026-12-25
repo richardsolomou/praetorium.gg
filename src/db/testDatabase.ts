@@ -6,9 +6,8 @@ import { connect, openDatabase } from './database'
 export const TEMPLATE_VARIABLE = 'TEST_DATABASE_TEMPLATE'
 
 /**
- * A new, migrated database on the `DATABASE_URL` server, so each integration suite starts empty and runs beside the others.
- * It copies the run's migrated template where there is one, as every migration again costs each suite most of a second.
- * A suite that seeds data in an older shape passes a folder holding only the migrations before the one it tests.
+ * Copies the run's migrated template where there is one, since migrating again costs each suite most of a second; a suite that
+ * seeds older data passes a folder of only the migrations before the one it tests.
  */
 export async function freshDatabase(migrationsFolder?: string) {
   const url = process.env.DATABASE_URL

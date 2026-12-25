@@ -16,16 +16,15 @@ import { PANEL_BAND, PANEL_INSET } from './panelBand'
 import { type ArmyPickFields, ArmyPickRow, type PickStep } from './ArmyPickRow'
 
 /**
- * The army-wide picks whose option the army uses round by round, as Combat Doctrines, read across every unit it fielded:
- * not every unit holds its army's rules, as a Rhino has no Tyrannical Motivation. `token` is the battle whose frozen copy
- * of the army is read. `failed` is a load that went wrong, never a retired rules version, whose datasheets are gone for good.
- * A unit's own pick is made on its datasheet, so only the army's rows are read here.
+ * Read across every unit fielded, as not every unit holds its army's rules (a Rhino has no Tyrannical
+ * Motivation); `failed` is a load that went wrong, never a retired rules version, whose datasheets are
+ * gone for good.
  */
 export function useArmyWideChoices(army: Army, token: string): { choices: BattleChoice[]; failed: boolean } {
   const { data, error } = useQuery({ ...armyCombatantsQuery(army, token), enabled: Boolean(army.roster?.built?.picks?.length) })
   const choices = useMemo(() => armyWideChoices(data ?? []), [data])
-  // The read fails the row only while it holds nothing: a refetch that fails, as when the CP list mounts the read again,
-  // keeps what it last read, and the chips still work from it.
+  // A refetch that fails, as when the CP list mounts the read again, keeps what it last read, and the chips
+  // still work from it.
   const failure = data === undefined ? error : null
   return { choices, failed: Boolean(failure) && !(failure instanceof RetiredRulesVersion) }
 }
@@ -36,14 +35,12 @@ const LOAD_FAILED = 'The army-wide picks could not be loaded. Try again shortly.
 const optionLabel = (name: string, rounds: readonly number[]) =>
   rounds.length ? `${name}, used in round${rounds.length > 1 ? 's' : ''} ${rounds.join(', ')}` : name
 
-/** Records a change to a rule's uses for the army. */
 const recorder = (army: Army, send: SendCommand) => (rule: string, change: ChoiceUseChange | ArmyPickFields, step?: PickStep) =>
   send({ kind: 'use-army-choice', rule, ...change, playerId: army.playerId }, step)
 
 /**
- * One rule's options, each marked with the rounds it was used in; those used this round read pressed. Pressing another
- * uses it beside them, replacing the oldest past the rule's limit, as one a round for Combat Doctrines, and pressing a
- * used one takes it back.
+ * An option pressed beside others replaces the oldest past the rule's limit, as one a round for Combat
+ * Doctrines, and pressing a used one takes it back.
  */
 export function ArmyChoiceUseChips({
   choice,
@@ -55,7 +52,6 @@ export function ArmyChoiceUseChips({
   className,
 }: {
   choice: BattleChoice
-  /** The rule's uses for the army. */
   uses: readonly ArmyChoiceUse[]
   round: number
   disabled: boolean
@@ -95,17 +91,14 @@ export function ArmyChoiceUseChips({
 type RowProps = {
   army: Army
   token: string
-  /** The battle's moment and seats, which the army's picks are read against. */
   battle: ChoiceBattle
   /** Whether this device records the army's uses: it plays the army and the battle runs. */
   actionable: boolean
   pending: boolean
   send: SendCommand
-  /** Names the army over its rules, where a side fields two. */
   named?: boolean
 }
 
-/** The side panel's rows: each army-wide pick the army uses round by round, and the rounds each option was used. */
 export function ArmyChoiceUses({ army, token, battle, actionable, pending, send, named = false }: RowProps) {
   const { round } = battle
   const { choices, failed } = useArmyWideChoices(army, token)
@@ -159,7 +152,6 @@ export function ArmyChoiceUses({ army, token, battle, actionable, pending, send,
   )
 }
 
-/** An ability alert's own rule's options, where it is one of the army's army-wide picks, to record this round's use there. */
 export function ReminderChoiceUses({ army, token, battle, rule, actionable, pending, send }: Omit<RowProps, 'named'> & { rule: string }) {
   // A failed load says so on the side panel's row, not under every rule an alert lists, which may hold no such pick.
   const choice = useArmyWideChoices(army, token).choices.find((candidate) => candidate.rule.name === rule)

@@ -14,7 +14,6 @@ import {
   vsOnlyProfiled,
 } from './vsOnly.fixtures'
 
-const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
 const knives = `${intercessorSquad.unit}.knives-and-fists`
 const gun = { range: 24, attacks: 1, skill: 3, strength: 4, armourPenetration: 0, damage: 1 }
 const blade = { ...gun, range: 'melee' }
@@ -189,6 +188,7 @@ vi.mock('./servedVsData', () => ({ servedVsDataUnits: async () => null }))
 
 import { simulateCombat } from './combatTools'
 import { simulateFocusFire } from './focusFireTools'
+import { record } from '../core/vsRecord.fixtures'
 
 const side = (unit: { entryId: string }) => ({ faction: 'Space Marines', unit: unit.entryId })
 const squad = side(intercessorSquad)

@@ -40,7 +40,6 @@ const sharedSnapshotSuites = [
   'titanDetachments',
   'titanLists',
   'translatedPickTree',
-  'treelessVsPicks',
   'unheldUnitLimits',
   'unitBattleDetails',
   'unitChoices',

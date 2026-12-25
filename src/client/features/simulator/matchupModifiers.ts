@@ -26,7 +26,6 @@ import { PHASE_TITLES } from './CombatControls'
 
 export type CombatMatchupView = ReturnType<typeof combatMatchup>
 
-/** Which weapons reach the target, and which of those that have a half-range ability are within half range. */
 const rangeReach = (input: CombatInput) =>
   JSON.stringify(
     input.weapons.map((weapon) => [
@@ -65,8 +64,8 @@ export function withAttackerCommandReroll(
 /** The defender's save Command Re-roll, which also clears an old save held among the attacker's choices. */
 export function withDefenderCommandReroll(settings: CombatAdjustments, value: boolean | undefined): CombatAdjustments {
   const attackers = (scope: PhaseScope) => (settings[scope]?.commandReroll === 'save' ? undefined : settings[scope]?.commandReroll)
-  // A phase's old save overrode the attacker's re-roll on All, so clearing it would hand that phase All's re-roll;
-  // All's choice moves into the phases that took it instead.
+  // A phase's old save overrode the attacker's re-roll on All, so clearing it would hand that phase All's
+  // re-roll; All's choice moves into the phases that took it instead.
   const moveAll = attackers('all') !== undefined && COMBAT_PHASES.some((phase) => settings[phase]?.commandReroll === 'save')
   const scopes = (['all', ...COMBAT_PHASES] as const).flatMap((scope) => {
     const own = settings[scope]?.commandReroll
@@ -76,7 +75,6 @@ export function withDefenderCommandReroll(settings: CombatAdjustments, value: bo
   })
   return { ...settings, ...Object.fromEntries(scopes), target: { ...settings.target, commandReroll: value } }
 }
-/** Whether either side spends a Command Re-roll. */
 export const commandRerolled = (settings: CombatAdjustments) =>
   Boolean(settings.target?.commandReroll || settings.all?.commandReroll || settings.ranged?.commandReroll || settings.melee?.commandReroll)
 /** The same settings with neither side's Command Re-roll, so the results can show what spending them changes. */
@@ -230,8 +228,8 @@ export function matchupModifiers(matchup: CombatMatchupView, adjustments: Combat
     if (field === 'halfRange') return 'No included weapon has Rapid Fire, Melta or Conversion.'
     if (field === 'distance') return 'Every included weapon reaches this far, and none has Rapid Fire, Melta or Conversion within it.'
     if (field === 'sustained') {
-      // A phase without weapons says nothing of why; one whose attacks all have Torrent never scores a Critical Hit, and one
-      // with its own choice never takes an All one.
+      // A phase whose attacks all have Torrent never scores a Critical Hit, and one with its own choice
+      // never takes an All one.
       const split = splitSustained(
         affected.filter((phase) => scenarios[phase]?.weapons.length),
         (phase) => scope === 'all' && adjustments.weapons?.[phase]?.sustained !== undefined,

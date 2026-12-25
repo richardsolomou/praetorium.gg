@@ -30,12 +30,9 @@ const simple = [
 ] as const
 const numberedKinds = ['sustained hits', 'rapid fire', 'melta', 'blast', 'cleave', 'anti'] as const
 type KeywordKind = (typeof simple)[number] | (typeof numberedKinds)[number]
-/** Every weapon ability a rule can give, by the name its rule goes by. */
+/** By the name its rule goes by. */
 export const WEAPON_ABILITY_KINDS: readonly KeywordKind[] = [...simple, ...numberedKinds]
-/**
- * What a weapon keyword the simulator reads does outside the attacks it calculates, which an answer reports as not
- * modelled: HARPOONED changes no attack, only a later charge roll.
- */
+/** Reported as not modelled: HARPOONED changes no attack, only a later charge roll. */
 export const KEYWORD_EFFECTS_NOT_MODELLED: Partial<Record<KeywordKind, string>> = {
   harpooned: "the +2 to its unit's charge roll against a MONSTER or VEHICLE unit it hit this turn is not modelled",
 }
@@ -84,13 +81,13 @@ function parseCombatKeyword(text: string): CombatKeyword | null {
   return null
 }
 
-/** What tells one weapon keyword from another however each is printed: BLAST is Blast 1, but no Sustained Hits 2 a 1. */
+/** Equal however each is printed: BLAST is Blast 1, but no Sustained Hits 2 a 1. */
 export const combatKeywordKey = (text: string) => JSON.stringify(combatKeyword(text) ?? normalizeCombatKeyword(text))
 
-/** The kind of weapon keyword a phrase names with or without its amount, as "Rapid Fire weapons" does. */
+/** With or without its amount, as "Rapid Fire weapons" names it. */
 export const combatKeywordKind = (text: string) => (combatKeyword(text) ?? combatKeyword(`${text} 1`))?.kind
 
-/** Weapon keywords only ranged weapons carry, so a rule scoped to them never touches melee. */
+/** A rule scoped to one of these never touches melee. */
 export const rangedKeywordKinds: ReadonlySet<KeywordKind | undefined> = new Set<KeywordKind>([
   'rapid fire',
   'heavy',

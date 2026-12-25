@@ -47,7 +47,6 @@ export const catalogueEditionSchema = catalogueEditionSummarySchema
 
 export type CatalogueEdition = z.infer<typeof catalogueEditionSchema>
 
-/** How the server refuses a list whose rules version it no longer serves. */
 export const RETIRED_RULES_VERSION =
   'This list uses a rules version that is no longer available. Choose its army again on the current rules version.'
 
@@ -84,10 +83,7 @@ export function rulesVersionLabel(faction: Parameters<typeof rulesVersionDetails
 }
 
 export const editionFamilyId = (catalogueId: string) => catalogueId.split('~').at(-1)!
-/**
- * The faction family a list groups under: the family a history reader read for it (`familyId`, beside the book it keeps
- * as stored), else its own book's.
- */
+/** `familyId` is what a history reader read, as the row keeps the book it was stored with. */
 export const listFamilyId = (list: { catalogueId: string; familyId?: string }) => list.familyId ?? editionFamilyId(list.catalogueId)
 
 export function picksForCatalogueEdition<T extends RosterPick>(picks: readonly T[], catalogueId: string): T[] {

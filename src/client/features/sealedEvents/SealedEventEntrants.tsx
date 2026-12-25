@@ -11,7 +11,6 @@ import { useDispositionNames } from '../battle/setup/chrome'
 import { entrantGroups, type SealedEvent } from './sealedEvent'
 import { nameColour } from '../../playerName'
 
-/** One person in an event: who they are, where their entry stands, and whatever the reader may do about it. */
 export function EntrantRow({
   entry,
   label,
@@ -76,7 +75,6 @@ export function EntrantRow({
   )
 }
 
-/** A sealed list's mark, the same wherever players seal. */
 export function SealedChip({ children = 'Sealed' }: { children?: ReactNode }) {
   return (
     <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-parchment/60 px-1.5 py-px text-xs font-semibold text-parchment">
@@ -89,7 +87,6 @@ export function EntrantList({ children }: { children: ReactNode }) {
   return <div className="runner phone-bleed divide-y divide-edge border-y border-edge">{children}</div>
 }
 
-/** A labelled run of entrants inside a section, such as one side of a 2v1 or one doubles team. */
 export function EntrantGroup({
   group,
   title,
@@ -117,10 +114,7 @@ export function EntrantGroup({
   )
 }
 
-/**
- * The event's entrants split by side or pair, the same before and after the reveal, a pair named with the card it sealed
- * once the reader may see it: its own members before the reveal, everyone after.
- */
+/** A pair is named with the card it sealed once the reader may see it: its own members before the reveal, everyone after. */
 export function useEntrantGroups<T extends SealedEventEntryView>(
   sealedEvent: SealedEvent | undefined,
   accepted: readonly T[],
@@ -169,7 +163,6 @@ export function ViewRosterButton({
   )
 }
 
-/** A borderless icon with its name in a tooltip, the way entrant rows offer their actions. */
 export function IconAction({ tooltip, trigger, children }: { tooltip: string; trigger: ReactElement; children: ReactNode }) {
   return (
     <Tooltip>

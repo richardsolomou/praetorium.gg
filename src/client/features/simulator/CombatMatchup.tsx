@@ -4,13 +4,11 @@ import { invalidWeaponChoices } from './combatPreferences'
 import { useCallback, useDeferredValue, useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { Button } from '@/components/ui/button'
 import type { CombatPhase } from '../../../core/combat'
-import { combatUnitKeywords } from '../../../core/combatUnit'
-import { combatMatchup, loadoutSides, noExclusions, type CombatantSnapshot, type CombatRequest } from '../../../core/combatMatchup'
+import { combatMatchup, noExclusions, type CombatantSnapshot, type CombatRequest } from '../../../core/combatMatchup'
 import { combineWeaponAdjustments, type CombatAdjustments } from '../../../core/combatAdjustments'
-import { withoutAttackOrder } from '../../../core/combatScenario'
 import { CombatResults } from './CombatResults'
-import { LoadoutOddsContext, LoadoutOptimizationContext, type LoadoutOptimization } from './LoadoutOdds'
-import { useLoadoutOdds } from './useLoadoutOdds'
+import { LoadoutOddsContext, LoadoutOptimizationContext } from './LoadoutOdds'
+import { useLoadoutOptimization } from './useLoadoutOptimization'
 import type { MatchupSettings } from '../../../contracts/simulatorState'
 import type { LoadoutSpace } from '../../../core/combatLoadouts'
 import { Problem } from '../../components/Problem'
@@ -19,7 +17,7 @@ import { useClientValue } from '../../useClientValue'
 import { AppliedModifiers } from './AppliedModifiers'
 import { CombatDefences } from './CombatDefences'
 import { ManualModifiers } from './ManualModifiers'
-import { commandRerolled, matchupModifiers, phases, withoutCommandReroll } from './matchupModifiers'
+import { type CombatMatchupView, commandRerolled, matchupModifiers, phases, withoutCommandReroll } from './matchupModifiers'
 import { PhaseWeapons } from './PhaseWeapons'
 import { UnitBuffs } from './UnitBuffs'
 import { useCombatOutcome, type CombatEntryPoint } from './useCombatOutcome'
@@ -28,17 +26,34 @@ import { damagePerHundredPoints, pointsRemoved, type FieldedPoints } from '../..
 import { useStrongestPreferences, type MatchupReads } from './useStrongestPreferences'
 import { DisclosureChevron } from '../../components/DisclosureChevron'
 
-// Read as the page loads, before it hydrates, so turning a tablet or resizing a window never closes a section someone is
-// using, including a resize while the page is still hydrating.
+// Read before the page hydrates, so turning a tablet or resizing a window never closes a section someone is
+// using.
 const roomyAtLoad = typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches
 const roomy = () => roomyAtLoad
 
 const LONE_MATCHUP: FieldedMatchup = { key: '', reversed: false, attacker: '', defender: '' }
 
-/** Which units face each other, and which way round. */
+const byPhase = <T,>(value: (phase: CombatPhase) => T) =>
+  Object.fromEntries(phases.map(([phase]) => [phase, value(phase)])) as Record<CombatPhase, T>
+
+/** The defender's saves where they are the same against both phases, and the Feel No Pain to show for it. */
+function useDefences(matchup: CombatMatchupView, adjustments: CombatAdjustments) {
+  const { target, labels } = matchup
+  const [ranged, melee] = useMemo(
+    () => [matchup.defencesIn('ranged', adjustments), matchup.defencesIn('melee', adjustments)],
+    [matchup, adjustments],
+  )
+  const configuredDefences = useMemo(
+    () => (ranged && melee && JSON.stringify(ranged.groups) === JSON.stringify(melee.groups) ? { target: ranged, labels } : undefined),
+    [ranged, melee, labels],
+  )
+  const printed = ranged?.feelNoPain === melee?.feelNoPain ? ranged?.feelNoPain : target?.target?.feelNoPain
+  const extra = adjustments.feelNoPain ?? null
+  return { configuredDefences, feelNoPain: extra && (!printed || extra < printed) ? extra : (printed ?? null) }
+}
+
 export type FieldedMatchup = { key: string; reversed: boolean; attacker: string; defender: string }
 
-/** The same matchup surface accepts catalogue picks or already evaluated roster/battle units. */
 export function CombatMatchup({
   entryPoint = 'standalone',
   fielded = LONE_MATCHUP,
@@ -73,12 +88,10 @@ export function CombatMatchup({
   pending?: boolean
   failed?: boolean
   attackerControl: ReactNode
-  /** The units attacking after this one, under its own controls. */
   otherAttackers?: ReactNode
   defenderControl: ReactNode
   attackerBuffs: ReactNode
   defenderBuffs: ReactNode
-  /** Whether each side's buffs sit under its unit, as they do beside other attackers holding their own. */
   buffsUnderUnits?: boolean
   /** The units attacking the same defender after this one; `pending` while any still loads or `failed` to. */
   joining?: {
@@ -91,14 +104,12 @@ export function CombatMatchup({
   /** What the lists pay for every attacker together, and for each unit of the defender; null for a side without points. */
   points?: { attackers: number | null; defender: readonly FieldedPoints[] | null }
   inDialog?: boolean
-  /** Situational settings restored from a shared link or for the way round now shown, and where to report changes. */
   initialSettings?: MatchupSettings
   onSettingsChange?: (settings: MatchupSettings) => void
   onCompleted?: () => void
   preferences: Record<string, string>
   invalidatedPreferences?: boolean
   onPreferencesChange: Dispatch<SetStateAction<Record<string, string>>>
-  /** The attacker's weapon choices, when its loadout can change in this matchup. */
   loadoutSpace?: LoadoutSpace | null
   /** Which sides have an attached unit that could not be loaded, so they cannot be calculated. */
   invalidAttachments: { attacker?: boolean; defender?: boolean }
@@ -121,8 +132,8 @@ export function CombatMatchup({
   const [retry, setRetry] = useState(0)
   const [invalidatedChoice, setInvalidatedChoice] = useState(false)
   const [allocation, setAllocation] = useState<readonly string[]>(initialSettings?.allocation ?? [])
-  // New units take the old ones' place in the same view: a new copy of it would close whatever the player opened, and drop
-  // what they set, while the units loaded. Only what belonged to a unit that left goes with it.
+  // A new copy of the view would close whatever the player opened while the units loaded, so only what
+  // belonged to a unit that left goes with it.
   const [shownMatchup, setShownMatchup] = useState(fielded)
   if (shownMatchup.key !== fielded.key) {
     setShownMatchup(fielded)
@@ -155,7 +166,7 @@ export function CombatMatchup({
     () => combatMatchup(attacker, defender, { preferences: chosen, excluded: excludedWeapons, allocation }),
     [attacker, defender, chosen, excludedWeapons, allocation],
   )
-  const { target, labels, defenceRules, plans, sequenceError } = matchup
+  const { target, labels, plans } = matchup
   // While the units catch up with a swap, the choices are already the new attacker's and the weapons still the old one's.
   const settled = !pending && !failed && !deferring
   const invalidChoices = useStableValue(
@@ -174,23 +185,7 @@ export function CombatMatchup({
       setAllocation(labels.map((label, at) => (at === index - 1 ? labels[index]! : at === index ? labels[index - 1]! : label))),
     [labels],
   )
-  const [rangedDefences, meleeDefences] = useMemo(
-    () => [matchup.defencesIn('ranged', adjustments), matchup.defencesIn('melee', adjustments)],
-    [matchup, adjustments],
-  )
-  const configuredDefences = useMemo(
-    () =>
-      rangedDefences && meleeDefences && JSON.stringify(rangedDefences.groups) === JSON.stringify(meleeDefences.groups)
-        ? { target: rangedDefences, labels }
-        : undefined,
-    [rangedDefences, meleeDefences, labels],
-  )
-  const extraFeelNoPain = adjustments.feelNoPain ?? null
-  const betterFeelNoPain = (printed: number | null | undefined) =>
-    extraFeelNoPain && (!printed || extraFeelNoPain < printed) ? extraFeelNoPain : (printed ?? null)
-  const feelNoPain = betterFeelNoPain(
-    rangedDefences?.feelNoPain === meleeDefences?.feelNoPain ? rangedDefences?.feelNoPain : target?.target?.feelNoPain,
-  )
+  const { configuredDefences, feelNoPain } = useDefences(matchup, adjustments)
   const scenarios = useMemo<CombatRequest>(() => matchup.request(adjustments), [matchup, adjustments])
   const rerolled = commandRerolled(adjustments)
   const scenariosWithout = useMemo<CombatRequest | null>(() => {
@@ -229,63 +224,32 @@ export function CombatMatchup({
     { waiting: pending || failed || choosing || Boolean(joining?.pending), retry, entryPoint, matchupKey: fielded.key, onCompleted },
   )
   const retryCalculation = useCallback(() => setRetry((value) => value + 1), [])
+  const applyPreferences = useCallback(
+    (next: Record<string, string>) => {
+      setPreferences(next)
+      setInvalidatedChoice(false)
+    },
+    [setPreferences],
+  )
   // After the estimate's effect, so the matchup's own calculation starts first.
-  const loadoutScoring = useMemo(
-    () =>
-      attacker && defender && !attacker.allocationRequired && !pending && !failed
-        ? {
-            sheet: attacker.sheet,
-            carriers: attacker.carriers,
-            models: attacker.models,
-            ruleChoices: attacker.ruleChoices,
-            companions: attacker.companions,
-            sequenceError,
-            preferences: chosen,
-            excluded: excludedWeapons,
-            ...loadoutSides(matchup, combatUnitKeywords(defender), adjustments),
-          }
-        : null,
-    [attacker, defender, pending, failed, sequenceError, chosen, excludedWeapons, matchup, adjustments],
-  )
-  const loadoutOdds = useLoadoutOdds({
+  const { odds: loadoutOdds, optimization } = useLoadoutOptimization({
+    attacker,
+    defender,
+    matchup,
+    adjustments,
+    preferences: chosen,
+    excluded: excludedWeapons,
+    scenarios,
+    answer: currentOutcome?.answer,
     space: loadoutSpace,
-    scoring: loadoutScoring,
-    expected: scenarios,
-    // A failed load is not pending: the odds clear rather than wait greyed out for prices that never arrive.
-    pending: pending && !failed,
+    pending,
+    failed,
     matchupKey: fielded.key,
+    onPreferences: applyPreferences,
   })
-  const optimizationKey = useMemo(
-    () =>
-      JSON.stringify({
-        key: JSON.stringify([defender, adjustments, defenceRules, attacker?.models]),
-        preferences: chosen,
-        excluded: excludedWeapons,
-        results: currentOutcome
-          ? {
-              combined: currentOutcome.answer.combined?.result,
-              ranged: currentOutcome.answer.ranged?.result,
-              melee: currentOutcome.answer.melee?.result,
-            }
-          : undefined,
-        scoring: loadoutScoring,
-        expected: scenarios,
-      } satisfies Omit<LoadoutOptimization, 'apply'>),
-    [defender, adjustments, defenceRules, attacker?.models, chosen, excludedWeapons, currentOutcome, loadoutScoring, scenarios],
-  )
-  const hitRolls = useMemo(
-    () =>
-      Object.fromEntries(phases.map(([phase]) => [phase, matchup.hitRolls(phase, adjustments)])) as Record<
-        CombatPhase,
-        ReturnType<typeof matchup.hitRolls>
-      >,
-    [matchup, adjustments],
-  )
+  const hitRolls = useMemo(() => byPhase((phase) => matchup.hitRolls(phase, adjustments)), [matchup, adjustments])
   const statAdjustments = useMemo(
-    () =>
-      Object.fromEntries(
-        phases.map(([phase]) => [phase, combineWeaponAdjustments(adjustments.weapons?.all ?? {}, adjustments.weapons?.[phase] ?? {})]),
-      ) as Record<CombatPhase, ReturnType<typeof combineWeaponAdjustments>>,
+    () => byPhase((phase) => combineWeaponAdjustments(adjustments.weapons?.all ?? {}, adjustments.weapons?.[phase] ?? {})),
     [adjustments],
   )
   const chooseWeapon = useCallback(
@@ -297,16 +261,13 @@ export function CombatMatchup({
   )
   const includeWeapon = useMemo(
     () =>
-      Object.fromEntries(
-        phases.map(([phase]) => [
-          phase,
-          (key: string, included: boolean) =>
-            setExcludedWeapons((current) => ({
-              ...current,
-              [phase]: included ? current[phase].filter((candidate) => candidate !== key) : [...current[phase], key],
-            })),
-        ]),
-      ) as Record<CombatPhase, (key: string, included: boolean) => void>,
+      byPhase(
+        (phase) => (key: string, included: boolean) =>
+          setExcludedWeapons((current) => ({
+            ...current,
+            [phase]: included ? current[phase].filter((candidate) => candidate !== key) : [...current[phase], key],
+          })),
+      ),
     [],
   )
   const resetModifiers = useCallback(() => {
@@ -334,7 +295,7 @@ export function CombatMatchup({
   // Worked out from the melee's own result, for one attacker alone: with several, a later one meets what the first leaves.
   const struck = several ? undefined : currentOutcome?.answer.melee?.result
   const fightsBack = useMemo(
-    () => (struck && attacker && defender ? combatRetaliations(attacker, defender, 'melee', struck, { allocation }) : []),
+    () => (struck && attacker && defender ? combatRetaliations(attacker, defender, struck, { allocation }) : []),
     [struck, attacker, defender, allocation],
   )
   // Names and points read beside a result still shown while the next one is calculated stay those it was calculated for.
@@ -356,18 +317,6 @@ export function CombatMatchup({
       },
     [combined, shown],
   )
-  const optimizationContext = useMemo(
-    () => ({
-      ...(JSON.parse(optimizationKey) as Omit<LoadoutOptimization, 'apply'>),
-      apply: (optimizedPreferences: Record<string, string>) => {
-        // The search scored every loadout without the weapons switched off, so they stay off for the loadout it found. It
-        // started from the attack order searched for the current loadout, which the new loadout searches again.
-        setPreferences(withoutAttackOrder(optimizedPreferences))
-        setInvalidatedChoice(false)
-      },
-    }),
-    [optimizationKey, setPreferences],
-  )
   const combinedError = several ? focusFire?.error : currentOutcome?.answer.combined?.error
   const retryable = !(several && focusFire?.refused)
   // Held between calculations, as the results it sits in are drawn again only when something they show changes.
@@ -387,15 +336,13 @@ export function CombatMatchup({
   )
   return (
     <>
-      {/*
-       * On a phone each section's rule runs to the edges of the page, or of the dialog, whose body names its padding as
-       * `--gutter`, and its controls stay on that padding.
-       */}
+      {/* A dialog's body names its padding as `--gutter`, so a phone's section rules run to its edges as
+          they do to a page's. */}
       <div className="@container min-w-0 space-y-3" aria-label="Combat matchup">
         <div className="phone-bleed grid border-t border-edge bleed-px-0 @xl:grid-cols-2 @xl:gap-x-6">
           <section data-onboarding="simulator-attacker" aria-label="Attacker" className="min-w-0">
             <LoadoutOddsContext.Provider value={loadoutOdds}>
-              <LoadoutOptimizationContext.Provider value={optimizationContext}>{attackerControl}</LoadoutOptimizationContext.Provider>
+              <LoadoutOptimizationContext.Provider value={optimization}>{attackerControl}</LoadoutOptimizationContext.Provider>
             </LoadoutOddsContext.Provider>
             <CombatDefences unit={attacker} />
             {buffsUnderUnits ? <UnitBuffs initiallyOpen={buffsOpen === true}>{attackerBuffs}</UnitBuffs> : null}

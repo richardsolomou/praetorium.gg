@@ -7,8 +7,7 @@ import { savedListIsCustom } from '../../core/customUnits'
 import type { AppDatabase } from '../../db/database'
 import * as schema from '../../db/schema'
 
-// The product procedures read tables through `tx.db.<table>.<column>`: `find` reads one row, `filter` all matching rows,
-// and optional columns read as `undefined` and `bigint` columns as bigints.
+// `find` reads one row and `filter` all matching rows; optional columns read as `undefined` and `bigint` columns as bigints.
 
 type Tables = { [K in keyof typeof schema as (typeof schema)[K] extends PgTable ? K : never]: (typeof schema)[K] }
 type Optional<T> = { [K in keyof T]: null extends T[K] ? Exclude<T[K], null> | undefined : T[K] }
@@ -20,25 +19,21 @@ type InsertOf<T extends PgTable> = Omit<Optional<T['$inferInsert']>, Derived>
 export interface Index<Row, Value> {
   find(value: Value): Promise<Row | null>
   filter(value: Value): Promise<Row[]>
-  /** Every row whose column equals one of `values`. */
   filterAny(values: readonly Value[]): Promise<Row[]>
-  /** Every row whose column is at least `value`. */
   from(value: Value): Promise<Row[]>
-  /** Deletes every row whose column equals `value`, returning whether any did. */
+  /** Returns whether it deleted any row. */
   delete(value: Value): Promise<boolean>
   /** Replaces the row whose column equals the row's own value; the row must exist. */
   update(row: Row): Promise<Row>
+  /** Replaces the row whose column equals the row's own value, or inserts it when there is none. */
+  upsert(row: Row): Promise<Row>
 }
 
 export type TableApi<T extends PgTable> = {
   insert(row: InsertOf<T>): Promise<RowOf<T>>
-  /** Deletes the row with this row's primary key. */
-  delete(row: RowOf<T>): Promise<boolean>
   iter(): Promise<RowOf<T>[]>
   count(): Promise<bigint>
-} & { [C in keyof RowOf<T>]-?: Index<RowOf<T>, Exclude<RowOf<T>[C], undefined>> } & (T extends typeof schema.collectionPhotos
-    ? { row: Index<RowOf<T>, string> }
-    : unknown)
+} & { [C in keyof RowOf<T>]-?: Index<RowOf<T>, Exclude<RowOf<T>[C], undefined>> }
 
 type View<Row> = { iter(): Promise<Row[]> } & {
   [C in keyof Row]-?: Pick<Index<Row, Exclude<Row[C], undefined>>, 'find' | 'filter' | 'filterAny'>
@@ -52,11 +47,7 @@ export type Db = { [K in keyof Tables]: TableApi<Tables[K]> } & {
   battleFinishes: View<Omit<RowOf<typeof schema.battleSummaries>, (typeof views.battleFinishes.without)[number]>>
 }
 
-/** Drizzle over the transaction's own connection, for the few statements the table API cannot express. */
 export type Transaction = PostgresJsDatabase
-
-/** Named indexes that are not a column's own name. */
-const indexAliases: Partial<Record<keyof Tables, Record<string, string>>> = { collectionPhotos: { row: 'key' } }
 
 // Read-only views of a table without its widest columns, for reads that scan many rows and show few in full.
 const views = {
@@ -94,8 +85,6 @@ function toDatabase(
   const values: Record<string, unknown> = {}
   for (const [key, column] of Object.entries(columns)) {
     const value = row[key]
-    // An identity column inserted as 0n or left out takes the next value.
-    if (inserting && column.generatedIdentity && (value === undefined || value === 0n)) continue
     if (value === undefined && inserting && column.hasDefault) continue
     values[key] = value === undefined ? null : value
   }
@@ -103,8 +92,8 @@ function toDatabase(
 }
 
 /**
- * A table's reads, compiled once: procedures make hundreds of single-row lookups, and building each through Drizzle's
- * query builder cost more than the query. Rows decode through Drizzle's own column mappers, so they read as its selects do.
+ * Compiled once because procedures make hundreds of single-row lookups, and building each through Drizzle's query builder cost
+ * more than the query.
  */
 function compiled(tableKey: keyof Tables, table: PgTable, without: readonly string[] = []) {
   const name = getTableName(table)
@@ -117,7 +106,6 @@ function compiled(tableKey: keyof Tables, table: PgTable, without: readonly stri
     name,
     columns,
     derive: derivedColumns[tableKey],
-    primary: entries.find(([, column]) => column.primary)?.[0],
     select,
     count: `select count(*) as rows from "${name}"`,
     decode: (raw: Record<string, unknown>) => {
@@ -156,15 +144,23 @@ const compiledTables = new Map([
 function tableApi(
   raw: TransactionSql,
   sql: Transaction,
-  { table, name, columns, primary, select, count, decode, readsOf, derive }: ReturnType<typeof compiled>,
-  aliases: Record<string, string> = {},
+  { table, name, columns, select, count, decode, readsOf, derive }: ReturnType<typeof compiled>,
 ) {
   const query = async (text: string, parameters: unknown[] = []) =>
     (await raw.unsafe(text, parameters as never[], { prepare: true })).map((row) => decode(row as Record<string, unknown>))
   const written = async (rows: Promise<Record<string, unknown>[]>) => (await rows).map(fromDatabase)
+  const insert = async (row: Record<string, unknown>) =>
+    (
+      await written(
+        sql
+          .insert(table)
+          .values(toDatabase(columns, row, true, derive))
+          .returning(),
+      )
+    )[0]
   const index = (key: string) => {
     const { column, one, all, any, from } = readsOf(key)
-    return {
+    const found = {
       find: async (value: unknown) => (await query(one, [column.mapToDriverValue(value)]))[0] ?? null,
       filter: (value: unknown) => query(all, [column.mapToDriverValue(value)]),
       filterAny: async (values: unknown[]) => (values.length ? query(any, [values.map((value) => column.mapToDriverValue(value))]) : []),
@@ -182,21 +178,10 @@ function tableApi(
         return updated
       },
     }
+    return { ...found, upsert: async (row: Record<string, unknown>) => ((await found.find(row[key])) ? found.update(row) : insert(row)) }
   }
   const api: Record<string, unknown> = {
-    insert: async (row: Record<string, unknown>) =>
-      (
-        await written(
-          sql
-            .insert(table)
-            .values(toDatabase(columns, row, true, derive))
-            .returning(),
-        )
-      )[0],
-    delete: async (row: Record<string, unknown>) => {
-      if (!primary) throw new Error(`${name} has no primary key`)
-      return (await sql.delete(table).where(eq(columns[primary]!, row[primary])).returning()).length > 0
-    },
+    insert,
     iter: () => query(select),
     count: async () => BigInt((await raw.unsafe(count, [], { prepare: true }))[0]?.rows as number),
   }
@@ -204,9 +189,8 @@ function tableApi(
   return new Proxy(api, {
     get: (target, property: string) => {
       if (target[property]) return target[property]
-      const key = aliases[property] ?? property
-      let found = indexes.get(key)
-      if (!found) indexes.set(key, (found = index(key)))
+      let found = indexes.get(property)
+      if (!found) indexes.set(property, (found = index(property)))
       return found
     },
   })
@@ -220,7 +204,7 @@ function tableDatabase(raw: TransactionSql, sql: Transaction): Db {
       const table = compiledTables.get(name)
       if (!table) return undefined
       let api = built.get(name)
-      if (!api) built.set(name, (api = tableApi(raw, sql, table, indexAliases[name as keyof Tables])))
+      if (!api) built.set(name, (api = tableApi(raw, sql, table)))
       return api
     },
   })
@@ -290,8 +274,8 @@ export type Context = {
 // is the same race seen from the index, and a genuine duplicate fails again on every attempt.
 const RETRIED = new Set(['40001', '40P01', '23505'])
 const ATTEMPTS = 8
-// Every battle write reads the newest `battle_changes` revision, so one that commits meanwhile aborts any slower one, which
-// loses each attempt for as long as others keep writing. From this attempt a write holds the others back until it is done.
+// Every battle write reads the newest `battle_changes` revision, so a slow one loses each attempt while others commit; from this
+// attempt it holds them back.
 const TURN_ATTEMPT = 4
 
 function errorCode(error: unknown): string | undefined {
@@ -305,13 +289,10 @@ function errorCode(error: unknown): string | undefined {
 const READ = 'isolation level repeatable read read only'
 const WRITE = 'isolation level serializable'
 
-/** What a call spent besides its own queries: how often it ran, and how long it waited for a connection and to begin. */
+/** Excludes the call's own queries: how often it ran, and how long it waited for a connection and to begin. */
 export type TransactionTiming = { attempts: number; beginWaitMs: number }
 
-/**
- * Runs `run` as one transaction, retried on conflict, so each procedure behaves as if it ran alone while unrelated
- * calls run side by side. `run` may run more than once and must do nothing outside it.
- */
+/** `run` may run more than once, as it is retried on conflict, so it must do nothing outside its transaction. */
 export async function inTransaction<T>(
   database: AppDatabase,
   run: (tx: Context) => Promise<T>,
@@ -343,7 +324,7 @@ export async function inTransaction<T>(
   }
 }
 
-// Argument decoders, positional as the web server sends them, named as the procedures read them.
+// Arguments are positional as the web server sends them, and named as the procedures read them.
 type Decoder<T> = { decode(value: unknown): T }
 const decoder = <T>(decode: (value: unknown) => T): Decoder<T> => ({ decode })
 const expect = <T>(test: (value: unknown) => value is T, name: string) =>
@@ -364,7 +345,6 @@ export const t = {
       if (!Array.isArray(value)) throw new SenderError('Invalid array argument')
       return value.map((element) => item.decode(element))
     }),
-  /** A value, or null for none. */
   option: <T>(item: Decoder<T>) =>
     decoder((value): T | undefined => (value === null || value === undefined ? undefined : item.decode(value))),
 }
@@ -377,12 +357,10 @@ export type Procedure = {
   run(database: AppDatabase, input: never, timing?: TransactionTiming): Promise<{ value: unknown; signals: Signals }>
 }
 
-/** A product call: `run` reads and writes through one transaction and returns what the caller reads. */
 export function procedure<S extends Spec, R>(spec: S, run: (tx: Context, input: Input<S>) => Promise<R> | R): Procedure {
   return { spec, run: (database, input: Input<S>, timing) => inTransaction(database, async (tx) => run(tx, input), WRITE, timing) }
 }
 
-/** A product call that only reads, run read-only on one snapshot. */
 export function readProcedure<S extends Spec, R>(spec: S, run: (tx: Context, input: Input<S>) => Promise<R> | R): Procedure {
   return { spec, run: (database, input: Input<S>, timing) => inTransaction(database, async (tx) => run(tx, input), READ, timing) }
 }

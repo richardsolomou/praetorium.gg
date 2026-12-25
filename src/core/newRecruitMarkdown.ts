@@ -1,21 +1,17 @@
 import { newRecruitUnits } from './newRecruit'
 import { printedNumber } from './text'
-import type { TextRoster } from './textRoster'
+import { trimmedLines, type TextRoster } from './textRoster'
 
 const unitLine = /^(.+?)\s+\[(\d[\d,]*)\s*pts?\](?::\s*(.*))?$/i
 const bullet = /^[•*]\s*/
 const cost = /\s*\[\d[\d,]*\s*pts?\]/gi
 
 /**
- * New Recruit's Markdown export: a "# ++ Army Roster ++" heading over a "## Configuration" block, then units as
- * "Name [80 pts]: wargear" with any models on "• 6x Model: wargear" lines beneath. Its units read as the compact
- * layout's, which states each unit's models in its header rather than leaving them to its model lines.
+ * Units read as the compact layout's, as "Name [80 pts]: wargear" over "• 6x Model: wargear" lines, whose header rather
+ * than model lines states the models.
  */
 export function fromNewRecruitMarkdown(input: string): TextRoster | null {
-  const lines = input
-    .replaceAll('\r', '')
-    .split('\n')
-    .map((line) => line.trim())
+  const lines = trimmedLines(input)
   // The title is "<faction> - <list name> - [1995 pts]", where the faction's own name is hyphenated the same way. It
   // alone marks an export copied without its headings.
   const title = lines.find(Boolean)?.match(/^(.+?)\s+-\s+\[(\d[\d,]*)\s*pts?\]$/i)

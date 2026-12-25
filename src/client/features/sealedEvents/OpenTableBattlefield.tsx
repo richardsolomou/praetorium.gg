@@ -2,10 +2,7 @@ import { eventTableSides } from '../../../core/sealedEvent'
 import type { SealedEvent } from './sealedEvent'
 import { TableBattlefield } from './TableBattlefield'
 
-/**
- * The battlefield of an event without Swiss pairings, once its lists are out. Only an event with exactly two sides has
- * one table to set it for.
- */
+/** Only an event with exactly two sides has one table to set it for. */
 export function OpenTableBattlefield({
   sealedEvent,
   token,

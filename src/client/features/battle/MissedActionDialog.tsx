@@ -54,11 +54,8 @@ export type MissedActionDraft = { sideIndex?: number; stratagemKey?: string }
 type ViewStratagem = Side['stratagems'][number]
 
 /**
- * Records an action the table forgot, against the earlier phase it belongs to.
- *
- * The domain judges it as of that phase and refuses what it cannot place safely, so
- * this only steers the choice away from phases a stratagem's printed timing rules out
- * and leaves the rest of legality to the refusal.
+ * The domain judges the action as of its phase and refuses what it cannot place safely, so this only
+ * steers away from phases a stratagem's printed timing rules out.
  */
 export function MissedActionDialog({
   moments,
@@ -317,7 +314,6 @@ export function MissedActionDialog({
   )
 }
 
-/** Each turn the moments cover, in the order they were played. */
 function turnsOf(moments: readonly BattleMoment[]) {
   return uniqueBy(moments, (moment) => `${moment.round}:${moment.turn}`)
 }

@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react'
-import { Button } from '@/components/ui/button'
 import type { Stratagem } from '../../../core/battle'
 import { currentStratagemId } from '../../../core/legacyStratagemIds'
 import type { PhaseSheet, SheetEntry } from '../../../core/phaseSheet'
@@ -7,6 +6,7 @@ import { TURN_LABELS } from '../../../core/reminders'
 import { SummaryById } from '../../components/RuleText'
 import type { SourcedRule } from '../../components/UnitFromVsData'
 import { sheetPhaseTitle, stratagemNote, UNTIMED_NOTE, UNTIMED_TITLE, unreadNote } from './PhaseSheetDialog'
+import { PrintPreparing, PrintScreen } from './PrintScreen'
 import { PRINTED_RULE, PrintedSummary } from './RosterPrintDatasheet'
 import { usePrintedSummaries, useVsRecordsSettled } from './RosterPrintPack'
 import { usePrintWhenReady } from './usePrintWhenReady'
@@ -14,10 +14,7 @@ import { type ReadRoster, sheetRuleOwner, usePhaseSheet } from './useRosterReadi
 
 const NO_ENTRIES: readonly SheetEntry[] = []
 
-/**
- * The phase sheet on paper, through the battle reference pack's page. Paper opens no row, so a rule its few words don't
- * hold whole prints its summary, once: a later phase that names it again points back to where it is.
- */
+/** Paper opens no row, so a rule its few words don't hold prints its summary once, and a later phase that names it points back. */
 export function PhaseSheetPrint({
   roster,
   title,
@@ -27,7 +24,6 @@ export function PhaseSheetPrint({
 }: {
   roster: ReadRoster
   title: string
-  /** The list in a line: its faction, Detachments and points. */
   facts: string
   warning?: string
   onClose: () => void
@@ -53,33 +49,19 @@ export function PhaseSheetPrint({
 
   if (!sheet)
     return (
-      <div className="space-y-3 p-4" data-print-hide>
-        <p role={failed ? 'alert' : 'status'}>
-          {failed ? 'The phase sheet could not be prepared. Retry or return to your roster.' : 'Preparing phase sheet…'}
-        </p>
-        {failed ? (
-          <Button variant="outline" onClick={retry}>
-            Retry
-          </Button>
-        ) : null}
-        <Button variant="outline" onClick={onClose}>
-          Return to roster
-        </Button>
-      </div>
+      <PrintPreparing
+        failed={failed}
+        problem="The phase sheet could not be prepared. Retry or return to your roster."
+        preparing="Preparing phase sheet…"
+        onRetry={retry}
+        onClose={onClose}
+      />
     )
   const firstPhase = printedIn(sheet)
   /** Where a rule's text is, when that is not the phase being printed. */
   const elsewhere = (key: string, at: string) => (firstPhase.get(key) === at ? undefined : firstPhase.get(key))
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto" data-roster-print-screen>
-      <div className="flex gap-2 p-3" data-print-hide>
-        <Button variant="outline" onClick={onClose}>
-          Return to roster
-        </Button>
-        <Button disabled={!settled} onClick={() => window.print()}>
-          Print phase sheet
-        </Button>
-      </div>
+    <PrintScreen print="Print phase sheet" ready={settled} onClose={onClose}>
       <div data-battle-reference-pack data-phase-sheet-print>
         <header className="pack-masthead">
           <p className="pack-kicker">Phase sheet</p>
@@ -145,7 +127,7 @@ export function PhaseSheetPrint({
         </div>
         <p>Rules summaries from VS Data. Data sources: praetorium.gg/sources</p>
       </div>
-    </div>
+    </PrintScreen>
   )
 }
 

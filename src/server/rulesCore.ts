@@ -2,14 +2,8 @@ import type { RuleDocument, RuleEntry, RuleIndex, RuleReference } from '../contr
 import { remember } from '../core/collections'
 
 /**
- * Every document and section by name, with the rule numbers each page answers to.
- *
- * Small enough to load with any rules page, which is what lets a rule that quotes
- * `(10.05)` link straight to it without the reader's page holding all five
- * documents. Numbers belong to the document that prints them — Combat Patrol has an
- * `01.03` of its own — so they are collected per document and read that way.
- *
- * Built once per snapshot, because every rules page asks for it.
+ * Small enough to load with any rules page, so a rule that quotes `(10.05)` can link to it; numbers are collected per
+ * document because each has its own, such as Combat Patrol's `01.03`.
  */
 export const ruleIndexOf = (documents: readonly RuleDocument[]): RuleIndex => remember(indexes, documents, () => buildRuleIndex(documents))
 

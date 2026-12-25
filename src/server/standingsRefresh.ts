@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { hash, randomUUID } from 'node:crypto'
 import { reduceBattle } from '../core/battle'
 import { battleDigest } from '../core/battleDigest'
 import { byId } from '../core/collections'
@@ -30,7 +30,6 @@ import { rating } from 'openskill'
 const RESULTS_VERSION = '3'
 /** Raise when how a battle moves a rating, or which battles do, changes: the next refresh replays every rating. */
 const RATINGS_VERSION = '2'
-/** As many battles as one read or write carries. */
 const BATCH = 500
 const RESULT_PAGE = 5_000
 const STEP_WRITE = 2_000
@@ -39,14 +38,12 @@ type StoredResult = { battleId: string; finishedAt: number; result: string }
 
 const NONE_KEPT_OFF: KeptOff = { battleIds: new Set(), playerIds: new Set() }
 
-/** The stored exclusions as `isKeptOff` reads them. */
 export function keptOffBy(exclusions: readonly LeaderboardExclusion[]): KeptOff {
   const ids = (kind: LeaderboardExclusion['kind']) =>
     new Set(exclusions.filter((exclusion) => exclusion.kind === kind).map((exclusion) => exclusion.subjectId))
   return { battleIds: ids('battle'), playerIds: ids('player') }
 }
 
-/** A stored result as the leaderboard and achievements read a finished battle, its armies named from `factionsById`. */
 export function storedBattle(
   { battleId, finishedAt, result }: StoredResult,
   factionsById: ReadonlyMap<string, BattleFaction>,
@@ -69,7 +66,6 @@ export function storedBattle(
   } satisfies StandingBattle & { battleId: string; token: string }
 }
 
-/** A stored result as a player's play history reads it. */
 export function playedBattle({ finishedAt, result }: StoredResult): PlayedBattle {
   const { playerIds, sides, scores, concededBy, built, rosterIds, rosterNames, eventToken, sealedEventToken } = battleResultSchema.parse(
     JSON.parse(result),
@@ -89,11 +85,9 @@ export function playedBattle({ finishedAt, result }: StoredResult): PlayedBattle
 }
 
 /**
- * Keeps `battle_results` and the ratings caught up with the battles, reading only what `battle_changes` names.
- *
- * A battle that finishes after every rated one moves only its own seats. A change to an older one replays every rating
- * from its finish on, starting each player from the step they held just before it. One server refreshes at a time;
- * another finds it busy and reads what is stored, which the refresh's own standings signal then refreshes.
+ * Keeps `battle_results` and the ratings caught up, reading only what `battle_changes` names; a change to an older
+ * battle replays every rating from its finish on, and a server that finds another refreshing reads what is stored,
+ * which that refresh's standings signal then refreshes.
  */
 export class StandingsRefresh {
   private readonly holder = randomUUID()
@@ -115,13 +109,12 @@ export class StandingsRefresh {
       | 'leaderboardExclusions'
     >,
     /**
-     * The catalogue's armies, which name each army's table. Read here rather than from a caller, so the ratings are always
-     * derived from the same armies; a catalogue that names them differently, or loads after a refresh without one, replays them.
+     * Read here rather than from a caller, so ratings always derive from the same armies; a catalogue that names them
+     * differently, or loads after a refresh without one, replays them.
      */
     private readonly factions: () => Promise<readonly BattleFaction[]>,
   ) {}
 
-  /** A current view needs one read. On a revision or version change the normal refresh catches it up. */
   async read<T>(current: (versions: StandingsVersions) => Promise<T | null>, stored: () => Promise<T>): Promise<T> {
     const answer = await current({ results: RESULTS_VERSION, ratings: ratingsVersion(await this.factions()) })
     if (answer !== null) return answer
@@ -129,7 +122,10 @@ export class StandingsRefresh {
     return stored()
   }
 
-  /** Shares a refresh this process already has running. Answers the standings revision, which rises whenever the leaderboard may have changed. */
+  /**
+   * Shares a refresh already running and answers the standings revision, which rises whenever the leaderboard may have
+   * changed.
+   */
   refresh(): Promise<string> {
     if (!this.running) {
       this.running = this.run().finally(() => {
@@ -233,11 +229,10 @@ export class StandingsRefresh {
   }
 }
 
-/** Ratings name each army's table from the catalogue, so a catalogue that names armies differently replays them. */
 function ratingsVersion(factions: readonly BattleFaction[]) {
   if (!factions.length) return `${RATINGS_VERSION}:`
   const armies = factions.map(({ id, displayName }) => [id, displayName]).toSorted(([one], [other]) => one!.localeCompare(other!))
-  return `${RATINGS_VERSION}:${createHash('sha256').update(JSON.stringify(armies)).digest('hex').slice(0, 16)}`
+  return `${RATINGS_VERSION}:${hash('sha256', JSON.stringify(armies)).slice(0, 16)}`
 }
 
 function storedResult(history: BattleHistory) {

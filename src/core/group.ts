@@ -40,7 +40,7 @@ export function hiddenListGameOpen(game: { pastAt: number | null }, now: number)
   return game.pastAt === null || now < game.pastAt
 }
 
-/** The revealed game a player last sealed a list for: the only one of a group's games that asks them to share it. */
+/** Only this one of a group's games asks its players to share the list. */
 export function latestHiddenListGameSealedBy<
   Game extends { revealedAt: number | null; players: readonly { userId: string; sealed: boolean }[] },
 >(games: readonly Game[], userId: string | null) {
@@ -61,7 +61,7 @@ export type GroupMemberStatus = (typeof GROUP_MEMBER_STATUSES)[number]
 export const GROUP_ROLES = ['member', 'admin'] as const
 export type GroupRole = (typeof GROUP_ROLES)[number]
 
-/** The seats a group's team game offers: one solo player against an allied pair, or two pairs. */
+/** One solo player against an allied pair, or two pairs. */
 export const HIDDEN_LIST_GAME_SIDES = ['solo', 'pair', 'team-1', 'team-2'] as const
 
 export const GROUP_NAME_MAX_LENGTH = 100
@@ -69,7 +69,7 @@ export const GROUP_DESCRIPTION_MAX_LENGTH = 2_000
 export const GROUP_MEMBER_MAX = 256
 export const GROUP_ADMIN_MAX = 16
 
-/** Whether someone runs this group: its owner, or an accepted member the owner made an admin. */
+/** The owner, or an accepted member the owner made an admin. */
 export function isGroupOrganizer(
   group: { ownerId: string },
   members: readonly { userId: string; status: GroupMemberStatus; role: GroupRole }[],
@@ -89,18 +89,17 @@ export function visibleGroupMembers<T extends { userId: string; status: GroupMem
   return members.filter((member) => member.status === 'accepted' || organizer || member.userId === viewerId)
 }
 
-/** Whether a private group keeps what it plays from this reader, who is not one of its accepted members. */
 export const hiddenFromViewer = (
   group: { visibility: string; members: readonly { userId: string; status: string }[] },
   viewerId: string | null,
 ) => group.visibility === 'private' && !group.members.some((member) => member.userId === viewerId && member.status === 'accepted')
 
-/** How many groups and tournaments a player's home page lists, which bounds the per-group summary it asks for. */
+/** Bounds the per-group summary the home page asks for. */
 export const HOME_GROUPS_SHOWN = 5
 
-/** Orders groups by their latest game, most recent first, with groups that have none last. */
+/** Groups with no games come last. */
 export const byLatestGame = (one: { lastBattleAt: number | null }, other: { lastBattleAt: number | null }) =>
   (other.lastBattleAt ?? 0) - (one.lastBattleAt ?? 0)
 
-/** Why a league's fixture can't be moved to another group, as the product database refuses it and the service codes it. */
+/** The product database refuses with this text and the service codes it. */
 export const FIXTURE_GROUP_LOCKED = 'a league game counts for its league’s group'

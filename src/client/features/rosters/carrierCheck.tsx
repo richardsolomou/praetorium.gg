@@ -24,10 +24,8 @@ export function carrierChecks(
   })
 }
 
-/** The unit card's row, after its "Check" label. */
 export const cardCheck = ({ item, kind }: CarrierCheck) => `${item} went on ${withArticle(kind)}. Which model carries it?`
 
-/** The list header's line, naming each unit with an item to check. */
 export function CarrierCheckNotice({ checks }: { checks: readonly { unit: string; check: CarrierCheck }[] }) {
   const named = [...new Set(checks.map(({ unit, check }) => `the ${check.item} in ${unit}`))]
   return (
@@ -39,7 +37,6 @@ export function CarrierCheckNotice({ checks }: { checks: readonly { unit: string
   )
 }
 
-/** The loadout pane's strip, with the one way to settle the guess short of changing the loadout. */
 export function CarrierCheckStrip({ check, onKeep }: { check: CarrierCheck; onKeep: () => void }) {
   return (
     <output data-carrier-check className="block border-b border-edge px-3 py-2 text-xs text-discarded">

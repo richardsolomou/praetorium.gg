@@ -48,7 +48,6 @@ function HeadingLink({ id }: { id: string }) {
   )
 }
 
-/** A docs screenshot that opens at full size in a dialog, where small text in the page column becomes readable. */
 function Screenshot({ src, alt, caption }: { src: unknown; alt: string; caption?: string }) {
   const image = screenshot(src)
   if (!image) return null
@@ -146,7 +145,6 @@ const components: Components = {
   blockquote: ({ children }) => <blockquote className="my-5 border-l-2 border-edge pl-4 [&_p]:text-bone">{children}</blockquote>,
 }
 
-/** Each symptom under Common problems reads as an entry in a list of fixes rather than another topic. */
 const problemComponents: Components = {
   ...components,
   h3: ({ node, children }) => {

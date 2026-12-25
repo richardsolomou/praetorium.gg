@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react'
 import { cn } from '@/lib/utils'
 import { boundedProgress } from '../../../core/collection'
 
-/** Up to this many models get a tick each; beyond it the line is split by share instead. */
+/** Beyond this the line is split by share instead of ticked. */
 const TICKED_MODELS = 30
 
 type Stage = 'painted' | 'built' | 'unbuilt'
@@ -13,11 +13,7 @@ const LINE: Record<Stage, { line: 'done' | 'todo'; style?: CSSProperties }> = {
   unbuilt: { line: 'todo' },
 }
 
-/**
- * How far a pile of models has got from sprue to shelf: painted solid green, built solid, the rest dashed.
- * A small pile gets one tick per model so a player can count it; a large one is split by share. The counts beside it carry
- * the same figures in words, so the line is hidden from screen readers.
- */
+/** The counts beside it carry the same figures in words, so the line is hidden from screen readers. */
 export function ShelfLine({
   owned,
   built,

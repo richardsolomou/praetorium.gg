@@ -1,8 +1,6 @@
 /**
- * Delivery straight to a browser's push service (Web Push, RFC 8030), signed with
- * this instance's VAPID key (RFC 8292) and encrypted for the subscription (RFC 8291).
- *
- * Like the Expo sender, nothing here throws into its caller: a notice is a courtesy.
+ * Web Push (RFC 8030) signed with this instance's VAPID key (RFC 8292) and encrypted for the subscription (RFC 8291);
+ * nothing here throws into its caller, as a notice is a courtesy.
  */
 import { createCipheriv, createECDH, createPrivateKey, hkdfSync, randomBytes, sign, type ECDH, type KeyObject } from 'node:crypto'
 import pRetry from 'p-retry'
@@ -79,7 +77,6 @@ function vapidKey(publicKey: string, privateKey: string): KeyObject {
   })
 }
 
-/** The `Authorization` header that proves this server holds the key a subscription was made with. */
 export function vapidAuthorization(endpoint: string, key: KeyObject, publicKey: string, subject: string, now = Date.now()) {
   const encode = (value: object) => base64url(Buffer.from(JSON.stringify(value)))
   const claims = { aud: new URL(endpoint).origin, exp: Math.floor(now / 1000) + TOKEN_SECONDS, sub: subject }
@@ -94,11 +91,7 @@ function freshKeys() {
   return keys
 }
 
-/**
- * The `aes128gcm` body of one push message for one subscription.
- *
- * `local` and `salt` are fresh for every message; a test passes fixed ones.
- */
+/** `local` and `salt` must be fresh for every message; only a test passes them. */
 export function encryptPayload(
   plaintext: Uint8Array,
   subscription: Pick<WebPushSubscription, 'p256dh' | 'auth'>,
@@ -118,7 +111,6 @@ export function encryptPayload(
   const key = Buffer.from(hkdfSync('sha256', ikm, salt, info('Content-Encoding: aes128gcm'), 16))
   const nonce = Buffer.from(hkdfSync('sha256', ikm, salt, info('Content-Encoding: nonce'), 12))
   const cipher = createCipheriv('aes-128-gcm', key, nonce)
-  // One record, so the padding delimiter is the last-record one.
   const sealed = Buffer.concat([cipher.update(Buffer.concat([plaintext, Buffer.from([2])])), cipher.final(), cipher.getAuthTag()])
   const header = Buffer.alloc(21)
   Buffer.from(salt).copy(header)
@@ -132,7 +124,7 @@ export function webPushSender(options: WebPushSenderOptions): WebPushSender {
   const log = options.log ?? ((event, detail) => reportServerFailure({ event, ...detail }, 'warn'))
   const key = vapidKey(options.publicKey, options.privateKey)
 
-  /** Whether the push service has forgotten this subscription. */
+  /** True when the push service has forgotten this subscription. */
   async function deliver(message: WebPushMessage): Promise<boolean> {
     const payload = Buffer.from(JSON.stringify({ title: message.title, body: message.body, path: message.path }))
     return pRetry(

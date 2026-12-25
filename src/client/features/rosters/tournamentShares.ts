@@ -5,8 +5,8 @@ import { countLabel } from '../../text'
 /** The filters that say what tournament lists take: each with its share, in the order every list offers them. */
 const SHARED_FACETS: ReadonlySet<string> = new Set(['faction', 'detachment', 'unit'])
 /**
- * Whether a filter's shares say anything: a Detachment or a unit belongs to its faction, so with none chosen its share of
- * every army's lists would only measure how many play the faction.
+ * A Detachment or a unit belongs to its faction, so with none chosen its share of every army's lists would only measure
+ * how many play the faction.
  */
 export const showsShares = (key: string, faction: Facet | undefined) =>
   SHARED_FACETS.has(key) && (key === 'faction' || Boolean(faction?.in.length))

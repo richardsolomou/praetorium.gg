@@ -9,8 +9,7 @@ const DISCORD_API = 'https://discord.com/api/v10'
 type Options = { applicationId: string; clientSecret: string; request?: typeof fetch }
 
 /**
- * Replaces the rules bot's slash commands with `DISCORD_COMMANDS`, everywhere it is installed. The application's own client
- * credentials allow that, so the bot needs no bot token. Discord's answers can hold the token or the secret, so a failure
+ * Client credentials allow this, so the bot needs no bot token. Discord's answers can hold the token or the secret, so a failure
  * names only the step and the status.
  */
 export async function registerDiscordCommands({ applicationId, clientSecret, request = fetch }: Options) {

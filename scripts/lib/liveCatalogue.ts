@@ -6,7 +6,7 @@ import { replaceDirectory } from '../../src/server/replaceDirectory'
 
 const MANIFEST = 'public/offline-reference-version.json'
 
-/** The browser download parts a revision's manifest names, by file name; a downloaded revision has no manifest. */
+/** A downloaded revision has no manifest. */
 function manifestParts(revision: string) {
   const file = path.join(revision, MANIFEST)
   if (!fs.existsSync(file)) return []
@@ -14,8 +14,8 @@ function manifestParts(revision: string) {
 }
 
 /**
- * Only workers on the same compiler wait for each other: a release's new replica must not wait out the one it replaces,
- * whose refresh can compile for many minutes.
+ * Only workers on the same compiler wait for each other: a release's new replica must not wait out the one it replaces, whose
+ * refresh can compile for many minutes.
  */
 export async function refreshLiveCatalogue(
   root: string,

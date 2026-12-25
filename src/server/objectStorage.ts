@@ -17,7 +17,7 @@ export function configuredObjectStore(): ObjectStore | null {
   return objects && { publicBaseUrl: publicAssetsBaseUrl(), head: objects.head, put: objects.put }
 }
 
-/** Uploads only when the key is not already there — every caller here writes content-addressed keys, so a hit means the bytes already match. */
+/** Callers write content-addressed keys, so a hit means the bytes already match. */
 export async function putIfAbsent(store: ObjectStore, key: string, body: Uint8Array, contentType: string) {
   if (!(await store.head(key)))
     await store.put(key, body, { 'content-type': contentType, 'cache-control': 'public, max-age=31536000, immutable' })

@@ -10,12 +10,12 @@ export function sameSide(state: { players: readonly { id: PlayerId; side: number
   return leftSide !== undefined && leftSide === state.players.find((player) => player.id === right)?.side
 }
 
-/** Every seat on a side, in seating order. */
+/** In seating order. */
 export function sidePlayers<T extends { side: number }>(state: { players: readonly T[] }, side: number): T[] {
   return state.players.filter((player) => player.side === side)
 }
 
-/** The side across the table, or undefined while nobody sits there. */
+/** Undefined while nobody sits there. */
 export function opposingSide(state: { players: readonly { side: number }[] }, side: number): number | undefined {
   return state.players.find((player) => player.side !== side)?.side
 }
@@ -26,8 +26,8 @@ export function playsSide(state: BattleState, viewerId: PlayerId | null, side: n
 }
 
 /**
- * Whether seat `by` may answer for `side`: as `playsSide`, or the opener's seat of a refereed battle, which its referee
- * acts from for both sides and the log cannot tell from the opener.
+ * As `playsSide`, or the opener's seat of a refereed battle, which its referee acts from for both sides and the log cannot tell from the
+ * opener.
  */
 export function answersForSide(state: BattleState, by: PlayerId, side: number): boolean {
   return playsSide(state, by, side) || (state.refereeId !== null && by === refereeSeat(state, state.refereeId))

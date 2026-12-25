@@ -10,7 +10,7 @@ export const Route = createFileRoute('/api/previews/groups/$token')({
       GET: ({ params }) =>
         previewResponse(async () => {
           if (!tokenSchema.safeParse(params).success) return null
-          // No viewer: the name and accepted members are what the group's link shows a signed-out reader.
+          // No viewer, as the group's link shows these to a signed-out reader.
           const group = await app().service.groupService.group(params.token, null)
           return group ? { card: groupPreview(group).card, maxAge: 0 } : null
         }),

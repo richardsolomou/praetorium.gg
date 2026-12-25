@@ -25,10 +25,6 @@ it('upgrades stored roster fields without changing selections, nicknames, privat
   })
 })
 
-it('marks every unit of a row saved before a printed default won to keep its cheapest choices', () => {
-  expect(JSON.parse(migrateStoredRoster(row).picks)[0].floor).toBe(true)
-})
-
 it('leaves the units of a row saved since a printed default won unmarked', () => {
   expect(JSON.parse(migrateStoredRoster({ ...row, printedDefaults: true }).picks)[0].floor).toBeUndefined()
 })

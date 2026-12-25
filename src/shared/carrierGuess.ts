@@ -4,9 +4,10 @@ import { armedAs, type Bag, byId, type Selections, sorted } from './vsDataSolver
 import { leaves } from './wargearSpellings'
 
 /**
- * Units reviewed one by one whose one unit-level item BSData records on no model, which VS Data lets more than one kind
- * of model carry, and the kind a translation places it on where a list or saved pick doesn't say: the leader fixed at one
- * or the trooper kind fielding the most models, as most players arm each unit in the official app's exports.
+ * Units reviewed one by one, whose one unit-level item BSData records on no model and VS Data lets
+ * several kinds carry, against the kind a translation places it on where a list doesn't say: the
+ * leader fixed at one, or the trooper kind fielding the most models, as most players arm each in
+ * the official app's exports.
  */
 const GUESSED_CARRIERS: Readonly<Record<string, 'leader' | 'trooper'>> = {
   'world-eaters.khorne-berzerkers': 'trooper',
@@ -17,10 +18,9 @@ const GUESSED_CARRIERS: Readonly<Record<string, 'leader' | 'trooper'>> = {
 }
 
 /**
- * Of tied answers (`kept`, with what each puts on each kind of model in `each`) that differ only in which kind carries
- * one item no model holds in `held`, the one placing it on the unit's reviewed carrier, with the guess to record; answers
- * placing it there that arm every kind alike besides count as one. Undefined for a unit not reviewed, where the answers
- * differ otherwise, or where none, or several armed apart, place it there.
+ * Of tied answers (`kept`, with what each puts on each kind of model in `each`) differing only in
+ * which kind carries one item no model holds in `held`, the one placing it on the unit's reviewed
+ * carrier; undefined for a unit not reviewed or answers that differ otherwise.
  */
 export function carrierGuess(
   definitions: VsDataDefinitions,
@@ -51,8 +51,8 @@ export function carrierGuess(
     .filter((model) => (models[model.id] ?? 0) > 0 && leads(model) === (role === 'leader'))
     .toSorted((a, b) => (models[b.id] ?? 0) - (models[a.id] ?? 0))
   if (!carrier || (next && (models[next.id] ?? 0) === (models[carrier.id] ?? 0))) return undefined
-  // Answers placing it there that arm every kind of model alike besides, as a leader's two weapon slots swapped, count as
-  // one: the first in selection order, as `alikeFirst` takes.
+  // Answers placing it there that arm every kind of model alike besides, as a leader's two weapon
+  // slots swapped, count as one: the first in selection order, as `alikeFirst` takes.
   const on = kept
     .flatMap((selections, at) => (count(each[at]!, same(carrier.name), item!) === 1 ? [{ selections, armed: armedAs(each[at]!) }] : []))
     .toSorted((a, b) => byId(sorted(a.selections), sorted(b.selections)))

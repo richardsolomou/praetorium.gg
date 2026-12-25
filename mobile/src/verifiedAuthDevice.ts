@@ -23,7 +23,6 @@ function authTabSupported() {
   }
 }
 
-/** This shell's verified sign-in capability, fixed for the life of the process. */
 export const VERIFIED_AUTH_CAPABILITY = verifiedAuthCapability({
   platform: Platform.OS,
   version: Platform.Version,
@@ -35,7 +34,7 @@ export const verifiedAuthDevice: VerifiedAuthDevice = {
   platform: Platform.OS === 'ios' ? 'ios' : 'android',
   randomBytes: (count) => Crypto.getRandomBytes(count),
   sha256: async (data) => new Uint8Array(await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, new TextEncoder().encode(data))),
-  // No cookies and an explicit origin: the start is the app's own request, never the WebView's session.
+  // No cookies and an explicit origin, since the start is the app's own request and never the WebView's session.
   post: (path, body) =>
     fetch(new URL(path, APP_URL).toString(), {
       method: 'POST',
@@ -62,10 +61,7 @@ export const verifiedAuthDevice: VerifiedAuthDevice = {
       }),
 }
 
-/**
- * Opens the provider and waits for the verified return: iOS's authentication session on its https callback, or Android's
- * Auth Tab. Null when the person closed it; never a custom-scheme fallback.
- */
+/** Null when the person closed it; never falls back to a custom scheme. */
 export async function openVerifiedAuth(url: string): Promise<string | null> {
   const returned = verifiedReturnUrl()
   if (Platform.OS === 'android') {

@@ -1,11 +1,8 @@
 import { setTimeout as delay } from 'node:timers/promises'
 
 /**
- * Waits until `origin` serves `revision` on `consecutive` health checks in a row; more than one
- * rides out replicas that update one at a time.
- *
- * `timeoutMs` restates `STARTUP_BUDGET_MS` instead of importing it: the deploy workflow runs this file alone,
- * copied out of the workflow's own revision with `git show`, so it cannot import a sibling module.
+ * More than one `consecutive` check rides out replicas that update one at a time. `timeoutMs` restates `STARTUP_BUDGET_MS`
+ * because the deploy workflow runs this file alone, copied out with `git show`, so it cannot import a sibling.
  */
 export async function waitForWebRevision(
   origin: string,
@@ -23,7 +20,7 @@ export async function waitForWebRevision(
     now?: () => number
     timeoutMs?: number
     consecutive?: number
-    /** Says how the deployment stands, for the timeout's message, and throws once it has failed. */
+    /** Throws once the deployment has failed. */
     deployment?: () => Promise<string>
   } = {},
 ) {
@@ -58,7 +55,7 @@ export async function waitForWebRevision(
   throw new Error(`Timed out waiting for ${origin} to serve ${revision}: ${failure}${state}`)
 }
 
-/** Dokploy's word for how the application's newest started deployment stands. Its answer holds secrets, so nothing else leaves here. */
+/** The answer holds secrets, so nothing but the status leaves here. */
 export async function dokployStatus(url: string, apiKey: string, applicationId: string, request = fetch) {
   try {
     const response = await request(new URL(`/api/application.one?${new URLSearchParams({ applicationId })}`, url), {
@@ -74,10 +71,8 @@ export async function dokployStatus(url: string, apiKey: string, applicationId: 
 }
 
 /**
- * Follows the deployment a deploy step just queued, for `waitForWebRevision`. Dokploy keeps showing the previous one's
- * status until it starts the new one, so whose an error is depends on `before`, the status read before queueing: after a
- * finished deployment it is the new one's, after a failed one only once another status has shown, and after one still
- * running it can't be told apart, so the wait keeps to its deadline.
+ * Dokploy shows the previous deployment's status until it starts the new one, so `before` tells whose an error is: after a
+ * failed one it counts only once another status has shown, and after a running one it can't be told apart.
  */
 export function dokployDeployment(before: string, status: () => Promise<string>) {
   let started = before === 'done' || before === 'idle'

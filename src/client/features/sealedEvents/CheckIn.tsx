@@ -8,7 +8,7 @@ import { checkInEntrant, dropNoShows, setTiebreak } from '../../functions'
 import type { SealedEventEntryView } from '../../../core/sealedEvent'
 import { useSealedEventRefresh } from './sealedEvent'
 
-/** Who has arrived before round 1, so a no-show isn't paired. Optional: nobody has to use it for the round to be paired. */
+/** Optional: the round can be paired without it. */
 export function CheckIn({
   token,
   eventToken,
@@ -97,7 +97,7 @@ export function CheckIn({
   )
 }
 
-/** Which tiebreak comes first, which the organizer settles before any result can favour one player. */
+/** Settled before any result can favour one player. */
 export function TiebreakChoice({ token, eventToken, scheduleFirst }: { token: string; eventToken: string; scheduleFirst: boolean }) {
   const refresh = useSealedEventRefresh(token)
   const set = useMutation({

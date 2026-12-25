@@ -4,7 +4,7 @@ import { listedEntryId, unitEntryIds, type ListedEntries } from './listedUnits'
 import { routeSlug } from './slug'
 import { wargearKey } from './wargearNames'
 
-/** One datasheet a list fields, as Discover's loadout filters read it: wargear counts by `wargearKey`, Enhancements by slug. */
+/** Wargear counts by `wargearKey`, Enhancements by slug. */
 export type FieldedUnit = {
   entryId: string
   models: number | null
@@ -17,7 +17,7 @@ export type FieldedUnit = {
 /** A unit's `with` when it forms its unit alone. */
 export const ALONE = 'alone'
 
-/** Each pick's loadout and the datasheets it forms one unit with; `built` is the priced unit at a pick's position. */
+/** `built` is the priced unit at a pick's position. */
 export function fieldedUnits(
   picks: readonly { entryId: string; attachedTo?: number }[],
   built: (position: number) =>
@@ -44,18 +44,13 @@ export function fieldedUnits(
   })
 }
 
-/** What a unit carries, each part also met by more, as ten tesla carbines meet a unit asked for with five. */
+/** Each part is also met by more, as ten tesla carbines meet a unit asked for with five. */
 export type Fielded = { models?: number; wargear: Readonly<Record<string, number>>; enhancements: readonly string[] }
 
-/**
- * A unit a list must field: its datasheet and only what the player asked for; with `copies`, exactly that many of its
- * units must fit.
- */
+/** With `copies`, exactly that many of the list's units must fit. */
 export type UnitLike = Fielded & {
   entryId: string
-  /** A datasheet it forms one unit with, or `ALONE`. */
   with?: string
-  /** What the datasheet it forms one unit with carries. */
   partner?: Fielded
   copies?: number
 }
@@ -118,12 +113,10 @@ const fitsLike = (like: UnitLike, unit: FieldedUnit, units: readonly FieldedUnit
   return joined.some((other) => names(partner, other) && (!like.partner || carries(like.partner, other)))
 }
 
-/** A Unit filter value asking how its datasheet was fielded, rather than a bare datasheet ID. */
 export const isLoadout = (value: string) => value.includes('_')
 
 const loadoutsIn = (facet: Facet | undefined) => (facet ? [...facet.in, ...facet.out].filter(isLoadout) : [])
 
-/** Which of these loadout values the list's units fit: one of them, or exactly `copies` of them. */
 export function likesFitted(units: readonly FieldedUnit[], likes: readonly string[], listedAs?: ListedEntries) {
   return likes.filter((text) => {
     const like = parseUnitLike(text)
@@ -133,7 +126,7 @@ export function likesFitted(units: readonly FieldedUnit[], likes: readonly strin
   })
 }
 
-/** The entry IDs each list's units were last found by, as Discover's counts ask for those of every list on each read. */
+/** Cached, as Discover's counts ask for those of every list on each read. */
 const entryIdsFound = new WeakMap<readonly FieldedUnit[], { listedAs: ListedEntries | undefined; entryIds: readonly string[] }>()
 
 function fieldedEntryIds(units: readonly FieldedUnit[], listedAs: ListedEntries | undefined) {
@@ -145,8 +138,8 @@ function fieldedEntryIds(units: readonly FieldedUnit[], listedAs: ListedEntries 
 }
 
 /**
- * What the Unit filter finds in a list: its datasheets, each by every entry ID its book names the unit by (`listedAs`), so
- * a filter by any of them finds and counts the same lists, and each loadout asked for that its units fit.
+ * Each datasheet appears under every entry ID its book names the unit by (`listedAs`), so a filter by any of them finds and
+ * counts the same lists.
  */
 export function unitValues(units: readonly FieldedUnit[], unit: Facet | undefined, listedAs?: ListedEntries): readonly string[] {
   const entryIds = fieldedEntryIds(units, listedAs)
@@ -154,10 +147,10 @@ export function unitValues(units: readonly FieldedUnit[], unit: Facet | undefine
   return loadouts.length ? [...entryIds, ...likesFitted(units, loadouts, listedAs)] : entryIds
 }
 
-/** Whether the Unit filter asks for a loadout, which a list's price is needed to judge. */
+/** A list's price is needed to judge a loadout. */
 export const loadoutFilterActive = (filter: { unit?: Facet }) => loadoutsIn(filter.unit).length > 0
 
-/** Whether a list's units fit the loadouts the Unit filter asks for; its datasheets alone are `fieldsUnits`'. */
+/** Its datasheets alone are `fieldsUnits`'s to check. */
 export function fieldsLoadout(filter: { unit?: Facet }, units: readonly FieldedUnit[], listedAs?: ListedEntries) {
   if (!loadoutFilterActive(filter)) return true
   return facetMatches(filter.unit, unitValues(units, filter.unit, listedAs))

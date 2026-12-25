@@ -27,8 +27,8 @@ import { constructionReads, type ConstructionReadData, type ConstructionReadName
 const sharedSources = new WeakMap<OfflineConstructionBase | OfflineConstructionSource, OfflineConstructionSource>()
 
 /**
- * A rules version's construction data built from its source. The current rules', given the whole download, also read a
- * pick saved in an earlier rules version by that version's part, once it is loaded (`loadConstructionData`).
+ * Given the whole download, the current rules also read a pick saved in an earlier rules version by that version's part
+ * (`loadConstructionData`).
  */
 export function buildConstruction(saved: OfflineConstructionSource, data?: OfflineConstructionData) {
   const vsProfiles = saved.vsProfiles ? unpackRuntimeData<NonNullable<LoadedCatalogue['vsProfiles']>>(saved.vsProfiles) : undefined
@@ -46,8 +46,7 @@ export function buildConstruction(saved: OfflineConstructionSource, data?: Offli
     data && (!saved.edition || saved.edition.id === current)
       ? { vsRosterIn: (rulesVersion: string) => savedVersionRoster(data, rulesVersion) }
       : {}
-  // Built from VS Data alone, as the service builds it, its books carrying the rules version's own IDs. A download saved
-  // while the catalogue still read BSData's tree carries its files too, which nothing reads any more.
+  // A download saved while the catalogue still read BSData's tree carries its files too, which nothing reads any more.
   const catalogue = treelessCatalogue({ ...vsLoaded, ...(vsRoster ? { vsRoster } : {}), ...savedIn }, saved.revision)
   const rules = unpackRuntimeData<LoadedRules>(saved.rules)
   // The rules part leaves the frozen entry names out, as their own part carries them.
@@ -62,9 +61,8 @@ export function buildConstruction(saved: OfflineConstructionSource, data?: Offli
 type SavedRoster = NonNullable<LoadedCatalogue['vsRoster']> & { downloadedFacts?: DownloadedTextFacts }
 
 /**
- * A part's roster definitions with their record facts by record key, as the download pools them (`downloadedRoster`) or
- * a download saved before kept them. One published before each release named its rules version reads as the version it
- * was built for.
+ * Record facts are pooled by key (`downloadedRoster`) except in older downloads, and one published before releases
+ * named their rules version reads as the version it was built for.
  */
 function savedRoster(packed: RuntimeData, rulesVersion: string | undefined): NonNullable<LoadedCatalogue['vsRoster']> {
   const { downloadedFacts, ...roster } = unpackRuntimeData<SavedRoster>(packed)
@@ -74,10 +72,7 @@ function savedRoster(packed: RuntimeData, rulesVersion: string | undefined): Non
 
 const savedRosters = new WeakMap<object, LoadedCatalogue['vsRoster'] | null>()
 
-/**
- * An earlier rules version's roster definitions and points from its part, where the download has loaded it: only the
- * part's roster data is restored, as a pick read there needs nothing else of it.
- */
+/** Only the part's roster data is restored, as a pick read there needs nothing else of it. */
 function savedVersionRoster(data: OfflineConstructionData, rulesVersion: string) {
   const part = data.editions?.find((candidate) => candidate.edition?.id === rulesVersion)
   if (!part || 'base' in part || !part.vsRoster || !data.vsRoster) return null
@@ -89,13 +84,13 @@ function savedVersionRoster(data: OfflineConstructionData, rulesVersion: string)
   return savedRosters.get(part) ?? null
 }
 
-/** Whether a catalogue ID names a rules version the download does not carry, such as one retired after a battle fielded it. */
+/** Such as one retired after a battle fielded it. */
 export function retiredFromDownload(data: OfflineConstructionData, catalogueId: string) {
   const edition = catalogueEditionId(catalogueId)
   return Boolean(edition && !data.editions?.some((candidate) => candidate.edition?.id === edition))
 }
 
-/** The construction source for a catalogue's rules version, restored from shared data once per selection. */
+/** Restored from shared data once per selection. */
 export function constructionSource(source: OfflineConstructionData | undefined, catalogueId?: string) {
   const edition = catalogueId ? catalogueEditionId(catalogueId) : null
   if (!source) return undefined
@@ -131,20 +126,14 @@ export function constructionSource(source: OfflineConstructionData | undefined, 
 }
 
 /**
- * A download whose current rules this release doesn't read by VS Data: any whose roster data carries no release's
- * construction, its base in preview or not, any saved before MFM 1.7 (10 Dec 2026), which takes in every one saved before
- * VS Data named the Detachment that offers Deathwatch, and one saved before VS Data marked which copies are exact. Readers
- * take a datasheet's Legends or Crucible mark, whether a list may take it and its Detachment lock from VS Data's records
- * alone, so such a download answers no read: the service answers them online, offline the player is asked to download the
- * rules again, and the next online launch replaces it, as it does any download older than the one published.
+ * Readers take Legends and Crucible marks, legality and Detachment locks from VS Data's records alone, so a download
+ * lacking them (any before MFM 1.7, 10 Dec 2026) answers no read and the next online launch replaces it.
  */
 export class OutdatedDownload extends Error {}
 
 /**
- * Whether the base rules version's VS Data carries its construction, marking which copies are exact, and, once released,
- * is a rules version this release builds lists of. A base still in preview comes only from a preview deployment, which
- * carries current releases, so its rules version is read as it was saved. Every download the device's store keeps marks
- * a base.
+ * A base still in preview comes only from a preview deployment, which carries current releases, so its rules version is
+ * read as it was saved.
  */
 function readsVsData(data: OfflineConstructionData) {
   const base = data.editions?.find((entry): entry is OfflineConstructionBase => 'base' in entry)?.edition
@@ -158,8 +147,8 @@ function readsVsData(data: OfflineConstructionData) {
 type MarkedConstruction = { definitions?: { unit?: Record<string, { data?: { exact?: unknown } } | undefined> } }
 
 /**
- * Whether a construction marks which of its units are exact copies, as every VS Data release since `rules-mfm-1-7-v0.1.6`
- * does: the picker leaves out a copy marked not exact (`isVsUnoffered`), so one saved before would offer them all.
+ * Every VS Data release since `rules-mfm-1-7-v0.1.6` marks them, and the picker leaves out a copy marked not exact
+ * (`isVsUnoffered`), so an older one would offer them all.
  */
 function marksExactCopies(construction: MarkedConstruction | undefined) {
   return Object.values(construction?.definitions?.unit ?? {}).some((unit) => typeof unit?.data?.exact === 'boolean')
@@ -167,10 +156,7 @@ function marksExactCopies(construction: MarkedConstruction | undefined) {
 
 const assembled = new WeakMap<OfflineConstructionCatalogue, OfflineConstructionData>()
 
-/**
- * Loads the construction data a rules version needs from the download's parts, once per download: the current rules'
- * catalogue and rules, and the version's own part when it is another one. `read` decodes a part by its address.
- */
+/** Once per download: the current rules' catalogue and rules, and the version's own part when it is another one. */
 export async function loadConstructionData(
   parts: OfflineReferenceVersion['construction'],
   catalogueId: string | undefined,

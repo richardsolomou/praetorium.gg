@@ -3,22 +3,12 @@ import { pricedCustom } from '../../../core/customUnits'
 import { withHeldVs } from '../../../core/savedPicks'
 import { savedCustom } from './customUnitPicks'
 
-/**
- * A pick while a list is being edited.
- *
- * `key` is this session's own numbering, which is what tells two copies of the same
- * datasheet apart while the player moves them around. It never leaves the browser.
- */
+/** `key` is this session's own numbering, which tells two copies of a datasheet apart and never leaves the browser. */
 export type KeyedPick = RosterPick & { key: number }
 
 /**
- * A pick in the one shape every construction call reads.
- *
- * Written out field by field rather than spread, because the shape is also the
- * pricing cache key: a route prefetching a saved list and the builder editing it
- * have to produce the same object or the page refetches what it was just given.
- * Nicknames, notes, starting embarks and a custom ability's text change nothing a price reads, so editing one must not
- * reprice; a customisation's points and stats do.
+ * Written out field by field because the shape is also the pricing cache key, shared by a route prefetch and the
+ * builder; nicknames, notes, embarks and custom ability text are left out as they change no price.
  */
 const construction = ({
   entryId,
@@ -53,10 +43,8 @@ const construction = ({
 export const normalisePicks = (picks: readonly RosterPick[]): RosterPick[] => picks.map((pick) => construction(withHeldVs(pick)))
 
 /**
- * The construction shape with the player's nickname, note, starting embark and whole customisation, abilities included,
- * as a saved row keeps it. A save of the list's content keeps a translation each pick was served as its own `vs`: it is
- * the owner's own list, as they were served it, so the list reads the same once the save dates it past the copy the
- * translations read.
+ * A saved row keeps annotations and the whole customisation, and a pick's served translation as its own `vs`, so the
+ * list reads the same once the save dates it past the copy the translations read.
  */
 export const annotatedPicks = (picks: readonly RosterPick[]): RosterPick[] =>
   normalisePicks(picks).map((pick, at) => ({

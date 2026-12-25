@@ -11,11 +11,9 @@ import { datasheetUnit, useVsDataSummaries } from '../../components/UnitFromVsDa
 import { combatantDatasheetsQuery, detachmentRulesQuery } from '../../queries'
 import { listDetachmentQuery } from './builder/useDetachmentRules'
 
-/** A list as it stands in the builder, for reading as a whole before a game. */
 export type ReadRoster = {
   catalogueId: string
   detachments: readonly { id: string; name: string }[]
-  /** The faction's Detachments, by which each of the list's is found. */
   offered: readonly { id: string; slug: string }[] | undefined
   picks: readonly RosterPick[]
   /** Each pick's unit by name, by the pick's position; none while the price is still to name it. */
@@ -53,7 +51,6 @@ export function useRosterCombatants({ catalogueId, detachments, picks, unitNames
 export const sheetRuleOwner = ({ catalogueId, picks }: Pick<ReadRoster, 'catalogueId' | 'picks'>, { sheetId, pickIndex }: SheetRule) =>
   sheetId === undefined ? null : datasheetUnit(picks[pickIndex ?? -1]?.catalogueId ?? catalogueId, sheetId)
 
-/** The list's phase sheet, null until everything it lists has been read. */
 export function usePhaseSheet(roster: ReadRoster) {
   const { catalogueId, detachments, offered } = roster
   const combatants = useRosterCombatants(roster)

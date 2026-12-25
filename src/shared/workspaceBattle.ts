@@ -19,7 +19,7 @@ export const workspaceReport = ({ players, log }: Pick<BattleWorkspace, 'players
     rules,
   )
 
-/** The battle screen a log folds to without the service: on the device for an offline battle, and for the sample battle. */
+/** Folded on the device, for an offline battle and the sample battle. */
 export function workspaceScreen(workspace: Workspace, viewerId: string, rules: LoadedRules | undefined) {
   const state = localBattleState(workspace.players, workspace.log)
   if (rules) hydrateAuthoritativeAwards(state, rules)
@@ -43,7 +43,8 @@ export function workspaceScreen(workspace: Workspace, viewerId: string, rules: L
     kind: 'battle' as const,
     view: saysOffLeaderboard(state, workspace.players, {
       keptOff: Boolean(workspace.offLeaderboard),
-      // Only the service knows an imported score from one entered here, and says so in `offLeaderboard`.
+      // Only the service knows an imported score from one entered here, and says so in
+      // `offLeaderboard`.
       imported: state.result?.reason === 'reported' && !workspace.offLeaderboard,
     })
       ? { ...view, offLeaderboard: true as const }
@@ -69,8 +70,8 @@ export function workspaceScreen(workspace: Workspace, viewerId: string, rules: L
 }
 
 /**
- * Checks `command` against `workspace` and appends it the way the service records it, or names the rules data refusing
- * it. A referee's command is recorded as the opener's seat, as the service records it.
+ * As the service records it, a referee's command under the opener's seat; a refusal names the rules
+ * data.
  */
 export function appendWithRules(
   workspace: Pick<BattleWorkspace, 'players' | 'log'>,

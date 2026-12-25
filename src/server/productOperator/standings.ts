@@ -106,7 +106,7 @@ export function withStandings<B extends ProductBase>(Base: B) {
       return this.read('leaderboard_exclusions_held', [], z.array(leaderboardExclusionSchema))
     }
 
-    /** Keeps a battle, or every battle of a player, off the leaderboard; one already kept off keeps who first decided it. */
+    /** A subject already kept off keeps who first decided it. */
     async keepOffLeaderboard(kind: LeaderboardExclusion['kind'], subjectId: string, adminId: string) {
       await this.call('keep_off_leaderboard', [kind, subjectId, adminId])
     }
@@ -119,7 +119,6 @@ export function withStandings<B extends ProductBase>(Base: B) {
       return this.read('leaderboard_reviews_held', [], z.array(leaderboardReviewSchema))
     }
 
-    /** Leaves a battle out of the leaderboard check for these reasons, and any it was judged fine for before. */
     async reviewLeaderboardBattle(battleId: string, reasons: readonly string[], adminId: string) {
       await this.call('review_leaderboard_battle', [battleId, [...reasons], adminId])
     }
@@ -128,7 +127,7 @@ export function withStandings<B extends ProductBase>(Base: B) {
       await this.call('drop_leaderboard_review', [battleId])
     }
 
-    /** What the leaderboard check judges, narrowed in the database to what could pass one of its thresholds. */
+    /** Narrowed in the database to what could pass one of its thresholds. */
     async leaderboardCheckFacts() {
       return this.read('leaderboard_check_facts', [], leaderboardCheckFactsSchema)
     }

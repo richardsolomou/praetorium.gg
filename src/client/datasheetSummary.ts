@@ -1,11 +1,7 @@
 import type { Datasheet } from '../contracts/catalogue'
 import { costConditions } from '../core/datasheet'
 
-/**
- * A datasheet's unconditional unit sizes and costs as one line, or null when it has none.
- * A cost that depends on a keyword, faction or detachment is left out rather than stated
- * without the condition that makes it true.
- */
+/** A cost that depends on a keyword, faction or detachment is left out rather than stated without its condition. */
 export function unitCostsSummary(costs: Datasheet['costs']) {
   const unconditional = unconditionalCosts(costs)
   if (!unconditional.length) return null
@@ -16,8 +12,8 @@ const unconditionalCosts = (costs: Datasheet['costs']) =>
   costs.filter((cost) => !costConditions(cost).length).toSorted((left, right) => Number(left.models) - Number(right.models))
 
 /**
- * A datasheet's unconditional price as one figure, `80 pts`, or the range its unit sizes span,
- * `80–160 pts`; the sheet's own points when it prints no sizes, and null when nothing is unconditional.
+ * The range its unit sizes span, the sheet's own points when it prints no sizes, and null when nothing is
+ * unconditional.
  */
 export function datasheetPoints(sheet: Pick<Datasheet, 'points' | 'costs'>) {
   const unconditional = unconditionalCosts(sheet.costs).map((cost) => Number(cost.cost))

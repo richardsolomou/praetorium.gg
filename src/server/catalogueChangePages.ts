@@ -7,13 +7,11 @@ import { historyAnchor, updateId } from './catalogueHistory'
 // Kept apart from catalogueChangeLog, which the catalogue refresh script bundles: app() would pull the photo pipeline's native modules into it.
 export const installedHistory = async () => listedHistory((await app().catalogueHistoryFor()) ?? [])
 
-/** How many data updates one page of the index lists. */
 const CHANGE_LOG_PAGE = 20
 
 /**
- * One page of the data updates the installed snapshot carries, newest first, and the address of
- * the next, across every faction or for the one a slug names. A cursor naming no page this history
- * has starts again from the newest.
+ * Newest first, across every faction or for the one a slug names; a cursor naming no page this history has starts again
+ * from the newest.
  */
 export async function changeLogPage({ before, faction: named }: { before?: string; faction?: string }) {
   const cursor = before ? decodeHistoryCursor(before) : null
@@ -31,7 +29,7 @@ export async function changeLogPage({ before, faction: named }: { before?: strin
   }
 }
 
-/** The index page and row an update's id, as its own page's address once carried it, now lives at. */
+/** Update pages once had addresses of their own. */
 export async function changeLogAddress(id: string) {
   const history = await installedHistory()
   let cursor: Parameters<typeof historyPage>[2]

@@ -17,7 +17,6 @@ const SQUARE = 'aspect-square w-20 shrink-0 rounded-xl border @[22rem]/card:w-24
 const EMPTY_SQUARE =
   'border-dashed border-runner bg-sunken/60 @max-[19.25rem]/card:aspect-auto @max-[19.25rem]/card:min-h-10 @max-[19.25rem]/card:w-full'
 
-/** The first photo's square, or the empty one, without the button that opens the photos. */
 export function PhotoSquare({ photo }: { photo?: string }) {
   return photo ? (
     <img src={collectionPhotoPath(photo)} alt="" loading="lazy" className={`${SQUARE} border-edge bg-sunken object-contain`} />
@@ -26,10 +25,7 @@ export function PhotoSquare({ photo }: { photo?: string }) {
   )
 }
 
-/**
- * A collection row's photo, opening the player's photos of that datasheet: the whole first photo in a square beside the row,
- * or a square to add one when there is none. It sizes itself by the row's `@container/card`.
- */
+/** Sizes itself by the row's `@container/card`. */
 export function CollectionPhoto({
   entryId,
   name,
@@ -107,10 +103,7 @@ export function CollectionPhoto({
   )
 }
 
-/**
- * A row whose models count as other datasheets lists each of them apart, so a photo of a magnetised build is filed as that
- * build. A datasheet the row no longer counts as keeps its section while photos are filed under it, without space to add more.
- */
+/** A datasheet the row no longer counts as keeps its section while photos are filed under it, without space to add more. */
 function RowPhotos({
   entryId,
   name,
@@ -137,7 +130,6 @@ function RowPhotos({
   ))
 }
 
-/** The player's photos of a datasheet, each opening the viewer that removes it, followed by space to add more. */
 export function OwnPhotos({ entryId, name, addable = true }: { entryId: string; name: string; addable?: boolean }) {
   const { data: me } = useQuery(meQuery())
   const { data: photos } = useQuery({ ...collectionPhotosQuery(), enabled: Boolean(me) })

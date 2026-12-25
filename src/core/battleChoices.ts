@@ -18,16 +18,14 @@ import { datasheetCharacteristicKind, datasheetProfileKind } from './datasheetSt
 import type { ReminderTiming } from './reminders'
 
 /**
- * A rule whose option a player picks during the battle, as an army's Doctrina Imperative or a unit's Battle Protocol, or
- * one switch for a rule that holds only while its condition is met, as being within range of a friendly model.
+ * A rule whose option a player picks during the battle, as a Doctrina Imperative, or one switch for a rule that holds only while its
+ * condition is met.
  */
 export type BattleChoice = {
   rule: CombatRule
   /**
-   * `summary` is the option's own summary Markdown, where VS Data writes one; `condition`, a switch's condition where its
-   * reading names it whole; `name`, what an option VS Data names only by its place, as Option 1, does, which the player
-   * reads in place of its label, the pick's saved name. `combines` marks an option another rule makes of several
-   * together, as "Both · Transcendent Cogitation", by that rule's name.
+   * `condition` is a switch's, where its reading names it whole; `name` replaces the label of an option VS Data only numbers, while the
+   * label stays the saved name; `combines` names the rule that makes this option of several together.
    */
   options: {
     label: string
@@ -37,42 +35,34 @@ export type BattleChoice = {
     name?: string
     combines?: string
   }[]
-  /** One pick for the whole army, as a Doctrina Imperative; otherwise each unit has its own, as an Order. */
+  /** Otherwise each unit has its own, as an Order. */
   armyWide: boolean
   /** The keyword a unit gains when the player selects it, as Halo Override; only selected units have the army's pick. */
   selected?: string
-  /**
-   * The options another of the unit's rules always keeps active, together as Cognitive Reinforcement does or one alone as
-   * Adept of the Codex does, and that rule.
-   */
+  /** The options another of the unit's rules (`source`) always keeps active, as Cognitive Reinforcement or Adept of the Codex does. */
   together?: { labels: string[]; source: string }
-  /** How many options the unit can be in at once: one, or more where other rules allow it, as some officers and Warrior Elite do for Orders. */
+  /** How many options the unit can be in at once, more than one where an officer or Warrior Elite allows it. */
   limit: number
-  /** An option the unit is also in whenever it is in another, as Take Cover! is for a unit some officers lead. */
+  /** An option the unit is also in whenever it is in another, as Take Cover! under some officers. */
   also?: string
 }
 
 /**
- * What one of a unit's rules allows a choice it is in, named by the plural its options go by, as Orders: a higher limit,
- * as some officers give, more options on top of it, as Warrior Elite gives, or an option that comes with any other.
+ * What a unit's rule allows a choice named by the plural its options go by, as Orders: a higher limit, more on top of it (Warrior Elite),
+ * or an option that comes with any other.
  */
 type Allowance = { options: string } & ({ limit: number } | { extra: number } | { also: string })
-/** An allowance as one text states it, `leading` where it holds only while the unit leads another. */
+/** `leading` where it holds only while the unit leads another. */
 export type StatedAllowance = Allowance & { leading?: true }
-/** An allowance with the rules it widens, by name: those whose facts say they offer its options. */
+/** `rules` names those whose facts say they offer its options. */
 export type BattleChoiceAllowance = Allowance & { rules: string[] }
 
-/** How long a pick of a rule's options holds, as VS Data's `options` records it. */
 export type ChoiceLasts = 'phase' | 'battle-round' | 'next-own-turn' | 'next-own-command-phase' | 'battle' | 'until-completed'
-/**
- * A moment a new pick of a rule's options opens: a moment of the battle, only in the battle rounds `rounds` names where
- * it does, or one before the first battle round.
- */
+/** A moment of the battle, only in the battle rounds `rounds` names, or one before the first battle round. */
 export type ChoiceMoment = (ReminderTiming & { rounds?: number[] }) | { moment: 'battle-formations' | 'battle-start' }
 /**
- * How an army picks a rule's options: `choose` at most at one moment, or `roll` dice instead, a new pick opening at each
- * moment `at` names, freely or once per battle each, and how long a pick holds. `stacks` where each new pick joins the
- * earlier ones rather than taking their place; `starts`, the options active from the start.
+ * `choose` at most this many at one moment, or `roll` dice; each `at` moment opens a new pick, `stacks` where it joins the earlier ones,
+ * and `starts` are active from the start.
  */
 export type ChoiceSelection = {
   choose: number
@@ -85,21 +75,16 @@ export type ChoiceSelection = {
   parts?: ChoicePart[]
 }
 /**
- * One part of a pick made of parts, as Code Chivalric's Oath is a Deed and a Quality: its own options, `choose` of them or
- * `roll` dice instead, holding as long as `lasts` says. Nothing limits a part on its own yet: the pick authority reads the
- * selection around the parts, which never limits more than they do (`choiceSelectionOf` in vsDataEffects).
+ * One part of a pick made of parts, as Code Chivalric's Oath is a Deed and a Quality; nothing limits a part on its own, as the selection
+ * around the parts never limits more than they do.
  */
 export type ChoicePart = { name: string; options: string[]; choose: number; roll?: ChoiceSelection['roll']; lasts: ChoiceLasts }
 /**
- * Spent options of another rule, by name, the army may pick again: any of them, or only `options`, `count` times between
- * them, while its army has a unit matching `whileArmyHas`, as Mastered Doctrines needs Marneus Calgar.
+ * Spent options of another rule the army may pick again `count` times, any of them or only `options`, as Mastered Doctrines does while
+ * the army has Marneus Calgar.
  */
 export type ChoiceExtraUse = { rule: string; options?: string[]; count: number; whileArmyHas?: string[] }
-/**
- * A rule's own pick of another rule's options, named as the other rule is: for the rule's own unit, with any unit its
- * bearer leads, one friendly unit it selects, a Stratagem's target, every unit matching `recipientKeywords`, or the army.
- * The rest says how the pick sits beside the army's, which options it may take, and how often and how long it holds.
- */
+/** A rule's own pick of another rule's options: who takes it, how it sits beside the army's, which options, how often and how long. */
 export type ChoicePick = {
   rule: string
   to: 'unit' | 'selected-friendly' | 'target' | 'units' | 'army'
@@ -113,16 +98,15 @@ export type ChoicePick = {
   limit?: 'once-per-turn' | 'once-per-round' | 'once-per-battle'
   lasts?: ChoiceLasts
 }
-/** A rule's selection in place of another rule's, by name, as Manifold Maladies gives Nurgle's Gift a new pick each round. */
+/** A rule's selection in place of another's, as Manifold Maladies gives Nurgle's Gift a new pick each round. */
 export type ChoiceOverride = { rule: string; selection: ChoiceSelection }
-/** The only options of another rule, by name, that units matching `units` can ever have, as the Death Company's. */
+/** The only options of another rule that matching units can ever have, as the Death Company's. */
 export type ChoiceRestriction = { rule: string; only: string[]; units: string[] }
-/** A pick as a unit holds it, with the ability or Enhancement that gives it, as Strategic Acumen. */
+/** `source` is the ability or Enhancement that gives it, as Strategic Acumen. */
 export type BattleChoicePick = ChoicePick & { source: string }
-/** A pick a Stratagem gives its target, named by the Stratagem (`source`), with its battle key and how often it may be used. */
+/** A pick a Stratagem gives its target. */
 export type StratagemChoicePick = BattleChoicePick & { stratagem: string; stratagemLimit: StratagemLimit }
 
-/** The allowances these texts state for the unit's choices; a leader's only while `attached`. */
 export const allowancesWhile = (stated: readonly StatedAllowance[], attached: boolean): Allowance[] =>
   stated.flatMap(({ leading, ...allowance }) => (leading && !attached ? [] : [allowance]))
 
@@ -131,9 +115,8 @@ const unconditional = (effect: Effect) =>
   !effect.condition && !effect.targetKeywords && !effect.excludedTargetKeywords && !effect.attackerKeywords
 
 /**
- * Each rule with two or more named options a unit can be in, every option once under its own name, and each rule off
- * until its condition is met as one switch. An option's condition, as being near a Battleline unit, is the player's to
- * check, so each option is read without it where its words allow (`standingReading`).
+ * An option's condition, as being near a Battleline unit, is the player's to check, so each option is read without it where its words
+ * allow (`standingReading`).
  */
 export function battleChoices(rules: readonly CombatRule[], allowances: readonly BattleChoiceAllowance[] = []): BattleChoice[] {
   const shown = new Map(rules.map((rule) => [rule, shownRuleChoices(rule)]))
@@ -166,10 +149,9 @@ export function battleChoices(rules: readonly CombatRule[], allowances: readonly
       const single = conditionalSwitch(rule, shown.get(rule)!)
       return single ? [single] : []
     }
-    // Options worded as conditions, as a bonus that grows if the unit charged, are the player's to check rather than to pick.
+    // Options worded as conditions are the player's to check rather than to pick.
     if (chosen.some(({ label }) => /^If /i.test(label))) return []
-    // One option another rule keeps always active, as Adept of the Codex keeps Tactical Doctrine, is fixed as several are;
-    // offered only when a condition is met, one option is already offered on its own.
+    // One option kept always active is fixed as several are; offered only when a condition is met, it is already offered on its own.
     const together = activators.flatMap((activator) => {
       const labels = chosen.flatMap(({ label }) => (activator.names.includes(combatTextKey(label)) ? [label] : []))
       return labels.length > (activator.always ? 0 : 1) ? [{ ...activator, labels }] : []
@@ -195,13 +177,9 @@ export function battleChoices(rules: readonly CombatRule[], allowances: readonly
   })
 }
 
-/** Each part of an option combining others, as "SUSTAINED HITS 1 and LETHAL HITS", unshouted as that part is alone. */
 const optionLabel = (option: string) => option.split(' and ').map(unshouted).join(' and ')
 
-/**
- * Options VS Data names only by their place, as "Option 1", where the printed rule names none, each with what it does,
- * as "+1 to Hit" or "Lethal Hits", where every one reads so and no two alike; the option's card holds the rest.
- */
+/** Names options VS Data only numbers, as "Option 1", by what each does, where every one reads so and no two alike. */
 function namedByEffects(options: BattleChoice['options']): BattleChoice['options'] {
   if (!options.every(({ label }) => /^Option \d+$/.test(label))) return options
   const names = options.map(({ effects }) => {
@@ -223,7 +201,7 @@ const CHARACTERISTIC_NAMES: Partial<Record<DatasheetCharacteristicKind, string>>
 const rerolled = (reroll: CombatOptions['hitReroll'] | undefined, roll: string) =>
   reroll === 'ones' ? `Re-roll ${roll} 1s` : reroll && reroll !== 'none' ? `Re-roll ${roll}s` : undefined
 
-/** What one effect changes, in a chip's few words, or nothing for one those can't hold. Phase reminders are worded by it too. */
+/** Undefined where a chip's few words can't hold it. */
 export function effectName({ role, keyword, characteristic, options, invulnerable, toughness, ...effect }: Effect): string | undefined {
   // Which phases, weapons and models it reaches is the card's to say.
   const reached = new Set(['phases', 'weapon', 'requiresWeaponKeyword', 'bearerOnly'])
@@ -254,10 +232,8 @@ export function effectName({ role, keyword, characteristic, options, invulnerabl
 const unshoutedKeywords = (effects: readonly Effect[]) =>
   effects.map((effect) => (effect.keyword ? { ...effect, keyword: unshouted(effect.keyword) } : effect))
 
-/** Whether the effect holds for every model and target, so a datasheet with neither can show it whole. */
 const held = (effect: Effect) => unconditional(effect) && !effect.modelKeywords && !effect.excludedModelKeywords && !effect.bearerOnly
 
-/** Whether the datasheet draws the effect: a weapon's characteristic or ability, the unit's own characteristic, or an ability it gains. */
 const drawn = (effect: Effect) =>
   held(effect) &&
   Boolean(
@@ -266,9 +242,8 @@ const drawn = (effect: Effect) =>
   )
 
 /**
- * A rule that is off until the player meets its condition, as being within range of a friendly model, as one switch the
- * player turns on to see what it gives, with only the effects a datasheet can hold, so only one whose change it draws.
- * Leading a unit and wounds remaining are left out: the list's attachments and the battle's wounds already decide them.
+ * Only a rule whose change a datasheet draws; leading a unit and wounds remaining are left out, as the attachments and the battle's
+ * wounds already decide them.
  */
 function conditionalSwitch(rule: CombatRule, shown: readonly CombatRuleChoice[]): BattleChoice | undefined {
   const [choice, ...others] = shown
@@ -278,7 +253,7 @@ function conditionalSwitch(rule: CombatRule, shown: readonly CombatRuleChoice[])
   if (!choice || others.length || !off || !choice.effects.some(drawn)) return undefined
   const conditions = choice.label.split(' · ')
   if (conditions.some((condition) => condition === LEADING_CONDITION || woundsRemainingRange(condition))) return undefined
-  // A condition the reader keeps even partly to itself is never named as if it were the whole one.
+  // A condition the reader keeps even partly to itself is never named as if it were whole.
   const unstated = conditions.includes(UNSTATED_CONDITION)
   const label = choice.option ? optionLabel(choice.option) : unstated ? 'Active' : choice.label
   const summary = choice.option ? rule.reading?.optionSummaries?.[choice.option] : undefined
@@ -301,13 +276,11 @@ function conditionalSwitch(rule: CombatRule, shown: readonly CombatRuleChoice[])
   }
 }
 
-/** A word as a rule's name says it, singular or plural, as "Doctrine" is in Combat Doctrines. */
 const nameWord = (word: string) => word.toLowerCase().replace(/s$/, '')
 
 /**
- * What each option's chip reads: what it does where its label only numbers it, and otherwise its label less the closing
- * words every option shares where the rule's name already says them, as each Doctrina Imperative's "Imperative" or each
- * At All Costs option's "At All Costs"; shared words the name doesn't say, as "re-roll", are the option's to keep.
+ * What the option does where its label only numbers it, else its label less the closing words every option shares where the rule's name
+ * already says them, as each Doctrina Imperative's "Imperative".
  */
 export function battleChipLabels(rule: string, options: BattleChoice['options']) {
   const named = new Set(rule.split(' ').map(nameWord))
@@ -322,26 +295,24 @@ export function battleChipLabels(rule: string, options: BattleChoice['options'])
   return new Map(options.map(({ label, name }, at) => [label, name ?? words[at]!.slice(0, words[at]!.length - shared).join(' ')]))
 }
 
-/** The attacks a named option holds for, where its chip leaves out that they are only melee or only ranged ones. */
+/** Said only where the chip leaves out that they are melee or ranged attacks alone. */
 export function battleOptionAttacks(effects: readonly Effect[]) {
   const phases = new Set(effects.flatMap((effect) => effect.phases))
   return phases.size === 1 ? `${phases.has('melee') ? 'Melee' : 'Ranged'} attacks only` : undefined
 }
 
-/** The options a saved pick names: one under an earlier spelling is that option, and any pick for a switch is the switch. */
+/** An option under an earlier spelling is that option, and any pick for a switch is the switch. */
 export function savedBattleChoice({ options }: BattleChoice, saved: readonly string[]) {
   if (options.length === 1) return saved.length ? [options[0]!.label] : []
   return saved.map((label) => options.find((option) => combatTextKey(option.label) === combatTextKey(label))?.label ?? label)
 }
 
-/** How options another rule makes active together read, as "Both · Cognitive Reinforcement", or the one it keeps active. */
 export const togetherLabel = ({ labels, source }: NonNullable<BattleChoice['together']>) =>
   `${labels.length === 1 ? labels[0] : labels.length === 2 ? 'Both' : 'All'} · ${source}`
 
 const battleChoiceEffects = (options: BattleChoice['options'], labels: readonly string[]) =>
   options.flatMap((option) => (labels.includes(option.label) ? option.effects : []))
 
-/** The effects a unit has from a choice, given the options the player picked. */
 export function battleChoiceActive({ options, together, limit, also }: BattleChoice, picked: readonly string[]) {
   const kept = picked.slice(-limit)
   // Another rule keeps its options active on top of the pick, as Adept of the Codex keeps Tactical Doctrine beside the army's.
@@ -350,7 +321,6 @@ export function battleChoiceActive({ options, together, limit, also }: BattleCho
   return labels.length ? battleChoiceEffects(options, labels) : undefined
 }
 
-/** The datasheet as the chosen options leave it: weapon abilities and characteristics, the unit's own, and abilities it gains. */
 export function battleChoiceSheet(sheet: Datasheet, active: readonly ActiveCombatRule[]): Datasheet {
   const changes = active.flatMap((rule) => rule.effects.flatMap((effect) => (unconditional(effect) ? unitChanges(effect, rule.name) : [])))
   const armed = withGainedAbilities(combatRuleProfiles(sheet, active, 'attacker'), active)
@@ -413,7 +383,6 @@ function withGainedAbilities(sheet: Datasheet, active: readonly ActiveCombatRule
 
 type UnitChange = { kind: DatasheetCharacteristicKind; source: string } & ({ add: number } | { set: number } | { by: number; best: number })
 
-/** The unit characteristics an effect changes, as a datasheet's stat line shows them. */
 function unitChanges(effect: Effect, source: string): UnitChange[] {
   if (effect.role !== 'defender') return []
   const stat = effect.unitStat

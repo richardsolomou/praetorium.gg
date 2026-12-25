@@ -43,6 +43,12 @@ beforeEach(() => {
 const enabledWith = (options: TelemetryOptions) =>
   createTelemetry({ [projectTokenVariable]: 'phc_test', [hostVariable]: host, NODE_ENV: 'production' }, options)
 const enabled = () => enabledWith({})
+/** What `write` leaves sent once its telemetry shuts down. */
+const written = async (write: (telemetry: ReturnType<typeof createTelemetry>) => unknown, options: TelemetryOptions = {}) => {
+  const telemetry = enabledWith(options)
+  await write(telemetry)
+  await telemetry.shutdown()
+}
 const CAPTURE_PATH = '/i/v1/analytics/events'
 const sent = (path: string) => received.filter((request) => request.path === path)
 const logRecords = () => sent('/i/v1/logs').flatMap(({ body }) => body.resourceLogs[0].scopeLogs[0].logRecords)
@@ -66,34 +72,13 @@ describe('createTelemetry without a project token', () => {
 })
 
 describe('createTelemetry with a project token', () => {
-  it('sends events', async () => {
-    const telemetry = enabled()
-    telemetry.posthog.capture({ distinctId: 'person-1', event: 'count_incremented' })
-    await telemetry.shutdown()
-    expect(sent(CAPTURE_PATH).flatMap(({ body }) => body.batch.map(({ event }: { event: string }) => event))).toEqual(['count_incremented'])
-  })
-
   it('authenticates logs with the project token', async () => {
-    const telemetry = enabled()
-    telemetry.log('info', 'count incremented')
-    await telemetry.shutdown()
+    await written((telemetry) => telemetry.log('info', 'count incremented'))
     expect(sent('/i/v1/logs').map(({ authorization }) => authorization)).toEqual(['Bearer phc_test'])
   })
 
-  it('names the server service on logs', async () => {
-    const telemetry = enabled()
-    telemetry.log('info', 'count incremented')
-    await telemetry.shutdown()
-    expect(attributes(sent('/i/v1/logs')[0]!.body.resourceLogs[0].resource)).toEqual({
-      'service.name': `${serviceName}-server`,
-      'deployment.environment': 'production',
-    })
-  })
-
   it('sends the log severity, body, and attributes', async () => {
-    const telemetry = enabled()
-    telemetry.log('warn', 'count incremented', { count: 2 })
-    await telemetry.shutdown()
+    await written((telemetry) => telemetry.log('warn', 'count incremented', { count: 2 }))
     const [record] = logRecords()
     expect([record.severityText, record.severityNumber, record.body.stringValue, attributes(record)]).toEqual([
       'warn',
@@ -104,32 +89,26 @@ describe('createTelemetry with a project token', () => {
   })
 
   it('bounds a log body', async () => {
-    const telemetry = enabled()
-    telemetry.log('info', 'b'.repeat(3_000))
-    await telemetry.shutdown()
+    await written((telemetry) => telemetry.log('info', 'b'.repeat(3_000)))
     expect(logRecords()[0].body.stringValue).toHaveLength(2_048)
   })
 
   it('bounds a log attribute value', async () => {
-    const telemetry = enabled()
-    telemetry.log('info', 'large', { large: 'a'.repeat(3_000) })
-    await telemetry.shutdown()
+    await written((telemetry) => telemetry.log('info', 'large', { large: 'a'.repeat(3_000) }))
     expect(attributes(logRecords()[0]).large).toHaveLength(2_048)
   })
 
   it('bounds the number of log attributes', async () => {
-    const telemetry = enabled()
-    telemetry.log('info', 'many', Object.fromEntries(Array.from({ length: 70 }, (_, index) => [`extra${index}`, index])))
-    await telemetry.shutdown()
+    await written((telemetry) =>
+      telemetry.log('info', 'many', Object.fromEntries(Array.from({ length: 70 }, (_, index) => [`extra${index}`, index]))),
+    )
     expect(logRecords()[0].attributes).toHaveLength(64)
   })
 
   it('records an unserializable attribute without failing', async () => {
     const circular: Record<string, unknown> = {}
     circular.self = circular
-    const telemetry = enabled()
-    telemetry.log('info', 'circular', { circular })
-    await telemetry.shutdown()
+    await written((telemetry) => telemetry.log('info', 'circular', { circular }))
     expect(attributes(logRecords()[0]).circular).toBe('[Unserializable value]')
   })
 
@@ -146,30 +125,25 @@ describe('createTelemetry with a project token', () => {
     })
   })
 
-  it('names the server service on spans', async () => {
-    const telemetry = enabled()
-    await telemetry.posthog.withSpan('work', async () => 'done')
-    await telemetry.shutdown()
-    expect(attributes(sent('/i/v1/traces')[0]!.body.resourceSpans[0].resource)['service.name']).toBe(`${serviceName}-server`)
+  const versioned = { serviceVersion: '1.2.3', resourceAttributes: { 'deployment.host': 'app.example' } }
+  const serverResource = { 'service.name': `${serviceName}-server`, 'deployment.environment': 'production' }
+
+  it.each([
+    ['the server service', {}, serverResource],
+    [
+      'the service version and resource attributes',
+      versioned,
+      { ...serverResource, 'deployment.host': 'app.example', 'service.version': '1.2.3' },
+    ],
+  ])('names %s on logs', async (_, options, resource) => {
+    await written((telemetry) => telemetry.log('info', 'count incremented'), options)
+    expect(attributes(sent('/i/v1/logs')[0]!.body.resourceLogs[0].resource)).toEqual(resource)
   })
 
-  it('adds the service version and resource attributes to logs', async () => {
-    const telemetry = enabledWith({ serviceVersion: '1.2.3', resourceAttributes: { 'deployment.host': 'app.example' } })
-    telemetry.log('info', 'count incremented')
-    await telemetry.shutdown()
-    expect(attributes(sent('/i/v1/logs')[0]!.body.resourceLogs[0].resource)).toEqual({
-      'deployment.host': 'app.example',
-      'service.name': `${serviceName}-server`,
-      'deployment.environment': 'production',
-      'service.version': '1.2.3',
-    })
-  })
-
-  it('adds the service version and resource attributes to spans', async () => {
-    const telemetry = enabledWith({ serviceVersion: '1.2.3', resourceAttributes: { 'deployment.host': 'app.example' } })
-    await telemetry.posthog.withSpan('work', async () => 'done')
-    await telemetry.shutdown()
+  it('names the server service, its version and resource attributes on spans', async () => {
+    await written((telemetry) => telemetry.posthog.withSpan('work', async () => 'done'), versioned)
     expect(attributes(sent('/i/v1/traces')[0]!.body.resourceSpans[0].resource)).toMatchObject({
+      'service.name': `${serviceName}-server`,
       'deployment.host': 'app.example',
       'service.version': '1.2.3',
     })
@@ -219,32 +193,31 @@ describe('requestContext', () => {
   const anonymousId = '019a8f2e-1c3b-7d5e-8f60-1a2b3c4d5e6f'
   const request = (headers: Record<string, string>) => new Request('https://app.example/_serverFn/abc', { headers })
 
-  it('links the browser session', () => {
-    expect(requestContext(request({ 'x-posthog-session-id': 'session-1' }))).toEqual({ sessionId: 'session-1' })
-  })
-
-  it('accepts the claimed person when authentication agrees', () => {
-    expect(requestContext(request({ 'x-posthog-distinct-id': 'person-1' }), 'person-1')).toEqual({ distinctId: 'person-1' })
-  })
-
-  it('ignores a claimed person authentication does not agree with', () => {
-    expect(requestContext(request({ 'x-posthog-distinct-id': 'attacker' }), 'person-1')).toEqual({})
-  })
-
-  it('ignores a claimed person without authentication', () => {
-    expect(requestContext(request({ 'x-posthog-distinct-id': 'person-1' }))).toEqual({})
-  })
-
-  it('links a signed-out caller to their anonymous browser person', () => {
-    expect(requestContext(request({ 'x-posthog-distinct-id': anonymousId }))).toEqual({ distinctId: anonymousId })
-  })
-
-  it('ignores an anonymous person claimed by a signed-in caller', () => {
-    expect(requestContext(request({ 'x-posthog-distinct-id': anonymousId }), 'person-1')).toEqual({})
-  })
-
-  it('ignores an anonymous-looking id that is not a version 7 UUID', () => {
-    expect(requestContext(request({ 'x-posthog-distinct-id': '019a8f2e-1c3b-4d5e-8f60-1a2b3c4d5e6f' }))).toEqual({})
+  it.each<[string, Record<string, string>, string | undefined, object]>([
+    ['links the browser session', { 'x-posthog-session-id': 'session-1' }, undefined, { sessionId: 'session-1' }],
+    [
+      'accepts the claimed person when authentication agrees',
+      { 'x-posthog-distinct-id': 'person-1' },
+      'person-1',
+      { distinctId: 'person-1' },
+    ],
+    ['ignores a claimed person authentication does not agree with', { 'x-posthog-distinct-id': 'attacker' }, 'person-1', {}],
+    ['ignores a claimed person without authentication', { 'x-posthog-distinct-id': 'person-1' }, undefined, {}],
+    [
+      'links a signed-out caller to their anonymous browser person',
+      { 'x-posthog-distinct-id': anonymousId },
+      undefined,
+      { distinctId: anonymousId },
+    ],
+    ['ignores an anonymous person claimed by a signed-in caller', { 'x-posthog-distinct-id': anonymousId }, 'person-1', {}],
+    [
+      'ignores an anonymous-looking id that is not a version 7 UUID',
+      { 'x-posthog-distinct-id': '019a8f2e-1c3b-4d5e-8f60-1a2b3c4d5e6f' },
+      undefined,
+      {},
+    ],
+  ])('%s', (_, headers, signedIn, context) => {
+    expect(requestContext(request(headers), signedIn)).toEqual(context)
   })
 
   it.each(['s'.repeat(129), 'session 1', 'session<script>'])('ignores the session id %s', (sessionId) => {

@@ -2,17 +2,11 @@ import type { gameReferences } from '../../functions'
 import { routeSlug } from '../../../core/slug'
 import { uniqueBy } from '../../../core/collections'
 
-type GameReferences = Awaited<ReturnType<typeof gameReferences>> | undefined
+export type GameReferences = Awaited<ReturnType<typeof gameReferences>> | undefined
 
-/** Read the instance’s shared mission deck once for both display and scoring, rather than fetching a copy per army. */
 export const secondaryCards = (references: GameReferences) => references?.secondaries ?? []
 
-/**
- * The primaries, gathered from the packs that print them.
- *
- * A mission carries its own card, and the same card can be printed by more than one
- * pack, so they are collected by key rather than concatenated.
- */
+/** More than one pack can print the same card, so primaries are collected by key rather than concatenated. */
 export function primaryCards(references: GameReferences) {
   const cards = [
     ...(references?.packs ?? []).flatMap((pack) => pack.missions.flatMap((mission) => (mission.card ? [mission.card] : []))),

@@ -95,9 +95,6 @@ type Faction = {
   references: { id: string; name: string; datasheets: number; detachments: number }[]
 }
 
-/**
- * One grand alliance as ruled rows, or the favourites as larger tiles above them, since those are what the player opens most.
- */
 function FactionShelf({
   title,
   entries,

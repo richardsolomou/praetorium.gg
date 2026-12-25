@@ -2,6 +2,7 @@ import { downloadOfflineAppAtOnce, waitForOfflineApp } from './offline'
 import { expect, test, type Page } from './test'
 import {
   confirmRosterSetup,
+  reviewRosterSetup,
   retryUntilVisible,
   savedArmy,
   waitForRosterSave,
@@ -30,10 +31,7 @@ async function shrink(page: Page) {
   await chooseOption(page, 'Battle size', /King of the Colosseum/)
   const disposition = setup.getByRole('group', { name: 'Force disposition' }).getByRole('button', { name: 'Purge the Foe', exact: true })
   if (await disposition.isVisible()) await disposition.click()
-  await setup.getByRole('button', { name: 'Review changes' }).click()
-  const review = page.getByRole('dialog', { name: 'Review roster changes' })
-  await expect(review.getByLabel('Roster change preview')).toBeVisible()
-  return review
+  return reviewRosterSetup(setup)
 }
 
 const phone = { width: 390, height: 900 }

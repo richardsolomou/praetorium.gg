@@ -5,8 +5,8 @@ import { isEntryPoint } from './lib/entryPoint.ts'
 const day = 24 * 60 * 60 * 1000
 
 /**
- * The dumps retention drops: it keeps every dump from the last two days, the newest of each UTC day until fourteen days old,
- * and the newest of each UTC week (Monday start) until six weeks old. Keys it cannot date are never dropped.
+ * Keeps every dump for two days, the newest of each UTC day for fourteen and of each UTC week (Monday start) for six weeks; a
+ * key it cannot date is never dropped.
  */
 export function prunableBackups(keys: readonly string[], now: number) {
   const dated = keys.flatMap((key) => {
@@ -31,7 +31,6 @@ export function prunableBackups(keys: readonly string[], now: number) {
   return prunable
 }
 
-// Reads the bucket's keys, one per line, and prints the ones to delete.
 if (isEntryPoint(import.meta.url)) {
   const keys = readFileSync(0, 'utf8').split('\n').filter(Boolean)
   for (const key of prunableBackups(keys, Date.now())) console.log(key)

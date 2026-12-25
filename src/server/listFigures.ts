@@ -7,8 +7,8 @@ import { measuredUnits, ROSTER_FIGURES, rosterFigures } from '../core/rosterStat
 import { battleCombatants } from './battleCombatants'
 
 /**
- * A list's figures from the same read and the same totals as a player's own roster, so the two can never disagree; null
- * where any unit of it can't be counted, since a total short of a unit would place every roster too high.
+ * Read and totalled as a player's own roster is, so the two never disagree; null where any unit can't be counted, since
+ * a short total would place every roster too high.
  */
 export async function measureList({ catalogueId, detachmentIds, picks }: z.infer<typeof saveRosterSchema>): Promise<ListFigures | null> {
   const pickIndices = attachedUnitList(picks.map(({ attachedTo }, key) => ({ key, attachedTo }))).map(({ host }) => host.key)
@@ -28,10 +28,8 @@ export async function measureList({ catalogueId, detachmentIds, picks }: z.infer
 export type MeasuredLists = ReadonlyMap<string, ListFigures | null>
 
 /**
- * Measures lists as they are asked for and keeps the answers while the revision stands. Measuring holds the event loop, so
- * it runs in the background, one list at a time however many factions are asked for, with `pause` between them. A list
- * already measured, as one kept on disk by an earlier start, is answered without waiting its turn, and figures another
- * release measured stand in until this one has measured the list again.
+ * Measuring holds the event loop, so it runs in the background, one list at a time with `pause` between them; answers
+ * last while the revision stands, and another release's figures stand in until the list is measured again.
  */
 export function listMeasurer({
   revision,

@@ -13,8 +13,8 @@ type UnitData = CombatPatrolData['units'][number]
 type ModelData = UnitData['models'][number]
 
 /**
- * A patrol's units with the datasheet each prints, which is its own: none is a `unit` record, so nothing else holds their
- * lines. Weapon keywords are spelled as `glossary` names them.
+ * A patrol's units are no `unit` records, so nothing else holds their lines; weapon keywords are
+ * spelled as `glossary` names them.
  */
 export function patrolUnitsOf(units: CombatPatrolData['units'], glossary: readonly string[]): PatrolUnit[] {
   return units.map((unit) => {
@@ -35,7 +35,7 @@ export function patrolUnitsOf(units: CombatPatrolData['units'], glossary: readon
   })
 }
 
-/** A patrol unit's datasheet in the shape every other unit's has; none from a release that records no stat line for it. */
+/** None from a release that records no stat line for the unit. */
 function patrolSheet(unit: UnitData, units: readonly UnitData[], glossary: readonly string[]): Datasheet | undefined {
   const lines = unitLines(unit)
   if (!lines.length) return undefined
@@ -86,13 +86,16 @@ function patrolSheet(unit: UnitData, units: readonly UnitData[], glossary: reado
   }
 }
 
-/** A model's name without the wargear that tells it from others of its kind, as "Initiate with Pyreblaster" is an Initiate. */
+/** "Initiate with Pyreblaster" is an Initiate. */
 const kindOf = (name: string) => name.split(/ with /i)[0]!
 
-/** A kind written one way, as "Cadian Veteran Guardsmen" beside a Cadian Veteran Guardsman is one kind. */
+/** "Cadian Veteran Guardsmen" and "Cadian Veteran Guardsman" are one kind. */
 const singular = (kind: string) => kind.toLowerCase().replace(/men$/, 'man').replace(/s$/, '')
 
-/** The unit's stat lines, one for all its models that read alike, named for their kinds, or in full where a kind has two lines. */
+/**
+ * One line for all models that read alike, named for their kinds, or in full where a kind has two
+ * lines.
+ */
 function unitLines(unit: UnitData): Datasheet['profiles'] {
   const profiled = unit.models.flatMap((model) => (model.profile ? [{ ...model, profile: model.profile }] : []))
   const groups = [
@@ -114,10 +117,9 @@ function unitLines(unit: UnitData): Datasheet['profiles'] {
   })
 }
 
-/** A model's base, or none where VS Data leaves it out. */
 const baseOf = (profile: ModelData['profile']) => singleBaseSchema.safeParse(profile?.baseSize).data
 
-/** The base these models stand on, or null where VS Data leaves one of theirs out. */
+/** Null where VS Data leaves one of theirs out. */
 function baseText(models: readonly ModelData[]): string | null {
   const texts = models.map(({ profile }) => {
     const base = baseOf(profile)
@@ -126,7 +128,7 @@ function baseText(models: readonly ModelData[]): string | null {
   return texts.includes(null) ? null : [...new Set(texts)].join(' / ')
 }
 
-/** Each weapon's profiles with how many of it the unit has; an item with none, as a Medi-pack, prints no line. */
+/** An item with no profile, as a Medi-pack, prints no line. */
 function weaponProfiles(unit: UnitData, glossary: readonly string[]): Datasheet['profiles'] {
   return (unit.weapons ?? []).flatMap((weapon, at) => {
     const count = unit.models.reduce(
@@ -136,7 +138,8 @@ function weaponProfiles(unit: UnitData, glossary: readonly string[]): Datasheet[
     const phases = groupBy(weapon.profiles, ({ range }) => range === 'melee')
     return weapon.profiles.map(({ name, ...data }, step) => {
       const melee = data.range === 'melee'
-      // A weapon used at range and in melee prints its own name in both; only several modes in one of them are told apart.
+      // A weapon used at range and in melee prints its own name in both; only several modes in one
+      // of them are told apart.
       const mode = name !== undefined && phases.get(melee)!.length > 1
       return {
         ...vsWeaponLineProfile({

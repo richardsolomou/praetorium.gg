@@ -20,9 +20,7 @@ const EXTERNAL_PROTOCOLS = new Set([...WEB_PROTOCOLS, 'mailto:', 'tel:'])
 
 type ExternalOpenStrategy = 'system' | 'in-app-browser'
 
-// An external link opens in the operating system when a handler exists. A web
-// page also lists the in-app browser as a fallback, so a device that cannot
-// hand the link to the system still reaches the page instead of a dead end.
+// A web page also lists the in-app browser, for a device that cannot hand the link to the system.
 export function externalOpenStrategies(url: string, canOpenWithSystem: boolean): ExternalOpenStrategy[] {
   const strategies: ExternalOpenStrategy[] = []
   if (canOpenWithSystem) strategies.push('system')
@@ -38,10 +36,7 @@ function isWebPageUrl(url: string) {
   }
 }
 
-// A WebView HTTP error tears down the shell only for the main document. A
-// sub-resource that answers with an error status must leave the loaded page in
-// place. The main document is the resource whose URL matches the frame the
-// WebView is loading, ignoring the fragment because it sends no request.
+// Only the main document's error tears down the shell, matched without the fragment because a request never carries it.
 export function isMainFrameHttpError(errorUrl: string, statusCode: number, mainFrameUrl: string | null) {
   if (statusCode < 400 || mainFrameUrl === null) return false
   return documentKey(errorUrl) === documentKey(mainFrameUrl)

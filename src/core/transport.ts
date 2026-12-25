@@ -7,11 +7,9 @@ import { matchesKeywordSelector } from './keywords'
 import type { TransportCapacity, TransportCondition, TransportPool } from './vsDataConstruction'
 
 /**
- * One allowance a transport prints: how many models it holds, of which keywords, and up to what Wounds. `units`
- * marks an allowance printed in units, such as a Night Scythe's, which counts each passenger unit once whatever its size.
- * `upTo` caps how many models of some keywords ride in it, each still taking its places, as a Sokar-pattern Stormbird's
- * 55 places hold at most one Rhino. `byWounds` seats models of some keywords in it too, whatever `carries` says of them,
- * each taking as many of its places as its Wounds, as a Mastodon's 45 places hold up to two Dreadnoughts.
+ * `units` counts each passenger unit once whatever its size (Night Scythe), `upTo` caps models of some keywords that still
+ * take places (one Rhino in a Stormbird), and `byWounds` seats models of some keywords at one place a Wound (Dreadnoughts
+ * in a Mastodon).
  */
 type Pool = {
   capacity: number
@@ -23,19 +21,15 @@ type Pool = {
 }
 
 /**
- * A printed transport rule read into what the embark checks need.
- *
- * Each load is one way the transport can be filled, and every passenger rides in one
- * of its allowances; most transports print a single load. Keyword lists are kept as
- * the printed selector, so `matchesKeywordSelector` decides what "Adeptus Astartes
- * Infantry" or "Gravis/Terminator" covers.
+ * Each load is one way to fill the transport, every passenger riding in one of its allowances; keyword lists stay as
+ * printed for `matchesKeywordSelector`.
  */
 type TransportRule = {
   loads: Pool[][]
-  /** Refuses a model matching `keywords` (if any) with more Wounds than `moreWoundsThan` (if any), unless it matches `except`. */
+  /** Refuses a model matching `keywords` with more Wounds than `moreWoundsThan`, unless it matches `except`. */
   excluded: { keywords?: string; moreWoundsThan?: number; except?: string }[]
   space: { keywords?: string; moreWoundsThan?: number; size: number }[]
-  /** The places of models named by VS Data ID, read before `space`, as a Heavy Weapons Team among Death Korps Grenadiers. */
+  /** By VS Data model ID, read before `space`, as a Heavy Weapons Team among Death Korps Grenadiers. */
   modelSpace?: { models: string[]; size: number }[]
 }
 
@@ -46,13 +40,13 @@ export type Passenger = {
   wounds?: number
   /** Whose keywords decide whether this passenger may ride, when an ability lets it embark wherever another unit can. */
   ridesAs?: readonly string[]
-  /** The space each model takes when an ability fixes it, whatever the transport prints. */
+  /** Set when an ability fixes it, whatever the transport prints. */
   space?: number
-  /** Its models by kind, and how many of each still stand, where a battle tells them apart. */
+  /** How many of each kind still stand, where a battle tells them apart. */
   modelLines?: readonly { models: number; model?: string; wounds?: number }[]
   lines?: readonly { alive: number }[]
   key?: string
-  /** A leader riding with the unit it joins, which an allowance in units counts as that one unit. */
+  /** The unit a leader rides with, which an allowance in units counts as one with it. */
   attachedTo?: string
 }
 
@@ -86,10 +80,7 @@ const UNCHECKABLE = /\b(?:models?|with|that|characteristic)\b/i
 
 const list = (printed: string) => printed.replaceAll('/', ', ')
 
-/**
- * A printed transport rule read sentence by sentence, before any wargear is chosen: the
- * facts a datasheet's text states, kept so the rule can be judged without the text.
- */
+/** The facts a printed rule states before any wargear is chosen, kept so it can be judged without the text. */
 export type PrintedTransport = {
   main: Pool
   instead: Pool | null
@@ -113,7 +104,7 @@ const poolSchema = z.object({
   upTo: capsSchema.optional(),
   byWounds: capsSchema.optional(),
 })
-/** What a battle log may carry of a transport rule, bounded like any other command input. */
+/** Bounded like any other command input. */
 export const printedTransportSchema = z.object({
   main: poolSchema,
   instead: poolSchema.nullable(),
@@ -198,10 +189,8 @@ export function printedTransport(printed: string | undefined): PrintedTransport 
 }
 
 /**
- * VS Data's typed transport capacity in the shape a printed rule is read into, so a battle log carries either alike, a
- * pool that wargear or a model replaces the first with under the name `nameOf` gives that piece, which the checks match
- * against the wargear and model lines a transport fields; null where it has no such shape: more than two loads, or a
- * replaced pool whose piece has no name.
+ * In the shape a printed rule is read into, so a battle log carries either alike; null for more than two loads, or a
+ * replaced pool whose piece `nameOf` can't name.
  */
 export function vsTransport(
   capacity: TransportCapacity,
@@ -243,15 +232,12 @@ export function vsTransport(
   }
 }
 
-/** The wargear a conditional load hangs on, as the checks match it against the wargear a transport fields. */
+/** The checks match these against the wargear a transport fields. */
 export function loadWargear(condition: { wargear: string }) {
   return condition.wargear.replaceAll('*', '').toLowerCase().trim()
 }
 
-/**
- * A transport rule as the checks enforce it for the wargear a model carries, read from
- * the printed text or from what that text was already read into.
- */
+/** For the wargear a model carries, from the printed text or what it was already read into. */
 export function transportRule(
   printed: string | PrintedTransport | undefined,
   wargear?: readonly { name: string; count: number }[],
@@ -284,7 +270,7 @@ function spelled(keywords: readonly string[]) {
 
 export const countedIn = (pool: Pool) => (pool.units ? 'units' : 'models')
 const capsOf = (pool: Pool) => [...(pool.upTo ?? []), ...(pool.byWounds ?? [])]
-// A refusal names an allowance's caps, as a second Rhino fills a Sokar-pattern Stormbird whatever places are left.
+// As a second Rhino fills a Sokar-pattern Stormbird whatever places are left.
 const capsNamed = (pool: Pool) => {
   const caps = capsOf(pool)
   return caps.length ? ` (up to ${caps.map((cap) => `${cap.capacity} ${cap.carries}`).join(', ')})` : ''
@@ -295,20 +281,18 @@ const described = (load: readonly Pool[]) =>
     .map((pool) => `${pool.capacity} ${pool.carries}${pool.maxWounds ? ` (up to ${pool.maxWounds} Wounds)` : ''}${capsNamed(pool)}`)
     .join(' and ')
 
-/** One way a passenger can ride: an allowance of a load, the places it takes there, and which of its `capsOf` it counts against. */
+/** `caps` are which of the pool's `capsOf` it counts against. */
 type Seat = { pool: number; places: number; caps: number[] }
 
-/** A passenger's standing models by kind, or as one kind where the battle does not tell them apart. */
+/** One kind where the battle does not tell the models apart. */
 const standingModels = ({ alive, wounds, modelLines, lines }: Passenger): { alive: number; model?: string; wounds?: number }[] =>
   modelLines?.map((line, at) => ({ alive: lines?.[at]?.alive ?? line.models, model: line.model, wounds: line.wounds ?? wounds })) ?? [
     { alive, wounds },
   ]
 
 /**
- * Where each passenger rides, or why they cannot all ride together.
- *
- * A passenger frozen without keywords, from a battle created before they were
- * recorded, is counted one space per model in the first allowance.
+ * Refuses when they cannot all ride together; a passenger frozen without keywords, from before battles recorded them,
+ * counts one space per model in the first allowance.
  */
 export function transportLoad(rule: TransportRule, passengers: readonly Passenger[]): TransportLoad | Refusal {
   const needs: { units: number; alive: number; seats: Seat[] }[][] = rule.loads.map(() => [])

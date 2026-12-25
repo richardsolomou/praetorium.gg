@@ -3,7 +3,10 @@ import { searchText } from '../client/searchParams'
 
 type ImportLinkSearch = { d?: string; src?: string; listname?: string }
 
-/** Where other sites' "Open in" links land, taking the parameters they send every builder; the list moves to the fragment for the import dialog. */
+/**
+ * Other sites' "Open in" links land here with the parameters they send every builder, and the list moves to the
+ * fragment for the import dialog.
+ */
 export const Route = createFileRoute('/import')({
   validateSearch: (search: Record<string, unknown>): ImportLinkSearch => {
     const [d, src, listname] = [searchText(search.d), searchText(search.src), searchText(search.listname)]

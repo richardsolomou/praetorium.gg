@@ -11,10 +11,8 @@ export const DATASHEET_SOURCES: { id: DatasheetSource; label: string; hint: stri
 export const sourceOf = (unit: Pick<FactionDatasheet, 'nonMatchedPlay'>): DatasheetSource => unit.nonMatchedPlay ?? 'matched'
 
 /**
- * The keywords worth narrowing a faction's list by, with how many datasheets carry each.
- *
- * A keyword every datasheet carries narrows nothing, and one only a single datasheet
- * carries is almost always that datasheet's own name, which search already finds.
+ * A keyword every datasheet carries narrows nothing, and one only a single datasheet carries is almost always its own name,
+ * which search already finds.
  */
 export function keywordOptions(units: readonly FactionDatasheet[]) {
   return [
@@ -28,7 +26,6 @@ export function keywordOptions(units: readonly FactionDatasheet[]) {
     .toSorted((left, right) => left.keyword.localeCompare(right.keyword))
 }
 
-/** A datasheet must carry every chosen keyword, so each one narrows the list further. */
 export function filterDatasheets<T extends FactionDatasheet>(
   units: readonly T[],
   { hidden, keywords, only }: { hidden: ReadonlySet<DatasheetSource>; keywords: ReadonlySet<string>; only: readonly ReadonlySet<string>[] },
@@ -41,13 +38,9 @@ export function filterDatasheets<T extends FactionDatasheet>(
   )
 }
 
-/** Why a datasheet filter that is off cannot be turned on. */
 export const NO_DATASHEETS_BESIDE_FILTERS = 'No datasheets match this beside your search and other filters.'
 
-/**
- * What each filter would leave of the searched datasheets beside the others, as `filterDatasheets` reads them: a source
- * counts its own datasheets, and a keyword or an account set counts what is left once it narrows the list too.
- */
+/** A source counts its own datasheets; a keyword or an account set counts what is left once it narrows the list too. */
 export function datasheetChoiceCounts<K extends string>(
   units: readonly FactionDatasheet[],
   filters: Parameters<typeof filterDatasheets>[1],

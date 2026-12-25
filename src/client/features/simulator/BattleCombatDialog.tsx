@@ -10,7 +10,6 @@ import { storedBattleToken } from '../../../contracts/battles'
 
 export type BattleCombatSelection = { playerId: string; unitKey?: string }
 
-/** The battle's armies as they stand, listed first, the chosen unit attacking the first army across the table. */
 export function BattleCombatDialog({
   view,
   selection,
@@ -26,8 +25,8 @@ export function BattleCombatDialog({
   const fielded = view.players.map((player) => ({
     player,
     roster: battleCombatRoster(player, view.status === 'finished', stored, recorded[player.id]),
-    // A battle stored nowhere, such as the sample, holds its armies only in this simulator, so a matchup from it is
-    // never linked; `ephemeral` below keeps it out of the player's recent matchups too.
+    // A battle stored nowhere, such as the sample, holds its armies only in this simulator, so a matchup
+    // from it is never linked.
     key: stored ? rosterSourceKey({ battle: { token: view.token, playerId: player.id } }) : localRosterKey(`${view.token}:${player.id}`),
   }))
   const armies = fielded.flatMap(({ roster, ...army }) => (roster ? [{ ...army, roster }] : []))

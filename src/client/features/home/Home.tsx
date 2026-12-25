@@ -33,13 +33,7 @@ import type { LeagueGameDue } from './HomeInProgress'
 import { homeMemberships, summarisedGroups } from './homeRouteData'
 import { hiddenListGameOpen } from '../../../core/group'
 
-/**
- * The home page, reading everything the route loader already put in the cache.
- *
- * Only this half knows there is a server. `HomeView` is handed its data and
- * controls, so the page can be drawn from fixtures at
- * every width and state without a database behind it.
- */
+/** Only this half knows there is a server, so `HomeView` can be drawn from fixtures. */
 export function Home() {
   const { data: me } = useQuery(meQuery())
   const signedIn = Boolean(me)
@@ -85,8 +79,7 @@ export function Home() {
       ? [{ token, name: tournament.name, playsAt, status: ownEntryStatus(ownEntry, Boolean(revealedAt)) }]
       : [],
   )
-  // The shelf's stranger's game can sit past the first page of public games when friends played all of the newest.
-  // The public feed leaves out the player's own games, so only friends' games stand between it and a stranger's.
+  // Friends may have played all of the newest public games, so a stranger's can sit past the first page.
   const toRead = signedIn
     ? shelfPagesToRead(
         {
@@ -112,7 +105,6 @@ export function Home() {
     if (readsFriends) void readFriends()
   }, [readsOpen, readsFriends, readOpen, readFriends])
   // Only the public pages that the friends' pages read so far cover can tell a stranger's game from a friend's.
-  // Signed out, the visitor's hero and tables take every public game.
   const shelfOpen = signedIn && open ? { pages: shelfPublicPages(open.pages, friends, friendsFeed.hasNextPage) } : open
   const [deleting, setDeleting] = useState<Battle | null>(null)
   // The widget waits for every list it draws from, so it never shows a partial picture as everything there is.

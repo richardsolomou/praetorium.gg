@@ -4,18 +4,16 @@ import { isModuleLoadFailure } from '../networkErrors'
 
 type Props = {
   children: ReactNode
-  /** What shows in place of `children`; `retry` renders them again. */
   renderFallback: (retry: () => void) => ReactNode
-  /** Runs when the code fails, so the rest of the page can stop offering what the fallback hides. */
+  /** Lets the rest of the page stop offering what the fallback hides. */
   onFailure?: () => void
 }
 
 type State = { failure: { error: unknown } | null }
 
 /**
- * Keeps a part of the page whose code fails to download, as it does when the connection drops, from taking the whole
- * app down: `renderFallback` replaces just that part. Any other error goes on to the boundary above. React keeps a failed
- * `lazy` import's rejection for good, so a retry needs new `lazy` components before it renders `children` again.
+ * Contains only failed code downloads; React keeps a failed `lazy` import's rejection for good, so a retry needs new
+ * `lazy` components before it renders `children` again.
  */
 export class ModuleLoadBoundary extends Component<Props, State> {
   state: State = { failure: null }

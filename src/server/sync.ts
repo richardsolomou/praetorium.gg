@@ -26,7 +26,7 @@ export async function fetchInto(repository: string, revision: string, target: st
   extractSourceArchive(archive, repository, target, sourcePath)
 }
 
-/** A release archive, checked against its pinned SHA-256 before any file of it is laid out at `target`. */
+/** Checked against its pinned SHA-256 before any file of it is laid out. */
 export async function fetchReleaseInto(source: ReleaseArchive, target: string) {
   const url = new URL(`https://github.com/${source.repository}/releases/download/${source.release}/${source.asset}`)
   const archive = await boundedDownload(url, source.asset, MAX_RELEASE_BYTES)
@@ -42,12 +42,12 @@ export async function fetchReleaseInto(source: ReleaseArchive, target: string) {
   replaceDirectory(staging, target)
 }
 
-// A VS Data release carries the datasheets and points it summarizes as well as the summaries, about 70 MB a rules version.
+// A release carries the datasheets and points it summarizes as well, about 70 MB a rules version.
 const MAX_RELEASE_BYTES = 128 * 1024 * 1024
 
 /**
- * The regular files of a ustar archive; any other entry, such as a link, is refused. A PAX extended
- * header gives the next entry the long path the ustar name field cannot hold, and nothing else is read from it.
+ * Refuses any entry but a regular file, such as a link; a PAX header is read only for the long path the ustar name
+ * field cannot hold.
  */
 function* ustarFiles(archive: Uint8Array): Generator<[string, Uint8Array]> {
   const text = (start: number, length: number) => new TextDecoder().decode(archive.subarray(start, start + length)).replace(/\0.*$/s, '')
@@ -69,10 +69,7 @@ function* ustarFiles(archive: Uint8Array): Generator<[string, Uint8Array]> {
   }
 }
 
-/**
- * One source's zip, laid out at `target` as a synced catalogue holds it: the archive's single
- * top-level directory stripped, only `sourcePath` kept, and the whole swapped in at once.
- */
+/** Strips the archive's single top-level directory, keeps only `sourcePath`, and swaps the whole in at once. */
 export function extractSourceArchive(compressed: Uint8Array, repository: string, target: string, sourcePath?: string) {
   if (compressed.length > MAX_ARCHIVE_BYTES) throw new Error(`${repository} archive exceeds ${MAX_ARCHIVE_BYTES} bytes`)
   const archive = unzipSync(compressed)
@@ -82,7 +79,6 @@ export function extractSourceArchive(compressed: Uint8Array, repository: string,
   let extracted = 0
 
   for (const [entry, bytes] of Object.entries(archive)) {
-    // A zipball nests everything under `<repo>-<sha>/`, which is stripped.
     const relative = entry.split('/').slice(1).join('/')
     if (!relative || entry.endsWith('/')) continue
     if (sourcePath && relative !== sourcePath && !relative.startsWith(`${sourcePath}/`)) continue

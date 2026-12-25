@@ -8,7 +8,7 @@ import { EitherChoice, WargearRow } from './LoadoutControls'
 import { WeaponSummary } from '../../../components/DatasheetProfiles'
 import type { Datasheet } from '../../../../contracts/catalogue'
 import { combatantDatasheetQuery, loadoutDatasheetsQuery } from '../../../queries'
-import type { LoadoutUnit } from './loadoutModel'
+import type { LoadoutModel, LoadoutUnit } from './loadoutModel'
 import type { loadoutDatasheets } from '../../../../server/functions'
 import { datasheetFixture } from '../../../../core/datasheet.fixtures'
 
@@ -54,6 +54,26 @@ function loadoutMarkup(
     ),
   )
 }
+
+/** The card of one Leader carrying these rows. */
+const modelCardMarkup = (rows: LoadoutModel['rows'], choices: LoadoutUnit['choices']) =>
+  renderToStaticMarkup(
+    createElement(
+      QueryClientProvider,
+      { client: new QueryClient() },
+      createElement(ModelCard, {
+        model: { name: 'Leader', fixed: [], members: [{ id: 'leader', choiceKey: null, baseCount: 1 }], rows },
+        choices,
+        stands: null,
+        weapons: [],
+        abilities: [],
+        rules: [],
+        editable: true,
+        onChoose: () => undefined,
+        onSpread: () => undefined,
+      }),
+    ),
+  )
 
 it.each(['dual', 'gun'])('shows every bundle profile before choosing when %s is selected', (chosen) => {
   const markup = renderToStaticMarkup(
@@ -250,45 +270,27 @@ it('keeps loadout weapon stats visible without a collapse control', () => {
 })
 
 it('omits a loadout container when its nested choices already control every piece', () => {
-  const markup = renderToStaticMarkup(
-    createElement(
-      QueryClientProvider,
-      { client: new QueryClient() },
-      createElement(ModelCard, {
-        model: {
-          name: 'Leader',
-          fixed: [],
-          members: [{ id: 'leader', choiceKey: null, baseCount: 1 }],
-          rows: [
-            { name: 'Blade and Rifle', pieces: ['Blade', 'Rifle'], choiceKey: 'weapons', optionId: 'pair' },
-            { name: 'Blade', choiceKey: 'weapons/pair/melee', optionId: 'blade' },
-            { name: 'Rifle', choiceKey: 'weapons/pair/ranged', optionId: 'rifle' },
-          ],
-        },
-        choices: [
-          { key: 'weapons', id: 'pair', name: 'Blade and Rifle' },
-          { key: 'weapons/pair/melee', id: 'blade', name: 'Blade' },
-          { key: 'weapons/pair/ranged', id: 'rifle', name: 'Rifle' },
-        ].map(({ key, id, name }) => ({
-          key,
-          name,
-          chosen: id,
-          optional: false,
-          carried: false,
-          room: 1,
-          uniform: false,
-          owner: null,
-          options: [{ id, name, count: 1, points: 0, min: 0, max: 1 }],
-        })),
-        stands: null,
-        weapons: [],
-        abilities: [],
-        rules: [],
-        editable: true,
-        onChoose: () => undefined,
-        onSpread: () => undefined,
-      }),
-    ),
+  const markup = modelCardMarkup(
+    [
+      { name: 'Blade and Rifle', pieces: ['Blade', 'Rifle'], choiceKey: 'weapons', optionId: 'pair' },
+      { name: 'Blade', choiceKey: 'weapons/pair/melee', optionId: 'blade' },
+      { name: 'Rifle', choiceKey: 'weapons/pair/ranged', optionId: 'rifle' },
+    ],
+    [
+      { key: 'weapons', id: 'pair', name: 'Blade and Rifle' },
+      { key: 'weapons/pair/melee', id: 'blade', name: 'Blade' },
+      { key: 'weapons/pair/ranged', id: 'rifle', name: 'Rifle' },
+    ].map(({ key, id, name }) => ({
+      key,
+      name,
+      chosen: id,
+      optional: false,
+      carried: false,
+      room: 1,
+      uniform: false,
+      owner: null,
+      options: [{ id, name, count: 1, points: 0, min: 0, max: 1 }],
+    })),
   )
 
   expect(markup).not.toContain('Blade and Rifle')
@@ -297,45 +299,27 @@ it('omits a loadout container when its nested choices already control every piec
 })
 
 it('keeps the weapons of an inactive customizable loadout in separate boxes', () => {
-  const markup = renderToStaticMarkup(
-    createElement(
-      QueryClientProvider,
-      { client: new QueryClient() },
-      createElement(ModelCard, {
-        model: {
-          name: 'Leader',
-          fixed: [],
-          members: [{ id: 'leader', choiceKey: null, baseCount: 1 }],
-          rows: [
-            { name: 'Blade and Rifle', pieces: ['Blade', 'Rifle'], separatePieces: true, choiceKey: 'weapons', optionId: 'pair' },
-            { name: 'Great axe', choiceKey: 'weapons', optionId: 'axe' },
-          ],
-        },
-        choices: [
-          {
-            key: 'weapons',
-            name: 'Weapons',
-            chosen: 'axe',
-            optional: false,
-            carried: false,
-            room: 1,
-            uniform: false,
-            owner: { id: 'leader', name: 'Leader', profile: null },
-            options: [
-              { id: 'pair', name: 'Blade and Rifle', count: 0, points: 0, min: 0, max: 1, default: true },
-              { id: 'axe', name: 'Great axe', count: 1, points: 0, min: 0, max: 1 },
-            ],
-          },
+  const markup = modelCardMarkup(
+    [
+      { name: 'Blade and Rifle', pieces: ['Blade', 'Rifle'], separatePieces: true, choiceKey: 'weapons', optionId: 'pair' },
+      { name: 'Great axe', choiceKey: 'weapons', optionId: 'axe' },
+    ],
+    [
+      {
+        key: 'weapons',
+        name: 'Weapons',
+        chosen: 'axe',
+        optional: false,
+        carried: false,
+        room: 1,
+        uniform: false,
+        owner: { id: 'leader', name: 'Leader', profile: null },
+        options: [
+          { id: 'pair', name: 'Blade and Rifle', count: 0, points: 0, min: 0, max: 1, default: true },
+          { id: 'axe', name: 'Great axe', count: 1, points: 0, min: 0, max: 1 },
         ],
-        stands: null,
-        weapons: [],
-        abilities: [],
-        rules: [],
-        editable: true,
-        onChoose: () => undefined,
-        onSpread: () => undefined,
-      }),
-    ),
+      },
+    ],
   )
 
   expect(markup).not.toContain('Blade and Rifle')

@@ -4,15 +4,13 @@ import type { AgentTools } from './agentTools'
 import { read, write } from './accountToolDefinition'
 import { app } from './app'
 import { captureMutation, joinInvitedBattle, removePlayerFromBattle, shareBattleLink, stopSharingBattleLink } from './mutationTelemetry'
+import { battlePath, groupPath, tournamentPath } from './pagePaths'
 import { productActions, publishGroupLeague } from './productActions'
 import { leagueFixtureUnfinished } from '../core/groupLeague'
 import { battleInvitePath } from '../core/notifications'
 import { feedbackAccountTools } from './feedbackTools'
 import { workflowAccountTools } from './workflowAccountTools'
 
-const battlePath = (token: string) => `/battles/${encodeURIComponent(token)}`
-const groupPath = (token: string) => `/groups/${encodeURIComponent(token)}`
-const tournamentPath = (token: string) => `/tournaments/${encodeURIComponent(token)}`
 const publicAdd = { destructive: false, public: true }
 const publicChange = { destructive: true, public: true }
 const inviteInput = forms.battleInviteSchema.extend({

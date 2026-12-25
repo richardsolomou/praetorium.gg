@@ -8,25 +8,25 @@ import {
   type VsRoster,
   type VsRosterUnit,
 } from '../core/vsDataRoster'
-import { grantedOutright, type TextFacts, type TextFactsByKey, type VsRecordFacts } from '../core/textFacts'
-import { combatFactsIn } from './textFacts'
-import { heldRecordCombat } from './vsDataEffects'
+import { grantedOutright, type TextFacts, type VsRecordFacts } from '../core/textFacts'
+import { bareBookId } from '../core/bareBookId'
 import { vsDataRecordOfBsdata, type BsdataRecords } from './vsData'
 import { hasWarlordToggle, type UnitChoice, type UnitToggle } from '../core/unitChoices'
 import { remember } from '../core/collections'
 import { completeSteps, type Steps } from './steps'
 import { migratedDatasheetIds } from '../core/retiredCatalogueIds'
 import type { VsAttachment } from '../core/attach'
-import { vsAttachmentHosts, vsAttachmentsIndex } from './vsDataAttachments'
+import { vsAttachmentsIndex } from './vsDataAttachments'
+import { same } from './vsDataModelNames'
 import { bookKey, bookOfKey, datasheetOf, idsIn, inBook, retiredUnitKeys, VS_ONLY_ENTRY, type VsDataIds } from './vsDataPoints'
 
 /**
- * A rules version's VS Data roster definitions, and the IDs its saved lists hold read as VS Data's: each
- * book's faction, each Detachment, each Enhancement option under its VS Data Detachment, and each datasheet VS Data
- * checks, under its book where it is another unit there (`inBook`), null where VS Data defines no such unit.
+ * Saved lists' IDs read as VS Data's: each book's faction, each Detachment, each Enhancement option
+ * under its Detachment, and each datasheet, under its book where it is another unit there
+ * (`inBook`), null where VS Data defines none.
  */
 export type VsRosterData = {
-  /** The rules version this release is read for, which the builder's VS Data datasheets are chosen by (`vsNativeUnits.json`). */
+  /** The builder's VS Data datasheets are chosen by it (`vsNativeUnits.json`). */
   rulesVersion?: string
   construction: VsDataConstruction
   books: Record<string, string>
@@ -34,37 +34,36 @@ export type VsRosterData = {
   units: Record<string, string | null>
   enhancements: Record<string, string>
   /**
-   * The `<detachment>/<option>` keys of the catalogue Enhancements whose VS Data record this rules version retires, which
-   * no unit is offered; the base version's alone, as `enhancements` files each for an earlier version that holds it.
+   * The `<detachment>/<option>` keys no unit is offered, kept by the base version alone, as
+   * `enhancements` files each for an earlier version that still holds it.
    */
   retiredEnhancements?: string[]
-  /** Who each datasheet may join in this rules version, from VS Data's attachment records, so every rules version's lists are judged by their own. */
+  /** Kept per rules version, so its lists are judged by its own attachment records. */
   attachments: Record<string, VsAttachment>
-  /** The datasheets VS Data defines a unit for there, whose bodyguard limits it decides. */
-  attachmentHosts: string[]
-  /** What each rule record of this rules version does, by record key (`vsRecordFactsOf`). */
+  /** By record key (`vsRecordFactsOf`). */
   facts?: VsRecordFacts
   abilities?: VsAbilityLinks
 }
 
 /**
- * The ability record each BSData profile is (`vsDataRecordOfBsdata`), so a reader holding a profile knows which VS Data
- * ability it stands for, and each ability's English name by VS Data id, which a rule read by its record is shown by.
- * `successors` are the abilities the release retires another into, whose name a datasheet shows in place of the retired
- * one's, and `unitRules` the shared rules it gives each unit by VS Data id, as Strategic Commander (`vsReleasedAbilities`).
+ * `records` are each BSData profile's ability record, `successors` the retired abilities whose new
+ * name a datasheet shows, and `unitRules` the shared rules each unit is given
+ * (`vsReleasedAbilities`).
  */
 export type VsAbilityLinks = {
   records: BsdataRecords
   names: Readonly<Record<string, string>>
   successors?: readonly string[]
   unitRules?: Readonly<Record<string, readonly string[]>>
-  /** The abilities each ability has the player pick from, by VS Data id in printed order. */
+  /** By VS Data id, in printed order. */
   offers?: Readonly<Record<string, readonly string[]>>
-  /** The `shared.*` abilities VS Data publishes once for several units, by each VS unit it names, as Strategic Commander. */
+  /**
+   * Abilities VS Data publishes once for several units, by each VS unit it names, as Strategic
+   * Commander.
+   */
   shared?: Readonly<Record<string, readonly string[]>>
 }
 
-/** The loaded rules version's definitions, with the keywords each ability takes away and gives by its VS Data facts. */
 export const vsRosterDefinitions = (data: VsRosterData): VsDataDefinitions =>
   remember(definitionsOf, data, () => vsDataDefinitions(data.construction, vsKeywordChanges(data.facts)))
 
@@ -73,8 +72,8 @@ function vsKeywordChanges(facts: VsRecordFacts | undefined): Map<string, VsKeywo
   for (const [key, held] of Object.entries(facts ?? {})) {
     if (!key.startsWith('ability:')) continue
     const removed = held.keywordRemovals ?? []
-    // A keyword given only under one of the rule's options is no keyword the rule always gives. One given to the units its
-    // recipients name, as a Detachment rule's, is held by each of them where nothing else limits it (`detachmentKeywordsOf`).
+    // One given only under one of the rule's options is not always held, and one given to units its
+    // recipients name is held by each of them (`detachmentKeywordsOf`).
     const granted = (held.abilityGrants?.grants ?? []).flatMap((grant) => {
       if (!('written' in grant) || grant.option) return []
       const recipients = grant.recipients?.length ? grant.recipients : undefined
@@ -93,19 +92,14 @@ function vsKeywordChanges(facts: VsRecordFacts | undefined): Map<string, VsKeywo
   return changes
 }
 
-/** The kinds of VS Data rule record whose effect blocks the rules read: a datasheet's, army's or Detachment's ability, and a core or weapon ability. */
 export type VsRuleKind = 'ability' | 'core-ability' | 'weapon-ability'
-/** A VS Data rule record's key, its kind and ID, as `ability:<id>`. */
 export type VsRuleKey = `${VsRuleKind}:${string}`
 
-/** What a VS Data rule record does in the loaded rules version, by its record key, as `ability:<id>`. */
 export const vsRecordFactsOf = (loaded: { vsRoster?: VsRosterData }, key: VsRuleKey): TextFacts | undefined => loaded.vsRoster?.facts?.[key]
 
 /**
- * What the VS Data rule record a catalogue rule or profile is does, by its own ID on the datasheet `sheet` holding it
- * (`vsDataRecordOfBsdata`), never by its words, which another datasheet can print for a record that reads differently, as
- * Damaged brackets do. Undefined where it is no record VS Data has read, which leaves it to its words' facts. The server
- * and a device read the same records, as both hold the rules version's `VsRosterData`.
+ * Read by its ID on the datasheet `sheet`, never by its words, which another datasheet can print
+ * for a record that reads differently, as Damaged brackets do.
  */
 export function vsHeldRuleFactsOf(loaded: { vsRoster?: VsRosterData }, holder: string, sheet: string): TextFacts | undefined {
   const records = loaded.vsRoster?.abilities?.records
@@ -113,40 +107,13 @@ export function vsHeldRuleFactsOf(loaded: { vsRoster?: VsRosterData }, holder: s
   return key ? loaded.vsRoster?.facts?.[key] : undefined
 }
 
-/**
- * The text facts a VS pick on the datasheet `sheet` reads: only those of the record a rule or profile's own ID joins
- * (`vsHeldRuleFactsOf`), never a text token's, whose facts come from the words the catalogue or the cards print. A text
- * no record holds says nothing on a VS pick. A catalogue pick keeps reading `index.textFacts`, and so its words, until
- * the stored-pick migration (M3) turns saved catalogue picks into VS picks.
- */
-export const vsPickFacts = (loaded: { vsRoster?: VsRosterData }, sheet: string): TextFactsByKey => ({
-  get: (key) => (key.startsWith('@') ? vsHeldRuleFactsOf(loaded, key.slice(1), sheet) : undefined),
-})
-
-/**
- * The facts of the VS Data record an ability row is: by its VS Data id, else by the record its catalogue profile is on the
- * datasheet `sheet` (`vsHeldRuleFactsOf`), never by its words. Undefined where it is no record VS Data has read, which
- * leaves the row to its words' facts.
- */
+/** Undefined where the row is no record VS Data has read. */
 export const abilityRecordFacts = (
   loaded: { vsRoster?: VsRosterData },
   ability: { id: string; vsDataId?: string },
   sheet: string,
 ): TextFacts | undefined =>
   ability.vsDataId ? vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`) : vsHeldRuleFactsOf(loaded, ability.id, sheet)
-
-/**
- * The combat of a rule the rules know by its VS Data record (`key`), as a Detachment card or an Enhancement option, read
- * as a datasheet's rule is (`heldRecordCombat`): its own record's combat block, else only the roles its words read, listed
- * as not calculated, never the calculation of another record its words join. A record the rules version's facts hold no
- * entry for states no combat block. A rule known by no record, or in a rules version holding no facts to check its record
- * against, as the retired Custodes codex, reads its words.
- */
-export function vsRuleCombatOf(loaded: { vsRoster?: VsRosterData }, key: VsRuleKey | undefined, text: string) {
-  const facts = loaded.vsRoster?.facts
-  return heldRecordCombat(key && facts ? (facts[key] ?? NO_COMBAT_BLOCK) : undefined, combatFactsIn(text, undefined))
-}
-const NO_COMBAT_BLOCK: TextFacts = {}
 
 export function vsRosterData(
   construction: VsDataConstruction,
@@ -157,7 +124,6 @@ export function vsRosterData(
   return completeSteps(vsRosterDataSteps(construction, ids, edition, nameOf))
 }
 
-/** `vsRosterData`, pausing between its slow parts. */
 export function* vsRosterDataSteps(
   construction: VsDataConstruction,
   ids: VsDataIds,
@@ -172,22 +138,23 @@ export function* vsRosterDataSteps(
     if (nameOf(datasheetOf(entryId)) && (definitions.get('unit', id) || definitions.unavailable.has(id))) units[entryId] = id
     else if (entryId.includes('/')) units[entryId] = null
   }
-  // A unit no catalogue datasheet stands for is held under its own ID, which is how a saved pick names it.
+  // A unit no catalogue datasheet stands for is held under its own ID, which is how a saved pick
+  // names it.
   const mapped = new Set(Object.values(units))
-  // One lists added by that ID before a datasheet stood for it keeps it, which a roster migration reads as the datasheet:
-  // BSData can hide that datasheet, as Captain on Bike [Legends]'s, so the ID is the one the picker can offer.
+  // One lists saved by that ID before a datasheet stood for it keeps it, as BSData can hide the
+  // datasheet, as Captain on Bike [Legends]'s.
   for (const unit of definitions.all('unit')) {
     const entryId = `${VS_ONLY_ENTRY}${unit.id}`
     if (!mapped.has(unit.id) || migratedDatasheetIds.has(entryId)) units[entryId] = unit.id
   }
-  // A unit only some books' own keys stand a datasheet for keeps its ID in those books, where a list may hold it from before
-  // they did, as Damned Legionnaires [Legends]; their pickers offer it by the datasheet alone.
+  // A unit only some books' keys stand a datasheet for keeps its own ID in those books, where a
+  // list may still hold it, as Damned Legionnaires [Legends].
   const plain = new Set(Object.entries(units).flatMap(([key, id]) => (key.includes('/') ? [] : [id])))
   for (const [key, id] of Object.entries(units))
     if (id && key.includes('/') && !plain.has(id)) units[bookKey(bookOfKey(key)!, `${VS_ONLY_ENTRY}${id}`)] = id
   const books = Object.fromEntries(idsIn(ids.books, edition))
   alliedUnits(definitions, units, books)
-  // A datasheet only another rules version's keys map, which no name of this one stands for, as a codex replaced.
+  // A datasheet only another rules version's keys map, as a codex replaced.
   for (const [key, saved] of retiredUnitKeys(definitions, ids.units, edition, books)) units[key] = definitions.current(saved)
   yield
   const attachments = vsAttachmentsIndex(definitions, ids, edition, nameOf)
@@ -200,15 +167,13 @@ export function* vsRosterDataSteps(
     enhancements: Object.fromEntries(idsIn(ids.enhancements, edition)),
     ...(edition === null && ids.retiredEnhancements ? { retiredEnhancements: Object.keys(ids.retiredEnhancements) } : {}),
     attachments,
-    attachmentHosts: vsAttachmentHosts(definitions, ids.units, edition, nameOf),
   }
 }
 
 /**
- * Holds, under its own ID in that book alone (`<book>/vs:<unit>`), every unit a book's faction record offers as an ally,
- * so a list that saved one by that ID always reads it back. The picker offers it that way only where no datasheet of the
- * book reads as it (`vsOnlyUnitsIn`): one whose datasheet the book's own key reads as a unit of its own of the same name,
- * as an Adepta Sororitas list reads the Ministorum Priest as its own, never the Agents of the Imperium one its allies name.
+ * Holds every ally under its own ID in the book (`<book>/vs:<unit>`), so a list that saved one
+ * always reads it back, though the picker offers it that way only where no datasheet of the book
+ * reads as it (`vsOnlyUnitsIn`).
  */
 function alliedUnits(definitions: VsDataDefinitions, units: VsRosterData['units'], books: Readonly<Record<string, string>>) {
   for (const [book, faction] of Object.entries(books))
@@ -218,7 +183,6 @@ function alliedUnits(definitions: VsDataDefinitions, units: VsRosterData['units'
 
 const definitionsOf = new WeakMap<VsRosterData, VsDataDefinitions>()
 
-/** A unit as the list holds it: its datasheet, size, Warlord toggle and the options its choices take. */
 export type CheckedUnit = {
   key: number
   entryId: string
@@ -226,55 +190,31 @@ export type CheckedUnit = {
   size: { models: number; min: number; max: number }
   toggles: readonly Pick<UnitToggle, 'key' | 'name' | 'selected'>[]
   choices: readonly Pick<UnitChoice, 'name' | 'options'>[]
-  /** The unit as VS Data fields it, for a pick by VS Data IDs: VS Data checks it whole, models and wargear included. */
+  /** VS Data checks a unit it fields whole, models and wargear included. */
   vs?: VsRosterUnit
-  /** What the unit costs the list, which VS Data's ally points limits count. */
+  /** VS Data's ally points limits count this. */
   points?: number
 }
 
 export type VsDataError = { entryId: string; entryName: string; message: string; waivable?: true }
 
-/** The list as VS Data reads it, or null where VS Data cannot place it and leaves it to the catalogue's checks. */
+/** Null where VS Data cannot place the list, which leaves it to the catalogue's checks. */
 function vsDataPlacement(data: VsRosterData | undefined, list: { catalogueId: string; detachmentIds: readonly string[] }) {
   const placed = vsDataBook(data, list.catalogueId)
   if (!data || !placed) return null
   const { own, without, definitions } = placed
-  // A faction that takes no Detachment, as a Titan army does, refuses any it holds, VS Data's or not.
+  // A faction that takes no Detachment, as a Titan army, refuses any it holds, VS Data's or not.
   const detachments = list.detachmentIds.map((id) => data.detachments[id] ?? (without ? `unknown:${id}` : undefined))
-  // A list with a Detachment VS Data does not file under its faction stays with the catalogue's checks.
+  // A list with a Detachment VS Data does not file under its faction stays with the catalogue's
+  // checks.
   if (!without && detachments.some((id) => !id || !own.has(definitions.get('detachment', id)?.data.faction))) return null
   return { ...placed, detachments }
 }
 
 /**
- * The list's units (by `CheckedUnit.key`) that VS Data's checker counts towards an ally points limit at the list's battle
- * size: each joins the first ally entry offering it under one of the list's Detachments, as `checkVsRoster` reads it.
- */
-export function vsDataAllyLimited(
-  data: VsRosterData | undefined,
-  list: { catalogueId: string; detachmentIds: readonly string[]; limit: number },
-  units: readonly Pick<CheckedUnit, 'key' | 'entryId' | 'name' | 'vs'>[],
-): Set<number> {
-  const placed = vsDataPlacement(data, list)
-  if (!data || !placed) return new Set()
-  const { definitions, detachments } = placed
-  const battleSize = definitions.all('battle-size').find((size) => size.data.points === list.limit)?.id
-  const allies = placed.record?.allies ?? []
-  return new Set(
-    units.flatMap((unit) => {
-      const id = unit.vs?.unit ?? vsDataChecks(data, list.catalogueId, unit)
-      const entry = allies.find(
-        (ally) => ally.units.includes(id ?? '') && (!ally.detachments || ally.detachments.some((d) => detachments.includes(d))),
-      )
-      return entry?.points?.some((row) => row.battleSize === battleSize) ? [unit.key] : []
-    }),
-  )
-}
-
-/**
- * The VS Data Detachments whose ally entries offer a datasheet the list's own Detachments don't, as Deathwatch Support
- * offers Deathwatch to a chapter; null where the list's Detachments offer it or none would, and undefined where VS Data
- * cannot place the list or doesn't read the datasheet, which leaves the answer to the catalogue.
+ * The Detachments whose ally entries offer a datasheet the list's own don't, as Deathwatch Support
+ * offers Deathwatch; null where the list's own offer it or none would, undefined where VS Data
+ * cannot place the list or unit.
  */
 export function vsDataDetachmentsOffering(
   data: VsRosterData | undefined,
@@ -284,25 +224,24 @@ export function vsDataDetachmentsOffering(
   const placed = vsDataPlacement(data, list)
   const id = placed ? vsDataChecks(data, list.catalogueId, unit) : undefined
   if (!placed || !id) return undefined
-  // As `checkVsRoster` reads it, an ally entry binds even a unit of the army's own faction, as Yvraine in an Aeldari army.
+  // As `checkVsRoster` reads it, an ally entry binds even a unit of the army's own faction, as
+  // Yvraine in an Aeldari army.
   const offering = (placed.record?.allies ?? []).filter((ally) => ally.units.includes(id))
   if (offering.some((ally) => !ally.detachments || ally.detachments.some((d) => placed.detachments.includes(d)))) return null
   const detachments = [...new Set(offering.flatMap((ally) => ally.detachments ?? []))]
   return detachments.length ? detachments : null
 }
 
-/** Whether VS Data's checker reads the list as a whole, as `vsDataErrors` does wherever it is not null. */
 export const vsDataPlaces = (data: VsRosterData | undefined, list: { catalogueId: string; detachmentIds: readonly string[] }) =>
   vsDataPlacement(data, list) !== null
 
-/** The allegiance a catalogue option names, as a Mark of Chaos, among those VS Data offers the unit by name. */
+/** As a Mark of Chaos. */
 const allegianceNamed = (allegiances: ReadonlyMap<string, string>, name: string) =>
   [...allegiances].find(([allegiance]) => same(name) === allegiance || same(name).endsWith(allegiance))?.[1]
 
-/** A unit the catalogue fields as VS Data's checker reads it: its size and the allegiance its options name. */
 function fieldedByCatalogue(definitions: VsDataDefinitions, id: string, unit: Pick<CheckedUnit, 'size' | 'choices'>) {
-  // A unit whose size the player cannot change is fielded as the catalogue models it, which can count a model VS Data
-  // folds into another, so only a size the player chose is checked.
+  // The catalogue can count a model VS Data folds into another, so only a size the player chose is
+  // checked.
   const size = unit.size.max > unit.size.min ? unit.size.models : (definitions.get('unit', id)?.data.sizes[0] ?? unit.size.models)
   const read: VsRosterUnit = { unit: id, size }
   const allegiances = new Map(
@@ -319,9 +258,8 @@ function fieldedByCatalogue(definitions: VsDataDefinitions, id: string, unit: Pi
 }
 
 /**
- * A catalogue unit's options that stand for an Enhancement of the list's Detachments VS Data's checker would refuse it,
- * read as `vsDataErrors` reads it, so the unit is never offered one the list check then refuses. Empty where VS Data
- * cannot place the list or doesn't read the unit, and for a VS pick, whose options are VS Data's own.
+ * Read as `vsDataErrors` reads the list, so a unit is never offered an Enhancement the check then
+ * refuses; empty for a VS pick, whose options are VS Data's own.
  */
 export function vsDataEnhancementsRefused(
   data: VsRosterData | undefined,
@@ -350,14 +288,10 @@ export function vsDataEnhancementsRefused(
   )
 }
 
-/**
- * What VS Data's checker finds wrong with a list beyond its units' wargear, which the catalogue still builds: allies,
- * exclusions, copies, unit limits, sizes, Enhancements, Warlord, allegiances and Detachment groups. Null where VS Data
- * cannot place the list, which leaves it to the catalogue's checks.
- */
+/** Null where VS Data cannot place the list, which leaves it to the catalogue's checks. */
 export const vsDataErrors = (...args: Parameters<typeof vsDataCheck>): VsDataError[] | null => vsDataCheck(...args)?.errors ?? null
 
-/** VS Data's checks on a list's Detachments alone, the only ones an army with no units can still break. */
+/** The only checks an army with no units can still break. */
 const DETACHMENT_PROBLEMS: ReadonlySet<VsProblemCode> = new Set([
   'detachment-faction',
   'detachment-count',
@@ -367,16 +301,15 @@ const DETACHMENT_PROBLEMS: ReadonlySet<VsProblemCode> = new Set([
 ])
 
 /**
- * What VS Data's checker finds wrong with a list's Detachments, as `vsDataErrors` says it: their count, faction, exclusions,
- * repeats and groups, for an army fielded from its faction and Detachments alone. Null where VS Data cannot place the list.
+ * For an army fielded from its faction and Detachments alone; null where VS Data cannot place the
+ * list.
  */
 export const vsDataDetachmentErrors = (data: VsRosterData | undefined, list: Parameters<typeof vsDataCheck>[1]) =>
   vsDataCheck(data, list, [], DETACHMENT_PROBLEMS)?.errors ?? null
 
 /**
- * `vsDataErrors` with the roster VS Data checked and its definitions, which the builder's unit limits read again; with
- * `only`, just the problems of those kinds, as an army fielded from its Detachments alone is told them (`described`).
- * Only the Detachments the list buys (`boughtDetachmentIds`, where it stores others) give its units keywords.
+ * `only` keeps just the problems of those kinds, and only the Detachments the list buys
+ * (`boughtDetachmentIds`) give its units keywords.
  */
 export function vsDataCheck(
   data: VsRosterData | undefined,
@@ -406,8 +339,8 @@ export function vsDataCheck(
     for (const choice of unit.choices)
       for (const option of choice.options.filter((candidate) => candidate.count > 0)) {
         if (allegianceNamed(allegiances, option.name)) continue
-        // One catalogue option can stand for a same-named Enhancement of each of the list's Detachments; each copy taken
-        // is a different Detachment's while one is left.
+        // One catalogue option can stand for a same-named Enhancement of each of the list's
+        // Detachments, so each copy taken is a different Detachment's while one is left.
         const offered = detachments.flatMap((detachment) => data.enhancements[`${detachment}/${option.id}`] ?? [])
         const enhancement = offered.find((candidate) => !taken.has(candidate)) ?? offered[0]
         if (enhancement && !read.enhancement) {
@@ -415,10 +348,11 @@ export function vsDataCheck(
           taken.add(enhancement)
         }
       }
-    // The builder offers a unit only the catalogue's options, so an allegiance none of them names cannot be asked of it.
+    // The builder offers a unit only the catalogue's options, so an allegiance none of them names
+    // cannot be asked of it.
     const offersAllegiance = unit.choices.some((choice) => choice.options.some((option) => allegianceNamed(allegiances, option.name)))
-    // A VS pick read in its saved rules version comes here by its datasheet, its Warlord toggle keyed by the model holding
-    // it, which the SUPREME COMMANDER rule reads; a catalogue toggle names no model, so its holder is the likeliest one.
+    // A saved version's VS pick keys its Warlord toggle by the model holding it, which the SUPREME
+    // COMMANDER rule reads; a catalogue toggle names no model, so its holder is the likeliest one.
     if (hasWarlordToggle(unit.toggles)) {
       const held = unit.toggles.find((toggle) => toggle.name === 'Warlord' && toggle.selected)?.key
       const own = held !== undefined && definitions.modelsOf(id).some((model) => model.id === held)
@@ -441,7 +375,8 @@ export function vsDataCheck(
     // Saying it takes no Detachment says each one it holds is not its own.
     .filter((problem) => !without || problem.code !== 'detachment-faction')
     .flatMap((problem) => described(problem, checked, definitions, Boolean(only)) ?? [])
-  // A faction that takes no Detachment borrows none either, King of the Colosseum's borrowed disposition included.
+  // A faction that takes no Detachment borrows none either, King of the Colosseum's borrowed
+  // disposition included.
   const borrows = without && list.borrowedDetachmentId && !errors.some((error) => error.message === 'takes no Detachment')
   return {
     errors: borrows ? [...errors, { entryId: 'army', entryName: 'Army', message: 'takes no Detachment' }] : errors,
@@ -451,22 +386,21 @@ export function vsDataCheck(
 }
 
 /**
- * The VS Data faction a book's lists are checked as, with the factions whose units and Detachments are its own, and its
- * `withoutDetachments`; null where VS Data cannot place its lists, which leaves them to the catalogue's checks. That is a
- * book with no VS Data faction, one with neither Detachments of its own nor `withoutDetachments`, and one none of whose
- * datasheets reads as its own.
+ * Null for a book with no VS Data faction, one with neither Detachments of its own nor
+ * `withoutDetachments`, and one none of whose datasheets reads as its own, whose lists the
+ * catalogue checks.
  */
 export function vsDataBook(data: VsRosterData | undefined, catalogueId: string) {
   if (!data) return null
   const definitions = vsRosterDefinitions(data)
-  const faction = data.books[catalogueId.slice(catalogueId.indexOf('~') + 1)]
+  const faction = data.books[bareBookId(catalogueId)]
   const record = faction ? definitions.get('faction', faction)?.data : undefined
   if (!faction || !record) return null
   const own: ReadonlySet<string | undefined> = new Set([faction, record.parent])
   const without = record.withoutDetachments
-  // A book key says what a datasheet is in that book alone, so it counts only for its own book; one holding an ally the
-  // book's faction record names says nothing of the book's own datasheets.
-  const book = catalogueId.slice(catalogueId.indexOf('~') + 1)
+  // A book key counts only for its own book, and one holding an ally says nothing of the book's own
+  // datasheets.
+  const book = bareBookId(catalogueId)
   const byBook = remember(ownedFactions, data, () => new Map<string, Set<string>>())
   const owned =
     byBook.get(book) ??
@@ -485,27 +419,15 @@ export function vsDataBook(data: VsRosterData | undefined, catalogueId: string) 
 
 const ownedFactions = new WeakMap<VsRosterData, Map<string, Set<string>>>()
 
-/**
- * What a list is told of a unit holding a choice its datasheet doesn't offer, as one saved before the data moved on. An
- * agent's own new pick is told which ID instead (`vsPickStrays`).
- */
+/** An agent's own new pick is told which ID instead (`vsPickStrays`). */
 export const SAVED_CHOICE_UNAVAILABLE = 'a saved choice is no longer available; reselect this unit’s options'
 
-/** What a list is told of a unit its army may not take, in VS Data's checker's words. */
 export const ARMY_REFUSAL = 'cannot be taken by this army'
 
-/** Names compared by their letters and digits alone, without the "upgrade" BSData adds to some (Character upgrade). */
-const same = (name: string) =>
-  name
-    .normalize('NFKD')
-    .toLowerCase()
-    .replace(/\bupgrade$/, '')
-    .replace(/[^a-z0-9]/g, '')
-
 /**
- * A problem in a player's words; null for what the catalogue's checks or the format rules already say. `detachmentsOnly`
- * also words a repeated or excluded Detachment, which a saved list leaves to the catalogue's checks but an army fielded
- * from its Detachments alone has no catalogue check to answer.
+ * Null for what the catalogue's checks or the format rules already say; `detachmentsOnly` also
+ * words a repeated or excluded Detachment, which an army with no units has no catalogue check to
+ * answer.
  */
 function described(
   problem: VsProblem,
@@ -555,8 +477,8 @@ function described(
     'enhancement-repeated': named(problem.message),
     'enhancement-limit': named(problem.message),
     'warlord-ineligible': 'cannot be the Warlord',
-    // VS Data tells a list naming no Warlord which fielded models must be it; the format's own check already says it
-    // needs one, so this names them alone: needs Be’lakor as its Warlord (`isUnnamedWarlordError`).
+    // The format's own check already says a list needs a Warlord, so this names only the models
+    // that must be it (`isUnnamedWarlordError`).
     'warlord-required': problem.message.startsWith('a model that must be the warlord needs one of ')
       ? `needs ${joined((/ needs one of (.+) as warlord$/.exec(problem.message)?.[1] ?? '').split(', ').map(named), 'or')}${UNNAMED_WARLORD}`
       : named(problem.message),
@@ -569,7 +491,7 @@ function described(
       'detachment-excluded': named(problem.message.replace(/ is excluded from .* rosters$/, ' cannot be taken by this army')),
     }),
   }
-  // Only a unit VS Data fields by its IDs has its own models and wargear read; another's are the catalogue's to say.
+  // Only a unit VS Data fields by its IDs has its own models and wargear read.
   const text = message[problem.code] ?? (unit?.vs ? unitWords(problem, named) : undefined)
   if (!text) return null
   const error = { ...owner, message: text }
@@ -577,9 +499,8 @@ function described(
 }
 
 /**
- * The problems a list playing without the list rules is still held to: what this rules version can't read, so can't
- * field, how many Detachments the list has, and its Warlord. The Warlord's own rule
- * waives only naming none (`isUnnamedWarlordError`), never a wrong one.
+ * A list playing without the list rules is still held to what this rules version can't field, its
+ * Detachment count and a wrong Warlord, though not to naming none (`isUnnamedWarlordError`).
  */
 const NOT_WAIVABLE: ReadonlySet<VsProblemCode> = new Set([
   'missing-definition',
@@ -595,29 +516,24 @@ const NOT_WAIVABLE: ReadonlySet<VsProblemCode> = new Set([
 
 const UNNAMED_WARLORD = ' as its Warlord'
 
-/**
- * Whether `error` is VS Data's ask that a list naming no Warlord name the fielded model that must be it, which the list's
- * Warlord rule asks too, so a list waiving that rule is not held to it.
- */
+/** The list's Warlord rule asks this too, so a list waiving that rule is not held to it. */
 export const isUnnamedWarlordError = (error: { entryId: string; message: string }) =>
   error.entryId === 'army' && error.message.startsWith('needs ') && error.message.endsWith(UNNAMED_WARLORD)
 
-/** The bound a count breaks, as a player reads it. */
 const bound = (min: string, max: string, has: string) =>
   min === max ? min : Number(has) > Number(max) ? `at most ${max}` : `at least ${min}`
-/** A list of names, the last joined by `word`. */
 const joined = (names: readonly string[], word: string) =>
   names.length > 1 ? `${names.slice(0, -1).join(', ')} ${word} ${names.at(-1)}` : (names[0] ?? '')
 const plural = (count: string, noun: string) => `${noun}${/(^| )1$/.test(count) ? '' : 's'}`
 
-/** A problem with a unit's own models or wargear, which VS Data checks for a unit fielded by its IDs. */
 function unitWords(problem: VsProblem, named: (text: string) => string): string | undefined {
   const text = named(problem.message)
   const words = (pattern: RegExp, say: (...parts: string[]) => string, from = text) => {
     const parts = pattern.exec(from)
     return parts ? say(...parts.slice(1)) : undefined
   }
-  // A list of IDs, each named apart, since a name may hold a comma itself (Pulsa Rokkit (Once per battle, per unit)).
+  // Each ID is named apart, since a name may hold a comma itself (Pulsa Rokkit (Once per battle,
+  // per unit)).
   const names = (ids: string) => ids.split(', ').map(named)
   const ids = (kind: string, suffix = '') => `((?:${kind}:[\\w.-]+(?:${suffix})?, )*${kind}:[\\w.-]+(?:${suffix})?)`
   switch (problem.code) {
@@ -684,7 +600,6 @@ function unitWords(problem: VsProblem, named: (text: string) => string): string 
   }
 }
 
-/** The problems VS Data's checker finds with a unit alone, which say nothing of the roster around it. */
 const OWN_PROBLEMS = new Set<VsProblem['code']>([
   'missing-definition',
   'not-current',
@@ -712,10 +627,8 @@ const OWN_PROBLEMS = new Set<VsProblem['code']>([
 ])
 
 /**
- * What is wrong with each unit the list fields by VS Data IDs, for a list VS Data cannot place, whose roster the
- * catalogue checks instead: VS Data's checker on the list as far as it reads it (its book's faction, else the first
- * such unit's, and each Detachment it defines), keeping only what concerns each such unit alone. Only the Detachments it
- * buys (`boughtDetachmentIds`, where it stores others) give its units keywords.
+ * For a list VS Data cannot place: its checker runs on as much of the list as it reads, keeping
+ * only what concerns each VS pick alone.
  */
 export function vsPickErrors(
   data: VsRosterData | undefined,
@@ -725,10 +638,7 @@ export function vsPickErrors(
   const picks = units.flatMap((unit) => (unit.vs ? [{ unit, read: unit.vs }] : []))
   if (!data || !picks.length) return []
   const definitions = vsRosterDefinitions(data)
-  const faction =
-    data.books[list.catalogueId.slice(list.catalogueId.indexOf('~') + 1)] ??
-    definitions.get('unit', picks[0]!.read.unit)?.data.faction ??
-    ''
+  const faction = data.books[bareBookId(list.catalogueId)] ?? definitions.get('unit', picks[0]!.read.unit)?.data.faction ?? ''
   const defined = (ids: readonly string[]) =>
     ids.flatMap((id) => {
       const vs = data.detachments[id]
@@ -750,8 +660,8 @@ export function vsPickErrors(
 }
 
 /**
- * A VS roster's `grantingDetachments`, by VS Data ID, where the list buys fewer Detachments than it stores: a stale list
- * may store one its book doesn't offer, which the checker reports from `detachments` but which gives no keywords.
+ * A stale list may store a Detachment its book doesn't offer, which the checker reports from
+ * `detachments` but which gives no keywords.
  */
 function grantingIn(
   list: { detachmentIds: readonly string[]; boughtDetachmentIds?: readonly string[] },
@@ -761,7 +671,7 @@ function grantingIn(
   return bought && bought !== list.detachmentIds ? { grantingDetachments: vsIds(bought) } : {}
 }
 
-/** The catalogue options a list's Detachments offer as VS Data Enhancements, whose limits VS Data's checker then says. */
+/** VS Data's checker says these options' limits. */
 export function vsDataEnhancementOptions(data: VsRosterData | undefined, detachmentIds: readonly string[]) {
   const detachments = new Set(detachmentIds.map((id) => data?.detachments[id]))
   return new Set(
@@ -774,7 +684,6 @@ export function vsDataEnhancementOptions(data: VsRosterData | undefined, detachm
 
 const alliedByCache = new WeakMap<VsDataDefinitions, Map<string, string[]>>()
 
-/** The factions whose ally entries name each unit. */
 const alliedBy = (definitions: VsDataDefinitions) =>
   remember(alliedByCache, definitions, () => {
     const named = new Map<string, string[]>()
@@ -784,12 +693,9 @@ const alliedBy = (definitions: VsDataDefinitions) =>
   })
 
 /**
- * The VS Data unit a list's datasheet is checked as, or undefined where the catalogue checks it: a datasheet VS Data
- * defines no unit for, or one it files under a faction the army neither is nor allies with where that may only mean VS
- * Data cannot name it there. That is a Warhammer Legends or Crucible datasheet, as a fortification or an Aeldari
- * Legends hero, unless the army's ally entries offer its faction and leave out a unit another faction's entry names,
- * which shows the omission is meant, as Deathwatch's Agents entry leaves out the Legends kill teams; and a unit of a
- * faction that takes no Detachment, as a Titan, which a book can link where its faction's ally lists do not name it.
+ * Undefined where VS Data defines no unit, or files it under a faction the army neither is nor
+ * allies with where VS Data may only be unable to name it: a Legends or Crucible datasheet the ally
+ * entries don't clearly leave out, or a unit of a faction that takes no Detachment, as a Titan.
  */
 export function vsDataChecks(
   data: VsRosterData | undefined,
@@ -801,7 +707,7 @@ export function vsDataChecks(
   const definitions = vsRosterDefinitions(data)
   const filed = definitions.get('unit', id)?.data
   if (!filed) return id
-  const faction = data.books[catalogueId.slice(catalogueId.indexOf('~') + 1)]
+  const faction = data.books[bareBookId(catalogueId)]
   const army = faction ? definitions.get('faction', faction)?.data : undefined
   const own = new Set([faction, army?.parent])
   const allies = army?.allies ?? []
@@ -809,24 +715,23 @@ export function vsDataChecks(
     allies.some((ally) => ally.units.some((allied) => definitions.get('unit', allied)?.data.faction === filed.faction)) &&
     (alliedBy(definitions).get(id) ?? []).some((other) => other !== faction)
   const unnamed =
-    // The record says whether it is a Legends or Crucible copy, as everywhere else a record exists.
     ((filed.legends || filed.crucible) && !left()) || Boolean(definitions.get('faction', filed.faction)?.data.withoutDetachments)
   const offered = own.has(filed.faction) || allies.some((ally) => ally.units.includes(id))
   return unnamed && !offered ? undefined : id
 }
 
-/** The force dispositions of a list whose faction takes no Detachment, by their slugs; null for any other faction. */
+/** Null for any faction that takes Detachments. */
 export function vsDataWithoutDetachments(data: VsRosterData | undefined, catalogueId: string): string[] | null {
   if (!data) return null
-  const faction = data.books[catalogueId.slice(catalogueId.indexOf('~') + 1)]
+  const faction = data.books[bareBookId(catalogueId)]
   const definitions = vsRosterDefinitions(data)
   const without = faction ? definitions.get('faction', faction)?.data.withoutDetachments : undefined
   return without ? (without.dispositions ?? []).map((id) => id.slice(id.lastIndexOf('.') + 1)) : null
 }
 
 /**
- * The model of VS Data unit `unit` that holds the Warlord where a catalogue pick holds it, as the catalogue's toggle names
- * no model: the unit's Character model, as a Company Heroes' Ancient is, else its one model of a kind.
+ * A catalogue toggle names no model: the unit's Character model holds the Warlord, as a Company
+ * Heroes' Ancient, else its one model of a kind.
  */
 export function catalogueWarlordModel(definitions: VsDataDefinitions, unit: string): string | undefined {
   const models = definitions.modelsOf(unit)

@@ -6,7 +6,7 @@ import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { Problem } from '../../components/Problem'
-import { SearchableSelect } from '../../components/SearchableSelect'
+import { SearchableSelect, ungrouped } from '../../components/SearchableSelect'
 import { setRoundTimer, swapTableSeats } from '../../functions'
 import { useSecond } from '../battle/Elapsed'
 import { useSealedEventRefresh } from './sealedEvent'
@@ -27,7 +27,6 @@ function TimeLeft({ endsAt }: { endsAt: number }) {
   return now >= endsAt ? 'Time' : clock(endsAt - now)
 }
 
-/** What everyone counts down to, and the organizer's start, extend and stop. */
 export function RoundClock({
   token,
   eventToken,
@@ -92,7 +91,6 @@ export function RoundClock({
   )
 }
 
-/** Moves two players between tables before their battles start, for keeping friends apart or fixing the day's mix-ups. */
 export function SwapSeats({
   token,
   eventToken,
@@ -115,7 +113,7 @@ export function SwapSeats({
       setOpen(false)
     },
   })
-  const groups = [{ label: '', items: players }]
+  const groups = ungrouped(players)
   return (
     <>
       <Button size="sm" variant="ghost" onClick={() => (swap.reset(), setOpen(true))}>

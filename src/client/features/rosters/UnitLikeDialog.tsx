@@ -4,6 +4,7 @@ import { type ComponentProps, useEffect, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { newHosts, newJoiners } from '../../../core/attachmentOptions'
+import { toggled } from '../../../core/collections'
 import type { DiscoverCountsFilter } from '../../../core/discoverCounts'
 import { ALONE, isLoadout, parseUnitLike, unitLikeText, type Fielded, type UnitLike } from '../../../core/fieldedUnits'
 import { routeSlug } from '../../../core/slug'
@@ -43,22 +44,19 @@ const LIMIT = 2_000
 type Props = {
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** Each chosen army's datasheets, any of which the loadout can be of. */
   books: ComponentProps<typeof UnitPicker>['index']
   offered: readonly OfferedUnit[]
-  /** The Detachments chosen for a faction, which offer its Enhancements. */
   detachmentsOf: (catalogueId: string) => string[]
   /** Discover's other filters, so the dialog can say how many lists the unit would find; absent on tabs without counts. */
   counting?: DiscoverCountsFilter
-  /** The Unit filter value being refined: a datasheet, or a loadout of one to edit. */
   initial: string
   /** The value to put in its place: the datasheet's ID when nothing beyond it is asked for. */
   onFind: (value: string) => void
 }
 
 /**
- * Builds a unit with the roster editor's own controls, then finds lists fielding one like it: one unit of the datasheet
- * holding everything changed from the unit as it is first added, each part of which the player can let go.
+ * Asks for one unit of the datasheet holding everything changed from the unit as it is first added, each part of which
+ * the player can let go.
  */
 export function UnitLikeDialog({ open, onOpenChange, ...props }: Props) {
   return (
@@ -74,13 +72,11 @@ export function UnitLikeDialog({ open, onOpenChange, ...props }: Props) {
   )
 }
 
-/** One thing the dialog can ask a list for, which the player can drop or add back. */
 type Part = {
   id: string
   label: string
   asked: boolean
   ask: (asked: boolean) => void
-  /** What it asks of the unit, of the unit joined to it, or of the whole unit. */
   own?: Partial<Fielded>
   partner?: Partial<Fielded>
   like?: Pick<UnitLike, 'with' | 'copies'>
@@ -95,8 +91,59 @@ const merged = <T extends Fielded>(whole: T, part: Partial<Fielded> = {}): T => 
   enhancements: [...whole.enhancements, ...(part.enhancements ?? [])],
 })
 
-// An option naming no pieces is its own piece.
 const piecesOf = (option: { name: string; pieces?: readonly string[] }) => option.pieces ?? [option.name]
+
+/** Gives a member the wargear and Enhancements of a loadout through the edits its own controls make. */
+function replay(edit: ReturnType<typeof pickEditor>, index: number, member: PricedUnit, fielded: Fielded) {
+  const options = member.choices.flatMap((choice) => choice.options.map((option) => ({ choice, option })))
+  for (const [key, count] of Object.entries(fielded.wargear)) {
+    const found = options.find(({ choice, option }) => !choice.kind && piecesOf(option).some((piece) => wargearKey(piece) === key))
+    if (!found) continue
+    const { choice, option } = found
+    if (choice.room > 1) edit.spread(index, choice.key, (counts) => ({ ...counts, [option.id]: Math.min(count, choice.room) }))
+    else edit.choose(index, choice.key, option.id)
+  }
+  for (const slug of fielded.enhancements) {
+    const found = options.find(({ choice, option }) => choice.kind && routeSlug(option.name) === slug)
+    if (found) edit.choose(index, found.choice.key, found.option.id)
+  }
+}
+
+/** What the search asks for, each part of which the player can let go or ask for again. */
+function AskedParts({ name, parts }: { name: string | undefined; parts: readonly Part[] }) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 text-xs">
+      <span className="text-dim">Searching for</span>
+      <span className="chip">{name}</span>
+      {parts.map((part) =>
+        part.asked ? (
+          <span key={part.id} className="chip inline-flex items-center gap-1">
+            {part.label}
+            <button
+              type="button"
+              aria-label={`Don't ask for ${part.label}`}
+              onClick={() => part.ask(false)}
+              className="text-faint hover:text-bone"
+            >
+              <X className="size-3.5" aria-hidden />
+            </button>
+          </span>
+        ) : (
+          <button
+            key={part.id}
+            type="button"
+            onClick={() => part.ask(true)}
+            className="chip inline-flex items-center gap-1 border-dashed text-dim hover:text-bone"
+          >
+            <Plus className="size-3.5" aria-hidden />
+            {part.label}
+          </button>
+        ),
+      )}
+      {parts.some((part) => part.asked) ? null : <span className="text-dim">any loadout</span>}
+    </div>
+  )
+}
 
 function UnitLikeBuilder({
   books,
@@ -128,7 +175,6 @@ function UnitLikeBuilder({
   const catalogueId = chosen?.catalogueId ?? ''
   const detachmentIds = catalogueId ? detachmentsOf(catalogueId) : []
   const { resetPicks } = picks
-  // The empty list's limits say how many of each unit it may take and what a unit VS Data fields starts as.
   const empty = useQuery({ ...priceQuery(catalogueId, detachmentIds, null, LIMIT, [], [], null, [], true), enabled: Boolean(catalogueId) })
   const limits = useMemo(() => new Map(empty.data?.unitLimits?.map((unit) => [unit.id, unit.limit])), [empty.data])
   const firstPicks = useMemo(
@@ -144,11 +190,11 @@ function UnitLikeBuilder({
     setShown(0)
   }
   const startable = Boolean(empty.data)
-  // Once per unit and catalogue, and as their pricing first arrives; a refetch that rebuilds the first picks keeps the
-  // player's edits, and only units added after it take the refreshed defaults (`firstOf`).
+  // Once per unit and catalogue, as their pricing first arrives, so a refetch keeps the player's edits and only units
+  // added after it take the refreshed defaults (`firstOf`).
   useStartOver(
     () => {
-      resetPicks(startable ? [{ entryId: base, catalogueId, ...(firstPicks.has(base) ? { vs: firstPicks.get(base)! } : {}) }] : [])
+      resetPicks(startable ? [firstOf(base)] : [])
       startingPicks.startOver(startable ? [base] : [])
       restart()
     },
@@ -189,7 +235,6 @@ function UnitLikeBuilder({
 
   const hidden = useHiddenDatasheetSources()
   const candidates = offered.filter((other) => other.catalogueId === catalogueId && other.id !== entryId)
-  // What the first member could be joined to, or joined by, were it on its own, which the second member is chosen from.
   const alonePicks = picks.picks.slice(0, 1).map(({ key }) => ({ key }))
   const hosts = unit ? newHosts(candidates, alonePicks, priced.slice(0, 1), 0) : []
   const joiners = unit ? newJoiners(candidates, alonePicks, priced.slice(0, 1), 0) : []
@@ -205,7 +250,6 @@ function UnitLikeBuilder({
     startingPicks.add(id)
     edit.add(id, link)
   }
-  /** Starts the loadout over from another datasheet. */
   const chooseUnit = (id: string) => {
     setRestoring(null)
     setBase(id)
@@ -213,7 +257,6 @@ function UnitLikeBuilder({
     startingPicks.startOver([id])
     restart()
   }
-  /** Takes a member out; without its first member the loadout is its other one's. */
   const remove = (index: number) => {
     edit.drop(index)
     restart()
@@ -229,7 +272,6 @@ function UnitLikeBuilder({
     const faction = factionFor(factions.data, id)
     return faction ? <FactionMark faction={faction} size="sm" /> : undefined
   }
-  // The members the first one can take, grouped as the simulator groups them.
   const memberGroups = [
     { label: 'Squads', units: hosts },
     { label: 'Leaders', units: joiners.filter((other) => other.attachment?.kind === 'leader') },
@@ -242,21 +284,6 @@ function UnitLikeBuilder({
   }))
   const memberOptions = memberGroups.reduce((total, group) => total + group.items.length, 0)
 
-  /** Replays what a loadout asks of one member through the edits its own controls make. */
-  const replay = (index: number, member: PricedUnit, fielded: Fielded) => {
-    const options = member.choices.flatMap((choice) => choice.options.map((option) => ({ choice, option })))
-    for (const [key, count] of Object.entries(fielded.wargear)) {
-      const found = options.find(({ choice, option }) => !choice.kind && piecesOf(option).some((piece) => wargearKey(piece) === key))
-      if (!found) continue
-      const { choice, option } = found
-      if (choice.room > 1) edit.spread(index, choice.key, (counts) => ({ ...counts, [option.id]: Math.min(count, choice.room) }))
-      else edit.choose(index, choice.key, option.id)
-    }
-    for (const slug of fielded.enhancements) {
-      const found = options.find(({ choice, option }) => choice.kind && routeSlug(option.name) === slug)
-      if (found) edit.choose(index, found.choice.key, found.option.id)
-    }
-  }
   const settled = !price.isFetching
   // Each step waits for the price of the last; listing every value it reads would re-run it just the same.
   // oxlint-disable-next-line react-hooks/exhaustive-deps
@@ -273,7 +300,7 @@ function UnitLikeBuilder({
       return
     }
     if (!restoring.applied) {
-      replay(0, unit, restoring)
+      replay(edit, 0, unit, restoring)
       if (restoring.copies !== undefined) {
         setCopies(restoring.copies)
         setCopiesAsked(true)
@@ -292,16 +319,15 @@ function UnitLikeBuilder({
       setRestoring({ ...restoring, partner: { ...restoring.partner, models: undefined } })
       return
     }
-    replay(1, partnerUnit, restoring.partner)
+    replay(edit, 1, partnerUnit, restoring.partner)
     setRestoring(null)
   })
 
   const copyLimit = chosen?.limit ?? 3
   const droppable = (id: string) => ({
     asked: !dropped.has(id),
-    ask: (asked: boolean) => setDropped(new Set(asked ? [...dropped].filter((held) => held !== id) : [...dropped, id])),
+    ask: (asked: boolean) => setDropped(toggled(dropped, id, !asked)),
   })
-  /** What a member was changed to: a size, wargear it starts without (more of what it starts with only follows its size), Enhancements. */
   const memberParts = (index: number, member: PricedUnit, start: PricedUnit, scope: 'own' | 'partner'): Part[] => {
     const of = (fielded: Partial<Fielded>) => ({ [scope]: fielded })
     const prefix = scope === 'own' ? '' : `${member.name}: `
@@ -527,36 +553,7 @@ function UnitLikeBuilder({
         </div>
       </DialogBody>
       <DialogFooter className="flex-col items-stretch gap-2 border-t border-edge px-4 py-3 sm:flex-col">
-        <div className="flex flex-wrap items-center gap-1.5 text-xs">
-          <span className="text-dim">Searching for</span>
-          <span className="chip">{chosen?.name}</span>
-          {parts.map((part) =>
-            part.asked ? (
-              <span key={part.id} className="chip inline-flex items-center gap-1">
-                {part.label}
-                <button
-                  type="button"
-                  aria-label={`Don't ask for ${part.label}`}
-                  onClick={() => part.ask(false)}
-                  className="text-faint hover:text-bone"
-                >
-                  <X className="size-3.5" aria-hidden />
-                </button>
-              </span>
-            ) : (
-              <button
-                key={part.id}
-                type="button"
-                onClick={() => part.ask(true)}
-                className="chip inline-flex items-center gap-1 border-dashed text-dim hover:text-bone"
-              >
-                <Plus className="size-3.5" aria-hidden />
-                {part.label}
-              </button>
-            ),
-          )}
-          {kept.length ? null : <span className="text-dim">any loadout</span>}
-        </div>
+        <AskedParts name={chosen?.name} parts={parts} />
         <div className="flex justify-end gap-2">
           <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
           <Button

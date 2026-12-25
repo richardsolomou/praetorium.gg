@@ -34,25 +34,23 @@ import { playedFingerprint } from './pricingFingerprint'
 import { reportServerFailure } from './serverTelemetry'
 import { priceRevisionFor } from './storedRosterPrices'
 
-/** How long one read of every public roster serves every reader's counts; a roster saved meanwhile counts after it. */
+/** A roster saved during the hold counts after it. */
 const COMMUNITY_HOLD_MS = 60_000
 /** The most public rosters counted; past it the counts are left out rather than undercounted. */
 const COMMUNITY_MAX = 20_000
-/** The owners named in one read. */
 const OWNERS_BATCH = 500
-/** The lists counted before other requests get a turn, which takes a few milliseconds. */
+/** Counting a slice takes a few milliseconds, then other requests get a turn. */
 const COUNT_SLICE = 2_000
 
 type Faction = NonNullable<Awaited<ReturnType<ReturnType<typeof app>['factionIndexFor']>>>['factions'][number]
 type CommunityRow = DiscoverRow & { ownerId: string; name: string; inRange: boolean }
 /**
- * The public rosters read, whether each was priced (a warm-up leaves some unpriced, which Discover counts from a reader's read),
- * and whether the read stopped at its cap with more left, so the rows are only the most recently saved.
+ * `whole` is false when the read stopped at its cap, leaving only the most recently saved rows; a warm-up leaves some
+ * rows unpriced, which Discover counts from a reader's read.
  */
 type CommunityRead = { rows: CommunityRow[]; whole: boolean; capped: boolean }
 type PlayedRow = DiscoverRow & { seated: readonly string[] }
 
-/** How long one read of every public battle's armies serves every reader's counts, as the community read does. */
 const PLAYED_HOLD_MS = 60_000
 const playedHeld = new HeldRead<PlayedRow[]>(PLAYED_HOLD_MS)
 
@@ -67,10 +65,10 @@ const named = (
 ) => [faction?.displayName, ...(faction?.detachments.filter(({ id }) => detachmentIds.includes(id)).map(({ name }) => name) ?? [])]
 
 type ReadRoster = Awaited<ReturnType<ReturnType<typeof app>['service']['rosterService']['discoverableRosters']>>[number]
-/** A public roster without its units, kept from one read to the next with the fingerprint its summary is stored under. */
+/** Kept from one read to the next with the fingerprint its summary is stored under. */
 type KeptRoster = Omit<ReadRoster['priceable'], 'picks'> & {
   userId: string
-  /** The version of the row it was read from (`discoverableRosterVersions`). */
+  /** From `discoverableRosterVersions`. */
   version: string
   fingerprint: string | null
   /** `fingerprintedUnder` when `fingerprint` was made. */
@@ -86,14 +84,13 @@ const listingOf = ({ id, userId, catalogueId }: Pick<KeptRoster, 'id' | 'userId'
 })
 
 /**
- * Each listed roster with its summary now, null for one a warm-up leaves unpriced. Reading and parsing thousands of
- * rosters is most of a read's work, so only those whose row changed since the last read, or with no stored summary for
- * their fingerprint, are read whole. The summaries themselves are looked up each time, so one stored again counts.
+ * Reading and parsing thousands of rosters is most of a read's work, so only those whose row changed, or with no stored
+ * summary, are read whole; the summaries are looked up each time, so one stored again counts, and one a warm-up leaves
+ * unpriced is null.
  */
 async function summarisedRosters(listed: readonly { id: string; version: string }[], reading: SummaryReading) {
   const { rosterService } = app().service
   const versions = await versionsNow()
-  // Worked out once for each catalogue.
   const revisions = new Map<string, string>()
   const underNow = (catalogueId: string) => remember(revisions, catalogueId, () => fingerprintedUnder(catalogueId, versions))
   const found = new Map<string, { roster: KeptRoster; summary: ArmySummary | null }>()
@@ -189,9 +186,8 @@ function communityRows(indexed: ReadonlyMap<string, Faction>, reading: SummaryRe
 }
 
 /**
- * Every public battle's armies as Discover counts them, less those of battles this reader sat in. One read serves every
- * reader for a minute and never after: a deleted or reopened battle, or a seat claimed since, counts as it is now once the
- * minute is over, a read that finishes after its minute answers null, and a failed read leaves nothing behind.
+ * Less the battles this reader sat in; one read serves every reader for a minute and never after, so a deleted battle
+ * or a seat claimed since counts as it is now once the minute is over.
  */
 async function playedRows(viewerId: string | null, indexed: ReadonlyMap<string, Faction>, now: number) {
   const held = await playedHeld.read(() => readPlayed(indexed, now))
@@ -200,12 +196,12 @@ async function playedRows(viewerId: string | null, indexed: ReadonlyMap<string, 
 }
 
 /**
- * Each battle's army's stored summary, kept from one read to the next under the fingerprint it answers for: one stored under
- * an unchanged fingerprint is never rewritten, as a roster's can be (`currentSummariesRecheck`).
+ * A summary stored under an unchanged fingerprint is never rewritten, as a roster's can be (`currentSummariesRecheck`),
+ * so it is kept from one read to the next.
  */
 let keptPlayed: ReadonlyMap<string, { fingerprint: string; summary: ArmySummary }> = new Map()
 
-/** `storedPlayedSummaries` of these armies, reading only those not kept under their fingerprint. `kept` takes each for the next read. */
+/** Reads only armies not kept under their fingerprint; `kept` takes each for the next read. */
 async function playedSummaries(
   armies: Parameters<typeof storedPlayedSummaries>[0],
   kept: Map<string, { fingerprint: string; summary: ArmySummary }>,
@@ -224,16 +220,15 @@ async function playedSummaries(
 }
 
 /**
- * Each public battle's army as a row, priced from its stored summary (`playedSummaries`), so the read takes no
- * battle log and prices nothing. An army the summaries job has not reached yet counts as unpriced: under every filter
- * its digest answers, and under none that needs its price, legality or units, whether it asks for a value or excludes one.
+ * Takes no battle log and prices nothing, so an army the summaries job has not reached counts under every filter its
+ * digest answers and under none that needs its price, legality or units.
  */
 async function readPlayed(indexed: ReadonlyMap<string, Faction>, now: number) {
   const instance = app()
   const rows: PlayedRow[] = []
   const kept = new Map<string, { fingerprint: string; summary: ArmySummary }>()
-  // Past the shared feed cache, which a battle turned private without a battle signal, such as one whose seat became a
-  // practice opponent, could otherwise outlive into this read's minute.
+  // Past the shared feed cache, whose entry for a battle turned private without a battle signal could otherwise outlive
+  // into this read's minute.
   for await (const { armies: walked } of instance.service.battleFeedService.playedArmyPages(await instance.battleFactionsFor(), false)) {
     const summaries = await playedSummaries(
       walked.map(({ army }) => army),
@@ -285,7 +280,7 @@ function tournamentRows(indexed: ReadonlyMap<string, Faction>) {
   }))
 }
 
-/** What `count` makes of each slice of the rows, so counting thousands of lists never holds up other requests. */
+/** In slices, so counting thousands of lists never holds up other requests. */
 async function countInSlices<Row, Counts>(rows: readonly Row[], count: (slice: readonly Row[]) => Counts) {
   const counted = [count(rows.slice(0, COUNT_SLICE))]
   for (let at = COUNT_SLICE; at < rows.length; at += COUNT_SLICE) {
@@ -296,10 +291,8 @@ async function countInSlices<Row, Counts>(rows: readonly Row[], count: (slice: r
 }
 
 /**
- * How many lists Discover holds under each value of each filter beside the others in use, over every list it could show
- * this reader: other players' public rosters, battles they did not sit in, and tournament lists. Null while the public
- * rosters are too many to count whole, or when the battles' read this reader joined, or the counting, finished after its
- * minute.
+ * Null while the public rosters are too many to count whole, or when the battles' read this reader joined, or the
+ * counting, finished after its minute.
  */
 export async function discoverCountsFor(filter: DiscoverCountsFilter, viewerId: string | null, reading: SummaryReading = {}) {
   const factions = (await app().factionIndexFor())?.factions ?? []
@@ -313,10 +306,8 @@ export async function discoverCountsFor(filter: DiscoverCountsFilter, viewerId: 
 }
 
 /**
- * Every list Discover could show this reader, as `discoverCountsFor` counts them, and whether that is all of them: false
- * while the public rosters are too many to read whole, or when the battles' read this reader joined finished after its
- * minute, which ends at `until`. A reader that can do with some of them, such as wishlist suggestions, takes the rows
- * either way.
+ * `whole` is false while the public rosters are too many, or when the battles' read finished after its minute, which
+ * ends at `until`; a reader that can do with some rows, such as wishlist suggestions, takes them either way.
  */
 export async function discoverRowsFor(
   viewerId: string | null,
@@ -325,7 +316,7 @@ export async function discoverRowsFor(
   now = Date.now(),
 ) {
   const [community, played] = await Promise.all([communityRows(indexed, reading), playedRows(viewerId, indexed, now)])
-  // The community read can outlast the Played read's minute, so the Played rows are checked against it once more here.
+  // The community read can outlast the Played read's minute, so the Played rows are checked against it once more.
   const playedCurrent = played && Date.now() < played.until ? played.rows : null
   // As Discover shows them: only community lists that spend their points.
   const rows: DiscoverRow[] = [
@@ -337,11 +328,8 @@ export async function discoverRowsFor(
 }
 
 /**
- * How many lists the Friends, Public or Played tab holds under each value of each filter beside the others in use, over
- * every list that tab could show this reader, read as its own feed reads them: public rosters of the reader's friends, or
- * of anybody but the reader, whether or not they spend their points, and armies of battles the reader did not sit in.
- * Null while those lists cannot all be counted: the public rosters are too many, a warm-up left one unpriced, or the
- * battles' read this reader joined, or the counting of it, finished after its minute.
+ * Read as each tab's own feed reads them, whether or not the lists spend their points; null while they cannot all be
+ * counted, as the public rosters are too many, a warm-up left one unpriced, or a read finished after its minute.
  */
 export async function rosterViewCountsFor(filter: RosterViewCountsFilter, viewerId: string | null): Promise<RosterViewCounts | null> {
   const factions = (await app().factionIndexFor())?.factions ?? []

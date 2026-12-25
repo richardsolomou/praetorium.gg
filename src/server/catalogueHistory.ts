@@ -11,18 +11,12 @@ import {
 import { compareText } from '../core/text'
 import { reportServerFailure } from './serverTelemetry'
 
-/** Where a catalogue directory carries its history, packed and hashed with everything else. */
 export const CATALOGUE_HISTORY_FILE = 'changes/history.json'
 
 /** Far past any real history; a file this size is refused rather than read. */
 export const MAX_CATALOGUE_HISTORY_BYTES = 16 * 1024 * 1024
 
-/**
- * A history read from JSON text, oldest first, or null when the text is not one.
- *
- * Refused whole rather than repaired: a history that does not validate says nothing an
- * instance can show, and the page already has an honest empty state for that.
- */
+/** Null, never repaired, when the text does not validate: the page has an empty state for that. */
 export function parseCatalogueHistory(text: string, label: string): CatalogueHistoryEntry[] | null {
   if (text.length > MAX_CATALOGUE_HISTORY_BYTES) {
     reportServerFailure({ event: 'catalogue_history_refused', file: label, reason: 'too large' })
@@ -45,7 +39,6 @@ export function parseCatalogueHistory(text: string, label: string): CatalogueHis
   )
 }
 
-/** Writes a history as `parseCatalogueHistory` reads it, refusing one an instance would refuse. */
 export function writeCatalogueHistory(file: string, entries: readonly CatalogueHistoryEntry[]) {
   const json = JSON.stringify({ format: CATALOGUE_HISTORY_FORMAT, entries })
   if (!parseCatalogueHistory(json, file)) throw new Error(`${file} exceeds the catalogue history schema or size limit`)
@@ -53,7 +46,6 @@ export function writeCatalogueHistory(file: string, entries: readonly CatalogueH
   fs.writeFileSync(file, `${json}\n`)
 }
 
-/** The history a catalogue directory carries, or null when it carries none that validates. */
 export function loadCatalogueHistory(directory: string): CatalogueHistoryEntry[] | null {
   const file = path.join(directory, CATALOGUE_HISTORY_FILE)
   if (!fs.existsSync(file)) return null
@@ -64,11 +56,7 @@ export function loadCatalogueHistory(directory: string): CatalogueHistoryEntry[]
   return parseCatalogueHistory(fs.readFileSync(file, 'utf8'), file)
 }
 
-/**
- * A digest of the key that already identifies an update, the same on every instance serving
- * the same history and independent of which page lists it.
- */
+/** The same on every instance serving the same history, whichever page lists it. */
 export const updateId = (entry: Pick<CatalogueHistoryEntry, 'from' | 'revisions'>) => hash('sha256', historyKey(entry)).slice(0, 16)
 
-/** The fragment an update's row on the index is addressed by. */
 export const historyAnchor = (entry: CatalogueHistoryEntry) => updateAnchor(entry.recordedAt, updateId(entry))

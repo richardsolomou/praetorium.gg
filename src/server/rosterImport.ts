@@ -26,7 +26,7 @@ import { withinTime } from './timeLimit'
 
 export type Factions = NonNullable<Awaited<ReturnType<ReturnType<typeof app>['factionsFor']>>>['factions']
 
-/** Army text, a ListForge share link or an exchange code, matched against the rules version it names. */
+/** Takes army text, a ListForge share link or an exchange code. */
 export async function importRosterInput(file: string) {
   if (isRosterExchangeCode(file)) return importExchangeCode(file)
   const listForge = listForgeShareCode(file)
@@ -41,7 +41,7 @@ export async function importRosterInput(file: string) {
   return importText(file, (await app().factionsFor())?.factions ?? [])
 }
 
-/** The import as save_roster takes it, as the import dialog saves it; null when no faction matched. */
+/** As the import dialog saves it; null when no faction matched. */
 export function importedRosterDraft(imported: Awaited<ReturnType<typeof importRosterInput>>['result']) {
   if (!imported.catalogueId || !imported.source) return null
   const patrol = isPatrolList(imported)
@@ -62,7 +62,7 @@ export function importedRosterDraft(imported: Awaited<ReturnType<typeof importRo
   })
 }
 
-/** A list another app already read into army text, matched against the current rules for its faction as pasted text is. */
+/** For a list another app already read into army text. */
 export async function importParsedList(parsed: TextRoster, format: RosterTextFormat, factions: Factions) {
   const instance = app()
   const translations = instance.catalogueTranslations()
@@ -81,7 +81,7 @@ export async function importParsedList(parsed: TextRoster, format: RosterTextFor
   )
 }
 
-/** The book saved under exactly this ID, including exact root IDs the faction index lists only qualified. */
+/** Also finds exact root IDs, which the faction index lists only qualified. */
 async function factionById(catalogueId: string) {
   const faction = await app().factionFor(catalogueId)
   return faction?.id === catalogueId ? faction : null
@@ -103,7 +103,7 @@ async function importedFaction(
   return null
 }
 
-/** How long reading one pasted text may hold the server. The slowest of five thousand published lists takes 16 ms. */
+/** How long one pasted text may hold the server; the slowest of five thousand published lists takes 16 ms. */
 const READ_MS = 250
 
 async function importText(file: string, factions: Factions) {

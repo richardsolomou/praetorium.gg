@@ -13,7 +13,6 @@ import { importedSetup, type MatchedImport } from './importedSetup'
 import type { RosterSetup } from './RosterSetupDialog'
 import type { MissionReference } from './rosterStart'
 
-/** The reference page a roster was started from, as telemetry names it. */
 export type RosterReference =
   | 'datasheet'
   | 'datasheet-closing'
@@ -24,11 +23,8 @@ export type RosterReference =
   | MissionReference
 
 /**
- * Starting a roster from a setup and opening it in the builder, with `add` asked of it there.
- *
- * A player's list is saved first; a visitor's is kept on this device, as the builder keeps
- * it. Should the browser refuse to keep it, the setup stays open and says so, since a
- * builder with nowhere to keep the list would lose it on the next reload.
+ * A visitor's setup stays open if the browser refuses to keep the list, since a builder with nowhere to keep it would
+ * lose it on the next reload.
  */
 export function useNewRoster(reference?: RosterReference) {
   const { data: me } = useQuery(meQuery())
@@ -75,7 +71,6 @@ export function useNewRoster(reference?: RosterReference) {
   }
 }
 
-/** A visitor's copy of a list they can read, kept on this device as their one roster. */
 export async function copyRosterToDevice(id: string) {
   const roster = await sharedRoster({ data: { id } })
   if (!roster) throw new Error('That roster could not be loaded.')
@@ -85,7 +80,6 @@ export async function copyRosterToDevice(id: string) {
   return { id: kept.id }
 }
 
-/** A visitor's copy of an army from a finished battle they may watch, kept on this device as their one roster. */
 export async function copyPlayedArmyToDevice(army: { token: string; playerId: string }) {
   const { id: _none, ...draft } = await playedArmyDraft({ data: army })
   const kept = guestDraftOf({ ...draft, source: 'editable' })

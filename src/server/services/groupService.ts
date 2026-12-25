@@ -10,10 +10,7 @@ type GroupDetails = { name: string; description: string; visibility: SealedEvent
 
 type GroupRecord = Omit<NonNullable<Awaited<ReturnType<RepositoryPort['groupByToken']>>>, 'id' | 'league' | 'battlesRevision'>
 
-/**
- * A group as its link shows it to a reader it keeps its games from: whose it is and how to join it, with nothing it plays.
- * Named field by field, so a field added to a group is its members' alone until it is named here too.
- */
+/** Named field by field, so a field added to a group stays its members' alone until it is named here too. */
 const invitationOf = ({
   token,
   ownerId,
@@ -129,7 +126,6 @@ export class GroupService {
       throw new Response('you are not playing in this league', { status: 404 })
   }
 
-  /** Starts a draft league, or draws a draft's fixtures again. */
   async drawLeague(token: string, actorId: string) {
     const result = await this.repository.drawGroupLeague(token, actorId, {
       id: randomUUID(),
@@ -177,20 +173,18 @@ export class GroupService {
     throw new Response('only the group’s organizers can set the league’s chess clock', { status: 403 })
   }
 
-  /** Reminds each league player with a game still to finish that its round's deadline is near. */
   async remindLeagueDeadlines() {
     for (const { groupToken, round, recipientIds } of await this.repository.claimLeagueDeadlineReminders())
       // No player sent it, so no recipient is left out as its sender.
       this.notifier.notify([{ kind: 'group-league-deadline-reminder', actorId: '', recipientIds, groupToken, round }])
   }
 
-  /** Tells each player of a league that has just become complete that its final table is in. */
   async announceCompleteLeagues() {
     for (const { groupToken, recipientIds } of await this.repository.claimCompleteLeagues())
       this.notifier.notify([{ kind: 'group-league-complete', actorId: '', recipientIds, groupToken }])
   }
 
-  /** Ends a complete league and opens a draft for the next, which keeps its players who are still in the group. */
+  /** The next league's draft keeps the players who are still in the group. */
   async nextLeague(token: string, actorId: string) {
     const result = await this.repository.nextGroupLeague(token, actorId, {
       id: randomUUID(),
@@ -229,9 +223,8 @@ export class GroupService {
   }
 
   /**
-   * The group as `group` reads it, beside what only the server's own reads need: the id its battles name it by, its league
-   * and its battles' revision. Every read of one group goes through here, so a private group keeps its games and leagues
-   * from everybody but its accepted members in all of them.
+   * Every read of one group goes through here, so a private group keeps its games and leagues from everybody but its accepted
+   * members.
    */
   async groupWithLeague(token: string, viewerId: string | null) {
     const record = await this.repository.groupByToken(token)

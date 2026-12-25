@@ -14,10 +14,10 @@ import { vsRosterData, vsRosterDefinitions } from '../shared/vsDataLegality'
 import { vsTransportsIndex } from '../shared/vsDataAttachments'
 import { vsProfilesIndex } from '../shared/vsDataProfiles'
 import { bookOf } from './catalogue.fixtures'
+import { record } from '../core/vsRecord.fixtures'
 
 // A list of VS picks checked as a list is (`calculateRosterPrice`), where the joiners have no catalogue datasheet, as once
 // the catalogue is gone: who each joins comes from its VS Data attachment record, by VS Data IDs.
-const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 const units: Record<string, [name: string, keywords: string[]]> = {
   'host.lord': ['Lord', ['CHARACTER', 'INFANTRY']],
   'host.second-lord': ['Second Lord', ['CHARACTER', 'INFANTRY']],

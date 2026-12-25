@@ -6,9 +6,9 @@ import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import { vsResized, vsUnitProblems, vsUnitSize } from '../core/vsDataUnit'
 import { vsDefinitionsOf } from '../shared/vsDataBuild'
 import { vsOnlyLoaded } from './vsOnly.fixtures'
+import { record } from '../core/vsRecord.fixtures'
 
 const { unit, sergeant, grenadiers, team } = grenadierSquad
-const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
 
 /** The release's records for a squad its compositions size: nine Grenadiers, or seven and a Heavy Weapons Team. */
 const definitions = vsDefinitionsOf(vsOnlyLoaded({ definitions: grenadierRecords }))!

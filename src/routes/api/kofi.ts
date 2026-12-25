@@ -3,7 +3,6 @@ import { app } from '../../server/app'
 import { kofiDeliveryEvent, kofiWebhookResponse } from '../../server/kofiSupporters'
 import { serverTelemetry } from '../../server/serverTelemetry'
 
-/** Ko-fi's payment webhook, which makes a supporter of the Discord account a payment names. */
 export const Route = createFileRoute('/api/kofi')({
   server: {
     handlers: {

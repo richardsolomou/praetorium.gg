@@ -16,23 +16,17 @@ const UNSPACED_NAME_MAX_LENGTH = 40
 const wordCount = (text: string) => text.trim().split(/\s+/).length
 const unspacedLength = (text: string) => text.match(/[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]/gu)?.length ?? 0
 /**
- * Whether a translation describes what the English only names: the community files give a few names a whole sentence, once
- * a rule's own text, which Praetorium never serves. A name printed with a full stop keeps about as many words, and none
- * holds a Chinese or Japanese one.
+ * The community files give a few names a whole sentence, once a rule's own text, which Praetorium never serves; a name
+ * printed with a full stop keeps about as many words, and none holds a Chinese or Japanese one.
  */
 const describes = (english: string, translated: string) =>
   unspacedLength(translated) > UNSPACED_NAME_MAX_LENGTH ||
   (!english.endsWith('.') && (/[。．｡]/.test(translated) || (translated.endsWith('.') && wordCount(translated) > 2 * wordCount(english))))
 
-/**
- * Every name the official app prints in another language, from the base rules version's VS Data release, and every
- * translation New Recruit's community gives a catalogue name, or none for a snapshot published without either.
- */
 export function loadCatalogueTranslations(directory: string): CatalogueTranslations {
   return completeSteps(loadCatalogueTranslationsSteps(directory))
 }
 
-/** `loadCatalogueTranslations`, a language at a time. */
 export function* loadCatalogueTranslationsSteps(directory: string): Steps<CatalogueTranslations> {
   const translations = new Map<string, string[]>()
   const add = (english: string, translated: string) => {

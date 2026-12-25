@@ -39,9 +39,9 @@ function namedLayout(id: string | null, layouts: readonly TerrainLayout[]): Terr
 }
 
 /**
- * The layout a battle was played on. The December 2026 Event Companion moved many layouts to another deployment and they
- * kept their IDs, so where the layout a saved ID names no longer has the saved deployment, the deployment decides: it is
- * the matchup's only layout on that deployment, or none, since a wrong map is worse than no map.
+ * The December 2026 Event Companion moved many layouts to another deployment under the same IDs, so where
+ * the saved ID's layout no longer has the saved deployment, the matchup's only layout on that deployment
+ * stands in, or none, since a wrong map is worse than no map.
  */
 export function battlefieldLayout(
   id: string | null,
@@ -82,8 +82,8 @@ function namedMatchupIds(id: string): string[] {
 }
 
 /**
- * The matchups to load to draw a saved layout: the ones on offer, unless its ID names another, as a King of the Colosseum
- * battle saved on a Chapter Approved layout does. Only for drawing what was saved: a layout loaded this way is never offered.
+ * The matchups on offer, unless the saved ID names another, as a King of the Colosseum battle saved on a
+ * Chapter Approved layout does; only for drawing what was saved, never offered.
  */
 export function savedMatchupIds(layoutId: string | null, offered: string[]): string[] {
   const named = layoutId ? namedMatchupIds(layoutId) : []

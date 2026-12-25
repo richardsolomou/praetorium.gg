@@ -3,8 +3,8 @@ import { app } from './app'
 import { configuredAuthProviders } from './authProviders'
 
 /**
- * Removes one sign-in method, refusing the last usable one and a password that two-factor depends on.
- * A removed Apple link also revokes Apple's tokens, as Apple requires.
+ * Refuses the last usable method and a password that two-factor depends on; removing an Apple link also revokes Apple's
+ * tokens, as Apple requires.
  */
 export async function unlinkSignInMethod(userId: string, provider: 'credential' | SocialAuthProvider) {
   const instance = app()

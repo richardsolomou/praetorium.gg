@@ -7,10 +7,10 @@ import { OfflineRefusal } from './offlineRefusal'
 import type { LocalState } from '../../contracts/localState'
 import { localWorkKey } from '../queries/queryKeys'
 
-/** A read finished for the account that just left: dropped like a cancelled read, so the screen loads again for the new one. */
+/** Dropped like a cancelled read, so the screen loads again for the new account. */
 export const accountChanged = () => new CancelledError({ revert: true, silent: true })
 
-/** Throws `accountChanged` once the account or its local store differs from when the guard was made. */
+/** The returned check throws `accountChanged` once the account or its local store differs from now. */
 export function accountGuard() {
   const owner = localOwner()?.id
   const engine = localEngine()
@@ -19,17 +19,14 @@ export function accountGuard() {
   }
 }
 
-/** The static name a query key starts with, safe to send as an event property. */
+/** The static part of a key, safe to send as an event property. */
 export const queryEventName = ([name]: readonly unknown[]) =>
   typeof name === 'string' && /^[a-z][a-z-]{0,39}$/.test(name) ? name : 'other'
 
-/**
- * A read its caller dropped: a cancelled query aborts its own signal, and a local store that changed mid-read throws
- * `CancelledError`. The error alone cannot tell: WebKit reports a timed-out fetch as an AbortError too.
- */
+/** The error alone cannot tell a dropped read, as WebKit reports a timed-out fetch as an AbortError too. */
 const isCancelled = (error: unknown, signal?: AbortSignal) => error instanceof CancelledError || signal?.aborted === true
 
-/** Reads that answered online with the copy saved on this device, by key hash, with the attempts to refresh each since. */
+/** By key hash, with the attempts to refresh each since. */
 const savedCopies = new Map<string, { attempts: number; retry: ReturnType<typeof setTimeout> }>()
 const savedCopyListeners = new Set<() => void>()
 const subscribeSavedCopies = (listener: () => void) => {
@@ -37,7 +34,7 @@ const subscribeSavedCopies = (listener: () => void) => {
   return () => void savedCopyListeners.delete(listener)
 }
 
-/** A failed online read shown from its saved copy is counted once, marked for its screen, and refreshed with backoff until one succeeds. */
+/** Counted once, marked for its screen, and refreshed with backoff until one succeeds. */
 function showSavedCopy(key: readonly unknown[], error: unknown) {
   if (typeof window === 'undefined') return
   const hash = hashKey(key)
@@ -62,7 +59,6 @@ function clearSavedCopy(key: readonly unknown[]) {
   for (const listener of savedCopyListeners) listener()
 }
 
-/** Whether the screen for `key` shows the copy saved on this device because the service did not answer while online. */
 export const isSavedCopy = (key: readonly unknown[]) => savedCopies.has(hashKey(key))
 
 export const useSavedCopy = (key: readonly unknown[]) =>
@@ -83,7 +79,6 @@ const subscribeOnline = (changed: () => void) => {
   }
 }
 
-/** The work this device holds for its account, kept current by the runtime as each change lands or syncs. */
 export const localWorkQuery = () =>
   queryOptions<LocalState | null>({
     queryKey: localWorkKey(),
@@ -91,7 +86,7 @@ export const localWorkQuery = () =>
     staleTime: Infinity,
   })
 
-/** Whether the browser says it is online, following each change; true while rendering on the server. */
+/** True while rendering on the server. */
 export const useOnline = () =>
   useSyncExternalStore(
     subscribeOnline,
@@ -147,7 +142,9 @@ export async function cachedPage<T>(key: readonly unknown[], cursor: unknown, on
   }
 }
 
-/** Offline, a filter reads the pages already saved for the whole feed; only the online search can reach further back. */
+/**
+ * Offline, a filter reads the pages already saved for the whole feed, since only the service can reach further back.
+ */
 export async function filteredPage<T>(
   key: readonly unknown[],
   online: () => Promise<{ battles: T[]; nextCursor: unknown }>,

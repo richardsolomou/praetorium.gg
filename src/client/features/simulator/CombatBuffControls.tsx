@@ -34,11 +34,8 @@ export function CombatBuffControls({
   side: string
   combatant: Combatant
   opponent: Combatant
-  /** The inches between the units, where the player set them, which decide what a rule limited by range does. */
   distance?: number
-  /** Whether more than one unit attacks. */
   several?: boolean
-  /** Whether to name the side, which a list under its own unit has no need to. */
   headed?: boolean
 }) {
   const Heading = headed ? 'h4' : 'h3'
@@ -245,22 +242,17 @@ export function CombatBuffControls({
   )
 }
 
-/** The options a battle recorded, by the short names the unit's datasheet gives their chips, as "Protector and Conqueror". */
 function recordedOptions(rule: CombatRule) {
   const short = battleChipLabels(rule.name, battleChoices([rule])[0]?.options ?? [])
   return formatList(rule.battlePick!.options.map((option) => short.get(option) ?? option))
 }
 
-/** The options switched on of a rule whose player applies several together, by their place in `picks`' first ones. */
 function pickedOptions(rule: CombatRule, picks: readonly (readonly number[])[], selected: number): readonly number[] {
   if (selected !== BATTLE_PICK) return picks[selected - 1] ?? []
   const recorded = new Set(rule.battlePick?.options.map(combatTextKey))
   return combatRuleChoices(rule).flatMap(({ label }, at) => (picks[at]?.length === 1 && recorded.has(combatTextKey(label)) ? [at] : []))
 }
 
-/**
- * The choice of a rule whose player applies several options together once one option is switched on or off, 0 for none.
- */
 function pickedChoice(picks: readonly (readonly number[])[], picked: readonly number[], option: number, on: boolean) {
   const kept = picked.filter((other) => other !== option)
   const next = (on ? [...kept, option] : kept).toSorted((a, b) => a - b)

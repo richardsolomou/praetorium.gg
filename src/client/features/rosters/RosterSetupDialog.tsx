@@ -36,7 +36,7 @@ import { ROSTER_VISIBILITIES, type RosterVisibility } from '../../../core/savedR
 import { VISIBILITY_NAME, visibilityDetail, visibilityReach } from './visibility'
 import { factionQuery } from '../../queries'
 import { advanceOnboarding } from '../onboarding/onboarding'
-import { SearchableSelect, type SearchableGroup } from '../../components/SearchableSelect'
+import { SearchableSelect, type SearchableGroup, ungrouped } from '../../components/SearchableSelect'
 import { PointsTotalError, PointsTotalInput } from '../../components/PointsTotalInput'
 import { OptionalRulesDialog } from './OptionalRulesDialog'
 import { dispositionsFor, dispositionTag } from '../../components/rosterSetup'
@@ -83,13 +83,10 @@ export type RosterSetup = {
   detachmentIds: string[]
   disposition: string | null
   limit: number
-  /** Points agreed in place of the battle size's total; the battle size still sets every other limit. */
   pointsBudget: number | null
-  /** The battle size's restrictions this roster is playing without. */
   waivedRules: FormatRuleId[]
   /** The homebrew this roster picked, none of it played unless it is named here. */
   optionalRules: OptionalRuleId[]
-  /** The detachment whose Force Disposition this roster borrows under the KOTC optional rule. */
   borrowedDetachmentId: string | null
   visibility: RosterVisibility
 }
@@ -104,12 +101,7 @@ type Props = {
   value: RosterSetup
   onDraftChange?: (value: RosterSetup) => void
   hasUnits: boolean
-  /**
-   * What an unnamed list would be called, when the caller already knows.
-   *
-   * The units are the half of a label this dialog cannot see, so the builder hands
-   * over the one it priced and the library falls back to the setup alone.
-   */
+  /** The units are the half of a label this dialog cannot see, so the builder hands over the name it priced. */
   namePlaceholder?: string
   reviewSource?: RosterDraft | string
   onSave: (value: RosterSetup, review?: SetupReview, options?: { keepOriginal: boolean }) => void | Promise<void>
@@ -125,10 +117,10 @@ type Props = {
 
 const PATROL_CHOICE = { label: COMBAT_PATROL, value: PATROL_SIZE_KEY }
 const POINTS_CHOICES = GAME_SIZES.map((size) => ({ label: battleSizeOptionLabel(size), value: String(size.limit) }))
-const POINTS_SIZES: SearchableGroup[] = [{ label: '', items: POINTS_CHOICES }]
-const ALL_SIZES: SearchableGroup[] = [{ label: '', items: [PATROL_CHOICE, ...POINTS_CHOICES] }]
+const POINTS_SIZES: SearchableGroup[] = ungrouped(POINTS_CHOICES)
+const ALL_SIZES: SearchableGroup[] = ungrouped([PATROL_CHOICE, ...POINTS_CHOICES])
 /** A saved patrol stays one: its units are its own, so another size would have none of them to keep. */
-const PATROL_SIZE: SearchableGroup[] = [{ label: '', items: [PATROL_CHOICE] }]
+const PATROL_SIZE: SearchableGroup[] = ungrouped([PATROL_CHOICE])
 
 export function RosterSetupDialog({
   open,
@@ -190,9 +182,8 @@ export function RosterSetupDialog({
       (faction?.patrols?.length === 1 ? faction.patrols[0] : undefined))
     : undefined
   const { selected, unavailableIds: unavailableDetachmentIds, spent, pointsError, toggled } = detachmentChoice(faction, draft)
-  // The King of the Colosseum optional rule. Nothing offers it unasked: a roster only sees it
-  // at a size that plays it, and it borrows a disposition alone — never the detachment's
-  // rules, enhancements or stratagems.
+  // King of the Colosseum: shown only at a size that plays it, and it borrows a disposition alone, never the
+  // detachment's rules, enhancements or stratagems.
   const ownPoints = selected.some((detachment) => detachment.points == null) ? null : spent
   const offeredOptionalRules = optionalRules(draft.limit)
   const pickedRules = pickedOptionalRules(draft.limit, draft.optionalRules)
@@ -333,16 +324,13 @@ export function RosterSetupDialog({
               placeholder="Choose a rules version"
               popupClassName="min-w-80 max-w-[calc(100vw-2rem)]"
               value={draft.catalogueId}
-              groups={[
-                {
-                  label: '',
-                  items: editions.map((entry) => ({
-                    value: entry.id,
-                    label: rulesVersionLabel(entry),
-                    content: <RulesVersionLabel faction={entry} />,
-                  })),
-                },
-              ]}
+              groups={ungrouped(
+                editions.map((entry) => ({
+                  value: entry.id,
+                  label: rulesVersionLabel(entry),
+                  content: <RulesVersionLabel faction={entry} />,
+                })),
+              )}
               onValueChange={(catalogueId) => changeDraft({ ...draft, catalogueId })}
               className="mt-1 h-11"
             />
@@ -441,33 +429,11 @@ export function RosterSetupDialog({
       ) : null}
 
       {dispositions.length && !patrolSize ? (
-        <fieldset>
-          <legend className="rubric">Force disposition</legend>
-          <p className="mt-1 text-xs text-dim">
-            {dispositions.length > 1
-              ? 'Your detachments offer these. You choose one before each battle, or when you seal the list for an event. Pick one now to have it chosen already.'
-              : 'Your Force disposition helps decide your primary mission in battle.'}
-          </p>
-          <div className="phone-bleed mt-2 grid border-t border-edge sm:grid-cols-2 sm:gap-x-4">
-            {dispositions.map((entry) => {
-              const chosen = selectedDisposition === entry.id
-              return (
-                <button
-                  key={entry.id}
-                  type="button"
-                  onClick={() => {
-                    if (dispositions.length > 1) changeDraft({ ...draft, disposition: chosen ? null : entry.id })
-                  }}
-                  aria-pressed={chosen}
-                  className={`flex min-h-12 items-center gap-3 border-b border-edge bleed-px-2 text-left transition-colors ${chosen ? 'bg-parchment/6' : 'hover:bg-raised'}`}
-                >
-                  <ChoiceMark chosen={chosen} />
-                  <span className={dispositionTag(entry.id)}>{entry.name}</span>
-                </button>
-              )
-            })}
-          </div>
-        </fieldset>
+        <DispositionField
+          dispositions={dispositions}
+          selected={selectedDisposition}
+          onChoose={(disposition) => changeDraft({ ...draft, disposition })}
+        />
       ) : null}
 
       {/* A new roster is named from its army until the builder's List name renames it. */}
@@ -491,32 +457,12 @@ export function RosterSetupDialog({
 
       {/* A visitor's draft stays on their device, and signing up gives it the account's default access. */}
       {guest ? null : (
-        <div>
-          <Label className="eyebrow block" htmlFor="setup-visibility">
-            Access
-          </Label>
-          <Select
-            disabled={mode === 'convert'}
-            value={draft.visibility}
-            onValueChange={(visibility: RosterVisibility | null) => changeDraft({ ...draft, visibility: visibility ?? 'private' })}
-          >
-            <SelectTrigger id="setup-visibility" aria-describedby="setup-visibility-reach" className="mt-1 h-11 w-full">
-              <SelectValue>
-                {(visibility: unknown) => VISIBILITY_NAME[visibility as RosterVisibility] ?? VISIBILITY_NAME.private}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {ROSTER_VISIBILITIES.map((visibility) => (
-                <SelectItem key={visibility} value={visibility}>
-                  {visibilityDetail(visibility, patrolSize)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <p id="setup-visibility-reach" className="mt-1.5 text-xs text-dim">
-            {visibilityReach(draft.visibility, patrolSize)}
-          </p>
-        </div>
+        <AccessField
+          value={draft.visibility}
+          patrol={patrolSize}
+          disabled={mode === 'convert'}
+          onChange={(visibility) => changeDraft({ ...draft, visibility })}
+        />
       )}
     </div>
   )
@@ -596,8 +542,6 @@ export function RosterSetupDialog({
           changeDraft({
             ...draft,
             optionalRules: on ? draft.optionalRules.filter((id) => id !== rule.id) : [...draft.optionalRules, rule.id],
-            // Dropping a rule drops what it bought, so a list cannot keep playing a
-            // disposition it is no longer paying for.
             ...(on && rule.id === 'kotc-borrowed-disposition' ? { borrowedDetachmentId: null, disposition: null } : {}),
           })
         }}
@@ -636,5 +580,80 @@ export function RosterSetupDialog({
         </DialogContent>
       </Dialog>
     </>
+  )
+}
+
+function DispositionField({
+  dispositions,
+  selected,
+  onChoose,
+}: {
+  dispositions: readonly { id: string; name: string }[]
+  selected: string | null
+  onChoose: (id: string | null) => void
+}) {
+  return (
+    <fieldset>
+      <legend className="rubric">Force disposition</legend>
+      <p className="mt-1 text-xs text-dim">
+        {dispositions.length > 1
+          ? 'Your detachments offer these. You choose one before each battle, or when you seal the list for an event. Pick one now to have it chosen already.'
+          : 'Your Force disposition helps decide your primary mission in battle.'}
+      </p>
+      <div className="phone-bleed mt-2 grid border-t border-edge sm:grid-cols-2 sm:gap-x-4">
+        {dispositions.map((entry) => {
+          const chosen = selected === entry.id
+          return (
+            <button
+              key={entry.id}
+              type="button"
+              onClick={() => {
+                if (dispositions.length > 1) onChoose(chosen ? null : entry.id)
+              }}
+              aria-pressed={chosen}
+              className={`flex min-h-12 items-center gap-3 border-b border-edge bleed-px-2 text-left transition-colors ${chosen ? 'bg-parchment/6' : 'hover:bg-raised'}`}
+            >
+              <ChoiceMark chosen={chosen} />
+              <span className={dispositionTag(entry.id)}>{entry.name}</span>
+            </button>
+          )
+        })}
+      </div>
+    </fieldset>
+  )
+}
+
+function AccessField({
+  value,
+  patrol,
+  disabled,
+  onChange,
+}: {
+  value: RosterVisibility
+  patrol: boolean
+  disabled: boolean
+  onChange: (visibility: RosterVisibility) => void
+}) {
+  return (
+    <div>
+      <Label className="eyebrow block" htmlFor="setup-visibility">
+        Access
+      </Label>
+      <Select disabled={disabled} value={value} onValueChange={(visibility: RosterVisibility | null) => onChange(visibility ?? 'private')}>
+        <SelectTrigger id="setup-visibility" aria-describedby="setup-visibility-reach" className="mt-1 h-11 w-full">
+          <SelectValue>{(visibility: unknown) => VISIBILITY_NAME[visibility as RosterVisibility] ?? VISIBILITY_NAME.private}</SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          {ROSTER_VISIBILITIES.map((visibility) => (
+            <SelectItem key={visibility} value={visibility}>
+              {visibilityDetail(visibility, patrol)}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <p id="setup-visibility-reach" className="mt-1.5 text-xs text-dim">
+        {visibilityReach(value, patrol)}
+      </p>
+    </div>
   )
 }

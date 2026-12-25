@@ -29,10 +29,7 @@ import type { BattleSetup } from './useBattleSetup'
 
 const WAY: Record<string, Way> = { 'opponent-link': 'link', 'opponent-friend': 'friend', 'opponent-both': 'both' }
 
-/**
- * Everything a press on the checklist or a side's card opens over the battle page. Each is held in the page's history, so
- * the phone's Back closes it and the player lands where they were.
- */
+/** Each dialog is held in the page's history, so the phone's Back closes it. */
 export function SetupDialogs({
   setup,
   attachRoster,
@@ -264,7 +261,6 @@ function SetupDialog({
   )
 }
 
-/** One side's places, for a phone, whose list holds the armies while a wide screen keeps all of it on the side's card. */
 function PlayerPlaces({ setup, side, seated }: { setup: BattleSetup; side: number; seated: Side | undefined }) {
   return (
     <section data-format-side={side} className="space-y-3 border-b border-edge pb-4 last:border-b-0">
@@ -292,7 +288,6 @@ const STEP_DIALOGS: Record<DeployStep, { title: string; description: string }> =
   moves: { title: 'Pre-battle moves', description: 'Resolved after the first turn is rolled, starting with whoever takes it.' },
 }
 
-/** One deployment step for every army on the table, the viewer's side first, with the press that ticks it off the list. */
 function DeployStepDialog({ setup, problem }: { setup: BattleSetup; problem: string | null }) {
   const { dialog, table, closeDialog, tick } = setup
   const step = setup.items.find((item) => item.id === dialog && isDeployStep(item.kind))
@@ -329,7 +324,6 @@ function DeployStepDialog({ setup, problem }: { setup: BattleSetup; problem: str
 /** What a step's dialog holds, mounted only while it is open, so a refusal or a side read earlier never shows in the next. */
 function DeployStepBody({ setup, step, sides, problem }: { setup: BattleSetup; step: DeployStep; sides: Side[]; problem: string | null }) {
   const { view } = setup
-  /** The unit row whose move the latest refusal answers. */
   const [sentFrom, setSentFrom] = useState<string | null>(null)
   const placed = new Set(parseStored(placedSchema, useStoredValue(placedKey(view.token))))
   const [chosen, setChosen] = useState<number | null>(null)

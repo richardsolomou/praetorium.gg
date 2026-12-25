@@ -28,8 +28,7 @@ import { inSearchOrder, SEARCH_MIN_LENGTH } from '../../../core/referenceSearch'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '../../components/Dialog'
 import { ModuleLoadBoundary } from '../../components/ModuleLoadBoundary'
 
-// Shown only once search opens, so their datasheet and rules previews load then rather than with every page. New ones
-// ask for the code again after a failed download, which a `lazy` component never does.
+// Loaded once search opens; new ones ask for the code again after a failed download, which a `lazy` component never does.
 const searchParts = () => ({
   RecentSearches: lazy(() => import('./RecentSearches').then((module) => ({ default: module.RecentSearches }))),
   SearchResults: lazy(() => import('./SearchResults').then((module) => ({ default: module.SearchResults }))),
@@ -65,6 +64,7 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
   const { query: settled, typingSettled, data, isFetching, isPending, isError, refetch } = useGlobalSearch(trimmed, open)
   const results = useMemo(() => inSearchOrder(settled, [...matchingPages(settled), ...data]), [data, settled])
   const resultCount = results.length
+  const highlighted = Math.min(selectedIndex, resultCount - 1)
   const reportedQuery = useRef<string | null>(null)
   const searchStarted = useRef(false)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -151,10 +151,8 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
     <GlobalSearchContext value={context}>
       {children}
       <Dialog open={open} onOpenChange={(next) => changeOpen(next)}>
-        {/*
-         * Fitted so a phone keeps the page in view, and pinned near the top so the keyboard leaves the results showing.
-         * From `sm` the results area keeps one height, so the field never moves as results come and go.
-         */}
+        {/* Pinned near the top so the keyboard leaves the results showing; from `sm` the results area keeps one height, so
+            the field never moves. */}
         <DialogContent
           fit
           showCloseButton={false}
@@ -175,9 +173,7 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
                 aria-expanded={open}
                 aria-controls={listId}
                 aria-autocomplete="list"
-                aria-activedescendant={
-                  results.length && !partsFailed ? `${listId}-${Math.min(selectedIndex, results.length - 1)}` : undefined
-                }
+                aria-activedescendant={results.length && !partsFailed ? `${listId}-${highlighted}` : undefined}
                 value={query}
                 maxLength={80}
                 onChange={(event) => {
@@ -191,13 +187,12 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
                 }}
                 onKeyDown={(event) => {
                   if (event.nativeEvent.isComposing || !results.length || partsFailed) return
-                  const current = Math.min(selectedIndex, results.length - 1)
                   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                     event.preventDefault()
-                    setSelectedIndex((current + (event.key === 'ArrowDown' ? 1 : -1) + results.length) % results.length)
+                    setSelectedIndex((highlighted + (event.key === 'ArrowDown' ? 1 : -1) + results.length) % results.length)
                   } else if (event.key === 'Enter') {
                     event.preventDefault()
-                    void go(results[current]!)
+                    void go(results[highlighted]!)
                   } else if ((event.key === 'Home' || event.key === 'End') && event.ctrlKey) {
                     event.preventDefault()
                     setSelectedIndex(event.key === 'Home' ? 0 : results.length - 1)
@@ -252,7 +247,7 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
                     results={results}
                     query={settled}
                     listId={listId}
-                    selectedIndex={Math.min(selectedIndex, results.length - 1)}
+                    selectedIndex={highlighted}
                     onSelect={(result) => void go(result)}
                   />
                   {partsFailed ? <OnShown onShown={() => setPartsFailed(false)} /> : null}

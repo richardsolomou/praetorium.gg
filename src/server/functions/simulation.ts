@@ -19,7 +19,6 @@ import { matchupInputs } from '../../shared/matchupInputs'
 import { datasheetCombatant } from '../../shared/rosterCombatRules'
 import { withVsDataSaves } from '../../shared/vsDataSaves'
 
-/** Favourites and remembered pairings under the IDs the faction index advertises (`servedFactionIds`). */
 const servedFactions = async () => servedFactionIds((await app().factionsFor())?.factions ?? [])
 
 export const combatantDatasheets = createServerFn({ method: 'POST' })
@@ -32,8 +31,8 @@ export const combatantDatasheets = createServerFn({ method: 'POST' })
   )
 
 /**
- * Runs `work` with calculations on the pool, at most a call's share of them (`COMBAT_BATCH_SIZE`) at a time, as the pool
- * refuses everyone's past its limit. Those still waiting stop with the first that fails, or once the caller leaves.
+ * At most a call's share (`COMBAT_BATCH_SIZE`) runs at a time, as the pool refuses everyone's past its limit; those
+ * still waiting stop with the first that fails, or once the caller leaves.
  */
 async function withCalculations<T>(work: (calculate: (requests: readonly CombatRequest[]) => Promise<CombatAnswer[]>) => Promise<T>) {
   const controller = new AbortController()
@@ -58,7 +57,7 @@ export const calculateCombatBatch = createServerFn({ method: 'POST' })
 /** The most units the simulator joins to one, as a shared link holds them. */
 const MAX_JOINED = 7
 
-/** A side as the simulator's screen fields it from `combatantDatasheet`'s answer for the same unit. */
+/** As the simulator's screen fields it from `combatantDatasheet`'s answer for the same unit. */
 async function matchupSide({ rules, ...data }: z.output<typeof matchupEstimateSchema>['attacker']) {
   const loaded = await app().catalogueFor(data.catalogueId)
   const combatant = loaded && datasheetCombatant(loaded, await app().rulesFor(data.catalogueId), data)
@@ -72,8 +71,8 @@ async function matchupSide({ rules, ...data }: z.output<typeof matchupEstimateSc
 }
 
 /**
- * A matchup's weapon choices and result in one answer, for a screen still loading the units, with what they were worked out
- * from (`matchupInputs`). Null where a unit does not load, which the screen then names.
+ * One answer for a screen still loading the units, with what it was worked out from (`matchupInputs`); null where a
+ * unit does not load, which the screen then names.
  */
 export const estimateMatchup = createServerFn({ method: 'POST' })
   .validator(matchupEstimateSchema)

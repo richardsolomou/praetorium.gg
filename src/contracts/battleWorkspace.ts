@@ -6,8 +6,8 @@ export type BattleWorkspace = {
   log: LoggedCommand[]
   serverSeq: number
   serverNow: number
-  /** Who referees the battle, which the log names only by id. */
+  /** The log names the referee only by ID. */
   refereeName?: string
-  /** Whether the page says the battle doesn't count on the leaderboard, as `BattleView` does, since no log says all of it. */
+  /** As `BattleView` says it, since no log says all of it. */
   offLeaderboard?: true
 }

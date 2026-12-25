@@ -17,7 +17,7 @@ import { isPracticeSeat, mayQuickStartPractice } from '../core/newBattle'
 import { captureBattleCommand } from './battleTelemetry'
 import { captureMutation } from './mutationTelemetry'
 
-/** VS Data picks of a unit's models and no wargear changes, keyed `<faction>.<unit>.<model>`. */
+/** Keyed `<faction>.<unit>.<model>`. */
 function vsModels(faction: string) {
   return (unit: string, models: Record<string, number>) => ({
     models: Object.fromEntries(Object.entries(models).map(([model, count]) => [`${faction}.${unit}.${model}`, count])),
@@ -28,9 +28,8 @@ const sm = vsModels('space-marines')
 const nid = vsModels('tyranids')
 
 /**
- * The two sample armies, named by IDs only: the catalogue the server loads prices and describes them, so no rules text or
- * catalogue copy lives here. Each pick carries its VS Data models beside the legacy entry ID, so it builds from VS Data
- * whether or not the loaded catalogue still has its tree.
+ * Named by IDs only, so no rules text or catalogue copy lives here; each pick carries its VS Data models beside the
+ * legacy entry ID, so it builds whether or not the loaded catalogue still has its tree.
  */
 const SAMPLE_ARMIES = [
   {
@@ -88,7 +87,6 @@ const SAMPLE_ARMIES = [
 
 const [VISITOR, OPPONENT] = SAMPLE_SEATS
 
-/** The visitor plays the Space Marines and, as in a practice battle, answers for the Tyranids too. */
 const SAMPLE = {
   battle: { id: SAMPLE_BATTLE_TOKEN, token: SAMPLE_BATTLE_TOKEN, createdAt: Date.UTC(2026, 0, 1, 18) },
   players: [
@@ -101,7 +99,7 @@ type Log = LoggedCommand[]
 /** How far apart the sample's commands are recorded, so its clock and timeline read like a game at a table. */
 const COMMAND_GAP_MS = 47_000
 
-/** A fixed sequence from `seed`, so a command replays to the same card draw every time it is sent. */
+/** Fixed by `seed`, so a command replays to the same card draw every time it is sent. */
 function seededIndex(seed: number) {
   let value = seed
   return (limit: number) => {
@@ -126,7 +124,7 @@ async function fieldedArmy(army: (typeof SAMPLE_ARMIES)[number]) {
     rules,
   )
   if (!priced) throw new Error(`${army.name} could not be priced`)
-  // A catalogue update can drop a pick or raise its cost: the sample then fails to build instead of fielding a list no
+  // A catalogue update can drop a pick or raise its cost, so the sample fails to build rather than field a list no
   // battle would accept.
   const problem = rosterUseError(priced, saved)
   if (problem) throw new Error(`${army.name} can't be fielded: ${problem}`)
@@ -143,16 +141,12 @@ async function fieldedArmy(army: (typeof SAMPLE_ARMIES)[number]) {
 
 type SetupScreen = { view: BattleView; missions: { side: number; mission: { id: string; deploymentIds: string[] } | null }[] }
 
-/**
- * Fields both sample armies and sets up a guided battle the way the setup page does, then begins it. `apply` appends one
- * command and answers the screen after it.
- */
+/** `apply` appends one command and answers the screen after it. */
 export async function sampleSetup(me: string, opponent: string, apply: (command: Command) => Promise<SetupScreen>, rules: LoadedRules) {
   const [mine, theirs] = await Promise.all(SAMPLE_ARMIES.map(fieldedArmy))
   await apply({ kind: 'attach-roster', playerId: me, roster: mine!, prep: null, painted: true })
   let screen = await apply({ kind: 'attach-roster', playerId: opponent, roster: theirs!, prep: null, painted: true })
 
-  // The first printed layout for this matchup on a deployment the missions allow.
   const matchups = new Set(terrainMatchupIds(SAMPLE_ARMIES.map((army) => army.disposition)))
   const allowed = new Set(screen.missions.flatMap(({ mission }) => mission?.deploymentIds ?? []))
   const terrain = rules.terrainLayouts.find(
@@ -161,7 +155,6 @@ export async function sampleSetup(me: string, opponent: string, apply: (command:
   )
   if (terrain?.deploymentId) screen = await apply({ kind: 'set-battlefield', patternId: terrain.deploymentId, terrainLayoutId: terrain.id })
 
-  // Tactical mission cards for both sides, as the setup's mission step writes them.
   for (const [side, playerId] of [
     [0, me],
     [1, opponent],
@@ -181,7 +174,7 @@ export async function sampleSetup(me: string, opponent: string, apply: (command:
   return apply({ kind: 'begin-battle', firstPlayerId: me })
 }
 
-/** What a player at the table would do next, in order of preference, or nothing once the visitor's second turn is ready. */
+/** In order of preference; nothing once the visitor's second turn is ready. */
 function openingCandidates(log: Log, scoredTurns: Set<string>): Command[] {
   const state = localBattleState(SAMPLE.players, log)
   const active = state.players.find((player) => player.id === state.activePlayerId)
@@ -216,7 +209,6 @@ function openingCandidates(log: Log, scoredTurns: Set<string>): Command[] {
   ]
 }
 
-/** `command` appended to `log` under the rules a stored battle is held to, or why they refuse it. */
 function appended(log: Log, command: Command, rules: LoadedRules, at: number): { log: Log } | { refusal: string } {
   try {
     const result = appendWithRules({ players: SAMPLE.players, log }, VISITOR, command, rules, at, seededIndex(log.length + 1))
@@ -227,7 +219,6 @@ function appended(log: Log, command: Command, rules: LoadedRules, at: number): {
   }
 }
 
-/** The battle set up and played to the start of the visitor's second turn, with a few points scored on the way. */
 async function sampleOpening(): Promise<Log> {
   const rules = await app().rulesFor()
   if (!rules) throw new Error('No rules are loaded')
@@ -269,7 +260,7 @@ async function sampleOpening(): Promise<Log> {
   throw new Error(`The sample battle's opening stopped in round ${state.round}, ${state.phase} phase`)
 }
 
-/** The opening built from the catalogue the server loads now, built again when a refresh replaces it. */
+/** Built again when a refresh replaces the catalogue. */
 let opening: { generation: object; log: Promise<Log> } | null = null
 
 function currentOpening() {
@@ -284,9 +275,8 @@ function currentOpening() {
 }
 
 /**
- * The sample battle after the visitor's commands, which the browser keeps and sends back whole: the server stores
- * nothing. They replay onto the same opening with draws seeded by their place in the log, so they always fold the same
- * way. A command the rules refuse ends the replay there and says why.
+ * The browser keeps the commands and sends them back whole, so the server stores nothing; draws are seeded by their
+ * place in the log so they always fold the same way, and a refused command ends the replay there.
  */
 export async function sampleBattle(commands: readonly Command[]) {
   const [rules, start] = await Promise.all([app().rulesFor(), currentOpening()])
@@ -317,9 +307,8 @@ export async function sampleBattle(commands: readonly Command[]) {
 }
 
 /**
- * Skips setup on the caller's own fresh draft: seats a practice opponent as playing both sides does, fields both sample
- * armies, picks the battlefield and mission cards, and begins round 1. Each command is an ordinary append, checked
- * against the sequence it was worked out from, so a second tap, or a change from another device meanwhile, stops it.
+ * Each command is an ordinary append, checked against the sequence it was worked out from, so a second tap, or a change
+ * from another device meanwhile, stops it.
  */
 export async function quickStartPractice(token: string, userId: string) {
   const { service } = app()
@@ -333,16 +322,14 @@ export async function quickStartPractice(token: string, userId: string) {
   const refused = () => new Response('only a new draft nobody else has joined, with no army chosen yet, can skip setup', { status: 409 })
   const first = (await seated()).view
   if (!mayQuickStartPractice(first)) throw refused()
-  // Seats only the one place checked above: a 409 is a tap seating it at the same moment, or a place added since, which
-  // stays open for a person. Once the practice opponent sits there, as after a quick start that failed partway, the
-  // appends' sequence check below stops a second tap instead.
+  // A 409 is a tap seating it at the same moment, or a place added since, which stays open for a person.
   if (first.players.length === 1)
     await service.playBothSides(token, userId, 1).catch((error: unknown) => {
       throw error instanceof Response && error.status === 409 ? refused() : error
     })
   let screen = await seated()
-  // Checked again on the screen the appends start from: another device may have chosen an army or added a place, or
-  // someone joined through the link, since the check above, and that setup is theirs to keep.
+  // Checked again on the screen the appends start from: another device or a joining player may have changed the setup
+  // since, and that is theirs to keep.
   const opponent = screen.view.players.find((player) => !player.isViewer)
   if (!mayQuickStartPractice(screen.view) || !opponent || !isPracticeSeat(opponent) || screen.view.players.length !== 2) throw refused()
   let battleId = ''
@@ -355,7 +342,7 @@ export async function quickStartPractice(token: string, userId: string) {
       const answer = await service.submit(token, userId, screen.view.seq, command, rules, undefined, false)
       battleId = answer.battleId
       await captureBattleCommand(userId, answer.battleId, command, answer, performance.now() - startedAt, 'direct')
-      // A stale answer is another tap or device that got there first; a refusal is the rules', and says why.
+      // Stale means another tap or device got there first; a refusal is the rules'.
       if (answer.result.outcome === 'stale') throw refused()
       if (answer.result.outcome === 'refused') throw new Response(answer.result.reason, { status: 409 })
       screen = answer.screen

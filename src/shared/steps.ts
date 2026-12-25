@@ -1,4 +1,4 @@
-/** Synchronous work that marks with each `yield` a point where a background run may let other work in. */
+/** Each `yield` marks a point where a background run may let other work in. */
 export type Steps<T> = Generator<void, T, void>
 
 export function completeSteps<T>(steps: Steps<T>): T {
@@ -8,7 +8,7 @@ export function completeSteps<T>(steps: Steps<T>): T {
   }
 }
 
-/** One result built from steps, all at once by `get` or a step at a time by `step`, each continuing the other's progress. */
+/** `get` runs it all at once and `step` a step at a time, each continuing the other's progress. */
 export type Stepwise<T> = { get: () => T; step: () => boolean }
 
 export function stepwise<T>(start: () => Steps<T>): Stepwise<T> {

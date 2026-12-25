@@ -2,17 +2,14 @@ import { getSessionCookie } from 'better-auth/cookies'
 import { constantTimeEqual, makeSignature } from 'better-auth/crypto'
 
 /**
- * Signed-out public page renders allowed at once. Rendering is CPU work on the one request thread, so a crawler
- * asking for hundreds of distinct pages, which no edge cache holds, queues every player and the health check behind
- * it. Ordinary signed-out traffic, a couple of pages a second, rarely has more than one or two in flight.
+ * Rendering is CPU work on the one request thread, so without a cap a crawler asking for hundreds of uncached pages
+ * queues every player and the health check behind it.
  */
 const RENDERS_AT_ONCE = 8
 
 /**
- * Runs `render` unless the limit is reached, when it answers a 503 the crawler can retry instead.
- *
- * Only public reads without a signed session cookie come here, so players and the app's own server function calls
- * are never turned away.
+ * Answers a retryable 503 over the limit; only public reads without a signed session cookie come here, so players are
+ * never turned away.
  */
 export function publicPageLoad(limit = RENDERS_AT_ONCE) {
   let running = 0
@@ -28,9 +25,8 @@ export function publicPageLoad(limit = RENDERS_AT_ONCE) {
 }
 
 /**
- * Whether the request carries a session cookie Better Auth signed with `secret`, checked as Better Auth's
- * `getSignedCookie` does (`<token>.<HMAC-SHA256>`) but without looking the session up, so a crawler cannot skip the
- * limit with a made-up cookie and the check costs no database read. A revoked session's cookie still passes.
+ * Checks the signature as Better Auth's `getSignedCookie` does (`<token>.<HMAC-SHA256>`) without a session lookup, so a
+ * made-up cookie cannot skip the limit and the check costs no database read; a revoked session's cookie still passes.
  */
 export async function signedSessionCookie(request: Request, secret: string) {
   const value = secret ? getSessionCookie(request) : null

@@ -2,11 +2,9 @@ import { countFacets } from '../../../core/facetCounts'
 import type { Facet } from '../../../core/listFilter'
 import { rosterAssessmentValues } from '../../../core/rosterDiscovery'
 
-/** The filters a saved list is counted under: the chooser's, of which a profile's are a part. */
 export const SAVED_ROSTER_FACETS = ['faction', 'detachment', 'size', 'legality', 'points'] as const
 type SavedRosterFacet = (typeof SAVED_ROSTER_FACETS)[number]
 
-/** A saved list as the roster choosers and a player's profile filter it. */
 export type SavedRosterCountRow = {
   /** Its faction's slug, `null` for a faction the index does not hold, `undefined` while the index loads. */
   faction: string | null | undefined
@@ -26,8 +24,8 @@ function valuesOf(row: SavedRosterCountRow, key: SavedRosterFacet): readonly str
 }
 
 /**
- * How many lists each choice would show beside the other filters. A filter whose count could include a list not yet
- * priced shows none while a legality or points filter is on, rather than a nought that may be wrong.
+ * A filter whose count could include a list not yet priced shows none while a legality or points filter is on, rather
+ * than a nought that may be wrong.
  */
 export function savedRosterCounts(rows: readonly SavedRosterCountRow[], facets: Partial<Record<SavedRosterFacet, Facet>>) {
   return countFacets(rows, { keys: SAVED_ROSTER_FACETS, chosen: facets, valuesOf })

@@ -9,7 +9,6 @@ import { ROSTER_ROW, rosterCardStyle, ROSTER_ROW_FOOT, ROSTER_ROW_LINK, ROSTER_R
 import { OwnerLink } from './OwnerLink'
 
 export type LentRoster = Awaited<ReturnType<typeof rostersLentToMe>>[number]
-/** A list someone else saved, with who lent it where it was lent. */
 type OthersRoster = Pick<LentRoster, 'summary' | 'points' | 'problem'> & { owner?: LentRoster['owner'] }
 
 /** Rosters friends have lent this player, or a player's public lists for their referee: links in the library, choices when fielding an army. */
@@ -23,7 +22,6 @@ export function LentRosterList({
   rosters: readonly OthersRoster[]
   selectedId?: string | null
   disabled?: boolean
-  /** The list whose choice is still on its way. */
   busyId?: string | null
   onChoose?: (roster: SavedRoster) => void
 }) {

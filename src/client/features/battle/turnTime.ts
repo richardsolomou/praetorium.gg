@@ -1,4 +1,3 @@
-/** Minutes and seconds, with hours once a stretch passes one. */
 export function formatDuration(ms: number): string {
   const seconds = Math.floor(ms / 1000)
   const pad = (value: number) => String(value).padStart(2, '0')

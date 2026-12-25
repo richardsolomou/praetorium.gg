@@ -69,19 +69,15 @@ function useCombatantDatasheet({
   }).data
 }
 
-/** The battle whose frozen copy of the army a datasheet's choices are read from, where its rules version has left the snapshot. */
 export type FrozenFrom = { token: string; playerId: string; rosterSeq: number }
 
 /**
- * A battle a list's picks are kept in, with the list as it was fielded, the places of its units destroyed now, and the
- * army's uses of its army-wide picks the battle recorded, which are its pick there in place of any the list keeps:
- * `record` records a use this round, where the device plays the army while the battle runs.
+ * Picks are kept with the list as it was fielded and the places of its destroyed units; army-wide uses the battle
+ * recorded stand in place of any the list keeps, and `record` is given where the device plays the army while the battle
+ * runs.
  */
 export type ChoiceBattle = PicksBattle & {
-  /**
-   * Where the unit's own picks are kept, where its army holds a split unit: its place among `fielded`, which gives a second
-   * half one of its own, and `fielded` as it stands.
-   */
+  /** The unit's place among `fielded`, which gives a split unit's second half one of its own, and `fielded` as it stands. */
   kept?: { place: number; standing: readonly { attachedTo?: number }[] }
   fielded: readonly { attachedTo?: number }[]
   fallen: readonly number[]
@@ -95,14 +91,10 @@ export type ChoiceBattle = PicksBattle & {
   }
 }
 
-/**
- * What a datasheet in a battle reads of its unit's own picks (`UnitPickSource`), its Stratagems' picks aside, which its own
- * read holds. `record` records the unit's own use, where this device plays the army while the battle runs.
- */
 export type UnitChoiceRead = Omit<UnitPickSource, 'army'> & {
   /**
-   * Whether every unit it stands for has been read, so a pick isn't read as missing while its holder loads, and the army's
-   * other units, or their read failed, so its own picks still show.
+   * False until every unit it stands for has been read, so a pick isn't read as missing while its holder loads; a failed
+   * read settles too, so its own picks still show.
    */
   settled: boolean
   /** The army's other units and the picks its units give, as a pick given to this one is read across them. */
@@ -112,10 +104,7 @@ export type UnitChoiceRead = Omit<UnitPickSource, 'army'> & {
 
 const NO_PLACE = { place: null, standing: [] }
 
-/**
- * The rules whose option the player picks during the battle for the selected unit, and its datasheet as the picked
- * options leave it. An army-wide pick follows the player from unit to unit; any other, as an Order, is the unit's own.
- */
+/** An army-wide pick follows the player from unit to unit, while any other, as an Order, is the unit's own. */
 export function useBattleChoices({
   scope,
   catalogueId,
@@ -127,7 +116,6 @@ export function useBattleChoices({
   fielded,
   frozenFrom,
 }: {
-  /** Whose picks these are, as a list or an army in a battle; none turns the choices off. */
   scope: string | undefined
   catalogueId: string
   entryId: string | undefined
@@ -135,9 +123,8 @@ export function useBattleChoices({
   /** The picks the datasheet is read with, so a rule from a unit no longer attached leaves the choices. */
   picks: readonly RosterPick[]
   /**
-   * The battle the list is fielded in, none outside one: a unit's choices are read and kept against the list as fielded
-   * and its losses in the battle's order, so each part a loss cuts from an attached unit starts from what the unit
-   * showed and picks for itself after.
+   * A unit's choices are read and kept against the list as fielded and its losses in the battle's order, so each part
+   * cut from an attached unit starts from what the unit showed.
    */
   battle?: ChoiceBattle
   pickIndex: number | null
@@ -146,8 +133,7 @@ export function useBattleChoices({
 }) {
   const enabled = scope !== undefined
   const stored = useBattleChoicePicks(scope)
-  // A destroyed unit's rules, as a nearby unit's aura, no longer reach this one, so they offer no choice; the unit's own
-  // place stays read, so a destroyed unit still shows its own.
+  // A destroyed unit's rules, as a nearby unit's aura, offer no choice, but the unit's own place stays read, so it still shows its own.
   const inactivePicks = (battle?.fallen ?? []).filter((index) => index !== pickIndex)
   const data = useCombatantDatasheet({ enabled, catalogueId, entryId, detachmentIds, picks, pickIndex, inactivePicks, fielded, frozenFrom })
   const choices = useMemo(() => (enabled && data ? battleChoices(data.rules, data.battleChoiceAllowances) : []), [enabled, data])
@@ -170,10 +156,9 @@ export function useBattleChoices({
       choice.selected && !unitPick(choice)?.length ? undefined : choice.armyWide ? stored.picks.army[choice.rule.name] : unitPick(choice)
     return saved && savedBattleChoice(choice, saved)
   }
-  // What the chips light: what is active, and beside it, as the panel's row lights it, an option this device pressed this
-  // round that isn't active yet, as the player going second presses a pick before the army's own Command phase, so the
-  // chip shows the press and pressing it again takes it back knowingly; one synced past the limits stays unlit, as the
-  // valid pick holds. The unit's effects read only what is active.
+  // Beside what is active, lights an option this device pressed this round that isn't active yet, as the player going
+  // second presses before the army's own Command phase, but not one synced past the limits; the unit's effects read only
+  // what is active.
   const litOf = (choice: BattleChoice) => {
     const shown = pickOf(choice)
     const rule = choice.rule.name
@@ -199,8 +184,7 @@ export function useBattleChoices({
       }),
     ),
   )
-  // In a battle the unit's own pick sits beside the army's, in its place or added to it, and some units are held to some
-  // options whatever the army picks, as the Death Company to Assault Doctrine.
+  // Some units are held to some options whatever the army picks, as the Death Company to Assault Doctrine.
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
   const ownPicks = useStableValue<Record<string, UnitPickShown>>(
     Object.fromEntries(
@@ -258,8 +242,7 @@ export function useBattleChoices({
       const choice = choices.find((candidate) => candidate.rule.name === rule)
       if (!choice) return
       if (logged(choice)) {
-        // The one option the press added, or else took off, pressed as on the side panel, which sends nothing its
-        // limits refuse.
+        // Pressed as on the side panel, which sends nothing its limits refuse.
         const shown = litOf(choice) ?? []
         const label = options.findLast((option) => !shown.includes(option)) ?? shown.find((option) => !options.includes(option))
         const limited = label === undefined ? null : press(choice, label)
@@ -298,18 +281,15 @@ type Props = {
   choices: readonly BattleChoice[]
   chosen: Readonly<Record<string, readonly string[]>>
   onChoose: (rule: string, options: readonly string[]) => void
-  /** The rules shown but not picked here. */
   locked?: readonly string[]
   /** Each rule's options a press of is refused, as the side panel refuses it. */
   refused?: Readonly<Record<string, readonly string[]>>
   /** In a battle, the unit's own pick of each army-wide rule, beside the army's. */
   unitPicks?: Readonly<Record<string, UnitPickShown>>
-  /** Presses an option of the unit's own pick; none where this device only reads it. */
   onUnitPress?: (rule: string, index: number, label: string) => void
   /** Opens a pick for the unit alone, For this unit. */
   onOpenUnitPick?: (rule: string) => void
   rules: Datasheet['keywordRules']
-  /** Whose records each rule's summary is read from, as the unit's datasheet reads them. */
   owners: CombatRuleOwners
 }
 
@@ -348,8 +328,8 @@ function switchNote({ options, armyWide }: BattleChoice) {
 }
 
 /**
- * One switch's chip, with its rule's card on hover, which a click closes so the changed values show; a touch, which has
- * no hover, opens the card as it toggles the switch and pins it, through the click, until the player presses outside.
+ * A touch, which has no hover, opens the rule's card as it toggles the switch and pins it, through the click, until the
+ * player presses outside.
  */
 function SwitchChip({ choice, rules, owners }: { choice: BattleChoice } & Pick<Props, 'rules' | 'owners'>) {
   const { open, onOpenChange, show } = usePressTooltip()
@@ -435,8 +415,8 @@ export function BattleChoices({
           const short = battleChipLabels(rule.name, options)
           // Another rule keeps some options active on top of the pick, as Adept of the Codex keeps Tactical Doctrine.
           const unitPick = unitPicks?.[rule.name]
-          // An option a Stratagem or another unit makes of several together for one unit, as Both · Transcendent
-          // Cogitation, is that unit's pick, so the army's row offers it only while the army holds it from before.
+          // An option made of several together for one unit, as Both · Transcendent Cogitation, is that unit's pick, so
+          // the army's row offers it only while the army holds it from before.
           const given = new Set(unitPick?.groups.flatMap(({ group }) => (group.from && group.source ? [group.source] : [])))
           const pickable = options.filter(
             ({ label, combines }) =>

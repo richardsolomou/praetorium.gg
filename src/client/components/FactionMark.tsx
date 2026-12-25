@@ -3,10 +3,10 @@ import type { CatalogueEdition } from '../../core/catalogueEdition'
 import { factionColour, relativeLuminance } from '../../core/factionColours'
 import { RulesVersionBadge } from './RulesVersionBadge'
 
-/** Below about 2:1 against the void background a mark disappears, so it keeps its own colour and gains a light edge in its own hue instead. */
+/** Below about 2:1 against the void background a mark disappears, so it gains a light edge in its own hue. */
 const isFaint = (colour: string) => (relativeLuminance(colour) ?? 1) < 0.07
 
-// A mask clips a filter on the same element, so a wrapper draws the edge: four unblurred shadows, one per side, for a crisp ring.
+// A mask clips a filter on the same element, so a wrapper draws the edge as four unblurred shadows.
 const edge = (colour: string) => {
   const light = `oklch(from ${colour} 0.6 c h)`
   return ['0.5px 0', '-0.5px 0', '0 0.5px', '0 -0.5px'].map((offset) => `drop-shadow(${offset} 0 ${light})`).join(' ')
@@ -29,7 +29,6 @@ export function FactionMark({
   faction: FactionPresentation
   edition?: FactionPresentation['edition']
   size?: 'sm' | 'md' | 'lg'
-  /** Sizes the mark in place of `size`. */
   className?: string
   colour?: string
 }) {

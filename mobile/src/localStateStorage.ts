@@ -10,8 +10,8 @@ const storageName = (owner: string) => `local-work-${hexCodes(owner).join('-')}`
 
 const at = ({ epoch, state }: StoredState) => ({ epoch, revision: state?.revision ?? 0 })
 /**
- * What each account's newest file holds, from the last read or save. Only this shell writes the files, so a save compares
- * with this instead of reading and checking all the work it replaces.
+ * Each account's newest file as last read or saved: only this shell writes them, so a save compares with this instead
+ * of re-reading.
  */
 const held = new Map<string, ReturnType<typeof at>>()
 
@@ -22,7 +22,7 @@ export function readLocalState(owner: string): StoredState {
     const state = data.state === null ? null : parseLocalState(data.state)
     if (data.state !== null && !state) return null
     const stored = { epoch: data.epoch, state }
-    // An older copy stands in for one that would not read just now, which may still hold newer work: a save must look again.
+    // An older copy may stand in for a newer one that would not read just now, so a save must look again.
     if (newest) held.set(owner, at(stored))
     return stored
   })
@@ -33,7 +33,9 @@ export function readLocalState(owner: string): StoredState {
   return initial
 }
 
-/** Saves `state`, already checked by `parseNativeActionRequest`; `brief` leaves it out of the answer to a save that lands. */
+/**
+ * `state` is already checked by `parseNativeActionRequest`; `brief` leaves it out of the answer to a save that lands.
+ */
 export function storeLocalState(
   owner: string,
   state: LocalState | null,
@@ -49,9 +51,9 @@ export function storeLocalState(
     if (!expected(at(previous))) return { ...previous, saved: false }
   }
   const next = state ? { epoch, state } : { epoch: storageId(), state: null }
-  // The state alone may take the whole limit, as a read allows it, so the epoch around it comes on top.
+  // The limit is on the state alone, so the epoch around it comes on top.
   const limit = MAX_LOCAL_STATE_BYTES + jsonByteLength({ epoch: next.epoch, state: null }) - 'null'.length
-  // Forgotten until the write lands: one that fails halfway leaves only the files to say what they hold.
+  // Forgotten until the write lands, since one that fails halfway leaves only the files to say what they hold.
   held.delete(owner)
   writeSavedState(storageName(owner), next, id, limit, { retainPrevious: Boolean(state) })
   held.set(owner, at(next))

@@ -1,14 +1,12 @@
 import { beyondTargeting } from '../../../core/combat'
 import { type CombatRuleChoice, fightsBack, reachesWeapon } from '../../../core/combatRules'
 
-/** A ranged weapon the unit carries, by its name and Range in inches. */
 type RangedWeapon = { name: string; range: number }
 
 /**
- * What a switched-on rule does at the distance set, where the distance decides it, so a rule that changes nothing there
- * never reads as if it did: a limit on who can target the unit, which holds once a distance is set, or mortal wounds that
- * come with attacks. So does one that lets destroyed models answer, whose line stands only for one attacker (`several`).
- * Undefined for any other rule, and where the rule does what it says.
+ * So a rule that changes nothing at the distance set never reads as if it did; one that lets destroyed
+ * models answer stands only for one attacker (`several`), and undefined means the rule does what it says
+ * or no distance decides it.
  */
 export function ruleReach(
   { effects }: Pick<CombatRuleChoice, 'effects'>,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { combatRuleChoices, combatRuleDefault, combatRuleRecord } from '../core/combatRules'
+import { combatRuleChoices, combatRuleDefault, combatRuleNotCalculated } from '../core/combatRules'
 import type { CombatFacts } from '../core/combatReading'
 import { bookOf, categories } from './catalogue.fixtures'
 import type { LoadedRules } from '../shared/rules'
@@ -19,6 +19,7 @@ import {
 } from './vsOnly.fixtures'
 import { vsRosterDefinitions } from '../shared/vsDataLegality'
 import { vsProfilesIndex } from '../shared/vsDataProfiles'
+import { record } from '../core/vsRecord.fixtures'
 
 const aura =
   'While a friendly **ARMY** unit (excluding **MONSTER** and **TITANIC** units) is within 6" of this model, each time a model in that unit makes an attack, if that model has the **CULT** keyword or that enemy unit is the closest eligible target, that attack has the [SUSTAINED HITS 1] ability.'
@@ -57,7 +58,6 @@ describe('roster support rules', () => {
 describe("the rules a list's army, its bought Detachment and their Stratagems bring by their VS Data records", () => {
   const army = spaceMarines.faction
   const ruleOf = (name: string) => `${gladiusTaskForce.id}.${name}`
-  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const released = vsOnlyLoaded(
     joinedRecords(squadProfileRecords, {
       definitions: {
@@ -200,7 +200,7 @@ describe("the rules a list's army, its bought Detachment and their Stratagems br
   it('lists a Stratagem its record reads nothing for in both phases, as not calculated', () => {
     const read = fought()
     const feint = read.find((rule) => rule.name === 'Feint')
-    expect([feint?.phases, combatRuleRecord([read], {}).unsupported.includes('Feint')]).toEqual([['ranged', 'melee'], true])
+    expect([feint?.phases, combatRuleNotCalculated(feint!, ['attacker', 'defender'])]).toEqual([['ranged', 'melee'], true])
   })
 
   it('offers a Stratagem that lets destroyed models fight, off until the player uses it, and lists one that only slows an enemy', () => {
@@ -211,7 +211,9 @@ describe("the rules a list's army, its bought Detachment and their Stratagems br
       ['Destroyed models fight on 4+, as their unit does'],
       ['melee'],
     ])
-    expect(combatRuleRecord([read], {}).unsupported).toContain('Snare')
+    expect(read.filter((rule) => rule.name === 'Snare').map((rule) => combatRuleNotCalculated(rule, ['attacker', 'defender']))).toEqual([
+      true,
+    ])
   })
 
   it('marks Feint, whose record holds no facts, as unrecorded, but not Ambush, whose record holds its combat back', () =>
@@ -224,7 +226,6 @@ describe("the rules a list's army, its bought Detachment and their Stratagems br
 
 describe("a unit's own VS Data records without a reading", () => {
   const scout = 'space-marines.test-scout'
-  const definition = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   // Vigil's record writes no combat block, Watch has no record, Ambush's combat block is held back, March's is null and
   // Shroud's record states only the unit's detection range.
   const names = {
@@ -237,7 +238,7 @@ describe("a unit's own VS Data records without a reading", () => {
   const released = vsOnlyLoaded({
     definitions: {
       unit: {
-        [scout]: definition('Test Scout', {
+        [scout]: record('Test Scout', {
           faction: spaceMarines.faction,
           coreAbilities: [],
           factionKeywords: ['ADEPTUS ASTARTES'],
@@ -246,10 +247,10 @@ describe("a unit's own VS Data records without a reading", () => {
           abilities: Object.keys(names),
         }),
       },
-      model: { [`${scout}.scout`]: definition('Test Scout', { unit: scout, min: 1, max: 1, wargear: {} }) },
+      model: { [`${scout}.scout`]: record('Test Scout', { unit: scout, min: 1, max: 1, wargear: {} }) },
       // A unit VS Data prints no stat line for fields no sheet, so the simulator projects nothing for it.
       'unit-profile': {
-        [`${scout}.line`]: definition('Test Scout', {
+        [`${scout}.line`]: record('Test Scout', {
           unit: scout,
           movement: 6,
           toughness: 4,
@@ -297,7 +298,7 @@ describe("a unit's own VS Data records without a reading", () => {
   it('lists each gap as not calculated and unrecorded, as the army rule of that record is', () =>
     expect(
       rosterCombatant(loaded, null, { ...list, picks: [{ entryId, vs: vsFirstPickOf(loaded, list, entryId)! }], pickIndex: 0 })!
-        .rules.filter((rule) => combatRuleRecord([[rule]], {}).unsupported.length)
+        .rules.filter((rule) => combatRuleNotCalculated(rule, ['attacker', 'defender']))
         .map(({ name, unrecorded }) => [name, Boolean(unrecorded)]),
     ).toEqual([
       ['Vigil', true],

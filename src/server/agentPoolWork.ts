@@ -1,11 +1,11 @@
 /** Agents send several heavy calls at once when comparing units or lists, so a few wait their turn before any is refused. */
-const MAX_WAITING = 4
+const AGENT_WORK_WAITING = 4
 
 /**
- * Lets `running` pieces of work run at once and queues up to four more in arrival order; `acquire` resolves false when
- * the queue is full too, and `release` hands the slot straight to the next waiting caller.
+ * `acquire` resolves false once `maxWaiting` callers already queue, and `release` hands the slot straight to the next
+ * in arrival order.
  */
-export function workSlots(running: number) {
+export function workSlots(running: number, maxWaiting = AGENT_WORK_WAITING) {
   let active = 0
   const waiting: (() => void)[] = []
   const acquire = async () => {
@@ -13,7 +13,7 @@ export function workSlots(running: number) {
       active++
       return true
     }
-    if (waiting.length >= MAX_WAITING) return false
+    if (waiting.length >= maxWaiting) return false
     await new Promise<void>((resolve) => waiting.push(resolve))
     return true
   }
@@ -28,16 +28,14 @@ export function workSlots(running: number) {
 type DeadlineWork = { running: number; queued: number; longestMs: number; shortestMs: number }
 
 /**
- * Lets `running` time-limited pieces of work run at once and queues up to `queued` more in arrival order, each until its
- * caller's deadline, a `performance.now()` time. `acquire` resolves to the whole milliseconds the work may run, the time left before the deadline
- * and at most `longestMs`, or to null when the queue is full or less than `shortestMs` would be left. A waiter's own
- * timer turns it away, so a slot released late never makes a caller answer past its deadline.
+ * Deadlines are `performance.now()` times: `acquire` resolves to the whole milliseconds the work may run, or null when
+ * the queue is full or under `shortestMs` would be left, and a waiter's own timer turns it away so a slot released late
+ * never makes a caller answer past its deadline.
  */
 export function deadlineWorkSlots({ running, queued, longestMs, shortestMs }: DeadlineWork) {
   let active = 0
   const waiting = new Set<{ deadline: number; start: (ms: number | null) => void }>()
   // Whole milliseconds, as an abort timeout refuses a fraction and the work would then never release its slot.
-  // Deadlines are on the monotonic clock, so a wall-clock adjustment never stretches a search past one.
   const timeLeft = (deadline: number) => Math.floor(Math.min(longestMs, deadline - performance.now()))
   const acquire = async (deadline: number): Promise<number | null> => {
     const left = timeLeft(deadline)
@@ -72,11 +70,10 @@ export function deadlineWorkSlots({ running, queued, longestMs, shortestMs }: De
   return { acquire, release }
 }
 
-// Each roster-wide run of an anonymous agent keeps calculation workers of its own busy; this caps how many run at once, so
-// they never crowd out the site's simulator.
+// Each anonymous roster-wide run keeps calculation workers of its own busy, so this cap stops them crowding out the
+// site's simulator.
 const poolSlots = workSlots(2)
 
-/** Runs roster-wide agent work, or returns null while too many already run or wait. */
 export async function agentPoolWork<T>(work: () => Promise<T>): Promise<T | null> {
   if (!(await poolSlots.acquire())) return null
   try {

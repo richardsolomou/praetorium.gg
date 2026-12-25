@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Label } from '@/components/ui/label'
 import { alliedSealedEventRosterLimit, type SealedEventEntryStatus } from '../../../core/sealedEvent'
 import { TABLE_SHAPE_LABELS, type TableShape } from '../../../core/tableShape'
 import { BattleChooserDialog } from '../../components/BattleChooserDialog'
 import { PlayerAvatar } from '../../components/PlayerAvatar'
-import { SearchableSelect } from '../../components/SearchableSelect'
+import { SearchableSelect, ungrouped } from '../../components/SearchableSelect'
 import { SeatMatchup, SeatRows, seatLabel, seatOption } from '../../components/Seats'
 import { entrantLabels } from '../../playerLabels'
 import { seatedPlayers, seatsFor, type Seat } from '../../seats'
@@ -16,57 +16,27 @@ export function startBattleLabel(format: TableShape) {
 }
 
 export function OneOnOneBattleChooser({
-  open,
-  ownUserId,
   entries,
-  pending,
-  error,
-  onIntentChange,
-  onClose,
-  onStart,
-}: ChooserProps & {
-  entries: { userId: string; name: string; image: string | null }[]
-  onStart: (opponentId: string) => void
-}) {
-  const [opponentId, setOpponentId] = useState<string | null>(null)
-  // A closed chooser forgets its choice, so reopening it starts again.
-  if (!open && opponentId !== null) setOpponentId(null)
+  ...chooser
+}: OpponentChooserProps & { entries: { userId: string; name: string; image: string | null }[] }) {
   const labels = entrantLabels(entries)
-  const options = entries
-    .filter((entry) => entry.userId !== ownUserId)
-    .map((entry) => ({
-      label: labels.get(entry.userId) ?? entry.name,
-      value: entry.userId,
-      icon: <PlayerAvatar name={entry.name} image={entry.image} className="size-6 text-3xs" />,
-    }))
-  const chosen = opponentId ?? soleOption(options)
   return (
-    <BattleChooserDialog
-      open={open}
-      title={startBattleLabel('1v1')}
+    <OpponentPicker
+      {...chooser}
+      format="1v1"
       description="Pick who you are playing. Both sealed rosters are added for you."
-      pending={pending}
-      error={error}
-      ready={Boolean(chosen)}
-      onClose={onClose}
-      onStart={() => chosen && onStart(chosen)}
-    >
-      <div className="space-y-1.5">
-        <Label htmlFor="sealed-event-opponent">Opponent</Label>
-        <SearchableSelect
-          id="sealed-event-opponent"
-          className="h-11"
-          groups={[{ label: '', items: options }]}
-          value={chosen ?? ''}
-          onValueChange={(id) => {
-            onIntentChange()
-            setOpponentId(id)
-          }}
-          placeholder="Choose an opponent"
-          searchPlaceholder="Search entrants…"
-        />
-      </div>
-    </BattleChooserDialog>
+      id="sealed-event-opponent"
+      label="Opponent"
+      placeholder="Choose an opponent"
+      searchPlaceholder="Search entrants…"
+      options={entries
+        .filter((entry) => entry.userId !== chooser.ownUserId)
+        .map((entry) => ({
+          label: labels.get(entry.userId) ?? entry.name,
+          value: entry.userId,
+          icon: <PlayerAvatar name={entry.name} image={entry.image} className="size-6 text-3xs" />,
+        }))}
+    />
   )
 }
 
@@ -127,8 +97,7 @@ export function SealedEventBattleChooser({
     image: entry.image,
     requiredLimit: entry.requiredLimit,
   }))
-  // An ally seat is filled by an entrant assigned the allied size; the solo seat of a
-  // pair's opponent by one assigned the full size. A seat nobody can fill offers nobody.
+  // An ally seat is filled by an entrant assigned the allied size, the solo seat by one assigned the full size.
   const groupsFor = (seat: Seat, taken: ReadonlySet<string | null>) => {
     const wantsSolo = seat.side === 'theirs' && !isSolo
     const label = wantsSolo ? 'Solo entrants' : 'Allied entrants'
@@ -181,43 +150,68 @@ export function SealedEventBattleChooser({
   )
 }
 
-export function DoublesBattleChooser({
+export function DoublesBattleChooser({ entries, ...chooser }: OpponentChooserProps & { entries: DoublesEntrant[] }) {
+  const ownTeamId = entries.find((entry) => entry.userId === chooser.ownUserId)?.teamId
+  const labels = entrantLabels(entries)
+  return (
+    <OpponentPicker
+      {...chooser}
+      format="2v2"
+      description="Pick the team you are playing. Your teammate and all four sealed rosters are added for you."
+      id="sealed-event-doubles-opponents"
+      label="Opposing team"
+      placeholder="Choose an opposing team"
+      searchPlaceholder="Search teams or entrants…"
+      options={doublesTeams(entries)
+        .filter((team) => team.id !== ownTeamId && team.members.length === 2 && team.members.every((entry) => entry.submitted))
+        .map((team) => ({
+          label: team.members.map((entry) => labels.get(entry.userId) ?? entry.name).join(' & '),
+          value: team.members[0]!.userId,
+          icon: (
+            <span className="flex shrink-0 -space-x-2">
+              {team.members.map((entry) => (
+                <PlayerAvatar key={entry.userId} name={entry.name} image={entry.image} className="size-6 border-2 border-panel text-3xs" />
+              ))}
+            </span>
+          ),
+        }))}
+    />
+  )
+}
+
+function OpponentPicker({
   open,
-  ownUserId,
-  entries,
+  format,
+  description,
+  id,
+  label,
+  placeholder,
+  searchPlaceholder,
+  options,
   pending,
   error,
   onIntentChange,
   onClose,
   onStart,
-}: ChooserProps & {
-  entries: DoublesEntrant[]
-  onStart: (opponentId: string) => void
+}: OpponentChooserProps & {
+  format: TableShape
+  description: string
+  id: string
+  label: string
+  placeholder: string
+  searchPlaceholder: string
+  options: { label: string; value: string; icon: ReactNode }[]
 }) {
   const [opponentId, setOpponentId] = useState<string | null>(null)
   // A closed chooser forgets its choice, so reopening it starts again.
   if (!open && opponentId !== null) setOpponentId(null)
-  const ownTeamId = entries.find((entry) => entry.userId === ownUserId)?.teamId
-  const labels = entrantLabels(entries)
-  const options = doublesTeams(entries)
-    .filter((team) => team.id !== ownTeamId && team.members.length === 2 && team.members.every((entry) => entry.submitted))
-    .map((team) => ({
-      label: team.members.map((entry) => labels.get(entry.userId) ?? entry.name).join(' & '),
-      value: team.members[0]!.userId,
-      icon: (
-        <span className="flex shrink-0 -space-x-2">
-          {team.members.map((entry) => (
-            <PlayerAvatar key={entry.userId} name={entry.name} image={entry.image} className="size-6 border-2 border-panel text-3xs" />
-          ))}
-        </span>
-      ),
-    }))
-  const chosen = opponentId ?? soleOption(options)
+  // The only opponent there is comes already chosen.
+  const chosen = opponentId ?? (options.length === 1 ? options[0]!.value : null)
   return (
     <BattleChooserDialog
       open={open}
-      title={startBattleLabel('2v2')}
-      description="Pick the team you are playing. Your teammate and all four sealed rosters are added for you."
+      title={startBattleLabel(format)}
+      description={description}
       pending={pending}
       error={error}
       ready={Boolean(chosen)}
@@ -225,18 +219,18 @@ export function DoublesBattleChooser({
       onStart={() => chosen && onStart(chosen)}
     >
       <div className="space-y-1.5">
-        <Label htmlFor="sealed-event-doubles-opponents">Opposing team</Label>
+        <Label htmlFor={id}>{label}</Label>
         <SearchableSelect
-          id="sealed-event-doubles-opponents"
+          id={id}
           className="h-11"
-          groups={[{ label: '', items: options }]}
+          groups={ungrouped(options)}
           value={chosen ?? ''}
-          onValueChange={(id) => {
+          onValueChange={(next) => {
             onIntentChange()
-            setOpponentId(id)
+            setOpponentId(next)
           }}
-          placeholder="Choose an opposing team"
-          searchPlaceholder="Search teams or entrants…"
+          placeholder={placeholder}
+          searchPlaceholder={searchPlaceholder}
         />
       </div>
     </BattleChooserDialog>
@@ -252,10 +246,7 @@ type ChooserProps = {
   onClose: () => void
 }
 
-/** The only option a picker offers, so a table with one possible opponent is ready to start. */
-function soleOption(options: { value: string }[]) {
-  return options.length === 1 ? options[0]!.value : null
-}
+type OpponentChooserProps = ChooserProps & { onStart: (opponentId: string) => void }
 
 type DoublesEntrant = {
   userId: string

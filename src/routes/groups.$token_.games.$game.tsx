@@ -1,7 +1,9 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { sealedEventQuery } from '../client/queries'
 
-/** A group's hidden-list game is played on its group's page, so its own address, used by links and notifications, opens it there. */
+/**
+ * Hidden-list games are played on their group's page, so this address, used by links and notifications, opens there.
+ */
 export const Route = createFileRoute('/groups/$token_/games/$game')({
   loader: async ({ context, params }) => {
     const sealedEvent = await context.queryClient.query({ ...sealedEventQuery(params.game), staleTime: 'static' })

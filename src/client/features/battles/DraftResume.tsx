@@ -11,10 +11,7 @@ import { myDraftsQuery } from '../../queries'
 import { formatList } from '../../text'
 import type { Battle } from './battle'
 
-/**
- * The newest draft you have done something with, offered back as one row: drafts stay out of every battle list, and
- * New battle reuses an untouched one anyway. Its creator deletes it from the row, as from a battle's card.
- */
+/** Drafts stay out of every battle list, and New battle reuses an untouched one. */
 export function DraftResume({ viewerId, onDelete }: { viewerId?: string; onDelete: (battle: Battle) => void }) {
   const { data: drafts } = useQuery(myDraftsQuery())
   const { date } = useDateFormatting()

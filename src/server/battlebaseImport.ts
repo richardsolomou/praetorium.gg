@@ -33,7 +33,7 @@ export type ImportCatalogue = {
   names: BattlebaseNames
 }
 
-/** The battle list's factions as an import reads BattleBase's ids against them: with each Detachment's VS Data ID. */
+/** Each Detachment keeps its VS Data ID. */
 export const importFactions = (factions: readonly BattleFaction[], loaded: LoadedCatalogue): ImportFaction[] =>
   factions.map((faction) => ({
     ...faction,
@@ -43,7 +43,6 @@ export const importFactions = (factions: readonly BattleFaction[], loaded: Loade
     })),
   }))
 
-/** What replaying one BattleBase battle needs from this app's catalogue and rules. */
 export function battlebaseContext(battle: BattlebaseBattle, catalogue: ImportCatalogue) {
   const references = gameReferencesFor(catalogue.rules)
   const packId = battlebasePack(
@@ -68,9 +67,8 @@ export function battlebaseContext(battle: BattlebaseBattle, catalogue: ImportCat
 }
 
 /**
- * One side's army, rebuilt unit by unit from the catalogue when every unit in it is found there.
- * A choice the catalogue reads differently stays in the list as BattleBase recorded it; a unit
- * it cannot find leaves the whole list as recorded, since an import never drops a unit.
+ * A choice the catalogue reads differently stays as BattleBase recorded it, and a unit it cannot find leaves the whole
+ * list as recorded, since an import never drops a unit.
  */
 function army(battle: BattlebaseBattle, creator: boolean, { loaded, rules, factions, names }: ImportCatalogue): ImportedArmy {
   const ids = battlebaseArmy(battle, creator)

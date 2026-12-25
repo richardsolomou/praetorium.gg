@@ -1,12 +1,9 @@
 #!/usr/bin/env bash
-# The release block both catalogue workflows run on a packed snapshot: verify it, compile the runtime the server serves,
-# write the offline bundle, and check the runtime projects every source record. catalogue.yml runs it on the snapshot it
-# publishes.
+# Verifies a packed snapshot, compiles the runtime the server serves, writes the offline bundle, and checks that the runtime
+# projects every source record. Runs from the repository root in catalogue.yml's environment (CATALOGUE_DIR,
+# CATALOGUE_SNAPSHOT_FILE, CATALOGUE_SNAPSHOT_POINTER_FILE) and writes under <build dir>.
 #
 # Usage: scripts/buildCatalogueRelease.sh <build dir>
-# Runs from the repository root with the calling job's catalogue environment: CATALOGUE_DIR, CATALOGUE_SNAPSHOT_FILE,
-# CATALOGUE_SNAPSHOT_POINTER_FILE, and CATALOGUE_DISABLED_SOURCES when a source is left out. Writes
-# <build dir>/release (seed build and runtime), <build dir>/offline and the two projection files.
 set -euo pipefail
 
 build="${1:?usage: scripts/buildCatalogueRelease.sh <build dir>}"

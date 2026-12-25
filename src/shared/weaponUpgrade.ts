@@ -8,10 +8,9 @@ import { vsRecordFactsOf } from './vsDataLegality'
 import { vsWeaponKey } from './wargearSpellings'
 
 /**
- * A VS pick with the weapon its Enhancement improves (`weaponUpgrade`), as Plasma Accelerator Rifle does one of its
- * bearer's plasma rifles. The rule reaches a single copy, which leaves the others as printed and stands on a profile of
- * its own, credited to the Enhancement; the copies are alike, so which one it is asks nothing of the player. The bearer
- * is the first model holding the weapon. Both the list's sheet and the simulator's take it, so they agree.
+ * Improves the one weapon copy an Enhancement reaches (`weaponUpgrade`), as Plasma Accelerator
+ * Rifle does, on a profile of its own credited to the Enhancement; the copies are alike, so the
+ * first model holding the weapon bears it, and the list's sheet and the simulator agree.
  */
 export function withWeaponUpgrade<Carrier extends CombatCarrier>(
   loaded: Pick<LoadedCatalogue, 'vsRoster'>,

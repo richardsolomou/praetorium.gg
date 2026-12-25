@@ -2,9 +2,12 @@ import { z } from 'zod'
 
 const time = z.number().int().nonnegative()
 
-/** What `achievement_facts_by_user` reads; the tokens stay on the server, which needs them to score a tournament. */
+/** The tokens stay on the server, which needs them to score a tournament. */
 export const achievementFactsSchema = z.object({
-  /** Each seat another account claimed in a live battle this player started in: who, when the battle began, and when it finished. */
+  /**
+   * Each seat another account claimed in a live battle this player started: `startedAt` is when the
+   * battle began, `at` when it finished.
+   */
   recruits: z.array(z.object({ userId: z.string(), startedAt: time, at: time })),
   tournaments: z.array(
     z.object({
@@ -38,7 +41,7 @@ export const achievementFactsSchema = z.object({
   app: z.array(time),
 })
 
-/** A player's stored medals, and the revisions that say whether they need checking again. */
+/** The revisions say whether the medals need checking again. */
 export const achievementStatusSchema = z.object({
   revision: time,
   checked: time,

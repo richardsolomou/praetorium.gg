@@ -66,7 +66,6 @@ type Props = {
   selected: boolean
   /** Omit when the card has no detail pane to open, such as a frozen battle snapshot. */
   onSelect?: () => void
-  /** Rows stating what this unit is attached to, or what is attached to it. */
   joined?: Joined[]
   /** A last row of the card's own: what a battle has done to this unit, and what can be done about it. */
   status?: ReactNode
@@ -83,7 +82,6 @@ type Editing = {
   onRemove: () => void
   onDuplicate: () => void
   canDuplicate: boolean
-  /** Why another copy would break the unit's limit, said under the disabled Duplicate unit. */
   duplicateLimit: string | null
   /** The datasheet `PricedMenu` answers for, in place of `canDuplicate`, `duplicateLimit` and whether to offer saving. */
   pricedAs?: string
@@ -93,34 +91,23 @@ type Editing = {
   onSaveAttachedUnit?: () => void
   /** Present while this unit leads or supports another. */
   onDetach?: () => void
-  /** Opens feedback about this unit's datasheet. */
   onReport?: () => void
   /** Turns customise mode on for the unit, opening its pane; absent where the unit doesn't build. */
   onCustomise?: () => void
   /** Asks to put the customised unit back as its datasheet prints it; present only on a customised unit. */
   onRemoveCustom?: () => void
-  /** Customised for narrative play, as `isCustomPick` reads it. */
   custom?: boolean
-  /** The abilities the player wrote for it. */
   customAbilities?: readonly string[]
-  /** Units this one may join. */
   canJoin: AttachChoice[]
   onJoin: (choice: AttachChoice) => void
-  /** Units that may join this one. */
   canHost: AttachChoice[]
   onHost: (choice: AttachChoice) => void
-  /** Transports this unit may start in. */
   canBoard: EmbarkChoice[]
   onBoard: (choice: EmbarkChoice) => void
-  /** Units that may start in this transport. */
   canCarry: EmbarkChoice[]
   onCarry: (choice: EmbarkChoice) => void
 }
 
-/**
- * One unit in the roster, as a datasheet would print it: the name, what it is
- * carrying, what it costs, and who it is standing with.
- */
 export function UnitCard({
   unit,
   warlord,
@@ -158,8 +145,8 @@ export function UnitCard({
   editable = true,
   fallen = false,
 }: Props) {
-  // Inside a `phone-bleed` shelf the row's rule runs to the screen's edges and its padding grows by the bleed, so what it
-  // holds stays where it was; a row indented under another sets `--phone-bleed-start` to keep its own left edge.
+  // Inside a `phone-bleed` shelf the row's padding grows by the bleed so what it holds stays put, and a row indented
+  // under another sets `--phone-bleed-start` to keep its own left edge.
   const rowClassName = `relative min-w-0 max-w-full border-b border-edge ${BLEED_PX_2} transition-colors [contain:layout_style] ${
     selected ? 'bg-raised' : 'hover:bg-panel/60'
   }`
@@ -181,17 +168,15 @@ export function UnitCard({
   // A reader keeps what only touches their own library or a report: saving the loadout and saying something is wrong.
   const hasActions = hasUnitMenu(actions)
   const menu = [{ index: 0, name: unit.name, actions }]
-  // A row naming no unit only says the role this datasheet plays in the unit drawn around it, so it is set as a tag
-  // before the name; its undoing is the menu's Detach from unit whenever the menu offers that.
+  // A row naming no unit only says the role this datasheet plays, so it is set as a tag before the name; its undoing is
+  // the menu's Detach from unit whenever the menu offers that.
   const roles = joined.filter((row) => !row.name)
   const rows = joined.filter((row) => row.name)
   const looseRoleActions = roles.filter((row) => editable && row.action && !onDetach)
   const models = unit.modelCount !== undefined && unit.modelCount > 1 ? unit.modelCount : null
 
-  // One target over the whole row, under everything on it. An enhancement, an
-  // upgrade and who a unit is standing with are all things a player reads on the
-  // row and then wants to open, so the lines saying so open it too — and the
-  // buttons that do something else take their clicks back.
+  // One target over the whole row, under everything on it, so the lines about an enhancement or a joined unit open it
+  // too, while buttons that do something else take their clicks back.
   const card = (
     <>
       {onSelect ? (
@@ -371,8 +356,7 @@ const NONE: never[] = []
 const ROW = 'flex items-center -mt-1.5 pb-1.5'
 /** `px-2`, widened on each side by the bleed of a `phone-bleed` shelf the row sits in. */
 const BLEED_PX_2 = 'pr-[calc(--spacing(2)+var(--phone-bleed,0px))] pl-[calc(--spacing(2)+var(--phone-bleed-start,var(--phone-bleed,0px)))]'
-// As wide as its longest item, so "Remove customisation" stays on one line, up to 16rem or the screen's width, past
-// which a long item such as a limit's reason wraps.
+// As wide as its longest item, up to 16rem or the screen's width, past which a long item such as a limit's reason wraps.
 const MENU = 'w-max max-w-[min(16rem,calc(100vw-1rem))]'
 
 export function UnitActionMenu({ name, className, children }: { name: string; className?: string; children: ReactNode }) {
@@ -579,10 +563,7 @@ export type UnitMenuActions = Pick<
   editable: boolean
 }
 
-/**
- * What the list's price lets the menu of a unit of this datasheet do now. Only an open menu reads it: every edit prices the
- * list again, and handing the answer to each card would redraw them all for menus nobody has open.
- */
+/** Only an open menu reads it: every edit prices the list again, and handing the answer to each card would redraw them all. */
 export const PricedMenu = createContext<
   (entryId: string) => Pick<UnitMenuActions, 'canDuplicate' | 'duplicateLimit'> & { canSave: boolean }
 >(() => ({ canDuplicate: true, duplicateLimit: null, canSave: true }))
@@ -652,27 +633,31 @@ function UnitActions({
   const saveLoadout = name ? `Save loadout for ${name}` : 'Save loadout'
   const report = name ? `Something wrong with ${name}?` : 'Something wrong?'
   const saving = Boolean(onSaveLoadout || onSaveAttachedUnit)
+  const saves = (
+    <>
+      {onSaveLoadout ? (
+        <Item onClick={onSaveLoadout}>
+          <BookmarkPlus /> <span className="min-w-0 wrap-anywhere">{saveLoadout}</span>
+        </Item>
+      ) : null}
+      {onSaveAttachedUnit ? (
+        <Item onClick={onSaveAttachedUnit}>
+          <Users /> Save attached unit
+        </Item>
+      ) : null}
+    </>
+  )
+  const reporting = onReport ? (
+    <Item onClick={onReport}>
+      <MessageSquareWarning /> <span className="min-w-0 wrap-anywhere">{report}</span>
+    </Item>
+  ) : null
   if (!editable)
     return (
       <>
-        {onSaveLoadout ? (
-          <Item onClick={onSaveLoadout}>
-            <BookmarkPlus /> <span className="min-w-0 wrap-anywhere">{saveLoadout}</span>
-          </Item>
-        ) : null}
-        {onSaveAttachedUnit ? (
-          <Item onClick={onSaveAttachedUnit}>
-            <Users /> Save attached unit
-          </Item>
-        ) : null}
-        {onReport ? (
-          <>
-            {saving ? <Separator /> : null}
-            <Item onClick={onReport}>
-              <MessageSquareWarning /> <span className="min-w-0 wrap-anywhere">{report}</span>
-            </Item>
-          </>
-        ) : null}
+        {saves}
+        {saving && onReport ? <Separator /> : null}
+        {reporting}
       </>
     )
   return (
@@ -705,16 +690,7 @@ function UnitActions({
         </Item>
       ) : null}
       {saving ? <Separator /> : null}
-      {onSaveLoadout ? (
-        <Item onClick={onSaveLoadout}>
-          <BookmarkPlus /> <span className="min-w-0 wrap-anywhere">{saveLoadout}</span>
-        </Item>
-      ) : null}
-      {onSaveAttachedUnit ? (
-        <Item onClick={onSaveAttachedUnit}>
-          <Users /> Save attached unit
-        </Item>
-      ) : null}
+      {saves}
       {onDetach ? (
         <>
           <Separator />
@@ -723,14 +699,8 @@ function UnitActions({
           </Item>
         </>
       ) : null}
-      {onReport ? (
-        <>
-          <Separator />
-          <Item onClick={onReport}>
-            <MessageSquareWarning /> <span className="min-w-0 wrap-anywhere">{report}</span>
-          </Item>
-        </>
-      ) : null}
+      {onReport ? <Separator /> : null}
+      {reporting}
       <Separator />
       <Item variant="destructive" onClick={onRemove}>
         <X /> <span className="min-w-0 wrap-anywhere">{name ? `Delete ${name}` : 'Delete unit'}</span>

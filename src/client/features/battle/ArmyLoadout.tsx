@@ -26,8 +26,8 @@ import { apartUnits, lostToOtherHalf } from '../../../core/unitSplit'
 import type { RosterPick } from '../../../core/roster'
 
 /**
- * `seek` is the model line a player pressed, renewed on every press so pressing it again scrolls back to it. `army.units`
- * is the army as the Units list shows it, with casualties pressed but not yet recorded.
+ * `seek` is the model line a player pressed, renewed on every press so pressing it again scrolls back to
+ * it; `army.units` includes casualties pressed but not yet recorded.
  */
 export function ArmyLoadout({
   army,
@@ -43,12 +43,8 @@ export function ArmyLoadout({
   seek?: { line: number; press: number }
   /** The battle round, 0 in setup, which an army-wide pick made here is this round's use for. */
   choiceRound?: number
-  /**
-   * Records the army's use of an army-wide pick this round, or with `unitKey` the unit's own, where this device plays the
-   * army while the battle runs.
-   */
+  /** Records the army's use of an army-wide pick this round, or with `unitKey` the unit's own. */
   recordChoice?: (rule: string, change: UnitPickChange | ArmyChoicePress['change'], unitKey?: string) => void
-  /** The battle's moment and seats, which a unit's own pick is read against: how long it holds. */
   battle?: UnitPickBattle
   /** The battle whose frozen copy of the army is read for the picks its other units give. */
   token?: string
@@ -67,8 +63,8 @@ export function ArmyLoadout({
   const matches = selected?.entryId === unit.entryId
   const failed = Boolean(error) && !(error instanceof RetiredRulesVersion)
   const unpriced = Boolean(error) || (!isPending && (!priced || !matches))
-  // Where no datasheet prices the list, as once its rules version has left the snapshot, the unit's choices are read from
-  // the battle's frozen copy of the army, each unit placed by the list's order, so its own picks still record and show.
+  // Where no datasheet prices the list, as once its rules version has left the snapshot, choices are read
+  // from the battle's frozen copy, each unit placed by the list's order.
   const frozenFrom = unpriced && !failed && battle && token ? frozenRead(army, token) : undefined
   const placed = frozenFrom ? fieldedPlacement(army.units, picks) : priced?.units
   const standing = standingLoadoutPicks(picks, army.units, placed ?? [], unit)
@@ -93,8 +89,8 @@ export function ArmyLoadout({
   const catalogueId = selected ? (picks[selected.key]?.catalogueId ?? built.catalogueId) : built.catalogueId
   const frozen = Boolean(army.roster!.frozenRules)
   const faction = useArmyFaction(army.roster)
-  // A frozen army's Detachments are the ones it froze, read on the base rules version, so their rules never wait on the
-  // version it was fielded on, which leaves the snapshot.
+  // A frozen army's Detachments are read on the base rules version, as the version it was fielded on leaves
+  // the snapshot.
   const rulesBook = frozen ? frozenRulesBook(built.catalogueId) : built.catalogueId
   const detachmentRules = useDetachmentRules(rulesBook, faction?.detachments, detachmentIds)
   const ruleOwners = useMemo(() => detachmentRuleOwners(rulesBook, faction), [rulesBook, faction])
@@ -147,7 +143,6 @@ export function ArmyLoadout({
             slotLabels={false}
             unavailable={<FieldedUnit unit={unit} />}
             footer={matches ? <UnitPhoto entryId={selected!.entryId} name={selected!.name} /> : undefined}
-            // The roster editor's datasheet, so a unit reads the same in battle as where it was built.
             reference={
               <DatasheetPanel
                 catalogueId={catalogueId}
@@ -175,7 +170,6 @@ export function ArmyLoadout({
 
 const ignoreEdit = () => undefined
 
-/** The pane whose datasheet scrolls to the row a player sought, on every press. */
 export function useSoughtRow(seek: { line: number; press: number } | undefined) {
   const pane = useRef<HTMLDivElement>(null)
   // The datasheet can arrive after the press, so the row is waited for rather than looked for once.
@@ -195,17 +189,12 @@ export function useSoughtRow(seek: { line: number; press: number } | undefined) 
   return pane
 }
 
-/** The battle's frozen copy of the army, as its side panel reads it, or none for an army fielded before battles kept one. */
 function frozenRead(army: Army, token: string): FrozenFrom | undefined {
   const stored = storedBattleToken(token)
   return stored && army.rosterSeq ? { token: stored, playerId: army.playerId, rosterSeq: army.rosterSeq } : undefined
 }
 
-/**
- * The unit's choices in battle where no datasheet shows it, read from the battle's frozen copy of the army (`frozenFrom`):
- * the army's picks it holds and its own beside them, recorded, shown and taken back as on its datasheet. A Stratagem's pick
- * isn't offered, as the frozen copy keeps none.
- */
+/** A Stratagem's pick isn't offered, as the frozen copy keeps none. */
 function FrozenChoices({
   army,
   unit,
@@ -254,15 +243,12 @@ function FrozenChoices({
   )
 }
 
-/** The battle a unit's picks are read against: its moment, its seats, and whose turn it ended in (`unitPickClock`). */
 type UnitPickBattle = Parameters<typeof unitPickClock>[0]
 
 const NO_SOURCES = { lines: [], givers: [] }
 
 /**
- * What the datasheet reads of the unit's own picks (`UnitChoiceRead`): the units it stands for as the battle stands, the
- * picks each one's abilities give, read from each one's datasheet as the unit's own is read, and the army's clock and
- * frozen limits. The unit's picks aren't read until every member's datasheet has loaded, so a pick isn't read as missing
+ * The unit's picks aren't read until every member's datasheet has loaded, so a pick isn't read as missing
  * while its holder loads.
  */
 function useUnitChoices(
@@ -280,7 +266,6 @@ function useUnitChoices(
   const { sources, failed } = useArmyPickSources(army, token, placed, Boolean(battle))
   const keys = unitChoiceKeys(army.units, unit.key)
   const fallen = fallenPicks(army.units, priced)
-  // Outside a battle there is no unit pick to read, so no member's datasheet is asked for.
   const members = (battle ? keys : []).flatMap((key) => {
     const member = army.units.find((candidate) => candidate.key === key)
     const pick = member && priced[fieldedPlace(army.units, member)]
@@ -312,8 +297,8 @@ function useUnitChoices(
     keys,
     picks,
     keywords,
-    // The other units are read too, so a pick another unit gives isn't read as missing, or held by nobody, while they load;
-    // if that read fails, the unit's own picks still show, and the side panel says the army-wide read failed.
+    // The other units are read too, so a pick another unit gives isn't read as missing while they load; if
+    // that read fails, the unit's own picks still show.
     settled: reads.every((read, at) => read.isSuccess || !asked[at]) && (Boolean(sources) || failed),
     army: sources ?? NO_SOURCES,
     ...(built.choiceLimits ? { limits: built.choiceLimits } : {}),
@@ -324,10 +309,9 @@ function useUnitChoices(
 }
 
 /**
- * The list's picks as the battle stands: an attachment holds only while both units stand, so a destroyed leader no longer
- * lends its unit its abilities. Battle units follow the priced units in order, each naming its pick by `key`; a unit whose
- * datasheet differs from the one priced at its place is left standing rather than guessed at. A split unit's half, read for
- * `reader`, holds only those that joined it (`apartUnits`).
+ * An attachment holds only while both units stand, so a destroyed leader no longer lends its abilities; a
+ * unit whose datasheet differs from the one priced at its place is left standing rather than guessed at,
+ * and a split unit's half, read for `reader`, holds only those that joined it (`apartUnits`).
  */
 export function standingLoadoutPicks(
   picks: readonly RosterPick[],
@@ -343,13 +327,9 @@ export function standingLoadoutPicks(
   return standing.map((pick, index) => (apart.has(index) ? { ...pick, attachedTo: undefined } : pick))
 }
 
-/** What placing a battle unit by its pick reads of it. */
 type PlacedUnit = Pick<UnitState, 'entryId' | 'destroyed'> & Partial<Pick<UnitState, 'key' | 'splitFrom'>>
 
-/**
- * The places of the list's picks whose battle units are destroyed, matched as `standingLoadoutPicks` matches them; a split
- * unit's only once both halves are.
- */
+/** A split unit's place counts as fallen only once both halves are destroyed. */
 export function fallenPicks(units: readonly PlacedUnit[], priced: readonly { key: number; entryId: string }[]) {
   const standingHalves = new Set(units.flatMap((unit) => (unit.splitFrom && !unit.destroyed ? [unit.splitFrom.key] : [])))
   return priced.flatMap(({ key, entryId }, at) => {
@@ -359,10 +339,8 @@ export function fallenPicks(units: readonly PlacedUnit[], priced: readonly { key
 }
 
 /**
- * The battle the list's in-battle picks are kept in: `fieldedAt` names this fielding of the list, each pick's place
- * gets the seqs at which its battle unit, matched as `standingLoadoutPicks` matches it, fell or stood again, and
- * `fallen` names the places destroyed now, whose rules no longer reach the units left. Where a unit is split, its second
- * half is kept at a place of its own, its pick's past the list's end, so neither half reads or writes the other's picks.
+ * Each pick's place gets the seqs at which its battle unit fell or stood again; a split unit's second half
+ * is kept at a place past the list's end, so neither half reads or writes the other's picks.
  */
 export function loadoutPicksBattle(
   picks: readonly RosterPick[],
@@ -394,11 +372,6 @@ export function loadoutPicksBattle(
   return { ...battle, fielded, ...(place === undefined ? {} : { kept: { place, standing } }) }
 }
 
-/**
- * A row is gone when some piece it carries is held only by fallen models, and sought when it carries what
- * only the pressed line holds, or, for a line holding nothing of its own, anything that line holds.
- */
-/** The unit's wargear as its models still standing carry it, where the battle knows who holds what. */
 export function standingWargearCounts(unit: UnitState): { name: string; count: number }[] {
   const standing = standingWargear(unit)
   return (unit.wargear ?? []).flatMap((piece) => {
@@ -407,7 +380,11 @@ export function standingWargearCounts(unit: UnitState): { name: string; count: n
   })
 }
 
-/** `lost` names what a split unit's half has none of (`lostToOtherHalf`), which its datasheet leaves out rather than strikes. */
+/**
+ * A row is sought when it carries what only the pressed line holds, or, for a line holding nothing of its
+ * own, anything that line holds; `lost` names what a split unit's half has none of (`lostToOtherHalf`),
+ * which is left out rather than struck.
+ */
 export function standingWargear(unit: UnitState, sought?: number, lost: readonly string[] = []): StandingWargear | undefined {
   const lines = unit.modelLines
   const standing = unit.lines

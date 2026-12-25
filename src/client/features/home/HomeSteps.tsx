@@ -22,7 +22,6 @@ const STEPS = [
   },
 ]
 
-/** What the product is for, in the order a game uses it, for a visitor who has never seen it. */
 export function HomeSteps() {
   return (
     <section aria-labelledby="home-steps">

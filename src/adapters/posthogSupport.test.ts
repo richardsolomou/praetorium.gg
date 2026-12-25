@@ -35,7 +35,8 @@ const widget = {
   VITE_POSTHOG_HOST: 'https://us.i.posthog.com',
 }
 
-it('opens a conversation as the account the browser proves, so it shows on the player’s Support page', async () => {
+/** Answers the widget's config, and keeps every message sent after it. */
+function widgetRequests() {
   const sent: { url: string; token: string | null; body: unknown }[] = []
   vi.stubGlobal('fetch', async (url: URL, init?: RequestInit) => {
     if (url.href === 'https://us-assets.i.posthog.com/array/phc_test/config')
@@ -43,6 +44,11 @@ it('opens a conversation as the account the browser proves, so it shows on the p
     sent.push({ url: url.href, token: new Headers(init?.headers).get('X-Conversations-Token'), body: JSON.parse(init?.body as string) })
     return Response.json({ ticket_id: 't-1' })
   })
+  return sent
+}
+
+it('opens a conversation as the account the browser proves, so it shows on the player’s Support page', async () => {
+  const sent = widgetRequests()
 
   await posthogSupportInbox(widget)!.start('user-1', 'Rule missing')
 
@@ -62,17 +68,13 @@ it('opens a conversation as the account the browser proves, so it shows on the p
 })
 
 it('adds a message to the player’s existing conversation as them', async () => {
-  const sent: unknown[] = []
-  vi.stubGlobal('fetch', async (url: URL, init?: RequestInit) => {
-    if (url.href === 'https://us-assets.i.posthog.com/array/phc_test/config')
-      return Response.json({ conversations: { enabled: true, token: 'conversations-token' } })
-    sent.push(JSON.parse(init?.body as string))
-    return Response.json({ ticket_id: 't-1' })
-  })
+  const sent = widgetRequests()
 
   await posthogSupportInbox(widget)!.reply('user-1', 't-1', 'Still broken')
 
-  expect(sent).toEqual([expect.objectContaining({ message: 'Still broken', ticket_id: 't-1', identity_distinct_id: 'user-1' })])
+  expect(sent.map(({ body }) => body)).toEqual([
+    expect.objectContaining({ message: 'Still broken', ticket_id: 't-1', identity_distinct_id: 'user-1' }),
+  ])
 })
 
 it('reaches no Support inbox where this instance proves no identities', () => {

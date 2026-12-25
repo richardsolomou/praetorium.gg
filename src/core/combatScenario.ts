@@ -31,19 +31,16 @@ import {
 import type { StructuredDatasheetProfile } from './datasheet'
 import { canonicalJson, compareText } from './text'
 
-/** Keeps the profile ids of the unit at this position in an attached group apart from the others'. */
 export const attachedProfilePrefix = (index: number) => `attached:${index}:`
 
 /**
- * The preference holding the order a phase's weapons attack in, as `sequencePreference` writes it. It is no choice the
- * player sees: `strongestWeaponPreferences` sets it to the order that does most, and without it they attack in the order
- * of their characteristics (`inAttackOrder`). Never by key or name, which differ between a unit's catalogue and VS Data
- * builds, nor by the order the unit lists them in, which differs too: each would give the two builds different numbers.
+ * Set by `strongestWeaponPreferences` and never shown as a choice; weapons are never ordered by key, name or listed place, which differ
+ * between a unit's catalogue and VS Data builds and would give the two different numbers.
  */
 export const sequenceKey = (phase: CombatPhase) => `${phase}:sequence`
 export const sequencePreference = (keys: readonly string[]) => JSON.stringify(keys)
 const sequenceKeys = new Set(COMBAT_PHASES.map(sequenceKey))
-/** The preferences without an attack order: the search's own, never a choice to store, share or start a search from. */
+/** The order is the search's own, never a choice to store, share or start a search from. */
 export const withoutAttackOrder = (preferences: Readonly<Record<string, string>>) =>
   Object.fromEntries(Object.entries(preferences).filter(([key]) => !sequenceKeys.has(key)))
 
@@ -56,16 +53,14 @@ function sequenceOf(value: string | undefined): string[] {
   }
 }
 
-/** A weapon's characteristics as `inAttackOrder` compares them, kept while the weapon is, as a search orders the same ones often. */
+/** Cached because a search orders the same weapons often. */
 const weaponText = new WeakMap<CombatWeapon, string>()
 
 type BaseAttack = { weapons: CombatWeapon[]; mortalWounds: MortalAbility[]; profileIds: string[] }
 
 /**
- * The attack with its weapons in the order the preference names their keys, any it leaves out after them in the order of
- * their characteristics, so a search starts from, ranks by and scores the weapons it has yet to place in the same order
- * however the unit lists them. Weapons alike in every characteristic keep the unit's order, which changes nothing they
- * do. Each weapon's key is its profile ID, under its member's `attachedProfilePrefix` in an attached unit.
+ * Weapons the preference leaves out follow by their characteristics, however the unit lists them; each key is a profile ID, under its
+ * member's `attachedProfilePrefix` in an attached unit.
  */
 function inAttackOrder(base: BaseAttack | null, keys: readonly string[], preference: string | undefined) {
   if (!base) return { base, sequence: [] }
@@ -99,13 +94,12 @@ export type CombatAttack = ReturnType<typeof combatAttacks>[CombatPhase]
 
 type CarriedWeapon = { weapon: CombatWeapon | null; count: number; profile: StructuredDatasheetProfile }
 
-/** The weapons and separate mortal wounds an attack makes once both units' rules apply. */
 function ruledAttack(
   attacker: CombatAttacker,
   defender: CombatOpponent,
   phase: CombatPhase,
   active: readonly CarriedWeapon[],
-  scopedOptions = false,
+  scopedOptions: boolean,
 ) {
   let rules = attacker.rules ?? []
   let models = attacker.models
@@ -145,9 +139,8 @@ const attackOf = ({ weapons, mortals, profileIds }: ReturnType<typeof ruledAttac
 type MortalAbility = ReturnType<typeof combatRuleMortalSources>[number]['ability']
 
 /**
- * An attached unit rolls a per-model mortal wound effect its members share once, for every model in it, so a cap such
- * as "to a maximum of 6" bounds the whole unit's rolls rather than each member's. One rolled for attacking the target is
- * rolled once however many members make the attacks, and reaches as far as the farthest of them.
+ * An attached unit rolls a per-model effect its members share once for every model in it, so a cap bounds the whole unit's rolls; one
+ * rolled for attacking the target is rolled once and reaches as far as the farthest member.
  */
 function pooledMortals(members: readonly ReturnType<typeof combatRuleMortalSources>[]) {
   const pooled = new Map<string, MortalAbility>()
@@ -172,7 +165,7 @@ function pooledMortals(members: readonly ReturnType<typeof combatRuleMortalSourc
   })
 }
 
-/** Each member's datasheet with its rules applied against the defender, which no weapon preference changes. */
+/** No weapon preference changes these. */
 export function attackerRuleProfiles(unit: CombatAttacker, defender: CombatOpponent) {
   const attacker = withMemberAttacks(unit)
   return [attacker, ...(attacker.companions ?? [])].map((member) =>
@@ -184,9 +177,8 @@ type MemberAttack = { plan: ReturnType<typeof combatPlan>; ruled: ReturnType<typ
 export type CombatAttacksHeld = Map<string, MemberAttack>
 
 /**
- * Which weapons attack in each phase once the attacker's and the defender's rules apply. `held` keeps each member's attacks
- * in a phase by the choices they read, for a search asking about one attacker, defender and set of exclusions many times
- * over, where one member's choices multiply the others'.
+ * `held` keeps each member's attacks in a phase by the choices they read, for a search asking about one attacker, defender and set of
+ * exclusions many times over.
  */
 export function combatAttacks(
   unit: CombatAttacker,
@@ -283,7 +275,7 @@ function withConversion(weapon: CombatWeapon, options: CombatOptions): CombatWea
     : weapon
 }
 
-/** The calculation for one phase, or null when nothing in it can attack. */
+/** Null when nothing in the phase can attack. */
 export function combatAttackInput(
   { base }: Pick<CombatAttack, 'base'>,
   target: CombatInput['target'] | null,
@@ -300,7 +292,7 @@ export function combatAttackInput(
     : null
 }
 
-/** Each weapon profile the attacker carries in a phase, resolved alone by every model carrying it. */
+/** Resolved alone by every model carrying it. */
 export function combatWeaponInputs(
   member: CombatAttacker,
   defender: CombatOpponent,

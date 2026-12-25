@@ -8,7 +8,7 @@ const REPLAY_BASE = 'https://us.posthog.com/project/548119/replay/'
 
 type Sender = { name: string; email: string } | null
 
-/** The email administrators receive for one automatic import report; the sender comes from the session, never the client. */
+/** The sender comes from the session, never the client. */
 export function feedbackEmail(input: FeedbackEmailInput, sender: Sender) {
   const bytes = new TextEncoder().encode(input.message)
   const message =

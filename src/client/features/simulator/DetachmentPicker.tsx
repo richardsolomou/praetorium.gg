@@ -17,7 +17,6 @@ import { PICKER_POPUP } from './CombatControls'
 
 type Detachment = { id: string; name: string; points?: number | null; exclusiveWith?: readonly { id: string; limit: string }[] }
 
-/** Several detachments, within the battle size's detachment and DP limits. */
 export function DetachmentPicker({
   side,
   options,
@@ -31,9 +30,7 @@ export function DetachmentPicker({
   options: readonly Detachment[]
   value: readonly string[]
   limit: number
-  /** The battle sizes the faction's rules version records. */
   battleSizes?: readonly BattleSize[]
-  /** Why the picker is disabled, if it is. */
   unavailable?: string
   onChange: (ids: string[]) => void
 }) {

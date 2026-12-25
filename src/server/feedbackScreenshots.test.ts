@@ -46,21 +46,13 @@ describe('storeFeedbackScreenshot', () => {
     expect(await status(storeFeedbackScreenshot(dataUrl('image/png', PNG), null))).toBe(503)
   })
 
-  it('refuses a type other than PNG, JPEG or WebP', async () => {
-    expect(await status(storeFeedbackScreenshot(dataUrl('image/svg+xml', PNG), memoryObjects().objects))).toBe(400)
-  })
-
-  it('refuses bytes that are not the declared image type', async () => {
-    expect(await status(storeFeedbackScreenshot(dataUrl('image/jpeg', PNG), memoryObjects().objects))).toBe(400)
-  })
-
-  it('refuses a payload holding characters base64 does not use', async () => {
-    expect(await status(storeFeedbackScreenshot(`${dataUrl('image/png', PNG)}!`, memoryObjects().objects))).toBe(400)
-  })
-
-  it('refuses an image over the size limit', async () => {
-    const large = Buffer.concat([PNG, Buffer.alloc(FEEDBACK_SCREENSHOT_MAX_BYTES)])
-    expect(await status(storeFeedbackScreenshot(dataUrl('image/png', large), memoryObjects().objects))).toBe(400)
+  it.each([
+    ['a type other than PNG, JPEG or WebP', dataUrl('image/svg+xml', PNG)],
+    ['bytes that are not the declared image type', dataUrl('image/jpeg', PNG)],
+    ['a payload holding characters base64 does not use', `${dataUrl('image/png', PNG)}!`],
+    ['an image over the size limit', dataUrl('image/png', Buffer.concat([PNG, Buffer.alloc(FEEDBACK_SCREENSHOT_MAX_BYTES)]))],
+  ])('refuses %s', async (_case, sent) => {
+    expect(await status(storeFeedbackScreenshot(sent, memoryObjects().objects))).toBe(400)
   })
 })
 

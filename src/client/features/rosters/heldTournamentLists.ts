@@ -7,9 +7,7 @@ export const RECHECK_MS = 5 * 60_000
 export const KEPT_MS = 3 * 60_000
 
 type Held = {
-  /** Null until it has started; it is loaded inline, on first use, so no page carries it. */
   worker: Worker | null
-  /** Whether it holds the lists, so it can answer. */
   ready: boolean
   /** The faction index the load under way counts with, or null while none is. */
   loading: TournamentListsIndex | null
@@ -59,9 +57,8 @@ function heard(of: Held, answer: TournamentListsAnswer) {
 }
 
 /**
- * Loads every published tournament list into a worker, which then answers the Tournament lists tab's filters without the
- * server or a connection, by the code the server answers with. The download is decoded and counted there, so the page is
- * never held by it. `changed` says that newer lists replaced the ones already answered from.
+ * The worker decodes, counts and answers filters by the server's own code, so the page is never held by it; `changed`
+ * says that newer lists replaced the ones already answered from.
  */
 export function holdTournamentLists(index: TournamentListsIndex, changed: () => void) {
   clearTimeout(leaving)
@@ -89,7 +86,6 @@ export function holdTournamentLists(index: TournamentListsIndex, changed: () => 
 /** Keeps what is held for a reader back on the tab, also where no connection lets the lists load again. */
 export const keepTournamentLists = () => clearTimeout(leaving)
 
-/** Lets the lists go once the reader has been away from the tab for a while. */
 export function releaseTournamentLists() {
   clearTimeout(leaving)
   leaving = setTimeout(() => held && stop(held), KEPT_MS)
@@ -98,7 +94,6 @@ export function releaseTournamentLists() {
 /** Whether this device answers the tab's filters. */
 export const holdsTournamentLists = () => Boolean(held?.worker && held.ready)
 
-/** One page of the tab worked out on this device, or null where it holds no lists and the server has to be asked. */
 export function heldTournamentListsPage(asked: TournamentListsAsked): Promise<TournamentListsPage | null> {
   const from = held
   if (!from?.worker) return Promise.resolve(null)

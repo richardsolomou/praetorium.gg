@@ -15,14 +15,8 @@ export type Rankings = {
 }
 
 /**
- * Where this player sits on the leaderboard, overall and with each army.
- *
- * The same rows that page prints, read from the same stored ratings, so a rank here is
- * the rank there. Each one opens the table it came from, because a place is only
- * meaningful next to the players it was measured against.
- *
- * Absent entirely when the player is ranked in none of the tables: a player whose games
- * are withheld from the leaderboard has no place rather than last place.
+ * Absent when the player is ranked in none of the tables: one withheld from the leaderboard has no place rather than last
+ * place.
  */
 export function PlayerRankings({ rankings }: { rankings: Rankings }) {
   const rows = [...(rankings.overall ? [rankings.overall] : []), ...rankings.factions]

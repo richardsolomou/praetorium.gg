@@ -15,27 +15,27 @@ const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 describe.skipIf(!holdsVsData(directory))('an ability wargear gives its bearer', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
-  let catalogueId: string
-  let detachmentIds: string[]
+  let necrons: string
   let entryId: string
 
   beforeAll(() => {
     ;({ catalogue: loaded, rules } = sharedSnapshot(directory))
-    catalogueId = bookNamed(loaded, 'Xenos - Necrons')
-    detachmentIds = [loaded.detachments.get(catalogueId)!.options[0]!.id]
-    entryId = pickerUnitsFor(loaded, rules, catalogueId, '').find((unit) => unit.name === 'Tomb Blades')!.id
+    necrons = bookNamed(loaded, 'Xenos - Necrons')
+    entryId = pickerUnitsFor(loaded, rules, necrons, '').find((unit) => unit.name === 'Tomb Blades')!.id
   })
+
+  /** A list of the pick alone in the book's first Detachment. */
+  const listOf = (catalogueId: string, pick: RosterPick) => ({
+    catalogueId,
+    detachmentIds: [loaded.detachments.get(catalogueId)!.options[0]!.id],
+    picks: [pick],
+  })
+  const fought = (list: ReturnType<typeof listOf>) => rosterCombatants(loaded, rules, { ...list, pickIndices: [0], inactivePicks: [] })[0]!
 
   /** Whether three Tomb Blades, `looms` of them with a Shadowloom, show Stealth on their card and fight with its cover. */
   const stealthy = (pick: (looms: number) => RosterPick) =>
     [1, 3].map((looms) => {
-      const combatant = rosterCombatants(loaded, rules, {
-        catalogueId,
-        detachmentIds,
-        picks: [pick(looms)],
-        pickIndices: [0],
-        inactivePicks: [],
-      })[0]!
+      const combatant = fought(listOf(necrons, pick(looms)))
       return {
         looms,
         chip: combatant.selected.abilities.some((ability) => ability.name === 'Stealth'),
@@ -63,13 +63,7 @@ describe.skipIf(!holdsVsData(directory))('an ability wargear gives its bearer', 
   const explosive = (pick: Omit<RosterPick, 'entryId'>) => {
     const bookId = bookNamed(loaded, 'Imperium - Adeptus Astartes - Dark Angels')
     const unitId = pickerUnitsFor(loaded, rules, bookId, '').find((unit) => unit.name.startsWith('Centurion Assault Squad'))!.id
-    return rosterCombatants(loaded, rules, {
-      catalogueId: bookId,
-      detachmentIds: [loaded.detachments.get(bookId)!.options[0]!.id],
-      picks: [{ entryId: unitId, ...pick }],
-      pickIndices: [0],
-      inactivePicks: [],
-    })[0]!.selected.keywords.some((keyword) => keyword.toUpperCase() === 'EXPLOSIVES')
+    return fought(listOf(bookId, { entryId: unitId, ...pick })).selected.keywords.some((keyword) => keyword.toUpperCase() === 'EXPLOSIVES')
   }
 
   it('gives the unit a keyword from one bearer of three, on a VS pick', { timeout: 60_000 }, () => {
@@ -93,23 +87,17 @@ describe.skipIf(!holdsVsData(directory))('an ability wargear gives its bearer', 
     const bookId = bookNamed(loaded, 'Chaos - Death Guard')
     const triLobes = unitNamed(loaded, bookId, 'Tri-lobe Vectors [Crucible]')
     const demise = (gifted: number) =>
-      rosterCombatants(loaded, rules, {
-        catalogueId: bookId,
-        detachmentIds: [loaded.detachments.get(bookId)!.options[0]!.id],
-        picks: [
-          {
-            entryId: triLobes,
-            vs: {
-              models: { 'death-guard.tri-lobe-vectors.tri-lobe-vector': 3 },
-              options: {
-                'death-guard.tri-lobe-vectors.specialisms': { 'death-guard.tri-lobe-vectors.gifted-with-infection': gifted },
-              },
+      fought(
+        listOf(bookId, {
+          entryId: triLobes,
+          vs: {
+            models: { 'death-guard.tri-lobe-vectors.tri-lobe-vector': 3 },
+            options: {
+              'death-guard.tri-lobe-vectors.specialisms': { 'death-guard.tri-lobe-vectors.gifted-with-infection': gifted },
             },
           },
-        ],
-        pickIndices: [0],
-        inactivePicks: [],
-      })[0]!.selected.abilities.flatMap((ability) =>
+        }),
+      ).selected.abilities.flatMap((ability) =>
         ability.name.startsWith('Deadly Demise') ? [{ name: ability.name, condition: ability.condition }] : [],
       )
     expect([0, 1].map(demise)).toEqual([[], [{ name: 'Deadly Demise D3', condition: 'on 1 of 3 models' }]])
@@ -124,13 +112,13 @@ describe.skipIf(!holdsVsData(directory))('an ability wargear gives its bearer', 
       models: { 'space-marines.captain.captain': 1 },
       options: { 'space-marines.captain.captain-master-crafted-bolter': { 'space-marines.captain.relic-shield': 1 } },
     }
-    const list = { catalogueId: bookId, detachmentIds: [loaded.detachments.get(bookId)!.options[0]!.id], picks: [{ entryId: captain, vs }] }
+    const list = listOf(bookId, { entryId: captain, vs })
     const shields = (abilities: readonly { name: string }[] | undefined) =>
       abilities?.filter((ability) => ability.name === 'Relic Shield').length
     const pick = { ...list, entryId: captain, pickIndex: 0 }
     const sheet = rosterLoadoutDatasheets(loaded, pick, rules).selected
     const unitSheet = rosterDatasheet(loaded, pick, false, rules)
-    const combatant = rosterCombatants(loaded, rules, { ...list, pickIndices: [0], inactivePicks: [] })[0]!
+    const combatant = fought(list)
     const shown = unitSheet?.abilities.find((ability) => ability.name === 'Relic Shield')
     const savedOn = combatant.selected.abilities.filter((ability) => ability.name === 'Relic Shield').map((ability) => reminderKey(ability))
     expect({
@@ -153,12 +141,7 @@ describe.skipIf(!holdsVsData(directory))('an ability wargear gives its bearer', 
         models: { [`tau-empire.${unit}.${model}-shasvre`]: 1, [`tau-empire.${unit}.${model}-shasui`]: 2 },
         options: { [`tau-empire.${unit}.${model}-shasvre-wargear`]: { [`tau-empire.${unit}.marker-drone`]: 1 } },
       }
-      const list = {
-        catalogueId: bookId,
-        detachmentIds: [loaded.detachments.get(bookId)!.options[0]!.id],
-        picks: [{ entryId: unitId, vs }],
-      }
-      const pick = { ...list, entryId: unitId, pickIndex: 0 }
+      const pick = { ...listOf(bookId, { entryId: unitId, vs }), entryId: unitId, pickIndex: 0 }
       const sheet = rosterDatasheet(loaded, pick, false, rules)!
       return {
         core: sheet.abilities.filter((ability) => ability.kind === 'core').map((ability) => ability.name),

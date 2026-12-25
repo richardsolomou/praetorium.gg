@@ -10,8 +10,8 @@ export async function applyReferenceData(client: QueryClient, data: OfflineRefer
   window.PraetoriumReferenceCache = data
   referenceChanged()
   if (previous?.download.revision === data.download.revision && !restore) return
-  // Reference queries read the download when they are created, so only those already made take it: restoring fills
-  // the ones still waiting, and a new revision replaces what they hold. Grouped by part, so each part decodes once.
+  // Queries created later read the download themselves, so only those already made take it, grouped by part so each
+  // decodes once.
   const queries = client
     .getQueryCache()
     .getAll()

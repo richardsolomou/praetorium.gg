@@ -10,10 +10,7 @@ const NOTES: Record<Reason, string> = {
   failed: 'This loadout could not be loaded. This is what the list recorded.',
 }
 
-/**
- * A unit as the list holds it, for when no datasheet can show it: its battle's rules version is gone (`retired`), or
- * it could not be loaded (`failed`).
- */
+/** Stands in for a datasheet nothing can show: its battle's rules version is gone (`retired`), or it could not be loaded (`failed`). */
 export function FieldedUnit({
   unit,
   reason = 'retired',

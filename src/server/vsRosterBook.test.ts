@@ -8,11 +8,11 @@ import { vsTransportsIndex } from '../shared/vsDataAttachments'
 import { vsRosterData, vsRosterDefinitions } from '../shared/vsDataLegality'
 import { vsProfilesIndex } from '../shared/vsDataProfiles'
 import { categories, shelfOf } from './catalogue.fixtures'
+import { record } from '../core/vsRecord.fixtures'
 
 // A Priest and a Corvus defined in another army's book (Book 1) and linked into this one, as the Imperial Agents' are into
 // the Sisters' and the Deathwatch's: keyed without a book each is the other army's unit, and this book's own key makes it
 // its own, which a list of this book reads, card and check alike, and a battle freezes.
-const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 const hostCapacity = { loads: [[{ limit: 12, count: 'models' as const, selectors: ['INFANTRY'] }]] }
 const otherCapacity = { loads: [[{ limit: 14, count: 'models' as const, selectors: ['INFANTRY'] }]] }
 const units: Record<string, [name: string, faction: string, keywords: string[], abilities?: string[]]> = {

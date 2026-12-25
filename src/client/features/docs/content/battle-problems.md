@@ -12,7 +12,7 @@ It started before both armies were in, or its mission cards haven't been dealt. 
 
 Players join before the first turn. Start a new battle, or keep tracking their side on your device.
 
-### "Choose rosters with the same points budget for each side."
+### "choose matching points budgets for each side"
 
 Your lists were built for different sizes or budgets. Pick lists built for the same points, or edit one.
 

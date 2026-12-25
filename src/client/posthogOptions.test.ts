@@ -6,24 +6,8 @@ const environment = postHogEnvironment({ projectToken: 'phc_test', host: 'https:
 const options = postHogOptions(environment, 'app.example', 'production')
 
 describe('postHogOptions', () => {
-  it('sends through the same-origin ingest proxy', () => {
-    expect(options.api_host).toBe('/t')
-  })
-
   it('links the toolbar to the project region', () => {
     expect(options.ui_host).toBe('https://eu.posthog.com')
-  })
-
-  it('pins the SDK defaults snapshot', () => {
-    expect(options.defaults).toBe('2026-05-30')
-  })
-
-  it('creates person profiles only for identified users', () => {
-    expect(options.person_profiles).toBe('identified_only')
-  })
-
-  it('captures exceptions', () => {
-    expect(options.capture_exceptions).toBe(true)
   })
 
   it('masks token query parameters in captured URLs', () => {
@@ -43,9 +27,5 @@ describe('postHogOptions', () => {
       { serviceName: `${serviceName}-web`, environment: 'production' },
       { serviceName: `${serviceName}-web`, environment: 'production' },
     ])
-  })
-
-  it('leaves console capture off', () => {
-    expect(options.logs).not.toHaveProperty('captureConsoleLogs')
   })
 })

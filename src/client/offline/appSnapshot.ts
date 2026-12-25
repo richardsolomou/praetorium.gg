@@ -32,8 +32,8 @@ function measuredBytes(data: unknown) {
   return bytes
 }
 
-// A server's roster read has no `olderCopy`, and saved without one it would read as an older release's (`parseAppSnapshot`).
-// Kept per answer, so the measured size above is too.
+// A server's roster read has no `olderCopy`, and saved without one would read as an older release's
+// (`parseAppSnapshot`); cached so its measured size is kept too.
 const flaggedReads = new WeakMap<object, object>()
 function flagged(key: readonly unknown[], data: unknown) {
   if (!unflaggedRosterRead(key, data)) return data
@@ -77,7 +77,7 @@ export function captureAppSnapshot(client: QueryClient): AppSnapshot | null {
 
 type DeviceDocuments = LocalState['documents']
 
-/** The documents this device saved for the signed-in account; every edit reaches them before any screen shows it. */
+/** Every edit reaches these before any screen shows it. */
 export async function deviceDocuments(): Promise<DeviceDocuments | undefined> {
   try {
     return (await localEngine()?.storage.read())?.documents
@@ -86,7 +86,6 @@ export async function deviceDocuments(): Promise<DeviceDocuments | undefined> {
   }
 }
 
-/** The roster a read answers with, whether alone or inside its access and price. */
 function carriedRoster(data: unknown) {
   const roster = (data as { roster?: unknown } | null)?.roster ?? data
   const { id, updatedAt } = (roster ?? {}) as { id?: unknown; updatedAt?: unknown }
@@ -94,8 +93,7 @@ function carriedRoster(data: unknown) {
 }
 
 /**
- * The device's documents outrank saved screens: a screen saved before the page closed, or by another tab still
- * holding an older copy, can trail an edit the device already holds, and an editor opened on it saves over that edit.
+ * The device's documents outrank a saved screen, which can trail an edit the device already holds and be saved over it.
  */
 function deviceAnswer(key: readonly unknown[], data: unknown, documents: DeviceDocuments) {
   const roster = carriedRoster(data)
@@ -105,10 +103,7 @@ function deviceAnswer(key: readonly unknown[], data: unknown, documents: DeviceD
   return query ? { data: query.data } : { data }
 }
 
-/**
- * Fills queries this page has not answered yet. Given the device's documents, it also takes back what an earlier
- * restore filled from the same snapshot, so a page restored before storage could be read is corrected before it shows.
- */
+/** Given the device's documents, it also corrects what an earlier restore filled from the same snapshot. */
 export function restoreAppSnapshot(client: QueryClient, snapshot: AppSnapshot, documents?: DeviceDocuments) {
   const current = client.getQueryData<{ id?: string; impersonatedBy?: string | null } | null>(meKey())
   if (current !== undefined && (current?.id !== (snapshot.owner ?? undefined) || current?.impersonatedBy)) return

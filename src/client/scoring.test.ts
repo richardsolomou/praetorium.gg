@@ -44,40 +44,40 @@ describe('when a mission is asked about', () => {
     expect(momentsPassed(at('end', 4))).not.toContain('end-of-battle')
   })
 
-  it('does not ask about an end-of-turn card partway through the turn', () => {
-    expect(dueNow(trigger({ timing: 'end-of-turn' }), at('shooting'), true)).toBe(false)
-  })
-
-  it('asks about an end-of-turn card as the turn is passed', () => {
-    expect(dueNow(trigger({ timing: 'end-of-turn' }), at('end'), true)).toBe(true)
-  })
-
-  it('asks about a command-phase card only as the command phase ends', () => {
-    expect(dueNow(trigger({ timing: 'end-of-phase', phase: 'command' }), at('command'), true)).toBe(true)
-  })
-
-  it('stays quiet about a command-phase card at the end of another phase', () => {
-    expect(dueNow(trigger({ timing: 'end-of-phase', phase: 'command' }), at('fight'), true)).toBe(false)
-  })
-
-  it('stays quiet about a card that only pays on your own turn during theirs', () => {
-    expect(dueNow(trigger({ timing: 'end-of-turn', playerTurn: 'your-turn' }), at('end'), false)).toBe(false)
-  })
-
-  it('asks about an opponent-turn card only during their turn', () => {
-    expect(dueNow(trigger({ timing: 'end-of-turn', playerTurn: 'opponent-turn' }), at('end'), false)).toBe(true)
-  })
-
-  it('respects the round a card starts paying in', () => {
-    expect(dueNow(trigger({ timing: 'end-of-turn', roundMin: 2 }), at('end', 1), true)).toBe(false)
-  })
-
-  it('respects the round a card stops paying in', () => {
-    expect(dueNow(trigger({ timing: 'end-of-turn', roundMax: 1 }), at('end', 2), true)).toBe(false)
-  })
-
-  it('never schedules a payout the source gave no timing for', () => {
-    expect(dueNow(ANY, at('end'), true)).toBe(false)
+  it.each<{ asks: string; on: Partial<AwardTrigger>; when: ReturnType<typeof at>; own: boolean; due?: true }>([
+    { asks: 'about an end-of-turn card as the turn is passed', on: { timing: 'end-of-turn' }, when: at('end'), own: true, due: true },
+    { asks: 'nothing of an end-of-turn card partway through the turn', on: { timing: 'end-of-turn' }, when: at('shooting'), own: true },
+    {
+      asks: 'about a command-phase card as the command phase ends',
+      on: { timing: 'end-of-phase', phase: 'command' },
+      when: at('command'),
+      own: true,
+      due: true,
+    },
+    {
+      asks: 'nothing of a command-phase card at the end of another phase',
+      on: { timing: 'end-of-phase', phase: 'command' },
+      when: at('fight'),
+      own: true,
+    },
+    {
+      asks: 'nothing of a card that only pays on your own turn during theirs',
+      on: { timing: 'end-of-turn', playerTurn: 'your-turn' },
+      when: at('end'),
+      own: false,
+    },
+    {
+      asks: 'about an opponent-turn card during their turn',
+      on: { timing: 'end-of-turn', playerTurn: 'opponent-turn' },
+      when: at('end'),
+      own: false,
+      due: true,
+    },
+    { asks: 'nothing before the round a card starts paying in', on: { timing: 'end-of-turn', roundMin: 2 }, when: at('end', 1), own: true },
+    { asks: 'nothing after the round a card stops paying in', on: { timing: 'end-of-turn', roundMax: 1 }, when: at('end', 2), own: true },
+    { asks: 'nothing of a payout the source gave no timing for', on: {}, when: at('end'), own: true },
+  ])('asks $asks', ({ on, when, own, due = false }) => {
+    expect(dueNow(trigger(on), when, own)).toBe(due)
   })
 
   it('drops a card whose payouts are all for another moment', () => {
@@ -158,28 +158,21 @@ describe("drawing a turn's tactical cards", () => {
   const held = (...keys: string[]) => keys.map((key) => ({ key }))
   const deck = [{ key: 'a' }, { key: 'b' }, { key: 'c' }]
 
-  it('asks for a card when nothing has been drawn this turn', () => {
-    expect(nextDraw(0, 2, new Set(), [], deck)?.key).toBe('a')
-  })
-
-  it('does not ask twice for the one already in flight', () => {
-    expect(nextDraw(0, 2, new Set(['a']), [], deck)?.key).toBe('b')
-  })
-
-  it("stops once enough are in flight to cover the turn's two", () => {
-    expect(nextDraw(0, 2, new Set(['a', 'b']), [], deck)).toBeNull()
-  })
-
-  it('stops once the turn has already drawn its two, however large the kept hand is', () => {
-    expect(nextDraw(2, 2, new Set(), held('a', 'b'), deck)).toBeNull()
-  })
-
-  it('asks for an owed New Orders replacement beyond the usual two', () => {
-    expect(nextDraw(2, 3, new Set(), held('a', 'b'), deck)?.key).toBe('c')
-  })
-
-  it('skips a card already held from an earlier turn', () => {
-    expect(nextDraw(0, 2, new Set(), held('a'), deck)?.key).toBe('b')
+  it.each([
+    { draws: 'a card when nothing has been drawn this turn', drawn: 0, allowed: 2, flying: [], hand: [], card: 'a' },
+    { draws: 'another than the one already in flight', drawn: 0, allowed: 2, flying: ['a'], hand: [], card: 'b' },
+    { draws: 'nothing once enough are in flight to cover the turn’s two', drawn: 0, allowed: 2, flying: ['a', 'b'], hand: [] },
+    {
+      draws: 'nothing once the turn has drawn its two, however large the kept hand is',
+      drawn: 2,
+      allowed: 2,
+      flying: [],
+      hand: ['a', 'b'],
+    },
+    { draws: 'an owed New Orders replacement beyond the usual two', drawn: 2, allowed: 3, flying: [], hand: ['a', 'b'], card: 'c' },
+    { draws: 'another than a card held from an earlier turn', drawn: 0, allowed: 2, flying: [], hand: ['a'], card: 'b' },
+  ])('asks for $draws', ({ drawn, allowed, flying, hand, card: next }) => {
+    expect(nextDraw(drawn, allowed, new Set<string>(flying), held(...hand), deck)?.key).toBe(next)
   })
 
   it('asks for nothing once the deck is empty', () => {
@@ -187,22 +180,13 @@ describe("drawing a turn's tactical cards", () => {
   })
 })
 
-describe('when scoring finishes a card', () => {
-  it('finishes a tactical secondary that paid out', () => {
-    expect(finishesOnScore('secondary', 'tactical', 3)).toBe(true)
-  })
-
-  it('leaves a tactical secondary that paid nothing in the hand', () => {
-    expect(finishesOnScore('secondary', 'tactical', 0)).toBe(false)
-  })
-
-  it('leaves a fixed secondary to score again', () => {
-    expect(finishesOnScore('secondary', 'fixed', 3)).toBe(false)
-  })
-
-  it('never finishes the primary, which is played all battle', () => {
-    expect(finishesOnScore('primary', 'tactical', 5)).toBe(false)
-  })
+it.each([
+  { scored: 'a tactical secondary that paid out', category: 'secondary', mode: 'tactical', points: 3, finished: true },
+  { scored: 'a tactical secondary that paid nothing', category: 'secondary', mode: 'tactical', points: 0, finished: false },
+  { scored: 'a fixed secondary', category: 'secondary', mode: 'fixed', points: 3, finished: false },
+  { scored: 'the primary, which is played all battle', category: 'primary', mode: 'tactical', points: 5, finished: false },
+] as const)('finishes $scored once scored: $finished', ({ category, mode, points, finished }) => {
+  expect(finishesOnScore(category, mode, points)).toBe(finished)
 })
 
 describe('what a turn opens with', () => {
@@ -224,20 +208,14 @@ describe('capRoom', () => {
     expect(capRoom({ round: null, game: null }, { round: 4, game: 20 })).toBeNull()
   })
 
-  it('reports the round ceiling and what is left of it', () => {
-    expect(capRoom({ round: 15, game: 50 }, { round: 4, game: 20 })).toEqual({ scope: 'round', cap: 15, room: 11 })
-  })
-
-  it('reports the battle ceiling when that is the tighter one', () => {
-    expect(capRoom({ round: 15, game: 50 }, { round: 0, game: 45 })).toEqual({ scope: 'battle', cap: 50, room: 5 })
-  })
-
-  it('names the round when both are equally tight, since that one comes back next round', () => {
-    expect(capRoom({ round: 15, game: 50 }, { round: 10, game: 45 })).toEqual({ scope: 'round', cap: 15, room: 5 })
-  })
-
-  it('never reports negative room for a ceiling already passed', () => {
-    expect(capRoom({ round: 15, game: null }, { round: 18, game: 0 })).toEqual({ scope: 'round', cap: 15, room: 0 })
+  it.each([
+    { reports: 'the round ceiling and what is left of it', game: 50, scored: { round: 4, game: 20 }, room: ['round', 15, 11] },
+    { reports: 'the battle ceiling when that is the tighter one', game: 50, scored: { round: 0, game: 45 }, room: ['battle', 50, 5] },
+    // Next round frees the round's ceiling again.
+    { reports: 'the round when both are equally tight', game: 50, scored: { round: 10, game: 45 }, room: ['round', 15, 5] },
+    { reports: 'no negative room for a ceiling already passed', game: null, scored: { round: 18, game: 0 }, room: ['round', 15, 0] },
+  ])('reports $reports', ({ game, scored, room: [scope, cap, room] }) => {
+    expect(capRoom({ round: 15, game }, scored)).toEqual({ scope, cap, room })
   })
 })
 
@@ -247,34 +225,25 @@ describe('settleAgainstCaps', () => {
   const first: Card = { key: 'a', category: 'secondary' }
   const second: Card = { key: 'b', category: 'secondary' }
 
-  it('banks final awards beyond the ordinary round allowance', () => {
-    expect(settleAgainstCaps([{ card: primary, claimed: 15, finalClaimed: 10 }], { primary: 0, secondary: 15 }, undefined, 20)).toEqual([
-      { card: primary, claimed: 15, scoring: 10, finalScoring: 10 },
-    ])
+  it.each([
+    { banks: 'final awards beyond the ordinary round allowance', claimed: 15, final: 10, round: 0, battle: 20, scoring: [10, 10] },
+    { banks: 'final awards within the remaining whole-battle allowance', claimed: 15, final: 10, round: 5, battle: 8, scoring: [8, 3] },
+    { banks: 'no final points when the battle allowance is full', claimed: 10, final: 10, round: 0, battle: 0, scoring: [0, 0] },
+  ])('banks $banks', ({ claimed, final, round, battle, scoring: [scoring, finalScoring] }) => {
+    const settled = settleAgainstCaps(
+      [{ card: primary, claimed, finalClaimed: final }],
+      { primary: round, secondary: 15 },
+      undefined,
+      battle,
+    )
+    expect(settled).toEqual([{ card: primary, claimed, scoring, finalScoring }])
   })
 
-  it('keeps final awards within the remaining whole-battle allowance', () => {
-    expect(settleAgainstCaps([{ card: primary, claimed: 15, finalClaimed: 10 }], { primary: 5, secondary: 15 }, undefined, 8)).toEqual([
-      { card: primary, claimed: 15, scoring: 8, finalScoring: 3 },
-    ])
-  })
-
-  it('banks zero final points when the battle allowance is already full', () => {
-    expect(settleAgainstCaps([{ card: primary, claimed: 10, finalClaimed: 10 }], { primary: 0, secondary: 15 }, undefined, 0)).toEqual([
-      { card: primary, claimed: 10, scoring: 0, finalScoring: 0 },
-    ])
-  })
-
-  it('banks everything claimed when there is room for it', () => {
-    expect(settleAgainstCaps([{ card: primary, claimed: 10 }], { primary: 15, secondary: 15 })).toEqual([
-      { card: primary, claimed: 10, scoring: 10 },
-    ])
-  })
-
-  it('claims what the board paid but only banks what fits', () => {
-    expect(settleAgainstCaps([{ card: primary, claimed: 13 }], { primary: 11, secondary: 15 })).toEqual([
-      { card: primary, claimed: 13, scoring: 11 },
-    ])
+  it.each([
+    { banks: 'everything claimed when there is room for it', claimed: 10, room: 15, scoring: 10 },
+    { banks: 'only what fits of what the board paid', claimed: 13, room: 11, scoring: 11 },
+  ])('banks $banks', ({ claimed, room, scoring }) => {
+    expect(settleAgainstCaps([{ card: primary, claimed }], { primary: room, secondary: 15 })).toEqual([{ card: primary, claimed, scoring }])
   })
 
   it('draws both cards of a category from the one shared pool', () => {

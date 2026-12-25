@@ -19,10 +19,6 @@ import type { CatalogueEdition } from '../../../core/catalogueEdition'
 import { countLabel } from '../../text'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
-/**
- * What a roster card reads of a list. A saved list carries all of it; a frozen copy, such as a
- * sealed list, has no visibility or lock of its own to show.
- */
 type RosterCardFacts = Pick<
   SavedRoster,
   'name' | 'detachmentIds' | 'disposition' | 'limit' | 'pointsBudget' | 'unitCount' | 'updatedAt' | 'waivedRules'
@@ -39,17 +35,15 @@ export type RosterProblem = 'over-limit' | 'not-legal'
 /** Someone else's rosters, listed as the library lists the player's own: one ruled stack, with a line of who made it and what to do under the summary. */
 export const ROSTER_ROWS = 'card-stack'
 /**
- * A roster card's frame: a rule above and below and no sides, as a list's rows have, drawn by `rosterCardStyle`, so the
- * fill and the rim's lift are variables the hover and selection change without covering it. The still frame is for a
- * card whose rows light up on their own. A hovered card rises over its neighbour in a `card-stack`, so its lifted rule
- * shows on both edges.
+ * The fill and the rim's lift are variables, so hover and selection change them without covering the rules, and a
+ * hovered card rises over its neighbour so its lifted rule shows on both edges.
  */
 export const ROSTER_CARD_STILL =
   'border-y border-transparent [--card-fill:var(--color-void)] transition-[--card-fill,--rim-lift] data-selected:[--card-fill:var(--color-raised)]'
 export const ROSTER_CARD = `${ROSTER_CARD_STILL} hover:z-1 hover:[--card-fill:var(--color-panel)] hover:[--rim-lift:20%]`
 /**
- * A roster card's rules, in its faction's colour at the left fading to the plain edge, as a battle card's are in its armies'.
- * Hovering lifts it: 20 more points of the faction's colour, or of the hovered-border grey on a card without one.
+ * The rules run from the faction's colour at the left to the plain edge, and hovering adds 20 points of it, or of the
+ * hovered-border grey on a card without one.
  */
 export function rosterCardStyle(faction?: { slug: string; displayName: string }) {
   const rim = faction
@@ -63,8 +57,8 @@ export function rosterCardStyle(faction?: { slug: string; displayName: string })
   }
 }
 /**
- * A roster card's inline padding: `px-1`, widened inside a `phone-bleed` by what its link's own `p-1` leaves of the
- * gutter, so the summary's text lines up with the section's heading. `--card-px` names it for a control placed on the card.
+ * `px-1`, widened inside a `phone-bleed` by what its link's own `p-1` leaves of the gutter so the summary lines up with
+ * the section's heading, and named `--card-px` for a control placed on the card.
  */
 export const ROSTER_CARD_PX = 'px-(--card-px) [--card-px:max(--spacing(1),calc(var(--phone-bleed,0px)-var(--spacing)))]'
 export const ROSTER_ROW = `relative overflow-hidden ${ROSTER_CARD_PX} py-1.5 ${ROSTER_CARD}`
@@ -76,13 +70,7 @@ export const ROSTER_ROW_ACTIONS = 'flex w-full flex-wrap items-center justify-en
 
 export const PROBLEM_LABEL: Record<RosterProblem, string> = { 'over-limit': 'Over limit', 'not-legal': 'Not legal' }
 
-/**
- * What to call this list on screen: its own name, or the label folded from it.
- *
- * The units are the expensive half of a label and arrive with the totals, so a row
- * that is still waiting says what its setup alone can — the same fold, with less to
- * fold. Exported because the row's menu and its heading must agree.
- */
+/** The units arrive with the totals, so a row still waiting is labelled by its setup alone, through the same fold. */
 export function rosterTitle(roster: RosterCardFacts, faction?: RosterSummaryFaction, label?: string) {
   if (roster.name) return roster.name
   if (label) return label
@@ -131,7 +119,6 @@ export function RosterSummary({
   showLock?: boolean
   /** Somebody deciding whether to copy a list is told whether it can be fielded, not who can read it. */
   showLegality?: boolean
-  /** What an unnamed list is called, folded from its units. Absent until the totals land. */
   label?: string
   /** A variant drawn without its base above it, such as when a filter leaves the base out, says what it varies. */
   differences?: NamedRosterDifferences | null
@@ -142,18 +129,15 @@ export function RosterSummary({
   updates?: RosterUpdates
   /** What the date in the details line marks; a sealed copy names when it was sealed. */
   dateLabel?: string
-  /** The names of the owner's tags on the list, at the end of its details. */
   tags?: readonly string[]
-  /** The owner's own battles with this list; absent where only the owner could know them. */
 }) {
   const { date } = useDateFormatting()
   const detachments = detachmentNames(roster, faction)
   const waivers = rosterWaivers(roster, useBattleSizes(null, faction?.edition?.id))
 
   return (
-    // A phone runs the name around the mark and the total, whose legality and visibility move to the details line, so
-    // the lines under them use the card's whole width, as its foot does; a wider screen keeps the mark and the total in
-    // columns of their own.
+    // A phone moves legality and visibility to the details line so the lines below use the card's whole width; a wider
+    // screen keeps the mark and the total in columns.
     <span className={SUMMARY_GRID}>
       {/* The faction's emblem, faint behind the total; the card it sits on is positioned and clips it. */}
       {faction ? (
@@ -165,13 +149,13 @@ export function RosterSummary({
         {faction ? <FactionMark faction={faction} className="size-9" /> : factionLoading ? <Skeleton className="size-8" /> : null}
       </span>
       {/*
-       * On a phone the name flows around the total floated at its right and the mark set at its start, so a long name takes
-       * the card's width below them; a wider screen dissolves this box so the total and the name take their grid columns.
+       * On a phone the name flows around the total and the mark, while a wider screen dissolves this box so each takes
+       * its grid column.
        */}
       <span className={SUMMARY_HEAD}>
         {/*
-         * The name comes first, as a reader of the row hears it, so what it wraps around is an empty float as wide as a
-         * phone's total, which the total itself then covers.
+         * The name comes first, as a reader of the row hears it, so it wraps around an empty float as wide as a phone's
+         * total, which the total then covers.
          */}
         <span aria-hidden className="float-right ml-2 h-6 w-24 sm:hidden" />
         {faction ? (
@@ -233,7 +217,6 @@ const SUMMARY_CHIPS =
   'col-span-3 col-start-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-dim sm:col-span-1 sm:col-start-2'
 const SUMMARY_DETAILS = 'col-span-3 col-start-1 block text-2xs text-faint sm:col-span-1 sm:col-start-2'
 
-/** Text kept invisible under a skeleton, so the placeholder takes the box that text takes in the same type. */
 export function SkeletonText({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <span className={cn('relative inline-flex max-w-full', className)}>
@@ -243,10 +226,7 @@ export function SkeletonText({ children, className }: { children: ReactNode; cla
   )
 }
 
-/**
- * A roster summary still loading, laid out by the same grid and type as `RosterSummary`, so the real one lands in place.
- * Its sample text runs as long as a typical list's, so it wraps where theirs does on a phone.
- */
+/** Uses the same grid and type as `RosterSummary`, with sample text as long as a typical list's, so the real one lands in place. */
 export function RosterSummarySkeleton() {
   return (
     <span className={SUMMARY_GRID} aria-hidden>
@@ -273,17 +253,13 @@ export function RosterSummarySkeleton() {
   )
 }
 
-/**
- * Whether newer rules than the list's own exist; the builder explains them. A data update's changes are said once for
- * every list, at the top of the library and Home, not on each list.
- */
+/** A data update's changes are said once for every list, at the top of the library and Home, not on each list. */
 export type RosterUpdates = { olderRules: boolean }
 
 function RosterUpdateChips({ updates }: { updates?: RosterUpdates }) {
   return <>{updates?.olderRules ? <span className={`${OUTLINE_TAG} border-discarded/70 text-discarded`}>Older rules</span> : null}</>
 }
 
-/** A tag as its list shows it, in the library rows and the tag picker alike. */
 // A long name wraps within its row rather than pushing past a phone's edge.
 export const TAG_CHIP = cn(
   OUTLINE_TAG,
@@ -293,7 +269,6 @@ export const TAG_CHIP = cn(
 /** How many of a list's tags its row names before the rest wait behind a count. */
 const TAGS_SHOWN = 2
 
-/** A list's tags at the end of its details: the first two, then a count of the rest, which show on hover. */
 function TagNames({ names }: { names: readonly string[] }) {
   if (!names.length) return null
   const rest = names.slice(TAGS_SHOWN)
@@ -328,7 +303,6 @@ function LockedChip() {
   )
 }
 
-/** Points against the limit, over whether the list can be fielded and who can read it. */
 function RosterStanding({
   roster,
   points,
@@ -385,10 +359,7 @@ function RosterStanding({
   )
 }
 
-/**
- * A variant inside its base's card: the name and what it changes, since the faction,
- * detachments and size it shares with the base are already printed above it.
- */
+/** The faction, detachments and size are left out, since the base above already prints them. */
 export function RosterVariantSummary({
   roster,
   faction,
@@ -414,16 +385,15 @@ export function RosterVariantSummary({
   showVisibility: boolean
   updates?: RosterUpdates
   /**
-   * In the library, the variant's place in its group as the Variants panel names it, such as "Variant 2", or its own name
-   * once renamed; its changes then read as the panel's one line rather than chips.
+   * In the library, the variant's place in its group as the Variants panel names it, or its own name; its changes then
+   * read as one line rather than chips.
    */
   heading?: string
 }) {
   const title = rosterTitle(roster, faction, label)
   return (
-    // A phone gives the chips their own line beneath the name and points; a wider screen keeps the row to one.
-    // In the library the base's line leads to the variant instead of an arrow, its tick level with the variant's name as a
-    // nested unit's is in the editor, so the name sits at the top rather than centred on its points.
+    // A phone gives the chips their own line, while in the library the base's line leads to the variant, its tick level
+    // with the name as a nested unit's is in the editor.
     <span
       className={cn(
         'grid min-w-0 flex-1 gap-x-2 gap-y-1.5 text-left',

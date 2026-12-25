@@ -15,15 +15,15 @@ type CatalogueReference = { id: string; name: string; datasheets: number; detach
 type DetachmentOptions = { wrapperId: string; groupId: string; options: DetachmentOption[] }
 type DetachmentOption = { id: string; name: string; disposition: string | null }
 export type LoadedCatalogue = VsLoaded & {
-  /** The data revision every roster and battle must pin, so two clients agree on legality. */
+  /** Every roster and battle pins this, so two clients agree on legality. */
   revision: string
-  /** Who each datasheet may join by VS Data's attachment records, by the entry IDs saved lists hold. */
+  /** By the entry IDs saved lists hold. */
   attachments?: Readonly<Record<string, VsAttachment>>
   factions: { id: string; name: string; references: CatalogueReference[] }[]
   detachments: Map<string, DetachmentOptions>
   /**
-   * The base rules version a catalogue loaded without its own `edition` serves, which its plain book IDs read as: its
-   * factions are named for it rather than for the field manual its points source was scraped from.
+   * The base rules version a catalogue loaded without its own `edition` serves, which names its
+   * factions rather than the field manual its points source was scraped from.
    */
   servedEdition?: Pick<CatalogueEdition, 'id' | 'name'>
 }
@@ -31,12 +31,9 @@ export const DISPOSITIONS = new Set(['take-and-hold', 'disruption', 'purge-the-f
 const bookNames = rawBookNames.names as Record<string, readonly string[]>
 
 /**
- * A rules version's books and their Detachments read from VS Data alone, in the shapes the catalogue gives them, for a
- * catalogue that holds no BSData books. Its books are those the frozen book map files under a VS Data faction that BSData
- * last named under their own ID (a retired book is named only under the rules version that held it), each by that name.
- * A book's Detachments are those VS Data's records give it, as setup offers a current book's (`recordedDetachments`):
- * each by the ID a saved list holds it by, with the record's first force disposition; a book holds no wrapper to select
- * one through.
+ * The books are those the frozen map files under a VS Data faction and BSData last named under
+ * their own ID, and their Detachments VS Data's (`recordedDetachments`), each by the ID a saved
+ * list holds it by.
  */
 export function vsOnlyBooks(vsRoster: VsRosterData): Pick<LoadedCatalogue, 'factions' | 'detachments'> {
   const records = vsRoster.construction.definitions
@@ -57,9 +54,8 @@ export function vsOnlyBooks(vsRoster: VsRosterData): Pick<LoadedCatalogue, 'fact
 }
 
 /**
- * A rules version read from VS Data alone, as the service and a device read every one (`loadCatalogue`,
- * `buildConstruction`): VS Data's books and Detachments (`vsOnlyBooks`) and its attachments. The books carry the rules
- * version's own book IDs where it is loaded as one, as a tree loaded for one named its books.
+ * The service and a device both read every rules version so; the books carry the version's own book
+ * IDs where it is loaded as one.
  */
 export function treelessCatalogue(loaded: VsLoaded, revision: string): LoadedCatalogue {
   const { vsRoster, edition } = loaded
@@ -75,22 +71,19 @@ export function treelessCatalogue(loaded: VsLoaded, revision: string): LoadedCat
       references: faction.references.map((reference) => ({ ...reference, id: own(reference.id) })),
     })),
     detachments: new Map([...books.detachments].map(([id, options]) => [own(id), options])),
-    // A download whose roster data predates its construction is refused before it is built (`OutdatedDownload`).
+    // A download whose roster data predates its construction is refused before it is built
+    // (`OutdatedDownload`).
     ...(vsRoster?.construction && vsRoster.rulesVersion ? { vs: vsCurrentOf(vsRoster, vsRoster.rulesVersion) } : {}),
   }
 }
 
 const bookIdSets = new WeakMap<LoadedCatalogue, ReadonlySet<string>>()
-/**
- * The books a catalogue holds, by the IDs a saved list names them by: VS Data's, named by the frozen book map
- * (`catalogue/legacy-ids/books.json`, `vsOnlyBooks`).
- */
 export const bookIdsOf = (loaded: LoadedCatalogue): ReadonlySet<string> =>
   remember(bookIdSets, loaded, () => new Set(loaded.factions.map((faction) => faction.id)))
 
 /**
- * Whether a datasheet belongs on this faction's public discovery surfaces: where VS Data's records place its page
- * (`vsReferenceUnitsIn`). An army can offer allied units from another faction; the roster picker keeps all offers.
+ * An army can offer allied units from another faction, whose page is that faction's, while the
+ * roster picker keeps all offers.
  */
 export function isReferenceDatasheet(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
   return vsReferenceUnitsIn(loaded, catalogueId).some((unit) => unit.entryId === entryId)
@@ -102,12 +95,9 @@ function datasheetSlugsFor(loaded: LoadedCatalogue, catalogueId: string): Datash
   return cachedIn(datasheetSlugCache, loaded, catalogueId, () => treelessSlugsOf(loaded, catalogueId))
 }
 /**
- * Slugs for a book of a catalogue that holds no BSData books, which no tree names: each unit the book offers
- * (`vsPageUnitsIn`) goes by the name the frozen map keeps for its entry ID, as the tree slugged it, so an address a
- * player saved still names it whatever VS Data now calls it. A unit only VS Data defines has no frozen name: one whose
- * page the book prints goes by its VS Data name with plain hyphens, as its page prints it, and any other by its entry ID,
- * as the tree slugged it. Its pages are those `vsReferenceUnitsIn` prints, which the server routes and search link by
- * these slugs.
+ * A unit goes by its frozen name, so an address a player saved still names it whatever VS Data now
+ * calls it; one only VS Data defines goes by its VS Data name where the book prints its page, else
+ * by its entry ID.
  */
 function treelessSlugsOf(loaded: LoadedCatalogue, catalogueId: string): DatasheetSlugs {
   const pages = new Set(vsReferenceUnitsIn(loaded, catalogueId).map(({ entryId }) => entryId))
@@ -121,7 +111,7 @@ function treelessSlugsOf(loaded: LoadedCatalogue, catalogueId: string): Datashee
     })),
   )
 }
-/** The rules version a catalogue is named for, which its frozen names are read in. */
+/** Frozen names are read in this version. */
 const rulesVersionOf = (loaded: LoadedCatalogue) => loaded.edition?.id ?? loaded.servedEdition?.id
 export function datasheetSlug(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
   return (
@@ -130,7 +120,6 @@ export function datasheetSlug(loaded: LoadedCatalogue, catalogueId: string, entr
   )
 }
 const pageSlugCache = new WeakMap<LoadedCatalogue, Map<string, ReadonlyMap<string, string>>>()
-/** The page slug of each datasheet a book prints a page for, by entry ID. */
 export const datasheetPageSlugs = (loaded: LoadedCatalogue, catalogueId: string): ReadonlyMap<string, string> =>
   cachedIn(
     pageSlugCache,
@@ -138,11 +127,9 @@ export const datasheetPageSlugs = (loaded: LoadedCatalogue, catalogueId: string)
     catalogueId,
     () => new Map(datasheetSlugsFor(loaded, catalogueId).pages.map((page) => [page.id, page.slug])),
   )
-/** The reference datasheet a page slug names, as `datasheetPageBySlug` resolves it. */
 export function datasheetIdBySlug(loaded: LoadedCatalogue, catalogueId: string, slug: string) {
   return datasheetPageBySlug(datasheetSlugsFor(loaded, catalogueId).pages, slug)?.id ?? null
 }
-/** The address of the page a book prints for one of its datasheets (`isReferenceDatasheet`). */
 export function ownReferenceRoute(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
   const faction = loaded.factions.find((candidate) => candidate.id === catalogueId)
   if (!faction || !isReferenceDatasheet(loaded, catalogueId, entryId)) return null

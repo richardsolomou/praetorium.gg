@@ -24,87 +24,89 @@ const state: SimulatorState = {
     allocation: ['Tomb Blade – shieldvanes'],
   },
 }
-const encoded = (value: unknown) => encodeSimulatorState(value as SimulatorState)
+/** The matchup with fields added to its first side. */
+const withFirst = (side: Partial<NonNullable<SimulatorState['sides'][0]>>): SimulatorState => ({
+  ...state,
+  sides: [{ ...state.sides[0]!, ...side }, state.sides[1]],
+})
+const withOthers = (count: number): SimulatorState => ({
+  ...state,
+  others: Array.from({ length: count }, () => ({ side: state.sides[1]!, phases: 'ranged' as const })),
+})
+const joinedAt = (attachedTo: number) => withFirst({ attached: [{ entryId: 'command-squad' }, { entryId: 'nork', attachedTo }] })
+const sealedEvent = { token: 'sealed-event-1', eventToken: 'event-1', userId: 'friend-1' }
 
 describe('simulator links', () => {
-  it('restores the matchup they were made from', () => {
-    expect(decodeSimulatorState(encodeSimulatorState(state))).toEqual(state)
+  it.each<[string, SimulatorState]>([
+    ['the matchup they were made from', state],
+    ['a rule with every one of five options switched on, its 31st choice', withFirst({ rules: { drugs: 31 } })],
+    [
+      'Fire Overwatch and Plunging Fire switched on',
+      {
+        ...withFirst({ rules: { 'stratagem:core.fire-overwatch': 1 } }),
+        matchup: { ...state.matchup!, adjustments: { ranged: { plungingFire: true } } },
+      },
+    ],
+    ['names outside ASCII', { ...state, matchup: { ...state.matchup!, allocation: ['Ætherwing – ★'] } }],
+    [
+      'leader and support loadouts alongside the main squad',
+      withFirst({ attached: [{ entryId: 'overlord', choices: { weapon: 'voidscythe' } }, { entryId: 'plasmancer' }] }),
+    ],
+    ['the attached unit another joined', joinedAt(1)],
+    [
+      'both sides’ weapon profiles while the optimized side defends',
+      {
+        ...state,
+        sides: [
+          { ...state.sides[0]!, preferences: { 'melee:0:staff': 'sweep' } },
+          { ...state.sides[1]!, preferences: { 'ranged:0:gun': 'focused' } },
+        ],
+      },
+    ],
+    ['the saved roster and unit a side names', withFirst({ roster: { id: 'roster-1', pickIndex: 3 } })],
+    ['the sealed list and unit a side names', withFirst({ roster: { sealedEvent, pickIndex: 2 } })],
+    [
+      'the battle’s fielded list and unit a side names',
+      withFirst({ roster: { battle: { token: 'battle-1', playerId: 'player-1' }, pickIndex: 2 } }),
+    ],
+    ['every attacker and the phases it attacks in', withOthers(5)],
+  ])('restore %s', (_, matchup) => {
+    expect(decodeSimulatorState(encodeSimulatorState(matchup))).toEqual(matchup)
   })
-  it('keep a rule with every one of five options switched on, its 31st choice', () => {
-    const all: SimulatorState = { ...state, sides: [{ ...state.sides[0]!, rules: { drugs: 31 } }, state.sides[1]] }
-    expect(decodeSimulatorState(encodeSimulatorState(all))).toEqual(all)
-  })
-  it('keep Fire Overwatch and Plunging Fire switched on', () => {
-    const overwatch: SimulatorState = {
-      ...state,
-      sides: [{ ...state.sides[0]!, rules: { 'stratagem:core.fire-overwatch': 1 } }, state.sides[1]],
-      matchup: { ...state.matchup!, adjustments: { ranged: { plungingFire: true } } },
-    }
-    expect(decodeSimulatorState(encodeSimulatorState(overwatch))).toEqual(overwatch)
-  })
+
   it('stay safe to put in a URL', () => {
     expect(encodeSimulatorState(state)).toMatch(/^[\w-]+$/)
   })
-  it('keep names outside ASCII intact', () => {
-    const named: SimulatorState = { ...state, matchup: { ...state.matchup!, allocation: ['Ætherwing – ★'] } }
-    expect(decodeSimulatorState(encodeSimulatorState(named))?.matchup?.allocation).toEqual(['Ætherwing – ★'])
+
+  it.each<[string, unknown]>([
+    ['whose matchup does not validate', { ...state, swapped: 'yes' }],
+    ['from another version', { ...state, v: 2 }],
+    [
+      'longer than any real matchup',
+      { ...state, matchup: { ...state.matchup!, allocation: Array.from({ length: 20 }, () => '★'.repeat(200)) } },
+    ],
+    ['with more units on a side than one holds', withFirst({ attached: Array.from({ length: 8 }, () => ({ entryId: 'leader' })) })],
+    ['whose attached unit joins itself', joinedAt(2)],
+    ['whose attached unit joins a later one', joinedAt(3)],
+    ['with more attackers than are calculated', withOthers(6)],
+  ])('open an empty simulator for one %s', (_, matchup) => {
+    expect(decodeSimulatorState(encodeSimulatorState(matchup as SimulatorState))).toBeNull()
   })
+
   it('open an empty simulator when the text is not a link', () => {
     expect(decodeSimulatorState('not a link!')).toBeNull()
   })
-  it('open an empty simulator when the matchup does not validate', () => {
-    expect(decodeSimulatorState(encoded({ ...state, swapped: 'yes' }))).toBeNull()
-  })
-  it('open an empty simulator for a link from another version', () => {
-    expect(decodeSimulatorState(encoded({ ...state, v: 2 }))).toBeNull()
-  })
-  it('refuse links longer than any real matchup', () => {
-    const long: SimulatorState = { ...state, matchup: { ...state.matchup!, allocation: Array.from({ length: 20 }, () => '★'.repeat(200)) } }
-    expect(decodeSimulatorState(encodeSimulatorState(long))).toBeNull()
-  })
-})
 
-it('restores leader and support loadouts alongside the main squad', () => {
-  const attached: SimulatorState = {
-    ...state,
-    sides: [
-      { ...state.sides[0]!, attached: [{ entryId: 'overlord', choices: { weapon: 'voidscythe' } }, { entryId: 'plasmancer' }] },
-      state.sides[1],
-    ],
-  }
-  expect(decodeSimulatorState(encodeSimulatorState(attached))).toEqual(attached)
-})
-
-describe('a unit joined to an attached unit', () => {
-  const chained = (attachedTo: number) =>
-    encoded({ ...state, sides: [{ ...state.sides[0], attached: [{ entryId: 'command-squad' }, { entryId: 'nork', attachedTo }] }, null] })
-
-  it('restores the attached unit it joined', () => {
-    expect(decodeSimulatorState(chained(1))?.sides[0]?.attached?.[1]).toEqual({ entryId: 'nork', attachedTo: 1 })
+  it('leave one made before several attackers as it was', () => {
+    const earlier =
+      'eyJ2IjoxLCJzaWRlcyI6W3siY2F0YWxvZ3VlSWQiOiJuZWNyb25zIiwicGljayI6eyJlbnRyeUlkIjoiaW1tb3J0YWxzIn0sInJ1bGVzIjp7fX0sbnVsbF0sInN3YXBwZWQiOmZhbHNlfQ'
+    expect(encodeSimulatorState(decodeSimulatorState(earlier)!)).toBe(earlier)
   })
 
-  it.each([2, 3])('refuses joining position %i, which is not an earlier unit', (attachedTo) => {
-    expect(decodeSimulatorState(chained(attachedTo))).toBeNull()
+  it('restore the source of one that spells it league', () => {
+    const shared = encodeSimulatorState(withFirst({ roster: { league: sealedEvent, pickIndex: 2 } as never }))
+    expect(decodeSimulatorState(shared)?.sides[0]?.roster).toEqual({ sealedEvent, pickIndex: 2 })
   })
-})
-
-it('bounds the number of units in a shared side', () => {
-  expect(
-    decodeSimulatorState(
-      encoded({ ...state, sides: [{ ...state.sides[0], attached: Array.from({ length: 8 }, () => ({ entryId: 'leader' })) }, null] }),
-    ),
-  ).toBeNull()
-})
-
-it('retains both sides’ weapon profiles while the optimized side defends', () => {
-  const withProfiles: SimulatorState = {
-    ...state,
-    sides: [
-      { ...state.sides[0]!, preferences: { 'melee:0:staff': 'sweep' } },
-      { ...state.sides[1]!, preferences: { 'ranged:0:gun': 'focused' } },
-    ],
-  }
-  expect(decodeSimulatorState(encodeSimulatorState(withProfiles))?.sides).toEqual(withProfiles.sides)
 })
 
 describe('a datasheet opened in the simulator', () => {
@@ -119,58 +121,24 @@ describe('a datasheet opened in the simulator', () => {
   })
 })
 
-describe('saved roster sides', () => {
-  const fromRoster: SimulatorState = {
-    ...state,
-    sides: [{ ...state.sides[0]!, roster: { id: 'roster-1', pickIndex: 3 } }, state.sides[1]],
-  }
-  it('restore the roster and unit they name', () => {
-    expect(decodeSimulatorState(encodeSimulatorState(fromRoster))?.sides[0]?.roster).toEqual({ id: 'roster-1', pickIndex: 3 })
-  })
-  it('pair apart from the same unit picked without a roster', () => {
-    expect(simulatorPairing(encodeSimulatorState(fromRoster))).not.toBe(simulatorPairing(encodeSimulatorState(state)))
-  })
-  it('pair apart from the same unit in another roster', () => {
-    const other: SimulatorState = {
-      ...fromRoster,
-      sides: [{ ...fromRoster.sides[0]!, roster: { id: 'roster-2', pickIndex: 3 } }, state.sides[1]],
-    }
-    expect(simulatorPairing(encodeSimulatorState(fromRoster))).not.toBe(simulatorPairing(encodeSimulatorState(other)))
-  })
-  it('pair with the same roster unit whichever position it moved to', () => {
-    const moved: SimulatorState = {
-      ...fromRoster,
-      sides: [{ ...fromRoster.sides[0]!, roster: { id: 'roster-1', pickIndex: 0 } }, state.sides[1]],
-    }
-    expect(simulatorPairing(encodeSimulatorState(fromRoster))).toBe(simulatorPairing(encodeSimulatorState(moved)))
-  })
-})
+describe('the pairing two links share', () => {
+  type RosterSide = NonNullable<NonNullable<SimulatorState['sides'][0]>['roster']>
+  const pairing = (roster?: RosterSide) => simulatorPairing(encodeSimulatorState(roster ? withFirst({ roster }) : state))
 
-describe('sealed list roster sides', () => {
-  const sealedEvent = { token: 'sealed-event-1', eventToken: 'event-1', userId: 'friend-1' }
-  const fromSealedEvent: SimulatorState = {
-    ...state,
-    sides: [{ ...state.sides[0]!, roster: { sealedEvent, pickIndex: 2 } }, state.sides[1]],
-  }
-  it('restore the sealed list and unit they name', () => {
-    expect(decodeSimulatorState(encodeSimulatorState(fromSealedEvent))?.sides[0]?.roster).toEqual({ sealedEvent, pickIndex: 2 })
+  it.each<[string, RosterSide, RosterSide | undefined]>([
+    ['without a roster', { id: 'roster-1', pickIndex: 3 }, undefined],
+    ['in another roster', { id: 'roster-1', pickIndex: 3 }, { id: 'roster-2', pickIndex: 3 }],
+    [
+      'from the same entrant in another event',
+      { sealedEvent, pickIndex: 2 },
+      { sealedEvent: { ...sealedEvent, eventToken: 'event-2' }, pickIndex: 2 },
+    ],
+  ])('tells a roster’s unit from the same unit %s', (_, roster, other) => {
+    expect(pairing(roster)).not.toBe(pairing(other))
   })
-  it('restore a link that spells the source league', () => {
-    const shared = encodeSimulatorState({
-      ...state,
-      sides: [{ ...state.sides[0]!, roster: { league: sealedEvent, pickIndex: 2 } as never }, state.sides[1]],
-    })
-    expect(decodeSimulatorState(shared)?.sides[0]?.roster).toEqual({ sealedEvent, pickIndex: 2 })
-  })
-  it('pair apart from the same entrant in another event', () => {
-    const other: SimulatorState = {
-      ...fromSealedEvent,
-      sides: [
-        { ...fromSealedEvent.sides[0]!, roster: { sealedEvent: { ...sealedEvent, eventToken: 'event-2' }, pickIndex: 2 } },
-        state.sides[1],
-      ],
-    }
-    expect(simulatorPairing(encodeSimulatorState(fromSealedEvent))).not.toBe(simulatorPairing(encodeSimulatorState(other)))
+
+  it('is the same for a roster unit whichever position it moved to', () => {
+    expect(pairing({ id: 'roster-1', pickIndex: 3 })).toBe(pairing({ id: 'roster-1', pickIndex: 0 }))
   })
 })
 
@@ -188,32 +156,4 @@ describe('roster source keys', () => {
     { battle: { token: 'battle-1', playerId: 'player-1' } },
     { sealedEvent: { token: 's', eventToken: 'e', userId: 'u' } },
   ])('name the source they came from: %j', (source) => expect(rosterSourceFromKey(rosterSourceKey(source))).toEqual(source))
-})
-
-describe('battle roster sides', () => {
-  const battle = { token: 'battle-1', playerId: 'player-1' }
-  it('restore the fielded list and unit they name', () => {
-    const fromBattle: SimulatorState = { ...state, sides: [{ ...state.sides[0]!, roster: { battle, pickIndex: 2 } }, state.sides[1]] }
-    expect(decodeSimulatorState(encodeSimulatorState(fromBattle))?.sides[0]?.roster).toEqual({ battle, pickIndex: 2 })
-  })
-})
-
-describe('several attackers', () => {
-  const others = (count: number): SimulatorState => ({
-    ...state,
-    others: Array.from({ length: count }, () => ({ side: state.sides[1]!, phases: 'ranged' as const })),
-  })
-  it('restores every unit and the phases it attacks in', () => {
-    expect(decodeSimulatorState(encodeSimulatorState(others(5)))).toEqual(others(5))
-  })
-
-  it('opens no matchup with more attackers than are calculated', () => {
-    expect(decodeSimulatorState(encodeSimulatorState(others(6)))).toBeNull()
-  })
-
-  it('leaves a link made before them as it was', () => {
-    const earlier =
-      'eyJ2IjoxLCJzaWRlcyI6W3siY2F0YWxvZ3VlSWQiOiJuZWNyb25zIiwicGljayI6eyJlbnRyeUlkIjoiaW1tb3J0YWxzIn0sInJ1bGVzIjp7fX0sbnVsbF0sInN3YXBwZWQiOmZhbHNlfQ'
-    expect(encodeSimulatorState(decodeSimulatorState(earlier)!)).toBe(earlier)
-  })
 })

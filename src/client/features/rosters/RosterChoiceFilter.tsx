@@ -14,13 +14,7 @@ import { factionIndexQuery } from '../../queries'
 import { facetsOf } from '../../searchParams'
 import { countLabel, matchesSearch } from '../../text'
 import type { LentRoster } from './LentRosters'
-import {
-  NO_MATCHES_BESIDE_FILTERS,
-  RosterSortMenu,
-  ROSTER_ASSESSMENT_DIMENSIONS,
-  rosterDetachmentDimension,
-  rosterFactionDimension,
-} from './RosterFilters'
+import { NO_MATCHES_BESIDE_FILTERS, RosterSortMenu, ROSTER_ASSESSMENT_DIMENSIONS, rosterArmyDimensions } from './RosterFilters'
 import type { SavedRoster } from './rosterLibrary'
 import { useRosterPages } from './rosterPages'
 import { rosterTitle } from './RosterSummary'
@@ -29,11 +23,6 @@ import { SAVED_ROSTER_FACETS, savedRosterCounts, type SavedRosterCountRow } from
 const FACETS = SAVED_ROSTER_FACETS
 type ChoiceSearch = { q?: string; sort?: RosterSort } & Partial<Record<(typeof FACETS)[number], FacetAddress>>
 
-/**
- * The library's search, filters and sort over the lists a dialog offers, your own and those lent to you.
- *
- * Held in the dialog's owner rather than the address, so a filter outlives closing the dialog but not the page.
- */
 export function useRosterChoiceFilter({ rosters, lent }: { rosters: readonly SavedRoster[]; lent: readonly LentRoster[] }) {
   const [search, setSearch] = useState<ChoiceSearch>({})
   const { data: index } = useQuery(factionIndexQuery())
@@ -72,9 +61,8 @@ export function useRosterChoiceFilter({ rosters, lent }: { rosters: readonly Sav
     .toSorted((left, right) => compareRosters(sort)(left.summary, right.summary))
 
   const perSize = countBy(all, listSizeKey)
-  // Each choice says how many lists it would leave beside the search and the other filters. Your own lists are priced
-  // only while legality or points is chosen, and then only those the other filters keep: until a list a count could
-  // include is priced, that count shows no number rather than a nought that may be wrong.
+  // Lists are priced only while legality or points is chosen, and a count that could include an unpriced one shows no
+  // number rather than a nought.
   const countRow = (roster: SavedRoster, assessment: SavedRosterCountRow['assessment']): SavedRosterCountRow => ({
     faction: index ? (factionOf(roster)?.slug ?? null) : undefined,
     detachmentIds: roster.detachmentIds,
@@ -88,14 +76,8 @@ export function useRosterChoiceFilter({ rosters, lent }: { rosters: readonly Sav
     ],
     facets,
   )
-  // Each list under the faction it is filed under now, so one saved on an older book still finds its faction.
-  const filed = all.map((roster) => ({
-    catalogueId: factionOf(roster)?.id ?? roster.catalogueId,
-    detachmentIds: roster.detachmentIds,
-  }))
   const dimensions: FilterDimension[] = [
-    rosterFactionDimension(filed, factions, favourites),
-    rosterDetachmentDimension(filed, factions),
+    ...rosterArmyDimensions(all, factionOf, factions, favourites),
     {
       key: 'size',
       label: 'Battle size',
@@ -113,7 +95,6 @@ export function useRosterChoiceFilter({ rosters, lent }: { rosters: readonly Sav
     sort,
     /** Whether the lists a legality or points filter judges are still being priced. */
     pending: needsAssessment && assessed.results.some((result) => result.isPending),
-    /** Whether a list a legality or points filter judges could not be priced, and so is missing. */
     failed: needsAssessment && assessed.results.some((result) => result.isError),
     // A filter left on by an earlier opening stays visible, or nothing would say what hides the lists.
     bar:

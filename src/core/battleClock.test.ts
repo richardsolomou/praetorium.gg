@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { type Command, type LoggedCommand, reduceBattle, validate } from './battle'
+import { type Command, type LoggedCommand, validate } from './battle'
 import { advanceTimes, battleClock, behindPaceMs, clockMs, latestTurnRound, remainingMs } from './battleClock'
-import { ALICE, BOB, PLAYERS, advance, log, started, turns } from './battle.fixtures'
+import { advance, ALICE, BOB, configureBattle, fold, log, PLAYERS, started, turns } from './battle.fixtures'
 
 const MINUTE = 60_000
 
@@ -16,10 +16,7 @@ const score: Command = { kind: 'score', category: 'primary', delta: 1 }
 
 const toBob: Command = { kind: 'switch-clock', side: 1 }
 
-const limited = (clockLimitMinutes: number): [string, Command] => [
-  ALICE,
-  { kind: 'configure-battle', limit: null, missionPackId: null, terrainLayoutId: null, twistId: null, clockLimitMinutes },
-]
+const limited = (clockLimitMinutes: number): [string, Command] => [ALICE, configureBattle({ limit: null, clockLimitMinutes })]
 
 /** Bob's first turn undone back into Alice's end phase, which she then ends again as seq 14. */
 const rewound = (): [string, Command][] => [
@@ -120,28 +117,25 @@ describe('the time an advance closes', () => {
 
 describe('pausing the timer', () => {
   it('is refused during setup', () => {
-    expect(validate(reduceBattle(PLAYERS, log()), ALICE, { kind: 'pause-clock' })).toBe('the battle is not running')
+    expect(validate(fold(), ALICE, { kind: 'pause-clock' })).toBe('the battle is not running')
   })
 
   it('is refused while already paused', () => {
-    const state = reduceBattle(PLAYERS, log(...started(), [ALICE, { kind: 'pause-clock' }]))
+    const state = fold(...started(), [ALICE, { kind: 'pause-clock' }])
     expect(validate(state, BOB, { kind: 'pause-clock' })).toBe('the timer is already paused')
   })
 
   it('refuses resuming a running timer', () => {
-    expect(validate(reduceBattle(PLAYERS, log(...started())), ALICE, { kind: 'resume-clock' })).toBe('the timer is already running')
+    expect(validate(fold(...started()), ALICE, { kind: 'resume-clock' })).toBe('the timer is already running')
   })
 
   it('is not what undo takes back', () => {
-    const state = reduceBattle(PLAYERS, log(...started(), [ALICE, advance()], [ALICE, { kind: 'pause-clock' }]))
+    const state = fold(...started(), [ALICE, advance()], [ALICE, { kind: 'pause-clock' }])
     expect(state.undoable?.kind).toBe('advance')
   })
 
   it('ends when the battle is reopened', () => {
-    const state = reduceBattle(
-      PLAYERS,
-      log(...started(), [ALICE, { kind: 'pause-clock' }], [ALICE, { kind: 'end-battle' }], [ALICE, { kind: 'reopen-battle' }]),
-    )
+    const state = fold(...started(), [ALICE, { kind: 'pause-clock' }], [ALICE, { kind: 'end-battle' }], [ALICE, { kind: 'reopen-battle' }])
     expect(state.clockPaused).toBe(false)
   })
 })
@@ -161,13 +155,11 @@ describe('switching the clock', () => {
   })
 
   it('is refused for the side that already has the clock', () => {
-    expect(validate(reduceBattle(PLAYERS, log(...started())), ALICE, { kind: 'switch-clock', side: 0 })).toBe(
-      'that side already has the clock',
-    )
+    expect(validate(fold(...started()), ALICE, { kind: 'switch-clock', side: 0 })).toBe('that side already has the clock')
   })
 
   it('is not what undo takes back', () => {
-    const state = reduceBattle(PLAYERS, log(...started(), [ALICE, advance()], [BOB, toBob]))
+    const state = fold(...started(), [ALICE, advance()], [BOB, toBob])
     expect(state.undoable?.kind).toBe('advance')
   })
 })

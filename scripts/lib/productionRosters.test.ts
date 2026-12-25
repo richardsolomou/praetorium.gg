@@ -41,7 +41,7 @@ const snapshot: ProductionRosterSnapshot = {
   source: { url: 'https://praetorium.gg', database: 'praetorium' },
   rosters: [roster],
 }
-const auditIdentity = {
+const auditIdentity: Parameters<typeof compareRosterAudits>[0][number] = {
   id: 'roster',
   available: true,
   unavailable: [],
@@ -53,26 +53,22 @@ const auditIdentity = {
   detachmentError: null,
 }
 
-it('blocks a roster that crosses its point limit without losing any selections', () => {
-  expect(compareRosterAudits([{ ...auditIdentity, points: 1005 }], [auditIdentity])[0]?.regressed).toBe(true)
+const lostChoice = [{ pickIndex: 0, entryId: 'unit', kind: 'choice' as const, key: 'weapon', optionId: 'old' }]
+
+it.each<[string, Partial<typeof auditIdentity>]>([
+  ['a roster that crosses its point limit without losing any selections', { points: 1005 }],
+  ['a new unit legality error', { errors: [{ entryId: 'unit', entryName: 'Unit', message: 'too many weapons' }] }],
+  ['a new detachment legality error', { detachmentError: 'Too many DP' }],
+  ['a newly lost choice even when the roster still prices', { unavailable: lostChoice }],
+  ['a newly unavailable catalogue for a roster with no picks', { available: false }],
+  ['a removed detachment independently of unit selections', { unavailableDetachments: ['old'] }],
+  ['a saved model count that the new data silently clamps', { modelCountChanges: [{ pickIndex: 0, saved: 10, current: 5 }] }],
+])('blocks %s', (_, change) => {
+  expect(compareRosterAudits([{ ...auditIdentity, ...change }], [auditIdentity])[0]?.regressed).toBe(true)
 })
 
 it('reports a points change even while the roster remains within its limit', () => {
   expect(compareRosterAudits([{ ...auditIdentity, points: 995 }], [auditIdentity])[0]?.pointsChange).toEqual({ before: 1000, after: 995 })
-})
-
-it('blocks a new unit legality error', () => {
-  const errors = [{ entryId: 'unit', entryName: 'Unit', message: 'too many weapons' }]
-  expect(compareRosterAudits([{ ...auditIdentity, errors }], [auditIdentity])[0]?.regressed).toBe(true)
-})
-
-it('blocks a new detachment legality error', () => {
-  expect(compareRosterAudits([{ ...auditIdentity, detachmentError: 'Too many DP' }], [auditIdentity])[0]?.regressed).toBe(true)
-})
-
-it('preserves an existing legality problem in the baseline without reporting a new regression', () => {
-  const result = { ...auditIdentity, points: 1005, detachmentError: 'Too many DP' }
-  expect(compareRosterAudits([result], [result])[0]?.regressed).toBe(false)
 })
 
 it('refuses an identity-only baseline that cannot verify old points and legality', () => {
@@ -80,35 +76,12 @@ it('refuses an identity-only baseline that cannot verify old points and legality
   expect(rosterAuditBaselineSchema.safeParse({ fetchedAt: 1, source: snapshot.source, results: [incomplete] }).success).toBe(false)
 })
 
-it('does not block on unresolved selections that were already in the baseline', () => {
-  const result = {
-    ...auditIdentity,
-    unavailable: [{ pickIndex: 0, entryId: 'unit', kind: 'choice' as const, key: 'weapon', optionId: 'old' }],
-  }
+it.each([
+  ['a legality problem', { points: 1005, detachmentError: 'Too many DP' }],
+  ['unresolved selections', { unavailable: lostChoice }],
+])('does not block on %s already in the baseline', (_, problem) => {
+  const result = { ...auditIdentity, ...problem }
   expect(compareRosterAudits([result], [result])[0]?.regressed).toBe(false)
-})
-
-it('blocks a newly lost choice even when the roster still prices', () => {
-  const result = {
-    ...auditIdentity,
-    unavailable: [{ pickIndex: 0, entryId: 'unit', kind: 'choice' as const, key: 'weapon', optionId: 'old' }],
-  }
-  expect(compareRosterAudits([result], [auditIdentity])[0]?.regressed).toBe(true)
-})
-
-it('blocks a newly unavailable catalogue for a roster with no picks', () => {
-  expect(compareRosterAudits([{ ...auditIdentity, available: false }], [auditIdentity])[0]?.regressed).toBe(true)
-})
-
-it('blocks a removed detachment independently of unit selections', () => {
-  expect(compareRosterAudits([{ ...auditIdentity, unavailableDetachments: ['old'] }], [auditIdentity])[0]?.regressed).toBe(true)
-})
-
-it('blocks a saved model count that the new data silently clamps', () => {
-  expect(
-    compareRosterAudits([{ ...auditIdentity, modelCountChanges: [{ pickIndex: 0, saved: 10, current: 5 }] }], [auditIdentity])[0]
-      ?.regressed,
-  ).toBe(true)
 })
 
 it('refuses a baseline from a different roster population', () => {

@@ -9,13 +9,9 @@ import { freshDatabase } from '../src/db/testDatabase'
 import { PREVIEW_EMAIL, PREVIEW_PASSWORD } from './seedPreview'
 
 /**
- * The application server's live heap and resident memory once it reports ready, after a player opens each kind of
- * reference page, and after the preview player opens a roster builder, started as a preview container starts it:
- * `scripts/nodeServer.ts` in production mode, seeding the preview, preparing its live catalogue from a published
- * snapshot (`--snapshot`, standing in for the snapshot store), and with the heap a preview's container gives Node
- * (`--heap`, in MiB, which a 3 GiB preview sets to 2048). `--budget <MiB>` fails the run when the live heap at any step
- * exceeds it, so a change that grows what the server holds is caught before a deploy. It seeds an empty database on
- * `just dev`'s Postgres, as a preview seeds its own, and borrows its Centrifugo.
+ * Samples the application server's heap and resident memory as a preview container runs it: once ready, after each kind of
+ * reference page, and after a roster builder. `--budget <MiB>` fails the run when the live heap at any step exceeds it. It seeds
+ * an empty database on `just dev`'s Postgres and borrows its Centrifugo.
  *
  *   pnpm build && pnpm exec tsx scripts/measureServingMemory.ts --snapshot catalogue-data [--checkout .] [--heap 2048] [--budget 1500]
  */
@@ -62,8 +58,8 @@ setInterval(() => {
 )
 
 const { CATALOGUE_DIR: _, R2_ACCESS_KEY_ID: _key, R2_SECRET_ACCESS_KEY: _secret, ...environment } = process.env
-// A preview's refresh fetches the snapshot's prepared outputs from the store in seconds; this prepares them first,
-// without the heap limit, so the limit falls on the application alone, as it does in a preview.
+// A preview fetches these prepared outputs in seconds, so they are prepared here without the heap limit, which then falls on the
+// application alone.
 const { key, authoring } = JSON.parse(fs.readFileSync(path.join(checkout, '.output/server/catalogue-compiler.json'), 'utf8')) as {
   key: string
   authoring: string
@@ -107,7 +103,6 @@ const server = spawn(process.execPath, ['scripts/nodeServer.ts'], {
 })
 const exited = new Promise<number | null>((resolve) => server.once('exit', resolve))
 
-/** The application process's latest sample, and the most it has held so far. */
 const application = () => {
   for (const name of fs.readdirSync(samples)) {
     const lines = fs.readFileSync(path.join(samples, name), 'utf8').trim().split('\n')

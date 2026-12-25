@@ -30,13 +30,13 @@ export type RuntimeStartup = {
   canonical: ServingCatalogue
   searchIndex: GlobalSearchIndex
   combatUnits: ReturnType<typeof combatUnitsFor>
-  /** The datasheets a collection files under each book (`collectionUnits`); a runtime compiled before it lacks them. */
+  /** A runtime compiled before it lacks this. */
   collectionUnits?: ReturnType<typeof combatUnitsFor>
 }
 type RuntimeKey = 'startup' | 'construction' | 'shells' | `${string}.canonical`
 /**
- * A default rules version's reference as indexes into the startup reference, which holds its records in full; any other
- * version's carries its own records, since the startup reference keeps only lookups of them.
+ * A default rules version's reference is indexes into the startup reference, which holds its records in full; any other
+ * version carries its own records, since the startup reference keeps only lookups of them.
  */
 export type RuntimeCanonical =
   | (Omit<CanonicalCatalogue, 'datasheets' | 'detachments' | 'issues'> & {
@@ -46,12 +46,9 @@ export type RuntimeCanonical =
       issues: number[]
     })
   | CanonicalCatalogue
-/**
- * The base catalogue's and each rules version's shell record, by ID. It is empty now that no catalogue decides a shell,
- * and still written because a release from before reads it.
- */
+/** Empty now that no catalogue decides a shell, and still written because a release from before reads it. */
 export type RuntimeShells = { base: Record<string, boolean>; editions: Record<string, Record<string, boolean>> }
-/** Each book's construction summaries as indexes into one table of the distinct rows. */
+/** Indexes into one table of the distinct rows. */
 export type RuntimeConstruction = { rows: UnitSummary[]; books: Record<string, Record<keyof ConstructionSummaries, number[]>> }
 type RuntimeValue<K extends RuntimeKey> = K extends 'startup'
   ? RuntimeStartup
@@ -63,7 +60,7 @@ type RuntimeValue<K extends RuntimeKey> = K extends 'startup'
 
 export type CatalogueRuntime = {
   read: <K extends RuntimeKey>(key: K) => RuntimeValue<K>
-  /** `read` for the startup reference, by far the largest file, a step at a time. */
+  /** By far the largest file, so it is read a step at a time. */
   startupSteps: () => Steps<RuntimeStartup>
 }
 

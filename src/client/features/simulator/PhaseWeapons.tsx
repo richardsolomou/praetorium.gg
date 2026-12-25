@@ -75,7 +75,6 @@ export function withManualModifiers(profile: Datasheet['profiles'][number], adju
   }
 }
 
-/** One phase's weapon choices and include switches, with what stops it calculating. */
 export const PhaseWeapons = memo(function PhaseWeapons({
   phase,
   plan,

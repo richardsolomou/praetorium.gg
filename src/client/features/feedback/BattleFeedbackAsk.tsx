@@ -24,10 +24,6 @@ function mayAsk(now: number) {
   return !asked || (!asked.dismissed && now - asked.at >= ASK_INTERVAL)
 }
 
-/**
- * One tap on how tracking a battle went, asked as it ends, when the game is fresh; anything short of smooth opens a
- * message to say why.
- */
 export function BattleFeedbackAsk({ token }: { token: string }) {
   const [state, setState] = useState<'asking' | 'thanked' | 'hidden'>(() => (mayAsk(Date.now()) ? 'asking' : 'hidden'))
   if (state === 'hidden') return null

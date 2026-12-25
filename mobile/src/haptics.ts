@@ -16,7 +16,6 @@ const ANDROID: Record<Haptic, Haptics.AndroidHaptics> = {
   warning: Haptics.AndroidHaptics.Reject,
 }
 
-/** Plays a feel in each platform's own vocabulary for it. */
 export function playHaptic(haptic: Haptic) {
   return Platform.OS === 'android' ? Haptics.performAndroidHapticsAsync(ANDROID[haptic]) : IOS[haptic]()
 }

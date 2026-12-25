@@ -1,17 +1,8 @@
 /**
- * A rules version read from VS Data alone, as the catalogue reads one once BSData is gone.
- *
- * A small release, seeded with the records and points a VS Data release publishes for them (IDs, names and numbers,
- * no rules text), is written as a snapshot holding the pinned `composition.json` and the current rules version's
- * `summaries/<rules version>.construction.json`, and no `definitions/`. The server's own release loader reads it
- * (`vsRosterDefinitionsIn`, `vsPointsIn`), so saved IDs map through the frozen `catalogue/legacy-ids` maps as the app's
- * do. A test adds the records it needs with `vsOnlyLoaded({ definitions, factions, rules })`, each in place of the seed's of
- * its ID. Imported only by tests.
- *
- * The seed is shaped after the v0.18.23 release and holds only what building, pricing and checking one squad reads. It
- * has no model `weapons`, no unit or weapon profiles, no unit ability links, and no Gladius rules or Enhancements, and
- * none of the fields v0.18.28 adds, such as `warlord: "required"` and a weapon's `onlyAgainst`. A lane that reads any of
- * them supplies those records from the release it tests against.
+ * Seeds only the IDs, names and numbers that building, pricing and checking one squad reads, shaped after the v0.18.23
+ * release and read by the server's own release loader; it has no weapon or unit profiles, no ability links and no
+ * Gladius rules or Enhancements, so a test that reads those supplies them with `vsOnlyLoaded`, each in place of the
+ * seed's of its ID.
  */
 
 import fs from 'node:fs'
@@ -28,11 +19,12 @@ import { frozenNameIn, vsPointsIn, vsRosterDefinitionsIn } from './vsDataPoints'
 import { vsDataReleaseFiles, writeFiles } from './vsData.fixtures'
 import { vsRuleRecordsIn } from './vsDataEffects'
 import { compactVsDataRelease } from './vsDataRelease'
+import { record } from '../core/vsRecord.fixtures'
 
-/** The current rules version, the base of `catalogue/composition.json`, whose release the fixture stands in for. */
+/** The base of `catalogue/composition.json`, whose release the fixture stands in for. */
 export const VS_ONLY_RULES_VERSION = 'mfm-1-7'
 
-/** The saved IDs a Space Marines list holds, and the VS Data records they read as. */
+/** With the VS Data records the saved IDs read as. */
 export const spaceMarines = { catalogueId: 'e0af-67df-9d63-8fb7', faction: 'space-marines' } as const
 export const gladiusTaskForce = { detachmentId: 'd2dc-693e-b491-b16d', id: 'space-marines.gladius-task-force' } as const
 export const intercessorSquad = {
@@ -44,7 +36,6 @@ export const intercessorSquad = {
   grenadeLauncher: 'space-marines.intercessor-squad.grenade-launcher',
 } as const
 
-/** A list of the Gladius Task Force at Strike Force, as a saved list names it. */
 export const gladiusList = {
   catalogueId: spaceMarines.catalogueId,
   detachmentIds: [gladiusTaskForce.detachmentId],
@@ -53,16 +44,13 @@ export const gladiusList = {
 
 type Records = VsDataConstruction['definitions']
 type Factions = PointsSnapshot['factions']
-/** A rule record of the release, with its summary and its effect blocks under `data.facts`, as VS Data publishes one. */
+/** Effect blocks go under `data.facts`, as VS Data publishes them. */
 type RuleRecord = Parameters<typeof vsDataReleaseFiles>[0][number]
-/** What a test adds to the seed: roster records, points, and rule records. */
 export type VsOnlyRecords = { definitions?: Records; factions?: Factions; rules?: RuleRecord[] }
 
-const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
 const squad = intercessorSquad.unit
 const wargear = (name: string) => `${squad}.${name}`
 
-/** The release's records for one Space Marines Battleline squad in its Detachment, as VS Data writes them. */
 const seedRecords: Records = {
   'battle-size': {
     incursion: record('Incursion', { points: 1000, detachmentPoints: 2, enhancements: 2, duplicates: 2 }),
@@ -145,7 +133,6 @@ const seedRecords: Records = {
   ),
 }
 
-/** The release's points for those records. */
 const seedFactions: Factions = [
   {
     id: spaceMarines.faction,
@@ -168,16 +155,20 @@ const seedFactions: Factions = [
   },
 ]
 
-/** `rows` with each of `added` in place of the row of its ID, and after them where none has it. */
+/** The points row of a unit bought at one size, at one price for every copy. */
+export const pricedUnit = (id: string, name: string, models: number, points: number) => ({
+  id,
+  name,
+  tiers: [{ copies: { from: 1 }, costs: [{ models, points }] }],
+})
+
+/** Each added row replaces the one of its ID in place; the rest follow. */
 const byId = <T extends { id: string }>(rows: readonly T[], added: readonly T[]) => [
   ...rows.map((row) => added.find((candidate) => candidate.id === row.id) ?? row),
   ...added.filter((candidate) => !rows.some((row) => row.id === candidate.id)),
 ]
 
-/**
- * The seed with `more` records and points, each in place of the seed's of its ID: the loader reads the first row of an
- * ID, so a row added after the seed's would never be read.
- */
+/** The loader reads the first row of an ID, so `more` replaces rows rather than following them. */
 function constructionWith(more: VsOnlyRecords): VsDataConstruction {
   const definitions: Records = { ...seedRecords }
   for (const [kind, records] of Object.entries(more.definitions ?? {})) definitions[kind] = { ...definitions[kind], ...records }
@@ -198,11 +189,8 @@ function constructionWith(more: VsOnlyRecords): VsDataConstruction {
 }
 
 /**
- * A snapshot of the seed release with `more` records and points, as one built from VS Data alone is laid out: the
- * pinned `composition.json`, the current rules version's construction file, and a `revision.json` that pins no
- * `definitions`, with no `definitions/` folder. With `rules`, it keeps their summaries and effect blocks too, as
- * materializing compacts a release's rule records (`summaries/<rules version>.json` and `.effects.json`). The caller
- * removes the directory it returns.
+ * Laid out as a snapshot built from VS Data alone, with no `definitions/` folder and, given `rules`, their summaries
+ * and effect blocks; the caller removes the directory it returns.
  */
 export function vsOnlySnapshot(more: VsOnlyRecords = {}): string {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-only-'))
@@ -220,10 +208,8 @@ export function vsOnlySnapshot(more: VsOnlyRecords = {}): string {
 }
 
 /**
- * The current rules version as the server's release loader reads it from a snapshot of the seed release, with `more`
- * records and points, and no BSData definitions. A datasheet the frozen ID maps name reads under its saved entry ID;
- * a unit they don't name reads under `vs:<unit id>` (`VS_ONLY_ENTRY`). Its rule records' facts, where `more` gives
- * `rules`, are read by record as a VS pick reads them (`vsRuleRecordsIn`).
+ * A datasheet the frozen ID maps name reads under its saved entry ID, and any other under `vs:<unit id>`
+ * (`VS_ONLY_ENTRY`).
  */
 export function vsOnlyLoaded(more: VsOnlyRecords = {}): VsLoaded {
   const directory = vsOnlySnapshot(more)
@@ -241,16 +227,14 @@ export function vsOnlyLoaded(more: VsOnlyRecords = {}): VsLoaded {
 }
 
 /**
- * `loaded` for the readers still typed by the whole catalogue, as `buildPick` and `vsPickPrices` are: the catalogue the
- * service serves from a snapshot with no BSData tree (`treelessCatalogue`, `loadCatalogue`), so a reader that reaches
- * for a BSData tree finds none and VS Data alone builds the pick. `revision` stands for the catalogue a download or a
+ * For readers typed by the whole catalogue, such as `buildPick`; `revision` stands for the catalogue a download or a
  * refresh brings.
  */
 export function vsOnlyCatalogue(loaded: VsLoaded = vsOnlyLoaded(), revision = 'vs-only-fixture'): LoadedCatalogue {
   return treelessCatalogue(loaded, revision)
 }
 
-/** `vsOnlyCatalogue` with VS Data's stat lines indexed by its own unit IDs, as the release loader indexes every unit it prices. */
+/** Indexes VS Data's stat lines by its own unit IDs, as the release loader does for every unit it prices. */
 export function vsOnlyProfiled(loaded: VsLoaded = vsOnlyLoaded(), revision?: string): LoadedCatalogue {
   return {
     ...vsOnlyCatalogue(loaded, revision),
@@ -258,7 +242,13 @@ export function vsOnlyProfiled(loaded: VsLoaded = vsOnlyLoaded(), revision?: str
   }
 }
 
-/** `parts` as one set of records, each kind's records joined; a faction's points come from one part alone. */
+/** `loaded`, which keeps the records of `earlier` for the lists built on them, as the version `earlier`. */
+export const withEarlier = <T extends VsLoaded>(loaded: T, earlier: VsLoaded) => ({
+  ...loaded,
+  vsRosterIn: (version: string) => (version === 'earlier' ? (earlier.vsRoster ?? null) : null),
+})
+
+/** Joins each kind's records, but a faction's points come from one part alone. */
 export function joinedRecords(...parts: VsOnlyRecords[]): VsOnlyRecords {
   const definitions: Records = {}
   for (const part of parts)
@@ -267,10 +257,7 @@ export function joinedRecords(...parts: VsOnlyRecords[]): VsOnlyRecords {
 }
 
 const gun = { range: 24, attacks: 2, skill: 3, strength: 4, armourPenetration: -1, damage: 1 }
-/**
- * The stat line VS Data prints for the Intercessor Squad and the profiles of its Bolt Rifle and Chainsword, which the
- * simulator fields it on (`vsOnlyProfiled`): a unit with no stat line fields no sheet.
- */
+/** The simulator fields the squad on these (`vsOnlyProfiled`), since a unit with no stat line fields no sheet. */
 export const squadProfileRecords: VsOnlyRecords = {
   definitions: {
     'unit-profile': {
@@ -298,14 +285,14 @@ export const squadProfileRecords: VsOnlyRecords = {
   },
 }
 
-/** A Captain in Gravis Armour, a CHARACTER whose attachment record leads the Intercessor Squad, and the IDs it reads as. */
+/** Its attachment record leads the Intercessor Squad. */
 export const gravisCaptain = {
   entryId: '152d-fdb1-dfcd-2251',
   unit: 'space-marines.captain-in-gravis-armour',
   boltgun: 'space-marines.captain-in-gravis-armour.master-crafted-boltgun',
 } as const
 
-/** A lone CHARACTER's unit record: Imperium Adeptus Astartes infantry, one model, with `keywords` besides. */
+/** Imperium Adeptus Astartes infantry, one model, with `keywords` besides. */
 export const characterRecord = (name: string, keywords: string[]) =>
   record(name, {
     faction: spaceMarines.faction,
@@ -316,8 +303,7 @@ export const characterRecord = (name: string, keywords: string[]) =>
   })
 
 /**
- * The Captain's records, with its stat line and Master-crafted Boltgun, but not its points: a faction's points come from
- * one part (`joinedRecords`), so a test prices it there with `gravisCaptainPoints`.
+ * Without its points, which come from one part (`joinedRecords`), so a test prices it there with `gravisCaptainPoints`.
  */
 export const gravisCaptainRecords: VsOnlyRecords = {
   definitions: {
@@ -355,20 +341,12 @@ export const gravisCaptainRecords: VsOnlyRecords = {
   },
 }
 
-/** The Captain's points, for a test's faction entry. */
-export const gravisCaptainPoints = {
-  id: gravisCaptain.unit,
-  name: 'Captain in Gravis Armour',
-  tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 90 }] }],
-}
+export const gravisCaptainPoints = pricedUnit(gravisCaptain.unit, 'Captain in Gravis Armour', 1, 90)
 
-/**
- * The squad led by its Captain as a battle fields them (`fielded`), and the release after, which renames both their guns
- * (`later`): what the simulator reads of them changes, so a test can tell a frozen read from today's catalogue.
- */
+/** `later` renames both their guns, so a test can tell a frozen read (`fielded`) from today's catalogue. */
 export function ledSquadReleases(): { fielded: LoadedCatalogue; later: LoadedCatalogue } {
   const priced: VsOnlyRecords = { factions: [{ id: spaceMarines.faction, detachments: [], units: [gravisCaptainPoints] }] }
-  // A gun is renamed by its wargear record and its profile alike, which name it in different reads.
+  // The wargear record and the profile both name a gun, in different reads.
   const renamed = (records: VsOnlyRecords, id: string, name: string): VsOnlyRecords => ({
     definitions: {
       wargear: { [id]: record(name) },
@@ -388,11 +366,10 @@ export function ledSquadReleases(): { fielded: LoadedCatalogue; later: LoadedCat
   }
 }
 
-/** The seed's Intercessor Squad record with `data` over the seed's own. */
 export const squadRecordWith = (data: Record<string, unknown>) =>
   record('Intercessor Squad', { ...seedRecords.unit![squad]!.data, ...data })
 
-/** The seed's points with an Intercessor Squad of five at `points`, and of ten at twice that. */
+/** Ten models cost twice as much. */
 export const squadPricedAt = (points: number): VsOnlyRecords => ({
   factions: [
     {
@@ -417,10 +394,10 @@ export const squadPricedAt = (points: number): VsOnlyRecords => ({
   ],
 })
 
-/** The Intercessor Squad's own rule, as VS Data publishes it, with a typed CP gain. */
+/** Has a typed CP gain. */
 export const squadCommand = `${squad}.squad-command`
 
-/** The seed with the squad holding `squadCommand`, so its datasheet shows the rule and a player can set an alert on it. */
+/** The datasheet then shows the rule, so a player can set an alert on it. */
 export const squadCommandRecords: VsOnlyRecords = {
   rules: [
     {
@@ -441,7 +418,7 @@ export const squadCommandRecords: VsOnlyRecords = {
   definitions: { unit: { [squad]: squadRecordWith({ abilities: [squadCommand] }) } },
 }
 
-/** A player's alert on `squadCommand`, saved under the key the squad's datasheet shows the rule by. */
+/** Saved under the key the squad's datasheet shows the rule by. */
 export const squadCommandAlert: AbilityReminder = {
   key: `datasheet:vs:${squadCommand}`,
   ability: 'Squad Command',
@@ -449,11 +426,11 @@ export const squadCommandAlert: AbilityReminder = {
   timings: [{ moment: 'turn-start', phase: null, turn: 'your-turn' }],
 }
 
-/** The abilities `pickRecords` puts on the squad: `pick` has the player pick one of `options`, in the order it lists them. */
+/** `pick` has the player pick one of `options`, in this order. */
 export const squadPick = { pick: `${squad}.war-rites`, options: [`${squad}.rite-of-iron`, `${squad}.rite-of-ash`] } as const
 const pickRule = (id: string, data = {}) => ({ kind: 'ability', id, aliases: [], name: id, summary: 'A rule.', data })
 
-/** The seed with the squad holding a pick and its options, as The Silent King holds Triarch Abilities (`squadPick`). */
+/** As The Silent King holds Triarch Abilities. */
 export const pickRecords: VsOnlyRecords = {
   rules: [
     pickRule(squadPick.pick, { offers: squadPick.options.map((id) => ({ kind: 'ability', id })) }),

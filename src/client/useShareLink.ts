@@ -2,7 +2,6 @@ import { posthog } from 'posthog-js'
 import { useCallback, useState } from 'react'
 import { shareLink } from './nativeBridge'
 
-/** Shares a link through the native share sheet or the clipboard, records which, and keeps the outcome to show. */
 export function useShareLink(event: string) {
   const [shared, setShared] = useState<'copied' | 'shared' | null>(null)
   const [problem, setProblem] = useState<unknown>(null)
@@ -23,7 +22,7 @@ export function useShareLink(event: string) {
   return { shared, problem, share, reset }
 }
 
-/** A share button's text: what it will do with the `noun`, then what it did; a failed share reads as not yet shared. */
+/** A failed share reads as not yet shared. */
 export function shareButtonLabel(shared: 'copied' | 'shared' | 'error' | null, nativeShare: boolean, noun: 'invite' | 'link') {
   if (shared === 'copied') return 'Link copied'
   if (shared === 'shared') return noun === 'invite' ? 'Invite shared' : 'Link shared'

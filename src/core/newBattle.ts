@@ -8,16 +8,14 @@ export type CreateBattleInput = NewBattlePlayers & {
   missionPackId: string | null
   casual?: boolean
   manual?: boolean
-  /** The group whose table the battle counts on, when it is started from the group between its members. */
   groupToken?: string
-  /** The fixture of that group's league this battle plays. */
   fixture?: string
 }
 
 /** The prefix no account id carries, so a guest seat can never be mistaken for, or claimed by, an account. */
 const GUEST_SEAT = 'guest:'
 
-/** A guest's seat, scoped to its battle: the same person in two battles is two unrelated guests. */
+/** Scoped to its battle: the same person in two battles is two unrelated guests. */
 export function guestSeatId(battleId: string, at: number) {
   return `${GUEST_SEAT}${battleId}:${at}`
 }
@@ -26,16 +24,12 @@ export function isGuestSeat(playerId: string) {
   return playerId.startsWith(GUEST_SEAT)
 }
 
-/** A seat nobody signs in to that stands for no real opponent; a guest is also played by the table but is a real one. */
+/** A guest is also played by the table but stands for a real opponent. */
 export function isPracticeSeat(player: { id: string; automated: boolean }) {
   return player.automated && !isGuestSeat(player.id)
 }
 
-/**
- * Whether the viewer can skip setup with the sample armies: a one-on-one draft they started alone, which nobody else has
- * joined and nobody has sized or chosen an army for, so seating a practice opponent and fielding both armies sets it up
- * whole. Anything further along keeps the setup the table started.
- */
+/** Only an untouched one-on-one draft they started alone; anything further along keeps the setup the table started. */
 export function mayQuickStartPractice(view: BattleView) {
   const { settings } = view
   return (
@@ -56,22 +50,19 @@ export function mayQuickStartPractice(view: BattleView) {
 
 type PlayedSeats = readonly { side: number; army: string | null | undefined }[]
 
-/** Where a seat its creator plays sits beside them, which names it until it has an army. */
+/** Names the seat until it has an army. */
 export function playedSeatPlace(seats: PlayedSeats, at: number, creatorSide: number) {
   const seat = seats[at]!
   if (seat.side === creatorSide) return 'ally'
   return seats.findIndex((other) => other.side === seat.side) === at ? 'opponent' : 'second opponent'
 }
 
-/**
- * What a battle calls a seat its creator plays for themselves: the army it brings, or where it sits beside them
- * until it has one. The automated account behind it is nobody anyone plays against, so its own name never shows.
- */
+/** The automated account behind the seat is nobody anyone plays against, so its own name never shows. */
 export function playedSeatName(seats: PlayedSeats, at: number, creatorSide: number) {
   return seats[at]!.army || capitalised(playedSeatPlace(seats, at, creatorSide))
 }
 
-/** What a battle calls each seat its creator plays, the first of `players`, as the battle stands in `state`. */
+/** The creator is the first of `players`. */
 export function playedSeatNames(players: readonly { id: string; automated?: boolean }[], state: Pick<BattleState, 'players'>) {
   const automated = new Set(players.filter((player) => player.automated).map((player) => player.id))
   const creatorSide = state.players.find((player) => player.id === players[0]?.id)?.side ?? 0

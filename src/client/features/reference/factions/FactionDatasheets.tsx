@@ -238,9 +238,8 @@ const FactionDatasheetRow = memo(function FactionDatasheetRow({
 type KeywordChoice = ReturnType<typeof keywordOptions>[number]
 
 /**
- * A datasheet must carry every keyword chosen here; typing narrows a long faction's list of them. Each keyword says how
- * many datasheets it would leave beside the search and other filters, and one leaving none cannot be added, though a
- * chosen one can always be taken off. While that is unknown no keyword says a number.
+ * A keyword leaving no datasheets cannot be added, though a chosen one can always be taken off; while the counts are unknown
+ * none shows a number.
  */
 function KeywordFilter({
   choices,

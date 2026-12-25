@@ -11,7 +11,7 @@ const COLLECTION_CSV_COLUMNS = ['faction', 'datasheet', 'datasheet_id', 'models'
 /** Separates the datasheet ids in `counts_as_ids`, which a comma would split into cells. */
 const LINK_SEPARATOR = ';'
 
-/** A datasheet a file can name: by the catalogue's name, or by the official app's where VS Data's differs. */
+/** `appName` is the official app's name where VS Data's differs. */
 type Sheet = { id: string; name: string; appName?: string; faction: string }
 
 export type CollectionCsvRow = {
@@ -56,7 +56,6 @@ function count(raw: string | undefined) {
   return value <= MAX_COLLECTION_MODELS ? value : null
 }
 
-/** Reads a collection file against the current datasheets without touching anything saved. */
 export function readCollectionCsv(text: string, sheets: readonly Sheet[]): CollectionImport {
   if (new TextEncoder().encode(text).length > MAX_COLLECTION_CSV_BYTES) return { error: 'This file is larger than a collection can be.' }
   const [header, ...records] = parseCsv(text)
@@ -97,7 +96,7 @@ export function readCollectionCsv(text: string, sheets: readonly Sheet[]): Colle
     if (valid.built > valid.models || valid.painted > valid.built)
       return { line, name, status: 'invalid', reason: 'Painted cannot exceed built, and built cannot exceed models.' }
     if (!valid.models && !valid.wanted) return { line, name, status: 'invalid', reason: 'Neither models nor wanted is above zero.' }
-    // Links name current datasheets by id; one the current rules lack is dropped, as an unmatched row is.
+    // A linked datasheet the current rules lack is dropped, as an unmatched row is.
     const links = (value(record, 'counts_as_ids') ?? '')
       .split(LINK_SEPARATOR)
       .map((link) => link.trim())

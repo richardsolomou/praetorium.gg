@@ -14,9 +14,8 @@ export function dataUrl(blob: Blob) {
 }
 
 /**
- * Downscales and re-encodes an image until it fits `maxBytes`, trying each longest edge at each quality, as WebP unless
- * the browser cannot encode it or JPEG is asked for. `square` centre-crops instead, to exactly each edge, scaling up a
- * smaller image. Re-encoding also drops any metadata the original carried, such as where a photo was taken.
+ * Tries each longest edge at each quality, as WebP where the browser can encode it, and `square` centre-crops to
+ * exactly each edge; re-encoding also drops metadata such as where a photo was taken.
  */
 export async function shrinkImage(
   file: Blob,

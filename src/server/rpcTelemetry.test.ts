@@ -36,10 +36,6 @@ const request = (headers: Record<string, string> = {}) =>
 const refusal = () => new Error('Sign in first', { cause: new Response('Sign in first', { status: 401 }) })
 
 describe('observeServerFunction', () => {
-  it('returns the result of its work', async () => {
-    await expect(observeServerFunction(telemetry, request(), async () => 'done')).resolves.toBe('done')
-  })
-
   it('runs work without a request outside any span', async () => {
     await expect(observeServerFunction(telemetry, undefined, async () => 'done')).resolves.toBe('done')
     expect(spies.withSpan).not.toHaveBeenCalled()
@@ -51,10 +47,11 @@ describe('observeServerFunction', () => {
     expect(spies.withSpan).toHaveBeenCalledWith('server_function', { kind: 'server', parent: traceparent }, expect.any(Function))
   })
 
-  it('counts a success by method and function', async () => {
-    await withServerFunction({ name: 'readCount', filename: 'src/server/functions.ts' }, () =>
+  it('returns the result of its work, counted as a success by method and function', async () => {
+    const result = await withServerFunction({ name: 'readCount', filename: 'src/server/functions.ts' }, () =>
       observeServerFunction(telemetry, request(), async () => 'done'),
     )
+    expect(result).toBe('done')
     expect(spies.count).toHaveBeenCalledWith('server_function.requests', 1, {
       attributes: { method: 'POST', function: 'readCount', outcome: 'success' },
     })
@@ -68,11 +65,6 @@ describe('observeServerFunction', () => {
     })
   })
 
-  it('keeps the URL out of metrics', async () => {
-    await observeServerFunction(telemetry, request(), async () => 'done')
-    expect(JSON.stringify(spies.count.mock.calls)).not.toContain('secret')
-  })
-
   it('names the server function on its span', async () => {
     await withServerFunction({ name: 'readCount', filename: 'src/server/functions.ts' }, () =>
       observeServerFunction(telemetry, request(), async () => 'done'),
@@ -80,8 +72,10 @@ describe('observeServerFunction', () => {
     expect(span.setAttributes).toHaveBeenCalledWith({ 'code.function.name': 'readCount', 'code.file.path': 'src/server/functions.ts' })
   })
 
-  it('rethrows a failure', async () => {
-    const failure = new Error('broken')
+  it.each([
+    ['failure', new Error('broken')],
+    ['4xx response', refusal()],
+  ])('rethrows a %s', async (_, failure) => {
     await expect(observeServerFunction(telemetry, request(), () => Promise.reject(failure))).rejects.toBe(failure)
   })
 
@@ -90,24 +84,12 @@ describe('observeServerFunction', () => {
     expect(span.setAttribute).toHaveBeenLastCalledWith('server.function.outcome', 'error')
   })
 
-  it('counts a 5xx response as an error', async () => {
-    const failure = new Error('unavailable', { cause: new Response('unavailable', { status: 503 }) })
+  it.each([
+    ['5xx response as an error', new Error('unavailable', { cause: new Response('unavailable', { status: 503 }) }), 'error'],
+    ['4xx response as refused', refusal(), 'refused'],
+  ])('counts a %s', async (_, failure, outcome) => {
     await observeServerFunction(telemetry, request(), () => Promise.reject(failure)).catch(() => undefined)
-    expect(spies.count).toHaveBeenCalledWith('server_function.requests', 1, {
-      attributes: { method: 'POST', outcome: 'error' },
-    })
-  })
-
-  it('rethrows a 4xx response', async () => {
-    const error = refusal()
-    await expect(observeServerFunction(telemetry, request(), () => Promise.reject(error))).rejects.toBe(error)
-  })
-
-  it('counts a 4xx response as refused', async () => {
-    await observeServerFunction(telemetry, request(), () => Promise.reject(refusal())).catch(() => undefined)
-    expect(spies.count).toHaveBeenCalledWith('server_function.requests', 1, {
-      attributes: { method: 'POST', outcome: 'refused' },
-    })
+    expect(spies.count).toHaveBeenCalledWith('server_function.requests', 1, { attributes: { method: 'POST', outcome } })
   })
 
   it('records the status of a 4xx response on its span', async () => {

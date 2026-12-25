@@ -5,9 +5,8 @@ import { wargearKey } from './wargearNames'
 import { uniqueBy, remember } from './collections'
 
 /**
- * One entry per weapon, keyed by base name so firing modes (`- Standard`) and
- * casing variants collapse to a single index entry. The first printed name is
- * kept as the stored value, since a match reason chip is shown to the player.
+ * Keyed by base name so firing modes (`- Standard`) and casing variants collapse, keeping the first printed name, which the
+ * match reason chip shows.
  */
 export const dedupeWeapons = (names: string[]): string[] => uniqueBy(names, (name) => wargearKey(name))
 
@@ -26,10 +25,9 @@ export type DatasheetSearchReason = {
   value: string
 }
 
-/** `effectOnly` marks a datasheet found only through what its abilities say, which only counts when nothing is found by its own fields. */
+/** `effectOnly` was found only through what its abilities say, which counts only when nothing is found by its own fields. */
 type DatasheetSearchMatch = { score: number; reasons: DatasheetSearchReason[]; effectOnly: boolean }
 
-/** The matches found by their own fields, or the ability-effect matches when there are none. */
 export function strongestMatches<M extends { match: DatasheetSearchMatch }>(matches: readonly M[]): readonly M[] {
   const own = matches.filter(({ match }) => !match.effectOnly)
   return own.length ? own : matches
@@ -60,10 +58,7 @@ export function searchDatasheetEntries<T extends { name: string }>(
     .map(({ entry }) => entry)
 }
 
-/**
- * How far a mistyped query's words (`queryWords`) are from a datasheet name, or null when it is not close: every substantial word must be close
- * to a word of the name, avoiding broad guesses.
- */
+/** Null when not close: every substantial word must be close to a word of the name, avoiding broad guesses. */
 export function fuzzyNameScore(words: readonly string[], name: string) {
   const substantial = words.filter((word) => word.length >= 3)
   const nameWords = indexed(name).words
@@ -104,8 +99,7 @@ export function matchDatasheet(wanted: readonly string[], fields: DatasheetSearc
     ...METADATA.flatMap(({ field, kind, weight }) =>
       fields[field].flatMap((value) => {
         const match = fieldMatch(wanted, value)
-        // A keyword reads as a datasheet prints it, so VS Data's capitals, CRYPTEK and LETHAL HITS, read as the
-        // catalogue's Cryptek and Lethal Hits; one in mixed case keeps its spelling (`printedKeyword`).
+        // VS Data prints keywords in capitals, so CRYPTEK reads as the catalogue's Cryptek.
         const shown = kind === 'keyword' || kind === 'weapon keyword' ? printedKeyword(value) : value
         return match ? [{ ...match, reason: { kind, value: shown }, weight }] : []
       }),
@@ -194,10 +188,7 @@ function reasonCombination(
   return null
 }
 
-/**
- * The distinct words of what someone typed, as searched text is matched by them. A search prepares them once and compares
- * them with every candidate.
- */
+/** A search prepares these once and compares them with every candidate. */
 export const queryWords = (typed: string) => searchedWords([...new Set(wordsIn(searchedText(typed)))])
 
 export function matchSearchText(wanted: readonly string[], value: string): number | null {
@@ -221,12 +212,10 @@ const wordsIn = (value: string) => normalize(value).split(' ').filter(Boolean)
 const MAX_INDEXED = 500_000
 const indexedText = new Map<string, { normalized: string; padded: string; words: string[] }>()
 
-/** Normalizes searched text before the first query needs it. */
 export function prepareSearchText(value: string) {
   indexed(value)
 }
 
-/** Normalizes a datasheet's searched text before the first query needs it. */
 export function prepareDatasheetSearch(fields: DatasheetSearchFields) {
   indexed(fields.name)
   searchableText(fields)
@@ -237,8 +226,8 @@ const searchableTextCache = new WeakMap<DatasheetSearchFields, { all: string; ow
 const wordText = (values: readonly string[]) => ` ${[...new Set(values.flatMap((value) => indexed(value).words))].join(' ')} `
 
 /**
- * Every distinct word a datasheet can be found by, space-separated, so most datasheets are rejected by one native
- * substring search before their fields are ranked; `own` leaves out what its abilities say.
+ * Lets one native substring search reject most datasheets before their fields are ranked; `own` leaves out what its
+ * abilities say.
  */
 function searchableText(fields: DatasheetSearchFields) {
   return remember(searchableTextCache, fields, () => {
@@ -249,8 +238,8 @@ function searchableText(fields: DatasheetSearchFields) {
 }
 
 /**
- * Whether a normalized text padded with spaces has a word matching `wanted`: numbers match whole words, `gain` a
- * word's start, anything else part of a word. Query words hold no spaces, so no match spans two words.
+ * Numbers match whole words, `gain` a word's start, anything else part of a word; query words hold no spaces, so no match
+ * spans two words.
  */
 const textHasWord = (text: string, wanted: string) =>
   /^\d+$/.test(wanted)
@@ -259,7 +248,7 @@ const textHasWord = (text: string, wanted: string) =>
       ? text.includes(` ${wanted}`)
       : text.includes(wanted) || (wanted === 'death' && text.includes(' destroyed '))
 
-/** Searched text is normalized once, because every keystroke matches it against thousands of datasheets. */
+/** Cached, because every keystroke matches it against thousands of datasheets. */
 function indexed(value: string) {
   let found = indexedText.get(value)
   if (!found) {

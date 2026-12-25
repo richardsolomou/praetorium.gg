@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fails a pull request whose lists price or are judged differently than on its base while ASSESSMENT_VERSION stays, as every
-# stored price would then answer the old way. Run in CI on the merge commit, whose first parent is the base.
+# stored price would then answer the old way. Runs on the merge commit, whose first parent is the base.
 set -euo pipefail
 
 check=scripts/checkAssessmentVersion.ts

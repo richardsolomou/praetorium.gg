@@ -23,8 +23,8 @@ const summarisedRosters = (rosters: PublicRosters): SummarisedArmy[] =>
 type PlayedArmy = Parameters<BattleFeedService['playedArmyPicks']>[0][number]
 
 /**
- * Every public list whose catalogue `kept` takes, a page at a time, newest first by when it was made, which no edit
- * changes: by when it was last changed, one edited during the walk would move ahead of the page being read and be missed.
+ * Walked by when each list was made, which no edit changes: by last change, one edited during the walk would move ahead
+ * of the page being read and be missed.
  */
 export async function* publicRostersOn(
   rosters: Pick<RosterService, 'discoverRosters'>,
@@ -47,8 +47,8 @@ export async function* publicRostersOn(
 }
 
 /**
- * Up to `count` public lists of each of these books, a book at a time: those made just before a moment picked at random
- * for each, and on from the newest where too few are older. So each sample is of other lists and none is out of reach.
+ * Sampled from a random moment for each book, then on from the newest where too few are older, so each sample is of
+ * other lists and none is out of reach.
  */
 export async function* sampledPublicRosters(
   rosters: Pick<RosterService, 'discoverRosters'>,
@@ -77,9 +77,8 @@ export async function* sampledPublicRosters(
 }
 
 /**
- * These armies, read from the battle feed's digests, with what their battles' logs build now, a batch of logs at a time.
- * `changed` names the catalogue of each army left out because its battle changed, stopped being public, or lost the seat
- * between its digest and its log being read.
+ * `changed` names the catalogue of each army left out because its battle changed, stopped being public, or lost the
+ * seat between its digest and its log being read.
  */
 export async function pickedArmies(battles: Pick<BattleFeedService, 'playedArmyPicks'>, played: readonly PlayedArmy[]) {
   const armies: SummarisedArmy[] = []

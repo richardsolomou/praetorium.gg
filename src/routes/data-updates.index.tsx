@@ -7,7 +7,7 @@ export const Route = createFileRoute('/data-updates/')({
   validateSearch: historySearch,
   loaderDeps: ({ search }) => ({ before: search.before }),
   loader: ({ context, deps }) => context.queryClient.query({ ...catalogueChangeLogQuery(deps.before), staleTime: 'static' }),
-  // An older page is still read, but only the newest is the address search results lead to.
+  // Only the newest page is the address search results lead to.
   head: ({ match }) => sitePageHead(match.context.origin, '/data-updates', { path: match.search.before ? undefined : '/data-updates' }),
   component: ChangesRoute,
 })

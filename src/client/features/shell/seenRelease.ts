@@ -23,13 +23,11 @@ export function useSeenRelease() {
   return seenRelease(useStoredValue(SEEN_KEY))
 }
 
-/** Whether this build has changes the player has not acknowledged. */
 export function useUnseenRelease() {
   const seen = useSeenRelease()
   return seen !== null && newerRelease(seen.version, version)
 }
 
-/** The releases after the acknowledged version up to the running one, newest first. */
 export function unseenReleases(notes: readonly ReleaseNote[], seen: string, current = version) {
   return notes.filter((note) => newerRelease(seen, note.version) && !newerRelease(current, note.version))
 }

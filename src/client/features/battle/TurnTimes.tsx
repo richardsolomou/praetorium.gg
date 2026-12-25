@@ -7,7 +7,6 @@ import { tint } from './battleTints'
 
 type Props = { clock: BattleClock; sides: readonly Side[] }
 
-/** How long each side took, by round and by phase, for reading back a finished battle's pace or the pace so far. */
 export function TurnTimes({ clock, sides }: Props) {
   const rounds = [...new Set([...clock.spans, ...(clock.running ? [clock.running] : [])].map((span) => span.round))].toSorted(
     (left, right) => left - right,
@@ -20,7 +19,6 @@ export function TurnTimes({ clock, sides }: Props) {
   ]
 
   return (
-    // On a phone the table's rules run to the screen's edges, its outer columns taking the gutter as padding.
     <section data-turn-times className="phone-bleed">
       <table className="w-full table-fixed border-collapse text-sm">
         <thead>
@@ -44,7 +42,6 @@ export function TurnTimes({ clock, sides }: Props) {
         </thead>
         <tbody>
           {rows.map((row) => {
-            // The round and phase being played read like the total, so a glance finds the stretch still counting up.
             const current = row.key !== 'total' && runsIn(clock, row.match)
             return (
               <tr

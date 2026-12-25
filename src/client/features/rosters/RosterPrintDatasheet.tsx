@@ -40,10 +40,7 @@ const profileRule = (owner: string, profile: Profile, value: Profile['values'][n
   abilityId: profile.id,
 })
 
-/**
- * Every rule a datasheet prints by its text, under the unit `RuleText` would read it in: its own abilities with text and
- * its rule profiles' values. The pack reads these once and passes their summaries back (`PrintedSummaryOf`).
- */
+/** The pack reads these once and passes their summaries back (`PrintedSummaryOf`), each under the unit `RuleText` would read it in. */
 export function datasheetPrintedRules(catalogueId: string, sheet: Datasheet): SourcedRule[] {
   const owner = datasheetUnit(catalogueId, sheet.id)
   return [
@@ -82,7 +79,7 @@ export function RecordSummary({ record, fallback = null }: { record: string; fal
   return summary ? <RuleSummaryText summary={summary} className={PRINTED_RULE} /> : fallback
 }
 
-/** What one of a unit's own abilities prints: its text's summary, else its VS Data record's, by id or `kind:id`. */
+/** Its text's summary, else its VS Data record's. */
 function OwnAbilityRule({
   ability,
   catalogueId,
@@ -102,10 +99,8 @@ function OwnAbilityRule({
 }
 
 /**
- * One datasheet as a printed table rather than the screen's cards: statlines, then every equipped weapon on one row
- * each, then the unit's own abilities. Core and faction abilities are only named, since the pack prints them once.
- * `catalogueId` is the book the unit is in, whose rules version its VS Data abilities are read in. The rules it prints
- * by their text show the summaries the pack read for `datasheetPrintedRules`, so it prints once each is in.
+ * Core and faction abilities are only named, since the pack prints them once; `catalogueId` is the book the unit is in,
+ * whose rules version its VS Data abilities are read in.
  */
 export function RosterPrintDatasheet({
   sheet,
@@ -134,7 +129,6 @@ export function RosterPrintDatasheet({
   const own = listed.filter((ability) => ability.kind !== 'core' && ability.kind !== 'faction')
   const shared = listed.filter((ability) => ability.kind === 'core' || ability.kind === 'faction')
   const extras = ruleProfileSections(sheet.profiles)
-  // A pick prints with its options after it, each named for it, so none reads as always active.
   const { picks, always } = abilityPicks(own)
   const removed = sheet.removedAbilities ?? []
   const printed = [
@@ -237,7 +231,6 @@ export function RosterPrintDatasheet({
   )
 }
 
-/** Every unit profile in one table, named only when the datasheet has more than one; the invulnerable saves print below it. */
 function StatTable({ profiles }: { profiles: Profile[] }) {
   const shown = (profile: Profile) => statlineValues(profile.values)
   const columns = shown(profiles[0]!).map((value) => value.name)

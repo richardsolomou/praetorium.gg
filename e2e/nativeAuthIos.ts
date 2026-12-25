@@ -126,10 +126,7 @@ function requestPublic(pathname: string, method: string, headers: Record<string,
   })
 }
 
-/**
- * Which origin signals WKWebView sent with a proof post. The server refuses one that carries no origin, no Fetch Metadata
- * and no same-origin Referer, and browsers on a desktop do not show what the app's WebView sends.
- */
+/** The server refuses a proof post without an origin signal, and desktop browsers do not show which ones WKWebView sends. */
 function originSignals(request: IncomingMessage) {
   const { origin, referer } = request.headers
   const named = (value: string | undefined) => (value === undefined ? 'absent' : URL.parse(value)?.origin === publicUrl ? 'same' : value)
@@ -191,10 +188,7 @@ async function nativeAuth(requestUrl: URL, response: ServerResponse) {
   response.writeHead(302, { location: callback, 'cache-control': 'no-store' }).end()
 }
 
-/**
- * Stops accepting, then destroys every socket, including those still in their TLS handshake, which
- * `closeAllConnections` misses and which would hold `close` open until the handshake times out.
- */
+/** Destroys sockets still in their TLS handshake too, which `closeAllConnections` misses and `close` would wait for. */
 async function closeProxy() {
   if (!proxy?.listening) return
   const closed = new Promise<void>((resolve) => proxy!.close(() => resolve()))

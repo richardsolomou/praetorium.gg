@@ -4,10 +4,7 @@ import { detachmentRuleSubject, type ReminderSubject } from '../../../../core/re
 import { detachmentDetailQuery } from '../../../queries'
 import { detachmentRulesOwner } from '../../../components/UnitFromVsData'
 
-/**
- * Whose rules each of a faction's detachments holds, by detachment id, so a datasheet showing them reads their VS Data
- * records as the detachment's page does, rather than as the datasheet's own.
- */
+/** So a datasheet showing them reads their VS Data records as the detachment's page does, rather than as the datasheet's own. */
 export const detachmentRuleOwners = (
   catalogueId: string,
   faction: { slug: string; detachments: readonly { id: string; slug: string; vsDataId?: string }[] } | null | undefined,
@@ -19,11 +16,7 @@ export const detachmentRuleOwners = (
     ]),
   )
 
-/**
- * A detachment rule as a datasheet shows it: the detachment holding it (`detachmentId`), whose owner reads it, and the VS
- * Data record it is (`vsDataId`) where the detachment's reference names one. Both are optional, as a caller may hold only
- * the reminder subject, whose id starts with the detachment's.
- */
+/** `detachmentId` and `vsDataId` are optional, as a caller may hold only the reminder subject, whose id starts with the detachment's. */
 export type DetachmentRule = ReminderSubject & { detachmentId?: string; vsDataId?: string }
 
 type DetachmentRuleCard = Parameters<typeof detachmentRuleSubject>[1] & { vsDataId?: string }
@@ -35,10 +28,7 @@ export const detachmentRule = (detachmentId: string, rule: DetachmentRuleCard) =
   ...(rule.vsDataId ? { vsDataId: rule.vsDataId } : {}),
 })
 
-/**
- * The details of one of a list's detachments, by its id among its faction's: read by the list's own book ID, which the
- * service and an offline download both answer, as the builder, a battle and the print pack all read it.
- */
+/** Read by the list's own book ID, which the service and an offline download both answer. */
 export const listDetachmentQuery = (
   catalogueId: string,
   detachments: readonly { id: string; slug: string }[] | undefined,

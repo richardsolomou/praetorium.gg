@@ -83,7 +83,7 @@ import {
   summariesOf,
 } from '.'
 
-/** Records the side a player leaving their seat is held to, so it outlasts the entry. */
+/** The hold outlasts the entry. */
 export async function holdToSide(ctx: Context, event: RowOf<typeof schema.sealedEvents>, entry: RowOf<typeof schema.sealedEventEntries>) {
   const held = await heldSide(ctx, event, entry.userId, entry)
   if (held === undefined) return
@@ -94,7 +94,6 @@ export async function holdToSide(ctx: Context, event: RowOf<typeof schema.sealed
   })
 }
 
-/** The seat a side of a group's team game names. */
 export function hiddenListGameSeat(
   format: string | undefined,
   rosterLimit: number | undefined,
@@ -108,14 +107,12 @@ export function hiddenListGameSeat(
   return null
 }
 
-/** Everyone seated at one of these battles that has not ended yet. */
 export async function unfinishedPlayers(ctx: Context, battleIds: readonly string[]) {
   const summaries = await summariesOf(ctx, battleIds)
   const unfinished = [...summaries].flatMap(([battleId, summary]) => (summary.finishedAt === undefined ? [battleId] : []))
   return [...new Set((await ctx.db.battleUsers.battleId.filterAny(unfinished)).map((seat) => seat.userId))]
 }
 
-/** Which players have already started one of these battles against each other, as sorted id pairs. */
 export async function playedPairs(ctx: Context, battleIds: readonly string[]) {
   const pairs = new Set<string>()
   const allSeats = await ctx.db.battleUsers.battleId.filterAny(battleIds)
@@ -128,7 +125,6 @@ export async function playedPairs(ctx: Context, battleIds: readonly string[]) {
   return [...pairs].map((pair) => JSON.parse(pair) as [string, string])
 }
 
-/** Public groups and every group a player owns, belongs to, or has asked to join, their own first. */
 export const groupsVisibleTo = readProcedure({ userId: t.string(), limit: t.u32() }, async (tx, { userId, limit }) => {
   if (userId.length > MAX_ID_LENGTH || limit < 1 || limit > 100) throw new SenderError('Invalid group list')
   const own = new Map(userId ? (await tx.db.groupMembers.userId.filter(userId)).map((row) => [row.groupId, row] as const) : [])
@@ -156,7 +152,6 @@ export const groupsVisibleTo = readProcedure({ userId: t.string(), limit: t.u32(
   })
 })
 
-/** The group a battle counts for, and the groups it could, for its setup; a league fixture has its league's alone. */
 export const battleGroups = readProcedure({ battleId: t.string() }, async (tx, { battleId }) => {
   if (battleId.length > MAX_ID_LENGTH) throw new SenderError('Invalid battle')
   const summary = (group: RowOf<typeof schema.groups>) => ({
@@ -189,9 +184,8 @@ export const timestampArg = z.preprocess(
   z.number().int().nonnegative().transform(BigInt),
 )
 
-export type BattleSeat = { id: string; side: number; guestName?: string }
+type BattleSeat = { id: string; side: number; guestName?: string }
 
-/** Seats a new battle and writes its opening commands, each refused against the state those before it leave. */
 export async function insertBattle(
   ctx: Context,
   { id, token, now, by, seats }: { id: string; token: string; now: number; by: string; seats: readonly BattleSeat[] },
@@ -208,7 +202,6 @@ export async function insertBattle(
       side: seat.side,
       joinedAt: BigInt(now + index),
       guestName: seat.guestName,
-      claimedSeat: undefined,
     })
     await touchProduct(ctx, seat.id, 'battles', 'onboarding')
   }
@@ -298,7 +291,6 @@ export async function createBattleIn(tx: Context, args: unknown[]) {
   const sealedLeague = opened && (await tx.db.groups.id.find(opened.league.groupId))
   // A league that sealed lists plays its fixtures with them, through its game's battles alone.
   if (sealedLeague && (await leagueGameHost(tx, sealedLeague, opened.league.id))) throw new SenderError(NOT_A_FIXTURE)
-  // A hidden-list game started from its group is tagged at birth, for players who all belong to it.
   await insertBattle(
     tx,
     { id, token, now, by: userId, seats },
@@ -325,10 +317,8 @@ export async function createBattleIn(tx: Context, args: unknown[]) {
 }
 
 /**
- * Creates a battle copied from another tracker, or, when an import of the same game already
- * created it, settles this player into that one as `claimImportedBattle` does. Both run in one
- * transaction: of two imports racing to create the game, the one that loses retries and finds
- * the other's battle. `imported` when this call created it, else `claimImportedBattle`'s answer.
+ * Both branches share one transaction, so of two imports racing to create the game, the loser retries and finds the other's
+ * battle.
  */
 export const importBattle = procedure({ payload: t.string() }, async (tx, { payload }) => {
   const { userId, imported } = decodePayload(newBattle, payload, 'Invalid battle')
@@ -342,12 +332,9 @@ export const importBattle = procedure({ payload: t.string() }, async (tx, { payl
 
 export async function removeBattleIn(tx: Context, args: unknown[]) {
   const [battleId, userId] = z.tuple([textArg, textArg]).parse(args)
-  const opener = (await tx.db.battleUsers.battleId.filter(battleId))
-    .filter((seat) => seat.side === 0)
-    .sort((left, right) => (left.joinedAt > right.joinedAt ? 1 : left.joinedAt < right.joinedAt ? -1 : 0))[0]
-  if (!opener || opener.userId !== userId) return false
-  // Deleting a tournament result changes the standings as reopening it does, so the same lock holds once a later round
-  // is paired. A league pairs every round at once, and its players replay a fixture by deleting it.
+  if ((await battleOpener(tx, battleId)) !== userId) return false
+  // Deleting a tournament result changes the standings as reopening it does, so the same lock holds, but a league pairs every
+  // round at once, and its players replay a fixture by deleting it.
   const link = (await finishedAt(tx, battleId)) === null ? undefined : await tx.db.eventBattles.battleId.find(battleId)
   const swiss = link && (await tx.db.sealedEvents.id.find(link.eventId)) ? await swissTable(tx, battleId) : null
   if (swiss && swissResultLocked({ ...swiss, isOrganizer: swiss.organizerIds.includes(userId) })) return false
@@ -355,15 +342,14 @@ export async function removeBattleIn(tx: Context, args: unknown[]) {
   return true
 }
 
-/** The player who opened a battle: the first to sit on its first side. */
-export async function battleOpener(ctx: Context, battleId: string) {
+async function battleOpener(ctx: Context, battleId: string) {
   return (await ctx.db.battleUsers.battleId.filter(battleId))
     .filter((seat) => seat.side === 0)
-    .sort((left, right) => (left.joinedAt > right.joinedAt ? 1 : left.joinedAt < right.joinedAt ? -1 : 0))[0]?.userId
+    .sort((left, right) => Number(left.joinedAt - right.joinedAt))[0]?.userId
 }
 
-/** The draft a player opened with these same settings and has done nothing with yet, which starting another reuses rather than piling up. */
-export async function untouchedDraft(ctx: Context, userId: string, initialCommands: readonly Command[]) {
+/** Starting another draft reuses one with the same settings and nothing done to it, rather than piling them up. */
+async function untouchedDraft(ctx: Context, userId: string, initialCommands: readonly Command[]) {
   const opening = initialCommands.map((command) => JSON.stringify(command))
   for (const { battleId } of await ctx.db.battleDrafts.userId.filter(userId)) {
     const seats = await ctx.db.battleUsers.battleId.filter(battleId)
@@ -374,7 +360,7 @@ export async function untouchedDraft(ctx: Context, userId: string, initialComman
   return undefined
 }
 
-/** Lists a draft once every place is filled and every army chosen, and says whether that is the first time it is listed. */
+/** Returns whether this is the first time the draft is listed. */
 export async function settleDraft(ctx: Context, battleId: string) {
   const draft = await ctx.db.battleDrafts.battleId.find(battleId)
   if (!draft || stillFilling((await battleState(ctx, battleId)).state)) return false
@@ -385,8 +371,8 @@ export async function settleDraft(ctx: Context, battleId: string) {
   return !draft.listed
 }
 
-/** A seated account rather than a seat the table plays, which is who may share a battle's link. */
-export async function seatedAccount(ctx: Context, battleId: string, userId: string) {
+/** A seat the table plays never shares a battle's link. */
+async function seatedAccount(ctx: Context, battleId: string, userId: string) {
   const seat = await ctx.db.battleUsers.key.find(JSON.stringify([battleId, userId]))
   return Boolean(seat && seat.guestName === undefined && !(await ctx.db.practiceOpponents.userId.find(userId)))
 }
@@ -395,16 +381,14 @@ export const seatPlayer = z.strictObject({
   battleId: idInput,
   userId: idInput,
   side: z.union([z.literal(0), z.literal(1)]),
-  /** Who seats them: the player themselves through the battle's link, or its opener seating a practice opponent they play. */
+  /** The player themselves through the battle's link, or its opener seating a practice opponent they play. */
   by: idInput,
   invite: idInput.optional(),
   now: z.number().int().nonnegative(),
 })
 
-/** Seats an account in one of a battle's open places, or says why not. */
-export async function seatPlayerIn(tx: Context, args: unknown[]) {
-  const [payload] = z.tuple([textArg]).parse(args)
-  const input = decodePayload(seatPlayer, payload, 'Invalid seat')
+export const seatBattlePlayer = procedure({ payload: t.string() }, async (tx, { payload }) => {
+  const input = decodePayload(seatPlayer, textArg.parse(payload), 'Invalid seat')
   if (isGuestSeat(input.userId)) throw new SenderError('Invalid user ID')
   if (!(await tx.db.battles.id.find(input.battleId))) return 'missing'
   if (input.by === input.userId) {
@@ -422,8 +406,6 @@ export async function seatPlayerIn(tx: Context, args: unknown[]) {
     userId: input.userId,
     side: input.side,
     joinedAt: BigInt(input.now),
-    guestName: undefined,
-    claimedSeat: undefined,
   })
   const invite = await tx.db.battleInvites.battleId.find(input.battleId)
   if (invite?.invitedIds.includes(input.userId))
@@ -437,19 +419,16 @@ export async function seatPlayerIn(tx: Context, args: unknown[]) {
   await touchBattle(tx, input.battleId)
   await settleDraft(tx, input.battleId)
   return 'joined'
-}
+})
 
-/**
- * The opener takes a player back out of a battle that has not started, leaving their place open again. A battle
- * already listed goes back to being a draft until the place fills again.
- */
+/** A battle already listed goes back to being a draft until the place fills again. */
 export async function removeBattlePlayerIn(tx: Context, args: unknown[]) {
   const [battleId, by, userId] = z.tuple([textArg, textArg, textArg]).parse(args)
   if ((await battleOpener(tx, battleId)) !== by || by === userId) return false
   const seat = await tx.db.battleUsers.key.find(JSON.stringify([battleId, userId]))
   if (!seat || seat.guestName !== undefined) return false
-  // Only a battle started alone has places to reopen: one that named its players, such as a league fixture, keeps
-  // them even if a later setup change counts places. One that has begun keeps its players too.
+  // Only a battle started alone has places to reopen: one that named its players, such as a league fixture, keeps them even if a
+  // later setup change counts places.
   const opening = await tx.db.commands.key.find(JSON.stringify([battleId, 1]))
   if (!opening || !(JSON.parse(opening.body) as { places?: unknown }).places || (await battleState(tx, battleId)).state.status !== 'setup')
     return false
@@ -467,7 +446,6 @@ export async function removeBattlePlayerIn(tx: Context, args: unknown[]) {
   return true
 }
 
-/** The battle's link, made the first time a seated player shares it, with any friend they invite through it. */
 export async function battleInviteIn(tx: Context, args: unknown[]) {
   const [battleId, by, invite, inviteeId] = z.tuple([textArg, textArg, textArg, textArg.optional()]).parse(args)
   if (!(await seatedAccount(tx, battleId, by)) || !validId(invite) || (inviteeId !== undefined && !validId(inviteeId))) return null
@@ -479,7 +457,6 @@ export async function battleInviteIn(tx: Context, args: unknown[]) {
   return { invite: current?.invite ?? invite, invitedIds }
 }
 
-/** Retires a battle's link and its invitations, so nobody else can join through them. */
 export async function stopBattleInviteIn(tx: Context, args: unknown[]) {
   const [battleId, by] = z.tuple([textArg, textArg]).parse(args)
   if (!(await seatedAccount(tx, battleId, by))) return false
@@ -497,7 +474,6 @@ export async function requestFriendIn(tx: Context, args: unknown[]) {
     requesterId,
     addresseeId,
     requestedAt: now,
-    acceptedAt: undefined,
   })
   await touchFriends(tx, requesterId, addresseeId)
   return true
@@ -588,33 +564,19 @@ export async function acceptFriendInviteIn(tx: Context, args: unknown[]) {
 export async function updateOnboardingIn(tx: Context, args: unknown[]) {
   const [userId, operation, task] = z.tuple([textArg, textArg, textArg]).parse(args)
   if (!validId(userId)) throw new SenderError('Invalid user ID')
-  if (operation === 'welcome') {
-    const current = await tx.db.userOnboarding.userId.find(userId)
-    if (current) await tx.db.userOnboarding.userId.update({ ...current, welcomed: true })
-    else await tx.db.userOnboarding.insert({ userId, welcomed: true })
-  } else if (!isRetiredTourTask(task)) {
+  if (operation !== 'complete') throw new SenderError('Invalid onboarding operation')
+  if (!isRetiredTourTask(task)) {
     if (!(onboardingTaskIds as readonly string[]).includes(task)) throw new SenderError('Invalid onboarding task')
-    if (operation === 'complete' && !(tourTaskIds as readonly string[]).includes(task)) {
-      throw new SenderError('Invalid onboarding completion')
-    }
+    if (!(tourTaskIds as readonly string[]).includes(task)) throw new SenderError('Invalid onboarding completion')
     const key = JSON.stringify([userId, task])
-    const current = await tx.db.userOnboardingTasks.key.find(key)
-    if (operation === 'restore') {
-      if (current?.state === 'skipped') await tx.db.userOnboardingTasks.key.delete(key)
-    } else if (operation === 'skip' || operation === 'complete') {
-      const row = { key, userId, task, state: operation === 'skip' ? 'skipped' : 'completed' }
-      if (current) await tx.db.userOnboardingTasks.key.update(row)
-      else await tx.db.userOnboardingTasks.insert(row)
-    } else throw new SenderError('Invalid onboarding operation')
+    const row = { key, userId, task, state: 'completed' }
+    await tx.db.userOnboardingTasks.key.upsert(row)
   }
   await touchProduct(tx, userId, 'onboarding')
   return await onboardingData(tx, userId)
 }
 
-export async function migrateCollectionHeart(
-  ctx: Context,
-  row: { key: string; userId: string; entryId: string; at: bigint; models?: number },
-) {
+async function migrateCollectionHeart(ctx: Context, row: { key: string; userId: string; entryId: string; at: bigint; models?: number }) {
   if (row.models !== undefined) return false
   const key = JSON.stringify([row.userId, row.entryId])
   if (!(await ctx.db.favouriteDatasheets.key.find(key)))
@@ -635,7 +597,7 @@ export async function addToCollectionIn(ctx: Context, args: unknown[]) {
   await moveHeartsToFavourites(ctx, userId)
   const key = JSON.stringify([userId, entryId])
   if (!(await ctx.db.collection.key.find(key))) {
-    await ctx.db.collection.insert({ key, userId, entryId, at, models: 1, built: undefined, painted: undefined, countsAs: undefined })
+    await ctx.db.collection.insert({ key, userId, entryId, at, models: 1 })
     await touchCollection(ctx, userId)
   }
 }
@@ -661,7 +623,7 @@ export async function setCollectionModelsIn(ctx: Context, args: unknown[]) {
       models,
       ...boundedProgress(models, { built: current.built ?? 0, painted: current.painted ?? 0 }),
     })
-  else await ctx.db.collection.insert({ key, userId, entryId, at, models, built: undefined, painted: undefined, countsAs: undefined })
+  else await ctx.db.collection.insert({ key, userId, entryId, at, models })
   await touchCollection(ctx, userId)
 }
 
@@ -720,9 +682,6 @@ export async function moveCollectionWishesIn(ctx: Context, args: unknown[]) {
       entryId,
       at,
       models: moved.onShelf,
-      built: undefined,
-      painted: undefined,
-      countsAs: undefined,
     })
   if (wish && moved.wanted) await ctx.db.collectionWishes.key.update({ ...wish, wanted: moved.wanted })
   else await ctx.db.collectionWishes.key.delete(key)
@@ -739,9 +698,8 @@ export async function addFavouriteFactionIn(ctx: Context, args: unknown[]) {
 }
 
 /**
- * The faction IDs the index serves beside the default rules (`previewFactionIds`). A procedure has no faction index, so
- * the server action that calls it passes them, and a removal or a remembered pairing matches the rows players are served
- * as the same one (`storedFactionRead`).
+ * The faction IDs the index serves beside the default rules (`previewFactionIds`), passed in because a procedure has no faction
+ * index.
  */
 const previewsArg = z.array(textArg).max(1_000)
 
@@ -772,10 +730,9 @@ export async function removeFavouriteDatasheetIn(ctx: Context, args: unknown[]) 
 }
 
 export async function recentMatchupsOf(ctx: Context, userId: string) {
-  return (await ctx.db.recentMatchups.userId.filter(userId)).sort((a, b) => (a.at === b.at ? 0 : a.at > b.at ? -1 : 1))
+  return (await ctx.db.recentMatchups.userId.filter(userId)).sort((a, b) => Number(b.at - a.at))
 }
 
-/** Every row the player sees as this pairing (`pairingFamily`): its sides on their families, a preview's side as saved. */
 async function samePairingRows(ctx: Context, userId: string, pairing: string, previews: readonly string[]) {
   const key = JSON.stringify([userId, pairing])
   const family = pairingFamily(pairing, previews)
@@ -792,12 +749,10 @@ export async function rememberMatchupIn(ctx: Context, args: unknown[]) {
     .parse(args)
   const key = JSON.stringify([userId, pairing])
   const row = { key, userId, shared, attacker, defender, at }
-  // A pairing saved under other IDs it reads as (`pairingFamily`), such as one reopened from an earlier rules version,
-  // gives way to this one, so it takes no second slot and trims no other pairing.
+  // A pairing saved under other IDs it reads as gives way to this one, so it takes no second slot and trims no other pairing.
   for (const same of await samePairingRows(ctx, userId, pairing, previews))
     if (same.key !== key) await ctx.db.recentMatchups.key.delete(same.key)
-  if (await ctx.db.recentMatchups.key.find(key)) await ctx.db.recentMatchups.key.update(row)
-  else await ctx.db.recentMatchups.insert(row)
+  await ctx.db.recentMatchups.key.upsert(row)
   for (const old of (await recentMatchupsOf(ctx, userId)).slice(RECENT_MATCHUP_LIMIT)) await ctx.db.recentMatchups.key.delete(old.key)
   await touchProduct(ctx, userId, 'simulator')
 }
@@ -836,22 +791,15 @@ export async function removeFavouriteDetachmentIn(ctx: Context, args: unknown[])
 export async function setPushEnabledIn(tx: Context, args: unknown[]) {
   const [userId, enabled, now] = z.tuple([textArg, z.boolean(), timestampArg]).parse(args)
   if (!validId(userId)) throw new SenderError('Invalid user ID')
-  const current = await tx.db.pushPreferences.userId.find(userId)
-  const row = { userId, enabled, at: now }
-  if (current) await tx.db.pushPreferences.userId.update(row)
-  else await tx.db.pushPreferences.insert(row)
+  await tx.db.pushPreferences.userId.upsert({ userId, enabled, at: now })
   await touchProduct(tx, userId, 'settings')
   return enabled
 }
 
-/** Each of the player's rosters, by id, with the variant group it is tagged under; the headers leave out each list's picks. */
 const rosterGroups = async (tx: Context, userId: string) =>
   new Map((await tx.db.rosterHeaders.userId.filter(userId)).map((row) => [row.id, row.baseRosterId ?? row.id]))
 
-/**
- * The player's tags on the rosters they still have. A player with no tags row yet reads their tags from the folders saved
- * before tags, which stay as they are; their first change writes the tags row.
- */
+/** A player with no tags row yet reads tags from the folders saved before tags, until their first change writes the row. */
 export const storedRosterTags = async (tx: Context, userId: string, groups?: ReadonlySet<string>) => {
   const row = await tx.db.rosterTags.userId.find(userId)
   const folders = row ? undefined : await tx.db.rosterFolders.userId.find(userId)
@@ -861,10 +809,9 @@ export const storedRosterTags = async (tx: Context, userId: string, groups?: Rea
   return liveRosterTags(tags, groups ?? new Set((await rosterGroups(tx, userId)).values()))
 }
 
-export async function saveRosterTags(tx: Context, userId: string, tags: RosterTags, now: bigint) {
+async function saveRosterTags(tx: Context, userId: string, tags: RosterTags, now: bigint) {
   const row = { userId, tags: productJson(tags), at: now }
-  if (await tx.db.rosterTags.userId.find(userId)) await tx.db.rosterTags.userId.update(row)
-  else await tx.db.rosterTags.insert(row)
+  await tx.db.rosterTags.userId.upsert(row)
   await touchProduct(tx, userId, 'settings')
   return tags
 }
@@ -876,8 +823,7 @@ export async function changeRosterTagsIn(tx: Context, args: unknown[]) {
   const decoded = decodePayload(rosterTagChangeSchema, text, 'Invalid roster tags')
   const groupOf = await rosterGroups(tx, userId)
   const groups = new Set(groupOf.values())
-  // A variant's id, as list_my_rosters gives it, tags its group; a group's own key stays the key while its variants
-  // outlive the base they were made from.
+  // A variant's id tags its group; a group's own key stays the key while its variants outlive the base they were made from.
   const change = 'rosterIds' in decoded ? { ...decoded, rosterIds: decoded.rosterIds.map((id) => groupOf.get(id) ?? id) } : decoded
   if ('rosterIds' in change && change.rosterIds.some((id) => !groups.has(id))) {
     throw new SenderError('That roster is not yours, or was deleted.')
@@ -904,8 +850,7 @@ export async function setPlayerDefaultsIn(tx: Context, args: unknown[]) {
     .parse(args)
   if (!validId(userId) || !isPlayerDefaults({ rosterVisibility, battleSize })) throw new SenderError('Invalid player defaults')
   const row = { userId, rosterVisibility, battleSize, at: now }
-  if (await tx.db.playerDefaults.userId.find(userId)) await tx.db.playerDefaults.userId.update(row)
-  else await tx.db.playerDefaults.insert(row)
+  await tx.db.playerDefaults.userId.upsert(row)
   await touchProduct(tx, userId, 'settings')
   return { rosterVisibility: row.rosterVisibility, battleSize: row.battleSize }
 }

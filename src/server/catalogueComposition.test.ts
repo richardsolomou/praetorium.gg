@@ -27,12 +27,24 @@ const composition = () =>
     overlays: [],
     editions: [{ edition, sources: {}, overlays: [] }],
   })
+/** The composition once its edition has only ever been in `status`. */
+const published = (status: 'released' | 'retired') => {
+  const value = composition()
+  Object.assign(value.editions[0]!.edition, { status, releases: [{ at: 1, status }] })
+  return value
+}
+/** A published edition, and the same one with its source moved to another commit. */
+const repinned = (status: 'released' | 'retired') => {
+  const previous = published(status)
+  previous.editions[0]!.sources.definitions = bsdataPin
+  const next = structuredClone(previous)
+  next.editions[0]!.sources.definitions = { ...bsdataPin, revision: 'a'.repeat(40) }
+  return { previous, next }
+}
 const overlay = { source: 'definitions', ...bsdataPin, files: ['Custodes.json'] }
 
 it('accepts the same retired Git commit fetched from upstream instead of a fork', () => {
-  const previous = composition()
-  previous.editions[0]!.edition.status = 'retired'
-  previous.editions[0]!.edition.releases = [{ at: 1, status: 'retired' }]
+  const previous = published('retired')
   previous.editions[0]!.sources.definitions = { ...bsdataPin, repository: 'contributor/catalogues' }
   const next = structuredClone(previous)
   next.editions[0]!.sources.definitions!.repository = bsdataPin.repository
@@ -132,12 +144,7 @@ it('refuses to remove a published faction from an edition', () => {
 })
 
 it.each(['released', 'retired'] as const)('keeps %s source pins unchanged when a new MFM is published', (status) => {
-  const previous = composition()
-  previous.editions[0]!.edition.status = status
-  previous.editions[0]!.edition.releases = [{ at: 1, status }]
-  previous.editions[0]!.sources.definitions = bsdataPin
-  const next = structuredClone(previous)
-  next.editions[0]!.sources.definitions = { ...bsdataPin, revision: 'a'.repeat(40) }
+  const { previous, next } = repinned(status)
   expect(() => validateEditionContinuity(previous, next)).toThrow(
     status === 'retired' ? 'is retired; keep its published sources' : 'add a new version for source changes',
   )
@@ -149,51 +156,34 @@ const mfm = (before: string, after: string) => ({
 })
 
 it('lets a correction within the same MFM version update a released rules version', () => {
-  const previous = composition()
-  previous.editions[0]!.edition.status = 'released'
-  previous.editions[0]!.edition.releases = [{ at: 1, status: 'released' }]
-  previous.editions[0]!.sources.definitions = bsdataPin
-  const next = structuredClone(previous)
-  next.editions[0]!.sources.definitions = { ...bsdataPin, revision: 'a'.repeat(40) }
+  const { previous, next } = repinned('released')
   expect(() => validateEditionContinuity(previous, next, mfm('MFM 1.5', 'MFM 1.5'))).not.toThrow()
 })
 
-it('needs a new rules version for a new MFM version', () => {
-  const previous = composition()
-  previous.editions[0]!.edition.status = 'released'
-  previous.editions[0]!.edition.releases = [{ at: 1, status: 'released' }]
-  previous.editions[0]!.sources.definitions = bsdataPin
-  const next = structuredClone(previous)
-  next.editions[0]!.sources.definitions = { ...bsdataPin, revision: 'a'.repeat(40) }
-  expect(() => validateEditionContinuity(previous, next, mfm('MFM 1.5', 'MFM 1.6'))).toThrow(
-    'publishes MFM 1.5; add a new version for MFM 1.6',
-  )
-})
-
-it('keeps a retired rules version unchanged even within its MFM version', () => {
-  const previous = composition()
-  previous.editions[0]!.edition.status = 'retired'
-  previous.editions[0]!.edition.releases = [{ at: 1, status: 'retired' }]
-  previous.editions[0]!.sources.definitions = bsdataPin
-  const next = structuredClone(previous)
-  next.editions[0]!.sources.definitions = { ...bsdataPin, revision: 'a'.repeat(40) }
-  expect(() => validateEditionContinuity(previous, next, mfm('MFM 1.4', 'MFM 1.4'))).toThrow('is retired; keep its published sources')
+it.each([
+  ['needs a new rules version for a new MFM version', 'released', 'MFM 1.5', 'MFM 1.6', 'publishes MFM 1.5; add a new version for MFM 1.6'],
+  [
+    'keeps a retired rules version unchanged even within its MFM version',
+    'retired',
+    'MFM 1.4',
+    'MFM 1.4',
+    'is retired; keep its published sources',
+  ],
+] as const)('%s', (_title, status, before, after, refusal) => {
+  const { previous, next } = repinned(status)
+  expect(() => validateEditionContinuity(previous, next, mfm(before, after))).toThrow(refusal)
 })
 
 it('keeps inherited released rules unchanged when the root sources change', () => {
-  const previous = composition()
+  const previous = published('released')
   previous.baseSources = { ...catalogueSources, definitions: bsdataPin }
-  previous.editions[0]!.edition.status = 'released'
-  previous.editions[0]!.edition.releases = [{ at: 1, status: 'released' }]
   const next = structuredClone(previous)
   next.baseSources!.definitions!.revision = 'a'.repeat(40)
   expect(() => validateEditionContinuity(previous, next)).toThrow('add a new version for source changes')
 })
 
 it('can publish a new MFM version while retiring the unchanged original', () => {
-  const previous = composition()
-  previous.editions[0]!.edition.status = 'released'
-  previous.editions[0]!.edition.releases = [{ at: 1, status: 'released' }]
+  const previous = published('released')
   previous.editions[0]!.sources.definitions = bsdataPin
   const next = structuredClone(previous)
   next.editions[0]!.edition.status = 'retired'

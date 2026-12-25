@@ -33,41 +33,28 @@ function catalogueWith(contents?: string) {
   return directory
 }
 
-const refused = () => vi.spyOn(console, 'error').mockImplementation(() => {})
+const history = (entries: unknown[], format: string = CATALOGUE_HISTORY_FORMAT) => JSON.stringify({ format, entries })
 
 it('reads a history oldest first', () => {
-  const history = JSON.stringify({ format: CATALOGUE_HISTORY_FORMAT, entries: [entry('b', 20), entry('a', 10)] })
-
-  expect(loadCatalogueHistory(catalogueWith(history))?.map((known) => known.from)).toEqual(['a', 'b'])
+  expect(loadCatalogueHistory(catalogueWith(history([entry('b', 20), entry('a', 10)])))?.map((known) => known.from)).toEqual(['a', 'b'])
 })
 
 it('reads a catalogue without a history as having none', () => {
   expect(loadCatalogueHistory(catalogueWith())).toBeNull()
 })
 
-it('refuses a history that does not validate', () => {
-  refused()
+it.each([
+  ['a history that does not validate', history([{ from: 'a' }])],
+  ['a history of another format', history([], 'praetorium.catalogue-history.v0')],
+  [
+    'a history holding more entries than its bound',
+    history(Array.from({ length: CATALOGUE_HISTORY_LIMIT + 1 }, (_, at) => entry(`s${at}`, at))),
+  ],
+  ['a history file past its size bound', ' '.repeat(MAX_CATALOGUE_HISTORY_BYTES + 1)],
+])('refuses %s', (_case, contents) => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
 
-  expect(loadCatalogueHistory(catalogueWith(JSON.stringify({ format: CATALOGUE_HISTORY_FORMAT, entries: [{ from: 'a' }] })))).toBeNull()
-})
-
-it('refuses a history of another format', () => {
-  refused()
-
-  expect(loadCatalogueHistory(catalogueWith(JSON.stringify({ format: 'praetorium.catalogue-history.v0', entries: [] })))).toBeNull()
-})
-
-it('refuses a history holding more entries than its bound', () => {
-  refused()
-  const entries = Array.from({ length: CATALOGUE_HISTORY_LIMIT + 1 }, (_, at) => entry(`s${at}`, at))
-
-  expect(loadCatalogueHistory(catalogueWith(JSON.stringify({ format: CATALOGUE_HISTORY_FORMAT, entries })))).toBeNull()
-})
-
-it('refuses a history file past its size bound without reading it', () => {
-  refused()
-
-  expect(loadCatalogueHistory(catalogueWith(' '.repeat(MAX_CATALOGUE_HISTORY_BYTES + 1)))).toBeNull()
+  expect(loadCatalogueHistory(catalogueWith(contents))).toBeNull()
 })
 
 it('packs the history into a snapshot with everything else', () => {

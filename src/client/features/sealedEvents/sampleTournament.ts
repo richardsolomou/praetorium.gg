@@ -2,11 +2,10 @@ import { swissStandings, type SwissMatch } from '../../../core/swiss'
 import type { SealedEventArmy } from '../../../core/sealedEvent'
 import type { SealedEvent } from './sealedEvent'
 
-/** The stages the sample walks, in order; the first is the bare address. */
+/** The first is the bare address. */
 export const SAMPLE_STAGES = ['sealed', 'reveal', 'rounds', 'results'] as const
 export type SampleStage = (typeof SAMPLE_STAGES)[number]
 
-/** The sample's reader, who plays in it. */
 export const SAMPLE_VIEWER = 'sample-you'
 
 const DAY = 24 * 60 * 60 * 1_000
@@ -24,7 +23,7 @@ const army = (name: string, catalogueId: string, detachment: string, points: num
   unitCount,
 })
 
-/** Made-up players; each army's catalogue id is a faction slug the faction index resolves, so its card reads like any revealed roster. */
+/** Each army's catalogue id is a faction slug the faction index resolves. */
 const PLAYERS = [
   { userId: SAMPLE_VIEWER, name: 'You', army: army('Iron warband', 'chaos-space-marines', 'Veterans of the Long War', 1_985, 11) },
   { userId: 'sample-aurelia', name: 'Aurelia', army: army('Tomb world vanguard', 'necrons', 'Awakened Dynasty', 1_995, 9) },
@@ -36,10 +35,7 @@ const PLAYERS = [
 
 type Table = { round: number; a: string; b: string | null; vp?: [number, number]; playing?: true }
 
-/**
- * Three Swiss rounds as the pairing rules draw them: round 1 at random, then by standing, never a rematch, and the
- * lowest-placed player without a bye sitting out. A table without victory points is still being played.
- */
+/** Drawn as the pairing rules would, never a rematch; a table without victory points is still being played. */
 const TABLES: Table[] = [
   { round: 1, a: 'sample-aurelia', b: 'sample-brutus', vp: [72, 58] },
   { round: 1, a: 'sample-cassia', b: SAMPLE_VIEWER, vp: [61, 67] },
@@ -65,7 +61,6 @@ function stageTables(stage: SampleStage): Table[] {
 
 const battleToken = (table: Table) => `sample-${table.round}-${table.a}`
 
-/** The sample tournament as the reader would open it at one stage. */
 export function sampleTournament(stage: SampleStage): SealedEvent {
   // Dates hang off today, so the deadline is always ahead and nothing reads as stale.
   const today = Math.floor(Date.now() / DAY) * DAY
@@ -150,7 +145,6 @@ export function sampleTournament(stage: SampleStage): SealedEvent {
   }
 }
 
-/** The paired tables' battles, as the rounds read them: a score once finished, otherwise still playing. */
 export function sampleBattles(stage: SampleStage) {
   return stageTables(stage).flatMap((table) =>
     table.b === null
@@ -166,7 +160,6 @@ export function sampleBattles(stage: SampleStage) {
   )
 }
 
-/** The standings so far, folded by the same rules as a real tournament's. */
 export function sampleStandings(stage: SampleStage) {
   const matches: SwissMatch[] = stageTables(stage).map((table) => ({
     round: table.round,

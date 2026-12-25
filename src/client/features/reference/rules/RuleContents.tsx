@@ -4,7 +4,6 @@ import { BackLink } from '../BackLink'
 import { ruleIndexQuery } from '../../../queries'
 import { PageContent, PageHeader } from '../../../components/Page'
 
-/** One document's contents: every section, and every rule in it by number and name. */
 export function RuleContents({ documentId }: { documentId: string }) {
   const { data } = useQuery(ruleIndexQuery())
   const document = data?.documents.find((candidate) => candidate.slug === documentId)

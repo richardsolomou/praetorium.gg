@@ -1,10 +1,7 @@
 export type NativeSection = 'battles' | 'events' | 'factions' | 'home' | 'leaderboard' | 'missions' | 'rosters' | 'rules'
 
 type NativeNavigation = {
-  /**
-   * Where Back leads when history cannot. A tab's own top screen is the bottom of that tab, so it has none:
-   * the tabs, not a back stack, are how a player leaves one section for another.
-   */
+  /** A tab's own top screen has none: the tabs, not a back stack, are how a player leaves a section. */
   back?: string
   section?: NativeSection
   title: string

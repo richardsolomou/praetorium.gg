@@ -30,10 +30,8 @@ export function DetachmentReference({
   slug: string
   detachmentId?: string
   faction?: FactionPresentation
-  /** The page's way into the builder, beside the detachment's own chips. */
   action?: ReactNode
   afterHero?: ReactNode
-  /** What the page ends on, once the detachment has been read. */
   closing?: ReactNode
 }) {
   const { data: detachment, isPending, isError } = useQuery(detachmentDetailQuery(catalogueId, slug))
@@ -191,14 +189,10 @@ export function DetachmentReference({
   )
 }
 
-/**
- * Rules, enhancements and stratagems are read, not chosen here, so each sits on a hairline rather than in a card. On a
- * phone the hairlines run to the screen's edges, and each entry takes the gutter back as its padding.
- */
+/** On a phone the hairlines run to the screen's edges, and each entry takes the gutter back as its padding. */
 const ENTRIES = 'phone-bleed grid border-t border-edge md:grid-cols-2 md:gap-x-6'
 const ENTRY = 'border-b border-edge bleed-px-0 py-4'
 
-/** What a card costs, as the figure a roster prices it with and its unit beside it. */
 export function Cost({ value, unit }: { value: number; unit: string }) {
   return (
     <span className="shrink-0 whitespace-nowrap">
@@ -213,8 +207,8 @@ function Unavailable() {
 }
 
 /**
- * A detachment card's VS Data summary, by its VS Data id; a rule only BSData prints has none, and shows the record its
- * BSData id is, else the one its text prints, as does a card whose record the rules version does not publish.
+ * A rule only BSData prints, or a card whose record the rules version does not publish, shows the record its BSData id is,
+ * else the one its text prints.
  */
 export function CardSummary({
   card,

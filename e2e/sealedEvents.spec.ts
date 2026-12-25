@@ -46,9 +46,8 @@ test('players can decline and publish their original sealed event roster across 
   const ownerContext = await browser.newContext({
     viewport: { width: 1440, height: 1000 },
   })
-  const opponentContext = await browser.newContext()
   const owner = await ownerContext.newPage()
-  const opponent = await opponentContext.newPage()
+  const opponent = await (await browser.newContext()).newPage()
   const ownerName = uniqueName('Roster publisher')
   const opponentName = uniqueName('SealedEvent friend')
   await signUp(owner, ownerName)
@@ -96,8 +95,7 @@ test('players can decline and publish their original sealed event roster across 
   await expect(sealedEventHeader(owner)).toContainText('Rosters revealed')
   await expect(sharing).toHaveCount(0)
 
-  const secondDevice = await browser.newContext({ storageState: await ownerContext.storageState() })
-  const elsewhere = await secondDevice.newPage()
+  const elsewhere = await (await browser.newContext({ storageState: await ownerContext.storageState() })).newPage()
   await elsewhere.goto(sealedEventUrl)
   await expect(sealedEventHeader(elsewhere)).toContainText('Rosters revealed')
   await expect(elsewhere.getByRole('region', { name: 'Roster sharing', exact: true })).toHaveCount(0)
@@ -158,14 +156,12 @@ test('players can decline and publish their original sealed event roster across 
     'sealed-event-sharing-discovery.png',
   ])
     await testInfo.attach(name, { path: testInfo.outputPath(name), contentType: 'image/png' })
-  await Promise.all([ownerContext.close(), opponentContext.close(), secondDevice.close(), visitor.context().close()])
 })
 
 test('revealed rosters compare every unit using frozen loadouts and preserve sealed event state', async ({ browser }) => {
   const ownerContext = await browser.newContext({ viewport: { width: 1440, height: 900 } })
-  const opponentContext = await browser.newContext({ viewport: { width: 1440, height: 900 } })
   const owner = await ownerContext.newPage()
-  const opponent = await opponentContext.newPage()
+  const opponent = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage()
   const ownerName = uniqueName('Comparison owner')
   const opponentName = uniqueName('Comparison opponent')
   await signUp(owner, ownerName)
@@ -259,8 +255,6 @@ test('revealed rosters compare every unit using frozen loadouts and preserve sea
   await expect(owner.locator(`[data-army="${ownerName}"]`)).toContainText('Comparison defenders')
   await owner.goto(savedUrl)
   await expect(owner.locator('[data-unit="Skorpekh Destroyers"]')).toBeVisible()
-  await ownerContext.close()
-  await opponentContext.close()
 })
 
 type TournamentEvent = { id: string; token: string; ownerId: string }
@@ -508,10 +502,8 @@ async function sealDoublesEventRosters(sealedEventToken: string, invalidWarlords
 
 /** Waits for the event page, which the previous page stays in front of until the sealed event loads. */
 test('a Swiss tournament pairs its rounds and ranks the tables by match points', async ({ browser }) => {
-  const ownerContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
-  const opponentContext = await browser.newContext()
-  const owner = await ownerContext.newPage()
-  const opponent = await opponentContext.newPage()
+  const owner = await (await browser.newContext({ viewport: { width: 1440, height: 1000 } })).newPage()
+  const opponent = await (await browser.newContext()).newPage()
   const ownerName = uniqueName('Swiss organizer')
   await signUp(owner, ownerName)
   await signUp(opponent, uniqueName('Swiss opponent'))
@@ -599,8 +591,6 @@ test('a Swiss tournament pairs its rounds and ranks the tables by match points',
   await expect(reopen).toBeHidden()
   await expect(lockedTable).toContainText('Playing')
   await expect(lockedTable.getByRole('button', { name: 'Enter score for table 1' })).toBeVisible()
-  await ownerContext.close()
-  await opponentContext.close()
 })
 
 async function eventLoaded(page: Page) {
@@ -773,8 +763,8 @@ test('an event seals Legends only once its organizer allows them', async ({ page
 })
 
 test('an admin the owner chooses runs the sealed event but cannot delete it', async ({ browser }) => {
-  const [ownerContext, adminContext] = await Promise.all([browser.newContext(), browser.newContext()])
-  const [owner, admin] = await Promise.all([ownerContext.newPage(), adminContext.newPage()])
+  const owner = await (await browser.newContext()).newPage()
+  const admin = await (await browser.newContext()).newPage()
   const ownerName = uniqueName('AdminOwner')
   const adminName = uniqueName('TournamentAdmin')
   await signUp(owner, ownerName)
@@ -800,13 +790,11 @@ test('an admin the owner chooses runs the sealed event but cannot delete it', as
   await expect(admin.getByRole('button', { name: /^More for / })).toHaveCount(0)
   const adminSettings = await openEventSettings(admin)
   await expect(adminSettings.getByLabel('Admins')).toHaveCount(0)
-
-  await Promise.all([ownerContext.close(), adminContext.close()])
 })
 
 test('a full sealed event keeps its lists sealed until someone reveals them', async ({ browser }) => {
-  const [ownerContext, opponentContext] = await Promise.all([browser.newContext(), browser.newContext()])
-  const [owner, opponent] = await Promise.all([ownerContext.newPage(), opponentContext.newPage()])
+  const owner = await (await browser.newContext()).newPage()
+  const opponent = await (await browser.newContext()).newPage()
   const ownerName = uniqueName('FullOwner')
   const opponentName = uniqueName('FullOpponent')
   await signUp(owner, ownerName)
@@ -832,8 +820,6 @@ test('a full sealed event keeps its lists sealed until someone reveals them', as
   await expect(sealedEventHeader(opponent)).not.toContainText('Rosters revealed')
   await owner.reload()
   await expect(owner.locator('[data-entry-status]').getByRole('button', { name: 'Reveal all rosters' })).toBeEnabled()
-
-  await Promise.all([ownerContext.close(), opponentContext.close()])
 })
 
 test('a new sealed event starts with its first event and can seal a roster', async ({ page }) => {
@@ -1026,10 +1012,8 @@ test('only a changed roster in an open sealed event offers replacement', async (
 })
 
 test('the organizer unseals a revealed roster so its entrant can seal a corrected one', async ({ browser }) => {
-  const ownerContext = await browser.newContext({ viewport: { width: 1440, height: 900 } })
-  const entrantContext = await browser.newContext({ viewport: { width: 1440, height: 900 } })
-  const owner = await ownerContext.newPage()
-  const entrant = await entrantContext.newPage()
+  const owner = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage()
+  const entrant = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage()
   const ownerName = uniqueName('UnsealOwner')
   const entrantName = uniqueName('UnsealEntrant')
 
@@ -1101,15 +1085,11 @@ test('the organizer unseals a revealed roster so its entrant can seal a correcte
   await owner.reload()
   await expect(owner.locator('[data-unit="Lokhust Destroyers"]')).toBeVisible()
   await expect(owner.locator('main header [data-rules-version]')).toHaveCount(0)
-  await ownerContext.close()
-  await entrantContext.close()
 })
 
 test('an eligible casual matchup is directed through its sealed event', async ({ browser }) => {
-  const ownerContext = await browser.newContext({ viewport: { width: 1440, height: 900 } })
-  const entrantContext = await browser.newContext()
-  const owner = await ownerContext.newPage()
-  const entrant = await entrantContext.newPage()
+  const owner = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage()
+  const entrant = await (await browser.newContext()).newPage()
   const ownerName = uniqueName('TournamentOwner')
   const entrantName = uniqueName('TournamentEntrant')
   const sealedEventName = uniqueName('Guarded Sealed event')
@@ -1159,14 +1139,10 @@ test('an eligible casual matchup is directed through its sealed event', async ({
   await owner.goto(sealedEventUrl.toString())
   await eventLoaded(owner)
   await expect(owner.locator('[data-battle-shelf="Battles"]')).toContainText(entrantName)
-
-  await ownerContext.close()
-  await entrantContext.close()
 })
 
 test('a revealed roster keeps its selected upgrades and reference metadata', async ({ browser }) => {
-  const ownerContext = await browser.newContext({ viewport: { width: 1440, height: 900 } })
-  const owner = await ownerContext.newPage()
+  const owner = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage()
   const ownerName = uniqueName('RosterOwner')
   const rosterName = 'Revealed Necrons'
 
@@ -1197,8 +1173,7 @@ test('a revealed roster keeps its selected upgrades and reference metadata', asy
 
   await viewRoster(owner, ownerName).click()
   await expect(owner).toHaveURL(/\/rosters\//)
-  const guestContext = await browser.newContext({ viewport: { width: 1440, height: 900 } })
-  const guest = await guestContext.newPage()
+  const guest = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage()
   await guest.goto(owner.url())
 
   const header = guest.locator('[data-roster-builder] > header')
@@ -1254,16 +1229,12 @@ test('a revealed roster keeps its selected upgrades and reference metadata', asy
   await unit.getByRole('button', { name: 'Back to roster' }).click()
   await expect(guest).toHaveURL(rosterUrl)
   await expect(unit).toBeHidden()
-
-  await guestContext.close()
-  await ownerContext.close()
 })
 
 test('an organizer edits and deletes a sealed event from its card actions', async ({ browser }) => {
   const ownerContext = await browser.newContext()
-  const entrantContext = await browser.newContext()
   const owner = await ownerContext.newPage()
-  const entrant = await entrantContext.newPage()
+  const entrant = await (await browser.newContext()).newPage()
   const ownerName = uniqueName('TournamentOwner')
   const entrantName = uniqueName('TournamentEntrant')
   const sealedEventName = uniqueName('Editable Sealed event')
@@ -1372,16 +1343,11 @@ test('an organizer edits and deletes a sealed event from its card actions', asyn
   await expect(owner.getByRole('heading', { name: renamed })).toHaveCount(0)
   await expect(ownerMirror).toHaveURL(/\/tournaments\/?$/, { timeout: 10_000 })
   await expect(ownerMirror.getByRole('heading', { name: renamed })).toHaveCount(0)
-
-  await ownerContext.close()
-  await entrantContext.close()
 })
 
 test('a tournament runs one event, and its pre-tournament address still finds it', async ({ browser }) => {
-  const ownerContext = await browser.newContext()
-  const entrantContext = await browser.newContext()
-  const owner = await ownerContext.newPage()
-  const entrant = await entrantContext.newPage()
+  const owner = await (await browser.newContext()).newPage()
+  const entrant = await (await browser.newContext()).newPage()
   const ownerName = uniqueName('TournamentOwner')
   const entrantName = uniqueName('TournamentEntrant')
   const sealedEventName = uniqueName('Thursday Sealed event')
@@ -1428,9 +1394,6 @@ test('a tournament runs one event, and its pre-tournament address still finds it
   await owner.setViewportSize(PHONE)
   await owner.goto(sealedEventUrl.toString())
   await expectNoPageOverflow(owner)
-
-  await ownerContext.close()
-  await entrantContext.close()
 })
 
 test('an organizer adds friends to an event without waiting for them to ask', async ({ browser }) => {
@@ -1482,8 +1445,6 @@ test('an organizer adds friends to an event without waiting for them to ask', as
     z.string(),
   )
   expect(outcome).toBe('not-friends')
-
-  await Promise.all(contexts.map((context) => context.close()))
 })
 
 test('an organizer answers requests, lets a turned-away player back in, and raises places for doubles', async ({ browser }) => {
@@ -1554,17 +1515,12 @@ test('an organizer answers requests, lets a turned-away player back in, and rais
   await requests.getByRole('button', { name: `Accept ${names[3]}` }).click()
   await unpaired.getByRole('checkbox', { name: `Pick ${names[3]} for a team` }).check()
   await expect(unpaired.getByRole('button', { name: `Pair ${names[2]} and ${names[3]}` })).toBeEnabled()
-
-  await Promise.all(contexts.map((context) => context.close()))
 })
 
 test('a 2v1 event assigns entrant sizes, filters rosters, and prepares a battle', async ({ browser }) => {
-  const ownerContext = await browser.newContext()
-  const alliedContext = await browser.newContext()
-  const secondAlliedContext = await browser.newContext()
-  const owner = await ownerContext.newPage()
-  const allied = await alliedContext.newPage()
-  const secondAllied = await secondAlliedContext.newPage()
+  const owner = await (await browser.newContext()).newPage()
+  const allied = await (await browser.newContext()).newPage()
+  const secondAllied = await (await browser.newContext()).newPage()
   const ownerName = uniqueName('SoloEntrant')
   const alliedName = uniqueName('AlliedEntrant')
   const secondAlliedAccountName = uniqueName('SecondAlliedEntrant')
@@ -1753,8 +1709,7 @@ test('a 2v1 event assigns entrant sizes, filters rosters, and prepares a battle'
   await expect(missions.getByText('Purge the Foe', { exact: true })).toHaveCount(0)
   await closeSetup(missions)
 
-  const spectatorContext = await browser.newContext({ viewport: { width: 1440, height: 900 } })
-  const spectator = await spectatorContext.newPage()
+  const spectator = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage()
   await spectator.goto(sealedEventUrl)
   const eventBattle = spectator.locator('a[href^="/battles/"]').first()
   await expect(eventBattle).toContainText(ownerName)
@@ -1821,22 +1776,14 @@ test('a 2v1 event assigns entrant sizes, filters rosters, and prepares a battle'
   await allied.goto(sealedEventUrl)
   await expect(allied.locator(`a[href="${battlePath}"]`)).toBeVisible()
   expect((await feed(ownerId)).battles).toHaveLength(1)
-
-  await ownerContext.close()
-  await alliedContext.close()
-  await secondAlliedContext.close()
-  await spectatorContext.close()
 })
 
 test('a doubles event pairs teams, filters half-size rosters, and starts a four-seat battle', async ({ browser, page: owner }) => {
   const names = ['Doubles owner', 'Doubles teammate', 'Doubles opponent', 'Doubles opponent teammate'].map(uniqueName)
-  const contexts = []
   const pages = [owner]
   await signUp(owner, names[0])
   for (let index = 1; index < 4; index++) {
-    const context = await browser.newContext()
-    contexts.push(context)
-    const participant = await context.newPage()
+    const participant = await (await browser.newContext()).newPage()
     pages.push(participant)
     await signUp(participant, names[index])
   }
@@ -2038,8 +1985,6 @@ test('a doubles event pairs teams, filters half-size rosters, and starts a four-
   const missions = await openSetup(owner, 'missions')
   for (const settled of ['Priority Assets', 'Purge the Foe']) await expect(missions.getByText(settled, { exact: true })).toHaveCount(1)
   await expect(missions.getByText('Take and Hold', { exact: true })).toHaveCount(0)
-
-  await Promise.all(contexts.map((context) => context.close()))
 })
 
 test('the sample tournament walks every stage without writing anything', async ({ page }) => {

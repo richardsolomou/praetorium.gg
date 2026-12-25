@@ -11,26 +11,18 @@ import { servedRoster } from './savedPicks'
 
 type SavedRoster = Parameters<typeof cachedServedRosterPrice>[0]
 
-/** At most how many lists of a group are compared, within the batch the repository reads at once. */
+/** Within the batch the repository reads at once. */
 const COMPARED_LISTS = ROSTER_LIBRARY_BATCH_SIZE
-/** How many lists are priced together before the server turns to other requests, since a cold price runs synchronously. */
+/** A cold price runs synchronously, so the server turns to other requests between batches. */
 const PRICED_AT_ONCE = 5
 
-/**
- * A list priced as the editor prices it, with the units it fields; none when the current data cannot build it in full as
- * saved, such as a saved choice or size it no longer offers, which pricing builds as something else.
- */
+/** None when the current data cannot build the list in full as saved, which pricing would build as something else. */
 async function pricedList(list: SavedRoster) {
   const price = await cachedServedRosterPrice(list)
   return { list, price, picks: price?.builtAsSaved ? comparedPicks(list.picks, price.units, list.catalogueId) : null }
 }
 
-/**
- * The variant group of a roster the reader owns, base first, as many lists as are compared: each with its points, what its
- * setup changes from the base's and its units by datasheet, and every datasheet they field; null for a roster they do not
- * own. The base, the open list and `against` are always among them. A list the current data cannot fully build has no
- * points and no units.
- */
+/** The base, the open list and `against` are always among those compared; null for a roster the reader does not own. */
 export async function variantGroupComparison(userId: string, id: string, against: string | undefined) {
   const service = app().service.rosterService
   const [roster] = await service.savedRostersByIds(userId, [id])
@@ -47,7 +39,7 @@ export async function variantGroupComparison(userId: string, id: string, against
     await yieldToEventLoop()
   }
   return {
-    /** How many lists the group holds, of which `members` are compared. */
+    /** `members` are only those compared. */
     total: group.length,
     datasheets: comparedDatasheets(priced.map(({ picks }) => picks ?? [])),
     members: priced.map(({ list, price, picks }) => ({
@@ -55,7 +47,7 @@ export async function variantGroupComparison(userId: string, id: string, against
       // A list the data cannot build in full would total only the units it could, so it has no total.
       points: picks ? (price?.points ?? null) : null,
       budget: pointsBudgetOf(list),
-      // The detachments it takes, the one it borrows named as borrowed, so a change to either names it.
+      // A borrowed detachment is named as borrowed, so a change to either names it.
       detachments: [
         ...(price?.detachments.map((detachment) => detachment.name) ?? []),
         ...(price?.borrowedDetachment ? [`${price.borrowedDetachment} (borrowed)`] : []),

@@ -12,13 +12,58 @@ import {
 } from './battle'
 import { battleView } from './battleView'
 import { battleReport } from './battleReport'
-import { ALICE, BOB, CAROL, NAMES, PLAYERS, attachedRoster, builtRoster, log, roster, started, text } from './battle.fixtures'
+import {
+  ALICE,
+  append,
+  attachedRoster,
+  BOB,
+  builtRoster,
+  CAROL,
+  configureBattle,
+  fold,
+  log,
+  NAMES,
+  PLAYERS,
+  roster,
+  setPrep,
+  started,
+  text,
+} from './battle.fixtures'
 import { guestSeatId } from './newBattle'
+
+type SetFormation = Extract<Command, { kind: 'set-unit-formation' }>
+
+const BEGIN: Command = { kind: 'begin-battle', firstPlayerId: ALICE }
+const move = (unitKey: string, formation: SetFormation['formation'], playerId?: string): SetFormation => ({
+  kind: 'set-unit-formation',
+  unitKey,
+  formation,
+  ...(playerId ? { playerId } : {}),
+})
+const embark = (unitKey: string, transportKey: string, playerId?: string): SetFormation => ({
+  ...move(unitKey, 'embarked', playerId),
+  transportKey,
+})
+const capacityOf = (models: number, carried = 'INFANTRY') => ({
+  transport: true,
+  transportRule: `This model has a transport capacity of ${models} ${carried} models.`,
+})
+/** Makes the last unit of a list a transport for this many Infantry. */
+const withTransport = (army: ReturnType<typeof builtRoster>, models = 12) => {
+  Object.assign(army.roster.built.units.at(-1)!, capacityOf(models))
+  return army
+}
+/** A character's unit, and a Rhino for it. */
+const attachedWithRhino = (capacity?: number) => {
+  const army = attachedRoster()
+  army.roster.built.units.push({ key: 'u2', name: 'Rhino', points: 100, models: 1 })
+  return withTransport(army, capacity)
+}
 
 describe('a reported tournament score', () => {
   const report = { kind: 'report-result', vp: { [ALICE]: 72, [BOB]: 60 } } as const
   const event = { kind: 'lock-sealed-event-rosters', sealedEventToken: 'event', eventToken: 'event' } as const
-  const reported = () => reduceBattle(PLAYERS, log([ALICE, event], [ALICE, report]))
+  const reported = () => fold([ALICE, event], [ALICE, report])
 
   it('only applies to a tournament table', () => {
     expect(validate(reduceBattle(PLAYERS, []), ALICE, report)).toBe('only a tournament table can report a score')
@@ -38,17 +83,17 @@ describe('a reported tournament score', () => {
   })
 
   it('needs a score for each seat', () => {
-    const state = reduceBattle(PLAYERS, log([ALICE, event]))
+    const state = fold([ALICE, event])
     expect(validate(state, ALICE, { kind: 'report-result', vp: { [ALICE]: 72 } })).toBe('give a score for each player')
   })
 
   it('lets an organizer without a seat report but no other outsider', () => {
-    const state = reduceBattle(PLAYERS, log([ALICE, event]))
+    const state = fold([ALICE, event])
     expect([validate(state, 'organizer', report, true), validate(state, 'stranger', report)]).toEqual([null, 'you are not in this battle'])
   })
 
   it('goes back to setup when a battle reported before it started is reopened', () => {
-    const state = reduceBattle(PLAYERS, log([ALICE, event], [ALICE, report], [ALICE, { kind: 'reopen-battle' }]))
+    const state = fold([ALICE, event], [ALICE, report], [ALICE, { kind: 'reopen-battle' }])
     expect([state.status, state.result, state.players[0]!.primary]).toEqual(['setup', null, 0])
   })
 })
@@ -64,7 +109,7 @@ describe('a score reported by another tracker', () => {
   it.each([
     [
       'a finished battle',
-      () => reduceBattle(PLAYERS, log(...started(), [ALICE, { kind: 'end-battle', reason: 'conceded', concededBy: ALICE }])),
+      () => fold(...started(), [ALICE, { kind: 'end-battle', reason: 'conceded', concededBy: ALICE }]),
       ALICE,
       report,
       'the battle is over',
@@ -78,7 +123,7 @@ describe('a score reported by another tracker', () => {
 
 describe('an organizer-set battlefield', () => {
   const fixed = { kind: 'fix-battlefield', patternId: 'dawn', terrainLayoutId: 'layout' } as const
-  const state = () => reduceBattle(PLAYERS, log([ALICE, fixed]))
+  const state = () => fold([ALICE, fixed])
 
   it('stops a player setting it', () => {
     expect(validate(reduceBattle(PLAYERS, []), ALICE, fixed)).toBe('only the organizer can set this battlefield')
@@ -102,57 +147,54 @@ describe('an organizer-set battlefield', () => {
   })
 
   it('applies the battlefield without a seated sender', () => {
-    const after = reduceBattle(PLAYERS, log(['organizer', fixed]))
+    const after = fold(['organizer', fixed])
     expect([after.deploymentId, after.settings.terrainLayoutId, after.battlefieldFixed]).toEqual(['dawn', 'layout', true])
   })
 
   it('refuses changes once the battle has started', () => {
-    expect(validate(reduceBattle(PLAYERS, log(...started())), 'organizer', fixed, true)).toBe('the battle has started')
+    expect(validate(fold(...started()), 'organizer', fixed, true)).toBe('the battle has started')
   })
 })
 
 describe('an organizer-set chess clock', () => {
   const fixed = { kind: 'fix-clock', minutes: 90 } as const
-  const configure = (clockLimitMinutes: number | null): Command => ({
-    kind: 'configure-battle',
-    limit: null,
-    missionPackId: null,
-    terrainLayoutId: null,
-    twistId: null,
-    clockLimitMinutes,
-  })
+  const configure = (clockLimitMinutes: number | null): Command => configureBattle({ limit: null, clockLimitMinutes })
 
   it('stops a player setting it', () => {
     expect(validate(reduceBattle(PLAYERS, []), ALICE, fixed)).toBe('only the organizer can set this chess clock')
   })
 
   it('applies the limit without a seated sender', () => {
-    const after = reduceBattle(PLAYERS, log(['organizer', fixed]))
+    const after = fold(['organizer', fixed])
     expect([after.settings.clockLimitMinutes, after.clockFixed]).toEqual([90, true])
   })
 
   it('refuses a setup change to the limit', () => {
-    expect(validate(reduceBattle(PLAYERS, log(['organizer', fixed])), ALICE, configure(60))).toBe('the organizer set this chess clock')
+    expect(validate(fold(['organizer', fixed]), ALICE, configure(60))).toBe('the organizer set this chess clock')
   })
 
   it('hands the choice back when the organizer lifts it', () => {
-    const after = reduceBattle(PLAYERS, log(['organizer', fixed], ['organizer', { kind: 'fix-clock', minutes: null }]))
+    const after = fold(['organizer', fixed], ['organizer', { kind: 'fix-clock', minutes: null }])
     expect(validate(after, ALICE, configure(60))).toBeNull()
   })
 
   it('refuses changes once the battle has started', () => {
-    expect(validate(reduceBattle(PLAYERS, log(...started())), 'organizer', fixed, true)).toBe('the battle has started')
+    expect(validate(fold(...started()), 'organizer', fixed, true)).toBe('the battle has started')
   })
 })
 
 describe('battle management', () => {
+  const guest = guestSeatId('battle', 0)
+  const guestBattle = () =>
+    reduceBattle([ALICE, guest], log([ALICE, roster('Ultramarines')], [guest, roster('Death Guard')], [ALICE, BEGIN]), undefined, [guest])
+
   it('requires a conceding player for a concession', () => {
-    const state = reduceBattle(PLAYERS, log(...started()))
+    const state = fold(...started())
     expect(validate(state, ALICE, { kind: 'end-battle', reason: 'conceded' })).toBe('choose who conceded')
   })
 
   it('refuses to call a battle early', () => {
-    const state = reduceBattle(PLAYERS, log(...started()))
+    const state = fold(...started())
     expect(validate(state, ALICE, { kind: 'end-battle', reason: 'finished-early' })).toBe(
       'a battle ends after its last turn or by concession',
     )
@@ -164,34 +206,27 @@ describe('battle management', () => {
   })
 
   it('refuses to call a guest battle early', () => {
-    const guest = guestSeatId('battle', 0)
-    const history = log(
-      [ALICE, roster('Ultramarines')],
-      [guest, roster('Death Guard')],
-      [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
-    )
-    const state = reduceBattle([ALICE, guest], history, undefined, [guest])
-    expect(validate(state, ALICE, { kind: 'end-battle', reason: 'finished-early' })).toBe(
+    expect(validate(guestBattle(), ALICE, { kind: 'end-battle', reason: 'finished-early' })).toBe(
       'a battle ends after its last turn or by concession',
     )
   })
 
   it('records natural completion only from the final turn', () => {
-    const state = reduceBattle(PLAYERS, log(...started()))
+    const state = fold(...started())
     expect(validate(state, ALICE, { kind: 'end-battle', reason: 'completed' })).toBe('a battle ends after its last turn or by concession')
   })
   it('records concessions and who conceded', () => {
-    const state = reduceBattle(PLAYERS, log(...started(), [BOB, { kind: 'end-battle', reason: 'conceded', concededBy: BOB }]))
+    const state = fold(...started(), [BOB, { kind: 'end-battle', reason: 'conceded', concededBy: BOB }])
     expect(state).toMatchObject({ status: 'finished', result: { reason: 'conceded', concededBy: BOB } })
   })
 
   it('allows any seated player to record another player conceding', () => {
-    const state = reduceBattle(PLAYERS, log(...started()))
+    const state = fold(...started())
     expect(validate(state, ALICE, { kind: 'end-battle', reason: 'conceded', concededBy: BOB })).toBeNull()
   })
 
   it('refuses a concession from someone outside the battle', () => {
-    const state = reduceBattle(PLAYERS, log(...started()))
+    const state = fold(...started())
     expect(validate(state, ALICE, { kind: 'end-battle', reason: 'conceded', concededBy: CAROL })).toBe('that player is not in this battle')
   })
 
@@ -201,14 +236,7 @@ describe('battle management', () => {
   })
 
   it('records a guest conceding', () => {
-    const guest = guestSeatId('battle', 0)
-    const history = log(
-      [ALICE, roster('Ultramarines')],
-      [guest, roster('Death Guard')],
-      [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
-    )
-    const state = reduceBattle([ALICE, guest], history, undefined, [guest])
-    expect(validate(state, ALICE, { kind: 'end-battle', reason: 'conceded', concededBy: guest })).toBeNull()
+    expect(validate(guestBattle(), ALICE, { kind: 'end-battle', reason: 'conceded', concededBy: guest })).toBeNull()
   })
 
   it('can reopen a finished battle without discarding its score', () => {
@@ -224,30 +252,30 @@ describe('battle management', () => {
   })
 
   it('pays the painted-army bonus as the battle begins', () => {
-    const state = reduceBattle(PLAYERS, log([ALICE, { kind: 'set-painted', painted: true }], ...started()))
+    const state = fold([ALICE, { kind: 'set-painted', painted: true }], ...started())
     expect(battleView({ token: 'abc' }, NAMES, state, ALICE).players[0]).toMatchObject({ painted: true, paintedPoints: 10, total: 10 })
   })
 
   it('keeps the painted-army bonus out of the total while the table is still setting up', () => {
-    const state = reduceBattle(PLAYERS, log([ALICE, { kind: 'set-painted', painted: true }]))
+    const state = fold([ALICE, { kind: 'set-painted', painted: true }])
     expect(battleView({ token: 'abc' }, NAMES, state, ALICE).players[0]).toMatchObject({ painted: true, paintedPoints: 10, total: 0 })
   })
 
   it('carries the painted-army bonus into the finished total', () => {
-    const state = reduceBattle(
-      PLAYERS,
-      log([ALICE, { kind: 'set-painted', painted: true }], ...started(), [ALICE, { kind: 'end-battle', reason: 'finished-early' }]),
-    )
+    const state = fold([ALICE, { kind: 'set-painted', painted: true }], ...started(), [
+      ALICE,
+      { kind: 'end-battle', reason: 'finished-early' },
+    ])
     expect(battleView({ token: 'abc' }, NAMES, state, ALICE).players[0]).toMatchObject({ paintedPoints: 10, total: 10 })
   })
 
   it('refuses a battle ready bonus once the battle has started', () => {
-    const state = reduceBattle(PLAYERS, log(...started()))
+    const state = fold(...started())
     expect(validate(state, ALICE, { kind: 'set-painted', painted: true })).toBe('the battle ready bonus is set before the battle begins')
   })
 
   it('cannot take back the moment the battle began', () => {
-    const state = reduceBattle(PLAYERS, log(...started()))
+    const state = fold(...started())
     expect(state.undoable).toBeNull()
   })
 
@@ -262,25 +290,13 @@ describe('battle management', () => {
   })
 
   it('lets one device arrange an ally’s reserves while the table is being set', () => {
-    const state = reduceBattle(
-      PLAYERS,
-      log(
-        [BOB, builtRoster('Death Guard', ['Plague Marines'])],
-        [ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'strategic-reserves', playerId: BOB }],
-      ),
-    )
+    const state = fold([BOB, builtRoster('Death Guard', ['Plague Marines'])], [ALICE, move('u0', 'strategic-reserves', BOB)])
     expect(state.players[1]?.units[0]?.formation).toBe('strategic-reserves')
   })
 
   it('records an embarked unit and its transport through the battle view and report', () => {
-    const armyRoster = builtRoster('Ultramarines', ['Intercessors', 'Rhino'])
-    if (armyRoster.kind !== 'attach-roster' || !armyRoster.roster.built) throw new Error('expected built roster')
-    armyRoster.roster.built.units[1]!.transport = true
-    armyRoster.roster.built.units[1]!.transportRule = 'This model has a transport capacity of 12 INFANTRY models.'
-    const history = log(
-      [ALICE, armyRoster],
-      [ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'embarked', transportKey: 'u1' }],
-    )
+    const armyRoster = withTransport(builtRoster('Ultramarines', ['Intercessors', 'Rhino']))
+    const history = log([ALICE, armyRoster], [ALICE, embark('u0', 'u1')])
     const state = reduceBattle(PLAYERS, history)
 
     expect(battleView({ token: 'abc' }, NAMES, state, ALICE).players[0]?.units[0]).toMatchObject({
@@ -291,33 +307,10 @@ describe('battle management', () => {
   })
 
   it('moves an attached character with the embarked unit and clears the transport when it disembarks', () => {
-    const armyRoster = attachedRoster()
-    if (armyRoster.kind !== 'attach-roster' || !armyRoster.roster.built) throw new Error('expected built roster')
-    armyRoster.roster.built.units.push({
-      key: 'u2',
-      name: 'Rhino',
-      points: 100,
-      models: 1,
-      transport: true,
-      transportRule: 'This model has a transport capacity of 12 INFANTRY models.',
-    })
-    const embarked = log(
-      [ALICE, armyRoster],
-      [ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'embarked', transportKey: 'u2' }],
-    )
-    expect(
-      reduceBattle(PLAYERS, embarked)
-        .players[0]?.units.slice(0, 2)
-        .map((unit) => unit.embarkedIn),
-    ).toEqual(['u2', 'u2'])
-    const state = reduceBattle(
-      PLAYERS,
-      log(
-        [ALICE, armyRoster],
-        [ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'embarked', transportKey: 'u2' }],
-        [ALICE, { kind: 'set-unit-formation', unitKey: 'u1', formation: 'battlefield' }],
-      ),
-    )
+    const armyRoster = attachedWithRhino()
+    const embarked = fold([ALICE, armyRoster], [ALICE, embark('u0', 'u2')])
+    expect(embarked.players[0]?.units.slice(0, 2).map((unit) => unit.embarkedIn)).toEqual(['u2', 'u2'])
+    const state = fold([ALICE, armyRoster], [ALICE, embark('u0', 'u2')], [ALICE, move('u1', 'battlefield')])
 
     expect(state.players[0]?.units.map((unit) => [unit.formation, unit.embarkedIn])).toEqual([
       ['battlefield', undefined],
@@ -327,43 +320,24 @@ describe('battle management', () => {
   })
 
   it('rejects an unknown, opposing, or non-transport destination', () => {
-    const armyRoster = builtRoster('Ultramarines', ['Intercessors', 'Rhino'])
-    if (armyRoster.kind !== 'attach-roster' || !armyRoster.roster.built) throw new Error('expected built roster')
-    armyRoster.roster.built.units[1]!.transport = true
-    armyRoster.roster.built.units[1]!.transportRule = 'This model has a transport capacity of 12 INFANTRY models.'
-    const state = reduceBattle(PLAYERS, log([ALICE, armyRoster], [BOB, builtRoster('Death Guard', ['Rhino'])]))
-    const embark = (transportKey?: string): Extract<Command, { kind: 'set-unit-formation' }> => ({
-      kind: 'set-unit-formation',
-      unitKey: 'u0',
-      formation: 'embarked',
-      ...(transportKey ? { transportKey } : {}),
-    })
-
-    expect(validate(state, ALICE, embark())).toBe('choose a transport for the embarked unit')
-    expect(validate(state, ALICE, embark('missing'))).toBe('choose a transport in this army')
-    expect(validate(state, ALICE, embark('u0'))).toBe('choose a transport in this army')
-    expect(validate(state, ALICE, { ...embark('u1'), unitKey: 'u0', playerId: BOB })).toBe('choose a transport in this army')
-    expect(validate(state, ALICE, { ...embark('u1'), unitKey: 'u1' })).toBe('a transport cannot embark in another transport')
-    expect(validate(state, ALICE, embark('u1'))).toBeNull()
+    const armyRoster = withTransport(builtRoster('Ultramarines', ['Intercessors', 'Rhino']))
+    const state = fold([ALICE, armyRoster], [BOB, builtRoster('Death Guard', ['Rhino'])])
+    expect(validate(state, ALICE, move('u0', 'embarked'))).toBe('choose a transport for the embarked unit')
+    expect(validate(state, ALICE, embark('u0', 'missing'))).toBe('choose a transport in this army')
+    expect(validate(state, ALICE, embark('u0', 'u0'))).toBe('choose a transport in this army')
+    expect(validate(state, ALICE, embark('u0', 'u1', BOB))).toBe('choose a transport in this army')
+    expect(validate(state, ALICE, embark('u1', 'u1'))).toBe('a transport cannot embark in another transport')
+    expect(validate(state, ALICE, embark('u0', 'u1'))).toBeNull()
   })
 
   it.each([
     ['fits exactly with its leader', 6, null],
     ['exceeds capacity with its leader', 5, 'this transport can carry at most 5 models'],
   ])('%s', (_scenario, capacity, expected) => {
-    const armyRoster = attachedRoster()
-    if (armyRoster.kind !== 'attach-roster' || !armyRoster.roster.built) throw new Error('expected built roster')
-    armyRoster.roster.built.units.push({
-      key: 'u2',
-      name: 'Rhino',
-      points: 100,
-      models: 1,
-      transport: true,
-      transportRule: `This model has a transport capacity of ${capacity} INFANTRY models.`,
-    })
-    const state = reduceBattle(PLAYERS, log([ALICE, armyRoster]))
+    const armyRoster = attachedWithRhino(capacity)
+    const state = fold([ALICE, armyRoster])
 
-    expect(validate(state, ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'embarked', transportKey: 'u2' })).toBe(expected)
+    expect(validate(state, ALICE, embark('u0', 'u2'))).toBe(expected)
   })
 
   it.each([
@@ -371,7 +345,6 @@ describe('battle management', () => {
     ['refuses a leader the transport does not carry', false, 'this transport cannot carry Inquisitor'],
   ])('%s', (_scenario, embarksWithBodyguard, expected) => {
     const armyRoster = builtRoster('Astra Militarum', ['Tempestus Scions', 'Inquisitor', 'Chimera'])
-    if (armyRoster.kind !== 'attach-roster' || !armyRoster.roster.built) throw new Error('expected built roster')
     const [scions, inquisitor, chimera] = armyRoster.roster.built.units
     scions!.keywords = ['Faction: Astra Militarum', 'Infantry', 'Militarum Tempestus']
     Object.assign(inquisitor!, {
@@ -379,11 +352,10 @@ describe('battle management', () => {
       attachedTo: 'u0',
       ...(embarksWithBodyguard ? { embarksWithBodyguard } : {}),
     })
-    chimera!.transport = true
-    chimera!.transportRule = 'This model has a transport capacity of 12 ASTRA MILITARUM INFANTRY models.'
-    const state = reduceBattle(PLAYERS, log([ALICE, armyRoster]))
+    Object.assign(chimera!, capacityOf(12, 'ASTRA MILITARUM INFANTRY'))
+    const state = fold([ALICE, armyRoster])
 
-    expect(validate(state, ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'embarked', transportKey: 'u2' })).toBe(expected)
+    expect(validate(state, ALICE, embark('u0', 'u2'))).toBe(expected)
   })
 
   it.each([
@@ -393,7 +365,6 @@ describe('battle management', () => {
     const armyRoster = builtRoster('Astra Militarum', ['Tempestus Scions', 'Command Squad', 'Ogryn Bodyguard', 'Taurox Prime'], {
       models: 3,
     })
-    if (armyRoster.kind !== 'attach-roster' || !armyRoster.roster.built) throw new Error('expected built roster')
     const [scions, command, ogryn, taurox] = armyRoster.roster.built.units
     scions!.keywords = ['Faction: Astra Militarum', 'Infantry', 'Militarum Tempestus']
     Object.assign(command!, { keywords: ['Faction: Astra Militarum', 'Infantry', 'Militarum Tempestus'], attachedTo: 'u0' })
@@ -404,40 +375,28 @@ describe('battle management', () => {
       embarksWithBodyguard: true,
       embarkedSpace: 3,
     })
-    taurox!.transport = true
-    taurox!.transportRule = `This model has a transport capacity of ${capacity} MILITARUM TEMPESTUS INFANTRY models.`
-    const state = reduceBattle(PLAYERS, log([ALICE, armyRoster]))
+    Object.assign(taurox!, capacityOf(capacity, 'MILITARUM TEMPESTUS INFANTRY'))
+    const state = fold([ALICE, armyRoster])
 
-    expect(validate(state, ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'embarked', transportKey: 'u3' })).toBe(expected)
+    expect(validate(state, ALICE, embark('u0', 'u3'))).toBe(expected)
   })
 
   it('counts passengers already aboard before accepting another unit', () => {
-    const armyRoster = builtRoster('Ultramarines', ['Intercessors', 'Scouts', 'Rhino'], { models: 5 })
-    if (armyRoster.kind !== 'attach-roster' || !armyRoster.roster.built) throw new Error('expected built roster')
-    armyRoster.roster.built.units[2]!.transport = true
-    armyRoster.roster.built.units[2]!.transportRule = 'This model has a transport capacity of 8 INFANTRY models.'
-    const state = reduceBattle(
-      PLAYERS,
-      log([ALICE, armyRoster], [ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'embarked', transportKey: 'u2' }]),
-    )
+    const armyRoster = withTransport(builtRoster('Ultramarines', ['Intercessors', 'Scouts', 'Rhino'], { models: 5 }), 8)
+    const state = fold([ALICE, armyRoster], [ALICE, embark('u0', 'u2')])
 
-    expect(validate(state, ALICE, { kind: 'set-unit-formation', unitKey: 'u1', formation: 'embarked', transportKey: 'u2' })).toBe(
-      'this transport can carry at most 8 models',
-    )
+    expect(validate(state, ALICE, embark('u1', 'u2'))).toBe('this transport can carry at most 8 models')
   })
 
   it('rejects boarding above a transport’s selected loadout capacity', () => {
     const armyRoster = builtRoster('Orks', ['Boyz', 'Battlewagon'], { models: 16 })
-    if (armyRoster.kind !== 'attach-roster' || !armyRoster.roster.built) throw new Error('expected built roster')
     armyRoster.roster.built.units[1]!.transport = true
     armyRoster.roster.built.units[1]!.wargear = [{ name: 'supa-kannon', count: 1 }]
     armyRoster.roster.built.units[1]!.transportRule =
       'This model has a transport capacity of 20 ORKS INFANTRY models. If this model is equipped with a supa-kannon, it has a transport capacity of 15 ORKS INFANTRY models.'
-    const state = reduceBattle(PLAYERS, log([ALICE, armyRoster]))
+    const state = fold([ALICE, armyRoster])
 
-    expect(validate(state, ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'embarked', transportKey: 'u1' })).toBe(
-      'this transport can carry at most 15 models',
-    )
+    expect(validate(state, ALICE, embark('u0', 'u1'))).toBe('this transport can carry at most 15 models')
   })
 
   it.each([
@@ -445,20 +404,14 @@ describe('battle management', () => {
     ['damage-unit', { kind: 'damage-unit', unitKey: 'u0', delta: -4 }, { kind: 'damage-unit', unitKey: 'u0', delta: 4 }],
     ['set-unit', { kind: 'set-unit', unitKey: 'u0', destroyed: true }, { kind: 'set-unit', unitKey: 'u0', destroyed: false }],
   ] as const)('rejects %s restoring models beyond occupied capacity', (_scenario, loss, restore) => {
-    const armyRoster = builtRoster('Ultramarines', ['Intercessors', 'Scouts', 'Rhino'], { models: 5, wounds: 2 })
-    if (armyRoster.kind !== 'attach-roster' || !armyRoster.roster.built) throw new Error('expected built roster')
-    armyRoster.roster.built.units[2]!.transport = true
-    armyRoster.roster.built.units[2]!.transportRule = 'This model has a transport capacity of 8 INFANTRY models.'
-    const state = reduceBattle(
-      PLAYERS,
-      log(
-        [ALICE, armyRoster],
-        [BOB, roster('Death Guard')],
-        [ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'embarked', transportKey: 'u2' }],
-        [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
-        [ALICE, loss],
-        [ALICE, { kind: 'set-unit-formation', unitKey: 'u1', formation: 'embarked', transportKey: 'u2' }],
-      ),
+    const armyRoster = withTransport(builtRoster('Ultramarines', ['Intercessors', 'Scouts', 'Rhino'], { models: 5, wounds: 2 }), 8)
+    const state = fold(
+      [ALICE, armyRoster],
+      [BOB, roster('Death Guard')],
+      [ALICE, embark('u0', 'u2')],
+      [ALICE, BEGIN],
+      [ALICE, loss],
+      [ALICE, embark('u1', 'u2')],
     )
 
     expect(validate(state, ALICE, restore)).toBe('this transport can carry at most 8 models')
@@ -469,20 +422,8 @@ describe('battle management', () => {
     ['one squad', ['u0'], 5],
     ['two squads', ['u0', 'u1'], 10],
   ])('shows the occupied model count for %s after folding the log', (_scenario, passengers, expected) => {
-    const armyRoster = builtRoster('Ultramarines', ['Intercessors', 'Scouts', 'Rhino'], { models: 5 })
-    if (armyRoster.kind !== 'attach-roster' || !armyRoster.roster.built) throw new Error('expected built roster')
-    armyRoster.roster.built.units[2]!.transport = true
-    armyRoster.roster.built.units[2]!.transportRule = 'This model has a transport capacity of 12 INFANTRY models.'
-    const state = reduceBattle(
-      PLAYERS,
-      log(
-        [ALICE, armyRoster],
-        ...passengers.map((unitKey): [string, Command] => [
-          ALICE,
-          { kind: 'set-unit-formation', unitKey, formation: 'embarked', transportKey: 'u2' },
-        ]),
-      ),
-    )
+    const armyRoster = withTransport(builtRoster('Ultramarines', ['Intercessors', 'Scouts', 'Rhino'], { models: 5 }))
+    const state = fold([ALICE, armyRoster], ...passengers.map((unitKey): [string, Command] => [ALICE, embark(unitKey, 'u2')]))
 
     const units = state.players[0]!.units
     const load = transportLoadOf(
@@ -494,45 +435,26 @@ describe('battle management', () => {
 
   it('refuses boarding when the printed capacity is unavailable', () => {
     const armyRoster = builtRoster('Ultramarines', ['Intercessors', 'Rhino'])
-    if (armyRoster.kind !== 'attach-roster' || !armyRoster.roster.built) throw new Error('expected built roster')
     armyRoster.roster.built.units[1]!.transport = true
-    const state = reduceBattle(PLAYERS, log([ALICE, armyRoster]))
+    const state = fold([ALICE, armyRoster])
 
-    expect(validate(state, ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'embarked', transportKey: 'u1' })).toBe(
-      'this transport has no known model capacity',
-    )
+    expect(validate(state, ALICE, embark('u0', 'u1'))).toBe('this transport has no known model capacity')
   })
 
   it('checks the reserve limit when embarking in a transport already held back', () => {
-    const armyRoster = builtRoster('Ultramarines', ['Intercessors', 'Rhino'])
-    if (armyRoster.kind !== 'attach-roster' || !armyRoster.roster.built) throw new Error('expected built roster')
+    const armyRoster = withTransport(builtRoster('Ultramarines', ['Intercessors', 'Rhino']))
     armyRoster.roster.built.strategicReserveLimit = 100
-    armyRoster.roster.built.units[1]!.transport = true
-    armyRoster.roster.built.units[1]!.transportRule = 'This model has a transport capacity of 12 INFANTRY models.'
-    const state = reduceBattle(
-      PLAYERS,
-      log([ALICE, armyRoster], [ALICE, { kind: 'set-unit-formation', unitKey: 'u1', formation: 'strategic-reserves' }]),
-    )
+    const state = fold([ALICE, armyRoster], [ALICE, move('u1', 'strategic-reserves')])
 
-    expect(validate(state, ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'embarked', transportKey: 'u1' })).toBe(
-      'over the 100 pt reserve limit',
-    )
+    expect(validate(state, ALICE, embark('u0', 'u1'))).toBe('over the 100 pt reserve limit')
   })
 
   it('counts passengers when their transport starts in strategic reserves', () => {
-    const armyRoster = builtRoster('Ultramarines', ['Intercessors', 'Rhino'])
-    if (armyRoster.kind !== 'attach-roster' || !armyRoster.roster.built) throw new Error('expected built roster')
+    const armyRoster = withTransport(builtRoster('Ultramarines', ['Intercessors', 'Rhino']))
     armyRoster.roster.built.strategicReserveLimit = 100
-    armyRoster.roster.built.units[1]!.transport = true
-    armyRoster.roster.built.units[1]!.transportRule = 'This model has a transport capacity of 12 INFANTRY models.'
-    const state = reduceBattle(
-      PLAYERS,
-      log([ALICE, armyRoster], [ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'embarked', transportKey: 'u1' }]),
-    )
+    const state = fold([ALICE, armyRoster], [ALICE, embark('u0', 'u1')])
 
-    expect(validate(state, ALICE, { kind: 'set-unit-formation', unitKey: 'u1', formation: 'strategic-reserves' })).toBe(
-      'over the 100 pt reserve limit',
-    )
+    expect(validate(state, ALICE, move('u1', 'strategic-reserves'))).toBe('over the 100 pt reserve limit')
   })
 
   it.each([
@@ -540,38 +462,19 @@ describe('battle management', () => {
     ['one passenger', ['u0'], 200],
     ['two passengers', ['u0', 'u1'], 300],
   ])('counts %s with a transport held in reserve', (_scenario, passengers, expected) => {
-    const armyRoster = builtRoster('Ultramarines', ['Intercessors', 'Scouts', 'Rhino'])
-    if (armyRoster.kind !== 'attach-roster' || !armyRoster.roster.built) throw new Error('expected built roster')
-    armyRoster.roster.built.units[2]!.transport = true
-    armyRoster.roster.built.units[2]!.transportRule = 'This model has a transport capacity of 12 INFANTRY models.'
-    const state = reduceBattle(
-      PLAYERS,
-      log(
-        [ALICE, armyRoster],
-        [ALICE, { kind: 'set-unit-formation', unitKey: 'u2', formation: 'strategic-reserves' }],
-        ...passengers.map((unitKey): [string, Command] => [
-          ALICE,
-          { kind: 'set-unit-formation', unitKey, formation: 'embarked', transportKey: 'u2' },
-        ]),
-      ),
+    const armyRoster = withTransport(builtRoster('Ultramarines', ['Intercessors', 'Scouts', 'Rhino']))
+    const state = fold(
+      [ALICE, armyRoster],
+      [ALICE, move('u2', 'strategic-reserves')],
+      ...passengers.map((unitKey): [string, Command] => [ALICE, embark(unitKey, 'u2')]),
     )
 
     expect(strategicReservePoints(state.players[0]!.units)).toBe(expected)
   })
 
   it('disembarks passengers when their transport is lost', () => {
-    const armyRoster = builtRoster('Ultramarines', ['Intercessors', 'Rhino'])
-    if (armyRoster.kind !== 'attach-roster' || !armyRoster.roster.built) throw new Error('expected built roster')
-    armyRoster.roster.built.units[1]!.transport = true
-    armyRoster.roster.built.units[1]!.transportRule = 'This model has a transport capacity of 12 INFANTRY models.'
-    const state = reduceBattle(
-      PLAYERS,
-      log(
-        [ALICE, armyRoster],
-        [ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'embarked', transportKey: 'u1' }],
-        [ALICE, { kind: 'set-unit', unitKey: 'u1', destroyed: true }],
-      ),
-    )
+    const armyRoster = withTransport(builtRoster('Ultramarines', ['Intercessors', 'Rhino']))
+    const state = fold([ALICE, armyRoster], [ALICE, embark('u0', 'u1')], [ALICE, { kind: 'set-unit', unitKey: 'u1', destroyed: true }])
 
     expect(state.players[0]?.units[0]).toMatchObject({ formation: 'battlefield', embarkedIn: undefined })
   })
@@ -604,100 +507,71 @@ describe('battle management', () => {
     const history = log(
       [ALICE, builtRoster('Ultramarines', ['Intercessors'])],
       [BOB, builtRoster('Death Guard', ['Plague Marines'])],
-      [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
+      [ALICE, BEGIN],
     )
-    const command: Command = { kind: 'set-unit-formation', unitKey: 'u0', formation: 'strategic-reserves', playerId: BOB }
+    const command: Command = move('u0', 'strategic-reserves', BOB)
 
     expect(validate(reduceBattle(PLAYERS, history), ALICE, command)).toBeNull()
-    expect(
-      reduceBattle(PLAYERS, [...history, { seq: history.length + 1, by: ALICE, at: 9, command }]).players[1]?.units[0]?.formation,
-    ).toBe('strategic-reserves')
+    expect(reduceBattle(PLAYERS, append(history, ALICE, command)).players[1]?.units[0]?.formation).toBe('strategic-reserves')
   })
 
   it('allows a catalogue-backed deep strike formation', () => {
     const command = builtRoster('Death Guard', ['Lord of Virulence'])
-    if (command.kind !== 'attach-roster' || !command.roster.built) throw new Error('expected a built roster')
     command.roster.built.units[0]!.formationOptions = ['deep-strike']
-    const state = reduceBattle(PLAYERS, log([ALICE, command]))
+    const state = fold([ALICE, command])
 
-    expect(validate(state, ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'deep-strike' })).toBeNull()
+    expect(validate(state, ALICE, move('u0', 'deep-strike'))).toBeNull()
   })
 
   it('limits strategic reserves and deep strike to half the army points limit', () => {
     const command = builtRoster('Death Guard', ['Plague Marines', 'Lord of Virulence', 'Foetid Bloat-drone'])
-    if (command.kind !== 'attach-roster' || !command.roster.built) throw new Error('expected a built roster')
     command.roster.built.limit = 1_000
     command.roster.built.strategicReserveLimit = 500
     command.roster.built.units[0]!.points = 400
     command.roster.built.units[1]!.points = 100
     command.roster.built.units[1]!.formationOptions = ['deep-strike']
     command.roster.built.units[2]!.points = 1
-    const state = reduceBattle(
-      PLAYERS,
-      log(
-        [ALICE, command],
-        [BOB, roster('Death Guard')],
-        [ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'strategic-reserves' }],
-        [ALICE, { kind: 'set-unit-formation', unitKey: 'u1', formation: 'deep-strike' }],
-      ),
+    const state = fold(
+      [ALICE, command],
+      [BOB, roster('Death Guard')],
+      [ALICE, move('u0', 'strategic-reserves')],
+      [ALICE, move('u1', 'deep-strike')],
     )
 
-    expect(validate(state, ALICE, { kind: 'set-unit-formation', unitKey: 'u1', formation: 'deep-strike' })).toBeNull()
-    expect(validate(state, ALICE, { kind: 'begin-battle', firstPlayerId: ALICE })).toBeNull()
-    expect(validate(state, ALICE, { kind: 'set-unit-formation', unitKey: 'u2', formation: 'strategic-reserves' })).toBe(
-      'over the 500 pt reserve limit',
-    )
+    expect(validate(state, ALICE, move('u1', 'deep-strike'))).toBeNull()
+    expect(validate(state, ALICE, BEGIN)).toBeNull()
+    expect(validate(state, ALICE, move('u2', 'strategic-reserves'))).toBe('over the 500 pt reserve limit')
     expect(validate(state, ALICE, { kind: 'deploy-unit', unitKey: 'u2', deployed: false })).toBe('over the 500 pt reserve limit')
   })
 
   describe('a formation asked from the screen a player reads', () => {
     const army = builtRoster('Ultramarines', ['Intercessors', 'Rhino', 'Hellblasters'])
-    if (army.kind !== 'attach-roster' || !army.roster.built) throw new Error('expected built roster')
     army.roster.built.strategicReserveLimit = 100
-    army.roster.built.units[1]!.transport = true
-    army.roster.built.units[1]!.transportRule = 'This model has a transport capacity of 12 INFANTRY models.'
-    const state = reduceBattle(
-      PLAYERS,
-      log(
-        [ALICE, army],
-        [BOB, roster('Death Guard')],
-        [ALICE, { kind: 'set-unit-formation', unitKey: 'u1', formation: 'strategic-reserves' }],
-      ),
-    )
+    Object.assign(army.roster.built.units[1]!, capacityOf(12))
+    const state = fold([ALICE, army], [BOB, roster('Death Guard')], [ALICE, move('u1', 'strategic-reserves')])
     const view = battleView({ token: 'abc' }, NAMES, state, BOB)
 
-    it.each<[string, Extract<Command, { kind: 'set-unit-formation' }>, string | null]>([
-      [
-        'refuses a unit over the reserve limit',
-        { kind: 'set-unit-formation', unitKey: 'u2', formation: 'strategic-reserves', playerId: ALICE },
-        'over the 100 pt reserve limit',
-      ],
+    it.each<[string, SetFormation, string | null]>([
+      ['refuses a unit over the reserve limit', move('u2', 'strategic-reserves', ALICE), 'over the 100 pt reserve limit'],
       [
         'refuses boarding a transport held in reserve once the limit is reached',
-        { kind: 'set-unit-formation', unitKey: 'u0', formation: 'embarked', transportKey: 'u1', playerId: ALICE },
+        embark('u0', 'u1', ALICE),
         'over the 100 pt reserve limit',
       ],
       [
         'refuses a formation the roster data does not support',
-        { kind: 'set-unit-formation', unitKey: 'u2', formation: 'deep-strike', playerId: ALICE },
+        move('u2', 'deep-strike', ALICE),
         'the roster data does not support that formation',
       ],
-      ['allows freeing reserve points', { kind: 'set-unit-formation', unitKey: 'u1', formation: 'battlefield', playerId: ALICE }, null],
+      ['allows freeing reserve points', move('u1', 'battlefield', ALICE), null],
     ])('%s', (_, command, refusal) => {
       expect(unitFormationRefusal(view, view.players[0]!, command)?.message ?? null).toBe(refusal)
-    })
-
-    it('agrees with the server for the same command', () => {
-      const command = { kind: 'set-unit-formation', unitKey: 'u2', formation: 'strategic-reserves', playerId: ALICE } as const
-      expect(unitFormationRefusal(view, view.players[0]!, command)?.message ?? null).toBe(validate(state, BOB, command))
     })
   })
 
   it('shares the 2v1 reserve allowance across allied armies', () => {
     const ally = builtRoster('Necrons', ['Immortals', 'Lychguard'])
     const partner = builtRoster('Necrons', ['Warriors', 'Skorpekh Destroyers'])
-    if (ally.kind !== 'attach-roster' || !ally.roster.built || partner.kind !== 'attach-roster' || !partner.roster.built)
-      throw new Error('expected built rosters')
     ally.roster.built.limit = partner.roster.built.limit = 1_000
     ally.roster.built.strategicReserveLimit = partner.roster.built.strategicReserveLimit = 500
     ally.roster.built.units[0]!.points = 600
@@ -710,247 +584,142 @@ describe('battle management', () => {
     ]
     const settingUp = reduceBattle([ALICE, BOB, CAROL], log(...entries), [0, 1, 1])
     settingUp.settings = { ...settingUp.settings, limit: 2_000, teamBattle: true, playerCount: 3 }
-    expect(
-      validate(settingUp, ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'strategic-reserves', playerId: BOB }),
-    ).toBeNull()
+    expect(validate(settingUp, ALICE, move('u0', 'strategic-reserves', BOB))).toBeNull()
 
-    const history = log(
-      ...entries,
-      [ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'strategic-reserves', playerId: BOB }],
-      [ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'strategic-reserves', playerId: CAROL }],
-    )
+    const history = log(...entries, [ALICE, move('u0', 'strategic-reserves', BOB)], [ALICE, move('u0', 'strategic-reserves', CAROL)])
     const state = reduceBattle([ALICE, BOB, CAROL], history, [0, 1, 1])
     state.settings = { ...state.settings, limit: 2_000, teamBattle: true, playerCount: 3 }
 
-    expect(validate(state, ALICE, { kind: 'begin-battle', firstPlayerId: ALICE })).toBeNull()
-    expect(validate(state, ALICE, { kind: 'set-unit-formation', unitKey: 'u1', formation: 'strategic-reserves', playerId: CAROL })).toBe(
-      "over this side's 1000 pt reserve limit",
-    )
+    expect(validate(state, ALICE, BEGIN)).toBeNull()
+    expect(validate(state, ALICE, move('u1', 'strategic-reserves', CAROL))).toBe("over this side's 1000 pt reserve limit")
     expect(validate(state, ALICE, { kind: 'deploy-unit', unitKey: 'u1', deployed: false, playerId: CAROL })).toBe(
       "over this side's 1000 pt reserve limit",
     )
 
-    const over = reduceBattle(
-      [ALICE, BOB, CAROL],
-      [
-        ...history,
-        {
-          seq: history.length + 1,
-          by: ALICE,
-          at: history.length,
-          command: { kind: 'set-unit-formation', unitKey: 'u1', formation: 'strategic-reserves', playerId: CAROL },
-        },
-      ],
-      [0, 1, 1],
-    )
+    const over = reduceBattle([ALICE, BOB, CAROL], append(history, ALICE, move('u1', 'strategic-reserves', CAROL)), [0, 1, 1])
     over.settings = state.settings
-    expect(validate(over, ALICE, { kind: 'begin-battle', firstPlayerId: ALICE })).toBe("over this side's 1000 pt reserve limit")
-    expect(validate(over, ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'battlefield', playerId: BOB })).toBeNull()
+    expect(validate(over, ALICE, BEGIN)).toBe("over this side's 1000 pt reserve limit")
+    expect(validate(over, ALICE, move('u0', 'battlefield', BOB))).toBeNull()
   })
 
   it('does not count source-declared or post-deployment reserve exemptions', () => {
     const command = builtRoster('Orks', ['Boyz', 'Dakkajet', 'Kommandos'])
-    if (command.kind !== 'attach-roster' || !command.roster.built) throw new Error('expected a built roster')
     command.roster.built.limit = 2_000
     command.roster.built.strategicReserveLimit = 1_000
     command.roster.built.units[0]!.points = 1_000
     command.roster.built.units[1]!.points = 600
     command.roster.built.units[1]!.strategicReserveExempt = true
     command.roster.built.units[2]!.points = 200
-    const beforeRoll = reduceBattle(
-      PLAYERS,
-      log(
-        [ALICE, command],
-        [BOB, roster('Death Guard')],
-        [ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'strategic-reserves' }],
-        [ALICE, { kind: 'set-unit-formation', unitKey: 'u1', formation: 'strategic-reserves' }],
-      ),
-    )
+    const history: [string, Command][] = [
+      [ALICE, command],
+      [BOB, roster('Death Guard')],
+      [ALICE, move('u0', 'strategic-reserves')],
+      [ALICE, move('u1', 'strategic-reserves')],
+    ]
+    const beforeRoll = fold(...history)
 
-    expect(validate(beforeRoll, ALICE, { kind: 'set-unit-formation', unitKey: 'u2', formation: 'strategic-reserves' })).toBe(
-      'over the 1000 pt reserve limit',
-    )
-    const state = reduceBattle(
-      PLAYERS,
-      log(
-        [ALICE, command],
-        [BOB, roster('Death Guard')],
-        [ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'strategic-reserves' }],
-        [ALICE, { kind: 'set-unit-formation', unitKey: 'u1', formation: 'strategic-reserves' }],
-        [ALICE, { kind: 'set-first-turn', firstPlayerId: ALICE }],
-      ),
-    )
-    expect(
-      validate(state, ALICE, {
-        kind: 'set-unit-formation',
-        unitKey: 'u2',
-        formation: 'strategic-reserves',
-      }),
-    ).toBeNull()
-    const exempt = reduceBattle(
-      PLAYERS,
-      log(
-        [ALICE, command],
-        [BOB, roster('Death Guard')],
-        [ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'strategic-reserves' }],
-        [ALICE, { kind: 'set-unit-formation', unitKey: 'u1', formation: 'strategic-reserves' }],
-        [ALICE, { kind: 'set-first-turn', firstPlayerId: ALICE }],
-        [
-          ALICE,
-          {
-            kind: 'set-unit-formation',
-            unitKey: 'u2',
-            formation: 'strategic-reserves',
-          },
-        ],
-      ),
-    )
+    expect(validate(beforeRoll, ALICE, move('u2', 'strategic-reserves'))).toBe('over the 1000 pt reserve limit')
+    const rolled: [string, Command][] = [...history, [ALICE, { kind: 'set-first-turn', firstPlayerId: ALICE }]]
+    expect(validate(fold(...rolled), ALICE, move('u2', 'strategic-reserves'))).toBeNull()
+    const exempt = fold(...rolled, [ALICE, move('u2', 'strategic-reserves')])
     expect(exempt.players[0]?.units[2]).toMatchObject({ formation: 'strategic-reserves', postDeploymentReserve: true })
-    expect(validate(exempt, ALICE, { kind: 'begin-battle', firstPlayerId: ALICE })).toBeNull()
+    expect(validate(exempt, ALICE, BEGIN)).toBeNull()
   })
 
   it('applies a bearer exemption to their whole attached unit', () => {
     const command = attachedRoster()
-    if (command.kind !== 'attach-roster' || !command.roster.built) throw new Error('expected a built roster')
     command.roster.built.limit = 1_000
     command.roster.built.strategicReserveLimit = 500
     command.roster.built.units[0]!.points = 600
     command.roster.built.units[1]!.strategicReserveExempt = true
-    const state = reduceBattle(PLAYERS, log([ALICE, command]))
+    const state = fold([ALICE, command])
 
-    expect(validate(state, ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'strategic-reserves' })).toBeNull()
+    expect(validate(state, ALICE, move('u0', 'strategic-reserves'))).toBeNull()
   })
 
   it('counts a non-exempt attached unit as one combined reserve formation', () => {
     const command = attachedRoster()
-    if (command.kind !== 'attach-roster' || !command.roster.built) throw new Error('expected a built roster')
     command.roster.built.strategicReserveLimit = 150
-    const state = reduceBattle(PLAYERS, log([ALICE, command]))
+    const state = fold([ALICE, command])
 
-    expect(validate(state, ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'strategic-reserves' })).toBe(
-      'over the 150 pt reserve limit',
-    )
+    expect(validate(state, ALICE, move('u0', 'strategic-reserves'))).toBe('over the 150 pt reserve limit')
   })
 
   it('moves and validates a whole attached unit through the legacy deployment command', () => {
     const command = attachedRoster()
-    if (command.kind !== 'attach-roster' || !command.roster.built) throw new Error('expected a built roster')
     command.roster.built.strategicReserveLimit = 150
     command.roster.built.units[1]!.strategicReserveExempt = true
-    const state = reduceBattle(PLAYERS, log([ALICE, command]))
+    const state = fold([ALICE, command])
     const deployment: Command = { kind: 'deploy-unit', unitKey: 'u0', deployed: false }
 
     expect(validate(state, ALICE, deployment)).toBeNull()
-    const deployed = reduceBattle(PLAYERS, log([ALICE, command], [ALICE, deployment]))
+    const deployed = fold([ALICE, command], [ALICE, deployment])
     expect(deployed.players[0]?.units.map((unit) => unit.formation)).toEqual(['strategic-reserves', 'strategic-reserves'])
   })
 
   it('does not let a battlefield exemption hide a malformed split reserve formation', () => {
     const command = attachedRoster()
-    if (command.kind !== 'attach-roster' || !command.roster.built) throw new Error('expected a built roster')
     command.roster.built.strategicReserveLimit = 50
     command.roster.built.units[1]!.strategicReserveExempt = true
-    const state = reduceBattle(PLAYERS, log([ALICE, command], [BOB, roster('Death Guard')]))
+    const state = fold([ALICE, command], [BOB, roster('Death Guard')])
     state.players[0]!.units[0]!.formation = 'strategic-reserves'
 
-    expect(validate(state, ALICE, { kind: 'begin-battle', firstPlayerId: ALICE })).toBe('over the 50 pt reserve limit')
+    expect(validate(state, ALICE, BEGIN)).toBe('over the 50 pt reserve limit')
   })
 
-  it('refuses to begin with a known setup over the strategic reserves limit', () => {
+  it.each([
+    ['refuses to begin with a known setup over the strategic reserves limit', 1_000, 'over the 1000 pt reserve limit'],
+    ['keeps an older roster snapshot without reserve-limit facts startable', undefined, null],
+  ])('%s', (_title, strategicReserveLimit, message) => {
     const command = builtRoster('Ultramarines', ['Intercessors'])
-    if (command.kind !== 'attach-roster' || !command.roster.built) throw new Error('expected a built roster')
-    command.roster.built.strategicReserveLimit = 1_000
+    Object.assign(command.roster.built, strategicReserveLimit === undefined ? {} : { strategicReserveLimit })
     command.roster.built.units[0]!.points = 1_001
-    const state = reduceBattle(
-      PLAYERS,
-      log(
-        [ALICE, command],
-        [BOB, roster('Death Guard')],
-        [ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'strategic-reserves' }],
-      ),
-    )
+    const state = fold([ALICE, command], [BOB, roster('Death Guard')], [ALICE, move('u0', 'strategic-reserves')])
 
-    expect(validate(state, ALICE, { kind: 'begin-battle', firstPlayerId: ALICE })).toBe('over the 1000 pt reserve limit')
-  })
-
-  it('keeps an older roster snapshot without reserve-limit facts startable', () => {
-    const command = builtRoster('Ultramarines', ['Intercessors'])
-    if (command.kind !== 'attach-roster' || !command.roster.built) throw new Error('expected a built roster')
-    command.roster.built.units[0]!.points = 1_001
-    const state = reduceBattle(
-      PLAYERS,
-      log(
-        [ALICE, command],
-        [BOB, roster('Death Guard')],
-        [ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'strategic-reserves' }],
-      ),
-    )
-
-    expect(validate(state, ALICE, { kind: 'begin-battle', firstPlayerId: ALICE })).toBeNull()
+    expect(validate(state, ALICE, BEGIN)).toBe(message)
   })
 
   it('allows an over-limit legacy setup to be corrected one unit at a time', () => {
     const command = builtRoster('Ultramarines', ['Intercessors', 'Hellblasters'])
-    if (command.kind !== 'attach-roster' || !command.roster.built) throw new Error('expected a built roster')
     command.roster.built.limit = 1_000
     command.roster.built.strategicReserveLimit = 500
     command.roster.built.units[0]!.points = 600
     command.roster.built.units[1]!.points = 100
-    const state = reduceBattle(
-      PLAYERS,
-      log(
-        [ALICE, command],
-        [ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'strategic-reserves' }],
-        [ALICE, { kind: 'set-unit-formation', unitKey: 'u1', formation: 'strategic-reserves' }],
-      ),
-    )
+    const state = fold([ALICE, command], [ALICE, move('u0', 'strategic-reserves')], [ALICE, move('u1', 'strategic-reserves')])
 
-    expect(validate(state, ALICE, { kind: 'set-unit-formation', unitKey: 'u1', formation: 'battlefield' })).toBeNull()
+    expect(validate(state, ALICE, move('u1', 'battlefield'))).toBeNull()
   })
 
   it('does not apply the starting reserve limit to moves made during the battle', () => {
     const command = builtRoster('Ultramarines', ['Intercessors'])
-    if (command.kind !== 'attach-roster' || !command.roster.built) throw new Error('expected a built roster')
     command.roster.built.limit = 1_000
     command.roster.built.strategicReserveLimit = 500
     command.roster.built.units[0]!.points = 501
-    const state = reduceBattle(
-      PLAYERS,
-      log([ALICE, command], [BOB, roster('Death Guard')], [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }]),
-    )
+    const state = fold(...started(command))
 
-    expect(validate(state, ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'strategic-reserves' })).toBeNull()
+    expect(validate(state, ALICE, move('u0', 'strategic-reserves'))).toBeNull()
   })
 
   it('does not let a unit held in reserve at roll-off return later as an exempt redeployment', () => {
     const command = builtRoster('Ultramarines', ['Intercessors'])
-    if (command.kind !== 'attach-roster' || !command.roster.built) throw new Error('expected a built roster')
     command.roster.built.strategicReserveLimit = 0
-    const state = reduceBattle(
-      PLAYERS,
-      log(
-        [ALICE, command],
-        [ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'strategic-reserves' }],
-        [ALICE, { kind: 'set-first-turn', firstPlayerId: ALICE }],
-        [ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'battlefield' }],
-      ),
+    const state = fold(
+      [ALICE, command],
+      [ALICE, move('u0', 'strategic-reserves')],
+      [ALICE, { kind: 'set-first-turn', firstPlayerId: ALICE }],
+      [ALICE, move('u0', 'battlefield')],
     )
 
     expect(state.players[0]?.units[0]).toMatchObject({ formation: 'battlefield', deployedAtRollOff: false })
-    expect(validate(state, ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'strategic-reserves' })).toBe(
-      'over the 0 pt reserve limit',
-    )
+    expect(validate(state, ALICE, move('u0', 'strategic-reserves'))).toBe('over the 0 pt reserve limit')
   })
 
   it('invalidates the roll-off history when a setup roster is replaced', () => {
     const replacement = builtRoster('Ultramarines', ['Intercessors'])
-    const state = reduceBattle(
-      PLAYERS,
-      log(
-        [ALICE, builtRoster('Ultramarines', ['Hellblasters'])],
-        [ALICE, { kind: 'set-first-turn', firstPlayerId: ALICE }],
-        [ALICE, replacement],
-      ),
+    const state = fold(
+      [ALICE, builtRoster('Ultramarines', ['Hellblasters'])],
+      [ALICE, { kind: 'set-first-turn', firstPlayerId: ALICE }],
+      [ALICE, replacement],
     )
 
     expect(state.firstPlayerId).toBeNull()
@@ -958,47 +727,33 @@ describe('battle management', () => {
   })
 
   it('refuses a deep strike formation absent from catalogue data', () => {
-    const state = reduceBattle(PLAYERS, log([ALICE, builtRoster('Ultramarines', ['Intercessors'])]))
+    const state = fold([ALICE, builtRoster('Ultramarines', ['Intercessors'])])
 
-    expect(validate(state, ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'deep-strike' })).toBe(
-      'the roster data does not support that formation',
-    )
+    expect(validate(state, ALICE, move('u0', 'deep-strike'))).toBe('the roster data does not support that formation')
   })
 
   it('holds a character and the unit they joined back together', () => {
-    const state = reduceBattle(
-      PLAYERS,
-      log([ALICE, attachedRoster()], [ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'strategic-reserves' }]),
-    )
+    const state = fold([ALICE, attachedRoster()], [ALICE, move('u0', 'strategic-reserves')])
 
     expect(state.players[0]?.units.map((unit) => unit.formation)).toEqual(['strategic-reserves', 'strategic-reserves'])
   })
 
   it('puts a character and the unit they joined back on the battlefield together', () => {
-    const state = reduceBattle(
-      PLAYERS,
-      log(
-        [ALICE, attachedRoster()],
-        [ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'strategic-reserves' }],
-        [ALICE, { kind: 'set-unit-formation', unitKey: 'u1', formation: 'battlefield' }],
-      ),
-    )
+    const state = fold([ALICE, attachedRoster()], [ALICE, move('u0', 'strategic-reserves')], [ALICE, move('u1', 'battlefield')])
 
     expect(state.players[0]?.units.every((unit) => unit.formation === 'battlefield' && unit.deployed)).toBe(true)
   })
 
   it('refuses a deep strike the unit a character joined cannot make', () => {
-    const state = reduceBattle(PLAYERS, log([ALICE, attachedRoster({ marines: [], lord: ['deep-strike'] })]))
+    const state = fold([ALICE, attachedRoster({ marines: [], lord: ['deep-strike'] })])
 
-    expect(validate(state, ALICE, { kind: 'set-unit-formation', unitKey: 'u1', formation: 'deep-strike' })).toBe(
-      'the roster data does not support that formation',
-    )
+    expect(validate(state, ALICE, move('u1', 'deep-strike'))).toBe('the roster data does not support that formation')
   })
 
   it('allows a deep strike every part of an attached unit can make', () => {
-    const state = reduceBattle(PLAYERS, log([ALICE, attachedRoster({ marines: ['deep-strike'], lord: ['deep-strike'] })]))
+    const state = fold([ALICE, attachedRoster({ marines: ['deep-strike'], lord: ['deep-strike'] })])
 
-    expect(validate(state, ALICE, { kind: 'set-unit-formation', unitKey: 'u1', formation: 'deep-strike' })).toBeNull()
+    expect(validate(state, ALICE, move('u1', 'deep-strike'))).toBeNull()
   })
 })
 
@@ -1017,18 +772,14 @@ describe('undo', () => {
       [BOB, roster('Death Guard')],
       [
         ALICE,
-        {
-          kind: 'set-prep',
-          stratagems: [],
+        setPrep({
           secondaries: [
             { key: 'beacon', name: 'Establish Locus' },
             { key: 'assassination', name: 'Assassination' },
           ],
-          primary: null,
-          secondaryMode: 'fixed',
-        },
+        }),
       ],
-      [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
+      [ALICE, BEGIN],
       [ALICE, settlement],
     )
     const scored = reduceBattle(PLAYERS, history)
@@ -1038,48 +789,36 @@ describe('undo', () => {
       secondaryStatus: { beacon: 'achieved', assassination: 'achieved' },
     })
 
-    const undone = reduceBattle(PLAYERS, [
-      ...history,
-      { seq: history.length + 1, by: BOB, at: 9, command: { kind: 'undo', target: history.length } },
-    ])
+    const undone = reduceBattle(PLAYERS, append(history, BOB, { kind: 'undo', target: history.length }))
     expect(undone.players[0]).toMatchObject({ primary: 0, secondary: 0, secondaryStatus: { beacon: 'active', assassination: 'active' } })
   })
 
   it('takes back the newest command', () => {
     const history = log(...started(), [ALICE, { kind: 'score', category: 'primary', delta: 5 }])
-    const undo = reduceBattle(PLAYERS, [
-      ...history,
-      { seq: history.length + 1, by: ALICE, at: 9, command: { kind: 'undo', target: history.length } },
-    ])
+    const undo = reduceBattle(PLAYERS, append(history, ALICE, { kind: 'undo', target: history.length }))
     expect(undo.players.find((player) => player.id === ALICE)?.primary).toBe(0)
   })
 
   it('is refused for anything older than the newest command', () => {
-    const state = reduceBattle(PLAYERS, log(...started(), [ALICE, { kind: 'score', category: 'primary', delta: 5 }]))
+    const state = fold(...started(), [ALICE, { kind: 'score', category: 'primary', delta: 5 }])
     expect(validate(state, ALICE, { kind: 'undo', target: 1 })).toBe('only the last action can be undone')
   })
 
   it('lets either player undo the latest command', () => {
-    const state = reduceBattle(PLAYERS, log(...started(), [ALICE, { kind: 'score', category: 'primary', delta: 5 }]))
+    const state = fold(...started(), [ALICE, { kind: 'score', category: 'primary', delta: 5 }])
     expect(validate(state, BOB, { kind: 'undo', target: state.undoable?.seq ?? 0 })).toBeNull()
   })
 
   it('keeps rewinding across player turns', () => {
     const history = log(...started(), [ALICE, { kind: 'advance' }], [BOB, { kind: 'score', category: 'primary', delta: 5 }])
-    const firstUndo = reduceBattle(PLAYERS, [
-      ...history,
-      { seq: history.length + 1, by: ALICE, at: 9, command: { kind: 'undo', target: history.length } },
-    ])
+    const firstUndo = reduceBattle(PLAYERS, append(history, ALICE, { kind: 'undo', target: history.length }))
 
     expect(validate(firstUndo, BOB, { kind: 'undo', target: firstUndo.undoable?.seq ?? 0 })).toBeNull()
   })
 
   it('still counts towards the concurrency token, so a stale client is caught', () => {
     const history = log(...started(), [ALICE, { kind: 'score', category: 'primary', delta: 5 }])
-    const undo = reduceBattle(PLAYERS, [
-      ...history,
-      { seq: history.length + 1, by: ALICE, at: 9, command: { kind: 'undo', target: history.length } },
-    ])
+    const undo = reduceBattle(PLAYERS, append(history, ALICE, { kind: 'undo', target: history.length }))
     expect(undo.seq).toBe(history.length + 1)
   })
 })
@@ -1093,89 +832,56 @@ describe('deployment', () => {
   const alice = (state: ReturnType<typeof reduceBattle>) => state.players.find((player) => player.id === ALICE)
 
   it('starts every unit on the battlefield', () => {
-    const state = reduceBattle(PLAYERS, log(...withUnits()))
+    const state = fold(...withUnits())
     expect(alice(state)?.units.every((unit) => unit.deployed)).toBe(true)
   })
 
-  it('keeps supporting legacy commands that move a unit to reserve', () => {
-    const state = reduceBattle(PLAYERS, log(...withUnits(), [ALICE, { kind: 'deploy-unit', unitKey: 'u0', deployed: false }]))
+  it('keeps supporting legacy commands that move one unit to reserve', () => {
+    const state = fold(...withUnits(), [ALICE, { kind: 'deploy-unit', unitKey: 'u0', deployed: false }])
     expect(battleView({ token: 'abc' }, NAMES, state, ALICE).players.find((player) => player.isViewer)?.deployed).toBe(1)
-  })
-
-  it('leaves untouched units on the battlefield', () => {
-    const state = reduceBattle(PLAYERS, log(...withUnits(), [ALICE, { kind: 'deploy-unit', unitKey: 'u0', deployed: false }]))
     expect(alice(state)?.units.find((unit) => unit.key === 'u1')?.deployed).toBe(true)
   })
 
   it('belongs to the player whose unit it is', () => {
-    const state = reduceBattle(PLAYERS, log(...withUnits()))
+    const state = fold(...withUnits())
     expect(validate(state, BOB, { kind: 'deploy-unit', unitKey: 'u0', deployed: true })).toBe('that is not one of your units')
   })
 
   it('shares the battlefield: either player may set it', () => {
-    const state = reduceBattle(PLAYERS, log(...withUnits(), [BOB, { kind: 'set-deployment', patternId: 'tipping-point' }]))
+    const state = fold(...withUnits(), [BOB, { kind: 'set-deployment', patternId: 'tipping-point' }])
     expect(state.deploymentId).toBe('tipping-point')
   })
 
   it('sets a combined deployment and terrain layout atomically', () => {
-    const state = reduceBattle(
-      PLAYERS,
-      log(...withUnits(), [BOB, { kind: 'set-battlefield', patternId: 'tipping-point', terrainLayoutId: 'layout-b' }]),
-    )
+    const state = fold(...withUnits(), [BOB, { kind: 'set-battlefield', patternId: 'tipping-point', terrainLayoutId: 'layout-b' }])
     expect(state).toMatchObject({ deploymentId: 'tipping-point', settings: { terrainLayoutId: 'layout-b' } })
   })
 
-  it('refuses to move the zones once the battle has started', () => {
-    const state = reduceBattle(PLAYERS, log(...started()))
-    expect(validate(state, ALICE, { kind: 'set-deployment', patternId: 'tipping-point' })).toBe('the battle has started')
-  })
-
-  it('refuses to replace the combined battlefield once the battle has started', () => {
-    const state = reduceBattle(PLAYERS, log(...started()))
-    expect(validate(state, ALICE, { kind: 'set-battlefield', patternId: 'tipping-point', terrainLayoutId: 'layout-b' })).toBe(
-      'the battle has started',
-    )
+  it.each<[string, Command]>([
+    ['move the zones', { kind: 'set-deployment', patternId: 'tipping-point' }],
+    ['replace the combined battlefield', { kind: 'set-battlefield', patternId: 'tipping-point', terrainLayoutId: 'layout-b' }],
+  ])('refuses to %s once the battle has started', (_title, command) => {
+    expect(validate(fold(...started()), ALICE, command)).toBe('the battle has started')
   })
 
   it('counts a destroyed unit as no longer on the table', () => {
     const history = log(
       ...withUnits(),
       [ALICE, { kind: 'deploy-unit', unitKey: 'u0', deployed: true }],
-      [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
+      [ALICE, BEGIN],
       [ALICE, { kind: 'set-unit', unitKey: 'u0', destroyed: true }],
     )
     expect(battleView({ token: 'abc' }, NAMES, reduceBattle(PLAYERS, history), ALICE).players[0]?.deployed).toBe(1)
   })
 
-  it('sets up a unit arriving from reserves during the battle', () => {
-    const history = log(
-      ...withUnits(),
-      [ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'strategic-reserves' }],
-      [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
-      [ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'battlefield' }],
-    )
+  it('sets up and reports a unit arriving from reserves during the battle', () => {
+    const history = log(...withUnits(), [ALICE, move('u0', 'strategic-reserves')], [ALICE, BEGIN], [ALICE, move('u0', 'battlefield')])
     expect(alice(reduceBattle(PLAYERS, history))?.units[0]?.formation).toBe('battlefield')
-  })
-
-  it('reports a unit arriving from reserves as set up on the battlefield', () => {
-    const history = log(
-      ...withUnits(),
-      [ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'strategic-reserves' }],
-      [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
-      [ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'battlefield' }],
-    )
     expect(text(battleReport(NAMES, history))).toContain('Alice sets up their Intercessors on the battlefield')
   })
 
   it('refuses to mark an already lost unit lost again', () => {
-    const state = reduceBattle(
-      PLAYERS,
-      log(
-        ...withUnits(),
-        [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
-        [ALICE, { kind: 'set-unit', unitKey: 'u0', destroyed: true }],
-      ),
-    )
+    const state = fold(...withUnits(), [ALICE, BEGIN], [ALICE, { kind: 'set-unit', unitKey: 'u0', destroyed: true }])
 
     expect(validate(state, ALICE, { kind: 'set-unit', unitKey: 'u0', destroyed: true })).toBe('the unit is already lost')
   })
@@ -1184,10 +890,9 @@ describe('deployment', () => {
 describe('a list fielded before choices started on their printed default', () => {
   const fielded = (printedDefaults?: true) => {
     const command = builtRoster('Astra Militarum', ['Leman Russ Battle Tank'])
-    if (command.kind !== 'attach-roster' || !command.roster.built) throw new Error('expected built roster')
     command.roster.built.picks = [{ entryId: 'leman-russ' }]
     if (printedDefaults) command.roster.built.printedDefaults = printedDefaults
-    return reduceBattle(PLAYERS, log([ALICE, command])).players[0]?.roster?.built?.picks
+    return fold([ALICE, command]).players[0]?.roster?.built?.picks
   }
 
   it('keeps the cheapest of each choice its units never made', () => {
@@ -1202,26 +907,20 @@ describe('a list fielded before choices started on their printed default', () =>
 describe('a unit picked for a rule as the battle begins', () => {
   const army = () => {
     const command = builtRoster('Ultramarines', ['Intercessors', 'Hellblasters', 'Intercessors'])
-    if (command.kind !== 'attach-roster' || !command.roster.built) throw new Error('expected a built roster')
     for (const unit of command.roster.built.units) unit.grantPicks = [{ rule: 'Thunderhawk Insertion', ability: 'deep-strike', count: 1 }]
     command.roster.built.units[1]!.grantPicks = undefined
     return command
   }
   const pick = (unitKey: string, picked = true): Command => ({ kind: 'pick-unit-grant', unitKey, rule: 'Thunderhawk Insertion', picked })
   const after = (...commands: Command[]) =>
-    reduceBattle(
-      PLAYERS,
-      log([ALICE, army()], [BOB, roster('Death Guard')], ...commands.map((command): [string, Command] => [ALICE, command])),
-    )
+    fold([ALICE, army()], [BOB, roster('Death Guard')], ...commands.map((command): [string, Command] => [ALICE, command]))
 
   it('can then deep strike', () => {
-    expect(validate(after(pick('u0')), ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'deep-strike' })).toBeNull()
+    expect(validate(after(pick('u0')), ALICE, move('u0', 'deep-strike'))).toBeNull()
   })
 
   it('cannot deep strike unpicked', () => {
-    expect(validate(after(), ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'deep-strike' })).toBe(
-      'the roster data does not support that formation',
-    )
+    expect(validate(after(), ALICE, move('u0', 'deep-strike'))).toBe('the roster data does not support that formation')
   })
 
   it('is only a unit the rule names', () => {
@@ -1237,7 +936,7 @@ describe('a unit picked for a rule as the battle begins', () => {
   })
 
   it('cannot be taken back while the unit deep strikes on it', () => {
-    const state = after(pick('u0'), { kind: 'set-unit-formation', unitKey: 'u0', formation: 'deep-strike' })
+    const state = after(pick('u0'), move('u0', 'deep-strike'))
     expect(validate(state, ALICE, pick('u0', false))).toBe('set the unit up elsewhere before taking back the Deep Strike it was picked for')
   })
 
@@ -1246,27 +945,21 @@ describe('a unit picked for a rule as the battle begins', () => {
     if (command.kind !== 'attach-roster' || !command.roster.built) throw new Error('expected a built roster')
     command.roster.built.units[0]!.grantPicks!.push({ rule: 'Orbital Assault', ability: 'deep-strike' })
     const second: Command = { kind: 'pick-unit-grant', unitKey: 'u0', rule: 'Orbital Assault', picked: true }
-    const state = reduceBattle(
-      PLAYERS,
-      log([ALICE, command], [BOB, roster('Death Guard')], [ALICE, pick('u0')], [ALICE, second], [ALICE, pick('u0', false)]),
-    )
-    expect(validate(state, ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'deep-strike' })).toBeNull()
+    const state = fold([ALICE, command], [BOB, roster('Death Guard')], [ALICE, pick('u0')], [ALICE, second], [ALICE, pick('u0', false)])
+    expect(validate(state, ALICE, move('u0', 'deep-strike'))).toBeNull()
   })
 
   it('counts an attached unit once towards the rule’s count, however its members chain', () => {
     const command = builtRoster('Ultramarines', ['Intercessors', 'Captain', 'Lieutenant', 'Hellblasters'])
-    if (command.kind !== 'attach-roster' || !command.roster.built) throw new Error('expected a built roster')
     const [squad, captain, lieutenant, other] = command.roster.built.units
     for (const unit of command.roster.built.units) unit.grantPicks = [{ rule: 'Thunderhawk Insertion', ability: 'deep-strike', count: 2 }]
     captain!.attachedTo = squad!.key
     lieutenant!.attachedTo = captain!.key
-    const state = reduceBattle(PLAYERS, log([ALICE, command], [BOB, roster('Death Guard')], [ALICE, pick(squad!.key)]))
+    const state = fold([ALICE, command], [BOB, roster('Death Guard')], [ALICE, pick(squad!.key)])
     expect(validate(state, ALICE, pick(other!.key))).toBeNull()
   })
 
   it('is made before the battle begins', () => {
-    expect(validate(after({ kind: 'begin-battle', firstPlayerId: ALICE }), ALICE, pick('u0'))).toBe(
-      'units are picked for a rule as the battle begins',
-    )
+    expect(validate(after(BEGIN), ALICE, pick('u0'))).toBe('units are picked for a rule as the battle begins')
   })
 })

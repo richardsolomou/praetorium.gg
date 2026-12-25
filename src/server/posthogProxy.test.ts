@@ -66,14 +66,14 @@ describe('forwardToPostHog', () => {
     expect(received.map(({ host, url }) => [host, url])).toEqual([['assets', path.slice(2)]])
   })
 
-  it('keeps the session cookie and bearer token from PostHog', async () => {
-    await proxied('/t/flags/?v=2', { method: 'POST', body: '{}', headers: { cookie: 'session=secret', authorization: 'Bearer secret' } })
-    expect(Object.keys(received[0]!.headers).filter((name) => name === 'cookie' || name === 'authorization')).toEqual([])
-  })
-
-  it('keeps the page address the browser sends as Referer from PostHog', async () => {
-    await proxied('/t/e/', { method: 'POST', body: 'payload', headers: { referer: 'https://app.example/reset-password?token=secret' } })
-    expect(received[0]!.headers.referer).toBeUndefined()
+  it.each<[string, Record<string, string>]>([
+    ['the session cookie', { cookie: 'session=secret' }],
+    ['the bearer token', { authorization: 'Bearer secret' }],
+    ['the page address the browser sends as Referer', { referer: 'https://app.example/reset-password?token=secret' }],
+    ["Cloudflare's own headers", { 'cf-connecting-ip': '203.0.113.7', 'cf-ray': 'abc' }],
+  ])('keeps %s from PostHog', async (_case, headers) => {
+    await proxied('/t/e/', { method: 'POST', body: 'payload', headers })
+    expect(Object.keys(headers).filter((name) => name in received[0]!.headers)).toEqual([])
   })
 
   it('addresses the request to the upstream host', async () => {
@@ -84,11 +84,6 @@ describe('forwardToPostHog', () => {
   it('forwards the client address it received', async () => {
     await proxied('/t/e/', { method: 'POST', body: 'payload', headers: { 'x-forwarded-for': '203.0.113.7, 10.0.0.2' } })
     expect(received[0]!.headers['x-forwarded-for']).toBe('203.0.113.7, 10.0.0.2')
-  })
-
-  it("leaves Cloudflare's own headers behind", async () => {
-    await proxied('/t/e/', { method: 'POST', body: 'payload', headers: { 'cf-connecting-ip': '203.0.113.7', 'cf-ray': 'abc' } })
-    expect(Object.keys(received[0]!.headers).filter((name) => name.startsWith('cf-'))).toEqual([])
   })
 
   it('returns the decoded upstream body without its encoding', async () => {

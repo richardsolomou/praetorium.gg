@@ -21,8 +21,7 @@ const BASELINE = {
 const directory = catalogueDataDirectory()
 const { catalogue, rules } = loadSnapshotWithRules(directory)
 const canonical = loadCanonicalCatalogue(directory) ?? compileCanonicalCatalogueFromSnapshot(catalogue, rules, directory)
-// The corpus as the server builds it (`activeReferenceCorpus`): with each faction's army rules, and the VS Data summaries
-// its rules read as, since a sheet read from VS Data alone prints no words of its own.
+// As the server builds it (`activeReferenceCorpus`), since a sheet read from VS Data alone prints no words of its own.
 const factions = catalogueEditionLoaders(
   directory,
   () => catalogue,

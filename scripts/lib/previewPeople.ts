@@ -1,8 +1,8 @@
 import { Faker, en } from '@faker-js/faker'
 
 /**
- * Seeded, so every preview seed, browser test and docs screenshot meets the same people and scores; drawing from it in a
- * different order changes everything drawn after.
+ * Seeded, so every seed, browser test and docs screenshot meets the same people and scores; drawing in a different order changes
+ * everything after.
  */
 export const previewFaker = new Faker({ locale: [en], seed: 40_000 })
 
@@ -36,7 +36,6 @@ export const PREVIEW_CROWD = Array.from({ length: 12 }, (_, index) => ({
   name: person(),
 }))
 
-/** The crowd's own public group and Swiss tournament, named like ones players run. */
 const groupCity = previewFaker.location.city()
 export const PREVIEW_CROWD_GROUP = {
   name: `${groupCity} Wargamers`,

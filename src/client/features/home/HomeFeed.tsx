@@ -4,7 +4,6 @@ import type { Battle } from '../battles/battle'
 import { BattleShelf } from '../battles/BattleShelf'
 import { SectionHeading } from '../../components/SectionHeading'
 
-/** Every battle a visitor may watch, most recently active first. */
 export function PublicTables({ battles }: { battles: readonly Battle[] }) {
   if (!battles.length) {
     return (

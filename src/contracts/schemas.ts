@@ -93,8 +93,8 @@ const token = id
 // Ids a client sends may predate a retired source: a guest draft, an open tab, an agent's cache.
 const catalogueId = id.transform(currentCatalogueId)
 /**
- * The book of a list a client holds, read as the server reads a stored roster's (`currentRosterIds`): a device can still
- * hold a list saved under a retired or folded book, and the readers it is sent to compare current faction families.
+ * A device can still hold a list saved under a retired or folded book, while the readers it is sent
+ * to compare current faction families.
  */
 export const heldListBookSchema = z
   .string()
@@ -102,8 +102,8 @@ export const heldListBookSchema = z
   .overwrite((book) => withCurrentFamily(currentRosterIds({ catalogueId: book, detachmentIds: [] }).catalogueId))
 const slug = z.string().min(1).max(160)
 /**
- * A custom points budget beside the battle size. Absent is not the same as null: a client
- * built before budgets existed omits it, and its save keeps whatever budget is stored.
+ * Absent is not null: a client built before budgets existed omits it, and its save keeps whatever
+ * budget is stored.
  */
 const pointsBudget = z.number().int().min(POINTS_BUDGET_MIN).max(POINTS_BUDGET_MAX).nullable().optional()
 function validatePointsBudget(value: { limit: number; pointsBudget?: number | null }, context: z.RefinementCtx) {
@@ -116,8 +116,8 @@ const battlesCursor = z.object({ at: z.number().int().min(0), id })
 
 export const tokenSchema = z.object({ token })
 /**
- * What a page holds of a battle (`BattleSince`), to be answered with only what differs. Any other version, or marks too long
- * for a read's address, reads as nothing sent, which is answered in full.
+ * Any other version, or marks too long for a read's address, reads as nothing sent, which is
+ * answered in full.
  */
 export const battleSinceSchema = z
   .object({
@@ -140,7 +140,8 @@ const sealedEventRuleFields = {
   format: z.enum(TABLE_SHAPES).default('1v1'),
   rosterLimit: z.number().int().refine(isGameSize).default(SEALED_EVENT_DEFAULT_ROSTER_LIMIT),
   allowances: sealedEventAllowancesSchema.default([]),
-  // Absent from an older client: no Swiss rounds or own points total on a new event, and an edit leaves them as they stand.
+  // Absent from an older client: no Swiss rounds or own points total on a new event, and an edit
+  // leaves them as they stand.
   rounds: z.number().int().min(1).max(SWISS_ROUNDS_MAX).nullable().optional(),
   // Absent from an older client: no teams on a new event, and an edit leaves them as they stand.
   teams: squadRuleSchema.nullable().optional(),
@@ -149,7 +150,7 @@ const sealedEventRuleFields = {
   allyPoints: z.number().int().min(1).max(POINTS_BUDGET_MAX).nullable().optional(),
   sharedPoints: z.boolean().optional(),
 }
-/** When the event is played and the roster deadline, as instants; a deadline after the date would let lists in once play started. */
+/** A deadline after the date would let lists in once play started. */
 const sealedEventSchedule = z
   .object({ playsAt: z.number().int().min(0).nullable(), sealBy: z.number().int().min(0).nullable() })
   .refine(({ playsAt, sealBy }) => playsAt === null || sealBy === null || sealBy <= playsAt, {
@@ -180,7 +181,6 @@ export const createSealedEventSchema = z
     clockLimitMinutes: clockLimitMinutes.nullable().default(null),
   })
   .superRefine(validateSealedEventRule)
-/** A group's casual hidden-list game: no name, visibility, admission or limit of its own, and no Swiss rounds. */
 export const createHiddenListGameSchema = z
   .object({
     groupToken: token,
@@ -196,7 +196,7 @@ const tournamentDetailKeys = Object.keys(tournamentFields) as (keyof typeof tour
 export const updateSealedEventSchema = z
   .object({
     token,
-    // A tournament's details, all or none; a group game has none, and an edit without them leaves a tournament's standing.
+    // All or none; an edit without them leaves a tournament's standing.
     ...z.object(tournamentFields).partial().shape,
     // An older client omits allowances, which must leave the event's house rules as they stand.
     rule: z
@@ -210,8 +210,8 @@ export const updateSealedEventSchema = z
     message: 'send every tournament detail or none',
   })
 /**
- * `token` is the event's host: a tournament's token, or a group game's, which is its event's. `eventToken` names the
- * event itself, as a client from before each event had its own host sends it beside its retired host's token.
+ * `token` is the event's host; `eventToken` names the event itself, as a client from before each
+ * event had its own host sends beside its retired host's token.
  */
 const sealedEvent = { token, eventToken: token.optional() }
 export const sealedEventSchema = z.object(sealedEvent)
@@ -233,8 +233,8 @@ export const checkInSchema = z.object({ ...sealedEvent, userId: id, checkedIn: z
 export const dropNoShowsSchema = z.object(sealedEvent)
 export const setTiebreakSchema = z.object({ ...sealedEvent, scheduleFirst: z.boolean() })
 /**
- * Two values of one schema, typed as a pair. A z.tuple publishes draft-07 `items: [a, b]`, which ChatGPT's tool
- * validator refuses, so agent tools publish one `items` schema with exactly two items instead.
+ * A z.tuple publishes draft-07 `items: [a, b]`, which ChatGPT's tool validator refuses, so agent
+ * tools publish one `items` schema with exactly two items.
  */
 export const pair = <T extends z.ZodType>(item: T) =>
   z
@@ -251,17 +251,15 @@ export const setSquadSchema = z.object({
     z.null(),
   ]),
 })
-/** One team's choice at one step of its meeting's pairing process. */
 export const pickSquadSchema = z.object({
   ...sealedEvent,
   round: z.number().int().min(1).max(SWISS_ROUNDS_MAX),
   table: z.number().int().min(1).max(1024),
   step: z.number().int().min(0).max(64),
   userIds: z.array(id).min(1).max(2),
-  /** The team an organizer picks for when it can't pick for itself. */
   squadId: id.optional(),
 })
-/** Each seat's final score, by the pairing's two players in order. */
+/** In the order of the pairing's two players. */
 export const reportTableResultSchema = z.object({
   ...eventTable,
   vp: pair(z.number().int().min(0).max(999)),
@@ -289,7 +287,7 @@ export const admitSealedEventEntriesSchema = z.object({
 export const submitSealedEventRosterSchema = z.object({
   ...sealedEvent,
   rosterId: id,
-  /** The card a list that plays alone seals; a pair chooses theirs together once both lists are in. */
+  /** A pair chooses theirs together once both lists are in. */
   disposition: z.string().min(1).max(64).optional(),
 })
 export const setSealedEventTeamDispositionSchema = z.object({ ...sealedEvent, disposition: z.string().min(1).max(64) })
@@ -299,7 +297,7 @@ export const assignSealedEventRosterRequirementSchema = z.object({
   userId: id,
   requiredLimit: z.number().int(),
 })
-/** A group game's player takes a seat themselves; `null` steps out before the reveal. */
+/** `null` steps out before the reveal. */
 export const chooseSealedEventSideSchema = z.object({
   ...sealedEvent,
   side: z.enum(HIDDEN_LIST_GAME_SIDES).nullable(),
@@ -342,7 +340,7 @@ export const startSealedGroupLeagueSchema = z
   })
   .superRefine((value, context) => validateSealedEventRule({ ...value, format: '1v1' }, context))
 export const groupLeagueClockSchema = z.object({ token, minutes: clockLimitMinutes.nullable() })
-/** Each player's final score, in the fixture's order. */
+/** In the fixture's order. */
 export const reportFixtureResultSchema = z.object({
   token,
   fixture: z.string().max(300),
@@ -366,7 +364,6 @@ export const createSealedEventBattleSchema = z.object({
   allyId: id.optional(),
   secondOpponentId: id.optional(),
   missionPackId: id.nullable().default(null),
-  /** The league fixture a league's sealed lists play. */
   fixtureKey: z.string().min(1).max(256).optional(),
 })
 const newBattlePlayers = {
@@ -377,11 +374,8 @@ const newBattlePlayers = {
 export const sealedEventBattleOptionsSchema = z.object(newBattlePlayers)
 const opposingSeats = (value: { opponentId?: string; opponentIds?: string[] }) => value.opponentIds?.length ?? (value.opponentId ? 1 : 0)
 /**
- * Who is in a new battle, and on which side.
- *
- * `allyId` sits with the creator and `opponentIds` face them, so the same 2v1 can be
- * opened by either player of the allied pair. A 2v2 adds one ally and two opponents,
- * and the combined seat count is bounded rather than either side on its own.
+ * `allyId` sits with the creator and `opponentIds` face them, so either player of an allied pair
+ * can open the same 2v1; the combined seat count is bounded, not either side.
  */
 export const createBattleSchema = z
   .object({
@@ -398,7 +392,7 @@ export const createBattleSchema = z
   .refine((value) => (value.allyId ? 1 : 0) + opposingSeats(value) <= 3, 'a battle seats four players at most')
   .refine((value) => !value.allyId || opposingSeats(value) > 0, 'an ally needs someone to play against')
 export const deleteBattleSchema = z.object({ token })
-/** A group organizer seats other members, one or two a side, and referees their game. */
+/** One or two members a side. */
 export const refereeBattleSchema = z.object({
   groupToken: token,
   sides: z
@@ -422,7 +416,6 @@ export const battlesFeedSchema = battlesPageSchema.extend({
 export const playerBattlesSchema = battlesFeedSchema.extend({ userId: id })
 export const groupBattlesSchema = battlesFeedSchema.extend({ token })
 export const sealedEventBattlesSchema = battlesFeedSchema.extend({ token, eventToken: token })
-/** The battle feed a filter's counts read: one of the battles page's three, or a player's, group's or tournament's battles. */
 export const battleCountFeedSchema = z.discriminatedUnion('view', [
   z.object({ view: z.enum(['mine', 'friends', 'public']) }),
   z.object({ view: z.literal('player'), userId: id }),
@@ -439,7 +432,10 @@ export const battleChoiceScopeInputSchema = z.object({ scope: battleChoiceScopeS
 export const battleChoicesInputSchema = battleChoiceScopeInputSchema.extend({ picks: battleChoicePicksSchema })
 export const pushPreferenceSchema = z.object({ enabled: z.boolean() })
 export const pushDeviceSchema = z.object({ token: pushTokenSchema, platform: z.enum(PUSH_PLATFORMS) })
-/** Without a token, the device the session registered: a shell whose notifications are off can no longer read its token. */
+/**
+ * Without a token, the device the session registered: a shell whose notifications are off can no
+ * longer read its token.
+ */
 export const pushDeviceForgetSchema = z.object({ token: pushTokenSchema.optional() })
 export const webPushEndpointSchema = webPushSubscriptionSchema.pick({ endpoint: true })
 export const userSchema = z.object({ userId: id })
@@ -448,31 +444,24 @@ export const friendSchema = z.object({ userId: id })
 /** Only a tour can be completed by saying so; every other task is folded from what the player did. */
 export const onboardingUpdateSchema = z.object({ operation: z.literal('complete'), task: z.enum([...tourTaskIds, ...retiredTourTaskIds]) })
 export const friendInviteSchema = z.object({ token })
-/** A BattleBase username, as its profile URLs spell them. */
 export const battlebaseUsernameSchema = z.object({
   username: z
     .string()
     .trim()
     .regex(/^[\w.-]{1,64}$/),
 })
-/** A BattleBase account to prove and import from, or none to import again from the one already linked. */
+/** With no username, imports again from the account already linked. */
 export const battlebaseImportSchema = battlebaseUsernameSchema.partial()
 
 /**
- * A Best Coast Pairings user, by the id its profile link names. The browser reads the id out of
- * the link, so nothing else a pasted link carries reaches the server.
+ * The browser reads the id out of a pasted profile link, so nothing else the link carries reaches
+ * the server.
  */
 export const bcpUserIdSchema = z.object({ bcpUserId: z.string().regex(BCP_ID) })
-/** A BCP account to prove and import from, or none to import again from the one already linked. */
+/** With no id, imports again from the account already linked. */
 export const bcpImportSchema = bcpUserIdSchema.partial()
 
-/**
- * A player's profile, and what to narrow their record by.
- *
- * Every filter is optional and absent means all of them, so an address that names
- * none of them is the whole record. Names are bounded because they arrive as text
- * from a link rather than from a control.
- */
+/** Absent means every value, and names are bounded because they arrive as text from a link. */
 const filterName = z.string().trim().min(1).max(120).optional()
 export const playerProfileSchema = z.object({
   userId: id,
@@ -494,9 +483,8 @@ export const adminConnectionSchema = z.object({ userId: id, connectionId: z.stri
 export const adminBattleSchema = z.object({ battle: token })
 export const adminPlayerBattlesSchema = userSchema.extend({ before: battlesCursor.nullable().default(null) })
 export const adminLeaderboardChecksSchema = z.object({ page: z.number().int().min(0).max(10_000).default(0) })
-/** Whether the leaderboard counts a battle, or any battle of a player. */
 export const adminBattleRankingSchema = z.object({ battle: token, counts: z.boolean() })
-/** Judges a listed battle fine for the reasons it was listed for (`hintKey`), or with none has it checked again. */
+/** With no reasons (`hintKey`), has the battle checked again. */
 export const adminBattleReviewSchema = z.object({ battle: token, reasons: z.array(z.string().max(200)).max(20) })
 export const adminPlayerRankingSchema = userSchema.extend({ counts: z.boolean() })
 export const adminUsersSchema = z.object({
@@ -509,11 +497,7 @@ export const adminUsersSchema = z.object({
 })
 
 /**
- * The format restrictions this roster has switched off, by the ids `formatRules` names.
- *
- * Sent with every read that a restriction can change the answer of, so the picker and
- * the price agree about which rules are being played. Unknown ids are rejected rather
- * than ignored: a waiver this build cannot name would silently enforce a rule the
+ * Unknown ids are rejected: a waiver this build cannot name would silently enforce a rule the
  * player believes they turned off.
  */
 const waivedRules = z.array(z.enum(FORMAT_RULE_IDS)).max(FORMAT_RULE_IDS.length).optional()
@@ -521,18 +505,15 @@ const optionalRules = z.array(z.enum(OPTIONAL_RULE_IDS)).max(OPTIONAL_RULE_IDS.l
 
 export const picksSchema = z.array(rosterPickSchema).max(ROSTER_PICKS_MAX)
 
-/** Set for a list a battle or sealed event froze, which is read on the rules version it was fielded under rather than today's. */
+/** A list a battle or sealed event froze is read on the rules version it was fielded under. */
 export const fielded = z.boolean().optional()
-/** When a battle took a fielded list, which dates one on a plain book ID to the rules version it was played on. */
+/** Dates a list on a plain book ID to the rules version it was played on. */
 export const fieldedAt = z.number().int().nonnegative().optional()
 /**
- * The battle and seat whose fielded army a simulator read is for, and the attachment the reader shows (`rosterSeq`, the
- * seq of the command that fielded it), which the server answers from what the battle froze of it.
+ * `rosterSeq` is the seq of the command that fielded the attachment the reader shows, which the
+ * server answers from what the battle froze of it.
  */
-/**
- * Whether a simulator read asks for its answer beside whether the battle's freeze of the army is still to come
- * (`{ combatants, pending }`); a tab older than that reads the bare units, so the server answers it as before.
- */
+/** Asks for `{ combatants, pending }`; an older tab reads the bare units. */
 export const freezeStatus = z.literal(true).optional()
 export const battleArmy = z.object({ token, playerId: id, rosterSeq: z.int().positive() }).optional()
 export const fieldedOrCurrentIds = <T extends Parameters<typeof currentRosterIds>[0] & { fielded?: boolean; fieldedAt?: number }>(
@@ -556,14 +537,14 @@ export const datasheetOfferedBySchema = z.object({ entryId: id, catalogueIds: z.
 
 export const globalSearchSchema = z.object({ query: z.string().trim().min(2).max(80) })
 
-/**
- * A list is sent as the entries the player picked and how many models they want
- * in each; the server expands every one to a legal selection.
- */
+/** The server expands each entry and model count to a legal selection. */
 export const datasheetSchema = z
   .object({
     catalogueId: id,
-    /** The list's own book, where the pick is read with another (`catalogueId`), as an allied pick is. */
+    /**
+     * The list's own book, where the pick is read with another (`catalogueId`), as an allied pick
+     * is.
+     */
     listCatalogueId: id.optional(),
     entryId: id,
     detachmentIds: z.array(detachmentIdSchema).max(DETACHMENTS_MAX).default([]),
@@ -579,7 +560,6 @@ export const datasheetSchema = z
     const roster = fieldedOrCurrentIds(data)
     return { ...roster, entryId: currentEntryId(data.entryId, roster.catalogueId) }
   })
-/** A roster whose units' abilities its alerts are matched against. */
 export const reminderAbilitiesSchema = z
   .object({
     catalogueId: id,
@@ -587,7 +567,6 @@ export const reminderAbilitiesSchema = z
     picks: picksSchema,
   })
   .overwrite(currentRosterIds)
-/** A roster pick whose weapon options the simulator compares. */
 export const combatLoadoutSchema = z
   .object({
     catalogueId: id,
@@ -600,8 +579,8 @@ export const combatLoadoutSchema = z
   })
   .overwrite(fieldedOrCurrentIds)
 /**
- * A side no list holds, whose picks without a VS pick `vsOfferedPicksOf` offers one for, read under current IDs as the
- * side's other reads are, so a link naming a retired entry is offered its current unit's VS pick.
+ * Read under current IDs, so a link naming a retired entry is offered its current unit's VS pick
+ * (`vsOfferedPicksOf`).
  */
 export const offeredPicksSchema = z
   .object({
@@ -613,7 +592,7 @@ export const offeredPicksSchema = z
 export const savedRosterDatasheetSchema = z.object({ id, pickIndex: z.number().int().min(0).max(99) })
 export const datasheetSlugSchema = z.object({ catalogueId, slug })
 
-/** The datasheets of one army, asked about together because a list is attached in one go. */
+/** Asked about together because a list is attached in one go. */
 export const unitWoundsSchema = z
   .object({ catalogueId, entryIds: z.array(id).max(200) })
   .overwrite((data) => ({ ...data, entryIds: data.entryIds.map((entryId) => currentEntryId(entryId, data.catalogueId)) }))
@@ -621,7 +600,10 @@ export const unitWoundsSchema = z
 const prepSchema = z.object({
   stratagems: z.array(stratagemSchema).max(STRATAGEMS_MAX),
   secondaries: z.array(z.object({ key: id, name: nameSchema })).max(SECONDARIES_MAX),
-  /** Per-unit alerts from older builds, which the server moves to the owner's account on save; none is no field. */
+  /**
+   * Per-unit alerts from older builds, which the server moves to the owner's account on save; none
+   * is no field.
+   */
   reminders: z
     .array(rosterReminderSchema)
     .max(ROSTER_REMINDERS_MAX)
@@ -630,7 +612,6 @@ const prepSchema = z.object({
   remindersEnabled: z.boolean().default(true),
 })
 
-/** Validates already-resolved roster content without inferring its rules version again. */
 export const rosterContentSchema = z
   .object({
     id: id.optional(),
@@ -690,9 +671,8 @@ export const saveRosterSchema = rosterContentSchema
 
 const attachSavedRosterSchema = z.object({ kind: z.literal('attach-saved-roster'), rosterId: id, playerId: id.optional() }).strict()
 /**
- * An army for a place the battle's creator plays, from its faction and Detachments alone: the server builds it with no
- * units and saves it nowhere (`factionOnlyArmy`). The table sets its size where it has one (`factionOnlyFormat`), else
- * `limit` names it; the Mission step sets its Force Disposition.
+ * The server builds it with no units and saves it nowhere (`factionOnlyArmy`); `limit` counts only
+ * where the table sets no size (`factionOnlyFormat`).
  */
 const attachArmyOnlySchema = z
   .object({
@@ -705,8 +685,8 @@ const attachArmyOnlySchema = z
   .strict()
   .overwrite(sentRosterIds)
 /**
- * `expectedSeq` is the client's claim about the history it has already seen.
- * Sending it is what makes a command conditional on nothing having happened since.
+ * The history the client has already seen, which makes the command conditional on nothing having
+ * happened since.
  */
 export const submitSchema = z.object({
   token,
@@ -714,9 +694,8 @@ export const submitSchema = z.object({
   command: z.union([commandSchema, attachSavedRosterSchema, attachArmyOnlySchema]),
 })
 
-/** A Praetorium, BattleBase or New Recruit text export, which no roster comes close to filling. */
+/** No roster comes close to filling this. */
 export const importRosterSchema = z.object({ file: z.string().min(1).max(200_000) })
-/** Where to look for lists to import: a player's public BattleBase rosters, or New Recruit share links. */
 export const importableRostersSchema = z.discriminatedUnion('source', [
   z.object({ source: z.literal('battlebase'), username: battlebaseUsernameSchema.shape.username }),
   z.object({ source: z.literal('newrecruit'), links: z.array(z.string().trim().min(1).max(200)).min(1).max(20) }),
@@ -724,14 +703,16 @@ export const importableRostersSchema = z.discriminatedUnion('source', [
 export type ImportRosterInput = z.infer<typeof importRosterSchema>
 
 /**
- * A battle army's Stratagem pool: the Detachments it bought, by the names it was fielded with, and the list's stored
- * selections (`built.detachmentIds`, which can hold one it doesn't buy), read under the book's current IDs. An older
- * client, and the print pack, name the Detachments alone.
+ * `detachmentIds` can hold one the list doesn't buy; an older client, and the print pack, name the
+ * Detachments alone.
  */
 export const detachmentRulesSchema = z
   .object({
     catalogueId: id,
-    /** None for an army that takes no Detachment, as a Titan Legions one, which still has the core Stratagems. */
+    /**
+     * None for an army that takes no Detachment, as a Titan Legions one, which still has the core
+     * Stratagems.
+     */
     detachmentNames: z.array(z.string().min(1).max(120)).max(DETACHMENTS_MAX),
     detachmentIds: z.array(detachmentIdSchema).max(DETACHMENTS_MAX).optional(),
   })
@@ -741,13 +722,13 @@ export const detachmentRulesSchema = z
   })
 export const detachmentDetailSchema = z.object({ catalogueId, slug })
 export const combatPatrolSchema = z.object({ catalogueId, patrolId: detachmentIdSchema })
-/** The summaries the app asks for whole: the mission pack's or the rules documents'. */
 export const textFileSchema = z.object({ file: z.union([z.literal(MISSION_SUMMARIES), z.literal(RULE_SUMMARIES)]) })
 
 export const rosterIdSchema = z.object({ id })
-/** A roster whose variant group is compared, and the list of the group it is compared with, always among those read. */
 export const rosterComparisonSchema = z.object({ id, against: id.optional() })
-/** `setup` saves a reviewed rules-version conversion as a variant, leaving the original as it was. */
+/**
+ * `setup` saves a reviewed rules-version conversion as a variant, leaving the original as it was.
+ */
 export const copyRosterSchema = z
   .object({ id, variant: z.boolean(), setup: saveRosterSchema.optional() })
   .refine((data) => !data.setup || data.variant, 'Only a variant can take a converted setup.')
@@ -758,14 +739,16 @@ export const rosterIdsSchema = z.object({
     .max(ROSTER_LIBRARY_BATCH_SIZE)
     .refine((ids) => new Set(ids).size === ids.length),
 })
-/** The lists the data update notice showed when the player pressed Got it. */
 export const clearRosterUpdatesSchema = z.object({ ids: z.array(id).max(5_000) })
 export const rosterDiscoverySchema = rosterDiscoveryFilterSchema.extend({
   audience: z.enum(ROSTER_AUDIENCES).default('public'),
   sort: z.enum(ROSTER_SORTS).default('updated-desc'),
   before: rosterDiscoveryCursorSchema.nullable().default(null),
   includeEngagement: z.boolean().optional(),
-  /** The Discover tab's read, which shows only lists that spend their points; other readers of public rosters see them all. */
+  /**
+   * The Discover tab shows only lists that spend their points; other readers of public rosters see
+   * them all.
+   */
   discover: z.literal(true).optional(),
 })
 export const discoveryCountsSchema = z.object({ view: z.enum([...ROSTER_AUDIENCES, 'played']) })
@@ -829,10 +812,9 @@ export const terrainReferencesSchema = z.object({
     .union([z.literal(2), z.literal(3), z.literal(6), z.literal(7), z.literal(8), z.literal(9), z.literal(TERRAIN_GEOMETRY_VERSION)])
     .optional(),
 })
-/** One section of one rules document, which is as much as a rules page reads. */
 export const ruleSectionSchema = z.object({ documentId: slug, sectionId: slug })
 export const dispositionSchema = z.object({ dispositionId: slug })
-/** A faction page addresses its faction by route slug, older links by catalogue id. */
+/** Older links address a faction by catalogue id. */
 export const factionSchema = z.object({ catalogueId: slug.transform(currentCatalogueId) })
 
 /** Saved rows are read back through these, so a hand-edited one fails loudly. */

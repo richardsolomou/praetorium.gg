@@ -8,14 +8,14 @@ export function asSentence(reason: string) {
   return !text || /[.!?…]$/.test(text) ? text : `${text}.`
 }
 
-/** A change with its sign, using the typographic minus that `Intl` does not. */
+/** Uses the typographic minus, which `Intl` does not. */
 export const signedLabel = (value: number) => `${value > 0 ? '+' : value < 0 ? '−' : '±'}${Math.abs(value)}`
 
-/** A word with its indefinite article by its first letter, which holds for every faction and battle size name. */
+/** By its first letter, which holds for every faction and battle size name. */
 export const withArticle = (word: string) => `${/^[aeiou]/i.test(word) ? 'an' : 'a'} ${word}`
 
 export const percentLabel = (rate: number) => `${Math.round(rate * 100)}%`
-/** A share of something: one that is there at all never reads as none. */
+/** A share that is there at all never reads as none. */
 export const shareLabel = (share: number) => (share > 0 && share < 0.005 ? '<1%' : percentLabel(share))
 
 export { matchesSearch, placingLabel } from '../core/text'

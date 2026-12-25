@@ -3,43 +3,39 @@ import type { BattleClock } from './battleClock'
 import type { BattleView } from './battleView'
 
 /**
- * A battle's screen as named parts, so an answer carries only the parts that differ from the ones a page holds. The page
- * sends its marks, a digest of each part, and the server compares them with the screen it would answer in full: nothing
- * here depends on what happened in between, so an undo, a correction or a page many moves behind needs no case of its
- * own. Both sides cut, join and check a screen through this module alone.
+ * Cuts a screen into named parts so an answer carries only those whose digest differs from the page's marks; server and page both cut,
+ * join and check through this module alone.
  */
 
-/** Raised when a mark, a part's name or a part's shape changes: a server answers any other version in full. */
+/** Raise when a mark, a part's name or a part's shape changes: a server answers any other version in full. */
 export const BATTLE_PARTS_VERSION = 1
 
 /** Entries of a list that only grows, as the report, that share a part. */
 const CHUNK = 25
-/** The share of a screen's text past which the full screen is as good as the parts that differ. */
+/** Past this share, the full screen is as good as the parts that differ. */
 const MOST_DIFFERING = 0.5
-/** The longest marks a page sends, as they go in a read's address. */
+/** They go in a read's address. */
 const MARKS_SENT_MAX = 3_000
 
-/** What a page asks an answer to start from. Without `parts` the screen comes in full; `log: true` asks for the whole log. */
+/** Without `parts` the screen comes in full; `log: true` asks for the whole log. */
 export type BattleSince = { v: typeof BATTLE_PARTS_VERSION; parts?: string; log?: true | LogMark }
-/** Where a page's confirmed log ends, with the server's digest of it, which only the server reads. */
+/** The digest is the server's, and only it reads it. */
 export type LogMark = { seq: number; digest: string }
-/** What a full answer carries beside the screen for a page that sent `since`: what it sends back next time. */
+/** What a full answer to a page that sent `since` carries for it to send back next time. */
 export type BattleMarks = { v: typeof BATTLE_PARTS_VERSION; parts: string; log?: LogMark }
 
-/** The log's entries after the one at `from`, 0 for the whole log, and what the log then ends on, holds and digests to. */
+/** The entries after `from`, 0 for the whole log, and what the log then ends on, holds and digests to. */
 export type LogChanges = LogMark & { from: number; entries: LoggedCommand[]; count: number }
-/** A part's value. Never `unknown`, which a server function can't tell is sendable, so its whole answer would read as `{}`. */
+/** Never `unknown`, which a server function can't tell is sendable, so its whole answer would read as `{}`. */
 type Part = object | null | undefined
-/** Each part of a screen that differs, whole, and the digest of the resulting marks. */
+/** `digest` covers the resulting marks. */
 type ScreenChanges = { v: typeof BATTLE_PARTS_VERSION; parts: Record<string, Part>; digest: string }
-/** What an answer sends in place of a screen and a log. */
 export type BattleChanges<Copy = unknown> = ScreenChanges & {
   log?: LogChanges
-  /** The rest of the device's copy of the battle, whenever `log` is there. */
+  /** The rest of the device's copy, whenever `log` is there. */
   copy?: Copy
 }
 
-/** A screen as a seat, a referee or a spectator is answered it. */
 export type PartedScreen = {
   kind: 'battle' | 'spectator'
   view: BattleView
@@ -50,7 +46,7 @@ export type PartedScreen = {
   timeline?: readonly unknown[]
 }
 
-/** The confirmed copy a page holds: read-only, since a part changed in place is not caught. */
+/** Read-only, since a part changed in place is not caught. */
 export type HeldBattle<Screen extends PartedScreen = PartedScreen, Copy = unknown> = {
   readonly screen: Screen
   readonly marks: BattleMarks
@@ -65,7 +61,7 @@ type Parts = Map<string, Part>
 const DIGEST_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
 const DIGEST_LENGTH = 9
 
-/** A 54-bit digest of a text's UTF-16 code units in nine characters. It tells parts apart; it guards nothing. */
+/** 54 bits over UTF-16 code units, to tell parts apart and never to guard anything. */
 export function digestOf(text: string) {
   let one = 0xdeadbeef
   let two = 0x41c6ce57
@@ -82,12 +78,11 @@ export function digestOf(text: string) {
   return digest
 }
 
-/** A part's text, as its digest covers it. */
 const textOf = (part: unknown) => JSON.stringify(part) ?? ''
 
 const chunksOf = (length: number | null) => Array.from({ length: Math.ceil((length ?? 0) / CHUNK) }, (_, chunk) => chunk)
 
-/** Every part's name for a screen of this shape, in the order marks list them. */
+/** In the order marks list them. */
 function namesOf({ units, spans, report, timeline }: Shape) {
   return [
     's',
@@ -115,7 +110,7 @@ const shapeOf = ({ view, clock, report, timeline }: PartedScreen): Shape => ({
   timeline: timeline ? timeline.length : null,
 })
 
-/** The screen cut into its parts, each a value of the screen's own, never a copy. */
+/** Each part is a value of the screen's own, never a copy. */
 function partsOf(screen: PartedScreen): Parts {
   const { view, clock, missions, report, timeline, ...rest } = screen
   const { players, setup, ...table } = view
@@ -144,7 +139,6 @@ function partsOf(screen: PartedScreen): Parts {
   return parts
 }
 
-/** The screen these parts were cut from. */
 function joined(parts: Parts): PartedScreen {
   const { shape, ...kind } = parts.get('s') as { kind: PartedScreen['kind']; shape: Shape }
   const list = (name: string, length: number | null) =>
@@ -171,7 +165,7 @@ function joined(parts: Parts): PartedScreen {
   }
 }
 
-/** Marks are the shape, which names the parts, then each part's digest in that order. */
+/** The shape, which names the parts, then each part's digest in that order. */
 const marksText = (shape: Shape, digests: ReadonlyMap<string, string>) =>
   `${[shape.units.join('-'), shape.spans, shape.report ?? '', shape.timeline ?? ''].join('.')}~${namesOf(shape)
     .map((name) => digests.get(name))
@@ -179,7 +173,7 @@ const marksText = (shape: Shape, digests: ReadonlyMap<string, string>) =>
 
 const MARKS = /^(\d{1,3}(?:-\d{1,3}){0,3})\.(\d{1,5})\.(\d{0,5})\.(\d{0,5})~([\w-]*)$/
 
-/** Each part's digest by its name, or null for text that is no marks. */
+/** Null for text that is no marks. */
 function digestsIn(marks: string): Map<string, string> | null {
   const [, units, spans, report, timeline, digests] = MARKS.exec(marks) ?? []
   if (units === undefined || digests === undefined) return null
@@ -189,10 +183,7 @@ function digestsIn(marks: string): Map<string, string> | null {
   return new Map(names.map((name, at) => [name, digests.slice(at * DIGEST_LENGTH, (at + 1) * DIGEST_LENGTH)]))
 }
 
-/**
- * The marks of `screen` and, for a page that holds `marks`, the parts it lacks: null where they are no marks, or where
- * more than `MOST_DIFFERING` of the screen differs.
- */
+/** `parts` is null for unreadable marks, or where more than `MOST_DIFFERING` of the screen differs. */
 export function screenChanges(screen: PartedScreen, marks: string | undefined): { marks: string; changes: ScreenChanges | null } {
   const parts = partsOf(screen)
   const texts = new Map([...parts].map(([name, part]) => [name, textOf(part)]))
@@ -213,10 +204,7 @@ export function screenChanges(screen: PartedScreen, marks: string | undefined): 
   }
 }
 
-/**
- * The copy a page holds after a full answer, its `workspace` cut into the log and the rest, or null for an answer without
- * marks, as a server from before them gives.
- */
+/** Null for an answer without marks, as a server from before them gives. */
 export function heldFrom<Screen extends PartedScreen, Workspace extends { log: readonly LoggedCommand[] }>(answer: {
   screen: Screen
   marks?: BattleMarks
@@ -229,16 +217,12 @@ export function heldFrom<Screen extends PartedScreen, Workspace extends { log: r
   return { screen, marks, log, copy }
 }
 
-/** What a page sends to be answered with only what differs from the copy it holds; with none, what to start one from. */
 export function sinceOf(held: HeldBattle | null, { log }: { log: boolean }): BattleSince {
   const since = held && held.marks.parts.length <= MARKS_SENT_MAX ? { parts: held.marks.parts } : {}
   return { v: BATTLE_PARTS_VERSION, ...since, ...(log ? { log: (held?.log && held.marks.log) ?? true } : {}) }
 }
 
-/**
- * The copy a page holds once `changes` are joined onto `held`, the one its request was sent with, or null when they don't
- * add up to what the server compared. Only the parts that came are digested; the rest keep the digests they came with.
- */
+/** Null when the parts don't add up to what the server compared; only those that came are digested again. */
 export function applyChanges<Screen extends PartedScreen, Copy>(
   held: HeldBattle<Screen, Copy>,
   changes: BattleChanges<Copy>,
@@ -260,7 +244,7 @@ export function applyChanges<Screen extends PartedScreen, Copy>(
   }
 }
 
-/** The log with its new entries after the one at `from`; undefined where none was asked for, null where they don't fit. */
+/** Undefined where none was asked for, null where the entries don't fit. */
 function joinedLog(held: readonly LoggedCommand[] = [], changes: LogChanges | undefined) {
   if (!changes) return undefined
   const log = [...held.filter((entry) => entry.seq <= changes.from), ...changes.entries]

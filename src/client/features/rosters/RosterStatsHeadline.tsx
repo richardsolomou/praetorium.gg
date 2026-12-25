@@ -34,7 +34,6 @@ export function RosterStatsHeadline({
 }: {
   catalogueId: string
   factionName: string | undefined
-  /** The battle size, whose lists it is compared with. */
   limit: number
   points: number
   units: readonly MeasuredUnit[]
@@ -126,7 +125,6 @@ function Key({ mark, children }: { mark: ReactNode; children: ReactNode }) {
   )
 }
 
-/** What the figures are compared with, or why they are compared with nothing. */
 function ComparisonNote({ data, isError, lists }: { data: Comparison | undefined; isError: boolean; lists: string }) {
   if (isError) return <span>Tournament lists could not be loaded, so nothing is compared.</span>
   if (data === undefined) return <span>Reading tournament lists to compare with…</span>
@@ -153,7 +151,7 @@ function ComparisonNote({ data, isError, lists }: { data: Comparison | undefined
   )
 }
 
-/** A figure's place in words, with the lists' whole spread as a line, its middle half filled and the roster marked on it. */
+/** The line is the lists' whole spread, its middle half filled and the roster marked on it. */
 function Placed({ figure, value, spread }: { figure: RosterFigure; value: number; spread: ListSpread }) {
   const [from, to] = [Math.min(spread.min, value), Math.max(spread.max, value)]
   const at = (point: number) => (to === from ? 50 : ((point - from) / (to - from)) * 100)

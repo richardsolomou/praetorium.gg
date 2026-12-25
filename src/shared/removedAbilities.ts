@@ -5,10 +5,10 @@ import { vsOwnAbilities, type VsRosterUnit } from '../core/vsDataRoster'
 import type { VsRosterData } from './vsDataLegality'
 
 /**
- * The abilities a custom unit's player took away that its datasheet still prints for it, which its build holds
- * (`VsRosterUnit.without`) and every reader of what its abilities do leaves out: its own by VS Data ID, those one of them
- * has the player pick from with it, and its core abilities as `core-ability:<ability>`. One the datasheet no longer has,
- * or that can't be taken away (`isRemovableAbility`), is left out here, so it changes nothing.
+ * What a custom unit's player took away that its datasheet still prints (`VsRosterUnit.without`),
+ * by VS Data ID with those one of them has the player pick from, and core abilities as
+ * `core-ability:<ability>`; one that is gone or can't be taken away (`isRemovableAbility`) is left
+ * out, so it changes nothing.
  */
 export function removedAbilityIds(
   { abilities: links }: Pick<VsRosterData, 'abilities'>,
@@ -31,7 +31,8 @@ export function removedAbilityIds(
     const id = `core-ability:${each.ability}`
     const name = coreAbilityName(each)
     if (name && staysPrinted(name)) return []
-    // The sheet prints a core ability by the unit's own record of it where it has one, so that record decides.
+    // The sheet prints a core ability by the unit's own record of it where it has one, so that
+    // record decides.
     const record = name && own.find((held) => nameOf(held).toLowerCase() === name.toLowerCase())
     return (record ? removed.includes(record) : chosen.has(id)) ? [id] : []
   })

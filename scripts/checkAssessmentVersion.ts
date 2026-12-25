@@ -17,28 +17,23 @@ import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 import tournamentLists from './seedPreviewTournamentLists.json' with { type: 'json' }
 
 /**
- * Finds a change to how a list prices or is judged that left `ASSESSMENT_VERSION` (`src/server/pricingFingerprint.ts`)
- * alone, which would leave stored prices answering the old way. `requireAssessmentVersion.sh` runs the base's copy of this
- * file on each side's code, with one catalogue and the same generated lists:
+ * Finds a pricing change that left `ASSESSMENT_VERSION` alone, which would leave stored prices answering the old way. The lists
+ * are a sample, so a pass doesn't prove no bump is needed.
  *
- *   checkAssessmentVersion.ts lists <file>            writes the lists
- *   checkAssessmentVersion.ts price <lists> <out>     writes what is stored of each: points, problem and loadouts
- *   checkAssessmentVersion.ts compare <base> <head>   fails when any differs
- *
- * The lists are a sample, so a pass doesn't say no bump is needed: a change only some combination of units meets, or one
- * that only a saved field these lists never hold can reach, still has to be bumped by hand.
+ *   checkAssessmentVersion.ts lists <file>
+ *   checkAssessmentVersion.ts price <lists> <out>
+ *   checkAssessmentVersion.ts compare <base> <head>
  */
 type List = Parameters<typeof savedRosterPriceInput>[0] & { id: string; picks: RosterPick[] }
 type Definitions = NonNullable<ReturnType<typeof vsDefinitionsOf>>
 
 /**
- * What these short lists don't meet at King of the Colosseum's size, or with an Enhancement, which would refuse them all and
- * so hide any other problem that comes or goes. The rest waive nothing, since a waiver hides the problems it covers too.
+ * Problems every short list would have, which would refuse them all; the rest waive nothing, since a waiver hides what it
+ * covers.
  */
 const WAIVED: List['waivedRules'] = ['warlord', 'kotc-warlord', 'kotc-infantry']
 const [KOTC, STRIKE_FORCE] = [600, 2000]
 
-/** The `turn`th variant of a pick: in each open option, its own next choice taken as often as the option allows. */
 function variant(definitions: Definitions, unit: string, vs: VsPick, turn: number): VsPick {
   const size = Object.values(vs.models).reduce((total, count) => total + count, 0)
   const varied = { ...vs, options: { ...vs.options } }
@@ -51,7 +46,7 @@ function variant(definitions: Definitions, unit: string, vs: VsPick, turn: numbe
   return varied
 }
 
-/** The pick with one more of the first model it may add, as a squad between the sizes its points name; none where it can't grow. */
+/** A squad between the sizes its points name, or none where it can't grow. */
 function grown(definitions: Definitions, unit: string, vs: VsPick): VsPick | undefined {
   const size = Object.values(vs.models).reduce((total, count) => total + count, 0)
   const models = vsUnitChoices(definitions, { unit, size, ...vs }).find(({ key }) => key === VS_MODELS)?.options
@@ -136,8 +131,8 @@ function generatedLists(loaded: LoadedCatalogue, directory: string) {
         ])
     }
 
-    // Each unit that can hold one of a Detachment's Enhancements or Upgrades, beside two others holding its next ones, at the size
-    // that counts them itself and at one VS Data counts for.
+    // Each unit that can hold a Detachment's Enhancement, beside two holding its next ones, at both the size that counts them
+    // itself and one VS Data counts for.
     for (const detachment of detachments) {
       const bearers = units.flatMap((entryId) => {
         const vs = first(entryId, detachment)

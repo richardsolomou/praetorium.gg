@@ -6,6 +6,7 @@ import { rosterDiscoveryQuerySchema } from '../core/rosterDiscovery'
 import { freshDatabase } from '../db/testDatabase'
 import { ProductOperator } from './productOperator'
 import { SharedCache, sharedCacheAt } from './sharedCache'
+import { rosterSave } from './rosterSave.fixtures'
 
 const discover = rosterDiscoveryQuerySchema.parse({ catalogueIds: null, detachmentIds: null, before: null, limit: 10 })
 
@@ -15,22 +16,7 @@ beforeAll(async () => {
 })
 afterAll(() => fresh?.close())
 
-const publicRoster = (userId: string) => ({
-  id: randomUUID(),
-  userId,
-  name: 'Shared answer proof',
-  catalogueId: 'catalogue-proof',
-  detachmentId: null,
-  disposition: null,
-  limit: 1_000,
-  picks: '[]',
-  prep: null,
-  tags: '[]',
-  waivedRules: '[]',
-  visibility: 'public' as const,
-  source: 'editable' as const,
-  now: Date.now(),
-})
+const publicRoster = (userId: string) => rosterSave({ id: randomUUID(), userId, visibility: 'public' })
 
 it.skipIf(!process.env.DATABASE_URL || !process.env.VALKEY_URL)('reads a list made public on the first read after its save', async () => {
   const cache = new SharedCache(new Redis(process.env.VALKEY_URL!, { keyPrefix: `${randomUUID()}:` }))

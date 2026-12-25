@@ -23,7 +23,6 @@ import { abilityKeysNamed } from '../shared/ruleSummaries'
 import { datasheetAbilitySummary, unitsInBook } from '../shared/vsDataAbilities'
 import { NO_RULE_SUMMARIES, type VsDataSummaries } from './vsDataSummaries'
 
-/** Whose rules a text prints, as the app's pages name the datasheet or detachment around it. */
 export type SummaryOwner = { catalogueId: string; subject: string }
 
 type MissionKind = 'mission-card' | 'mission-award' | 'mission-action' | 'mission-twist'
@@ -33,7 +32,6 @@ type MissionCard = { key: string; awards?: readonly Award[]; actions?: readonly 
 /** A summary with the VS Data record it is, where a lookup found it by that record. */
 export type RecordSummary = RuleSummary & { record?: VsDataRecordRef; grouped?: ServedRuleProvenance[] }
 
-/** `summary` named as the record its key (`kind:id`) is; a summary found with no key names none. */
 function ofRecord(key: string | null | undefined, summary: RuleSummary | null | undefined): RecordSummary | null {
   if (!summary) return null
   if (!key) return summary
@@ -41,11 +39,10 @@ function ofRecord(key: string | null | undefined, summary: RuleSummary | null | 
   return { ...summary, record: { kind: key.slice(0, at), id: key.slice(at + 1) } }
 }
 
-/** A rules version's units with each ability's summary naming the record it is, so a lookup through them names it too. */
 type UnitsWithRecords = Omit<VsDataUnits, 'abilities'> & { abilities: Record<string, RecordSummary> }
 const unitsWithRecords = new WeakMap<VsDataUnits, UnitsWithRecords>()
 
-/** `units` with each ability named as the record `recordsIn` keys it under, an aliased id's active one; kept while `units` is. */
+/** Kept while `units` is. */
 const withRecords = (summaries: VsDataSummaries, edition: string | null) => {
   const units = summaries.unitsIn(edition)
   return remember(unitsWithRecords, units, () => {
@@ -60,23 +57,18 @@ export const datasheetOwner = (sheet: Pick<CanonicalDatasheet, 'catalogueId' | '
   subject: sheet.id,
 })
 
-/** As `detachmentRulesOwner` names a detachment page's owner: VS Data names its rules `<faction>.<detachment>.<name>`. */
+/** VS Data names a detachment page's rules `<faction>.<detachment>.<name>`. */
 export const detachmentOwner = (detachment: Pick<CanonicalDetachment, 'catalogueId' | 'factionSlug' | 'slug'>): SummaryOwner => ({
   catalogueId: detachment.catalogueId,
   subject: `@${detachment.factionSlug}.${routeSlug(canonicalDetachmentName(detachment.slug))}`,
 })
 
-/**
- * The VS Data summaries the app's pages show, found the way those pages find them: by its owner's record of its name,
- * or by VS Data id for missions, the rules documents and Stratagems only the app prints. Each lookup mirrors one
- * component, named beside it, so an agent reads what a player sees.
- */
+/** Each lookup mirrors one component, named beside it, so an agent reads what a player sees. */
 export function ruleSummaryFinder(summaries: VsDataSummaries | null) {
   let abilities: Record<string, RuleSummary> | undefined
   let coreRules: Record<string, RuleSummary> | undefined
-  // Each book's view of its rules version's units (`unitsInBook`), kept for the corpus that reads every book in turn, more
-  // than the summaries keep recently used, and the mission and rules-document summaries. Each is kept under the rules
-  // version it was read from, so it goes once that version is forgotten.
+  // Kept for the corpus, which reads every book in turn, more than the summaries keep recently used, and only while the
+  // rules version they were read from is.
   const books = new WeakMap<object, Map<string, UnitsWithRecords>>()
   const files = new WeakMap<object, Map<string, RuleSummaries>>()
   const within = <T>(cache: WeakMap<object, Map<string, T>>, holder: object | null, key: string, compute: () => T) =>
@@ -100,13 +92,13 @@ export function ruleSummaryFinder(summaries: VsDataSummaries | null) {
       : NO_RULE_SUMMARIES
 
   const abilitiesHeld = () => (abilities ??= summaries?.abilities() ?? {})
-  /** `useKeywordSummary`: the weapon or core ability a keyword's name reads as one record, as "Anti-Infantry 4+" is Anti. */
+  /** `useKeywordSummary`: "Anti-Infantry 4+" reads the Anti record. */
   const keyword = (name: string) => {
     const held = abilitiesHeld()
     const key = keywordRecordKey(name, (candidate) => Boolean(held[candidate]))
     return key ? ofRecord(key, held[key]) : null
   }
-  /** `useAbilitySummary` by name: the weapon or core ability, else the whole core rule of that name. */
+  /** `useAbilitySummary` by name. */
   const named = (name: string) => {
     const held = abilitiesHeld()
     const core = (coreRules ??= summaries?.coreRules() ?? {})
@@ -116,17 +108,14 @@ export function ruleSummaryFinder(summaries: VsDataSummaries | null) {
     const coreRule = keys.find((key) => core[key])
     return coreRule ? ofRecord(coreRule, core[coreRule]) : null
   }
-  /** `useSourcedRuleSummaries`: the record its id is, or its owner's record of its name. */
+  /** `useSourcedRuleSummaries`. */
   const owned = (name: string | undefined, id: string | undefined, owner: SummaryOwner | undefined): RecordSummary | null =>
     datasheetAbilitySummary(unitsOf(owner), owner?.subject ?? '', id, name)
 
   /**
-   * `useVsDataSummaries`: a rule by its VS Data id in the rules version of `catalogueId`, then in the current one. A
-   * former id an active record is aliased under is that record, as on the page. With `followRetired`, a retired record's
-   * id, which no active record holds, reads the one record replacing it in that version (`summariesByKey`), as a stored
-   * key does: only a datasheet ability VS Data keys asks this, since a detachment card or Stratagem keeps its own name
-   * and would serve its successor's rules under it. A summary found by an id names the record it is (`withRecords`); one
-   * read through a retired id names none, as no lookup by key says which record replaced it.
+   * `useVsDataSummaries`: the rules version of `catalogueId`, then the current one; `followRetired` reads the record
+   * replacing a retired id, which only a datasheet ability asks, since a detachment card or Stratagem keeps its own
+   * name and would serve its successor's rules under it.
    */
   const byId = (catalogueId: string, id: string, { followRetired = false }: { followRetired?: boolean } = {}): RecordSummary | null => {
     const edition = catalogueEditionId(catalogueId)
@@ -141,10 +130,7 @@ export function ruleSummaryFinder(summaries: VsDataSummaries | null) {
   }
 
   return {
-    /**
-     * `RuleText`: a rule whose words are a token, or one a name alone stands for, by its id or its name, never by the
-     * token itself.
-     */
+    /** `RuleText`: found by its id or name, never by the token itself. */
     rule(text: string | null | undefined, { name, id, owner }: { name?: string; id?: string; owner?: SummaryOwner } = {}) {
       if (text ? !hasTextTokens(text) : !name) return null
       return owned(name, id, owner) ?? (name ? named(name) : null)
@@ -153,18 +139,18 @@ export function ruleSummaryFinder(summaries: VsDataSummaries | null) {
     keywordRule(rule: { name: string; description: string | null; vsDataId?: string }, owner?: SummaryOwner) {
       const found = keyword(rule.name)
       if (found) return found
-      // Then the army or Detachment rule record the glossary names, read in the owner's rules version, as the page reads it;
-      // without an owner, only for a rule with no words of its own. A version with no summary for it reads as before.
+      // The record the glossary names, in the owner's rules version; without an owner, only for a rule with no words of
+      // its own.
       const record = rule.vsDataId && (owner || !rule.description) ? byId(owner?.catalogueId ?? '', rule.vsDataId) : null
       if (record) return record
       return owned(rule.description ? rule.name : undefined, undefined, owner) ?? named(rule.name)
     },
     byId,
-    /** `useAbilitySummary` by key: the weapon or core ability record `key` (`kind:id`) is, read exactly, as a chip it keys reads it. */
+    /** `useAbilitySummary` by key, read exactly. */
     record: (key: string) => ofRecord(key, abilitiesHeld()[key]),
     /** `useMissionSummary`. */
     mission: (kind: MissionKind, id: string) => ofRecord(`${kind}:${id}`, summariesIn(MISSION_SUMMARIES).records[`${kind}:${id}`]),
-    /** `useRuleEntrySummaries`: a rule or clarification of the rules documents, by VS Data id. */
+    /** `useRuleEntrySummaries`. */
     coreRule: (id: string) => ofRecord(`core-rule:${id}`, summariesIn(RULE_SUMMARIES).records[`core-rule:${id}`]),
   }
 }
@@ -172,9 +158,8 @@ export function ruleSummaryFinder(summaries: VsDataSummaries | null) {
 export type RuleSummaryFinder = ReturnType<typeof ruleSummaryFinder>
 
 /**
- * The summary an alert a battle froze shows on its battle screen (`reminderSummarySource`, `reminderRuleSummary`): a
- * Detachment rule frozen with its VS Data record by that record, else as the unit it alerts for, the ability's id in
- * its key and its name find it. An army or core rule's key names it by its name, which is no id.
+ * As the battle screen finds it (`reminderSummarySource`, `reminderRuleSummary`): a Detachment rule by its frozen VS
+ * Data record, else by its unit, key id and name; an army or core rule's key holds its name, which is no id.
  */
 export function reminderSummary(
   finder: RuleSummaryFinder,
@@ -194,12 +179,12 @@ export function reminderSummary(
   })
 }
 
-/** `AwardCondition`: an award's summary by its VS Data id. */
+/** `AwardCondition`. */
 export const awardSummary = (finder: RuleSummaryFinder, award: Award) => (award.id ? finder.mission('mission-award', award.id) : null)
 
 /**
- * A detachment's rules, enhancements, upgrades and Stratagems, each with the summary its page shows (`CardSummary`,
- * `SummaryById`): a card by its VS Data id, or else by its owner's record of its name, and a Stratagem by its id.
+ * `CardSummary`, `SummaryById`: a card by its VS Data id or else its owner's record of its name, and a Stratagem by its
+ * id.
  */
 export function detachmentSummaries(finder: RuleSummaryFinder, detachment: CanonicalDetachment) {
   const owner = detachmentOwner(detachment)
@@ -219,12 +204,9 @@ export function detachmentSummaries(finder: RuleSummaryFinder, detachment: Canon
 }
 
 /**
- * A datasheet's abilities and keyword rules, each with the summary its page shows: a core ability whose id is its VS Data
- * record (`abilityRecordKey`, as Deep Strike on a sheet read from VS Data alone) by that record, as its chip reads it; an
- * ability VS Data keys (`vsDataId`, which a reference sheet sets wherever VS Data links the ability) by that id in the
- * sheet's rules version, a retired id by the record replacing it; else by its owner's record of its name. A core ability
- * another rule gives the unit has no record of its own, as Belisarius Cawl's Lone Operative from Mechanicus Bodyguard, so
- * it reads the keyword or core rule of its name, without the `*` a conditional one prints, as its chip does.
+ * A core ability by its own record as its chip reads it, an ability VS Data keys by that id with a retired one read as
+ * its replacement, else by its owner's record of its name; a core ability another rule gives, as Belisarius Cawl's Lone
+ * Operative, has no record and reads the core rule of its name without the `*` a conditional one prints.
  */
 export function datasheetSummaries(
   finder: RuleSummaryFinder,
@@ -245,10 +227,7 @@ export function datasheetSummaries(
   }
 }
 
-/**
- * Each ability's summary by its id, as `datasheetSummaries` finds it, so the datasheet's page renders it on the server and
- * a crawler or agent reading the page's HTML gets it too; null where the page shows none.
- */
+/** Rendered on the server, so a crawler or agent reading the page's HTML gets each summary too. */
 export function abilitySummariesById(
   finder: RuleSummaryFinder,
   sheet: Pick<CanonicalDatasheet, 'catalogueId' | 'id' | 'abilities' | 'keywordRules'>,
@@ -257,34 +236,27 @@ export function abilitySummariesById(
   return Object.fromEntries(sheet.abilities.map((ability, at) => [ability.id, found.abilities[at] ?? null]))
 }
 
-/**
- * An Enhancement or Detachment upgrade a unit's options offer, with the summary its Detachment's page shows (`card` in
- * `detachmentSummaries`): by its VS Data record, in the rules version of `catalogueId`. Unchanged where it names none.
- */
+/** Unchanged where it names no VS Data record. */
 export const withRecordSummary = <T extends object>(finder: RuleSummaryFinder, catalogueId: string, entry: T, record: string | undefined) =>
   record ? withSummary(entry, finder.byId(catalogueId, record)) : entry
 
-/** A mission card's summary, then each award's and action's, as `MissionCardReference` shows them. */
+/** As `MissionCardReference` shows them. */
 export const missionCardSummaries = (finder: RuleSummaryFinder, card: MissionCard) => ({
   card: finder.mission('mission-card', card.key),
   awards: (card.awards ?? []).map((award) => awardSummary(finder, award)),
   actions: (card.actions ?? []).map((action) => finder.mission('mission-action', action.id)),
 })
 
-/** Each entry with the summary beside it, where it has one. */
 const withEach = <T extends object>(entries: readonly T[], found: readonly (RecordSummary | null)[]) =>
   entries.map((entry, at) => withSummary(entry, found[at] ?? null))
 
-/** An entry with its summary beside it, or marked as having none where its page shows none. */
+/** Marked as having none where its page shows none. */
 export const withSummary = <T extends object>(entry: T, summary: RecordSummary | null): T => ({
   ...entry,
   ruleSummary: summary && servedRuleSummary(summary),
 })
 
-/**
- * A detachment as agents read it: each of its rules with VS Data's summary of it, and each Enhancement with who may take
- * it (`bearers`, the corpus's), which the summary's Bearer line leaves out.
- */
+/** `bearers` says who may take each Enhancement, which the summary's Bearer line leaves out. */
 export function detachmentWithSummaries(
   finder: RuleSummaryFinder,
   stored: CanonicalDetachment,
@@ -319,7 +291,6 @@ export function missionCardWithSummaries<T extends MissionCard>(finder: RuleSumm
   )
 }
 
-/** A rules-document section with each rule's and clarification's summary, as its page shows them. */
 export const sectionWithSummaries = (finder: RuleSummaryFinder, section: RuleSection): RuleSection => ({
   ...section,
   entries: section.entries.map((entry) =>
@@ -333,10 +304,7 @@ export const sectionWithSummaries = (finder: RuleSummaryFinder, section: RuleSec
   ),
 })
 
-/**
- * A summary as agents get it: its Markdown, then each open question, and a Stratagem's When, Target, Effect and
- * Restrictions apart where its summary is written in those parts.
- */
+/** A Stratagem's When, Target, Effect and Restrictions come apart where its summary is written in those parts. */
 export function servedRuleSummary(summary: RecordSummary): ServedRuleSummary {
   const questions = summary.questions.map((question) => `The official text leaves this open: ${question}`)
   const parts = Object.entries(summary.parts ?? {}).map(([part, blocks]) => [part, blocks.map(blockMarkdown).join('\n\n')])

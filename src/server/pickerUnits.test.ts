@@ -1,19 +1,9 @@
-import { describe, expect, it } from 'vitest'
-import { points, shelfOf } from './catalogue.fixtures'
+import { expect, it } from 'vitest'
 import { booksOffering } from '../shared/pickerUnits'
+import { intercessorSquad, spaceMarines, vsOnlyCatalogue } from './vsOnly.fixtures'
 
-describe('the books that offer a datasheet', () => {
-  const shelf = shelfOf(
-    {
-      selectionEntries: [
-        { id: 'squad', name: 'Squad', type: 'unit', costs: points(70) },
-        { id: 'old', name: 'Land Speeder [Legends]', type: 'unit', costs: points(60) },
-      ],
-    },
-    { selectionEntries: [{ id: 'other', name: 'Other Squad', type: 'unit', costs: points(80) }] },
-  )
-
-  it('exclude a book the catalogue does not hold', () => {
-    expect(booksOffering(shelf, 'squad', ['retired'])).toEqual([])
-  })
+it('leaves a book the catalogue does not hold out of the books that offer a datasheet', () => {
+  expect(booksOffering(vsOnlyCatalogue(), intercessorSquad.entryId, [spaceMarines.catalogueId, 'retired'])).toEqual([
+    spaceMarines.catalogueId,
+  ])
 })

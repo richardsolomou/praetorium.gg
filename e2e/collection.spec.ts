@@ -320,8 +320,7 @@ test('profiles show a new collection', async ({ page, browser }) => {
   const operator = await productOperator()
   await expect.poll(async () => (await operator.collectionProfile(owner, null))?.entries.length).toBe(2)
   const profileUrl = new URL(`/users/${owner}?tab=collection`, page.url()).href
-  const guestContext = await browser.newContext({ viewport: { width: 1440, height: 900 } })
-  const guest = await guestContext.newPage()
+  const guest = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage()
   await guest.goto(profileUrl)
   const shown = guest.locator('[data-player-collection]')
   for (const width of [1440, 390]) {
@@ -339,7 +338,6 @@ test('profiles show a new collection', async ({ page, browser }) => {
   const collection = page.locator('[data-player-collection]')
   await expect(collection).toContainText('31 models · 2 datasheets')
   await expect(page.getByRole('switch')).toHaveCount(0)
-  await guestContext.close()
 })
 
 test('a profile with only a wishlist offers visitors its Collection tab', async ({ page, browser }) => {
@@ -350,8 +348,7 @@ test('a profile with only a wishlist offers visitors its Collection tab', async 
   const owner = (await savedWork(page))!.owner
   const operator = await productOperator()
   await expect.poll(async () => (await operator.collectionProfile(owner, null))?.wishes.length).toBe(1)
-  const guestContext = await browser.newContext()
-  const guest = await guestContext.newPage()
+  const guest = await (await browser.newContext()).newPage()
   await guest.goto(new URL(`/users/${owner}`, page.url()).href)
   await guest.getByRole('tab', { name: 'Collection', exact: true }).click()
   const shown = guest.locator('[data-player-collection]')
@@ -359,7 +356,6 @@ test('a profile with only a wishlist offers visitors its Collection tab', async 
   // A visitor reads that the shelf is empty, not the owner's prompt to fill it.
   await expect(shown).toContainText('Nothing is on this shelf yet.')
   await expect(shown).not.toContainText('Add the models you own')
-  await guestContext.close()
 })
 
 test('collection photos are added together and removed only after confirmation', async ({ page, browser }) => {
@@ -396,8 +392,7 @@ test('collection photos are added together and removed only after confirmation',
   await expect(page.getByRole('button', { name: 'Photos of your Overlord', exact: true })).toHaveText('2 photos')
 
   const owner = (await savedWork(page))!.owner
-  const guestContext = await browser.newContext({ viewport: PHONE })
-  const guest = await guestContext.newPage()
+  const guest = await (await browser.newContext({ viewport: PHONE })).newPage()
   const status = async (reader: Page, src: string) => (await reader.request.get(new URL(src, page.url()).href)).status()
   const served = await guest.request.get(new URL(second, page.url()).href)
   expect([served.status(), served.headers()['cache-control'], await status(guest, first)]).toEqual([200, 'private, no-cache', 200])
@@ -452,7 +447,6 @@ test('collection photos are added together and removed only after confirmation',
     false,
     false,
   ])
-  await guestContext.close()
 })
 
 test('players add photos from datasheet pages and rosters, which show shared photos and a player’s own', async ({ page, browser }) => {
@@ -465,8 +459,7 @@ test('players add photos from datasheet pages and rosters, which show shared pho
   await page.goto('/collection')
   await expect(page.locator('[data-unit="Overlord"]')).toBeVisible()
 
-  const builderContext = await browser.newContext({ viewport: { width: 1440, height: 900 } })
-  const builder = await builderContext.newPage()
+  const builder = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage()
   const builderName = uniqueName('Photo builder')
   await signUp(builder, builderName)
   await builder.goto('/factions/necrons/datasheets/overlord')
@@ -504,7 +497,6 @@ test('players add photos from datasheet pages and rosters, which show shared pho
     'true',
   )
   await expect(owners).toHaveText([sharer, builderName])
-  await builderContext.close()
 })
 
 test('a reported photo is hidden from everyone but its owner until an administrator keeps it, and removal asks first', async ({
@@ -519,8 +511,7 @@ test('a reported photo is hidden from everyone but its owner until an administra
   await page.locator('[data-datasheet-photos]').getByLabel('Choose photos of your Royal Warden').setInputFiles(png('photo.png'))
   await loaded(shared(page).locator('img'))
 
-  const readerContext = await browser.newContext()
-  const reader = await readerContext.newPage()
+  const reader = await (await browser.newContext()).newPage()
   await signUp(reader, uniqueName('Photo reporter'))
   await reader.goto('/factions/necrons/datasheets/royal-warden')
   await shared(reader).click()
@@ -535,8 +526,7 @@ test('a reported photo is hidden from everyone but its owner until an administra
   await page.goto('/factions/necrons/datasheets/royal-warden')
   await expect(shared(page)).toBeVisible()
 
-  const adminContext = await browser.newContext()
-  const admin = await adminContext.newPage()
+  const admin = await (await browser.newContext()).newPage()
   await signInAsPreview(admin)
   await admin.goto('/admin')
   await admin.getByRole('tab', { name: /^Photos/ }).click()
@@ -580,7 +570,6 @@ test('a reported photo is hidden from everyone but its owner until an administra
   await expect(sharers('Recently uploaded')).toHaveCount(0)
   await reader.reload()
   await expect(shared(reader)).toHaveCount(0)
-  await Promise.all([readerContext.close(), adminContext.close()])
 })
 
 const progress = (page: Page, name: string, field: 'built' | 'painted') =>

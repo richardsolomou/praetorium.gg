@@ -6,13 +6,7 @@ import { formatList } from '../../../text'
 import { type Side, sideName } from '../../../sides'
 import { DispositionChip } from './chrome'
 
-/**
- * The Force Disposition a side plays, as one row under its mission.
- *
- * A side whose lists offer several picks one here. On an allied side, who brought each
- * is in its tooltip, because the row is for the choice, not the roster. Until the side
- * picks, every option shows at full strength, since its primary waits on the choice.
- */
+/** Until the side picks, every option shows at full strength, since its primary waits on the choice. */
 export function SideDispositionChoice({
   side,
   nameDisposition,

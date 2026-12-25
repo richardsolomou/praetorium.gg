@@ -13,7 +13,10 @@ const watchBattleSchema = z.object({
   viewerId: shortText,
   seq: z.number().int().nonnegative(),
   updatedAt: z.number().nonnegative(),
-  /** Where the watch polls `watchLive` while the phone is away; an older shell strips it and the watch only listens. */
+  /**
+   * Where the watch polls `watchLive` while the phone is away; an older shell strips it and the
+   * watch only listens.
+   */
   liveUrl: z
     .url({ protocol: /^https?$/ })
     .max(500)
@@ -70,8 +73,8 @@ export function parseWatchBattle(value: unknown): WatchBattle | null {
 }
 
 /**
- * The part of a watch snapshot anyone who may watch the battle can read: no names, cards or reminders.
- * The phone and the live endpoint both build it here, so the two agree on what a side has scored.
+ * What anyone who may watch the battle can read, so no names, cards or reminders; the phone and the
+ * live endpoint both build it here, so they agree on the score.
  */
 export function watchLive(view: BattleView, clock: BattleClock, now: number) {
   // Every seat on a side carries the side's folded score and CP, so the first seat stands for it.

@@ -22,11 +22,10 @@ import { unlinkSignInMethod } from '../signInMethods'
 import { adminCollectionPhotosSchema, collectionPhotoIdSchema } from '../../contracts/collection'
 import { collectionDatasheets } from '../../core/collection'
 
-/** Every administrator action is counted under one event, named by what was done. */
 const track = (actorId: string, action: AdminAction) =>
   app().telemetry.posthog.capture({ distinctId: actorId, event: 'admin_action', properties: { action } })
 
-/** Refuses anyone but an administrator, then counts the action once it has succeeded. */
+/** Counted only once the action has succeeded. */
 const adminAction = (action: AdminAction, work: (adminId: string) => Promise<unknown>) =>
   mutationRpc(async () => {
     const adminId = await requireAdmin()
@@ -220,7 +219,7 @@ export const adminCollectionPhotos = createServerFn({ method: 'GET' })
     }),
   )
 
-/** Names each photo's datasheet and faction, as the collection names one the current rules no longer have. */
+/** Names even a datasheet the current rules no longer have, as the collection does. */
 async function withDatasheetNames<Photo extends { entryId: string }>(photos: Photo[]) {
   const sheets = collectionDatasheets(await app().collectionUnitsFor())
   return photos.map((photo) => {

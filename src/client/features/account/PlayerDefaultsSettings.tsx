@@ -21,7 +21,6 @@ const SIZES: ChoiceOption<string>[] = GAME_SIZES.map((size) => ({
   count: pointsLabel(size.limit),
 }))
 
-/** Saved on the press, showing the choice at once; it changes what the next roster starts with. */
 export function PlayerDefaultsSettings() {
   const { data: saved = DEFAULT_PLAYER_DEFAULTS } = useQuery(playerDefaultsQuery())
   const queryClient = useQueryClient()

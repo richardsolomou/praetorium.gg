@@ -8,7 +8,6 @@ import { parseWorkspaceState, readStoredWorkspaceState, readWorkspaceState, SETU
 import { currentRosterIds } from '../../../core/retiredCatalogueIds'
 import { listUnitCount } from '../../../core/attachedUnits'
 
-/** The rosters page, where a visitor's list is listed and where signing in saves it to the account. */
 export const GUEST_PATH = '/rosters'
 const NAME = 'guest-draft'
 const KEY = 'praetorium.guest-draft'
@@ -16,12 +15,6 @@ const VERSION = 1
 /** How long after asking to save a sign-in still counts as that request, rather than a later visit. */
 const SAVE_REQUEST_WINDOW_MS = 60 * 60 * 1000
 
-/**
- * A list a visitor is building, kept on this device until an account saves it.
- *
- * `saveRequestedAt` records when the visitor last submitted sign-in from the save prompt; drafts from before
- * `updatedAt` was kept have none.
- */
 export type GuestDraft = {
   version: typeof VERSION
   id: string
@@ -49,11 +42,8 @@ export const EMPTY_SETUP: RosterSetup = {
 }
 
 /**
- * A visitor's list from a setup, an import or a copy. It stays private in this browser; claiming it applies the
- * player's default visibility.
- *
- * Its id is made here because saving a list by an id its owner already holds updates that row, so a claim that is
- * sent again after a reload lands on the list it already made rather than a second one.
+ * Its id is made here because saving by an id its owner already holds updates that row, so a claim sent again after a
+ * reload makes no second list.
  */
 export function guestDraftOf(draft: Omit<RosterDraft, 'id'>): GuestDraft {
   return { version: VERSION, id: crypto.randomUUID(), draft: { ...draft, visibility: 'private' }, updatedAt: Date.now() }
@@ -128,8 +118,8 @@ export function readGuestDraft(): GuestDraft | null {
 let peeked: { stored: string | null; tab: string | null; guest: GuestDraft | null } | null = null
 
 /**
- * The draft `readGuestDraft` would return, without moving a tab's copy to the device, for rendering; it returns the
- * same object until either copy changes, as `useSyncExternalStore` needs.
+ * Reads without moving a tab's copy to the device, returning the same object until either copy changes, as
+ * `useSyncExternalStore` needs.
  */
 export function peekGuestDraft(): GuestDraft | null {
   let stored: string | null = null
@@ -162,10 +152,7 @@ export function writeGuestDraft(draft: GuestDraft) {
   }
 }
 
-/**
- * Keeps an edit from the builder, dated now. One that changes nothing is not written, since another tab hears every
- * write as a change and would start its builder again.
- */
+/** An edit that changes nothing is not written, since another tab hears every write as a change and would start its builder again. */
 export function editGuestDraft(guest: GuestDraft, draft: GuestDraft['draft']) {
   const kept = readGuestDraft()
   if (kept?.id === guest.id && JSON.stringify(kept.draft) === JSON.stringify(draft)) return true
@@ -214,5 +201,4 @@ export function clearGuestDraft() {
   markGuestDraft(false)
 }
 
-/** What `saveRoster` is sent to keep a visitor's list under their new account. */
 export const claimInput = (guest: GuestDraft): RosterDraft => ({ ...guest.draft, id: guest.id })

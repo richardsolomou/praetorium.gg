@@ -1,6 +1,5 @@
 import type { MarkerPlacementKind } from '../../../core/missionSelections'
 
-/** How each marker action reads at the table: which actions to record and what the card counts. */
 export const MARKER_PLACEMENT_COPY: Record<
   MarkerPlacementKind,
   { label: string; intro: string; ruledOut: string; counted: string; terrain?: true }

@@ -8,9 +8,8 @@ import { pageSection, SectionLink } from '../../components/pageSections'
 const battles = pageSection('/battles')
 
 /**
- * A battle link the service does not know yet. A battle created on a device reaches the
- * service a moment after its creator's screen shows the link, so this keeps asking and opens
- * the battle once it arrives; a link that never names one stays here.
+ * A battle created on a device reaches the service a moment after its creator's screen shows the link, so
+ * this keeps asking until it arrives.
  */
 export function BattleNotFound({ token }: { token: string }) {
   const router = useRouter()

@@ -15,7 +15,6 @@ import { RosterChoices } from '../../rosters/RosterChoices'
 import type { SavedRoster } from '../../rosters/rosterLibrary'
 import type { RosterProblem } from '../../rosters/RosterSummary'
 
-/** The lists an army may field in a battle: your own, those friends lent you, and for a referee the player's public lists. */
 export function RosterChooser({
   open,
   onOpenChange,
@@ -50,16 +49,13 @@ export function RosterChooser({
   selectedId: string | null
   loading: boolean
   pending: boolean
-  /** The list being fielded now, whose row shows it. */
   busyId: string | null
   onChoose: (roster: SavedRoster, problem?: RosterProblem | null) => void
-  /** Hands over to the battle's size, when no list fits the one it has. */
   onChangeSize: () => void
   error: string | null
 }) {
   const changingSize = useRef(false)
   const filter = useRosterChoiceFilter({ rosters, lent })
-  // A referee chooses for a player, who brings their own lists; a place the table plays brings the viewer's.
   const forPlayer = forArmy && !forArmy.isViewer && !forArmy.automated ? forArmy.playerName : null
   return (
     <Dialog
@@ -78,7 +74,6 @@ export function RosterChooser({
             {forPlayer ? `Choose ${forPlayer}’s roster` : forArmy?.automated ? 'Choose a roster' : 'Choose your roster'}
           </DialogTitle>
           <DialogDescription>
-            {/* Nobody signs in to a place the table plays, so the army it brings comes from the viewer's lists. */}
             {forArmy?.automated ? 'One of your own lists, for a place you play. ' : ''}
             {forPlayer ? `One of ${forPlayer}’s public lists, or one of yours. ` : ''}
             {requiredLimit === null ? 'Your rosters.' : `Rosters built for ${pointsLabel(requiredLimit)}${orSmaller ? ' or fewer' : ''}.`}
