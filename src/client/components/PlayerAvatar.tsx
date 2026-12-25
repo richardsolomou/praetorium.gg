@@ -16,7 +16,8 @@ export function PlayerAvatar({ name, image, className = 'size-9' }: { name: stri
       {image && image !== brokenImage ? (
         <img src={image} alt="" className="size-full object-cover" onError={() => setBrokenImage(image)} />
       ) : (
-        <span>{name.trim().charAt(0) || '?'}</span>
+        // A whole character: half an emoji can't be sent as UTF-8, so the browser's first render would differ from the page.
+        <span>{[...name.trim()][0] ?? '?'}</span>
       )}
     </span>
   )
