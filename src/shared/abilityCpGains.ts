@@ -122,7 +122,7 @@ function* detachmentRules(loaded: LoadedCatalogue, roster: Pick<GainRoster, 'cat
  * The CP the rules of the Detachments a list buys gain each time an event happens, as Heroes of Legend's for completing an
  * Oath's Deed: the `cpGain` of each rule VS Data gives the Detachment, read by the rule's own ID (`vsDetachmentRules`),
  * never by its card's words, one per rule. A rule's gain at a fixed moment has no holder in the army to reach that moment
- * with, so it is left out, and an `{ unresolved }` one is claimed by name instead (`detachmentClaimCpGains`).
+ * with, so it is claimed by name instead, as an `{ unresolved }` one is (`detachmentClaimCpGains`).
  */
 export function detachmentEventCpGains(
   loaded: LoadedCatalogue,
@@ -136,10 +136,15 @@ export function detachmentEventCpGains(
   return gains.slice(0, EVENT_CP_GAINS_MAX)
 }
 
-/** The Detachment rules a list buys whose gain a roll, an event or a choice decides (`cpGainClaim`), one per rule. */
+/**
+ * The Detachment rules a list buys whose gain a roll, an event or a choice decides (`cpGainClaim`), one per rule, and those
+ * at a fixed moment, which no unit holds to be asked about at.
+ */
 const detachmentClaimCpGains = (loaded: LoadedCatalogue, roster: Pick<GainRoster, 'catalogueId' | 'detachmentIds'>) =>
   [...detachmentRules(loaded, roster)].flatMap(({ ability, facts }) =>
-    facts?.cpGainClaim ? [{ ability, ...(facts.cpGainTerms ? { terms: facts.cpGainTerms } : {}) }] : [],
+    facts?.cpGainClaim || facts?.cpGain
+      ? [{ ability, ...(facts.cpGainTerms || facts.cpGain ? { terms: facts.cpGainTerms ?? facts.cpGain } : {}) }]
+      : [],
   )
 
 /** The claims a list freezes, its Detachments' rules first and then its picks' abilities in list order, one per name. */

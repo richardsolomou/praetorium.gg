@@ -5,7 +5,14 @@ import type { CombatFacts } from '../core/combatReading'
 import type { CombatReading, CombatRuleChoice, CombatRuleEffect, CombatTarget } from '../core/combatRules'
 import { ACTIVATED_CONDITION, combatTextKey, LEADING_CONDITION, type RuleQuestion, UNSTATED_CONDITION } from '../core/combatRuleCompiler'
 import { REMINDER_TIMINGS_MAX, type ReminderPhase, type ReminderTiming } from '../core/reminders'
-import { CP_CLAIM_EVENTS, CP_CLAIM_SUBJECTS, CP_GAIN_CONDITIONS, CP_GAIN_EVENTS, type CpGainTerms } from '../core/abilityCp'
+import {
+  CP_CLAIM_EVENTS,
+  CP_CLAIM_SUBJECTS,
+  CP_GAIN_CONDITIONS,
+  CP_GAIN_EVENTS,
+  cpGainRollSchema,
+  type CpGainTerms,
+} from '../core/abilityCp'
 import { ADVANCE_AND_CHARGE } from '../core/unitReach'
 import type {
   CharacteristicChange,
@@ -384,11 +391,11 @@ const cpGainTimingSchema = z.union([
   z.strictObject({ at: z.enum(['round-start', 'round-end']), firstRoundOnly: z.literal(true).optional() }),
 ])
 /**
- * What a rule's 1 CP needs besides its moment or event (vs-data#551): a roll of `min` on one D6 or the sum of `dice`, with
+ * What a rule's 1 CP needs besides its moment or event (vs-data#551): a roll of `min` on one D6 or the sum of two (`dice`), with
  * `bonus` added while a condition only the summary gives holds, and any further condition only the summary gives.
  */
 const cpGainNeeds = {
-  roll: z.strictObject({ min: z.int().min(2), dice: z.int().min(2).optional(), bonus: z.int().min(1).optional() }).optional(),
+  roll: z.strictObject(cpGainRollSchema.shape).optional(),
   conditional: z.literal(true).optional(),
 }
 /**
@@ -1649,7 +1656,7 @@ function combatOf(combat: z.infer<typeof combatSchema>): CombatFacts {
 }
 
 /** The blocks that say what a rule does outside a fight, beside a record that writes no combat block (`statesElsewhere`). */
-const ELSEWHERE = ['movement', 'battleShock', 'heals', 'enemyChanges', 'coreStratagems'] as const
+const ELSEWHERE = ['movement', 'battleShock', 'heals', 'restores', 'enemyChanges', 'coreStratagems'] as const
 const PLACEMENTS = ['1:1', '1:0', '0:1', '0:0']
 /**
  * What a rule that lets destroyed models attack does in a fight (`combatRetaliations`): for the rule's own unit or model,
@@ -1657,10 +1664,7 @@ const PLACEMENTS = ['1:1', '1:0', '0:1', '0:0']
  * work out: an attack in answer to an enemy, which the unit's own attack already shows, one on a friendly unit nearby, one
  * under a further condition, one with several entries, or one some of the unit's models stay on another roll for.
  */
-function extraAttacksCombatOf(
-  entries: z.infer<typeof extraAttacksSchema>,
-  stratagemTarget: CombatTarget | null | undefined,
-): CombatFacts | null {
+function extraAttacksCombatOf(entries: z.infer<typeof extraAttacksSchema>, stratagemTarget: CombatTarget | undefined): CombatFacts | null {
   const [entry, ...others] = entries
   if (!entry || others.length || entry.kind !== 'after-destroyed' || entry.to === 'friendly' || entry.conditional) return null
   // A model that shoots is destroyed in either phase, and one shot down is engaged with no attacker to fight.

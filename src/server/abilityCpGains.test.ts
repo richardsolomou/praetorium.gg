@@ -83,6 +83,7 @@ function loadedRelease() {
       rule(`host.test.${profile}`, name, { cpGain }, profile === 'unproven' ? [] : [`bsdata.${profile}`]),
     ),
     rule('host.test.cunning', 'Labyrinthine Cunning', { cpGain: { unresolved: 'the player chooses the CP' } }),
+    rule('host.test.vigilance', 'Ceaseless Vigilance', { cpGain: { timing: { at: 'round-start' } } }),
   ])
   return onRoster(
     bookOf({
@@ -103,7 +104,10 @@ function loadedRelease() {
             unit: { 'host.warrior': definition('Warrior', { faction: 'host', keywords: [], sizes: [1] }) },
             model: { 'host.warrior.model': definition('Warrior', { unit: 'host.warrior', min: 1, max: 1, wargear: {} }) },
             detachment: {
-              'host.companions': definition('Companions', { faction: 'host', rules: ['host.test.oath', 'host.test.cunning'] }),
+              'host.companions': definition('Companions', {
+                faction: 'host',
+                rules: ['host.test.oath', 'host.test.cunning', 'host.test.vigilance'],
+              }),
             },
           },
         },
@@ -113,7 +117,14 @@ function loadedRelease() {
         () => undefined,
       ),
       facts,
-      abilities: { records, names: { 'host.test.oath': 'Heroes of Legend', 'host.test.cunning': 'Labyrinthine Cunning' } },
+      abilities: {
+        records,
+        names: {
+          'host.test.oath': 'Heroes of Legend',
+          'host.test.cunning': 'Labyrinthine Cunning',
+          'host.test.vigilance': 'Ceaseless Vigilance',
+        },
+      },
     },
   )
 }
@@ -271,9 +282,19 @@ it('claims a gain VS Data types as it claimed it unresolved, with its terms, and
   expect(state.players[0]!.units[0]!.cpGains).toContainEqual({ ability: 'Coordinated Leadership', timing: ends, roll: { min: 4 } })
   expect(validate(state, ALICE, { kind: 'adjust-cp', delta: 1, claim: 'Command Uplink' })).toBeNull()
   // Terms a later version words leave the claim, never the list, out of reach of this one.
-  const later = JSON.parse(JSON.stringify(attach).replaceAll('stratagem-target', 'a-later-event'))
-  const read = claimAbilityCpGains(reduceBattle(PLAYERS, companionsBattle(commandSchema.parse(later))), 0)
-  expect(read.find(({ ability: name }) => name === 'Command Uplink')).toEqual({ ability: 'Command Uplink' })
+  const later = JSON.parse(JSON.stringify(attach).replaceAll('stratagem-target', 'a-later-event').replaceAll('"min":4', '"min":"later"'))
+  const read = reduceBattle(PLAYERS, companionsBattle(commandSchema.parse(later)))
+  expect(claimAbilityCpGains(read, 0).slice(1)).toEqual([{ ability: 'Command Uplink' }, { ability: 'Coordinated Leadership' }])
+  expect(read.players[0]!.units[0]!.cpGains).toContainEqual({ ability: 'Coordinated Leadership', timing: ends })
+})
+
+// No unit holds a Detachment's rule, so none is asked about its moment.
+it('claims a Detachment rule’s gain at a fixed moment by name, as it claims one a choice decides', () => {
+  const state = reduceBattle(PLAYERS, companionsBattle(companionsAttach(true)))
+  expect(claimAbilityCpGains(state, 0)).toEqual([
+    { ability: 'Labyrinthine Cunning' },
+    { ability: 'Ceaseless Vigilance', terms: { timing: { moment: 'round-start', phase: null, turn: 'either' } } },
+  ])
 })
 
 // As an older server stores the list, and an older client reads a newer log, with no claims frozen.

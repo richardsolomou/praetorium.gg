@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { reminderDue, type ReminderMoment, type ReminderTiming, reminderTimingSchema } from './reminders'
-import type { Phase } from './battlePhases'
+import { REMINDER_PHASES, reminderDue, type ReminderMoment, type ReminderTiming, reminderTimingSchema } from './reminders'
+import { type Phase, TURN_SCOPES } from './battlePhases'
 
 /**
  * What must hold of the unit with the ability as its moment comes: set up on the battlefield (`on-battlefield`), or the
@@ -9,11 +9,11 @@ import type { Phase } from './battlePhases'
 export const CP_GAIN_CONDITIONS = ['on-battlefield', 'warlord'] as const
 export type CpGainCondition = (typeof CP_GAIN_CONDITIONS)[number]
 
-/** The roll a gain needs: `min` on one D6 or the sum of `dice`, `bonus` added while a condition only the rule gives holds. */
+/** The roll a gain needs: `min` on one D6 or the sum of two (`dice`), `bonus` added while a condition only the rule gives holds. */
 export const cpGainRollSchema = z.object({
-  min: z.number().int().min(2).max(36),
-  dice: z.number().int().min(2).max(6).optional(),
-  bonus: z.number().int().min(1).max(6).optional(),
+  min: z.int().min(2).max(12),
+  dice: z.literal(2).optional(),
+  bonus: z.int().min(1).max(6).optional(),
 })
 export type CpGainRoll = z.infer<typeof cpGainRollSchema>
 /** What only the player can settle of a gain: a roll of their own, and a further condition its rule's summary gives. */
@@ -56,8 +56,8 @@ export const cpGainTermsSchema = z.object({
   timing: reminderTimingSchema.optional(),
   during: z
     .object({
-      phase: z.enum(['command', 'movement', 'shooting', 'charge', 'fight']),
-      turn: z.enum(['your-turn', 'opponent-turn', 'either']),
+      phase: z.enum(REMINDER_PHASES),
+      turn: z.enum(TURN_SCOPES),
     })
     .optional(),
   event: z.enum(CP_CLAIM_EVENTS).optional(),

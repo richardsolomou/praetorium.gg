@@ -579,8 +579,9 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
                       ability: name,
                       timing: reminderTimingSchema,
                       condition: z.enum(CP_GAIN_CONDITIONS).optional(),
-                      roll: cpGainRollSchema.optional(),
-                      conditional: z.literal(true).optional(),
+                      // As a claim's terms: one a later version words is dropped, never the list with it.
+                      roll: cpGainRollSchema.optional().catch(undefined),
+                      conditional: z.literal(true).optional().catch(undefined),
                     }),
                   )
                   .max(CP_GAINS_MAX)
