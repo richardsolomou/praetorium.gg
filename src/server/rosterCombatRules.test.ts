@@ -66,7 +66,7 @@ describe("the rules a list's army, its bought Detachment and their Stratagems br
           [gladiusTaskForce.id]: record('Gladius Task Force', {
             faction: army,
             rules: [ruleOf('agenda'), ruleOf('muster'), ruleOf('brood')],
-            stratagems: ['volley', 'feint', 'withdraw', 'ambush', 'snare', 'defiance', 'vow'].map(ruleOf),
+            stratagems: ['volley', 'feint', 'withdraw', 'ambush', 'snare', 'defiance', 'vow', 'dash'].map(ruleOf),
           }),
         },
       },
@@ -90,7 +90,8 @@ describe("the rules a list's army, its bought Detachment and their Stratagems br
   // block back. Of the core Stratagems, Rapid Ingress's record writes no combat, and nor does Fire Overwatch's, which shoots
   // all the same. Brood fights,
   // but only under another Army Faction than this list's. Snare only slows an enemy unit. Defiance lets this squad's
-  // destroyed models fight, though its record says it changes no attack, and Vow only a unit this squad is not.
+  // destroyed models fight, though its record says it changes no attack, and Vow only a unit this squad is not, as Dash
+  // moves only such a unit.
   const outside = textFactsOfVsData({ combat: null })
   const slowed = { units: 'selected', withinInches: 12, after: 'stratagem-used', lasts: 'phase', changes: { move: -2 } }
   const stays = (keywords: string[]) =>
@@ -113,9 +114,13 @@ describe("the rules a list's army, its bought Detachment and their Stratagems br
         [`ability:${ruleOf('volley')}`]: shooting,
         [`ability:${ruleOf('withdraw')}`]: outside,
         [`ability:${ruleOf('ambush')}`]: textFactsOfVsData({ combat: { unresolved: 'Not read yet.' } }),
-        [`ability:${ruleOf('snare')}`]: textFactsOfVsData({ enemyChanges: [slowed] }),
+        [`ability:${ruleOf('snare')}`]: textFactsOfVsData({ enemyChanges: [slowed], stratagemTarget: { keywords: ['INFANTRY'] } }),
         [`ability:${ruleOf('defiance')}`]: stays(['INFANTRY']),
         [`ability:${ruleOf('vow')}`]: stays(['TERMINATOR']),
+        [`ability:${ruleOf('dash')}`]: textFactsOfVsData({
+          movement: [{ kind: 'extra-move', to: 'unit', move: 'normal', distance: 6, when: 'stratagem-used' }],
+          stratagemTarget: { keywords: ['TERMINATOR'] },
+        }),
         'ability:core.command-re-roll': shooting,
         'ability:core.rapid-ingress': textFactsOfVsData({}),
       },
@@ -133,6 +138,7 @@ describe("the rules a list's army, its bought Detachment and their Stratagems br
           [ruleOf('snare')]: 'Snare',
           [ruleOf('defiance')]: 'Defiance',
           [ruleOf('vow')]: 'Vow',
+          [ruleOf('dash')]: 'Dash',
         },
       },
     },

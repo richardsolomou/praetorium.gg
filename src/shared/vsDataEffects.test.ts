@@ -1304,6 +1304,33 @@ it('works out what a Stratagem lets destroyed models do, for the units it can be
     extraAttacks: [{ kind: 'reaction', attack: 'shoot', to: 'unit', after: 'stratagem-used', onlyTriggering: true }],
     combat: null,
   })
-  const listed = [read(instead({ kind: 'for-models', keywords: ['CHARACTER'] })), read({}, { oneOf: [target, target] }), shot]
+  const listed = [read(instead({ kind: 'for-models', keywords: ['CHARACTER'] })), read({}, { unresolved: 'Not typed.' }), shot]
   expect(listed.map((facts) => [facts.uncalculated, facts.combat, actsOutsideCombat(facts)])).toEqual(listed.map(() => [true, null, false]))
+})
+
+// A Stratagem without a combat block has only its record's target to say which units it is for (vs-data#550).
+it('gives a Stratagem its target’s units where all it does is done by or to that unit', () => {
+  const scouts = { keywords: ['PHOBOS'], excludedKeywords: ['MONSTER'] }
+  const move = { kind: 'extra-move', to: 'unit', move: 'normal', distance: 6, when: 'stratagem-used' }
+  const units = (movement: object[], stratagemTarget: object = scouts, beside: object = {}) =>
+    textFactsOfVsData({ movement, stratagemTarget, ...beside }).stratagemTarget
+  expect([
+    units([move]),
+    units([move], { oneOf: [scouts, { keywords: ['WYCHES'] }] }),
+    units([move], { count: 1 }),
+    units([{ ...move, move: 'embark' }]),
+    units([{ ...move, to: 'friendly', withinInches: 6 }]),
+    units([move], scouts, { combat: { unresolved: 'Not read.' } }),
+    units([move], scouts, { targeting: { unresolved: 'Not read.' } }),
+    units([move], { unresolved: 'Not typed.' }),
+  ]).toEqual([
+    { allowed: [['phobos']], excluded: ['monster'] },
+    { allowed: [['phobos'], ['wyches']], excluded: [] },
+    { allowed: [], excluded: [] },
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+  ])
 })

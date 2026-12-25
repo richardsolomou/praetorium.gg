@@ -2,6 +2,7 @@ import type { EnemyEffect } from './enemyEffects'
 import type { AttachmentClaim } from './attach'
 import type { ChoiceExtraUse, ChoiceOverride, ChoicePick, ChoiceRestriction, ChoiceSelection, StatedAllowance } from './battleChoices'
 import type { CombatFacts } from './combatReading'
+import type { CombatTarget } from './combatRules'
 import type { ReminderSuggestion } from './reminders'
 import type { SplitsUnit } from './unitSplit'
 import type { CpGainTerms, FrozenCpGain, FrozenEventCpGain } from './abilityCp'
@@ -236,6 +237,11 @@ export type TextFacts = {
    * Stratagems: the simulator doesn't calculate the rule, but its record is no gap.
    */
   statesElsewhere?: true
+  /**
+   * The units a Stratagem without a combat block is for, by its typed target, where all it does is done by or to the unit it
+   * targets: the simulator offers it to no other.
+   */
+  stratagemTarget?: CombatTarget
 }
 
 export type WeaponAbilityGrant = { keyword: string; recipients: string; exclusions?: string; profileTypes: string[] }

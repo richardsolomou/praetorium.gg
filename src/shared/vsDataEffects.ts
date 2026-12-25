@@ -1657,6 +1657,9 @@ function combatOf(combat: z.infer<typeof combatSchema>): CombatFacts {
 
 /** The blocks that say what a rule does outside a fight, beside a record that writes no combat block (`statesElsewhere`). */
 const ELSEWHERE = ['movement', 'battleShock', 'heals', 'restores', 'enemyChanges', 'coreStratagems'] as const
+/** The blocks beside `combat` that say nothing a rule does. */
+export const STATE_NO_EFFECT = new Set<string>(['references', 'reminder', 'combat'])
+const ON_TARGET = new Set<string>([...ELSEWHERE, 'extraAttacks', 'targeting'])
 const PLACEMENTS = ['1:1', '1:0', '0:1', '0:0']
 /**
  * What a rule that lets destroyed models attack does in a fight (`combatRetaliations`): for the rule's own unit or model,
@@ -1985,22 +1988,57 @@ const detailConditionsSchema = z.object({
     .optional()
     .catch(undefined),
 })
-const stratagemTargetSchema = z.object({
+const targetUnitsSchema = z.object({
+  // One VS Data holds back is no target at all, never any unit.
+  unresolved: z.undefined().optional(),
   keywords: selectors.optional(),
   anyOf: z.array(z.object({ keywords: selectors })).optional(),
   excludedKeywords: selectors.optional(),
-  oneOf: z.undefined().optional(),
 })
+const stratagemTargetSchema = z.union([
+  z.object({ oneOf: z.array(targetUnitsSchema).min(1) }),
+  targetUnitsSchema.transform((target) => ({ oneOf: [target] })),
+])
 /**
- * The units a Stratagem can be used on, as compaction carries its typed target beside `extraAttacks`: every keyword of one
- * alternative. Undefined where it types none, or two targets the player chooses between.
+ * The units a Stratagem can be used on, as compaction carries its typed target beside its effects: every keyword of one
+ * alternative, of either target where the player chooses between two (`oneOf`). A target naming no keyword is any unit.
+ * Undefined where VS Data types none.
  */
 function stratagemTargetOf(blocks: Readonly<Record<string, unknown>>): CombatTarget | undefined {
   const target = stratagemTargetSchema.safeParse(blocks.stratagemTarget)
   if (!target.success) return undefined
-  const { keywords = [], anyOf = [{ keywords: [] }], excludedKeywords = [] } = target.data
-  const allowed = anyOf.map((alternative) => [...keywords, ...alternative.keywords].map(lower)).filter((all) => all.length)
-  return { allowed, excluded: excludedKeywords.map(lower) }
+  const { oneOf } = target.data
+  const allowed = oneOf.flatMap(({ keywords = [], anyOf = [{ keywords: [] }] }) =>
+    anyOf.map((alternative) => [...keywords, ...alternative.keywords].map(lower)),
+  )
+  // A unit one of two targets leaves out can still be the other.
+  const [first, ...others] = oneOf.map(({ excludedKeywords = [] }) => excludedKeywords.map(lower))
+  const excluded = first!.filter((left) => others.every((other) => other.includes(left)))
+  return { allowed: allowed.every((all) => all.length) ? allowed : [], excluded }
+}
+const OTHER_UNITS = new Set(['friendly', 'led-unit', 'embarked'])
+/**
+ * Whether everything a Stratagem does is read, and done by or to the unit it targets, so its target says which units it is
+ * for. One that reaches units nearby, or moves a unit into or out of a TRANSPORT, is for a unit its target doesn't name too.
+ */
+function actsOnItsTarget(blocks: Readonly<Record<string, unknown>>) {
+  const stated = EFFECT_BLOCKS.filter((block) => !STATE_NO_EFFECT.has(block) && blocks[block] !== undefined)
+  if (blocks.combat || !stated.length || !stated.every((block) => ON_TARGET.has(block) && blockOf(blocks, block))) return false
+  const movement = blockOf(blocks, 'movement') ?? []
+  const { tests = [], modifiers = [], clears = [] } = blockOf(blocks, 'battleShock') ?? {}
+  const entries = [
+    ...movement,
+    ...(blockOf(blocks, 'extraAttacks') ?? []),
+    ...(blockOf(blocks, 'targeting') ?? []),
+    ...(blockOf(blocks, 'restores')?.entries ?? []),
+    ...tests,
+    ...modifiers,
+    ...clears,
+  ]
+  return (
+    !entries.some((entry) => 'to' in entry && OTHER_UNITS.has(entry.to)) &&
+    !movement.some((entry) => entry.kind === 'transport' || (entry.kind === 'extra-move' && entry.move.endsWith('embark')))
+  )
 }
 /** The conditions compaction carries from a record's `detail`, beside its blocks: neither is an effect of its own. */
 function detailConditions(blocks: Readonly<Record<string, unknown>>): Pick<TextFacts, 'armyFaction' | 'factionReplacement'> {
@@ -2058,13 +2096,14 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
   ]
   const targeting = blockOf(blocks, 'targeting')
   const extraAttacks = blockOf(blocks, 'extraAttacks')
+  const stratagemTarget = stratagemTargetOf(blocks)
   // One rule states one of the two, never beside a combat block of its own.
   const statedCombat = blocks.combat
     ? null
     : targeting && !extraAttacks
       ? targetingCombatOf(targeting)
       : extraAttacks && !targeting
-        ? extraAttacksCombatOf(extraAttacks, stratagemTargetOf(blocks))
+        ? extraAttacksCombatOf(extraAttacks, stratagemTarget)
         : null
   const overwatchHits = overwatchHitsOf(coreStratagems ?? [])
   // A rule's own reminder says when a player acts on it; the moves, Battle-shock tests, heals and CP it states say so where
@@ -2300,6 +2339,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
     ...(fightBlocks.length ? { fightBlocks } : {}),
     ...(unreadEffects ? { unreadEffects: true } : {}),
     ...(blocks.combat === undefined && ELSEWHERE.some((block) => blockOf(blocks, block)) ? { statesElsewhere: true } : {}),
+    ...(stratagemTarget && actsOnItsTarget(blocks) ? { stratagemTarget } : {}),
     // An improved weapon's own line holds the whole gain (`withWeaponUpgrade`), so the reading VS Data leaves empty beside
     // it is not a rule the simulator failed to calculate.
     combat:
@@ -2354,6 +2394,7 @@ const NO_EFFECT = new Set<keyof TextFacts>([
   'splitsUnit',
   // Says only that a rule in no fight is recorded, and what it does is placed by the facts above.
   'statesElsewhere',
+  'stratagemTarget',
 ])
 /**
  * VS Data's reason for a `cpGain` it leaves unresolved because the rules exempt the CP from the 1 CP a battle round, as

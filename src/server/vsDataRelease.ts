@@ -15,6 +15,7 @@ import { statedOption, vsOptionStatements } from '../shared/vsDataOptionLimits'
 import { servedOptions } from '../shared/vsDataServedOptions'
 import {
   EFFECT_BLOCKS,
+  STATE_NO_EFFECT,
   triggeredBattleShockBlock,
   untriggeringBattleShockBlock,
   type VsDataEffectsFile,
@@ -431,10 +432,11 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
     )
     if (unread.length) blocks.unread = unread
     Object.assign(blocks, detailConditionsOf(facts.data.fields.detail))
-    // Whom a Stratagem can be used on, which `extraAttacks` leaves to it, so its destroyed models' attacks are offered to
-    // no other unit.
-    const targeted = blocks.extraAttacks === undefined ? null : targetedSchema.safeParse(facts.data.fields.stratagem)
-    if (targeted?.success) blocks.stratagemTarget = targeted.data.target
+    const acts = EFFECT_BLOCKS.some((block) => !STATE_NO_EFFECT.has(block) && blocks[block] !== undefined)
+    // Whom a Stratagem can be used on, which its effects leave to it, so one without a combat block is offered to no other
+    // unit. A target on the enemy's side says nothing of the player's own units.
+    const target = acts && !blocks.combat ? targetedSchema.safeParse(facts.data.fields.stratagem).data?.target : undefined
+    if (target && !('unresolved' in target) && target.side !== 'enemy') blocks.stratagemTarget = target
     if (!Object.keys(blocks).length) continue
     const references = z.array(refSchema).optional().parse(blocks.references)
     if (references) blocks.references = [...new Set(references.flatMap((reference) => names.get(vsDataKey(reference)) ?? []))]

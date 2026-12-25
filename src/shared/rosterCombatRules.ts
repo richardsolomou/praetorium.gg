@@ -29,6 +29,7 @@ import { recordedCombatText, type CombatFacts } from '../core/combatReading'
 import {
   type CombatRule,
   type CombatRuleJudge,
+  type CombatTarget,
   combatRuleChoices,
   combatRuleProjected,
   judgedCombatRule,
@@ -915,6 +916,11 @@ const ownRecordFacts = (facts: TextFacts | undefined): TextFacts =>
       ? { ...facts, combat: unstatedCombat(facts) }
       : facts
 
+const targeted = new WeakMap<CombatTarget, CombatFacts>()
+/** A Stratagem's combat for the units its record's typed target names, the same object at each read, as a unit's rules are kept by it. */
+const forTarget = (combat: CombatFacts, target: CombatTarget) =>
+  remember(targeted, target, () => ({ ...combat, judging: { ...combat.judging, target } }))
+
 /** VS Data's record of the Fire Overwatch Stratagem, which shoots as Snap Shooting (Core Rules 15.08 and 15.09). */
 const FIRE_OVERWATCH = 'core.fire-overwatch'
 
@@ -1258,10 +1264,8 @@ function rosterCombatRules(
     const recorded = (facts: TextFacts | undefined, leftOut = actsOutsideCombat): (TextFacts & { combat: CombatFacts }) | null => {
       if (!facts) return { combat: UNRECORDED_COMBAT }
       if (leftOut(facts) || grantsHeld(facts)) return null
-      return {
-        ...facts,
-        combat: facts.combat ? withUnreadPlacements(facts.combat) : facts.noCombat ? UNREAD_COMBAT : unstatedCombat(facts),
-      }
+      const combat = facts.combat ? withUnreadPlacements(facts.combat) : facts.noCombat ? UNREAD_COMBAT : unstatedCombat(facts)
+      return { ...facts, combat: facts.stratagemTarget ? forTarget(combat, facts.stratagemTarget) : combat }
     }
     // A unit's own copy of a record stands in for the record only where the record states a combat block, which the copy
     // then reads (`heldRecordCombat`), never its words.

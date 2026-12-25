@@ -1371,7 +1371,7 @@ it('reads moving over every model and terrain, and a Battle-shock test for the u
 })
 
 // A Stratagem's destroyed models that fight name no unit but the one its own target types (vs-data#550).
-it('keeps a Stratagem’s typed target beside the attacks it gives, and beside nothing else', () => {
+it('keeps a Stratagem’s typed target beside what it does, but no enemy unit it targets', () => {
   fs.rmSync(directory, { recursive: true })
   const target = { count: 1, entity: 'unit', keywords: ['NECRONS'], side: 'friendly' }
   const extraAttacks = [{ kind: 'after-destroyed', attack: 'fight', to: 'unit', when: 'with-unit', lasts: 'phase' }]
@@ -1386,13 +1386,23 @@ it('keeps a Stratagem’s typed target beside the attacks it gives, and beside n
       },
     },
   })
-  writeFiles(directory, vsDataReleaseFiles([withFields('fights', { extraAttacks, combat: null }), withFields('moves', { combat: null })]))
+  const enemyChanges = [{ units: 'selected', withinInches: 12, after: 'stratagem-used', lasts: 'phase', changes: { move: -2 } }]
+  const enemy = { limit: 'phase', when: { at: 'phase', after: 'enemy-set-up' }, target: { ...target, side: 'enemy' } }
+  writeFiles(
+    directory,
+    vsDataReleaseFiles([
+      withFields('fights', { extraAttacks, combat: null }),
+      withFields('nothing', { combat: null }),
+      withFields('slows', { enemyChanges, stratagem: enemy }),
+    ]),
+  )
   const file = `${directory}.json`
   compactVsDataRelease(directory, file)
   const { effects } = JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8'))
-  expect([effects['ability:necrons.test.fights'], effects['ability:necrons.test.moves']]).toEqual([
+  expect(['fights', 'nothing', 'slows'].map((id) => effects[`ability:necrons.test.${id}`])).toEqual([
     { extraAttacks, combat: null, stratagemTarget: target },
     { combat: null },
+    { enemyChanges },
   ])
 })
 
