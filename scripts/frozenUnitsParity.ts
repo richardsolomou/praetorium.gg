@@ -1,9 +1,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { parseArgs } from 'node:util'
 import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 import { compareFrozen, freezeLists, frozenGate, readFrozenFile } from './lib/frozenUnitsParity'
+import { gateArguments } from './lib/gateArguments'
 import { savedLists } from './lib/vsDataRosterParity'
 
 /**
@@ -24,23 +24,11 @@ import { savedLists } from './lib/vsDataRosterParity'
  *
  * Each file names the fields it froze. A base file that predates a field, such as one written before the gate froze
  * `startsEmbarkedIn`, leaves that field `null` and listed in `unchecked`: no list is checked on it. To check it, write the
- * base file with this projection: in the base checkout, take this branch's `scripts/frozenUnitsParity.ts` and
- * `scripts/lib/frozenUnitsParity.ts` (`git checkout <branch> -- <both paths>`), run it, then restore them.
+ * base file with this projection: in the base checkout, take this branch's `scripts/frozenUnitsParity.ts`,
+ * `scripts/lib/frozenUnitsParity.ts` and `scripts/lib/gateArguments.ts` (`git checkout <branch> -- <the three paths>`), run
+ * it, then restore them.
  */
-const { values, positionals } = parseArgs({
-  options: {
-    out: { type: 'string', default: 'data-dev/frozen-units.json' },
-    against: { type: 'string' },
-    gate: { type: 'boolean', default: false },
-  },
-  allowPositionals: true,
-})
-// The run writes `--out` before it reads `--against`, so one file for both would compare the run with itself.
-if (values.against && path.resolve(values.against) === path.resolve(values.out)) {
-  throw new Error('--out and --against name the same file; give each side its own')
-}
-const directory = path.resolve(positionals[0] ?? 'catalogue-data')
-const listFile = path.resolve(positionals[1] ?? 'data-dev/production-lists.ndjson.gz')
+const { out, against, gate, directory, listFile } = gateArguments('data-dev/frozen-units.json')
 const { catalogue, rules } = loadSnapshot(directory)
 const editions = catalogueEditionLoaders(
   directory,
@@ -49,17 +37,17 @@ const editions = catalogueEditionLoaders(
 )
 
 const frozen = freezeLists(await savedLists(listFile), editions)
-fs.mkdirSync(path.dirname(path.resolve(values.out)), { recursive: true })
-fs.writeFileSync(values.out, JSON.stringify(frozen), { mode: 0o600 })
+fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true })
+fs.writeFileSync(out, JSON.stringify(frozen), { mode: 0o600 })
 
-if (values.against) {
-  const counts = compareFrozen(readFrozenFile(JSON.parse(fs.readFileSync(values.against, 'utf8'))), frozen)
-  if (values.gate) {
-    const gate = frozenGate(counts)
-    for (const line of gate.lines) console.log(line)
-    if (gate.failed) process.exitCode = 1
+if (against) {
+  const counts = compareFrozen(readFrozenFile(JSON.parse(fs.readFileSync(against, 'utf8'))), frozen)
+  if (gate) {
+    const { lines, failed } = frozenGate(counts)
+    for (const line of lines) console.log(line)
+    if (failed) process.exitCode = 1
   } else {
     if (counts.unchecked.length) console.warn(`Not checked, the base file predates them: ${counts.unchecked.join(', ')}`)
     console.log(JSON.stringify(counts))
   }
-} else if (!values.gate) console.log(`${Object.keys(frozen.lists).length} lists frozen to ${values.out}`)
+} else if (!gate) console.log(`${Object.keys(frozen.lists).length} lists frozen to ${out}`)

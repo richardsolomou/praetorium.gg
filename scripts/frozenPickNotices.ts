@@ -4,8 +4,8 @@ import { parseArgs } from 'node:util'
 import { listNoticeRun } from './lib/listNoticeRun'
 
 /**
- * Tells each owner, once, which of their lists hold units that read from the record `scripts/freezeSavedPicks.ts` kept,
- * because the data no longer builds them (`src/server/frozenPickNotices.ts`): one notice an owner, kept in their
+ * Tells each owner, once, which of their lists hold units that read from their kept record (`FrozenPick`), because
+ * the data no longer builds them (`src/server/frozenPickNotices.ts`): one notice an owner, kept in their
  * notifications and pushed through the app's own senders where the environment configures them. It prices each list
  * from a catalogue directory as `scripts/pointsNoticesDryRun.ts` does, so it finds none while the catalogue still builds
  * every kept pick. Without `--send` it only reads, and prints counts. `--limit <n>` sends to at most n owners; the stop

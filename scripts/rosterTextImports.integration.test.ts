@@ -1079,8 +1079,8 @@ Exported with App Version: v2.8.1 (1), Data Version: v${dataVersion}`
     expect(vsWargear(novitiates, 'Sisters Novitiate Squad')).toContain('1x novitiate-melee-weapons')
   })
 
-  // Only the Decimus Kill Team's Astartes shield is VS Data's storm shield (`UNIT_SPELLINGS`): the import places the printed
-  // shield through the unit's VS Data names (`appSpellingsOf`) and spells it for VS Data by the unit (`vsSpelledWargear`).
+  // Only the Decimus Kill Team's Astartes shield is VS Data's storm shield (`UNIT_SPELLINGS`): the import spells the printed
+  // shield for VS Data by the unit (`vsSpelledWargear`).
   it("places a Decimus Kill Team's printed storm shield as the Astartes shield VS Data calls a storm shield", () => {
     const decimus = official(
       'Deathwatch',

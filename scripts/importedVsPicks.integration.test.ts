@@ -212,8 +212,7 @@ describe.skipIf(!holdsVsData(directory))('an imported unit the builder adds by V
     })
   })
 
-  // An import reads `SPELLINGS` alone, never the spellings only a datasheet's profiles read (`PROFILE_SPELLINGS`), but a line
-  // in another number than VS Data's (`vsNumberSpelling`) still reads as its piece.
+  // An import reads `SPELLINGS`, and a line in another number than VS Data's (`vsNumberSpelling`) still reads as its piece.
   const listed = (army: string, detachment: string, unit: string, maps: ReturnType<typeof importVsMaps> | null = importVsMaps()) =>
     importRosterFile(
       {

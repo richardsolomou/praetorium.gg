@@ -1,8 +1,6 @@
 import { hash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { createInterface } from 'node:readline'
-import { createGunzip } from 'node:zlib'
 import { parseArgs } from 'node:util'
 import { catalogueEditionId } from '../src/core/catalogueEdition'
 import { currentRosterIds } from '../src/core/retiredCatalogueIds'
@@ -18,6 +16,7 @@ import rawPin from '../src/shared/savedPicks.pin.json' with { type: 'json' }
 import { calculateRosterPrice, savedRosterPriceInput } from '../src/shared/pricing'
 import { bookNameIn, frozenBookName } from '../src/shared/factionNames'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
+import { listCopyRecords } from './lib/productionListCopy'
 import { u64 } from './lib/productionRosters'
 import { connect, databaseUrl } from '../src/db/database'
 import { unavailablePickBreached, unavailablePickOn } from './lib/rosterIdRewrite'
@@ -40,8 +39,7 @@ import {
  * and prints counts only, never a list, player or ID, as the gate before a production run. `--send` then writes the
  * conversions to `DATABASE_URL`, 20 lists or loadouts a transaction; one saved or changed since the copy was taken is
  * skipped and keeps its retired rules version. `--translations` is the saved-pick translations file the server serves
- * (`saved-picks/<sha256>.json`, or `scripts/translateSavedPicks.ts`'s `data-dev/saved-picks.json` for a gate); sending
- * takes only the pinned one:
+ * (`saved-picks/<sha256>.json`), or another of its format for a gate; sending takes only the pinned one:
  *
  *   pnpm exec tsx scripts/convertRetiredRosters.ts [catalogue directory] --copy data-dev/production-lists.ndjson.gz --translations …
  *   DATABASE_URL=… pnpm exec tsx scripts/convertRetiredRosters.ts --copy … --translations … --send
@@ -86,12 +84,9 @@ const loadoutConversions: LoadoutConversions = []
 const counts = new Map<string, number>()
 const count = (label: string, by = 1) => counts.set(label, (counts.get(label) ?? 0) + by)
 
-const lines = createInterface({ input: fs.createReadStream(path.resolve(values.copy)).pipe(createGunzip()), crlfDelay: Infinity })
-for await (const line of lines) {
-  if (!line) continue
-  const entry = JSON.parse(line) as { product?: string; rows?: Record<string, unknown>[] }
-  for (const row of entry.rows ?? []) {
-    if (entry.product === 'unitLoadouts') {
+for await (const { product, rows } of listCopyRecords(path.resolve(values.copy))) {
+  for (const row of rows) {
+    if (product === 'unitLoadouts') {
       const createdAt = u64(row.createdAt)
       const joined = row.joined ? (JSON.parse(row.joined as string) as RosterPick[]) : undefined
       const stored = [JSON.parse(row.pick as string) as RosterPick, ...(joined ?? [])]
@@ -121,7 +116,7 @@ for await (const line of lines) {
       }
       continue
     }
-    if (entry.product !== 'rosters') continue
+    if (product !== 'rosters') continue
     const updatedAt = u64(row.updatedAt)
     const rulesVersion = catalogueEditionId(row.catalogueId as string)
     // The conversion moves the list's version past the copy the translations read, so, as every other write does, each

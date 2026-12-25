@@ -5,7 +5,7 @@ import { keptTables, listCopyQuery, seatedTables, writeListCopy } from './lib/pr
 import { overProductionSsh } from './productionCopy'
 
 /**
- * Keeps a private copy of every list players hold, gzipped, for local reports such as `scripts/vsDataParity.ts`, read in one
+ * Keeps a private copy of every list players hold, gzipped, for local reports such as `scripts/listVerdicts.ts`, read in one
  * read-only snapshot of production's database (`writeListCopy` gives its format).
  *
  *   pnpm exec tsx scripts/fetchProductionCopy.ts [file]                   reads production over SSH

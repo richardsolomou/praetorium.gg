@@ -1,13 +1,13 @@
 import { createReadStream, createWriteStream } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { pipeline } from 'node:stream/promises'
-import { createGzip } from 'node:zlib'
+import { createGunzip, createGzip } from 'node:zlib'
 
 /**
  * The product tables that hold players' lists and units, by the names the copy's readers know them: saved rosters, battle
- * commands (lists fielded into a battle), sealed entries and saved unit loadouts, plus each sealed event's ID and reveal
- * time alone, so a reader can tell an entry still sealed from one whose event was revealed, and each battle freeze cache
- * row's status and size alone. A table with no rows still writes its product, so a reader can tell it from an older copy.
+ * commands (lists fielded into a battle), sealed entries and saved unit loadouts, and each sealed event's ID and reveal
+ * time alone, so a reader can tell an entry still sealed from one whose event was revealed. A table with no rows still
+ * writes its product, so a reader can tell it from an older copy.
  */
 const KEPT = {
   rosters: 'rosters',
@@ -15,7 +15,6 @@ const KEPT = {
   sealed_event_entries: 'sealedEventEntries',
   unit_loadouts: 'unitLoadouts',
   sealed_events: 'sealedEvents',
-  battle_combat_freezes: 'battleCombatFreezes',
   // Who sits on which side of each battle, which its log doesn't say: only in a copy read over SSH (`seatedTables`).
   battle_users: 'battleSeats',
 }
@@ -23,8 +22,6 @@ type KeptTable = keyof typeof KEPT
 /** The columns kept of a table the copy reads only in part; every other table is kept whole. */
 const COLUMNS: Partial<Record<KeptTable, string>> = {
   sealed_events: 'id, revealed_at',
-  // A freeze's status and size, not the freeze, which only `backfillCombatFreezes.ts` reads, and only these.
-  battle_combat_freezes: 'key, battle_id, roster_seq, status, coalesce(octet_length(body), 0) AS body_bytes',
   // Never a guest's name.
   battle_users: 'battle_id, user_id, side, joined_at, claimed_seat',
 }
@@ -89,4 +86,13 @@ export async function writeListCopy(rows: string, file: string, tables: readonly
     yield `${JSON.stringify({ end: capturedAt, capturedAt })}\n`
   }
   await pipeline(records, createGzip(), createWriteStream(file, { mode: 0o600 }))
+}
+
+/** A copy's records in the order written, a table's rows in one or more of them; the last holds no product and no rows. */
+export async function* listCopyRecords(file: string) {
+  for await (const line of createInterface({ input: createReadStream(file).pipe(createGunzip()), crlfDelay: Infinity })) {
+    if (!line) continue
+    const { product, rows = [] } = JSON.parse(line) as { product?: string; rows?: Record<string, unknown>[] }
+    yield { product, rows }
+  }
 }

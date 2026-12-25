@@ -1,7 +1,4 @@
 import { createHash } from 'node:crypto'
-import fs from 'node:fs'
-import { createInterface } from 'node:readline'
-import { createGunzip } from 'node:zlib'
 import { battlefieldLayout, battleMatchupIds, savedMatchupIds } from '../../src/client/features/battle/battlefieldLayout'
 import { battlefieldObjectives } from '../../src/client/features/reference/missions/terrainGeometry'
 import { isKotcLimit, reduceBattle } from '../../src/core/battle'
@@ -11,6 +8,7 @@ import { deploymentFor } from '../../src/core/deploymentName'
 import type { MissionSelection } from '../../src/core/missionSelections'
 import { battleLog, seatedFrom } from '../../src/server/product/procedures'
 import type { LoadedRules } from '../../src/shared/rules'
+import { listCopyRecords } from './productionListCopy'
 import { u64 } from './productionRosters'
 
 type Terrain = Pick<LoadedRules, 'deployments' | 'terrainLayouts'>
@@ -38,9 +36,7 @@ export async function savedBattles(file: string): Promise<SavedBattle[]> {
   const commands: Parameters<typeof battleLog>[0][number][] = []
   const seats: Parameters<typeof seatedFrom>[1][number][] = []
   let seated = false
-  for await (const line of createInterface({ input: fs.createReadStream(file).pipe(createGunzip()), crlfDelay: Infinity })) {
-    if (!line) continue
-    const { product, rows = [] } = JSON.parse(line) as { product?: string; rows?: Record<string, unknown>[] }
+  for await (const { product, rows } of listCopyRecords(file)) {
     if (product === 'commands')
       for (const row of rows)
         commands.push({

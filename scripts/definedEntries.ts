@@ -1,8 +1,9 @@
 /**
  * Writes or checks the base rules version's list in `catalogue/defined-entries.json`, the datasheets and Enhancement
- * options VS Data's loaders name (`namedByVsLoaders`) that the version defines, from its VS Data release in the snapshot.
- * A frozen name stands for an entry only in a version that lists it (`frozenNameIn`), so a base without a list reads no
- * datasheet as a VS Data unit, and a new MFM base needs its list in the release that makes it the base.
+ * options VS Data's loaders name (the keys of the frozen units and Enhancements maps) that the version defines, from its
+ * VS Data release in the snapshot. A frozen name stands for an entry only in a version that lists it (`frozenNameIn`), so
+ * a base without a list reads no datasheet as a VS Data unit, and a new MFM base needs its list in the release that makes
+ * it the base.
  *
  * The release defines an entry the base reads, by its plain key in the frozen ID maps (`idsIn`), as a unit the release
  * defines or marks unavailable, as `vsRosterData` reads one, or as an Enhancement it defines; an entry no frozen name

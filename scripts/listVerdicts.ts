@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { parseArgs } from 'node:util'
 import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
 import { calculateRosterPrice, savedRosterPriceInput } from '../src/shared/pricing'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
+import { gateArguments } from './lib/gateArguments'
 import { compareVerdicts, verdictGate, type Verdicts } from './lib/listVerdictCompare'
 import { savedLists } from './lib/vsDataRosterParity'
 
@@ -21,20 +21,7 @@ import { savedLists } from './lib/vsDataRosterParity'
  *
  *   pnpm exec tsx scripts/listVerdicts.ts [catalogue directory] [list copy] --out data-dev/list-verdicts.json [--against file] [--gate]
  */
-const { values, positionals } = parseArgs({
-  options: {
-    out: { type: 'string', default: 'data-dev/list-verdicts.json' },
-    against: { type: 'string' },
-    gate: { type: 'boolean', default: false },
-  },
-  allowPositionals: true,
-})
-// The run writes `--out` before it reads `--against`, so one file for both would compare the run with itself.
-if (values.against && path.resolve(values.against) === path.resolve(values.out)) {
-  throw new Error('--out and --against name the same file; give each side its own')
-}
-const directory = path.resolve(positionals[0] ?? 'catalogue-data')
-const listFile = path.resolve(positionals[1] ?? 'data-dev/production-lists.ndjson.gz')
+const { out, against, gate, directory, listFile } = gateArguments('data-dev/list-verdicts.json')
 const { catalogue, rules } = loadSnapshot(directory)
 const editions = catalogueEditionLoaders(
   directory,
@@ -61,18 +48,18 @@ for (const saved of await savedLists(listFile)) {
       }
     : null
 }
-fs.writeFileSync(path.resolve(values.out), JSON.stringify(verdicts), { mode: 0o600 })
-if (!values.gate) {
+fs.writeFileSync(path.resolve(out), JSON.stringify(verdicts), { mode: 0o600 })
+if (!gate) {
   const priced = Object.values(verdicts).filter(Boolean).length
   console.log(`${Object.keys(verdicts).length} lists, ${priced} priced, ${Object.keys(verdicts).length - priced} unpriced`)
 }
 
-if (values.against) {
-  const before: Verdicts = JSON.parse(fs.readFileSync(path.resolve(values.against), 'utf8'))
-  if (values.gate) {
-    const gate = verdictGate(before, verdicts)
-    for (const line of gate.lines) console.log(line)
-    if (gate.failed) process.exitCode = 1
+if (against) {
+  const before: Verdicts = JSON.parse(fs.readFileSync(path.resolve(against), 'utf8'))
+  if (gate) {
+    const { lines, failed } = verdictGate(before, verdicts)
+    for (const line of lines) console.log(line)
+    if (failed) process.exitCode = 1
   } else {
     const { labels, gone, arrived } = compareVerdicts(before, verdicts)
     for (const [label, n] of [...labels].toSorted((a, b) => a[0].localeCompare(b[0]))) console.log(`  ${n} ${label}`)

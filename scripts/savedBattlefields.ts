@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { parseArgs } from 'node:util'
 import { loadSnapshotWithRules } from './lib/catalogueSnapshotLoad'
+import { gateArguments } from './lib/gateArguments'
 import { newlyUnresolved, savedBattles, type Unresolved, unresolvedBattlefields } from './lib/savedBattlefields'
 
 /**
@@ -16,28 +16,17 @@ import { newlyUnresolved, savedBattles, type Unresolved, unresolvedBattlefields 
  *
  *   pnpm exec tsx scripts/savedBattlefields.ts [catalogue directory] [list copy] --out data-dev/saved-battlefields.json [--against file] [--gate]
  */
-const { values, positionals } = parseArgs({
-  options: {
-    out: { type: 'string', default: 'data-dev/saved-battlefields.json' },
-    against: { type: 'string' },
-    gate: { type: 'boolean', default: false },
-  },
-  allowPositionals: true,
-})
-// The run writes `--out` before it reads `--against`, so one file for both would compare the run with itself.
-if (values.against && path.resolve(values.against) === path.resolve(values.out)) {
-  throw new Error('--out and --against name the same file; give each side its own')
-}
-const { rules } = loadSnapshotWithRules(path.resolve(positionals[0] ?? 'catalogue-data'))
-const unresolved = unresolvedBattlefields(await savedBattles(path.resolve(positionals[1] ?? 'data-dev/production-lists.ndjson.gz')), rules)
-fs.mkdirSync(path.dirname(path.resolve(values.out)), { recursive: true })
-fs.writeFileSync(values.out, JSON.stringify(unresolved), { mode: 0o600 })
+const { out, against, gate, directory, listFile } = gateArguments('data-dev/saved-battlefields.json')
+const { rules } = loadSnapshotWithRules(directory)
+const unresolved = unresolvedBattlefields(await savedBattles(listFile), rules)
+fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true })
+fs.writeFileSync(out, JSON.stringify(unresolved), { mode: 0o600 })
 
-if (values.against) {
-  const broken = newlyUnresolved(JSON.parse(fs.readFileSync(values.against, 'utf8')) as Unresolved, unresolved)
+if (against) {
+  const broken = newlyUnresolved(JSON.parse(fs.readFileSync(against, 'utf8')) as Unresolved, unresolved)
   console.log(broken.length ? 'saved battlefields newly unresolved:' : 'every saved battlefield the base resolved still resolves')
   for (const name of broken) console.log(`  ${name}`)
-  if (values.gate && broken.length) process.exitCode = 1
-} else if (!values.gate) {
+  if (gate && broken.length) process.exitCode = 1
+} else if (!gate) {
   for (const name of [...new Set(Object.values(unresolved).flat())].toSorted()) console.log(name)
 }
