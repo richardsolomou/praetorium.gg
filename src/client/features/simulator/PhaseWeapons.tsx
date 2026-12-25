@@ -183,7 +183,7 @@ export const PhaseWeapons = memo(function PhaseWeapons({
                   {unreached ? (
                     <p className="px-3 pb-2 text-xs text-dim">
                       {options && beyondTargeting(options)
-                        ? `The target can only be targeted within ${options.targetableWithin}"`
+                        ? `Can’t target the defender beyond ${options.targetableWithin}"`
                         : `Out of range at ${options?.distance}"`}
                     </p>
                   ) : null}
