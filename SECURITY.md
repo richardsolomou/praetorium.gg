@@ -17,9 +17,9 @@ Security fixes target the current `main` branch and [praetorium.gg](https://prae
 Praetorium stores accounts, army lists, and battle history. Relevant reports include any way to:
 
 - Act as another player.
-- Read private roster data or another player's face-down Secret Mission.
+- Read private roster data or a sealed army list before its reveal.
 - Take a seat without permission.
 - Submit a command that the domain rules reject.
-- Bypass mutation origin checks, session handling, redirect validation, or event-stream authorization.
+- Bypass mutation origin checks, session handling, redirect validation, or live-update subscription authorization.
 
 Preview deployments run unmerged code and are replaced often, so preview reports identify the tested preview and commit.
