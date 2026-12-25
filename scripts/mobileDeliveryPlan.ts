@@ -9,7 +9,11 @@ import { git, isAncestor } from './lib/git.ts'
 import { stepOutput } from './lib/stepOutput.ts'
 
 const runtimeSchema = z.object({ runtimeVersion: z.string().min(1), appVersion: z.string().min(1) })
-const payloadSchema = runtimeSchema.extend({ inputFingerprint: z.string().min(1) })
+const payloadSchema = runtimeSchema.extend({
+  inputFingerprint: z.string().min(1),
+  /** The store refused these inputs for now, so every later delivery tries again. */
+  pending: z.literal(true).optional(),
+})
 const deploymentSchema = z.object({ sha: z.string().regex(/^[a-f0-9]{40}$/), payload: payloadSchema })
 type Payload = z.infer<typeof payloadSchema>
 type Deployment = z.infer<typeof deploymentSchema>
@@ -71,7 +75,8 @@ export function planMobileDelivery(root: string, revision: string, current: Payl
   const update =
     build || published?.payload.runtimeVersion !== current.runtimeVersion || published.payload.inputFingerprint !== current.inputFingerprint
   // Metadata keeps its own receipt, so a sync that fails after its update was recorded runs again on retry.
-  const metadata = synced !== undefined && (update || synced?.payload.inputFingerprint !== current.inputFingerprint)
+  const metadata =
+    synced !== undefined && (update || synced?.payload.pending === true || synced?.payload.inputFingerprint !== current.inputFingerprint)
   return { build, update, metadata }
 }
 
@@ -319,6 +324,7 @@ if (isEntryPoint(import.meta.url)) {
         runtimeVersion: process.env.MOBILE_RUNTIME_VERSION,
         appVersion: process.env.MOBILE_APP_VERSION,
         inputFingerprint: process.env.MOBILE_INPUT_FINGERPRINT,
+        ...(process.env.MOBILE_PENDING === 'true' ? { pending: true } : {}),
       })
       const record = z.object({ id: z.number() }).parse(
         JSON.parse(
@@ -340,7 +346,7 @@ if (isEntryPoint(import.meta.url)) {
         '--method',
         'POST',
         '-f',
-        'state=success',
+        `state=${payload.pending ? 'pending' : 'success'}`,
         '-f',
         'environment_url=https://praetorium.gg',
         '-f',

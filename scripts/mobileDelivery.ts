@@ -40,6 +40,7 @@ export const deliveryToolingPaths = [
   'scripts/mobileDelivery.ts',
   'scripts/mobileDeliveryPlan.ts',
   'scripts/provisionExtensionsIos.js',
+  'scripts/storeVersions.ts',
 ]
 
 function deliveryTooling(file: string) {
