@@ -161,6 +161,18 @@ it('saves over work it knows without reading it, and answers briefly', async () 
   expect(disk.reads).toBe(0)
   expect(readLocalState('alice').state?.revision).toBe(2)
 })
+it('keeps work that takes the whole size limit, and refuses one byte more', async () => {
+  const { readLocalState, storeLocalState } = await import('./localStateStorage')
+  const { emptyLocalState, MAX_LOCAL_STATE_BYTES } = await import('../../src/contracts/localState')
+  const { epoch } = readLocalState('alice')
+  const sized = (revision: number, bytes: number) => {
+    const state = (data: string) => ({ ...emptyLocalState('alice'), epoch, revision, documents: { army: { data, serverVersion: null } } })
+    return state('x'.repeat(bytes - JSON.stringify(state('')).length))
+  }
+  storeLocalState('alice', sized(1, MAX_LOCAL_STATE_BYTES), epoch, 0, 'full')
+  expect(() => storeLocalState('alice', sized(2, MAX_LOCAL_STATE_BYTES + 1), epoch, 1, 'over')).toThrow('storage limit')
+  expect(readLocalState('alice').state?.revision).toBe(1)
+})
 it('refuses a save over an older copy once the newest one reads again', async () => {
   const { readLocalState, storeLocalState } = await import('./localStateStorage')
   const { emptyLocalState } = await import('../../src/contracts/localState')

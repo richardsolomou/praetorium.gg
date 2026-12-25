@@ -30,6 +30,8 @@ describe('parseNativeActionRequest', () => {
     expect(brief({ state })).toBe(false)
     expect(brief({ state: null, brief: true })).toBe(false)
     expect(brief({ state: { ...state, addedLater: [] }, brief: true })).toBe(false)
+    const outdated = { ...state.documents, 'sealed-event:old': { data: {}, serverVersion: 1 } }
+    expect(brief({ state: { ...state, documents: outdated }, brief: true })).toBe(false)
   })
 
   it('rejects mismatched owners and private data without an owner', () => {
