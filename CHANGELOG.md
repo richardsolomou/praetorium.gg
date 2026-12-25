@@ -1,5 +1,15 @@
 # praetorium
 
+## 0.370.0 (2026-12-25)
+
+### Minor Changes
+
+- e3acc1e: [simulator] Units that fight back once destroyed, such as Wraithblades or a Death Company Captain, show what their attackers lose to it on average.
+
+### Patch Changes
+
+- e3acc1e: [battles] **Don't forget** names more abilities that let destroyed models fight, such as Malevolent Souls, in the Fight phase.
+
 ## 0.369.1 (2026-12-25)
 
 ### Patch Changes
