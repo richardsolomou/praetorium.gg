@@ -17,6 +17,7 @@ const faction = (id: string, displayName: string, patrols: OfferedPatrol[]): Ros
   name: displayName,
   displayName,
   icon: null,
+  isDefault: true,
   detachments: [
     {
       id: `${id}.host`,
@@ -46,7 +47,7 @@ it('starts a Combat Patrol with the patrol chosen, and offers only factions that
   const container = document.body.appendChild(document.createElement('div'))
   const root = createRoot(container)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
-  client.setQueryData(meQuery().queryKey, null as never)
+  client.setQueryData(meQuery().queryKey, null)
   client.setQueryData(factionIndexQuery().queryKey, { factions } as never)
   await act(async () =>
     root.render(

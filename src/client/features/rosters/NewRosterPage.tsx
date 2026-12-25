@@ -43,7 +43,7 @@ export function NewRosterPage({ limit: asked, reference }: { limit?: number; ref
   const [choosingSize, setChoosingSize] = useState(false)
   // A faction with several Combat Patrols, whose patrol is still to choose.
   const [patrolFaction, setPatrolFaction] = useState<RosterSetupFactionOption | null>(null)
-  const started = useEffectEvent(() => posthog.capture('roster_creation_started', reference ? { reference } : undefined))
+  const started = useEffectEvent(() => void posthog.capture('roster_creation_started', reference ? { reference } : undefined))
   useEffect(() => started(), [])
 
   if (!me && device && !leaving)
@@ -68,7 +68,7 @@ export function NewRosterPage({ limit: asked, reference }: { limit?: number; ref
 
   const limit = chosenSize ?? defaults?.battleSize ?? EMPTY_SETUP.limit
   const patrols = limit === PATROL_LIMIT
-  const offered = index.factions.filter((faction) => faction.isDefault !== false && (!patrols || faction.patrols?.length))
+  const offered = index.factions.filter((faction) => faction.isDefault && (!patrols || faction.patrols?.length))
   const matching = offered.filter((faction) => matchesSearch(`${faction.displayName} ${faction.name}`, query))
   const favouriteFactions = matching.filter((faction) => favourites.has(faction.id))
   const shelves = [...groupBy(matching, (faction) => factionShelfName(faction.name))]

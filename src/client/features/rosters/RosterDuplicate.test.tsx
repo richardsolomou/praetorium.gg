@@ -71,6 +71,7 @@ function OpenRoster({ onActions }: { onActions: (actions: ReturnType<typeof useR
       lentBy={null}
       edition={null}
       currentRules={null}
+      onSetup={() => {}}
       conversion={{ unitName: () => undefined, hasCard: () => false, dispositionName: () => undefined, retiredName: () => undefined }}
       onSelectUnit={() => {}}
     />

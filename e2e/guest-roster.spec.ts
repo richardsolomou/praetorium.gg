@@ -225,7 +225,7 @@ test('a visitor keeping a roster is asked to sign up for a second one', async ({
   await page.waitForLoadState('networkidle')
   const prompt = page.getByRole('dialog', { name: 'Keep more than one roster' })
 
-  await retryUntilVisible(prompt, () => page.getByRole('button', { name: 'New roster', exact: true }).click())
+  await retryUntilVisible(prompt, () => page.getByRole('link', { name: 'New roster', exact: true }).click())
   await expect(prompt.getByRole('link', { name: 'Create an account' })).toHaveAttribute('href', '/sign-in?next=%2Frosters&join=true')
   await shotAtWidths(page, 'round4-second-roster')
   await page.keyboard.press('Escape')
