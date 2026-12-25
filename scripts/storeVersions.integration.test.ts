@@ -90,7 +90,7 @@ function storeVersions(platform: string, answers: { status?: number; versions?: 
             googleKey: google.publicKey.export(spki),
           }),
         ),
-        APP_STORE_CONNECT_KEY_PATH: file('key.p8', apple.privateKey.export(pem) as string),
+        APP_STORE_CONNECT_KEY_PATH: file('key.p8', apple.privateKey.export(pem).toString()),
         APP_STORE_CONNECT_KEY_ID: 'key-id',
         APP_STORE_CONNECT_ISSUER_ID: 'issuer',
         GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: JSON.stringify({ client_email: 'robot@example.com', private_key: google.privateKey.export(pem) }),
@@ -144,6 +144,13 @@ test('shows which version code each Google Play track holds', () => {
   })
   expect(run.summary).toContain('| production | none | none | none |')
   expect(run.summary).toContain('| alpha | 1.6.3 | 301 | IN_REVIEW |\n| alpha | 1.6.2 | 299 | PUBLISHED |')
+})
+
+test('reports a refused Google Play read by its address and status alone', () => {
+  const run = storeVersions('android', { status: 403 })
+  expect([run.status, run.summary]).toEqual([1, ''])
+  expect(run.stderr).toContain('https://oauth2.googleapis.com/token answered HTTP 403')
+  expect(run.stderr).not.toContain('robot@example.com')
 })
 
 /** What `eas metadata:push` 23.2.0 printed in delivery runs, with its exit code 0. */

@@ -15,7 +15,8 @@ const playTracks = ['production', 'beta', 'alpha', 'internal']
 
 /**
  * The states in which EAS finds the version and Apple takes every listing field. While a version waits for review Apple
- * takes only some of them, and without an unreleased version EAS writes to the live one, which Apple refuses.
+ * takes only some of them. EAS never looks for one in READY_FOR_REVIEW, and when it finds none it writes to the live
+ * version, which Apple refuses.
  */
 const editableStates = new Set(['PREPARE_FOR_SUBMISSION', 'DEVELOPER_REJECTED', 'REJECTED', 'METADATA_REJECTED', 'INVALID_BINARY'])
 
