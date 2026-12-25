@@ -252,7 +252,7 @@ describe('the account of the battle', () => {
       primary: { key: 'secure-asset', name: 'Secure Asset' },
       playerId: BOB,
     })
-    const history = log([ALICE, prep], [ALICE, { ...roster('Tyranids'), playerId: BOB } as Command], [ALICE, prep])
+    const history = log([ALICE, prep], [ALICE, { ...roster('Tyranids'), playerId: BOB }], [ALICE, prep])
 
     expect(text(battleReport(practice, history))).toEqual([
       'Alice took Secure Asset as the primary, 2 stratagems for their other side',

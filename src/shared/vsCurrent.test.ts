@@ -37,7 +37,7 @@ describe('the current rules version by VS Data IDs', () => {
   const current = vsCurrentOf(roster(), 'mfm-1-6')
 
   it('names its release and rules version', () => {
-    expect([current.release, current.rulesVersion]).toEqual(['v0.1.0', 'mfm-1-6'])
+    expect([current.release, current.rulesVersion]).toEqual(['test', 'mfm-1-6'])
   })
 
   it('reads a saved datasheet as its unit, as its own book reads it where that differs', () => {

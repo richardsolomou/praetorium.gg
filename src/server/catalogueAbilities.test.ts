@@ -356,7 +356,7 @@ describe('the abilities a Detachment VS Data defines grants', () => {
       { catalogueId: 'cat', detachmentIds: ['cohort'], disposition: null, waivedRules: ['warlord'], limit: 2000, units },
       shelf,
       null,
-    )?.units.map((unit) => unit.formationOptions)
+    )?.units.map(({ formationOptions }) => formationOptions)
 
   it('counts a models’ grant for deployment where the list gives the whole unit its keyword', () =>
     expect(

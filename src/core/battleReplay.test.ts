@@ -59,7 +59,7 @@ describe('replay moments', () => {
     })
     const history = log(
       [ALICE, configureBattle({ limit: null, clockLimitMinutes: 90 })],
-      [ALICE, { ...army, roster: { ...army.roster, built: { ...army.roster.built!, choiceLimits: [oncePerBattle] } } }],
+      [ALICE, { ...army, roster: { ...army.roster, built: { ...army.roster.built, choiceLimits: [oncePerBattle] } } }],
       [BOB, { kind: 'attach-roster', roster: { name: 'Bob', text: 'list' } }],
       [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE, attackerId: ALICE }],
       [ALICE, pick('Tactical')],

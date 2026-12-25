@@ -152,7 +152,7 @@ describe('the view', () => {
   })
 
   it('names a seat its creator plays after the army it brings, never after the account behind it', () => {
-    const state = fold([ALICE, { ...roster('Orks of the Creator'), playerId: BOB } as Command])
+    const state = fold([ALICE, { ...roster('Orks of the Creator'), playerId: BOB }])
     const seats = [
       { id: ALICE, name: 'Alice' },
       { id: BOB, name: 'Practice Opponent', automated: true },

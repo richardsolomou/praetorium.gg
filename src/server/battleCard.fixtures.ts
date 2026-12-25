@@ -4,7 +4,7 @@ import { battleFoldArgs } from '../core/offlineBattle'
 import type { BattleCard, BattleHistory } from './productRepository'
 
 type TestHistory = Omit<BattleHistory, 'players'> & {
-  players: Pick<BattleHistory['players'][number], 'id' | 'name' | 'side' | 'automated'>[]
+  players: (Pick<BattleHistory['players'][number], 'id' | 'name' | 'side' | 'automated'> & { image?: string | null })[]
 }
 
 /** The change revision stands in as the last command's sequence unless the history names one. */

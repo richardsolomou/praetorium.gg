@@ -59,7 +59,7 @@ describe('command schema', () => {
   }
   const cards = { stratagems: [], secondaries: [], secondaryDeck: [{ key: 'a', name: 'A' }], primary: null, secondaryMode: 'tactical' }
 
-  it.each<[string, { kind: string }]>([
+  it.each<[string, object]>([
     [
       'frozen unit nicknames and notes',
       attached({

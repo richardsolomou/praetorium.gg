@@ -1,12 +1,21 @@
 import { describe, expect, it } from 'vitest'
-import { battlePointsBudget, battleSizeText, type Command, reduceBattle, rosterBattleFormat, shortSides, validate } from './battle'
+import {
+  battlePointsBudget,
+  battleSizeText,
+  type BuiltRoster,
+  type Command,
+  reduceBattle,
+  rosterBattleFormat,
+  shortSides,
+  validate,
+} from './battle'
 import { ALICE, BOB, builtRoster, CAROL, configureBattle, log, PLAYERS, roster } from './battle.fixtures'
 
 const configure = (limit: number | null = null) => configureBattle({ limit })
 const BEGIN: Command = { kind: 'begin-battle', firstPlayerId: ALICE }
 
 /** A list of 100-point units, saved at `limit`. */
-const army = (limit: number, playerId?: string, built: { pointsBudget?: number; units?: number; waivedRules?: string[] } = {}) => {
+const army = (limit: number, playerId?: string, built: Pick<BuiltRoster, 'pointsBudget' | 'waivedRules'> & { units?: number } = {}) => {
   const { units = 1, ...saved } = built
   const command = builtRoster(
     'Army',

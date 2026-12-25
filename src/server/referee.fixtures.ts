@@ -145,7 +145,7 @@ export async function mustered() {
   const { service, token } = table
   const seq = await refereeSeq(table)
   await service.submit(token, REFEREE, seq, builtRoster('Ultramarines', ['Intercessors']))
-  await service.submit(token, REFEREE, seq + 1, { ...builtRoster('Death Guard', ['Plague Marines']), playerId: BEN } as Command)
+  await service.submit(token, REFEREE, seq + 1, { ...builtRoster('Death Guard', ['Plague Marines']), playerId: BEN })
   return { ...table, seq: seq + 2 }
 }
 

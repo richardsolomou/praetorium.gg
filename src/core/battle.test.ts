@@ -895,7 +895,7 @@ describe('refereed battles', () => {
   })
 
   it('records commands the referee sends for the other army as that army’s', () => {
-    const state = refereed([ALICE, roster('Ultramarines')], [ALICE, { ...roster('Death Guard'), playerId: BOB } as Command])
+    const state = refereed([ALICE, roster('Ultramarines')], [ALICE, { ...roster('Death Guard'), playerId: BOB }])
     expect(state.players.map((player) => player.roster?.name)).toEqual(['Ultramarines', 'Death Guard'])
   })
 

@@ -101,7 +101,8 @@ const initial: SimulatorSide = {
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 let root: Root
 let current: Combatant
-const Side = ({ roster, side }: { roster?: CombatRoster; side?: SimulatorSide }) => ((current = useCombatant(roster, side)), null)
+const keep = (combatant: Combatant) => void (current = combatant)
+const Side = ({ roster, side }: { roster?: CombatRoster; side?: SimulatorSide }) => (keep(useCombatant(roster, side)), null)
 function draw(roster?: CombatRoster, side?: SimulatorSide) {
   act(() => root.render(createElement(Side, { roster, side })))
   return current
@@ -181,7 +182,8 @@ describe('a loadout search', () => {
     const matchup = { key: 'matchup', scoring: {}, preferences: {}, excluded: { ranged: [], melee: [] }, apply }
     const side = { ...initial, attached: undefined, preferences: {} }
     let optimizer!: ReturnType<typeof useLoadoutOptimizer>
-    const Optimizer = () => ((optimizer = useLoadoutOptimizer(useCombatant(undefined, side))), null)
+    const keepOptimizer = (found: typeof optimizer) => void (optimizer = found)
+    const Optimizer = () => (keepOptimizer(useLoadoutOptimizer(useCombatant(undefined, side))), null)
     act(() =>
       root.render(
         createElement(LoadoutOptimizationContext.Provider, { value: matchup as unknown as LoadoutOptimization }, createElement(Optimizer)),

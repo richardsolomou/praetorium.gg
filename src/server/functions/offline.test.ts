@@ -410,7 +410,7 @@ it('rejects an over-points captured roster even when its submitted snapshot clai
   mocks.rules.mockReturnValue(rules)
   const data = input()
   data.catalogueRevision = catalogue.revision
-  data.command.roster.built!.revision = catalogue.revision
+  data.command.roster.built.revision = catalogue.revision
   const capturedRoster = { ...saved, limit: 80 }
   expect({ result: await invoke({ data: { ...data, capturedRoster } }), writes: mocks.submitWithWorkspace.mock.calls.length }).toEqual({
     result: { outcome: 'refused', message: 'roster has 90 points, over its 80-point limit' },
@@ -428,7 +428,7 @@ it('fields the syncing player’s alert on the captured roster’s unit holding 
   mocks.abilityRemindersByUser.mockImplementation(async (userId: string) => (userId === 'actor' ? [squadCommandAlert] : []))
   const data = input()
   data.catalogueRevision = catalogue.revision
-  data.command.roster.built!.revision = catalogue.revision
+  data.command.roster.built.revision = catalogue.revision
   const list = { catalogueId: spaceMarines.catalogueId, detachmentIds: [gladiusTaskForce.detachmentId] }
   const capturedRoster = {
     ...saveRosterSchema.parse({

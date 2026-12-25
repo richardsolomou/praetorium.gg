@@ -197,7 +197,7 @@ describe.skipIf(!process.env.DATABASE_URL)('league scores, accounts and practice
     await service.playBothSides(token, ids.Alice)
     const names = async () => (await service.battleInvitation(invite, ids.Alice))!.sides.map((side) => side.map(({ name }) => name))
     expect(await names()).toEqual([['Alice'], ['Opponent']])
-    const army: Command = { ...builtRoster('Orks', ['Boyz']), playerId: ids.Practice } as Command
+    const army: Command = { ...builtRoster('Orks', ['Boyz']), playerId: ids.Practice }
     const { log } = await operator.battleForOperator(battleId)
     const { result } = await operator.submit({ battleId, userId: ids.Alice, expectedSeq: log.length, command: army, now: Date.now() })
     expect(result.outcome).toBe('appended')

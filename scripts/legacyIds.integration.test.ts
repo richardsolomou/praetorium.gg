@@ -163,7 +163,7 @@ describe.skipIf(!holdsSummaries(source))('frozen BSData datasheet IDs', () => {
       const summaries = JSON.parse(fs.readFileSync(path.join(source, 'summaries', `${edition}.json`), 'utf8')) as {
         entries: Record<string, string[] | undefined>
       }
-      const definitions = releaseOf(edition)!
+      const definitions = releaseOf(edition)
       const aliased = new Map(
         Object.entries(summaries.entries).flatMap(([key, aliases]) =>
           key.startsWith('unit:')
@@ -187,7 +187,7 @@ describe.skipIf(!holdsSummaries(source))('frozen BSData datasheet IDs', () => {
   it('give every implied allegiance as one its unit must take in each rules version', { timeout: 180_000 }, () => {
     const base = baseVersion()
     const wrong = [...offeredVersions()].flatMap((edition) => {
-      const definitions = releaseOf(edition)!
+      const definitions = releaseOf(edition)
       // A version's own key reads first, then the bare one, as its lists do.
       const read = edition === base ? null : edition
       const unitOf = idsIn(units.ids, read)
@@ -207,7 +207,7 @@ describe.skipIf(!holdsSummaries(source))('frozen BSData datasheet IDs', () => {
     () => {
       const base = baseVersion()
       const wrong = [...offeredVersions()].flatMap((edition) => {
-        const definitions = releaseOf(edition)!
+        const definitions = releaseOf(edition)
         const read = edition === base ? null : edition
         const factionOf = idsIn(books.ids, read)
         const unitOf = idsIn(units.ids, read)

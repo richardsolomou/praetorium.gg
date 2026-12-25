@@ -72,5 +72,5 @@ describe('a battle with open places', () => {
 
 function incursion(name: string): Command {
   const list = builtRoster(name, ['Unit'])
-  return { ...list, roster: { ...list.roster, built: { ...list.roster.built!, limit: 1000 } } }
+  return { ...list, roster: { ...list.roster, built: { ...list.roster.built, limit: 1000 } } }
 }

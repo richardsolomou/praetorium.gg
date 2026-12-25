@@ -100,12 +100,11 @@ describe.skipIf(!process.env.DATABASE_URL)('battle store', () => {
   /** An army attached with real picks, on an earlier version's book. */
   const fielded = (name: string): Command => {
     const command = builtRoster(name, ['Squad'])
-    if (command.kind !== 'attach-roster') throw new Error('Expected a roster.')
     return {
       ...command,
       roster: {
         ...command.roster,
-        built: { ...command.roster.built!, catalogueId: 'old~proof', picks: [{ entryId: 'squad', models: 5 }] },
+        built: { ...command.roster.built, catalogueId: 'old~proof', picks: [{ entryId: 'squad', models: 5 }] },
       },
     }
   }

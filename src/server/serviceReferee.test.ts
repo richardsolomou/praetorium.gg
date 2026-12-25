@@ -79,7 +79,7 @@ it('records the referee’s commands for both armies', async () => {
   const { service, token } = await refereed()
   const seq = await refereeSeq({ service, token })
   await service.submit(token, REFEREE, seq, roster('Ultramarines'))
-  await service.submit(token, REFEREE, seq + 1, { ...roster('Death Guard'), playerId: BEN } as Command)
+  await service.submit(token, REFEREE, seq + 1, { ...roster('Death Guard'), playerId: BEN })
   const screen = await service.screen(token, REFEREE)
   expect(screen.kind === 'battle' && screen.view.players.map((player) => [player.id, player.roster?.name])).toEqual([
     [ANNA, 'Ultramarines'],
