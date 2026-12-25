@@ -44,7 +44,7 @@ import { showsOptionalDatasheet, useHiddenDatasheetSources } from '../../datashe
 import { factionSelectGroups } from './builder/factions'
 import { CreateRoster } from './CreateRoster'
 import { DiscoverSortMenu, NO_MATCHES_BESIDE_FILTERS, RosterSortMenu, ROSTER_ASSESSMENT_DIMENSIONS } from './RosterFilters'
-import { factionFamilies } from './factionFamilies'
+import { factionFamilies } from '../../../core/factionFamilies'
 import { countedDimension, FilterBar, type FilterDimension, updatingClass } from '../../components/FilterBar'
 import { NoFilterMatches } from '../../components/NoFilterMatches'
 import { facetsOf, periodSearch } from '../../searchParams'
@@ -57,11 +57,8 @@ import {
   ROSTER_ROW_ACTIONS,
   ROSTER_ROW_FOOT,
   ROSTER_ROW_LINK,
-  ROSTER_ROWS,
   RosterSummary,
-  RosterSummarySkeleton,
   rosterTitle,
-  SkeletonText,
 } from './RosterSummary'
 import { RosterViews } from './RosterViews'
 import { SaveListToggle } from './SaveListToggle'
@@ -69,7 +66,7 @@ import { useSavedLists } from '../../savedLists'
 import { useAccountPrompt } from './AccountPrompt'
 import { peekGuestDraft } from './guestDraft'
 import { copyPlayedArmyToDevice, copyRosterToDevice, useNewRoster } from './newRoster'
-import { useClientValue, useHydrated } from '../../useClientValue'
+import { useClientValue } from '../../useClientValue'
 import { Problem } from '../../components/Problem'
 import { FactionMark } from '../../components/FactionMark'
 import { battleOutcomeStage } from '../../battleStage'
@@ -89,21 +86,19 @@ import {
 import { PLACING_GROUPS, PLAYERS_GROUPS, WinningListCard, type WinningList } from './WinningListsPage'
 import { openWinningImport } from './winningListImport'
 import { TournamentListSources } from './TournamentListSources'
-import { MostTaken, narrowing } from './MostTaken'
+import { BLED_ROWS, DiscoveredRosterSkeleton, MoreLists, SCREEN_ROWS } from './DiscoveredRosterSkeleton'
+import { MostTaken } from './MostTaken'
+import { narrowing } from '../../../core/winningListCounts'
 import { showsShares, tournamentShares } from './tournamentShares'
-import { useLoadNear } from '../../components/LoadMore'
 import { VirtualRosterRows } from './VirtualRosterRows'
 import { ROSTER_ACTIVITY_BATCH_SIZE, ROSTER_ENGAGEMENT_DAYS, type DiscoverList, type RosterActivity } from '../../../core/rosterTrending'
-import { ACTIVITY_COUNTS_SLOT, LiveRosterActivity, RosterActivityCounts } from './RosterActivityCounts'
+import { LiveRosterActivity, RosterActivityCounts } from './RosterActivityCounts'
 import { useDiscoverReloadScroll } from './discoverScroll'
 import { shortName } from './builder/factions'
 import { loadoutNames, loadoutParts, settableUnits, unitOf, withLoadouts } from './loadoutDimensions'
 import { isLoadout } from '../../../core/fieldedUnits'
 import { UnitLikeDialog } from './UnitLikeDialog'
 import { unitAddressing } from './unitAddress'
-
-/** The page's stacks of lists run to a phone's edges, each card's text on the gutter. */
-const BLED_ROWS = `phone-bleed ${ROSTER_ROWS}`
 
 type IndexedFactions = NonNullable<QueryData<typeof factionIndexQuery>>['factions']
 type DiscoveredPage = QueryData<typeof discoveredRostersQuery>
@@ -112,8 +107,6 @@ type DiscoveredEntry = DiscoveredPage['rosters'][number]
 type Discovered = Omit<DiscoveredEntry, 'activity' | 'owner'> & { owner: DiscoveredEntry['owner'] | null }
 type PlayedArmy = Omit<QueryData<typeof playedArmiesQuery>['armies'][number], 'activityAt' | 'activity'>
 
-/** Rows enough to fill a tall screen, so neither placeholders nor a fresh answer leave a gap below them. */
-const SCREEN_ROWS = 10
 const SIZE_GROUPS = ungrouped(GAME_SIZES.map((size) => ({ label: battleSizeOptionLabel(size), value: String(size.limit) })))
 const RESULT_GROUPS = ungrouped([
   { label: 'Won', value: 'won' },
@@ -1428,49 +1421,5 @@ function DiscoveredRoster({
         </span>
       </div>
     </article>
-  )
-}
-
-/** Rows still to come, laid out as a roster row is, so the lists land where their placeholders stood. */
-function DiscoveredRosterSkeleton() {
-  return Array.from({ length: SCREEN_ROWS }, (_, index) => (
-    <div key={index} className={ROSTER_ROW} style={rosterCardStyle()} aria-hidden>
-      <div className={ROSTER_ROW_LINK}>
-        <RosterSummarySkeleton />
-      </div>
-      <div className={ROSTER_ROW_FOOT}>
-        <SkeletonText className="chip shrink-0">Tournament list</SkeletonText>
-        <SkeletonText>Shared at an event by a player</SkeletonText>
-        <SkeletonText>Fielded by a player</SkeletonText>
-        <span className={ROSTER_ROW_ACTIONS}>
-          <SkeletonText>
-            <Button variant="ghost" size="sm" tabIndex={-1}>
-              <Copy /> Duplicate
-            </Button>
-          </SkeletonText>
-          <span className={`inline-flex text-xs ${ACTIVITY_COUNTS_SLOT}`}>
-            <SkeletonText>
-              <span className="w-19">0</span>
-            </SkeletonText>
-          </span>
-        </span>
-      </div>
-    </div>
-  ))
-}
-
-/** The lists still to load, as rows the feed asks for once they come within reach of the screen. */
-function MoreLists({ loading, onLoad, first }: { loading: boolean; onLoad: () => void; first: boolean }) {
-  const [rows, setRows] = useState<HTMLDivElement | null>(null)
-  useLoadNear(rows, loading, onLoad)
-  // A stale list reads as loading from the browser's first frame but never on the server's. Text that differs between the
-  // two makes React draw every list again, which drops a press made meanwhile.
-  const busy = useHydrated() && loading
-  return (
-    // Below loaded rows they are rows of the same stack, pulled up past the section's gap to meet the last card's rule.
-    <div ref={setRows} aria-busy={busy} className={first ? BLED_ROWS : `-mt-[calc(0.75rem+1px)] ${BLED_ROWS}`}>
-      <output className="sr-only">{busy ? 'Loading more lists…' : 'More lists to load'}</output>
-      <DiscoveredRosterSkeleton />
-    </div>
   )
 }
