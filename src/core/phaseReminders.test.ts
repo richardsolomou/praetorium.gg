@@ -65,6 +65,34 @@ describe('what to remember of a unit', () => {
     expect([read(rulesOf([]), 'fight').length, read(rulesOf(['Cherub']), 'fight').length]).toEqual([1, 0])
   })
 
+  // Monofilament Web and No Escape: what they do to enemy units counts in phases of the enemy's turn.
+  it('says what an ability does to enemy units as it is used and in each phase it counts in, to either player', () => {
+    const web = ability('Web', {
+      ...timed('shooting', 'your-turn'),
+      enemyEffects: [
+        { kind: 'change', units: 'hit', after: 'shooting', weapon: 'doomweaver', lasts: 'next-own-turn', changes: { move: -2 } },
+      ],
+    })
+    const trap = ability('Trap', { enemyEffects: [{ kind: 'fall-back', must: 'desperate-escape', engaged: true }] })
+    const units = unitsOf([web, trap])
+    const notes = (phase: Phase, ownTurn: boolean, own = true) =>
+      phaseReminders(units, reading(phase, ownTurn, {}, { own })).flatMap(({ reminders }) =>
+        reminders.map(({ line, note }) => `${line.text}: ${note}`),
+      )
+    expect(notes('shooting', true)).toEqual(['Web: each unit the doomweaver hit: −2" Move until your next turn'])
+    expect(notes('movement', false)).toEqual([
+      'Web: each unit the doomweaver hit: −2" Move until your next turn',
+      'Trap: enemies that Fall Back from it: Desperate Escape tests',
+    ])
+    expect(notes('movement', false, false)).toEqual([
+      'Web: each unit the doomweaver hit: −2" Move until their next turn',
+      'Trap: your units that Fall Back from it: Desperate Escape tests',
+    ])
+    expect([notes('movement', true), notes('charge', false)]).toEqual([[], []])
+    // Neither is something to use in the other player's turn.
+    expect(reactionsToCome(units, reading('end', true))).toEqual([])
+  })
+
   it('says an effect only in the phases it acts in, with every condition it holds under', () => {
     const hits = (label: string): CombatRuleChoice => ({
       label,

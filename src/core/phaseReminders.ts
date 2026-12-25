@@ -1,7 +1,7 @@
 import type { TurnScope } from './battle'
 import { effectName } from './battleChoices'
 import { PHASES, type Phase } from './battlePhases'
-import { groupBy } from './collections'
+import { groupBy, uniqueBy } from './collections'
 import { ACTIVATED_CONDITION, LEADING_CONDITION, UNSTATED_CONDITION } from './combatRuleCompiler'
 import {
   type CombatRule,
@@ -13,6 +13,7 @@ import {
 } from './combatRules'
 import type { Datasheet } from './datasheet'
 import { isWrittenInvulnerableSave } from './datasheetStructure'
+import { type EnemyEffect, enemyEffectSlots, enemyEffectWords } from './enemyEffects'
 import type { ReminderTiming } from './reminders'
 import { routeSlug } from './slug'
 
@@ -55,6 +56,10 @@ export type PhaseLine = {
   conditional?: true
   /** The one model of an Attached unit that gains it. */
   bearer?: string
+  /** What the ability does to enemy units, put into words for its reader (`remindersOf`). */
+  onEnemy?: readonly EnemyEffect[]
+  /** It holds by itself in this phase, so it is nothing the player uses then. */
+  holds?: true
   ability: PhaseAbility
 }
 /** `round` keeps it to the turn that opens the battle round, or the one that closes it. */
@@ -306,10 +311,19 @@ function abilityLines(
   const always = CORE_SLOTS[core]
   const used = [...(always ? [always.slot] : []), ...timed].filter((slot) => !does.some((placed) => sameSlot(placed.slot, slot)))
   const when = condition ? { condition } : {}
-  return [
-    ...does,
-    ...used.map((slot): Placed => ({ slot, line: { role: always?.role ?? 'ability', text: subject.name, ...when, ability: subject } })),
-  ]
+  const { enemyEffects = [] } = ability
+  // What it does to enemy units counts in phases of theirs too, long after the player used it.
+  const felt = uniqueBy(enemyEffects.flatMap(enemyEffectSlots), (slot) => JSON.stringify(slot)).filter(
+    (slot) => ![...does.map((placed) => placed.slot), ...used].some((placed) => sameSlot(placed, slot)),
+  )
+  // A Leadership test its words name is the whole of its condition.
+  const unsaid = enemyEffects.some((effect) => effect.conditional && !('unlessTest' in effect && effect.unlessTest))
+  const enemies = enemyEffects.length ? { onEnemy: enemyEffects, ...(unsaid && !condition ? { conditional: true as const } : {}) } : {}
+  const named = (slot: Slot): Placed => ({
+    slot,
+    line: { role: always?.role ?? 'ability', text: subject.name, ...when, ...enemies, ability: subject },
+  })
+  return [...does, ...used.map(named), ...felt.map(named).map(({ slot, line }): Placed => ({ slot, line: { ...line, holds: true } }))]
 }
 
 const saysSame = (one: Placed, other: Placed) =>
@@ -441,8 +455,11 @@ export function phaseUnits(rows: readonly PhaseUnitRow[], projections: readonly 
   return [{ key: null, name: 'Army rules', placed: army, untimed: armyUntimed }, ...units]
 }
 
-/** What to remember of one ability now, with each condition it holds under; none where it always does. */
-export type Reminder = { line: PhaseLine; conditions: readonly string[] }
+/**
+ * What to remember of one ability now, with each condition it holds under, none where it always does, and what it does to
+ * enemy units, as its reader says it.
+ */
+export type Reminder = { line: PhaseLine; conditions: readonly string[]; note?: string }
 export type UnitReminders = { name: string; count: number; reminders: readonly Reminder[] }
 /** The round and phase a battle is in, whether the army's player has the turn, and whether the round opens or closes in it (`roundReminderMoment`). */
 type Moment = { round: number; phase: Phase; ownTurn: boolean; roundEdge: boolean }
@@ -516,7 +533,7 @@ function remindersOf(unit: PhaseUnit, now: Reading): Reminder[] {
   return remindersIn(
     unit.placed.filter((placed) => actsNow(placed.slot, now) && worthNaming(placed, now, standing)).map(({ line }) => line),
     standing?.woundsLeft,
-  )
+  ).map((reminder) => (reminder.line.onEnemy ? { ...reminder, note: enemyEffectWords(reminder.line.onEnemy, now) } : reminder))
 }
 
 /** Lines read together, each once with every condition it holds under. */
@@ -567,7 +584,7 @@ export function phaseReminders(units: readonly PhaseUnit[], now: Reading): UnitR
 
 export type Reaction = Reminder & { phase: Phase | 'any'; units: readonly string[] }
 
-/** The abilities an army uses in the other player's turn that are still to come: all of them as its own turn ends, and what is left within that turn. */
+/** The abilities an army uses in the other player's turn, never those that hold by themselves, that are still to come: all of them as its own turn ends, and what is left within that turn. */
 export function reactionsToCome(units: readonly PhaseUnit[], now: Moment): Reaction[] {
   if (now.ownTurn && now.phase !== 'end') return []
   const found = new Map<string, Reminder & { phase: Phase | 'any'; units: Set<string> }>()
@@ -576,6 +593,7 @@ export function reactionsToCome(units: readonly PhaseUnit[], now: Moment): React
       ({ slot, line }) =>
         slot.turn === 'opponent-turn' &&
         line.role === 'ability' &&
+        !line.holds &&
         inRound(slot, now) &&
         (now.ownTurn || (slot.phase !== 'any' && PHASES.indexOf(slot.phase) > PHASES.indexOf(now.phase))),
     )

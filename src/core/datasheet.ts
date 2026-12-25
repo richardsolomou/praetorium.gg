@@ -1,6 +1,7 @@
 import type { NonMatchedPlayKind } from './name'
 import type { PrintedTransport } from './transport'
 import type { ReminderSuggestion } from './reminders'
+import type { EnemyEffect } from './enemyEffects'
 import type { CoreAbility } from './vsDataConstruction'
 import { splitWeaponKeywords } from './ruleReference'
 export type AbilityKind = 'core' | 'faction' | 'datasheet' | 'rule' | 'upgrade' | 'wargear'
@@ -85,6 +86,8 @@ export type Datasheet = {
     factionAbility?: true
     /** What its text suggests for a reminder, recorded where the text is a token. */
     reminder?: ReminderSuggestion
+    /** What its VS Data record says it does to enemy units outside attacks, which a battle's reminders put into words. */
+    enemyEffects?: EnemyEffect[]
     /**
      * The IDs of the other copies a pick's shown sheet merged into this one (`shownPickSheet`), as a Captain's second Relic
      * Shield, under whose keys an alert a player saved before the merge stays this chip's.
