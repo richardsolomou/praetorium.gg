@@ -1,6 +1,7 @@
 import type { PointsCost, VsDataConstruction, VsDataDefinitions } from '../core/vsDataConstruction'
 import { circumstance, costRowFor, pointsAt, sameName } from '../core/vsDataPoints'
 import { groupBy } from '../core/collections'
+import { bareBookId } from '../core/bareBookId'
 import { modelLine } from './vsDataUnitLines'
 import type { MfmUnit } from './mfm'
 
@@ -108,10 +109,10 @@ export function retiredUnitKeys(
  * alone reads the datasheets only that version's keys map (`retiredUnitKeys`).
  */
 export const pickBookOf = (catalogueId: string, own: string | undefined) =>
-  own && own.slice(own.indexOf('~') + 1) === catalogueId.slice(catalogueId.indexOf('~') + 1) ? own : catalogueId
+  own && bareBookId(own) === bareBookId(catalogueId) ? own : catalogueId
 
 /** `inBook` reads this key first. */
-export const bookKey = (catalogueId: string, entryId: string) => `${catalogueId.slice(catalogueId.indexOf('~') + 1)}/${entryId}`
+export const bookKey = (catalogueId: string, entryId: string) => `${bareBookId(catalogueId)}/${entryId}`
 
 /** None for a bare datasheet ID. */
 export const bookOfKey = (key: string) => (key.includes('/') ? key.slice(0, key.indexOf('/')) : undefined)
@@ -252,7 +253,7 @@ export function vsMfmUnit(
 ): MfmUnit | null {
   const unit = inBook(index?.units, catalogueId, entryId)
   if (!index || !unit) return null
-  const faction = index.books[catalogueId.slice(catalogueId.indexOf('~') + 1)]
+  const faction = index.books[bareBookId(catalogueId)]
   const parent = faction ? index.factions[faction]?.parent : undefined
   const armies = [faction, parent].flatMap((id) => (id ? [id.replaceAll('-', ' '), index.factions[id]?.name ?? id] : []))
   const context = { detachments: detachments.flatMap((id) => index.detachments[id]?.name ?? []), armies }
@@ -290,7 +291,7 @@ export function vsCostRows(
   if (!index || !unit) return null
   const armyOf = (name: string) =>
     Object.entries(index.factions).find(([id, faction]) => sameName(id.replaceAll('-', ' '), name) || sameName(faction.name, name))
-  const own = index.books[catalogueId.slice(catalogueId.indexOf('~') + 1)]
+  const own = index.books[bareBookId(catalogueId)]
   const owners = new Set([own, own ? index.factions[own]?.parent : undefined].filter(Boolean))
   // Only another army is a condition: the datasheet's own army's row is what its list pays.
   const army = (name: string) => {

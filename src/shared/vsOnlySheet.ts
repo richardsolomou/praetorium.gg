@@ -22,16 +22,10 @@ import { vsArmyOf } from './vsDataPicks'
 import { actingArmyRules, vsOnlyUnitOf, vsOnlyUnitsIn, vsUnitName } from './vsDataOffers'
 import { VS_ONLY_ENTRY } from './vsDataPoints'
 import { vsRosterDefinitions } from './vsDataLegality'
-import { unreadableKeyword, vsProfilesIndex, vsUnitOf, type VsProfilesIndex } from './vsDataProfiles'
+import { unitColumns, unreadableKeyword, vsProfilesIndex, vsUnitOf, type VsProfilesIndex } from './vsDataProfiles'
 import { coreAbilityName as coreName, isPlainCore } from '../core/coreAbilityName'
 import type { CustomUnit } from '../core/customUnits'
 import { customSaveLines, withCustomLines } from './customLines'
-
-/**
- * By a datasheet's Unit profile names, so a VS pick's panel labels its Leadership LD, as the
- * datasheet page does.
- */
-const UNIT_NAMES = { movement: 'M', toughness: 'T', save: 'Sv', wounds: 'W', leadership: 'LD', 'objective-control': 'OC' } as const
 
 export function vsOnlyEntryNamed(loaded: LoadedCatalogue, catalogueId: string, name: string) {
   const wanted = unitNameKey(name)
@@ -317,14 +311,7 @@ export function printedUnitLine(
     id,
     name: line.name,
     type: 'Unit',
-    values: [
-      ...Object.entries(UNIT_NAMES).flatMap(([kind, name]) => {
-        const value = line.values[kind as keyof typeof UNIT_NAMES]
-        return value === undefined ? [] : [{ name, value }]
-      }),
-      ...(Number.isFinite(save) ? [{ name: 'InSv', value: `${save}+` }] : []),
-      ...(baseText ? [{ name: 'Base', value: baseText }] : []),
-    ],
+    values: [...unitColumns(line.values, save), ...(baseText ? [{ name: 'Base', value: baseText }] : [])],
   }
 }
 

@@ -181,8 +181,7 @@ export function attachmentOfUntreedPick(
     const release = vs?.rulesVersion ? (savedVersionOf(loaded, vs.rulesVersion) ?? loaded) : loaded
     return vs && vsDefinitionsOf(release)?.get('unit', vs.unit.unit)?.name
   }
-  const vsList = vsListOf(loaded, listCatalogueId, data.detachmentIds)
-  const vsRoster: VsRoster = { ...vsList, faction: vsList.faction ?? '', units: Object.values(roster.vsUnits).map((vs) => vs.unit) }
+  const vsRoster = vsRosterOf(loaded, listCatalogueId, data.detachmentIds, roster.vsUnits)
   let leading: boolean | undefined
   return {
     attachedUnits: () =>
@@ -193,6 +192,16 @@ export function attachmentOfUntreedPick(
       }),
     leads: () => (leading ??= leadsInList(loaded, data, { ...roster, vsRoster }, pickIndex)),
   }
+}
+
+function vsRosterOf(
+  loaded: LoadedCatalogue,
+  catalogueId: string,
+  detachmentIds: readonly string[],
+  vsUnits: Readonly<Record<number, VsBuiltUnit>>,
+): VsRoster {
+  const list = vsListOf(loaded, catalogueId, detachmentIds)
+  return { ...list, faction: list.faction ?? '', units: Object.values(vsUnits).map((vs) => vs.unit) }
 }
 
 export const placedUnits = <Unit extends { selectionIndex?: number }>(units: readonly Unit[]) =>
@@ -213,12 +222,7 @@ export function rosterDatasheetContext(
   const hostIndex = attached.length ? attachmentHost(data.picks, data.pickIndex) : undefined
   const host = placed.find((unit) => unit.pickIndex === hostIndex)?.selectionIndex
   // The list's faction and Detachments decide the keywords each pick takes, an allied pick's too.
-  const vsList = vsListOf(loaded, data.listCatalogueId ?? data.catalogueId, data.detachmentIds)
-  const vsRoster: VsRoster = {
-    ...vsList,
-    faction: vsList.faction ?? '',
-    units: Object.values(roster.vsUnits).map((vs) => vs.unit),
-  }
+  const vsRoster = vsRosterOf(loaded, data.listCatalogueId ?? data.catalogueId, data.detachmentIds, roster.vsUnits)
   const pickIndex = data.pickIndex
   let leading: boolean | undefined
   return {

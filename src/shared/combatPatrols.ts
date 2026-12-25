@@ -2,6 +2,7 @@ import type { Roster } from '../core/battle'
 import { cachedIn } from '../core/collections'
 import { type CombatPatrol, type PatrolUnit, patrolIdOf, patrolRuleId, patrolSnapshot, savedPatrolId } from '../core/combatPatrol'
 import type { CombatPatrolData } from '../core/vsDataConstruction'
+import { bareBookId } from '../core/bareBookId'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { patrolUnitsOf } from './patrolDatasheets'
 import { cardOf } from './stratagemCard'
@@ -15,7 +16,7 @@ import type { VsLoaded } from './vsLoaded'
  */
 export function combatPatrolsFor(loaded: VsLoaded, catalogueId: string): CombatPatrol[] {
   const definitions = vsDefinitionsOf(loaded)
-  const faction = loaded.vsRoster?.books[catalogueId.slice(catalogueId.indexOf('~') + 1)]
+  const faction = loaded.vsRoster?.books[bareBookId(catalogueId)]
   if (!definitions || !faction) return []
   const of = (owner: string | undefined) =>
     definitions.all('combat-patrol').flatMap(({ id, name, data }) => {

@@ -4,6 +4,7 @@ import type { Stratagem } from '../core/battle'
 import { currentStratagemId } from '../core/legacyStratagemIds'
 import { matchesKeywordSelector } from '../core/keywords'
 import { enhancementBearer } from '../core/vsDataRoster'
+import { bareBookId } from '../core/bareBookId'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { LoadedRules } from './rules'
 import { vsDefinitionsOf } from './vsDataBuild'
@@ -112,7 +113,7 @@ const SHARED_ARMY_RULES: Readonly<Record<string, readonly string[]>> = {
  */
 export function vsArmyRules(loaded: Loaded, catalogueId: string): VsRuleRef[] {
   const definitions = vsDefinitionsOf(loaded)
-  const listed = loaded.vsRoster?.books[catalogueId.slice(catalogueId.indexOf('~') + 1)]
+  const listed = loaded.vsRoster?.books[bareBookId(catalogueId)]
   const faction = listed && (FACTION_OF[listed] ?? listed)
   const record = faction ? definitions?.get('faction', faction) : undefined
   if (!faction || !record) return []

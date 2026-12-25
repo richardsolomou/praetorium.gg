@@ -13,7 +13,7 @@ import { keywordsOf, type VsRoster, vsUnitAllowance } from '../core/vsDataRoster
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import { vsShelfKeywords } from '../core/vsDataShelf'
 import { vsOnlyLines, vsOnlySearchFields, vsUnitLineProfile } from './vsOnlySheet'
-import { battleSizesOf, vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
+import { battleSizesOf, vsUnitDefinitionOf } from './vsDataBuild'
 import { listPriceOf, nonMatchedPlayKindIn, rosterPrices, seedListPrice } from './catalogueUnit'
 import { completeSteps, type Steps, type Stepwise, stepwise } from './steps'
 
@@ -199,10 +199,9 @@ function* listUnits(
  * two Detachments.
  */
 export function constructionFactsOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string, list: VsCheckedRoster = null) {
-  const definitions = vsDefinitionsOf(loaded)
-  const unitId = vsUnitIdOf(loaded, catalogueId, entryId)
-  const unit = unitId ? definitions?.get('unit', unitId) : undefined
-  if (!definitions || !unit) return null
+  const found = vsUnitDefinitionOf(loaded, catalogueId, entryId)
+  if (!found) return null
+  const { definitions, unit } = found
   const lines = vsOnlyLines(loaded, catalogueId, entryId, unit.id) ?? []
   // Read by its size alone, as the picker offers a unit before any wargear is chosen.
   const own = list?.definitions.get('unit', unit.id)

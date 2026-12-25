@@ -9,6 +9,7 @@ import {
   type VsRosterUnit,
 } from '../core/vsDataRoster'
 import { grantedOutright, type TextFacts, type VsRecordFacts } from '../core/textFacts'
+import { bareBookId } from '../core/bareBookId'
 import { vsDataRecordOfBsdata, type BsdataRecords } from './vsData'
 import { hasWarlordToggle, type UnitChoice, type UnitToggle } from '../core/unitChoices'
 import { remember } from '../core/collections'
@@ -392,14 +393,14 @@ export function vsDataCheck(
 export function vsDataBook(data: VsRosterData | undefined, catalogueId: string) {
   if (!data) return null
   const definitions = vsRosterDefinitions(data)
-  const faction = data.books[catalogueId.slice(catalogueId.indexOf('~') + 1)]
+  const faction = data.books[bareBookId(catalogueId)]
   const record = faction ? definitions.get('faction', faction)?.data : undefined
   if (!faction || !record) return null
   const own: ReadonlySet<string | undefined> = new Set([faction, record.parent])
   const without = record.withoutDetachments
   // A book key counts only for its own book, and one holding an ally says nothing of the book's own
   // datasheets.
-  const book = catalogueId.slice(catalogueId.indexOf('~') + 1)
+  const book = bareBookId(catalogueId)
   const byBook = remember(ownedFactions, data, () => new Map<string, Set<string>>())
   const owned =
     byBook.get(book) ??
@@ -637,10 +638,7 @@ export function vsPickErrors(
   const picks = units.flatMap((unit) => (unit.vs ? [{ unit, read: unit.vs }] : []))
   if (!data || !picks.length) return []
   const definitions = vsRosterDefinitions(data)
-  const faction =
-    data.books[list.catalogueId.slice(list.catalogueId.indexOf('~') + 1)] ??
-    definitions.get('unit', picks[0]!.read.unit)?.data.faction ??
-    ''
+  const faction = data.books[bareBookId(list.catalogueId)] ?? definitions.get('unit', picks[0]!.read.unit)?.data.faction ?? ''
   const defined = (ids: readonly string[]) =>
     ids.flatMap((id) => {
       const vs = data.detachments[id]
@@ -709,7 +707,7 @@ export function vsDataChecks(
   const definitions = vsRosterDefinitions(data)
   const filed = definitions.get('unit', id)?.data
   if (!filed) return id
-  const faction = data.books[catalogueId.slice(catalogueId.indexOf('~') + 1)]
+  const faction = data.books[bareBookId(catalogueId)]
   const army = faction ? definitions.get('faction', faction)?.data : undefined
   const own = new Set([faction, army?.parent])
   const allies = army?.allies ?? []
@@ -725,7 +723,7 @@ export function vsDataChecks(
 /** Null for any faction that takes Detachments. */
 export function vsDataWithoutDetachments(data: VsRosterData | undefined, catalogueId: string): string[] | null {
   if (!data) return null
-  const faction = data.books[catalogueId.slice(catalogueId.indexOf('~') + 1)]
+  const faction = data.books[bareBookId(catalogueId)]
   const definitions = vsRosterDefinitions(data)
   const without = faction ? definitions.get('faction', faction)?.data.withoutDetachments : undefined
   return without ? (without.dispositions ?? []).map((id) => id.slice(id.lastIndexOf('.') + 1)) : null

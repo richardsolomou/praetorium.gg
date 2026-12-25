@@ -792,51 +792,7 @@ function importTextRoster(
 
   if (parsed.patrol) return importedPatrol(parsed.patrol, { title, faction, catalogueName: bookNames(faction).at(-1) ?? null }, loaded)
 
-  const offered = loaded.detachments.get(faction.id)?.options ?? []
-  // A list cut down to its units can keep its detachment's name on a line of its own above them.
-  const unread = parsed.unread ?? []
-  const namedDetachment = parsed.detachment
-    ? undefined
-    : unread.find((line) => detachmentsNamed(line, offered, translations, appNames, loaded).length)
-  const detachmentName = parsed.detachment ?? namedDetachment
-  const whole = detachmentName ? detachmentsNamed(detachmentName, offered, translations, appNames, loaded) : []
-  // The word joining the last two, "and" or its translation, can also fall inside a detachment's
-  // name, so a part splits there only where one side is a known detachment.
-  const known = (name: string) => detachmentsNamed(name, offered, translations, appNames, loaded).length > 0
-  const joined = (part: string) => {
-    const words = part.split(' ')
-    for (let at = 1; at < words.length - 1; at++) {
-      const sides = [words.slice(0, at).join(' '), words.slice(at + 1).join(' ')]
-      if (sides.some(known)) return sides
-    }
-    return [part]
-  }
-  const parts = whole.length || !detachmentName ? [] : detachmentName.split(/,\s+/).flatMap((part) => (known(part) ? [part] : joined(part)))
-  // A New Recruit export without its header still took the detachments its enhancements belong to.
-  const enhancementDetachments = () => [
-    ...new Set(
-      parsed.units.flatMap((unit) =>
-        unit.selections.flatMap((selection) => {
-          const [, name] = selection.name.match(/^Enhancements?:\s*(.+)$/i) ?? []
-          return enhancementDetachment(upgradeName(name ?? '').trim(), importReachOf(loaded), faction.id, appNames) ?? []
-        }),
-      ),
-    ),
-  ]
-  const matched = whole.length
-    ? whole
-    : detachmentName
-      ? parts.flatMap((part) => detachmentsNamed(part, offered, translations, appNames, loaded))
-      : enhancementDetachments()
-  // A list naming none can hold enhancements from more detachments than a saved list takes.
-  const detachments = matched.slice(0, DETACHMENTS_MAX)
-  const unknown: UnmatchedName[] = parts
-    .filter((part) => !known(part))
-    .map((part) => ({ name: part, reason: unmatchedDetachmentReason(part, faction.id, importReachOf(loaded), appNames, removed) }))
-  for (const { id, name } of matched.slice(DETACHMENTS_MAX))
-    unknown.push({ name: vsDetachmentName(loaded, id) ?? name, reason: `a list takes at most ${DETACHMENTS_MAX} detachments` })
-  for (const line of unread)
-    if (line !== namedDetachment) unknown.push({ name: line, reason: 'this line is not understood by the text importer' })
+  const { detachments, named: detachmentsCalled, unknown } = importedDetachments(parsed, faction.id, loaded, spellings)
   const detachmentIds = detachments.map((detachment) => detachment.id)
   const sourceToImported = new Map<number, number>()
   const keptSizes = new Set<number>()
@@ -846,87 +802,12 @@ function importTextRoster(
     parsed.units.filter((other) => normalized(other.name) === normalized(unit.name)).length > 1
       ? `${unit.name} (entry ${at + 1})`
       : unit.name
-  // New Recruit prints BSData's names, which are frozen; the official app's are read through VS
-  // Data below.
-  const vsOnlyNames = new Map(vsOnlyUnitsIn(loaded, faction.id).map(({ entryId, unit }) => [entryId, vsUnitName(unit)]))
-  // A datasheet the book once offered that VS Data no longer builds answers to its frozen names,
-  // after every offered unit, and comes in unbuilt so the list reports it; one VS Data defines but
-  // the picker leaves out stays out, as it would build at no points.
-  const unbuildable = new Set(frozenBookDatasheets(faction.id).filter((id) => !vsOnlyNames.has(id) && !vsUnitIdOf(loaded, faction.id, id)))
-  const godOf = (allegiance: string | undefined) =>
-    (allegiance && vsDefinitionsOf(loaded)?.get('allegiance', allegiance)?.name) ?? allegiance ?? 'its god'
-  const datasheetNameOf = (id: string) => frozenNames(appNames.datasheetNames, loaded, id, () => []).at(-1) ?? vsOnlyNames.get(id) ?? id
-  const datasheets = [...vsOnlyNames.keys(), ...unbuildable].flatMap((id) => {
-    const own = () => (vsOnlyNames.has(id) ? [vsOnlyNames.get(id)!] : [])
-    const frozen = frozenNames(appNames.datasheetNames, loaded, id, own)
-    // A unit only VS Data defines has no name BSData froze.
-    return (frozen.length || !isVsOnlyEntry(id) ? frozen : own()).map((name) => ({ id, name: normalized(name) }))
-  })
-  // Other apps name a datasheet in the plural ("Myphitic Blight-haulers"), without its "[Legends]"
-  // mark ("Whirlwind"), or after its faction ("Chaos Warhound Titan").
-  const factionWords = new Set(bookNames(faction).flatMap((name) => normalized(name).split(/[\s-]+/)))
-  const spelled = (name: string) => name.replaceAll('defence', 'defense')
-  // Praetorium's own text names each allied unit's book (`ally` null for the list's own), and only
-  // that book is searched; any other list's (`ally` undefined) reads every book.
-  const alliedBooks = new Map<string, string[]>()
-  const alliedAs = (id: string) =>
-    remember(alliedBooks, id, () => {
-      const source = alliedSource(loaded, faction.id, id)
-      return source ? [normalized(source), normalized(factionDisplayName(source))] : []
-    })
-  const inBookOf = (ally: string | null | undefined) => (id: string) =>
-    ally === undefined || (ally === null ? !alliedAs(id).length : alliedAs(id).includes(normalized(ally)))
-  const pools = new Map<string | null | undefined, typeof datasheets>()
-  const poolOf = (ally: string | null | undefined) =>
-    remember(pools, ally, () => (ally === undefined ? datasheets : datasheets.filter((datasheet) => inBookOf(ally)(datasheet.id))))
-  const datasheetNamed = (name: string, ally?: string | null): string | undefined => {
-    const pool = poolOf(ally)
-    const exact =
-      pool.find((datasheet) => spelled(datasheet.name) === spelled(name)) ??
-      pool.find((datasheet) => spelled(datasheet.name) === `${spelled(name)} [legends]`)
-    const plural = pool.filter((datasheet) => nameVariants(datasheet.name).includes(name))
-    // Older official-app data names a squad by its models, as "Witchseekers" for "Witchseeker
-    // Squad".
-    const squad = pool.filter((datasheet) => nameVariants(datasheet.name.replace(/ (?:squad|sodality)$/, '')).includes(name))
-    const found = exact?.id ?? [plural, squad].find((matches) => matches.length === 1)?.[0]!.id
-    const [first, ...rest] = name.split(' ')
-    return found ?? (rest.length && factionWords.has(first!) ? datasheetNamed(rest.join(' '), ally) : undefined)
-  }
-  // Matches the official app's or the community's translations, as the French "Mékadakka de Gros
-  // Mek", with entries sharing a catalogue name resolving as that name does.
-  const printedIn = new WeakMap<typeof datasheets, Map<string, Set<string>>>()
-  const printedDatasheet = (name: string, ally?: string | null) => {
-    const pool = poolOf(ally)
-    const owns = remember(printedIn, pool, () =>
-      pool
-        .flatMap((datasheet) =>
-          (inBook(appNames.datasheets, faction.id, datasheet.id) ?? []).map((spelling) => [normalized(spelling), datasheet.name] as const),
-        )
-        .reduce(
-          (found, [spelling, own]) => found.set(spelling, (found.get(spelling) ?? new Set()).add(own)),
-          new Map<string, Set<string>>(),
-        ),
-    ).get(name)
-    return owns?.size === 1 ? datasheetNamed([...owns][0]!, ally) : undefined
-  }
-  const namedInAnyLanguage = (name: string, ally?: string | null) =>
-    datasheetNamed(name, ally) ??
-    printedDatasheet(name, ally) ??
-    englishNames(name, translations)
-      .map((english) => datasheetNamed(normalized(english), ally))
-      .find(Boolean)
-  // BSData splits a datasheet the official app offers a choice for, as "Soul Grinder" with
-  // "Daemonic Allegiance: Tzeentch" is the "Tzeentch Soul Grinder", so the choosing line is no
-  // wargear.
-  const variantNamed = (unit: TextRosterUnit, ally?: string | null) =>
-    unit.selections.flatMap((selection) => {
-      const entryId = datasheetNamed(normalized(`${selection.name.replace(/^(?:Enhancements?|Upgrade):\s*/i, '')} ${unit.name}`), ally)
-      return entryId ? [{ entryId, unit: { ...unit, selections: unit.selections.filter((other) => other !== selection) } }] : []
-    })
-  // Some apps print a "Soul Grinder" with no allegiance, so it comes in as the first god's for the
-  // player to check.
-  const allegiancesOf = (name: string, ally?: string | null) =>
-    CHAOS_GODS.flatMap((god) => datasheetNamed(`${god} ${normalized(name)}`, ally) ?? [])
+  const { namedInAnyLanguage, variantNamed, allegiancesOf, datasheetNameOf, unbuildable } = datasheetsNamedIn(
+    faction,
+    bookNames(faction),
+    loaded,
+    spellings,
+  )
   // A number before a name counts units where the datasheet fields one model or never so few, or
   // beside a stated size; else it counts models, so a squad over its size is reported.
   const counted = parsed.units.map((unit) => {
@@ -951,6 +832,8 @@ function importTextRoster(
     const english = named ? inEnglish(unit, named, upgradeNames, translations) : unit
     return joinedSplit(withLoadoutModels(loaded, faction.id, entryId, english), named)
   }
+  const godOf = (allegiance: string | undefined) =>
+    (allegiance && vsDefinitionsOf(loaded)?.get('allegiance', allegiance)?.name) ?? allegiance ?? 'its god'
   const native = parsed.native === true
   // The catalogue can name a Legends or Crucible unit without the mark Praetorium's text prints, so
   // the datasheet's own record has to carry it.
@@ -1066,24 +949,250 @@ function importTextRoster(
 
   assumeWarlord(units, undefined, (pick) => (pick.vs && !pick.toggles ? vsCharacterOf(loaded, faction.id, pick.entryId) : undefined))
   attachTextUnits(parsed.units, units, sourceToImported)
+  attachGroups(parsed.units, units, sourceToImported, { catalogueId: faction.id, detachmentIds }, loaded, datasheetNameOf, unplaced)
+  // Omitted units shift saved positions, so attachments are resolved after matching.
+  const importedNames = new Set([...sourceToImported.keys()].map((source) => normalized(parsed.units[source]!.name)))
+  const sourceOf = (entry: number) => parsed.units.findIndex((unit) => unit.entry === entry)
+  for (const [source, imported] of sourceToImported) {
+    const unit = parsed.units[source]!
+    if (units[imported]?.attachedTo !== undefined) continue
+    if (unit.attachedToEntry !== undefined) {
+      // Praetorium's text writes each joiner under its host, so the note can name that host.
+      const host = native ? parsed.units[sourceOf(unit.attachedToEntry)] : undefined
+      note(unplaced, source, [
+        host
+          ? {
+              name: `Attached to ${host.name}`,
+              reason: sourceToImported.has(sourceOf(unit.attachedToEntry))
+                ? 'the attachment does not identify exactly one other matched entry'
+                : 'the unit it joins did not import',
+            }
+          : {
+              name: `Attached to entry ${unit.attachedToEntry}`,
+              reason: 'the attachment does not identify exactly one other matched entry',
+            },
+      ])
+      continue
+    }
+    if (!unit.leading) continue
+    note(unplaced, source, [
+      { name: `Leading ${unit.leading}`, reason: attachmentReason(unit.leading, importedNames.has(normalized(unit.leading))) },
+    ])
+  }
+
+  for (const [source, imported] of sourceToImported) {
+    const unit = parsed.units[source]!
+    if (unit.embarkTarget === undefined) continue
+    const transport = sourceToImported.get(sourceOf(unit.embarkTarget))
+    if (transport !== undefined && transport !== imported) units[imported]!.embarkedIn = transport
+    else
+      note(unplaced, source, [
+        {
+          name: `Embarked in ${parsed.units[sourceOf(unit.embarkTarget)]!.name}`,
+          reason: 'its transport did not import',
+        },
+      ])
+  }
+
+  const { limit, pointsBudget } = importedBattleSize(parsed, unknown)
+  const disposition = importedDisposition(parsed.disposition, detachments, unknown, translations)
+  const borrowed = parsed.borrowedDetachment ? detachmentsCalled(parsed.borrowedDetachment) : []
+  if (parsed.borrowedDetachment && borrowed.length !== 1)
+    unknown.push({
+      name: `Force Disposition borrowed from ${parsed.borrowedDetachment}`,
+      reason: unmatchedDetachmentReason(parsed.borrowedDetachment, faction.id, importReachOf(loaded), appNames, removed),
+    })
+  // An export from older app data can name what a later update renamed or removed.
+  const current = spellings.dataBuild
+  const olderData = parsed.dataVersion && current && parsed.dataVersion < current ? { exported: parsed.dataVersion, current } : null
+
+  return {
+    name: title,
+    catalogueId: faction.id,
+    catalogueName: bookNames(faction).at(-1) ?? null,
+    detachmentIds,
+    disposition,
+    limit,
+    pointsBudget,
+    ...(borrowed.length === 1 ? { borrowedDetachmentId: borrowed[0]!.id, optionalRules: [BORROWED_DISPOSITION] } : {}),
+    units,
+    unknown,
+    unplaced: [...unplaced].map(([at, choices]) => ({
+      unit: label(parsed.units[at]!, at),
+      choices: [...choices].map(([name, reason]) => ({ name, reason })),
+    })),
+    olderData,
+    prints,
+    keptSizes,
+    sourceUnitCount: parsed.units.length,
+  }
+}
+
+function importedDetachments(
+  parsed: TextRoster,
+  catalogueId: string,
+  loaded: LoadedCatalogue,
+  { translations, removed, names: appNames }: Spellings,
+) {
+  const offered = loaded.detachments.get(catalogueId)?.options ?? []
+  const named = (name: string) => detachmentsNamed(name, offered, translations, appNames, loaded)
+  // A list cut down to its units can keep its detachment's name on a line of its own above them.
+  const unread = parsed.unread ?? []
+  const namedDetachment = parsed.detachment ? undefined : unread.find((line) => named(line).length)
+  const detachmentName = parsed.detachment ?? namedDetachment
+  const whole = detachmentName ? named(detachmentName) : []
+  // The word joining the last two, "and" or its translation, can also fall inside a detachment's
+  // name, so a part splits there only where one side is a known detachment.
+  const known = (name: string) => named(name).length > 0
+  const joined = (part: string) => {
+    const words = part.split(' ')
+    for (let at = 1; at < words.length - 1; at++) {
+      const sides = [words.slice(0, at).join(' '), words.slice(at + 1).join(' ')]
+      if (sides.some(known)) return sides
+    }
+    return [part]
+  }
+  const parts = whole.length || !detachmentName ? [] : detachmentName.split(/,\s+/).flatMap((part) => (known(part) ? [part] : joined(part)))
+  // A New Recruit export without its header still took the detachments its enhancements belong to.
+  const enhancementDetachments = () => [
+    ...new Set(
+      parsed.units.flatMap((unit) =>
+        unit.selections.flatMap((selection) => {
+          const [, name] = selection.name.match(/^Enhancements?:\s*(.+)$/i) ?? []
+          return enhancementDetachment(upgradeName(name ?? '').trim(), importReachOf(loaded), catalogueId, appNames) ?? []
+        }),
+      ),
+    ),
+  ]
+  const matched = whole.length ? whole : detachmentName ? parts.flatMap((part) => named(part)) : enhancementDetachments()
+  // A list naming none can hold enhancements from more detachments than a saved list takes.
+  const detachments = matched.slice(0, DETACHMENTS_MAX)
+  const unknown: UnmatchedName[] = parts
+    .filter((part) => !known(part))
+    .map((part) => ({ name: part, reason: unmatchedDetachmentReason(part, catalogueId, importReachOf(loaded), appNames, removed) }))
+  for (const { id, name } of matched.slice(DETACHMENTS_MAX))
+    unknown.push({ name: vsDetachmentName(loaded, id) ?? name, reason: `a list takes at most ${DETACHMENTS_MAX} detachments` })
+  for (const line of unread)
+    if (line !== namedDetachment) unknown.push({ name: line, reason: 'this line is not understood by the text importer' })
+  return { detachments, named, unknown }
+}
+
+/** How a list's unit names find the datasheets of its book, `ally` being the book an allied unit names. */
+function datasheetsNamedIn(
+  faction: LoadedCatalogue['factions'][number],
+  bookNames: readonly string[],
+  loaded: LoadedCatalogue,
+  { translations, names: appNames }: Spellings,
+) {
+  // New Recruit prints BSData's names, which are frozen; the official app's are read through VS
+  // Data below.
+  const vsOnlyNames = new Map(vsOnlyUnitsIn(loaded, faction.id).map(({ entryId, unit }) => [entryId, vsUnitName(unit)]))
+  // A datasheet the book once offered that VS Data no longer builds answers to its frozen names,
+  // after every offered unit, and comes in unbuilt so the list reports it; one VS Data defines but
+  // the picker leaves out stays out, as it would build at no points.
+  const unbuildable = new Set(frozenBookDatasheets(faction.id).filter((id) => !vsOnlyNames.has(id) && !vsUnitIdOf(loaded, faction.id, id)))
+  const datasheetNameOf = (id: string) => frozenNames(appNames.datasheetNames, loaded, id, () => []).at(-1) ?? vsOnlyNames.get(id) ?? id
+  const datasheets = [...vsOnlyNames.keys(), ...unbuildable].flatMap((id) => {
+    const own = () => (vsOnlyNames.has(id) ? [vsOnlyNames.get(id)!] : [])
+    const frozen = frozenNames(appNames.datasheetNames, loaded, id, own)
+    // A unit only VS Data defines has no name BSData froze.
+    return (frozen.length || !isVsOnlyEntry(id) ? frozen : own()).map((name) => ({ id, name: normalized(name) }))
+  })
+  // Other apps name a datasheet in the plural ("Myphitic Blight-haulers"), without its "[Legends]"
+  // mark ("Whirlwind"), or after its faction ("Chaos Warhound Titan").
+  const factionWords = new Set(bookNames.flatMap((name) => normalized(name).split(/[\s-]+/)))
+  const spelled = (name: string) => name.replaceAll('defence', 'defense')
+  // Praetorium's own text names each allied unit's book (`ally` null for the list's own), and only
+  // that book is searched; any other list's (`ally` undefined) reads every book.
+  const alliedBooks = new Map<string, string[]>()
+  const alliedAs = (id: string) =>
+    remember(alliedBooks, id, () => {
+      const source = alliedSource(loaded, faction.id, id)
+      return source ? [normalized(source), normalized(factionDisplayName(source))] : []
+    })
+  const inBookOf = (ally: string | null | undefined) => (id: string) =>
+    ally === undefined || (ally === null ? !alliedAs(id).length : alliedAs(id).includes(normalized(ally)))
+  const pools = new Map<string | null | undefined, typeof datasheets>()
+  const poolOf = (ally: string | null | undefined) =>
+    remember(pools, ally, () => (ally === undefined ? datasheets : datasheets.filter((datasheet) => inBookOf(ally)(datasheet.id))))
+  const datasheetNamed = (name: string, ally?: string | null): string | undefined => {
+    const pool = poolOf(ally)
+    const exact =
+      pool.find((datasheet) => spelled(datasheet.name) === spelled(name)) ??
+      pool.find((datasheet) => spelled(datasheet.name) === `${spelled(name)} [legends]`)
+    const plural = pool.filter((datasheet) => nameVariants(datasheet.name).includes(name))
+    // Older official-app data names a squad by its models, as "Witchseekers" for "Witchseeker
+    // Squad".
+    const squad = pool.filter((datasheet) => nameVariants(datasheet.name.replace(/ (?:squad|sodality)$/, '')).includes(name))
+    const found = exact?.id ?? [plural, squad].find((matches) => matches.length === 1)?.[0]!.id
+    const [first, ...rest] = name.split(' ')
+    return found ?? (rest.length && factionWords.has(first!) ? datasheetNamed(rest.join(' '), ally) : undefined)
+  }
+  // Matches the official app's or the community's translations, as the French "Mékadakka de Gros
+  // Mek", with entries sharing a catalogue name resolving as that name does.
+  const printedIn = new WeakMap<typeof datasheets, Map<string, Set<string>>>()
+  const printedDatasheet = (name: string, ally?: string | null) => {
+    const pool = poolOf(ally)
+    const owns = remember(printedIn, pool, () =>
+      pool
+        .flatMap((datasheet) =>
+          (inBook(appNames.datasheets, faction.id, datasheet.id) ?? []).map((spelling) => [normalized(spelling), datasheet.name] as const),
+        )
+        .reduce(
+          (found, [spelling, own]) => found.set(spelling, (found.get(spelling) ?? new Set()).add(own)),
+          new Map<string, Set<string>>(),
+        ),
+    ).get(name)
+    return owns?.size === 1 ? datasheetNamed([...owns][0]!, ally) : undefined
+  }
+  const namedInAnyLanguage = (name: string, ally?: string | null) =>
+    datasheetNamed(name, ally) ??
+    printedDatasheet(name, ally) ??
+    englishNames(name, translations)
+      .map((english) => datasheetNamed(normalized(english), ally))
+      .find(Boolean)
+  // BSData splits a datasheet the official app offers a choice for, as "Soul Grinder" with
+  // "Daemonic Allegiance: Tzeentch" is the "Tzeentch Soul Grinder", so the choosing line is no
+  // wargear.
+  const variantNamed = (unit: TextRosterUnit, ally?: string | null) =>
+    unit.selections.flatMap((selection) => {
+      const entryId = datasheetNamed(normalized(`${selection.name.replace(/^(?:Enhancements?|Upgrade):\s*/i, '')} ${unit.name}`), ally)
+      return entryId ? [{ entryId, unit: { ...unit, selections: unit.selections.filter((other) => other !== selection) } }] : []
+    })
+  // Some apps print a "Soul Grinder" with no allegiance, so it comes in as the first god's for the
+  // player to check.
+  const allegiancesOf = (name: string, ally?: string | null) =>
+    CHAOS_GODS.flatMap((god) => datasheetNamed(`${god} ${normalized(name)}`, ally) ?? [])
+  return { namedInAnyLanguage, variantNamed, allegiancesOf, datasheetNameOf, unbuildable }
+}
+
+/** Attaches the units a list groups without saying which leads which, noting each link it can't make. */
+function attachGroups(
+  sources: readonly TextRosterUnit[],
+  units: RosterPick[],
+  sourceToImported: ReadonlyMap<number, number>,
+  list: { catalogueId: string; detachmentIds: string[] },
+  loaded: LoadedCatalogue,
+  datasheetNameOf: (entryId: string) => string,
+  unplaced: Map<number, Map<string, string>>,
+) {
   // VS Data decides a joiner's hosts, as in the builder; a unit it records no hosts for joins none.
   const joins = (member: { entryId: string }, host: { entryId: string }) => {
-    const joiner = loaded.vs?.saved.unit(faction.id, member.entryId)
-    const bodyguardUnit = loaded.vs?.saved.unit(faction.id, host.entryId)
+    const joiner = loaded.vs?.saved.unit(list.catalogueId, member.entryId)
+    const bodyguardUnit = loaded.vs?.saved.unit(list.catalogueId, host.entryId)
     return Boolean(loaded.vs && joiner && bodyguardUnit && vsLetsJoin(loaded.vs.definitions, joiner, bodyguardUnit))
   }
   // Judged in the whole list with each unit's loadout, since a Leader's wargear gives or takes away
   // hosts, and read at each unit's place, before pricing says each message once.
   const refusalsOf = (linked: readonly RosterPick[]) => {
     const places = new Set(linked.map((member) => units.indexOf(member)))
-    return rosterAttachmentErrors(
-      { catalogueId: faction.id, detachmentIds, disposition: null, waivedRules: ['warlord'], limit: 2000, units },
-      loaded,
-    ).filter((error) => error.kind === 'link' && places.has(error.position))
+    return rosterAttachmentErrors({ ...list, disposition: null, waivedRules: ['warlord'], limit: 2000, units }, loaded).filter(
+      (error) => error.kind === 'link' && places.has(error.position),
+    )
   }
   const hostNameOf = (host: RosterPick) => datasheetNameOf(host.entryId)
-  const grouped = [...sourceToImported].filter(([source]) => parsed.units[source]!.group !== undefined)
-  const candidates = [...groupBy(grouped, ([source]) => parsed.units[source]!.group).values()].map((members) => {
+  const grouped = [...sourceToImported].filter(([source]) => sources[source]!.group !== undefined)
+  const candidates = [...groupBy(grouped, ([source]) => sources[source]!.group).values()].map((members) => {
     const picks = members.map(([, imported]) => units[imported]!)
     return [...groupHostCandidates(picks, joins)]
       .filter(([member]) => member.attachedTo === undefined)
@@ -1152,82 +1261,6 @@ function importTextRoster(
         },
       ])
     }
-  }
-  // Omitted units shift saved positions, so attachments are resolved after matching.
-  const importedNames = new Set([...sourceToImported.keys()].map((source) => normalized(parsed.units[source]!.name)))
-  const sourceOf = (entry: number) => parsed.units.findIndex((unit) => unit.entry === entry)
-  for (const [source, imported] of sourceToImported) {
-    const unit = parsed.units[source]!
-    if (units[imported]?.attachedTo !== undefined) continue
-    if (unit.attachedToEntry !== undefined) {
-      // Praetorium's text writes each joiner under its host, so the note can name that host.
-      const host = native ? parsed.units[sourceOf(unit.attachedToEntry)] : undefined
-      note(unplaced, source, [
-        host
-          ? {
-              name: `Attached to ${host.name}`,
-              reason: sourceToImported.has(sourceOf(unit.attachedToEntry))
-                ? 'the attachment does not identify exactly one other matched entry'
-                : 'the unit it joins did not import',
-            }
-          : {
-              name: `Attached to entry ${unit.attachedToEntry}`,
-              reason: 'the attachment does not identify exactly one other matched entry',
-            },
-      ])
-      continue
-    }
-    if (!unit.leading) continue
-    note(unplaced, source, [
-      { name: `Leading ${unit.leading}`, reason: attachmentReason(unit.leading, importedNames.has(normalized(unit.leading))) },
-    ])
-  }
-
-  for (const [source, imported] of sourceToImported) {
-    const unit = parsed.units[source]!
-    if (unit.embarkTarget === undefined) continue
-    const transport = sourceToImported.get(sourceOf(unit.embarkTarget))
-    if (transport !== undefined && transport !== imported) units[imported]!.embarkedIn = transport
-    else
-      note(unplaced, source, [
-        {
-          name: `Embarked in ${parsed.units[sourceOf(unit.embarkTarget)]!.name}`,
-          reason: 'its transport did not import',
-        },
-      ])
-  }
-
-  const { limit, pointsBudget } = importedBattleSize(parsed, unknown)
-  const disposition = importedDisposition(parsed.disposition, detachments, unknown, translations)
-  const borrowed = parsed.borrowedDetachment ? detachmentsNamed(parsed.borrowedDetachment, offered, translations, appNames, loaded) : []
-  if (parsed.borrowedDetachment && borrowed.length !== 1)
-    unknown.push({
-      name: `Force Disposition borrowed from ${parsed.borrowedDetachment}`,
-      reason: unmatchedDetachmentReason(parsed.borrowedDetachment, faction.id, importReachOf(loaded), appNames, removed),
-    })
-  // An export from older app data can name what a later update renamed or removed.
-  const current = spellings.dataBuild
-  const olderData = parsed.dataVersion && current && parsed.dataVersion < current ? { exported: parsed.dataVersion, current } : null
-
-  return {
-    name: title,
-    catalogueId: faction.id,
-    catalogueName: bookNames(faction).at(-1) ?? null,
-    detachmentIds,
-    disposition,
-    limit,
-    pointsBudget,
-    ...(borrowed.length === 1 ? { borrowedDetachmentId: borrowed[0]!.id, optionalRules: [BORROWED_DISPOSITION] } : {}),
-    units,
-    unknown,
-    unplaced: [...unplaced].map(([at, choices]) => ({
-      unit: label(parsed.units[at]!, at),
-      choices: [...choices].map(([name, reason]) => ({ name, reason })),
-    })),
-    olderData,
-    prints,
-    keptSizes,
-    sourceUnitCount: parsed.units.length,
   }
 }
 

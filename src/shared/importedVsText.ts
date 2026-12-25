@@ -1,3 +1,4 @@
+import { remember } from '../core/collections'
 import type { LegacyOptions } from '../core/legacyIds'
 import type { RosterPick, VsPick } from '../core/roster'
 import type { TextRosterUnit } from '../core/textRoster'
@@ -13,25 +14,13 @@ import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { same } from './vsDataModelNames'
 import { isVsNative, vsArmyOf } from './vsDataPicks'
 import { vsSwornIn } from './vsDataShell'
+import { alikeFirst, type Bag, byId, joined, KEPT, type Move, movesOf, partsOf, type Selections, sorted, vsByKind } from './vsDataSolver'
 import {
   add,
-  alikeFirst,
-  type Bag,
-  byId,
-  joined,
-  KEPT,
-  type Move,
-  movesOf,
-  partsOf,
-  type Selections,
-  sorted,
-  vsBag,
-  vsByKind,
-} from './vsDataSolver'
-import {
   ARTICLE,
   CARRIED,
   leaves,
+  vsBag,
   vsKeySpelling,
   vsModelCount,
   vsNumberSpelling,
@@ -850,9 +839,18 @@ export function vsPrintReading(
     if (selection.model && !kind && !map && !loadoutLines.has(selection.model) && !heldByPiece) return undefined
     for (const [item, n] of piece) {
       if (!selection.model && follows !== undefined)
-        add(after.get(follows) ?? after.set(follows, new Map()).get(follows)!, item, n * selection.count)
+        add(
+          remember(after, follows, () => new Map()),
+          item,
+          n * selection.count,
+        )
       add(target, item, n * selection.count)
-      if (kind) add(under.get(same(kind.name)) ?? under.set(same(kind.name), new Map()).get(same(kind.name))!, item, n * selection.count)
+      if (kind)
+        add(
+          remember(under, same(kind.name), () => new Map()),
+          item,
+          n * selection.count,
+        )
     }
   }
 
@@ -866,7 +864,7 @@ export function vsPrintReading(
   }
   if (alone && !holders.size) for (const [item, n] of said) if (n > (target.get(item) ?? 0)) target.set(item, n)
   for (const [model, n] of bareModels) {
-    const kind = under.get(same(model.name)) ?? under.set(same(model.name), new Map()).get(same(model.name))!
+    const kind = remember(under, same(model.name), () => new Map())
     for (const [wargear, m] of Object.entries(model.data.wargear)) {
       const items: Bag = new Map()
       leaves(definitions, wargear, m * n, items)

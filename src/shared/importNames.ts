@@ -1,3 +1,4 @@
+import { bareBookId } from '../core/bareBookId'
 import type { VsDataNames } from './vsData'
 
 /**
@@ -54,7 +55,7 @@ export const frozenNames = (
  * catalogue's own names.
  */
 export const frozenBookNames = (frozen: ReadonlyMap<string, readonly string[]>, catalogueId: string, own: () => readonly string[]) =>
-  frozen.size ? (frozen.get(catalogueId) ?? frozen.get(catalogueId.slice(catalogueId.indexOf('~') + 1)) ?? []) : own()
+  frozen.size ? (frozen.get(catalogueId) ?? frozen.get(bareBookId(catalogueId)) ?? []) : own()
 
 /** Each starts with its English spelling. */
 export const spellingGroups = (names: VsDataNames | undefined): readonly (readonly string[])[] =>
@@ -68,13 +69,9 @@ export const spellingGroups = (names: VsDataNames | undefined): readonly (readon
       ]
     : []
 
-export type LegacyImportIds = {
+export type LegacyImportIds = Pick<ImportNames, 'datasheetNames' | 'detachmentNames' | 'entryNames' | 'bookNames'> & {
   units: Readonly<Record<string, string>>
   detachments: Readonly<Record<string, string>>
-  datasheetNames: ReadonlyMap<string, readonly string[]>
-  detachmentNames: ReadonlyMap<string, readonly string[]>
-  entryNames: ReadonlyMap<string, readonly string[]>
-  bookNames: ReadonlyMap<string, readonly string[]>
 }
 
 /** A rules version's own `<rules version>~<ID>` keys stand for that ID there. */

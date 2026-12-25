@@ -360,27 +360,15 @@ export async function* combatLoadoutCandidates(
       if (seen.size === 1) throw new Error('The attached unit could not be evaluated legally.')
       return
     }
-    const member = (
-      pickIndex: number,
-      sheet: NonNullable<typeof projected>['selected'],
-      carriers: NonNullable<typeof projected>['carriers'],
-      memberRules: NonNullable<typeof projected>['rules'],
-      models: number,
-    ) => ({
-      pickIndex,
-      pick: roster[pickIndex]!,
-      sheet,
-      carriers,
-      rules: memberRules,
-      models,
-    })
     const candidate: LoadoutCandidate = {
-      members: [
-        member(data.pickIndex, projected.selected, projected.carriers, projected.rules, units[0]!.size.models),
-        ...projected.companions.map((companion) =>
-          member(companion.pickIndex, companion.selected, companion.carriers, companion.rules, companion.models),
-        ),
-      ],
+      members: [{ ...projected, pickIndex: data.pickIndex, models: units[0]!.size.models }, ...projected.companions].map((member) => ({
+        pickIndex: member.pickIndex,
+        pick: roster[member.pickIndex]!,
+        sheet: member.selected,
+        carriers: member.carriers,
+        rules: member.rules,
+        models: member.models,
+      })),
       freeAdditions: built.reduce((total, unit) => total + freeAdditionsOf(unit), 0),
       wargearPoints: built.reduce((total, unit) => total + wargearPoints(unit.choices, Boolean(unit.vs)), 0),
       wargear: Object.fromEntries(

@@ -1,4 +1,5 @@
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
+import { bareBookId } from '../core/bareBookId'
 import { vsAttachmentView, type VsUnitAttachment } from './vsAttachmentView'
 import { type VsRosterData, vsRosterDefinitions } from './vsDataLegality'
 import { inBook } from './vsDataPoints'
@@ -60,14 +61,14 @@ export function vsCurrentOf(roster: VsRosterData, rulesVersion: string): VsCurre
     attachment: (unit) => vsAttachmentView(vsRosterDefinitions(roster))(unit),
     saved: {
       unit: (catalogueId, entryId) => inBook(roster.units, catalogueId, entryId),
-      faction: (catalogueId) => roster.books[catalogueId.slice(catalogueId.indexOf('~') + 1)],
+      faction: (catalogueId) => roster.books[bareBookId(catalogueId)],
       detachment: (id) => roster.detachments[id],
       detachmentOptions: optionsOf,
       detachmentOption: (catalogueId, detachment) => {
         const options = optionsOf(detachment)
         const own = options.filter((option) => !option.startsWith(BOOK_SCOPED))
         if (own.length) return own.length === 1 ? own[0] : undefined
-        const scoped = options.filter((option) => option.startsWith(`${BOOK_SCOPED}${catalogueId.slice(catalogueId.indexOf('~') + 1)}-`))
+        const scoped = options.filter((option) => option.startsWith(`${BOOK_SCOPED}${bareBookId(catalogueId)}-`))
         return scoped.length === 1 ? scoped[0] : undefined
       },
       enhancement: (detachment, optionId) => roster.enhancements[`${detachment}/${optionId}`],

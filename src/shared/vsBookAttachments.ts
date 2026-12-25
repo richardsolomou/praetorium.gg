@@ -1,5 +1,6 @@
 import type { AttachmentIndex } from '../core/attach'
 import { cachedIn, remember } from '../core/collections'
+import { bareBookId } from '../core/bareBookId'
 import { bookIdsOf, type LoadedCatalogue } from './catalogueIndex'
 import { vsAttachmentsOf } from './vsDataAttachments'
 import { vsUnitName } from './vsDataOffers'
@@ -7,9 +8,7 @@ import { vsUnitName } from './vsDataOffers'
 const bookIndexes = new WeakMap<LoadedCatalogue, Map<string, AttachmentIndex>>()
 const heldBooks = new WeakMap<LoadedCatalogue, ReadonlySet<string>>()
 
-/** Without its rules version's prefix. */
-const bookOf = (catalogueId: string) => catalogueId.slice(catalogueId.indexOf('~') + 1)
-const booksIn = (loaded: LoadedCatalogue) => remember(heldBooks, loaded, () => new Set([...bookIdsOf(loaded)].map(bookOf)))
+const booksIn = (loaded: LoadedCatalogue) => remember(heldBooks, loaded, () => new Set([...bookIdsOf(loaded)].map(bareBookId)))
 
 /**
  * In the current rules version each datasheet's record is the one its book names (`vs.saved.unit`),
@@ -19,7 +18,7 @@ const booksIn = (loaded: LoadedCatalogue) => remember(heldBooks, loaded, () => n
 export function attachmentIndexFor(loaded: LoadedCatalogue, catalogueId: string): AttachmentIndex {
   const roster = loaded.vsRoster
   const definitions = loaded.vs?.definitions
-  const bookId = bookOf(catalogueId)
+  const bookId = bareBookId(catalogueId)
   // A book the catalogue doesn't hold reads the served records, so no ID a request makes up is
   // cached; a book may be held prefixed (`mfm-1-7~<book>`) or bare, and a list names it either way.
   if (!roster || !definitions || !booksIn(loaded).has(bookId)) return { attachments: loaded.attachments }

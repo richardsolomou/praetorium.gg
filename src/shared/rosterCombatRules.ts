@@ -624,25 +624,63 @@ export function foughtCombatant(
         }),
       ]
     })
-  // Only the units that could join are checked against these.
-  const optionPicks = attachmentChoices ? data.picks : []
+  const { attachmentOptions, attachmentReplacements }: ReturnType<typeof attachmentChoicesOf> = attachmentChoices
+    ? attachmentChoicesOf(loaded, data, context, sheet, members, companions)
+    : { attachmentOptions: [], attachmentReplacements: {} }
+  return vsOnlySaved(loaded, data.catalogueId, selectedPick, selectedUnit?.vs, {
+    selected: sheet,
+    /**
+     * VS picks' sheets leave to their rules what those rules change; a unit the catalogue builds in
+     * whole or part prints it on its sheet.
+     */
+    vsOnly: members.every((index) => placedUnits(context.unitSelections).some((unit) => unit.pickIndex === index && unit.vs)),
+    models: selectedUnit!.models,
+    carriers: fielded.carriers,
+    rules: rosterCombatRules(loaded, rules, data, context, sheet, neighbours, sourcePicks),
+    companions,
+    attachmentOptions,
+    attachmentReplacements,
+    attachmentErrors: [
+      ...projectionErrors,
+      // By place in the list, as copies of a datasheet differ.
+      ...attachmentErrorsAt(
+        loaded,
+        { catalogueId: data.catalogueId, detachmentIds: data.detachmentIds, units: data.picks },
+        context.vsUnits,
+        (index) => vsKeywordsAt(loaded, data, context, index),
+        members,
+      ).map(({ position: _position, kind: _kind, ...error }) => error),
+    ],
+  })
+}
+
+/** The units that could join the attached unit `members` make, and those that could take each joiner's place. */
+function attachmentChoicesOf(
+  loaded: LoadedCatalogue,
+  data: FoughtList<RosterData>,
+  context: Projection,
+  sheet: Datasheet,
+  members: readonly number[],
+  companions: readonly { pickIndex: number; selected: Datasheet }[],
+) {
+  const selectedPick = data.picks[data.pickIndex!]!
   // A VS pick reads its carried wargear, as the list's price check does, because its catalogue tree
   // holds only the choices a catalogue entry mirrors.
-  const selections = optionPicks.map((pick, index) => {
+  const selections = data.picks.map((pick, index) => {
     const vs = context.vsUnits[index]
     const own = vs && vsOwnSelections(loaded, pick.entryId, vs)
     if (own) return own
     const unit = placedUnits(context.unitSelections).find((candidate) => candidate.pickIndex === index)
     return unit ? context.selections[unit.selectionIndex] : undefined
   })
-  const keywords = optionPicks.map((_, index) => vsKeywordsAt(loaded, data, context, index) ?? undefined)
+  const keywords = data.picks.map((_, index) => vsKeywordsAt(loaded, data, context, index) ?? undefined)
   const unitIdsOf = (picks: readonly { entryId: string }[]) => picks.map((pick) => loaded.vs?.saved.unit(data.catalogueId, pick.entryId))
   const unitNamesOf = (picks: readonly { entryId: string }[]) =>
     picks.map((pick) => {
       const unit = vsOnlyUnitOf(loaded, data.catalogueId, pick.entryId)
       return unit && vsUnitName(unit)
     })
-  const hostIndex = attachmentHost(data.picks, data.pickIndex)
+  const hostIndex = attachmentHost(data.picks, data.pickIndex!)
   const hostPick = data.picks[hostIndex]!
   const hostSheet = hostIndex === data.pickIndex ? sheet : companions.find((member) => member.pickIndex === hostIndex)?.selected
   // A joiner joins by its first VS pick and is checked by its own selections alone
@@ -655,7 +693,7 @@ export function foughtCombatant(
     vsOwnSelections(loaded, entryId, built.vs)
   // VS Data's records name joiners the host's sheet doesn't, some for hosts they don't name either,
   // as an X-101 joins a unit a Tech-Priest leads, which the check below judges.
-  const vsJoiners = attachmentChoices && hostSheet ? vsOnlyJoiners(loaded, data.catalogueId, hostSheet.name, true) : []
+  const vsJoiners = hostSheet ? vsOnlyJoiners(loaded, data.catalogueId, hostSheet.name, true) : []
   // A character whose role the army decides, as Cato Sicarius leading or supporting, is offered
   // once.
   const optionsFor = (replaceIndex?: number) =>
@@ -742,36 +780,12 @@ export function foughtCombatant(
           ]
         })
       : []
-  const attachmentOptions =
-    attachmentChoices && selectedPick.attachedTo === undefined && data.picks.length < 8 ? [...optionsFor(), ...bodyguardOptions()] : []
-  const attachmentReplacements = attachmentChoices
-    ? Object.fromEntries(members.filter((index) => data.picks[index]?.attachedTo === hostIndex).map((index) => [index, optionsFor(index)]))
-    : {}
-  return vsOnlySaved(loaded, data.catalogueId, selectedPick, selectedUnit?.vs, {
-    selected: sheet,
-    /**
-     * VS picks' sheets leave to their rules what those rules change; a unit the catalogue builds in
-     * whole or part prints it on its sheet.
-     */
-    vsOnly: members.every((index) => placedUnits(context.unitSelections).some((unit) => unit.pickIndex === index && unit.vs)),
-    models: selectedUnit!.models,
-    carriers: fielded.carriers,
-    rules: rosterCombatRules(loaded, rules, data, context, sheet, neighbours, sourcePicks),
-    companions,
-    attachmentOptions,
-    attachmentReplacements,
-    attachmentErrors: [
-      ...projectionErrors,
-      // By place in the list, as copies of a datasheet differ.
-      ...attachmentErrorsAt(
-        loaded,
-        { catalogueId: data.catalogueId, detachmentIds: data.detachmentIds, units: data.picks },
-        context.vsUnits,
-        (index) => vsKeywordsAt(loaded, data, context, index),
-        members,
-      ).map(({ position: _position, kind: _kind, ...error }) => error),
-    ],
-  })
+  return {
+    attachmentOptions: selectedPick.attachedTo === undefined && data.picks.length < 8 ? [...optionsFor(), ...bodyguardOptions()] : [],
+    attachmentReplacements: Object.fromEntries(
+      members.filter((index) => data.picks[index]?.attachedTo === hostIndex).map((index) => [index, optionsFor(index)]),
+    ),
+  }
 }
 
 function vsOnlySaved<T extends Parameters<typeof withSaves>[0]>(
@@ -790,12 +804,7 @@ function vsOnlySource(loaded: LoadedCatalogue, catalogueId: string, pick: Roster
   return sheet && { name: sheet.name, abilities: sheet.abilities, enhancements: sheet.enhancements ?? [], keywords: sheet.keywords }
 }
 
-function rosterNeighbours(
-  loaded: LoadedCatalogue,
-  data: Parameters<typeof rosterDatasheetContext>[1] & { inactivePicks?: number[] },
-  context: Projection,
-  sheet: Datasheet,
-) {
+function rosterNeighbours(loaded: LoadedCatalogue, data: RosterData, context: Projection, sheet: Datasheet) {
   const attached = attachedUnit(data.picks, data.pickIndex!).filter((index) => !data.inactivePicks?.includes(index))
   const fielded = placedUnits(context.unitSelections)
   const vsOnly = (pickIndex: number) =>
@@ -883,10 +892,14 @@ function overwatchCombat(hits: readonly (OverwatchHit & { by: string })[]): Comb
   }
 }
 
+type RuleRead = [rule: CombatRule, judge: Pick<CombatRuleJudge, 'origin' | 'attached' | 'printedOn'>, holder?: Holder, vsFacts?: TextFacts]
+/** The VS Data record of a datasheet's ability, the selected unit's datasheet unless `entryId` names another. */
+type RecordOf = (ability: Pick<Datasheet['abilities'][number], 'id' | 'vsDataId'>, entryId?: string) => string | undefined
+
 function rosterCombatRules(
   loaded: LoadedCatalogue,
   rules: LoadedRules | null,
-  data: Parameters<typeof rosterDatasheetContext>[1] & { inactivePicks?: number[] },
+  data: RosterData,
   context: Projection,
   sheet: Datasheet,
   neighbours = rosterNeighbours(loaded, data, context, sheet),
@@ -911,12 +924,7 @@ function rosterCombatRules(
    * `holder` is the datasheet rule the description is, as identical words on another datasheet may
    * read apart; `vsFacts` stand for an ability the catalogue prints no text for.
    */
-  const judgedOf = (
-    rule: CombatRule,
-    judge: Pick<CombatRuleJudge, 'origin' | 'attached' | 'printedOn'>,
-    holder?: Holder,
-    vsFacts?: TextFacts,
-  ): CombatRule | null => {
+  const judgedOf = (...[rule, judge, holder, vsFacts]: RuleRead): CombatRule | null => {
     // An Attached unit has every keyword of its units (core rule `keywords-in-attached-units`), but
     // its models gain none (`partialKeywords`), so an effect for every model with a keyword, and an
     // Order, still read this member's own.
@@ -954,7 +962,7 @@ function rosterCombatRules(
     return judged && namedForItsRange(judged)
   }
   let listed: ReturnType<Projection['judged']['get']>
-  const add = (...read: Parameters<typeof judgedOf>) => {
+  const add = (...read: RuleRead) => {
     const [rule, { origin }, , facts] = read
     const by = origin === 'listed' ? facts?.combat : undefined
     // These rules read nothing of a unit but what this key holds, which a loadout seldom changes,
@@ -973,7 +981,7 @@ function rosterCombatRules(
   // A copy is matched by identity alone, its VS Data id or the record its profile is verified as
   // (`vsDataRecordOfBsdata`), never by a name alike.
   const aliases = loaded.vsRoster?.abilities?.records
-  const recordOf = (ability: Pick<(typeof sheet.abilities)[number], 'id' | 'vsDataId'>, entryId = selectedPick.entryId) =>
+  const recordOf: RecordOf = (ability, entryId = selectedPick.entryId) =>
     ability.vsDataId ? `ability:${ability.vsDataId}` : aliases && vsDataRecordOfBsdata(aliases, ability.id, entryId)
   // A rule with no name of its own to read by shows the first record its words print, whoever's it
   // is, so `abilitySummaryRecords` names the one that reads it as its own.
@@ -992,7 +1000,6 @@ function rosterCombatRules(
     const own = summaryRecordOf(ability, pick)
     return own ? { summaryVsDataId: own } : {}
   }
-  const options = loaded.detachments.get(data.catalogueId)?.options.filter((option) => data.detachmentIds.includes(option.id)) ?? []
   // A datasheet's copy of an army rule holds only under the Army Faction its record names, as a War
   // Dog's Harbingers of Dread in a Chaos Knights list; copies a Detachment grants regardless link
   // no record, so they are unaffected.
@@ -1007,37 +1014,6 @@ function rosterCombatRules(
   const heldById = (ability: (typeof sheet.abilities)[number]) => {
     const record = builtByVs && !ability.vsDataId ? recordOf(ability) : undefined
     return record?.startsWith('ability:') ? vsAbilityId(record.slice('ability:'.length)) : ability.id
-  }
-  /**
-   * A profile with a switch but no VS Data record is a retired rule, as Lion El'Jonson's The
-   * Watchers since MFM 1.7, unlike a Knight's printed save, which offers no switch.
-   */
-  const withoutRetiredSwitches = () => {
-    if (!aliases || !vsUnitIdOf(loaded, selectedPick.catalogueId ?? data.catalogueId, selectedPick.entryId)) return
-    const retired = new Set(
-      sheet.abilities
-        .filter(
-          (ability) =>
-            ability.kind === 'datasheet' &&
-            !recordOf(ability) &&
-            candidates.some((rule) => rule.id === `unit:${ability.id}` && combatRuleChoices(rule).length > 0),
-        )
-        .map((ability) => ability.id),
-    )
-    if (!retired.size) return
-    // A granted ability's ID lists its granting rules' IDs, then JSON of how it is qualified; a VS
-    // Data source's ID holds a colon too, so it never matches a retired one.
-    const grantedOnlyByRetired = (id: string) =>
-      id.startsWith('unit:granted:') &&
-      id
-        .slice('unit:granted:'.length)
-        .split(':[')[0]!
-        .split(':')
-        .every((source) => retired.has(source))
-    const kept = candidates.filter(
-      (rule) => !(rule.id.startsWith('unit:') && retired.has(rule.id.slice('unit:'.length))) && !grantedOnlyByRetired(rule.id),
-    )
-    candidates.splice(0, candidates.length, ...kept)
   }
   for (const ability of [...sheet.abilities, ...(sheet.enhancements ?? [])]) {
     // A linked weapon ability's definition only explains what the unit's own rules and weapons give
@@ -1093,7 +1069,8 @@ function rosterCombatRules(
       named ?? (ability.vsDataId ? ownRecordFacts(stated) : vsFacts),
     )
   }
-  withoutRetiredSwitches()
+  if (aliases && vsUnitIdOf(loaded, selectedPick.catalogueId ?? data.catalogueId, selectedPick.entryId))
+    dropRetiredSwitches(candidates, sheet, recordOf)
   // Members are named by datasheet and copy, not by place, since the simulator keeps a switch by
   // its rule's ID while units are fielded alone, join, leave or fall.
   const members = attachedUnits(
@@ -1139,183 +1116,250 @@ function rosterCombatRules(
       )
     }
   }
-  if (rules) {
-    // Every army, Detachment and Stratagem rule reads its record's combat alone: one wholly outside
-    // a fight is left out, one never written is a data gap (`UNRECORDED_COMBAT`), and one held back
-    // reads `UNREAD_COMBAT`.
-    const factsOf = (id: string): TextFacts | undefined => vsRecordFactsOf(loaded, `ability:${id}`)
-    // A rule that fights only by what it grants is applied on the sheet already holding that, as
-    // Heralds of the Throne's Fights First.
-    const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
-    const grantsHeld = (facts: TextFacts) =>
-      facts.noCombat &&
-      facts.fightBlocks?.join() === 'grants' &&
-      !facts.unreadEffects &&
-      !facts.pickedGrants &&
-      Boolean(facts.abilityGrants?.grants.length) &&
-      facts.abilityGrants!.grants.every((grant) => {
-        const given = 'written' in grant ? grant.written : grant.name
-        return 'keyword' in grant && grant.keyword
-          ? sheet.keywords.some((keyword) => same(keyword, given))
-          : sheet.abilities.some((ability) => same(ability.name, given))
-      })
-    // A Stratagem is left out only by VS Data's own word (`noCombat`), so one that slows or exposes
-    // an enemy stays listed as not calculated.
-    const recorded = (facts: TextFacts | undefined, leftOut = actsOutsideCombat): (TextFacts & { combat: CombatFacts }) | null => {
-      if (!facts) return { combat: UNRECORDED_COMBAT }
-      if (leftOut(facts) || grantsHeld(facts)) return null
-      const combat = facts.combat ? withUnreadPlacements(facts.combat) : facts.noCombat ? UNREAD_COMBAT : unstatedCombat(facts)
-      return { ...facts, combat: facts.stratagemTarget ? forTarget(combat, facts.stratagemTarget) : combat }
-    }
-    // A unit's own copy stands in for a record only where the record states a combat block, which
-    // the copy then reads.
-    const readsOnSheet = (id: string) =>
-      Boolean(factsOf(id)?.combat) &&
-      sheet.abilities.some(
-        (ability) =>
-          recordOf(ability) === `ability:${id}` &&
-          candidates.some((rule) => rule.id === `unit:${ability.id}` && (rule.reading?.compiled || rule.reading?.legacy.length)),
-      )
-    // Another member's copy can reach the whole attached unit, so the army's copy on this member
-    // would count it twice.
-    const heldByAttached = (id: string) =>
-      Boolean(factsOf(id)?.combat) &&
-      others.some(
-        ({ unit, source }) =>
-          attached.includes(unit.pickIndex) &&
-          (source?.abilities ?? []).some((ability) => recordOf(ability, data.picks[unit.pickIndex]!.entryId) === `ability:${id}`),
-      )
-    // An army rule never reaches an ally, as Inquisitor Draxus leading Skitarii takes no Doctrina
-    // Imperatives, unless an army rule gives the unit the army's Faction keyword, as Cults of the
-    // Dark Gods does.
-    const armyRules = vsArmyRules(loaded, data.catalogueId)
-    const allied =
-      Boolean(alliedSource(loaded, data.catalogueId, selectedPick.entryId)) && !joinsArmyByRule(loaded, data.catalogueId, sheet.keywords)
-    // A rule reaching units only through what datasheets print, as T'au Drones, would repeat on
-    // every unit what the wargear's own record says; one that reads any effect is kept.
-    const printed = vsPrintedArmyRules(loaded)
-    const readsOnlyThroughSheets = (id: string) => {
-      const facts = factsOf(id)
-      return Boolean(
-        printed &&
-        !printed.has(id) &&
-        facts?.combat &&
-        !facts.unreadEffects &&
-        facts.combat.leaves.every((leaf) => !leaf.compiled && !leaf.legacy.length && leaf.shown === undefined),
-      )
-    }
-    for (const rule of allied ? [] : armyRules) {
-      if (readsOnlyThroughSheets(rule.id)) continue
-      const facts = recorded(factsOf(rule.id))
-      if (!facts) continue
-      // Orders reach any unit an officer chooses, so every unit fields the army's rule and
-      // officers' own copies step aside, while a unit or member printing any other army rule reads
-      // it there.
-      const orders = Boolean(facts.combat?.judging.orders)
-      if (!orders && (readsOnSheet(rule.id) || heldByAttached(rule.id))) continue
-      add(
-        {
-          id: `army:${rule.id}`,
-          name: rule.name,
-          source: 'Army rule',
-          description: '',
-          scope: orders ? 'unit' : 'detachment',
-          vsDataId: rule.id,
-        },
-        { origin: orders ? 'army' : 'listed' },
-        undefined,
-        facts,
-      )
-    }
-    const written = options.flatMap((option) => vsDetachmentStratagems(loaded, rules, option.id))
-    // What Fire Overwatch does is read from the abilities of the whole Attached unit, each member
-    // of which offers the same choices.
-    const held = [
-      { abilities: [...sheet.abilities, ...(sheet.enhancements ?? [])], pick: selectedPick },
-      ...others.flatMap(({ unit, source }) =>
-        source && attached.includes(unit.pickIndex)
-          ? [{ abilities: [...source.abilities, ...source.enhancements], pick: data.picks[unit.pickIndex]! }]
-          : [],
-      ),
-    ].flatMap(({ abilities, pick }) =>
-      abilities.flatMap((ability) => {
-        const record = recordOf(ability, pick.entryId)
-        return record ? [{ by: ability.name, record, led: pick.attachedTo !== undefined }] : []
-      }),
-    )
-    const overwatch = sheet.profiles.some((profile) => weaponPhase(profile.type) === 'ranged')
-      ? overwatchCombat(
-          held
-            .flatMap(({ by, record, led }) =>
-              (vsRecordFactsOf(loaded, record as VsRuleKey)?.overwatchHits ?? [])
-                .filter(
-                  (hit) =>
-                    (!hit.led || led) && (!hit.keywords || hit.keywords.some((selector) => matchesKeywordSelector(selector, unitKeywords))),
-                )
-                .map((hit) => ({ ...hit, by })),
-            )
-            .toSorted((a, b) => b.hitsOn - a.hitsOn || compareText(a.by, b.by)),
-        )
-      : undefined
-    const stratagemFacts = (id: string) => (id === FIRE_OVERWATCH && overwatch ? { combat: overwatch } : factsOf(id))
-    // A core Stratagem whose record writes no combat block, as Rapid Ingress's, takes no part,
-    // since every list holds it.
-    const core = rules.core.flatMap((stratagem) => {
-      const vsDataId = currentStratagemId(stratagem.key)
-      return stratagemFacts(vsDataId)?.combat ? [{ id: stratagem.key, name: stratagem.name, cp: stratagem.cp, vsDataId }] : []
-    })
-    for (const stratagem of [...written, ...core]) {
-      const recordedFacts = recorded(stratagemFacts(stratagem.vsDataId), (facts) => Boolean(facts.noCombat) && actsOutsideCombat(facts))
-      if (recordedFacts === null) continue
-      // A Stratagem fights in the phases its effects reach, whatever phase its card is used in, as
-      // Black Crusade, used in the Movement phase; one that states no effect is listed in both.
-      const reached = recordedPhases(recordedFacts.combat)
-      add(
-        {
-          id: `stratagem:${stratagem.id}`,
-          name: stratagem.name,
-          source: stratagem.cp === null ? 'Stratagem' : `${stratagem.cp} CP`,
-          description: '',
-          scope: 'stratagem',
-          phases: reached.length ? reached : [...COMBAT_PHASES],
-          vsDataId: stratagem.vsDataId,
-        },
-        { origin: 'listed' },
-        undefined,
-        recordedFacts,
-      )
-    }
-    for (const option of options) {
-      // The catalogue projects a detachment rule's always-on part under the detachment's name.
-      const appliedAs = [option.name]
-      // VS Data keeps an effect an aura and its granting rule share on the aura's record alone, so
-      // neither counts it twice.
-      for (const rule of vsDetachmentRecord(loaded, rules, option.id)?.rules ?? []) {
-        // A rule held under another Army Faction, as Brood Brothers Auxilia's, does nothing in this
-        // list (`vsDetachmentRules`).
-        if (outsideArmyFaction(loaded, data.catalogueId, factsOf(rule.id))) continue
-        const facts = recorded(factsOf(rule.id))
-        if (facts)
-          add(
-            {
-              id: `detachment:${option.id}:${rule.name}`,
-              name: rule.name,
-              source: option.name,
-              description: '',
-              scope: 'detachment',
-              appliedAs,
-              vsDataId: rule.id,
-            },
-            { origin: 'listed' },
-            undefined,
-            facts,
-          )
-      }
-    }
-  }
+  if (rules) addListedRules(loaded, rules, { data, sheet, neighbours, recordOf, candidates, add })
   // A freeze keeps every unit's judged copy, as a read keeps one by its ID only once the fallen
   // units' copies are left out (`frozenCombatants`).
   return sourcePicks ? candidates : [...byId(candidates).values()]
+}
+
+/**
+ * A profile with a switch but no VS Data record is a retired rule, as Lion El'Jonson's The
+ * Watchers since MFM 1.7, unlike a Knight's printed save, which offers no switch.
+ */
+function dropRetiredSwitches(candidates: CombatRule[], sheet: Datasheet, recordOf: RecordOf) {
+  const retired = new Set(
+    sheet.abilities
+      .filter(
+        (ability) =>
+          ability.kind === 'datasheet' &&
+          !recordOf(ability) &&
+          candidates.some((rule) => rule.id === `unit:${ability.id}` && combatRuleChoices(rule).length > 0),
+      )
+      .map((ability) => ability.id),
+  )
+  if (!retired.size) return
+  // A granted ability's ID lists its granting rules' IDs, then JSON of how it is qualified; a VS
+  // Data source's ID holds a colon too, so it never matches a retired one.
+  const grantedOnlyByRetired = (id: string) =>
+    id.startsWith('unit:granted:') &&
+    id
+      .slice('unit:granted:'.length)
+      .split(':[')[0]!
+      .split(':')
+      .every((source) => retired.has(source))
+  const kept = candidates.filter(
+    (rule) => !(rule.id.startsWith('unit:') && retired.has(rule.id.slice('unit:'.length))) && !grantedOnlyByRetired(rule.id),
+  )
+  candidates.splice(0, candidates.length, ...kept)
+}
+
+/** Adds the army, Detachment and Stratagem rules the unit can use, after its own and its neighbours'. */
+function addListedRules(
+  loaded: LoadedCatalogue,
+  rules: LoadedRules,
+  {
+    data,
+    sheet,
+    neighbours,
+    recordOf,
+    candidates,
+    add,
+  }: {
+    data: RosterData
+    sheet: Datasheet
+    neighbours: ReturnType<typeof rosterNeighbours>
+    recordOf: RecordOf
+    candidates: readonly CombatRule[]
+    add: (...read: RuleRead) => void
+  },
+) {
+  const { attached, others } = neighbours
+  const selectedPick = data.picks[data.pickIndex!]!
+  const options = loaded.detachments.get(data.catalogueId)?.options.filter((option) => data.detachmentIds.includes(option.id)) ?? []
+  // Every army, Detachment and Stratagem rule reads its record's combat alone: one wholly outside
+  // a fight is left out, one never written is a data gap (`UNRECORDED_COMBAT`), and one held back
+  // reads `UNREAD_COMBAT`.
+  const factsOf = (id: string): TextFacts | undefined => vsRecordFactsOf(loaded, `ability:${id}`)
+  // A rule that fights only by what it grants is applied on the sheet already holding that, as
+  // Heralds of the Throne's Fights First.
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
+  const grantsHeld = (facts: TextFacts) =>
+    facts.noCombat &&
+    facts.fightBlocks?.join() === 'grants' &&
+    !facts.unreadEffects &&
+    !facts.pickedGrants &&
+    Boolean(facts.abilityGrants?.grants.length) &&
+    facts.abilityGrants!.grants.every((grant) => {
+      const given = 'written' in grant ? grant.written : grant.name
+      return 'keyword' in grant && grant.keyword
+        ? sheet.keywords.some((keyword) => same(keyword, given))
+        : sheet.abilities.some((ability) => same(ability.name, given))
+    })
+  // A Stratagem is left out only by VS Data's own word (`noCombat`), so one that slows or exposes
+  // an enemy stays listed as not calculated.
+  const recorded = (facts: TextFacts | undefined, leftOut = actsOutsideCombat): (TextFacts & { combat: CombatFacts }) | null => {
+    if (!facts) return { combat: UNRECORDED_COMBAT }
+    if (leftOut(facts) || grantsHeld(facts)) return null
+    const combat = facts.combat ? withUnreadPlacements(facts.combat) : facts.noCombat ? UNREAD_COMBAT : unstatedCombat(facts)
+    return { ...facts, combat: facts.stratagemTarget ? forTarget(combat, facts.stratagemTarget) : combat }
+  }
+  // A unit's own copy stands in for a record only where the record states a combat block, which
+  // the copy then reads.
+  const readsOnSheet = (id: string) =>
+    Boolean(factsOf(id)?.combat) &&
+    sheet.abilities.some(
+      (ability) =>
+        recordOf(ability) === `ability:${id}` &&
+        candidates.some((rule) => rule.id === `unit:${ability.id}` && (rule.reading?.compiled || rule.reading?.legacy.length)),
+    )
+  // Another member's copy can reach the whole attached unit, so the army's copy on this member
+  // would count it twice.
+  const heldByAttached = (id: string) =>
+    Boolean(factsOf(id)?.combat) &&
+    others.some(
+      ({ unit, source }) =>
+        attached.includes(unit.pickIndex) &&
+        (source?.abilities ?? []).some((ability) => recordOf(ability, data.picks[unit.pickIndex]!.entryId) === `ability:${id}`),
+    )
+  // An army rule never reaches an ally, as Inquisitor Draxus leading Skitarii takes no Doctrina
+  // Imperatives, unless an army rule gives the unit the army's Faction keyword, as Cults of the
+  // Dark Gods does.
+  const armyRules = vsArmyRules(loaded, data.catalogueId)
+  const allied =
+    Boolean(alliedSource(loaded, data.catalogueId, selectedPick.entryId)) && !joinsArmyByRule(loaded, data.catalogueId, sheet.keywords)
+  // A rule reaching units only through what datasheets print, as T'au Drones, would repeat on
+  // every unit what the wargear's own record says; one that reads any effect is kept.
+  const printed = vsPrintedArmyRules(loaded)
+  const readsOnlyThroughSheets = (id: string) => {
+    const facts = factsOf(id)
+    return Boolean(
+      printed &&
+      !printed.has(id) &&
+      facts?.combat &&
+      !facts.unreadEffects &&
+      facts.combat.leaves.every((leaf) => !leaf.compiled && !leaf.legacy.length && leaf.shown === undefined),
+    )
+  }
+  for (const rule of allied ? [] : armyRules) {
+    if (readsOnlyThroughSheets(rule.id)) continue
+    const facts = recorded(factsOf(rule.id))
+    if (!facts) continue
+    // Orders reach any unit an officer chooses, so every unit fields the army's rule and
+    // officers' own copies step aside, while a unit or member printing any other army rule reads
+    // it there.
+    const orders = Boolean(facts.combat?.judging.orders)
+    if (!orders && (readsOnSheet(rule.id) || heldByAttached(rule.id))) continue
+    add(
+      {
+        id: `army:${rule.id}`,
+        name: rule.name,
+        source: 'Army rule',
+        description: '',
+        scope: orders ? 'unit' : 'detachment',
+        vsDataId: rule.id,
+      },
+      { origin: orders ? 'army' : 'listed' },
+      undefined,
+      facts,
+    )
+  }
+  const written = options.flatMap((option) => vsDetachmentStratagems(loaded, rules, option.id))
+  const overwatch = overwatchOf(loaded, sheet, selectedPick, data.picks, neighbours, recordOf)
+  const stratagemFacts = (id: string) => (id === FIRE_OVERWATCH && overwatch ? { combat: overwatch } : factsOf(id))
+  // A core Stratagem whose record writes no combat block, as Rapid Ingress's, takes no part,
+  // since every list holds it.
+  const core = rules.core.flatMap((stratagem) => {
+    const vsDataId = currentStratagemId(stratagem.key)
+    return stratagemFacts(vsDataId)?.combat ? [{ id: stratagem.key, name: stratagem.name, cp: stratagem.cp, vsDataId }] : []
+  })
+  for (const stratagem of [...written, ...core]) {
+    const recordedFacts = recorded(stratagemFacts(stratagem.vsDataId), (facts) => Boolean(facts.noCombat) && actsOutsideCombat(facts))
+    if (recordedFacts === null) continue
+    // A Stratagem fights in the phases its effects reach, whatever phase its card is used in, as
+    // Black Crusade, used in the Movement phase; one that states no effect is listed in both.
+    const reached = recordedPhases(recordedFacts.combat)
+    add(
+      {
+        id: `stratagem:${stratagem.id}`,
+        name: stratagem.name,
+        source: stratagem.cp === null ? 'Stratagem' : `${stratagem.cp} CP`,
+        description: '',
+        scope: 'stratagem',
+        phases: reached.length ? reached : [...COMBAT_PHASES],
+        vsDataId: stratagem.vsDataId,
+      },
+      { origin: 'listed' },
+      undefined,
+      recordedFacts,
+    )
+  }
+  for (const option of options) {
+    // The catalogue projects a detachment rule's always-on part under the detachment's name.
+    const appliedAs = [option.name]
+    // VS Data keeps an effect an aura and its granting rule share on the aura's record alone, so
+    // neither counts it twice.
+    for (const rule of vsDetachmentRecord(loaded, rules, option.id)?.rules ?? []) {
+      // A rule held under another Army Faction, as Brood Brothers Auxilia's, does nothing in this
+      // list (`vsDetachmentRules`).
+      if (outsideArmyFaction(loaded, data.catalogueId, factsOf(rule.id))) continue
+      const facts = recorded(factsOf(rule.id))
+      if (facts)
+        add(
+          {
+            id: `detachment:${option.id}:${rule.name}`,
+            name: rule.name,
+            source: option.name,
+            description: '',
+            scope: 'detachment',
+            appliedAs,
+            vsDataId: rule.id,
+          },
+          { origin: 'listed' },
+          undefined,
+          facts,
+        )
+    }
+  }
+}
+
+/**
+ * What Fire Overwatch does is read from the abilities of the whole Attached unit, each member of
+ * which offers the same choices.
+ */
+function overwatchOf(
+  loaded: LoadedCatalogue,
+  sheet: Datasheet,
+  selectedPick: RosterPick,
+  picks: readonly RosterPick[],
+  { attached, others, unitKeywords }: ReturnType<typeof rosterNeighbours>,
+  recordOf: RecordOf,
+) {
+  if (!sheet.profiles.some((profile) => weaponPhase(profile.type) === 'ranged')) return undefined
+  const held = [
+    { abilities: [...sheet.abilities, ...(sheet.enhancements ?? [])], pick: selectedPick },
+    ...others.flatMap(({ unit, source }) =>
+      source && attached.includes(unit.pickIndex)
+        ? [{ abilities: [...source.abilities, ...source.enhancements], pick: picks[unit.pickIndex]! }]
+        : [],
+    ),
+  ].flatMap(({ abilities, pick }) =>
+    abilities.flatMap((ability) => {
+      const record = recordOf(ability, pick.entryId)
+      return record ? [{ by: ability.name, record, led: pick.attachedTo !== undefined }] : []
+    }),
+  )
+  return overwatchCombat(
+    held
+      .flatMap(({ by, record, led }) =>
+        (vsRecordFactsOf(loaded, record as VsRuleKey)?.overwatchHits ?? [])
+          .filter(
+            (hit) =>
+              (!hit.led || led) && (!hit.keywords || hit.keywords.some((selector) => matchesKeywordSelector(selector, unitKeywords))),
+          )
+          .map((hit) => ({ ...hit, by })),
+      )
+      .toSorted((a, b) => b.hitsOn - a.hitsOn || compareText(a.by, b.by)),
+  )
 }
 
 /**

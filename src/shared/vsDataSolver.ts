@@ -1,6 +1,6 @@
 import type { Counts, VsDataDefinitions } from '../core/vsDataConstruction'
 import { same } from './vsDataModelNames'
-import { leaves } from './wargearSpellings'
+import { add, leaves } from './wargearSpellings'
 
 /**
  * Saved-pick translation and imports read a unit's wargear through this; items are keyed as
@@ -22,11 +22,6 @@ const STEPS = 400_000
  */
 export const KEPT = 64
 
-export const add = (bag: Bag, key: string, n: number) => {
-  const next = (bag.get(key) ?? 0) + n
-  if (next) bag.set(key, next)
-  else bag.delete(key)
-}
 export const byId = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
 export const sorted = (selections: Selections) =>
   JSON.stringify(
@@ -49,21 +44,6 @@ export const joined = (...all: Selections[]) => {
     for (const [option, chosen] of Object.entries(selections))
       for (const [choice, n] of Object.entries(chosen)) (into[option] ??= {})[choice] = (into[option]?.[choice] ?? 0) + n
   return into
-}
-
-export function vsBag(definitions: VsDataDefinitions, unit: string, models: Counts, selections: Selections) {
-  const bag: Bag = new Map()
-  for (const model of definitions.modelsOf(unit))
-    for (const [id, n] of Object.entries(model.data.wargear)) leaves(definitions, id, n * (models[model.id] ?? 0), bag)
-  for (const [id, n] of Object.entries(definitions.get('unit', unit)?.data.wargear ?? {})) leaves(definitions, id, n, bag)
-  for (const [optionId, chosen] of Object.entries(selections)) {
-    const replaces = definitions.get('roster-option', optionId)?.data.replaces ?? {}
-    for (const [choice, n] of Object.entries(chosen)) {
-      leaves(definitions, choice, n, bag)
-      for (const [id, m] of Object.entries(replaces)) leaves(definitions, id, -m * n, bag)
-    }
-  }
-  return bag
 }
 
 /** Models named alike are one kind, and `''` is the unit. */

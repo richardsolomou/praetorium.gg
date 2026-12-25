@@ -20,7 +20,7 @@ import { deploymentAbilities, heldPerModel, onBearers, parsedAbilityGrants } fro
 import { grantedDeployment, type GrantedAbility } from './rosterDeployment'
 import type { Datasheet } from '../contracts/catalogue'
 import { type VsStatValues } from './vsDataProfiles'
-import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
+import { vsDefinitionsOf, vsUnitDefinitionOf } from './vsDataBuild'
 import { vsDataBook, vsRecordFactsOf } from './vsDataLegality'
 import { joinsArmyByRule, vsArmyRules } from './detachmentRecords'
 import { outsideArmyFaction } from './vsDataOffers'
@@ -308,10 +308,9 @@ export function offeredPicksIn(
 }
 
 export function vsCompositionOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
-  const definitions = vsDefinitionsOf(loaded)
-  const unitId = vsUnitIdOf(loaded, catalogueId, entryId)
-  const unit = unitId ? definitions?.get('unit', unitId) : undefined
-  if (!definitions || !unit) return null
+  const found = vsUnitDefinitionOf(loaded, catalogueId, entryId)
+  if (!found) return null
+  const { definitions, unit } = found
   const name = (id: string) => definitions.get('model', id)?.name ?? id
   return compositionLines({
     sizes: unit.data.sizes,
@@ -324,10 +323,9 @@ export function vsCompositionOf(loaded: LoadedCatalogue, catalogueId: string, en
 
 /** For pages that print no composition lines. */
 export function vsModelCountOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
-  const definitions = vsDefinitionsOf(loaded)
-  const unitId = vsUnitIdOf(loaded, catalogueId, entryId)
-  const unit = unitId ? definitions?.get('unit', unitId) : undefined
-  if (!definitions || !unit) return {}
+  const found = vsUnitDefinitionOf(loaded, catalogueId, entryId)
+  if (!found) return {}
+  const { definitions, unit } = found
   const { size, most } = unitSize({ sizes: unit.data.sizes, models: definitions.modelsOf(unit.id).map((model) => model.data) })
   return most > 0 ? { modelCount: `${size} ${most === 1 ? 'model' : 'models'}` } : {}
 }

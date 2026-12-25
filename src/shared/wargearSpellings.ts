@@ -1,5 +1,4 @@
-import type { VsDataDefinitions } from '../core/vsDataConstruction'
-import type { VsRosterUnit } from '../core/vsDataRoster'
+import type { Counts, VsDataDefinitions } from '../core/vsDataConstruction'
 import { wargearKey } from '../core/wargearNames'
 import { same } from './vsDataModelNames'
 
@@ -218,7 +217,7 @@ export const vsWeaponKey = (name: string) => wargearKey(name, true).replace(ARTI
 
 export const vsSpelledKey = (name: string, vsKeys: ReadonlySet<string>) => vsKeySpelling(wargearKey(name, true), vsKeys)
 
-const add = (bag: Map<string, number>, key: string, n: number) => {
+export const add = (bag: Map<string, number>, key: string, n: number) => {
   const next = (bag.get(key) ?? 0) + n
   if (next) bag.set(key, next)
   else bag.delete(key)
@@ -230,13 +229,13 @@ export function leaves(definitions: VsDataDefinitions, id: string, n: number, in
   else add(into, wargearKey(definitions.get('wargear', id)?.name ?? id).replace(ARTICLE, ''), n)
 }
 
-export function vsWargear(definitions: VsDataDefinitions, read: VsRosterUnit) {
+/** Items are keyed as `leaves` keys them. */
+export function vsBag(definitions: VsDataDefinitions, unit: string, models: Counts, selections: Readonly<Record<string, Counts>>) {
   const bag = new Map<string, number>()
-  const counts = read.models ?? {}
-  for (const model of definitions.modelsOf(read.unit))
-    for (const [id, n] of Object.entries(model.data.wargear)) leaves(definitions, id, n * (counts[model.id] ?? model.data.min), bag)
-  for (const [id, n] of Object.entries(definitions.get('unit', read.unit)?.data.wargear ?? {})) leaves(definitions, id, n, bag)
-  for (const [optionId, chosen] of Object.entries(read.options ?? {})) {
+  for (const model of definitions.modelsOf(unit))
+    for (const [id, n] of Object.entries(model.data.wargear)) leaves(definitions, id, n * (models[model.id] ?? 0), bag)
+  for (const [id, n] of Object.entries(definitions.get('unit', unit)?.data.wargear ?? {})) leaves(definitions, id, n, bag)
+  for (const [optionId, chosen] of Object.entries(selections)) {
     const replaces = definitions.get('roster-option', optionId)?.data.replaces ?? {}
     for (const [choice, n] of Object.entries(chosen)) {
       leaves(definitions, choice, n, bag)
@@ -248,9 +247,7 @@ export function vsWargear(definitions: VsDataDefinitions, read: VsRosterUnit) {
 
 /** The reviewed spellings read BSData's names against these. */
 export function vsKnownWargear(definitions: VsDataDefinitions, unit: string) {
-  const known = new Set(
-    vsWargear(definitions, { unit, models: Object.fromEntries(definitions.modelsOf(unit).map((model) => [model.id, 1])) }).keys(),
-  )
+  const known = new Set(vsBag(definitions, unit, Object.fromEntries(definitions.modelsOf(unit).map((model) => [model.id, 1])), {}).keys())
   for (const option of definitions.optionsOf(unit))
     for (const choice of option.data.choices) {
       const into = new Map<string, number>()

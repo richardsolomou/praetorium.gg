@@ -1,4 +1,5 @@
 import { cachedIn } from '../core/collections'
+import { bareBookId } from '../core/bareBookId'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { UnitChoice } from '../core/unitChoices'
 import { inBook, type vsMfmDetachment, vsMfmUnit } from './vsDataPoints'
@@ -113,7 +114,7 @@ function currentVsUnitPoints(pick: CurrentVsPick, { primaryCatalogueId, detachme
   const priced = priceVsUnit(
     definitions,
     {
-      faction: data.books[primaryCatalogueId.slice(primaryCatalogueId.indexOf('~') + 1)] ?? '',
+      faction: data.books[bareBookId(primaryCatalogueId)] ?? '',
       detachments: detachmentIds.flatMap((detachment) => data.detachments[detachment] ?? []),
     },
     { unit: pick.unit.id, models: unit.size.models, copy, enhancements, carried: [] },

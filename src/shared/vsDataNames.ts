@@ -2,6 +2,7 @@ import rawBookNames from '../../catalogue/legacy-ids/book-names.json' with { typ
 import rawBooks from '../../catalogue/legacy-ids/books.json' with { type: 'json' }
 import { remember } from '../core/collections'
 import { legacyIdsSchema } from '../core/legacyIds'
+import { bareBookId } from '../core/bareBookId'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { vsFactionOf } from './factionNames'
 import { wargearKey } from '../core/wargearNames'
@@ -22,7 +23,6 @@ const namedBooks = new Set(Object.keys(rawBookNames.names))
 export type FrozenDatasheetNames = ReadonlyMap<string, readonly string[]>
 
 const editionOf = (catalogueId: string) => (catalogueId.includes('~') ? catalogueId.slice(0, catalogueId.indexOf('~')) : null)
-const bookOf = (catalogueId: string) => catalogueId.slice(catalogueId.indexOf('~') + 1)
 /**
  * An earlier rules version names its books and datasheets as its own catalogue did, not as BSData
  * last named them.
@@ -35,10 +35,10 @@ const isEarlier = (loaded: LoadedCatalogue) => Boolean(loaded.edition && !loaded
  */
 function soleVsFaction(loaded: LoadedCatalogue, catalogueId: string) {
   const filed = loaded.vsRoster?.books
-  const id = filed?.[bookOf(catalogueId)]
+  const id = filed?.[bareBookId(catalogueId)]
   if (!id) return undefined
   const counted = isEarlier(loaded)
-    ? loaded.factions.map((faction) => bookOf(faction.id))
+    ? loaded.factions.map((faction) => bareBookId(faction.id))
     : Object.keys(filed).filter((book) => namedBooks.has(book))
   return counted.filter((book) => filed[book] === id).length <= 1 ? id : undefined
 }
@@ -134,7 +134,7 @@ export function vsWargearNames(loaded: LoadedCatalogue, catalogueId: string, ent
 /** Itself first, then each book the frozen map files under it as a VS Data faction. */
 export function rulesetCatalogueIds(ruleset: string) {
   const edition = editionOf(ruleset)
-  const faction = bookOf(ruleset)
+  const faction = bareBookId(ruleset)
   const filed = [...idsIn(books, edition)].flatMap(([book, id]) => (id === faction ? [edition ? `${edition}~${book}` : book] : []))
   return [ruleset, ...filed]
 }

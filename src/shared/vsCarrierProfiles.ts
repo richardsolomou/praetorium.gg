@@ -9,7 +9,7 @@ import { normalizedName } from '../core/name'
 import { countBy } from '../core/collections'
 import { plainQuotes } from '../core/text'
 import { printedKeyword } from '../core/printedKeyword'
-import { type VsProfilesIndex, type VsStatValues, vsUnitOf, vsWeaponValues, type WeaponLine } from './vsDataProfiles'
+import { unitColumns, type VsProfilesIndex, type VsStatValues, vsUnitOf, vsWeaponValues, type WeaponLine } from './vsDataProfiles'
 import { type GrantedCharacteristics, withGrantedCharacteristics } from './catalogue'
 import { vsRecordFactsOf, type VsRosterData } from './vsDataLegality'
 
@@ -159,9 +159,6 @@ export function vsCarriersOnShownLines(carriers: readonly CombatCarrier[], profi
   })
 }
 
-/** By the names a datasheet's Unit profile gives them. */
-const UNIT_NAMES = { movement: 'M', toughness: 'T', save: 'Sv', wounds: 'W', leadership: 'LD', 'objective-control': 'OC' } as const
-
 /** `source` is the name a line credits the changes to. */
 export type VsCharacteristicGrant = { source: string; changes: readonly CharacteristicChange[] }
 
@@ -202,13 +199,7 @@ export function vsDefenderLines(
   // `bearing` holds the copies of each change its bearers carry, which is made that many times.
   const granted = (line: (typeof lines)[number], bearing: ReadonlyMap<string, number> = new Map()) => {
     const save = Math.min(...line.saves.map((candidate) => candidate.roll))
-    const values = [
-      ...Object.entries(UNIT_NAMES).flatMap(([kind, name]) => {
-        const value = line.values[kind as keyof typeof UNIT_NAMES]
-        return value === undefined ? [] : [{ name, value }]
-      }),
-      ...(Number.isFinite(save) ? [{ name: 'InSv', value: `${save}+` }] : []),
-    ]
+    const values = [...unitColumns(line.values, save)]
     const granting: GrantedCharacteristics[] = held.map((grant) => ({
       source: grant.source,
       changes: changesByCopies(grant.changes, bearing.get(grant.ability)),

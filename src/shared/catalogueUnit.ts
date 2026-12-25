@@ -57,6 +57,7 @@ export function rosterPrices(loaded: LoadedCatalogue, catalogueId: string, entry
   return { points: prices?.[0] ?? null, laterCopyPoints: tiered ? prices?.slice(1) : undefined }
 }
 
+/** None for a datasheet VS Data fields no pick for, or where it leaves the pick unpriced. */
 function copyPrices(
   loaded: LoadedCatalogue,
   catalogueId: string,
@@ -64,17 +65,7 @@ function copyPrices(
   roster: readonly Selection[],
   copies: readonly number[],
 ) {
-  return vsFirstPrices(loaded, catalogueId, entryId, detachmentIdsIn(loaded, catalogueId, roster), copies)
-}
-
-/** None for a datasheet VS Data fields no pick for, or where it leaves the pick unpriced. */
-function vsFirstPrices(
-  loaded: LoadedCatalogue,
-  catalogueId: string,
-  entryId: string,
-  detachmentIds: readonly string[],
-  copies: readonly number[],
-) {
+  const detachmentIds = detachmentIdsIn(loaded, catalogueId, roster)
   const pick = vsFirstPickOf(loaded, { catalogueId, detachmentIds }, entryId)
   const definitions = pick && vsDefinitionsOf(loaded)
   const unit = definitions && vsUnitIdOf(loaded, catalogueId, entryId)

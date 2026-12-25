@@ -1,6 +1,7 @@
 import type { VsPick } from '../core/roster'
 import { vsFirstPick } from '../core/unitChoices'
 import { vsResized } from '../core/vsDataUnit'
+import { bareBookId } from '../core/bareBookId'
 import type { VsLoaded } from './vsLoaded'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import native from './vsNativeUnits.json' with { type: 'json' }
@@ -50,8 +51,7 @@ export function isOfferedToLists(loaded: VsLoaded, catalogueId: string, entryId:
  * Opens or closes a roster option gated on the army (`armyOpens`); undefined where the release
  * files no faction under the book.
  */
-export const vsArmyOf = (loaded: VsLoaded, catalogueId: string): string | undefined =>
-  loaded.vsRoster?.books[catalogueId.slice(catalogueId.indexOf('~') + 1)]
+export const vsArmyOf = (loaded: VsLoaded, catalogueId: string): string | undefined => loaded.vsRoster?.books[bareBookId(catalogueId)]
 
 /**
  * As its datasheet first fields it in the list's book, Detachments and rules version; undefined

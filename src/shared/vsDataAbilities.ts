@@ -1,5 +1,6 @@
 import type { RuleSummary } from '../contracts/rules'
 import { unitAbilitySlug } from '../core/summaryMarkdown'
+import { bareBookId } from '../core/bareBookId'
 import type { VsDataUnits } from './vsData'
 import { type VsDataUnitIndex, vsDataPartOf } from './vsDataParts'
 
@@ -17,7 +18,7 @@ export const abilityKey = (name: string) => unitAbilitySlug(name).replaceAll(/(?
  * Library Titan is a Chaos Titan, is that unit, as `inBook` reads the frozen units map.
  */
 export function unitsInBook<T extends { units: Record<string, unknown> }>(units: T, catalogueId: string): T {
-  const book = `${catalogueId.slice(catalogueId.indexOf('~') + 1)}/`
+  const book = `${bareBookId(catalogueId)}/`
   const own = Object.entries(units.units).filter(([key]) => key.startsWith(book))
   return own.length
     ? { ...units, units: { ...units.units, ...Object.fromEntries(own.map(([key, unit]) => [key.slice(book.length), unit])) } }

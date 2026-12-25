@@ -1,5 +1,6 @@
 import rawBookNames from '../../catalogue/legacy-ids/book-names.json' with { type: 'json' }
 import { routeSlug } from '../core/slug'
+import { bareBookId } from '../core/bareBookId'
 import type { LoadedCatalogue } from './catalogueIndex'
 
 const editionlessCatalogueName = (name: string) => name.replace(/ \(11e\)$/, '')
@@ -41,12 +42,11 @@ const frozenBookNames: Readonly<Record<string, readonly string[]>> = rawBookName
  * Under a rules version's own ID where that version named it apart; it names a library or the game
  * system too, which hold no datasheets.
  */
-export const frozenBookName = (catalogueId: string) =>
-  (frozenBookNames[catalogueId] ?? frozenBookNames[catalogueId.slice(catalogueId.indexOf('~') + 1)])?.at(-1)
+export const frozenBookName = (catalogueId: string) => (frozenBookNames[catalogueId] ?? frozenBookNames[bareBookId(catalogueId)])?.at(-1)
 
 /** None without a VS Data release. */
 export function vsFactionOf(loaded: Pick<LoadedCatalogue, 'vsPoints'>, catalogueId: string): { id: string; name: string } | null {
-  const id = loaded.vsPoints?.books[catalogueId.slice(catalogueId.indexOf('~') + 1)]
+  const id = loaded.vsPoints?.books[bareBookId(catalogueId)]
   const name = id ? loaded.vsPoints?.factions[id]?.name : undefined
   return id && name ? { id, name } : null
 }

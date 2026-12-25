@@ -90,6 +90,16 @@ export function vsUnitValues(data: UnitProfileData): VsStatValues {
   return values
 }
 
+/** By a datasheet's Unit profile names; `save` is the invulnerable save, not finite for none. */
+const UNIT_NAMES = { movement: 'M', toughness: 'T', save: 'Sv', wounds: 'W', leadership: 'LD', 'objective-control': 'OC' } as const
+export const unitColumns = (values: VsStatValues, save: number) => [
+  ...Object.entries(UNIT_NAMES).flatMap(([kind, name]) => {
+    const value = values[kind as keyof typeof UNIT_NAMES]
+    return value === undefined ? [] : [{ name, value }]
+  }),
+  ...(Number.isFinite(save) ? [{ name: 'InSv', value: `${save}+` }] : []),
+]
+
 /** Some printed keywords hold rules words, as `[ONE SHOT]: …`, which no datasheet shows. */
 export const unreadableKeyword = (keyword: string) => /[.[\]]/.test(keyword)
 

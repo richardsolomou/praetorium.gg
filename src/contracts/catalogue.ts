@@ -1,9 +1,9 @@
-import type { StratagemWindow } from '../core/battlePhases'
 import type { Attachment, AttachmentLimits } from '../core/attach'
 import type { UnitGroup } from '../core/unitGroups'
 import type { Datasheet, StructuredDatasheetProfile } from '../core/datasheet'
 import type { DatasheetSearchFields, DatasheetSearchReason } from '../core/datasheetSearch'
 import type { NonMatchedPlayKind } from '../core/name'
+import type { DetachmentRulesDetail } from './factions'
 import type { RuleDocument } from './rules'
 
 export type {
@@ -99,8 +99,10 @@ export type CanonicalDetachment = {
   name: string
   points: number | null
   dispositions: string[]
-  /** The VS Data ability whose summary the card shows. */
-  /** On a rule only the catalogue prints, by which VS Data's alias names its record. */
+  /**
+   * `vsDataId` is the VS Data ability whose summary the card shows; `bsdataId` is set on a rule only
+   * the catalogue prints, by which VS Data's alias names its record.
+   */
   rules: { name: string; description: string | null; vsDataId?: string; bsdataId?: string }[]
   /**
    * Who may take it beyond the keywords its summary's Bearer line names (`enhancementBearerOf`),
@@ -108,19 +110,7 @@ export type CanonicalDetachment = {
    */
   enhancements: { name: string; points: number | null; description: string | null; vsDataId?: string; bearer?: string }[]
   upgrades: { name: string; points: number | null; description: string | null; vsDataId?: string }[]
-  stratagems: {
-    id: string
-    name: string
-    /** Null for a Stratagem its build prints that VS Data does not publish yet. */
-    cp: number | null
-    type: string | null
-    phases: string[]
-    turn: string | null
-    /**
-     * Each phase with its own turn, where they differ; then it decides over `phases` and `turn`.
-     */
-    windows?: StratagemWindow[]
-  }[]
+  stratagems: DetachmentRulesDetail['stratagems']
   keywordRules: { name: string; description: string; vsDataId?: string }[]
   attribution: string
 }

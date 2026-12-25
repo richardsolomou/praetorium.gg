@@ -16,6 +16,7 @@ import {
   withKeywordChanges,
 } from '../core/vsDataRoster'
 import { vsPickReadIn } from '../core/vsPickUpgrade'
+import { bareBookId } from '../core/bareBookId'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { VsLoaded } from './vsLoaded'
 import { type BoughtEnhancements, boughtEnhancements } from './boughtEnhancements'
@@ -39,6 +40,13 @@ export function vsUnitIdOf(loaded: VsLoaded, catalogueId: string, entryId: strin
   const id = inBook(loaded.vsRoster?.units, catalogueId, entryId)
   const definitions = vsDefinitionsOf(loaded)
   return id && definitions?.get('unit', id) && !definitions.unavailable.has(id) && definitions.modelsOf(id).length ? id : undefined
+}
+
+export function vsUnitDefinitionOf(loaded: VsLoaded, catalogueId: string, entryId: string) {
+  const definitions = vsDefinitionsOf(loaded)
+  const id = vsUnitIdOf(loaded, catalogueId, entryId)
+  const unit = id ? definitions?.get('unit', id) : undefined
+  return definitions && unit ? { definitions, unit } : null
 }
 
 /**
@@ -71,7 +79,7 @@ export function vsListOf(loaded: LoadedCatalogue, catalogueId: string, detachmen
   // whose rules give its units no keywords (`grantingDetachments`).
   const bought = boughtDetachmentIds(loaded, catalogueId, detachmentIds)
   return {
-    faction: data?.books[catalogueId.slice(catalogueId.indexOf('~') + 1)],
+    faction: data?.books[bareBookId(catalogueId)],
     detachments: vsIds(detachmentIds),
     ...(bought === detachmentIds ? {} : { grantingDetachments: vsIds(bought) }),
   }
@@ -221,12 +229,10 @@ function withPrerequisites(definitions: VsDataDefinitions, unit: string, choices
   })
 }
 
-function vsRosterOf(
-  loaded: LoadedCatalogue,
-  definitions: VsDataDefinitions,
-  list: { catalogueId: string; detachmentIds: readonly string[]; limit?: number },
-  units: readonly { entryId: string; vs?: BuiltUnit['vs'] }[],
-) {
+type ListUnit = { entryId: string; vs?: BuiltUnit['vs'] }
+type UnitList = { catalogueId: string; detachmentIds: readonly string[]; limit: number }
+
+function vsRosterOf(loaded: LoadedCatalogue, definitions: VsDataDefinitions, list: UnitList, units: readonly ListUnit[]) {
   const { faction, ...listed } = vsListOf(loaded, list.catalogueId, list.detachmentIds)
   const battleSize = definitions.all('battle-size').find((size) => size.data.points === list.limit)?.id
   // A unit VS Data does not know has no place, though it still counts in the list.
@@ -246,11 +252,7 @@ function vsRosterOf(
  * By position in `units`, with copies of a datasheet counted across the whole list as the field
  * manual counts them; a pick VS Data leaves any part of unpriced has none.
  */
-export function vsPickPrices(
-  loaded: LoadedCatalogue,
-  stored: { catalogueId: string; detachmentIds: readonly string[]; limit: number },
-  units: readonly { entryId: string; vs?: BuiltUnit['vs'] }[],
-): Map<number, number> {
+export function vsPickPrices(loaded: LoadedCatalogue, stored: UnitList, units: readonly ListUnit[]): Map<number, number> {
   // VS Data prices a pick under the Detachments the list buys (`boughtDetachmentIds`), never one it
   // only holds.
   const list = { ...stored, detachmentIds: boughtDetachmentIds(loaded, stored.catalogueId, stored.detachmentIds) }
@@ -269,11 +271,7 @@ export function vsPickPrices(
   return prices
 }
 
-function pricesIn(
-  loaded: LoadedCatalogue,
-  list: { catalogueId: string; detachmentIds: readonly string[]; limit: number },
-  units: readonly { entryId: string; vs?: BuiltUnit['vs'] }[],
-): Map<number, number> {
+function pricesIn(loaded: LoadedCatalogue, list: UnitList, units: readonly ListUnit[]): Map<number, number> {
   const definitions = units.some((unit) => unit.vs) ? vsDefinitionsOf(loaded) : null
   if (!definitions) return new Map()
   const { roster, at } = vsRosterOf(loaded, definitions, list, units)
@@ -288,12 +286,7 @@ function pricesIn(
 }
 
 /** A unit has all its models' keywords, as a squad led by a Character is one. */
-export function vsPickKeywords(
-  loaded: LoadedCatalogue,
-  list: { catalogueId: string; detachmentIds: readonly string[]; limit: number },
-  units: readonly { entryId: string; vs?: BuiltUnit['vs'] }[],
-  position: number,
-): string[] | null {
+export function vsPickKeywords(loaded: LoadedCatalogue, list: UnitList, units: readonly ListUnit[], position: number): string[] | null {
   return vsPickKeywordsFor(loaded, list, units)(position)
 }
 
@@ -304,7 +297,7 @@ export function vsPickKeywords(
 export function vsPickSheetKeywords(
   loaded: LoadedCatalogue,
   list: { catalogueId: string; detachmentIds: readonly string[] },
-  units: readonly { entryId: string; vs?: BuiltUnit['vs'] }[],
+  units: readonly ListUnit[],
   position: number,
 ): { given: string[]; removed: string[] } | null {
   // A roster-level condition, as which model is the Warlord, reads every pick in the list; keywords
@@ -317,22 +310,12 @@ export function vsPickSheetKeywords(
 
 /**
  * Only the Detachments the list buys give keywords (`boughtDetachmentIds`), as a stale list may
- * store one its book doesn't offer.
+ * store one its book doesn't offer; one VS Data roster serves every pick.
  */
 export function vsPickKeywordsFor(
   loaded: LoadedCatalogue,
-  stored: { catalogueId: string; detachmentIds: readonly string[]; limit: number },
-  units: readonly { entryId: string; vs?: BuiltUnit['vs'] }[],
-): (position: number) => string[] | null {
-  return vsPickReadFor(loaded, stored, units, countedKeywordsOf)
-}
-
-/** Reuses one VS Data roster across the list's picks. */
-function vsPickReadFor(
-  loaded: LoadedCatalogue,
-  stored: { catalogueId: string; detachmentIds: readonly string[]; limit?: number },
-  units: readonly { entryId: string; vs?: BuiltUnit['vs'] }[],
-  read: (definitions: VsDataDefinitions, roster: VsRoster, picked: VsRoster['units'][number]) => string[],
+  stored: UnitList,
+  units: readonly ListUnit[],
 ): (position: number) => string[] | null {
   const list = { ...stored, detachmentIds: boughtDetachmentIds(loaded, stored.catalogueId, stored.detachmentIds) }
   let definitions: VsDataDefinitions | null | undefined
@@ -343,7 +326,7 @@ function vsPickReadFor(
     definitions ??= vsDefinitionsOf(loaded)
     if (!definitions?.get('unit', built.unit.unit)) return null
     roster ??= vsRosterOf(loaded, definitions, list, units).roster
-    return read(definitions, roster, built.unit).map(keywordName)
+    return countedKeywordsOf(definitions, roster, built.unit).map(keywordName)
   }
 }
 
@@ -353,8 +336,8 @@ function vsPickReadFor(
  */
 export function vsPickShelfReadFor(
   loaded: LoadedCatalogue,
-  stored: { catalogueId: string; detachmentIds: readonly string[]; limit: number },
-  units: readonly { entryId: string; vs?: BuiltUnit['vs'] }[],
+  stored: UnitList,
+  units: readonly ListUnit[],
 ): (position: number) => { definitions: VsDataDefinitions; unit: string; keywords: string[] } | null {
   const readAt = vsPickReleaseReadFor(loaded, stored, units)
   return (position) => {
@@ -371,8 +354,8 @@ export function vsPickShelfReadFor(
  */
 export function vsPickFieldedKeywordsFor(
   loaded: LoadedCatalogue,
-  stored: { catalogueId: string; detachmentIds: readonly string[]; limit: number },
-  units: readonly { entryId: string; vs?: BuiltUnit['vs'] }[],
+  stored: UnitList,
+  units: readonly ListUnit[],
 ): (position: number) => string[] | null {
   // A roster-level condition, as which model is the Warlord, reads every pick in the list,
   // whichever release built it.
@@ -389,8 +372,8 @@ export function vsPickFieldedKeywordsFor(
  */
 function vsPickReleaseReadFor(
   loaded: LoadedCatalogue,
-  stored: { catalogueId: string; detachmentIds: readonly string[]; limit: number },
-  units: readonly { entryId: string; vs?: BuiltUnit['vs'] }[],
+  stored: UnitList,
+  units: readonly ListUnit[],
   { whole = false }: { whole?: boolean } = {},
 ): (position: number) => { definitions: VsDataDefinitions; roster: VsRoster; picked: VsRoster['units'][number] } | null {
   const list = { ...stored, detachmentIds: boughtDetachmentIds(loaded, stored.catalogueId, stored.detachmentIds) }

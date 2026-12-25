@@ -1,4 +1,5 @@
 import { offeredPatrol } from '../core/combatPatrol'
+import { bareBookId } from '../core/bareBookId'
 import { combatPatrolsFor } from './combatPatrols'
 import { vsDataWithoutDetachments, vsRosterDefinitions } from './vsDataLegality'
 import { battleSizesOf } from './vsDataBuild'
@@ -37,8 +38,7 @@ export function isReferenceDetachment(
 ) {
   // A chapter repeating its parent's Detachment links to the parent's page.
   const record = currentDetachmentRecord(loaded, detachment.id)
-  if (record !== undefined)
-    return record !== null && record.data.faction === loaded.vsRoster!.books[faction.id.slice(faction.id.indexOf('~') + 1)]
+  if (record !== undefined) return record !== null && record.data.faction === loaded.vsRoster!.books[bareBookId(faction.id)]
   const rulesId = rulesFaction(rules, routeSlug(faction.name))
   return detachmentNamed(rules?.detachmentReferences.get(rulesId), detachment.name)
 }

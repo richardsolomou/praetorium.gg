@@ -1,4 +1,5 @@
 import { groupBy, remember, uniqueBy } from '../core/collections'
+import { bareBookId } from '../core/bareBookId'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { Definition, VsDataDefinitions } from '../core/vsDataConstruction'
 import type { TextFacts } from '../core/textFacts'
@@ -208,14 +209,14 @@ const {
   pages: Record<string, readonly string[]>
 }
 
-const frozenBookPages = (catalogueId: string): readonly string[] => bookPages[catalogueId.slice(catalogueId.indexOf('~') + 1)] ?? []
+const frozenBookPages = (catalogueId: string): readonly string[] => bookPages[bareBookId(catalogueId)] ?? []
 
 /**
  * Each a list may name though VS Data reads none of them: offered, or held and named by a frozen
  * name, as a retired Tactical Squad.
  */
 export const frozenBookDatasheets = (catalogueId: string): readonly string[] => {
-  const book = catalogueId.slice(catalogueId.indexOf('~') + 1)
+  const book = bareBookId(catalogueId)
   return [...(bookDatasheets[book] ?? []), ...(unofferedDatasheets[book] ?? [])]
 }
 
@@ -229,25 +230,24 @@ function unitsWithoutBooks(loaded: LoadedCatalogue, catalogueId: string, read: '
   if (!data || !placed) return []
   const { definitions, record, own } = placed
   const allied = new Set((record.allies ?? []).flatMap((ally) => ally.units))
-  return (bookDatasheets[catalogueId.slice(catalogueId.indexOf('~') + 1)] ?? []).flatMap((entryId) => {
+  return (bookDatasheets[bareBookId(catalogueId)] ?? []).flatMap((entryId) => {
     const id = inBook(data.units, catalogueId, entryId)
     const unit = id ? definitions.get('unit', id) : undefined
-    const placedHere =
-      unit &&
-      (own.has(unit.data.faction) || allied.has(unit.id)) &&
-      !definitions.unavailable.has(unit.id) &&
-      definitions.modelsOf(unit.id).length
-    if (!placedHere) return []
-    const priced = Boolean(unitCostRows(definitions.points, unit.data.faction, unit.id)?.length)
+    if (!unit || !(own.has(unit.data.faction) || allied.has(unit.id)) || !isBuildable(definitions, unit)) return []
+    const priced = hasPoints(definitions, unit)
     const wanted = read === 'priced' ? priced : !priced && unit.data.legends
     return wanted ? [{ entryId, unit }] : []
   })
 }
 
-const isPriced = (definitions: VsDataDefinitions, unit: Definition<'unit'>) =>
-  !definitions.unavailable.has(unit.id) &&
-  definitions.modelsOf(unit.id).length > 0 &&
+const isBuildable = (definitions: VsDataDefinitions, unit: Definition<'unit'>) =>
+  !definitions.unavailable.has(unit.id) && definitions.modelsOf(unit.id).length > 0
+
+const hasPoints = (definitions: VsDataDefinitions, unit: Definition<'unit'>) =>
   Boolean(unitCostRows(definitions.points, unit.data.faction, unit.id)?.length)
+
+const isPriced = (definitions: VsDataDefinitions, unit: Definition<'unit'>) =>
+  isBuildable(definitions, unit) && hasPoints(definitions, unit)
 
 /**
  * As Space Marines' Land Raider Achilles, by frozen entry ID; VS Data's records decide them, so a
@@ -260,7 +260,7 @@ function hiddenLegendsOf(loaded: LoadedCatalogue, catalogueId: string, offered: 
   if (!data || !placed) return []
   const { definitions, record, own } = placed
   const excluded = new Set(record.excludedUnits ?? [])
-  const hidden = (unofferedDatasheets[catalogueId.slice(catalogueId.indexOf('~') + 1)] ?? []).flatMap((entryId) => {
+  const hidden = (unofferedDatasheets[bareBookId(catalogueId)] ?? []).flatMap((entryId) => {
     const id = inBook(data.units, catalogueId, entryId)
     const unit = id ? definitions.get('unit', id) : undefined
     const wanted =
@@ -290,9 +290,9 @@ function vsOnlyOf(loaded: LoadedCatalogue, catalogueId: string): VsOnlyUnit[] {
   const { definitions, own, record } = placed
   // `vsRosterData` keys every ally, but one a datasheet of the book reads as is offered by that
   // datasheet.
-  const scoped = `${catalogueId.slice(catalogueId.indexOf('~') + 1)}/`
+  const scoped = `${bareBookId(catalogueId)}/`
   // `unitsWithoutBooks` already offers the book's frozen datasheets.
-  const datasheets = bookDatasheets[catalogueId.slice(catalogueId.indexOf('~') + 1)] ?? []
+  const datasheets = bookDatasheets[bareBookId(catalogueId)] ?? []
   const read = new Set(datasheets.flatMap((entryId) => inBook(data.units, catalogueId, entryId) ?? []))
   const allied = new Set((record.allies ?? []).flatMap((ally) => ally.units).filter((unit) => !read.has(unit)))
   return Object.entries(data.units).flatMap(([key, id]) => {
@@ -305,7 +305,7 @@ function vsOnlyOf(loaded: LoadedCatalogue, catalogueId: string): VsOnlyUnit[] {
 
 function bookOf(loaded: LoadedCatalogue, faction: string) {
   const books = loaded.vsRoster?.books ?? {}
-  const book = loaded.factions.find((candidate) => books[candidate.id.slice(candidate.id.indexOf('~') + 1)] === faction)
+  const book = loaded.factions.find((candidate) => books[bareBookId(candidate.id)] === faction)
   return book?.name ?? loaded.vsRoster?.construction.definitions.faction?.[faction]?.name ?? faction
 }
 
