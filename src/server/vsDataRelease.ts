@@ -3,6 +3,7 @@ import { BATTLE_ROUNDS } from '../core/battlePhases'
 import { KEYWORD_RECORD_KINDS } from '../core/datasheet'
 import { summaryBlocks } from '../core/summaryMarkdown'
 import {
+  type PatrolRuleData,
   type VsDataConstruction,
   type VsDataDefinitions,
   vsDataConstructionSchema,
@@ -217,12 +218,11 @@ export function retiredVsDataLine(directory: string, editions: readonly { id: st
 
 /** A Stratagem record's typed facts, or none for any other record; the limit is read only from versioned facts. */
 function stratagemOf(
-  { kind, id, data }: z.infer<typeof recordSchema>,
+  { kind, id, data }: Pick<z.infer<typeof recordSchema>, 'kind' | 'id' | 'data'>,
   identity: readonly { kind: string; id: string; name?: string }[],
 ): VsDataStratagem[] {
   const stratagem = typedStratagemSchema.safeParse(data.stratagem)
-  if (kind !== 'ability' || !data.ruleType || !STRATAGEM_RULE_TYPES.has(data.ruleType) || data.cp === undefined || !stratagem.success)
-    return []
+  if (!data.ruleType || !STRATAGEM_RULE_TYPES.has(data.ruleType) || data.cp === undefined || !stratagem.success) return []
   const name = identity.find((entry) => entry.kind === kind && entry.id === id)?.name
   const core = data.ruleType === 'core-stratagem'
   const detachment = core ? null : (identity.find((entry) => entry.kind === 'detachment' && entry.id === data.detachment?.id)?.name ?? null)
@@ -571,9 +571,10 @@ export function compactVsDataRelease(directory: string, file: string) {
     .filter((category) => SUMMARY_CATEGORIES.has(category.name))
     .flatMap((category) => category.records)
     .map((entry) => read(entry.path))
+  const patrolRules = release.records([COMBAT_PATROLS], 'patrol-rule')
   const records = [
     // A record without a summary of its own reads as having none, as any other gap does.
-    ...released
+    ...[...released, ...patrolRules]
       .filter(hasSummary)
       .map((record) => recordSchema.parse(record))
       .filter((record) => record.rulesVersion.update === manifest.rulesVersion.update),
@@ -678,7 +679,7 @@ export function compactVsDataRelease(directory: string, file: string) {
     entries: Object.fromEntries(entries.map((entry) => [vsDataKey(entry), entry.aliases ?? []])),
     ...(Object.keys(redirects).length ? { redirects } : {}),
     ...(Object.keys(unitRedirects).length ? { unitRedirects } : {}),
-    stratagems: records.flatMap((record) => stratagemOf(record, current)),
+    stratagems: records.flatMap((record) => (record.kind === 'ability' ? stratagemOf(record, current) : [])),
     missionPacks,
     missionActions: current.flatMap((entry) => (entry.kind === 'mission-action' && entry.name ? [{ id: entry.id, name: entry.name }] : [])),
     terrain: manifest.categories
@@ -754,11 +755,43 @@ function vsDataConstructionOf(release: OpenRelease): VsDataConstruction {
   // The package's join leaves patrols out. A release without any adds no kind, so the prices revision hashed from its file
   // stays as it was.
   const patrols = release.records([COMBAT_PATROLS], 'combat-patrol')
-  if (patrols.length)
+  if (patrols.length) {
+    const rulesOf = patrolRuleReader(release)
     construction.definitions['combat-patrol'] = vsDataRecordsSchema.parse(
-      Object.fromEntries(patrols.map(({ id, data }) => [id, { name: release.nameOf('combat-patrol', id), data }])),
+      Object.fromEntries(patrols.map(({ id, data }) => [id, { name: release.nameOf('combat-patrol', id), data: rulesOf(data) }])),
     )
+  }
   return construction
+}
+
+const patrolRuleRefs = z.array(z.object({ kind: z.enum(['ability', 'patrol-rule']), id: z.string() }))
+
+/**
+ * A patrol's data with each rule it and its units name given its name, its type and a Stratagem's cost and timing
+ * (`PatrolRuleData`), so a list and a battle read a patrol's rules off its definition; the words stay in the summaries.
+ */
+function patrolRuleReader({ manifest, identity, read, nameOf }: OpenRelease) {
+  const paths = new Map(manifest.categories.flatMap(({ records }) => records.map((entry) => [vsDataKey(entry), entry.path] as const)))
+  const named = (refs: unknown): PatrolRuleData[] =>
+    patrolRuleRefs.parse(refs).map((ref) => {
+      const file = paths.get(vsDataKey(ref))
+      const record = file === undefined ? undefined : z.object({ data: recordSchema.shape.data.partial() }).parse(read(file))
+      const [stratagem] = record ? stratagemOf({ ...ref, data: { summary: '', ...record.data } }, identity.entries) : []
+      return {
+        ...ref,
+        name: nameOf(ref.kind, ref.id),
+        ...(record?.data.ruleType ? { ruleType: record.data.ruleType } : {}),
+        ...(stratagem ? { stratagem } : {}),
+      }
+    })
+  return (data: Record<string, unknown>) => ({
+    ...data,
+    ...(data.rules ? { rules: named(data.rules) } : {}),
+    units: z
+      .array(z.record(z.string(), z.unknown()))
+      .parse(data.units)
+      .map((unit) => (unit.abilities ? { ...unit, abilities: named(unit.abilities) } : unit)),
+  })
 }
 
 /** A verified release's unpacked directory, open for the `vs-data` package's joins. */

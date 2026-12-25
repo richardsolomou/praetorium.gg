@@ -30,6 +30,7 @@ import { vsDataPart } from '../../shared/vsDataParts'
 import { selectedBattleDetachmentData } from '../../shared/battleDetachmentData'
 import { detachmentReference } from '../../shared/detachmentReference'
 import { listPatrol } from '../../shared/combatPatrols'
+import { isPatrolRule } from '../../core/combatPatrol'
 import { referenceDatasheetBySlug, referenceFactionDatasheets, referenceRuleIndex, referenceRuleSection } from '../referenceCatalogue'
 import { referenceDatasheetHome } from '../referenceApi'
 import {
@@ -388,6 +389,7 @@ export const ruleCoreSummary = createServerFn({ method: 'GET' })
 /**
  * What a datasheet shows of each unit from VS Data's roster and transport data, by BSData entry id, for one rules version
  * (the current one where null): one part of it (`vsDataPart`), or the whole, which pages from before the parts ask for.
+ * A Combat Patrol's own rules come only as its part, so no list without one is sent any.
  */
 export const ruleUnits = createServerFn({ method: 'GET' })
   .validator(z.object({ edition: z.string().max(80).nullable(), part: z.string().max(80).optional() }))
@@ -396,6 +398,8 @@ export const ruleUnits = createServerFn({ method: 'GET' })
       const whole = async (): Promise<VsDataUnits> =>
         (await vsDataSummaries())?.unitsIn(edition) ?? { units: {}, abilities: {}, aliases: {} }
       // Taking a part out takes a few milliseconds, so it is not kept: a kept one would hold a rules version past its unload.
+      if (part && isPatrolRule(part))
+        return vsDataPart({ units: {}, abilities: (await vsDataSummaries())?.patrolRulesIn(edition) ?? {}, aliases: {} }, part)
       return part ? vsDataPart(await whole(), part) : whole()
     }),
   )

@@ -2,6 +2,7 @@ import { useQueries, useQueryClient } from '@tanstack/react-query'
 import { createContext, useCallback, useContext } from 'react'
 import type { RuleSummary, RuleSummaryBlock } from '../../contracts/rules'
 import { catalogueEditionId } from '../../core/catalogueEdition'
+import { isPatrolRule } from '../../core/combatPatrol'
 import { remember } from '../../core/collections'
 import { canonicalDetachmentName } from '../../core/detachmentName'
 import { routeSlug } from '../../core/slug'
@@ -26,6 +27,8 @@ function useUnitParts(asked: readonly PartAsked[]) {
   const reads = useQueries({
     queries: parts.map(([, { edition, part }]) => {
       const query = ruleUnitsPartQuery(edition, part)
+      // The whole holds no Combat Patrol's own rules, so their part never starts from it.
+      if (isPatrolRule(part)) return query
       // Where the page holds the whole, as a roster's print pack reads it, a part starts from it, as fresh as it is.
       const whole = client.getQueryState<VsDataUnits>(ruleUnitsQuery(edition).queryKey)
       const units = whole?.data

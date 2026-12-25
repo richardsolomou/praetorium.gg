@@ -338,12 +338,29 @@ export type CombatPatrolData = {
     coreAbilities?: CoreAbility[]
     /** The patrol's units it can join as a Leader, by ID. */
     leads?: string[]
+    /** The datasheet's other abilities, in printed order. Absent from a release before VS Data summarised them. */
+    abilities?: PatrolRuleData[]
     /** Each weapon of its models by the name their `wargear` gives it, with a profile for each mode and each phase it is used in. */
     weapons?: { name: string; profiles: (Omit<WeaponProfileData, 'unit' | 'wargear'> & { name?: string })[] }[]
   }[]
   /** The Enhancements a player picks one of; `default` marks the one selected until they do. */
   enhancements: { id?: string; name: string; default?: true }[]
   stratagems: string[]
+  /** Its army rules, Detachment rule, Enhancements and Stratagems, in that order. Absent as `abilities` is. */
+  rules?: PatrolRuleData[]
+}
+
+/**
+ * A rule a patrol names, with what `writeVsDataConstruction` reads of its record beyond its words: an `ability` matched play
+ * shares, or a `patrol-rule` of the patrol's own, which no army's rules hold.
+ */
+export type PatrolRuleData = {
+  kind: 'ability' | 'patrol-rule'
+  id: string
+  name: string
+  ruleType?: string
+  /** A Stratagem's cost and timing, as the summaries file types any other's (`vsDataStratagemSchema`). */
+  stratagem?: unknown
 }
 
 type DataOf = {

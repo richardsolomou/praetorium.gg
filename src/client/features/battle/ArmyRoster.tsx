@@ -289,6 +289,7 @@ export function ArmyRoster({
                   <PatrolLoadout
                     catalogueId={roster.built!.catalogueId}
                     sheet={selectedPatrolSheet}
+                    patrol={patrol}
                     unit={selected}
                     seek={seek?.key === selected.key ? seek : undefined}
                   />

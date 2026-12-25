@@ -34,7 +34,7 @@ vi.mock('./PatrolForce', () => ({ ChosenEnhancement: () => null, frozenForce: ()
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 // A print taken before the patrol's own read answers would leave its datasheets out.
-it.each([{ units: [] }, null])('prints a fielded Combat Patrol once its patrol is read (%j)', async (patrol) => {
+it.each([{ units: [], enhancements: [] }, null])('prints a fielded Combat Patrol once its patrol is read (%j)', async (patrol) => {
   seen.ready.length = 0
   const roster = {
     name: 'Strike',

@@ -20,7 +20,7 @@ You can also start with **Start a roster** on a faction or detachment page, or *
 
 A Combat Patrol is a fixed force, so you pick it whole. Choose **Combat Patrol** as the **Battle size**, then your faction and one of its patrols. A faction with only one has it chosen already, and one without any says so.
 
-The list opens filled in, with its units, loadouts and Warlord set. Only the **Enhancement** is yours to choose, and you can change it at any time. Choose a unit to see its stat lines, weapons, core abilities and keywords, and what each of its models carries. In a battle, open **Units** on either army and choose a unit to see the same.
+The list opens filled in, with its units, loadouts and Warlord set. Only the **Enhancement** is yours to choose, with what each one does under its name, and you can change it at any time. Under the units are the patrol's army rules, Detachment rules and Stratagems. Choose a unit to see its stat lines, weapons, abilities and keywords, and what each of its models carries. In a battle, open **Units** on either army and choose a unit to see the same, or **Roster** for the Enhancement and the rules. The patrol's Stratagems are among your side's.
 
 You can save, share, lend, export and print a Combat Patrol, and [bring it to a battle](/docs/set-up-the-table#combat-patrol). Because its units are its own, a Combat Patrol can't be changed into a list of another size, or the other way round. Its units don't count against your [Collection](/collection), the simulator can't calculate them yet, tournaments and leagues don't take them yet, and Discover leaves them out.
 

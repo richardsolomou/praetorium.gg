@@ -39,6 +39,7 @@ const loadedAs = (
   faction: string,
   enhancements: Parameters<typeof patrol>[0] = chosen,
   units: CombatPatrolData['units'] = patrol(chosen).units as CombatPatrolData['units'],
+  rules?: CombatPatrolData['rules'],
 ) =>
   onRoster(
     bookOf({ id: 'cat', name: 'Test Book', selectionEntries: [{ id: 'squad', name: 'Test Squad', type: 'unit' }] }),
@@ -47,7 +48,7 @@ const loadedAs = (
         definitions: {
           faction: { marines: vsRecord('Marines', {}), scars: vsRecord('Scars', { parent: 'marines' }), knights: vsRecord('Knights', {}) },
           detachment: { 'marines.strike': vsRecord('Strike Patrol', { faction: 'marines' }) },
-          'combat-patrol': { 'marines.strike': vsRecord('Strike Patrol', { ...patrol(enhancements), units }) },
+          'combat-patrol': { 'marines.strike': vsRecord('Strike Patrol', { ...patrol(enhancements), units, ...(rules ? { rules } : {}) }) },
         },
       },
       { books: { cat: faction } },
@@ -207,6 +208,35 @@ describe('Combat Patrols', () => {
     expect([squad!.keywords, squad!.modelKeywords]).toEqual([['INFANTRY', 'OFFICER'], [{ models: ['Sergeant'], keywords: ['OFFICER'] }]])
     // A release from before VS Data recorded any of it.
     expect(listPatrol(loadedAs('marines'), list())!.units.map(({ sheet }) => sheet)).toEqual([undefined, undefined])
+  })
+
+  it('names each rule by the ID its summary is read by: the patrol’s own marked, and one matched play shares as it is', () => {
+    const own = (name: string, ruleType: string) => ({
+      kind: 'patrol-rule' as const,
+      id: `marines.strike.${name.toLowerCase()}`,
+      name,
+      ruleType,
+    })
+    const typed = { id: 'marines.strike.advance', name: 'Advance', detachment: 'Strike Patrol', cp: 1, type: null, limit: null }
+    const rules = [
+      { kind: 'ability' as const, id: 'marines.oath', name: 'Oath', ruleType: 'army-rule' },
+      own('Storm', 'detachment-rule'),
+      own('Relic', 'enhancement'),
+      own('Ward', 'enhancement'),
+      { ...own('Advance', 'stratagem'), stratagem: { ...typed, phases: ['movement'], turn: 'own' } },
+    ]
+    const [captain, squad] = statted
+    const units = [{ ...captain!, abilities: [own('Rally', 'unit-ability')] }, squad!]
+    const read = listPatrol(loadedAs('marines', chosen, units, rules), list())!
+    expect(read).toMatchObject({
+      armyRules: [{ id: 'marines.oath', name: 'Oath' }],
+      detachmentRules: [{ id: 'patrol-rule:marines.strike.storm', name: 'Storm' }],
+      enhancements: [{ rule: 'patrol-rule:marines.strike.relic' }, { rule: 'patrol-rule:marines.strike.ward' }],
+      stratagems: [
+        { key: 'patrol-rule:marines.strike.advance', name: 'Advance', cp: 1, limit: 'phase', phases: ['movement'], turn: 'your-turn' },
+      ],
+    })
+    expect(read.units[0]!.sheet!.abilities.at(-1)).toMatchObject({ name: 'Rally', vsDataId: 'patrol-rule:marines.strike.rally' })
   })
 
   it('freezes the wounds a battle counts, on each kind of model where they differ', () => {

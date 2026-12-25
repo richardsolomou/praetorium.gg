@@ -1,4 +1,4 @@
-import type { BuiltRoster, Roster, SubmittedUnit } from './battle'
+import type { BuiltRoster, Roster, Stratagem, SubmittedUnit } from './battle'
 import type { Datasheet } from './datasheet'
 import type { RosterPick } from './roster'
 import type { TextRoster } from './textRoster'
@@ -21,8 +21,37 @@ export type CombatPatrol = {
   id: string
   name: string
   units: PatrolUnit[]
-  enhancements: { id: string; name: string; default?: true }[]
+  /** Each with the rule saying what it does (`PatrolRule`), where the release has one. */
+  enhancements: { id: string; name: string; default?: true; rule?: string }[]
+  /** Absent, as each Enhancement's rule and `stratagems` are, from a release that says nothing of what they do. */
+  armyRules?: PatrolRule[]
+  detachmentRules?: PatrolRule[]
+  stratagems?: PatrolStratagem[]
 }
+
+/** A rule of a patrol, by the ID its summary is read by: matched play's own, or a patrol's marked as `patrolRuleId` does. */
+export type PatrolRule = { id: string; name: string }
+export type PatrolStratagem = Stratagem & { type: string | null }
+
+const PATROL_RULE = 'patrol-rule:'
+/**
+ * The ID a rule only a patrol has is read by. Marked, so its summary is its patrol's part of the VS Data reads
+ * (`vsDataPartOf`), which only a screen showing that patrol asks for, and never one of its faction's rules.
+ */
+export const patrolRuleId = ({ kind, id }: { kind: string; id: string }) => (kind === 'patrol-rule' ? `${PATROL_RULE}${id}` : id)
+export const isPatrolRule = (id: string) => id.startsWith(PATROL_RULE)
+
+/** Every rule a patrol and its units name, by the ID each summary is read by. */
+export const patrolRuleIds = (patrol: CombatPatrol | null | undefined): string[] =>
+  patrol
+    ? [
+        ...(patrol.armyRules ?? []).map(({ id }) => id),
+        ...(patrol.detachmentRules ?? []).map(({ id }) => id),
+        ...patrol.enhancements.flatMap(({ rule }) => rule ?? []),
+        ...(patrol.stratagems ?? []).map(({ key }) => key),
+        ...patrol.units.flatMap((unit) => unit.sheet?.abilities.flatMap(({ vsDataId }) => vsDataId ?? []) ?? []),
+      ]
+    : []
 
 export const COMBAT_PATROL = 'Combat Patrol'
 
