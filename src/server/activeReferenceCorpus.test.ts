@@ -14,6 +14,9 @@ const swapDuring = (read: string) => {
   if (state.swaps[0]?.during === read) state.current = state.swaps.shift()!.to
 }
 
+/** The factions a generation lists, none of them the edition book the tests read. */
+const factionsOf = (name: string) => [{ id: `${name} book`, isDefault: true }]
+
 function generation(name: string) {
   return {
     catalogueGeneration: {},
@@ -28,7 +31,7 @@ function generation(name: string) {
       swapDuring('canonical')
       return `${name} edition canonical`
     },
-    factionsFor: async () => ({ factions: `${name} factions` }),
+    factionsFor: async () => ({ factions: factionsOf(name) }),
     vsDataSummaries: async () => {
       await Promise.resolve()
       swapDuring('summaries')
@@ -64,7 +67,7 @@ it('rebuilds a corpus a refresh overtook from the new generation alone', async (
     catalogue: 'second catalogue',
     rules: 'second rules',
     canonical: 'second canonical',
-    factions: 'second factions',
+    factions: factionsOf('second'),
     summaries: 'second summaries',
   })
 })
@@ -81,7 +84,7 @@ it('rebuilds an edition corpus a refresh overtook while its canonical catalogue 
     catalogue: 'second edition catalogue',
     rules: 'second edition rules',
     canonical: 'second edition canonical',
-    factions: 'second factions',
+    factions: factionsOf('second'),
     summaries: 'second summaries',
   })
 })
