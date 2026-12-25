@@ -15,6 +15,8 @@ If a unit on either side has no points, the figure that needs them is left out.
 
 With a **Command Re-roll** chosen, the bar also shows how much it changes each figure compared with not using it.
 
+Some units fight back once destroyed: a model stays to make its attacks, or its destroyer suffers mortal wounds. For these the bar shows **Fights back if destroyed in melee**, with what the attackers lose on average to each rule. The average counts every fight, so one where no such model falls counts as 0. It is for melee alone and assumes the destroyed models haven't fought yet. With several attackers it's left out.
+
 ## Compare phases
 
 Open **Breakdown**. **Shooting** and **Melee** each start from the defender's current health, as if that phase happened alone. **Combined** carries the survivors of shooting into the melee. If shooting destroys the bodyguards of an attached unit, the defences they gave their leader stop in melee.

@@ -15,6 +15,7 @@ import {
   combatRuleChoices,
   combatRuleKey,
   combatRuleNotCalculated,
+  onlyFightsBack,
   combatRuleSelections,
   type CombatRule,
   type CombatRuleEffect,
@@ -274,7 +275,9 @@ function withChosenRules(units: readonly TableUnit[], chosen: SideRuleChoices, r
         options.length &&
         (off || (at > 0 && options[at - 1]!.effects.some((effect) => effect.activates?.length || combatEffectAppliesTo(effect, role))))
       if (options.length && (off || at > 0)) choices[index]![id] = at
-      if (acts) reached.add(index)
+      // The table holds only what the attackers do, never what a destroyed defender does to them.
+      if (onlyFightsBack(rule)) notCalculated.add(index)
+      else if (acts) reached.add(index)
       else if (!options.length && combatRuleNotCalculated(rule, [role])) notCalculated.add(index)
       else noEffect.add(index)
     }

@@ -14,6 +14,7 @@ import {
   UNCAPPED_KILLS_EXPLANATION,
 } from './CombatValue'
 import { DisclosureChevron } from '../../components/DisclosureChevron'
+import type { RetaliationLine } from './retaliationLines'
 
 type WeaponNames = ReturnType<CombatMatchupView['weaponNames']>
 
@@ -24,6 +25,7 @@ export const CombatResults = memo(function CombatResults({
   without,
   weapons,
   efficiency,
+  fightsBack,
   attackers,
   alone,
   refused,
@@ -42,6 +44,8 @@ export const CombatResults = memo(function CombatResults({
   weapons?: Record<CombatPhase, WeaponNames>
   /** What the attacks do for their points; a figure is absent where its side has none. */
   efficiency?: { damage?: number; removed?: number }
+  /** What the defender's destroyed models do to the attacker, one line for each rule that lets them. */
+  fightsBack?: readonly RetaliationLine[]
   /** What each unit adds when several attack in turn, which `combined` and `without` are then the whole of. */
   attackers?: readonly AttackerShare[]
   /** The first of several attackers, whose phases are its own, with its shooting and melee together. */
@@ -149,6 +153,16 @@ export const CombatResults = memo(function CombatResults({
             ]}
             muted={muted}
           />
+        ) : null}
+        {fightsBack?.length ? (
+          <section aria-label="Fights back" className={`px-3 pt-2 text-xs sm:px-4 ${muted ? 'text-faint' : 'text-dim'}`}>
+            <h3 className="font-semibold text-bone">Fights back if destroyed in melee</h3>
+            {fightsBack.map(({ rule, text }) => (
+              <p key={rule} className="readout mt-0.5">
+                {rule}: {text}
+              </p>
+            ))}
+          </section>
         ) : null}
         <details className="group/breakdown">
           <summary className="flex cursor-pointer list-none items-center gap-1.5 px-3 text-xs text-dim outline-none min-h-11 sm:min-h-9 hover:text-bone focus-visible:ring-2 focus-visible:ring-primary sm:px-4 [&::-webkit-details-marker]:hidden">

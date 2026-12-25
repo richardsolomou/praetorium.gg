@@ -1106,7 +1106,9 @@ function unappliable({ characteristic, unitStat, rolls, ...effect }: VsDataEffec
  * as the simulator models none of them.
  */
 const unmodelled = ({ regainWounds, mortalWounds, deadlyDemise }: VsDataEffect) =>
-  regainWounds !== undefined || deadlyDemise !== undefined || mortalWounds?.timing === 'outside-attacks'
+  regainWounds !== undefined ||
+  deadlyDemise !== undefined ||
+  (mortalWounds?.timing === 'outside-attacks' && mortalWounds.to !== 'destroyer')
 /** The fields of an applied effect that say only where or when it applies. */
 const SELECTORS = new Set([
   'role',
@@ -1341,7 +1343,7 @@ function effectOf(effect: VsDataEffect): CombatRuleEffect | null {
   // A unit characteristic scaled by the unit's size, as Leadership for every 5 models, is no change a datasheet or the
   // battle can show without counting the unit as it stands, so it is left to the rule's words.
   const applied = unitStat && !unitStat.per ? { ...rest, unitStat } : rest
-  const mortalWounds = mortals?.timing === 'outside-attacks' ? undefined : mortals
+  const mortalWounds = mortals?.timing === 'outside-attacks' && mortals.to !== 'destroyer' ? undefined : mortals
   const { role, bearerOnly: _bearerOnly, ...given } = applied
   const { saveReroll, singleRerolls, ...otherRolls } = rolls ?? {}
   const ownRerolls = singleRerolls?.filter((kind) => (kind === 'save') === (role === 'defender'))
@@ -1371,9 +1373,10 @@ function effectOf(effect: VsDataEffect): CombatRuleEffect | null {
           // Rolled for each unit around the target on its own, so the target's own roll is the whole of what it suffers.
           mortalWounds: (({ max, timing, to, withinInches: _within, enemyOnly: _enemyOnly, ...wounds }) => ({
             ...wounds,
-            timing: timing as 'before' | 'after',
+            timing: timing === 'before' ? 'before' : 'after',
             ...(max ? { limit: max } : {}),
             ...(to === 'around-target' ? { withAttacks: true as const } : {}),
+            ...(to === 'destroyer' ? { onDestroyer: true as const } : {}),
           }))(mortalWounds),
         }
       : {}),
@@ -1570,6 +1573,41 @@ function combatOf(combat: z.infer<typeof combatSchema>): CombatFacts {
 }
 
 const PLACEMENTS = ['1:1', '1:0', '0:1', '0:0']
+/**
+ * What a rule that lets destroyed models attack does in a fight (`combatRetaliations`): for the rule's own unit or model, or
+ * the unit its model leads. Null for one the simulator can't work out: an attack in answer to an enemy, which the unit's own
+ * attack already shows, one on a friendly unit nearby, one under a further condition, or one with several entries.
+ */
+function extraAttacksCombatOf(entries: z.infer<typeof extraAttacksSchema>): CombatFacts | null {
+  const [entry, ...others] = entries
+  if (!entry || others.length || entry.kind !== 'after-destroyed' || entry.to === 'friendly' || entry.conditional) return null
+  // A model that shoots is destroyed in either phase, and one shot down is engaged with no attacker to fight.
+  if (entry.attack !== 'fight' || entry.destroyedBy === 'ranged') return null
+  const effect: CombatRuleEffect = {
+    role: 'defender',
+    phases: ['melee'],
+    afterDestroyed: { when: entry.when, ...(entry.roll ? { min: entry.roll.min } : {}) },
+    ...(entry.modelKeywords ? { modelKeywords: entry.modelKeywords } : {}),
+    ...(entry.to === 'bearer' ? { bearerOnly: true } : {}),
+  }
+  const label = `Destroyed models fight${entry.roll ? ` on ${entry.roll.min}+` : ''}, ${entry.when === 'with-unit' ? 'as their unit does' : 'once the attackers finish'}`
+  return {
+    judging: { ...(entry.to === 'led-unit' ? { leading: true } : {}), reachesAttached: true, target: null },
+    readings: Object.fromEntries(
+      (entry.to === 'led-unit' ? ['attached'] : ['unit', 'attached']).flatMap((scope) =>
+        PLACEMENTS.map((placement) => [`${scope}:${placement}`, [0]]),
+      ),
+    ),
+    leaves: [
+      {
+        compiled: { choices: [{ label, effects: [effect] }], defaultChoice: entry.optional ? 0 : 1 },
+        legacy: [],
+        legacyDefault: 0,
+        roles: ['defender'],
+      },
+    ],
+  }
+}
 /**
  * What a rule that limits how far away a unit can be targeted from does in a fight: past that distance, no ranged attack is
  * made. It holds for the rule's own unit, for the unit its model leads, or, once the player says so, for a friendly unit in
@@ -1883,7 +1921,15 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
   const coreStratagems = blockOf(blocks, 'coreStratagems')
   const enemyChanges = blockOf(blocks, 'enemyChanges')
   const targeting = blockOf(blocks, 'targeting')
-  const targetingCombat = targeting && !blocks.combat ? targetingCombatOf(targeting) : null
+  const extraAttacks = blockOf(blocks, 'extraAttacks')
+  // One rule states one of the two, never beside a combat block of its own.
+  const statedCombat = blocks.combat
+    ? null
+    : targeting && !extraAttacks
+      ? targetingCombatOf(targeting)
+      : extraAttacks && !targeting
+        ? extraAttacksCombatOf(extraAttacks)
+        : null
   const overwatchHits = overwatchHitsOf(coreStratagems ?? [])
   // A rule's own reminder says when a player acts on it; the moves and Battle-shock tests it states say so where it has none.
   const implied = uniqueBy(
@@ -2028,8 +2074,8 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
     ...(blockOf(blocks, 'orders') || blockOf(blocks, 'resources') || blockOf(blocks, 'statuses') ? { armyState: true } : {}),
     ...(enemyChanges || blockOf(blocks, 'movement')?.some((entry) => entry.kind === 'fall-back') ? { enemyChanges: true } : {}),
     // A detection range decides who can be targeted, the rule's own unit (`targeting`) and an enemy unit alike.
-    ...(blockOf(blocks, 'extraAttacks') ||
-    (targeting && !targetingCombat) ||
+    ...((extraAttacks && !statedCombat) ||
+    (targeting && !statedCombat) ||
     enemyChanges?.some(({ changes: given }) => given.detectionRange !== undefined)
       ? { uncalculated: true }
       : {}),
@@ -2106,7 +2152,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
           ? combatOf(combat)
           : unreadCombat
             ? UNREAD_COMBAT
-            : targetingCombat,
+            : statedCombat,
   }
 }
 

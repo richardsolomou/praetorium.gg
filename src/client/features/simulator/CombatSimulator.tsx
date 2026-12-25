@@ -840,7 +840,14 @@ export function CombatSimulatorMatchup({
         />
       }
       defenderBuffs={
-        <CombatBuffControls side="Defender" combatant={defender} opponent={attacker} distance={distance} headed={!joined.length} />
+        <CombatBuffControls
+          side="Defender"
+          combatant={defender}
+          opponent={attacker}
+          distance={distance}
+          several={joined.length > 0}
+          headed={!joined.length}
+        />
       }
     />
   )

@@ -1056,9 +1056,8 @@ it('reads mortal wounds to other units and a changed Deadly Demise roll without 
   }
   expect([
     reading('attacker', mortals({ to: 'each-enemy-within', withinInches: 6 })),
-    reading('defender', mortals({ to: 'destroyer' })),
     reading('defender', { deadlyDemise: { min: 4 } }),
-  ]).toEqual([[[null, ['attacker']]], [[null, ['defender']]], [[null, ['defender']]]])
+  ]).toEqual([[[null, ['attacker']]], [[null, ['defender']]]])
   // A recipient Praetorium does not know holds the block back, as does one VS Data measures a distance for that gives none.
   expect([reading('attacker', mortals({ to: 'bystanders' })), reading('attacker', mortals({ to: 'each-enemy-within' }))]).toEqual([
     [[null, ['attacker', 'defender']]],
@@ -1121,6 +1120,34 @@ describe('mortal wounds rolled for each unit around the target', () => {
     expect(mortals(36)).toBeCloseTo(2 / 3, 9)
     expect(mortals(37)).toBe(0)
   })
+})
+
+// What destroyed models do to their attackers (vs-data#534, vs-data#540), which `combatRetaliations` works out: read whole or
+// not at all, for the unit the rule is on, and on where nothing leaves it to the player.
+it('reads a rule that lets destroyed models attack, and leaves one it can’t work out listed', () => {
+  const entry = { kind: 'after-destroyed', attack: 'fight', to: 'unit', when: 'after-attacker', destroyedBy: 'melee', roll: { min: 3 } }
+  const read = (...entries: object[]) => {
+    const facts = textFactsOfVsData({ extraAttacks: entries })
+    const scopes = [...new Set(Object.keys(facts.combat?.readings ?? {}).map((placement) => placement.split(':')[0]))]
+    const compiled = facts.combat?.leaves[0]!.compiled
+    return facts.uncalculated ? 'listed' : [scopes, compiled!.defaultChoice, compiled!.choices[0]!.effects]
+  }
+  const effect = { role: 'defender', phases: ['melee'], afterDestroyed: { when: 'after-attacker', min: 3 } }
+  expect(read(entry)).toEqual([['unit', 'attached'], 1, [effect]])
+  expect(read({ ...entry, to: 'led-unit', optional: true })).toEqual([['attached'], 0, [effect]])
+  expect(read({ ...entry, to: 'bearer', roll: undefined, when: 'with-unit' })).toEqual([
+    ['unit', 'attached'],
+    1,
+    [{ role: 'defender', phases: ['melee'], afterDestroyed: { when: 'with-unit' }, bearerOnly: true }],
+  ])
+  const reaction = { kind: 'reaction', attack: 'fight', to: 'bearer', after: 'enemy-attacked', attacked: { to: 'unit' } }
+  expect([
+    read(entry, entry),
+    read(reaction),
+    read({ ...entry, attack: 'shoot', destroyedBy: 'ranged' }),
+    read({ ...entry, conditional: true }),
+    read({ ...entry, to: 'friendly', withinInches: 6 }),
+  ]).toEqual(['listed', 'listed', 'listed', 'listed', 'listed'])
 })
 
 // A unit only models close by can target (vs-data#534): the reading holds for the unit the rule says, on where nothing else
