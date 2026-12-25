@@ -8,8 +8,10 @@ import { generateIdTokenNonce, getOAuthCallbackPath, handleOAuthUserInfo, linkOA
 import { INTEGRITY_TOKEN_MAX } from './authPostRequest'
 import type { NativeAttestation } from './nativeAttestation'
 import {
+  integrityTokenShape,
   providerRefusal,
   refusalAnswer,
+  type IntegrityTokenShape,
   type NativeSignInEvent,
   type NativeSignInProgress,
   type NativeSignInRefusal,
@@ -181,7 +183,7 @@ type Options = {
 async function report(
   context: GenericEndpointContext,
   options: Options,
-  progress: NativeSignInProgress & { platform: NativeAuthPlatform; app_version?: string },
+  progress: NativeSignInProgress & IntegrityTokenShape & { platform: NativeAuthPlatform; app_version?: string },
 ) {
   const app_version = progress.app_version ?? nativeAppVersion(context.headers?.get('user-agent'))
   try {
@@ -192,8 +194,14 @@ async function report(
 }
 
 /** Reports why a verified step is refused, and answers with the error to throw. */
-async function stepRefusal(context: GenericEndpointContext, options: Options, reason: NativeSignInRefusal, platform: NativeAuthPlatform) {
-  await report(context, options, { outcome: 'refused', reason, platform })
+async function stepRefusal(
+  context: GenericEndpointContext,
+  options: Options,
+  reason: NativeSignInRefusal,
+  platform: NativeAuthPlatform,
+  shape: IntegrityTokenShape = {},
+) {
+  await report(context, options, { outcome: 'refused', reason, platform, ...shape })
   const { status, message } = refusalAnswer(reason)
   return context.error(status, { message })
 }
@@ -598,8 +606,9 @@ export function nativeAuthToken(options: Options = {}) {
           if (!(await spendNonce(context, nonce, platform))) throw await stepRefusal(context, options, 'nonce_expired', platform)
           const clientData = verifiedNativeAuthClientData({ ...start, nonce, origin: new URL(context.context.baseURL).origin })
           const proof = await options.attestation!.verifyStart(platform, { assertion, integrityToken, keyId }, clientData)
-          if (proof !== 'verified') throw await stepRefusal(context, options, proof, platform)
-          await report(context, options, { outcome: 'verified', platform })
+          const shape = integrityTokenShape(integrityToken)
+          if (proof !== 'verified') throw await stepRefusal(context, options, proof, platform, shape)
+          await report(context, options, { outcome: 'verified', platform, ...shape })
           const id = randomToken(24)
           const token = randomToken(32)
           const url = await providerStart(context, start.provider, (secrets) => ({
