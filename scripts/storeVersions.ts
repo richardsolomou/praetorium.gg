@@ -10,8 +10,8 @@ import { stepOutput } from './lib/stepOutput.ts'
  */
 
 const packageName = 'gg.praetorium'
-/** Google Play's fixed tracks; Fastlane uploads to `internal` and `alpha`, the closed test. */
-const playTracks = ['production', 'beta', 'alpha', 'internal']
+/** The Google Play tracks this app uses: Fastlane uploads to `internal` and `alpha`, the closed test. */
+const playTracks = ['production', 'alpha', 'internal']
 
 /**
  * The states in which EAS finds the version and Apple takes every listing field. While a version waits for review Apple
@@ -27,12 +27,16 @@ function token(header: object, claims: object, key: Parameters<typeof sign>[2]) 
 }
 
 /**
- * Reads one JSON answer, or nothing from an empty one. A failure names only the address and status, so nothing from a
- * request reaches the public log.
+ * Reads one JSON answer, or nothing from an empty one. A failure names only the address, the status and
+ * whether a quota refused it, so nothing else from an answer reaches the public log.
  */
 async function json(url: URL, init: RequestInit) {
   const response = await fetch(url, { ...init, signal: AbortSignal.timeout(30_000) })
-  if (!response.ok) throw new Error(`${url.origin}${url.pathname} answered HTTP ${response.status}`)
+  // Google also answers 403 when a quota is used up, so say which it was.
+  if (!response.ok) {
+    const reason = /quota/i.test(await response.text()) ? ' for a used-up quota' : ''
+    throw new Error(`${url.origin}${url.pathname} answered HTTP ${response.status}${reason}`)
+  }
   const body = (await response.text()).trim()
   return body ? (JSON.parse(body) as unknown) : undefined
 }
@@ -94,7 +98,7 @@ const playReleases = z.object({
 })
 
 /**
- * The releases on every Play track, read without opening an edit, which would end one that is open. A track that cannot
+ * The releases on each of those Play tracks, read without opening an edit, which would end one that is open. A track that cannot
  * be read says so in its row and fails the step, so it never hides the others.
  */
 async function androidReleases() {
