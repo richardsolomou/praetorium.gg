@@ -313,8 +313,9 @@ function abilityLines(
   const when = condition ? { condition } : {}
   const { enemyEffects = [] } = ability
   // What it does to enemy units counts in phases of theirs too, long after the player used it.
+  // An effect line of its own says nothing of them, so the ability is named beside it.
   const felt = uniqueBy(enemyEffects.flatMap(enemyEffectSlots), (slot) => JSON.stringify(slot)).filter(
-    (slot) => ![...does.map((placed) => placed.slot), ...used].some((placed) => sameSlot(placed, slot)),
+    (slot) => !used.some((placed) => sameSlot(placed, slot)),
   )
   // A Leadership test its words name is the whole of its condition.
   const unsaid = enemyEffects.some((effect) => effect.conditional && !('unlessTest' in effect && effect.unlessTest))

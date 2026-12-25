@@ -89,6 +89,14 @@ describe('what to remember of a unit', () => {
       'Trap: your units that Fall Back from it: Desperate Escape tests',
     ])
     expect([notes('movement', true), notes('charge', false)]).toEqual([[], []])
+    // One with a condition only its summary gives says to check the rule, and one whose words give it whole does not.
+    const near = { kind: 'change', units: 'within', withinInches: 6, conditional: true, changes: { leadership: 1 } } as const
+    const held = { kind: 'fall-back', must: 'remain-stationary', withinInches: 6, unlessTest: 'leadership', conditional: true } as const
+    const conditions = (enemyEffects: Ability['enemyEffects'], phase: Phase) =>
+      phaseReminders(unitsOf([ability('Aura', { enemyEffects })]), reading(phase, false)).flatMap(({ reminders }) =>
+        reminders.flatMap((reminder) => reminder.conditions),
+      )
+    expect([conditions([near], 'command'), conditions([held], 'movement')]).toEqual([['check rule'], []])
     // Neither is something to use in the other player's turn.
     expect(reactionsToCome(units, reading('end', true))).toEqual([])
   })

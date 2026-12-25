@@ -49,6 +49,16 @@ it('places a change in the phases it still holds in', () => {
   const charge = { phase: 'charge', turn: 'opponent-turn' }
   const shooting = { phase: 'shooting', turn: 'your-turn' }
   expect(enemyEffectSlots(shocked)).toEqual([shooting, movement, charge])
+  // Objective Control counts in the rule's player's own Command phase too, where the change still holds then.
+  const weakened = (lasts?: 'next-own-turn' | 'next-own-shooting-phase') =>
+    enemyEffectSlots({ kind: 'change', units: 'within', withinInches: 6, lasts, changes: { objectiveControl: -1 } }).map(({ turn }) => turn)
+  expect([weakened(), weakened('next-own-shooting-phase'), weakened('next-own-turn')]).toEqual([
+    ['opponent-turn', 'your-turn'],
+    ['opponent-turn', 'your-turn'],
+    ['opponent-turn'],
+  ])
+  const inTheirs = { ...shocked, units: 'selected', withinInches: 6, after: undefined, lasts: 'turn' } as const
+  expect(enemyEffectSlots({ ...inTheirs, when: { phase: 'movement', turn: 'opponent' } })).toEqual([movement, charge])
   // Over before the enemy units move, so it is said only as it is done.
   expect([enemyEffectSlots({ ...shocked, lasts: 'phase' }), enemyEffectSlots({ ...shocked, lasts: 'turn' })]).toEqual([
     [shooting],

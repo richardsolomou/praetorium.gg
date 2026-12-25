@@ -1,3 +1,4 @@
+import { PHASES, type Phase } from './battlePhases'
 import type { Slot } from './phaseReminders'
 
 type Narrowed = { recipientKeywords?: string[]; excludedKeywords?: string[]; withinInches?: number; conditional?: true }
@@ -35,6 +36,8 @@ type EnemyFallBack = Narrowed & {
 }
 export type EnemyEffect = EnemyChange | EnemyFallBack
 
+/** Durations that end after the Command phase of the rule's player's next turn. */
+const OUTLASTS_COMMAND = new Set<EnemyChange['lasts']>(['next-own-movement-phase', 'next-own-shooting-phase'])
 const TURN = { own: 'your-turn', opponent: 'opponent-turn', any: 'either' } as const
 const signed = (value: number) => `${value < 0 ? '−' : '+'}${Math.abs(value)}`
 
@@ -51,17 +54,25 @@ export function enemyEffectSlots(effect: EnemyEffect): Slot[] {
         ? [{ phase: 'fight', turn: 'either' }]
         : []
   if (lasts === 'phase') return done
-  const ranges: Slot[] = changes.detectionRange ? [{ phase: 'shooting', turn: 'your-turn' }] : []
-  // One that ends with the turn is over before the enemy units move, test or count their Objective Control for it.
-  if (lasts === 'turn') return [...done, ...ranges]
+  const theirs = (phase: Phase): { phase: Phase; turn: Slot['turn'] } => ({ phase, turn: 'opponent-turn' })
+  const yours = (phase: Phase): { phase: Phase; turn: Slot['turn'] } => ({ phase, turn: 'your-turn' })
+  const counts = [
+    ...(changes.detectionRange ? [yours('shooting')] : []),
+    ...(changes.move || changes.advance ? [theirs('movement')] : []),
+    ...(changes.charge ? [theirs('charge')] : []),
+    // Units test for Battle-shock in their own Command phase, and objectives count in both.
+    ...(changes.leadership || changes.tests ? [theirs('command')] : []),
+    ...(changes.objectiveControl || changes.objectiveControlDivisor ? [theirs('command'), yours('command')] : []),
+  ]
+  const inOwnTurn = !when || when.turn === 'own'
   return [
     ...done,
-    ...ranges,
-    ...(changes.move || changes.advance ? [{ phase: 'movement', turn: 'opponent-turn' } as const] : []),
-    ...(changes.charge ? [{ phase: 'charge', turn: 'opponent-turn' } as const] : []),
-    // Units test for Battle-shock in their own Command phase, and objectives count in both.
-    ...(changes.leadership || changes.tests ? [{ phase: 'command', turn: 'opponent-turn' } as const] : []),
-    ...(changes.objectiveControl || changes.objectiveControlDivisor ? [{ phase: 'command', turn: 'either' } as const] : []),
+    ...counts.filter(({ phase, turn }) => {
+      // One that ends with its turn still counts in what is left of that turn alone.
+      if (lasts === 'turn') return (turn === 'your-turn') === inOwnTurn && (!when || PHASES.indexOf(phase) > PHASES.indexOf(when.phase))
+      // The rule's player only reaches their own next Command phase with one that outlasts it, or that has no end.
+      return phase !== 'command' || turn === 'opponent-turn' || !lasts || OUTLASTS_COMMAND.has(lasts)
+    }),
   ]
 }
 
