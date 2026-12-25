@@ -52,11 +52,13 @@ export function momentsPassed(view: ScoringMoment): string[] {
   return view.endOfBattle ? ['end-of-phase', 'end-of-turn', 'end-of-battle'] : ['end-of-phase', 'end-of-turn']
 }
 
+/** Timings asked about as a turn ends. An award scored the moment it happens is asked about at the end of its side's own turn. */
+const ASKED_AT_TURN_END = new Set(['end-of-turn-or-final-round', 'when-met'])
+
 export function dueNow(trigger: AwardTrigger, view: ScoringMoment, yourTurn: boolean): boolean {
-  if (!trigger.timing || !momentsPassed(view).includes(trigger.timing === 'end-of-turn-or-final-round' ? 'end-of-turn' : trigger.timing))
-    return false
+  if (!trigger.timing || !momentsPassed(view).includes(ASKED_AT_TURN_END.has(trigger.timing) ? 'end-of-turn' : trigger.timing)) return false
   if (trigger.timing === 'end-of-phase' && trigger.phase && trigger.phase !== view.phase) return false
-  if (trigger.playerTurn === 'your-turn' && !yourTurn) return false
+  if ((trigger.playerTurn === 'your-turn' || trigger.timing === 'when-met') && !yourTurn) return false
   if (trigger.playerTurn === 'opponent-turn' && yourTurn) return false
   if (trigger.roundMin !== null && view.round < trigger.roundMin) return false
   if (trigger.roundMax !== null && view.round > trigger.roundMax) return false

@@ -33,6 +33,7 @@ const TURNS = { own: 'your-turn', opponent: 'opponent-turn', any: 'either' } as 
 function triggerOf(window: VsDataWindow): AwardTrigger {
   if (window.at === 'battle-end') return { timing: 'end-of-battle', phase: null, playerTurn: null, roundMin: null, roundMax: null }
   const rounds = { roundMin: window.rounds?.from ?? null, roundMax: window.rounds?.to ?? null }
+  if (window.at === 'when-met') return { ...rounds, timing: 'when-met', phase: null, playerTurn: null }
   if (window.at === 'phase-end') return { ...rounds, timing: 'end-of-phase', phase: window.phase, playerTurn: TURNS[window.turn] }
   // An opponent's-turn window that also opens at the battle end is how the pack says "or the end of the battle".
   const timing = window.orBattleEnd && window.turn === 'opponent' ? 'end-of-turn-or-final-round' : 'end-of-turn'
