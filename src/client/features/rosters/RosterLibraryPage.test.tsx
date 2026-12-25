@@ -230,6 +230,7 @@ describe('grouping', () => {
     ]
     held.plays = [
       { id: 'Awakened', plays: { lastPlayedAt: Date.now() - DAY_MS } },
+      { id: 'Hold', plays: { lastPlayedAt: Date.now() - 7 * DAY_MS } },
       { id: 'Bare', plays: { lastPlayedAt: Date.now() - 365 * DAY_MS } },
     ]
   })
@@ -240,7 +241,7 @@ describe('grouping', () => {
       grouping: 'detachment',
       headings: ['Necrons · Awakened Dynasty1', 'Necrons · No detachment1', 'Votann · No detachment1', 'Unknown faction · No detachment2'],
     },
-    { grouping: 'play', headings: ['Not played yet3', 'Played in the last 8 weeks1', 'Played before1'] },
+    { grouping: 'play', headings: ['Not played yet2', 'Played in the last 8 weeks2', 'Played before1'] },
   ])('by $grouping heads each group with its name and lists, in order', async ({ grouping, headings }) => {
     await open({ grouping })
     await settled(() => expect(texts('h3 > button')).toEqual(headings))
