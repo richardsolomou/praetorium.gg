@@ -22,6 +22,37 @@ it('gives a card’s action the start its pack states, and none where the pack s
   ]).toEqual([{ phase: 'shooting', turn: 'own', fromRound: 2 }, undefined])
 })
 
+it('reads an award scored the moment it happens, and leaves out only an award at a moment it does not know', () => {
+  const award = (id: string, window: unknown) => ({
+    id,
+    vp: 5,
+    count: 'once',
+    criterion: { summary: 'Something happens.' },
+    windows: [window],
+  })
+  const parse = (...windows: unknown[]) =>
+    vsDataMissionPackSchema.parse(
+      missionPack({
+        dispositions: [{ id: 'test-pack.hold', name: 'Hold', aliases: [] }],
+        primaries: [
+          {
+            id: 'test-pack.beacons',
+            name: 'Beacons',
+            aliases: [],
+            pairings: [],
+            awards: windows.map((window, at) => award(`a${at}`, window)) as never,
+          },
+        ],
+      }),
+    )
+  const read = vsDataMissions([parse({ at: 'when-met', rounds: { from: 2 } }, { at: 'deployment-end' }, { at: 'battle-end' })], [])
+  expect(read.primaries[0]!.awards.map(({ id, trigger }) => [id, trigger.timing, trigger.roundMin])).toEqual([
+    ['a0', 'when-met', 2],
+    ['a2', 'end-of-battle', null],
+  ])
+  expect(() => parse({ at: 'turn-end' })).toThrow()
+})
+
 // Combat Patrol has no force dispositions: each side picks its Detachment's primary, held to the pack's caps (#3686).
 it('lists a pack’s primaries by Detachment where it has no dispositions, with the caps its battles score to', () => {
   const patrol = vsDataMissionPackSchema.parse(
