@@ -398,7 +398,7 @@ const cpGainNeeds = {
 const cpGainSchema = z.union([
   z.strictObject({ timing: cpGainTimingSchema, condition: z.enum(CP_GAIN_CONDITIONS).optional(), ...cpGainNeeds }),
   z.strictObject({
-    when: duringSchema.refine(({ phase }) => phase !== 'any'),
+    when: z.strictObject({ phase: z.enum(['command', 'movement', 'shooting', 'charge', 'fight']), turn: turnSchema }),
     condition: z.enum(CP_GAIN_CONDITIONS).optional(),
     ...cpGainNeeds,
   }),

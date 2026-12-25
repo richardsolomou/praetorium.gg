@@ -1229,7 +1229,7 @@ it('keeps a CP gain a roll, an event or a condition decides for its side to clai
 // Forms of vs-data#550 and #551 no screen shows yet: each is read whole, and reminds of the phase it names.
 it('reads the newer heals, Battle-shock tests and moves, with the phase each names', () => {
   const heal = { kind: 'model', wounds: 'all', to: 'bearer', conditional: true }
-  const read = (block: object) => {
+  const read = (block: Record<string, unknown>) => {
     const { unreadEffects, statesElsewhere, reminder } = textFactsOfVsData(block)
     return [unreadEffects, statesElsewhere, reminder?.timings.map(({ moment, phase, turn }) => [moment, phase, turn].join(' '))]
   }

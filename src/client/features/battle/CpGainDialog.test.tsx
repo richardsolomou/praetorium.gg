@@ -17,7 +17,7 @@ async function hints(due: Partial<DueCpGain>) {
   const root = createRoot(container)
   unmount = () => act(() => root.unmount())
   const side = { index: 0, captain: { id: 'alice' } } as unknown as Side
-  await act(() =>
+  await act(async () =>
     root.render(
       <CpGainDialog
         side={side}

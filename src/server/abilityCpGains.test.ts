@@ -28,12 +28,6 @@ const blocks: Record<string, { name: string; cpGain: unknown }> = {
   transhuman: { name: 'Transhuman Strategist', cpGain: { timing: { at: 'round-start' }, condition: 'warlord' } },
   opening: { name: 'Opening Gambit', cpGain: { timing: { at: 'round-end', firstRoundOnly: true } } },
   rolled: { name: 'Rolled Fortune', cpGain: { unresolved: 'the CP needs a roll' } },
-  // Typed since vs-data#551: a roll each time a Stratagem targets its unit, and one at a fixed moment that needs a roll too.
-  uplink: { name: 'Command Uplink', cpGain: { event: 'stratagem-target', subject: 'unit', roll: { min: 5 } } },
-  leadership: {
-    name: 'Coordinated Leadership',
-    cpGain: { timing: { at: 'phase-end', phase: 'command', turn: 'own' }, roll: { min: 4 } },
-  },
   // Exempt from the round's 1 CP, as Code Chivalric's, so its side records it as exempt rather than claim it.
   honour: { name: 'Code of Honour', cpGain: { unresolved: 'The CP is an exception to the limit of 1CP per battle round.' } },
   // Held by no typed link: the datasheet prints it, but no alias makes it a record.
@@ -124,11 +118,14 @@ function loadedRelease() {
   )
 }
 
-// As a VS-only Space Marine Captain's datasheet prints Transhuman Strategist, an army rule VS Data lists among the unit's
-// rules (`armyRules`) and not among its own abilities.
-it('freezes the CP gain of an army rule a unit only VS Data defines prints, as its sheet shows it', () => {
+/**
+ * The list of a VS-only Space Marine Captain holding a rule of each name with its `cpGain`, as a battle fields it, stored
+ * and read back as the log keeps it. His datasheet prints each as Transhuman Strategist, an army rule VS Data lists among
+ * the unit's rules (`armyRules`) and not among its own abilities.
+ */
+function captainAttach(held: Record<string, unknown>): Command {
   const captain = 'space-marines.test-captain'
-  const strategist = 'space-marines.transhuman-strategist'
+  const ids = Object.keys(held).map((name) => `space-marines.${name.toLowerCase().replaceAll(' ', '-')}`)
   const definition = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const loaded = vsOnlyCatalogue(
     vsOnlyLoaded({
@@ -140,7 +137,7 @@ it('freezes the CP gain of an army rule a unit only VS Data defines prints, as i
             factionKeywords: ['ADEPTUS ASTARTES'],
             keywords: ['CHARACTER', 'INFANTRY', 'ADEPTUS ASTARTES'],
             sizes: [1],
-            armyRules: [strategist],
+            armyRules: ids,
           }),
         },
         model: { [`${captain}.captain`]: definition('Test Captain', { unit: captain, min: 1, max: 1, wargear: {} }) },
@@ -152,7 +149,7 @@ it('freezes the CP gain of an army rule a unit only VS Data defines prints, as i
           units: [{ id: captain, name: 'Test Captain', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 80 }] }] }],
         },
       ],
-      rules: [rule(strategist, 'Transhuman Strategist', { cpGain: blocks.transhuman!.cpGain })],
+      rules: Object.entries(held).map(([name, cpGain], at) => rule(ids[at]!, name, { cpGain })),
     }),
   )
   const entryId = `vs:${captain}`
@@ -172,8 +169,11 @@ it('freezes the CP gain of an army rule a unit only VS Data defines prints, as i
       units: [{ key: '0-captain', entryId, name: 'Test Captain', points: 80, models: 1 }],
     },
   }
-  // Stored and read back as the log keeps it.
-  const command = commandSchema.parse(JSON.parse(JSON.stringify({ kind: 'attach-roster', roster: withFrozenCpGains(fielded, loaded) })))
+  return commandSchema.parse(JSON.parse(JSON.stringify({ kind: 'attach-roster', roster: withFrozenCpGains(fielded, loaded) })))
+}
+
+it('freezes the CP gain of an army rule a unit only VS Data defines prints, as its sheet shows it', () => {
+  const command = captainAttach({ 'Transhuman Strategist': blocks.transhuman!.cpGain })
   expect(reduceBattle(['alice'], [{ seq: 1, by: 'alice', at: 0, command }]).players[0]!.units[0]?.cpGains).toEqual([
     { ability: 'Transhuman Strategist', timing: { moment: 'round-start', phase: null, turn: 'either' }, condition: 'warlord' },
   ])
@@ -255,11 +255,15 @@ const companionsBattle = (attach: Command, ...after: [string, Command][]) =>
   )
 
 it('claims a gain VS Data types as it claimed it unresolved, with its terms, and asks about one at a fixed moment too', () => {
-  const attach = companionsAttach(true)
+  // Typed since vs-data#551: a roll each time a Stratagem targets its unit, and one at a fixed moment that needs a roll too.
+  const attach = captainAttach({
+    'Rolled Fortune': { unresolved: 'the CP needs a roll' },
+    'Command Uplink': { event: 'stratagem-target', subject: 'unit', roll: { min: 5 } },
+    'Coordinated Leadership': { timing: { at: 'phase-end', phase: 'command', turn: 'own' }, roll: { min: 4 } },
+  })
   const state = reduceBattle(PLAYERS, companionsBattle(attach))
   const ends = { moment: 'phase-end', phase: 'command', turn: 'your-turn' }
   expect(claimAbilityCpGains(state, 0)).toEqual([
-    { ability: 'Labyrinthine Cunning' },
     { ability: 'Rolled Fortune' },
     { ability: 'Command Uplink', terms: { event: 'stratagem-target', subject: 'unit', roll: { min: 5 } } },
     { ability: 'Coordinated Leadership', terms: { timing: ends, roll: { min: 4 } } },
