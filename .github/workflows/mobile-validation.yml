@@ -20,6 +20,7 @@ on:
       - scripts/mobileDelivery.ts
       - scripts/mobileDeliveryPlan.ts
       - scripts/provisionExtensionsIos.js
+      - scripts/storeVersions.ts
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number }}

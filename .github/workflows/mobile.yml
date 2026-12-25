@@ -206,16 +206,27 @@ jobs:
           channel: ${{ matrix.channel }}
           kind: update
           plan: ${{ toJSON(steps.plan.outputs) }}
+      # Between releases no version takes listing changes, which must not fail a delivery. Any failed read does.
+      - name: Read the App Store versions
+        id: store
+        if: steps.plan.outputs.metadata == 'true'
+        run: pnpm exec tsx scripts/storeVersions.ts ios
       # Metadata credentials change the fingerprinted eas.json, so sync after publishing the update.
       - name: Sync App Store metadata
-        if: steps.plan.outputs.metadata == 'true'
+        if: steps.store.outputs.listing == 'editable'
         working-directory: mobile
         run: |
           jq --arg path "$APP_STORE_CONNECT_KEY_PATH" --arg id "$APP_STORE_CONNECT_KEY_ID" --arg issuer "$APP_STORE_CONNECT_ISSUER_ID" \
             '.submit.production.ios += {ascApiKeyPath: $path, ascApiKeyId: $id, ascApiKeyIssuerId: $issuer}' \
             eas.json > eas.json.tmp
           mv eas.json.tmp eas.json
-          pnpm dlx "$EAS_CLI" metadata:push --profile production --non-interactive
+          pnpm dlx "$EAS_CLI" metadata:push --profile production --non-interactive | tee "$RUNNER_TEMP/metadata-push.log"
+          # EAS exits 0 after printing the store's refusals, so only its closing line shows that the store took everything.
+          if ! grep -q 'Store configuration is synced' "$RUNNER_TEMP/metadata-push.log"; then
+            echo "::error title=App Store listing not synced::EAS did not confirm the sync; its output above names what the store refused"
+            exit 1
+          fi
+      # A pending receipt makes every later delivery try the listing again without starting one for each web release.
       - name: Record the synced metadata
         if: steps.plan.outputs.metadata == 'true'
         uses: ./.github/actions/record-mobile-delivery
@@ -224,6 +235,14 @@ jobs:
           channel: ${{ matrix.channel }}
           kind: metadata
           plan: ${{ toJSON(steps.plan.outputs) }}
+          pending: ${{ steps.store.outputs.listing == 'locked' }}
+      # Only informs the owner, so a refused read cannot fail a finished delivery.
+      - name: Read the Google Play tracks
+        if: matrix.platform == 'android' && matrix.channel == 'stable'
+        continue-on-error: true
+        env:
+          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+        run: pnpm exec tsx scripts/storeVersions.ts android
       - name: Store build diagnostics
         if: failure()
         uses: actions/upload-artifact@v7
