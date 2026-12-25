@@ -21,8 +21,8 @@ export function SetupReviewDialog({
   onBack: () => void
   onCancel: () => void
   onConfirm: (review: RosterSetupReview) => void | Promise<void>
-  /** What else the player settles as they confirm. */
-  children?: ReactNode
+  /** What else the player settles as they confirm, held still once they have. */
+  children?: (saving: boolean) => ReactNode
 }) {
   const confirming = useMutation({
     mutationFn: async () => {
@@ -39,7 +39,7 @@ export function SetupReviewDialog({
         </DialogHeader>
         <DialogBody>
           <SetupConsequences review={review} guest={guest} />
-          {children}
+          {children?.(confirming.isPending)}
         </DialogBody>
         <DialogFooter className="flex-row flex-wrap items-center justify-end">
           {confirming.isError ? (

@@ -105,7 +105,7 @@ type Props = {
    * What an unnamed list would be called, when the caller already knows.
    *
    * The units are the half of a label this dialog cannot see, so the builder hands
-   * over the one it priced and the library falls back to the setup alone.
+   * over the one it priced.
    */
   namePlaceholder?: string
   reviewSource?: RosterDraft
@@ -509,17 +509,19 @@ export function RosterSetupDialog({
           onSave(rosterSetupOf(confirmed.candidate), confirmed, { keepOriginal: offerKeepOriginal && keepOriginal })
         }
       >
-        {offerKeepOriginal ? (
-          <label htmlFor={keepOriginalId} className="mt-5 flex items-start justify-between gap-3 border-t border-edge pt-4">
-            <span>
-              <span className="block text-sm font-semibold">Keep the original</span>
-              <span className="block text-xs text-dim">
-                Leave this roster on its current rules and save the converted roster as a variant.
+        {(saving) =>
+          offerKeepOriginal ? (
+            <label htmlFor={keepOriginalId} className="mt-5 flex items-start justify-between gap-3 border-t border-edge pt-4">
+              <span>
+                <span className="block text-sm font-semibold">Keep the original</span>
+                <span className="block text-xs text-dim">
+                  Leave this roster on its current rules and save the converted roster as a variant.
+                </span>
               </span>
-            </span>
-            <Switch id={keepOriginalId} checked={keepOriginal} onCheckedChange={setKeepOriginal} />
-          </label>
-        ) : null}
+              <Switch id={keepOriginalId} checked={keepOriginal} disabled={saving} onCheckedChange={setKeepOriginal} />
+            </label>
+          ) : null
+        }
       </SetupReviewDialog>
     )
   return (

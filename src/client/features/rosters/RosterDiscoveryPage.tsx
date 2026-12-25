@@ -658,7 +658,7 @@ export function RosterDiscoveryPage({
                     explanation={
                       me
                         ? "Other players' public rosters appear here; your own are under Mine."
-                        : 'Players list a roster here by choosing Public in Share….'
+                        : 'Players list a roster here by choosing Public under Share.'
                     }
                     icon={ScrollText}
                   />
