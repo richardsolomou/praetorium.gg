@@ -71,6 +71,15 @@ export const patrolEnhancement = (patrol: CombatPatrol, picks: readonly Pick<Ros
 
 export const patrolModels = (unit: PatrolUnit) => unit.models.reduce((total, model) => total + model.count, 0)
 
+/** A patrol as its faction offers it. Every read of a faction carries these, so they say only how big it is (`listPatrol`). */
+export type OfferedPatrol = { id: string; name: string; units: number; models: number }
+export const offeredPatrol = ({ id, name, units }: CombatPatrol): OfferedPatrol => ({
+  id,
+  name,
+  units: units.length,
+  models: units.reduce((total, unit) => total + patrolModels(unit), 0),
+})
+
 /** A unit's wargear as its card lists it: each item with how many the whole unit has. */
 export function patrolWargear(unit: PatrolUnit) {
   const held = new Map<string, number>()
@@ -121,7 +130,7 @@ const patrolUnits = (patrol: CombatPatrol): SubmittedUnit[] =>
  * have moved. A battle freezes no stat line but wounds, as for any other unit, so its datasheet is this one's.
  */
 export function fieldedPatrolUnit(
-  patrol: Pick<CombatPatrol, 'units'> | undefined,
+  patrol: Pick<CombatPatrol, 'units'> | null | undefined,
   unit: Pick<SubmittedUnit, 'key' | 'name'>,
 ): PatrolUnit | undefined {
   const placed = patrol?.units[Number.parseInt(unit.key, 10)]

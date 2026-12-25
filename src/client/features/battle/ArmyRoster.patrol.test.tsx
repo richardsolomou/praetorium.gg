@@ -8,11 +8,11 @@ import type { CombatPatrol } from '../../../core/combatPatrol'
 import type { Datasheet } from '../../../contracts/catalogue'
 import { ArmyRoster } from './ArmyRoster'
 
-const state = vi.hoisted(() => ({ patrols: [] as unknown[] }))
+const state = vi.hoisted(() => ({ patrol: null as unknown }))
 
 vi.mock('../../queries', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../queries')>()),
-  factionQuery: (catalogueId: string) => ({ queryKey: ['faction', catalogueId], queryFn: async () => ({ patrols: state.patrols }) }),
+  combatPatrolQuery: () => ({ queryKey: ['combat-patrol'], queryFn: async () => state.patrol }),
 }))
 vi.mock('./BattlePromptDialog', () => ({
   BattlePromptDialog: ({ open, children }: { open: boolean; children: ReactNode }) => (open ? <div>{children}</div> : null),
@@ -72,7 +72,7 @@ const squad = {
 } as unknown as UnitState
 
 async function openUnits(withSheet: boolean) {
-  state.patrols = [patrol(withSheet)]
+  state.patrol = patrol(withSheet)
   const army = {
     playerId: 'player',
     playerName: 'Player',

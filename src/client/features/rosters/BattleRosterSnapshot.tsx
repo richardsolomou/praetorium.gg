@@ -3,7 +3,7 @@ import { builtDetachments, pointsSpent, type Roster, type BuiltRoster } from '..
 import type { SimulatorRosterSource } from '../../../contracts/simulatorState'
 import { frozenFaction } from '../../../shared/frozenArmyRules'
 import { historyList } from '../../../core/historyIds'
-import { factionQuery } from '../../queries'
+import { combatPatrolQuery, factionQuery } from '../../queries'
 import { rosterWaivers } from '../../components/FormatWaivers'
 import { useBattleSizes } from '../../components/battleSizes'
 import { ListBuilder, type FrozenRoster } from './ListBuilder'
@@ -34,6 +34,7 @@ export function BattleRosterSnapshot({
   const built = roster.built
   const frozen = roster.frozenRules
   const factionResult = useQuery({ ...factionQuery(built?.catalogueId ?? ''), enabled: Boolean(built) && !frozen })
+  const patrolResult = useQuery(combatPatrolQuery(built?.catalogueId ?? '', frozen ? null : patrolIdOf(built)))
   const servedSizes = useBattleSizes(built?.catalogueId)
   const battleSizes = frozen?.faction.battleSizes ?? servedSizes
   // A list fielded on plain book IDs while its rules version was the default stores no edition; its freeze still names it.
@@ -41,8 +42,9 @@ export function BattleRosterSnapshot({
   const retiredFaction = frozen ? { ...frozenFaction(frozen), edition } : undefined
   const faction = retiredFaction ?? factionResult.data
   const reading = rosterReading(roster)
-  // A patrol's datasheets come with its faction, so it prints once that answered.
-  usePrintWhenReady(Boolean(print) && (reading.kind === 'text' || (isPatrolList(built) && !factionResult.isLoading)))
+  // A patrol prints with its datasheets, so once both reads answered.
+  const patrolReady = isPatrolList(built) && !factionResult.isLoading && !patrolResult.isLoading
+  usePrintWhenReady(Boolean(print) && (reading.kind === 'text' || patrolReady))
 
   if (built && isPatrolList(built))
     return (
@@ -61,7 +63,7 @@ export function BattleRosterSnapshot({
           />
           <PatrolForce
             catalogueId={built.catalogueId}
-            units={frozenForce(built.units, frozen ? undefined : factionResult.data?.patrols?.find(({ id }) => id === patrolIdOf(built)))}
+            units={frozenForce(built.units, patrolResult.data)}
             enhancement={<ChosenEnhancement name={built.patrolEnhancement} />}
           />
         </RosterShell>

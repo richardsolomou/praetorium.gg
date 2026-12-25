@@ -38,7 +38,7 @@ export const patrolForce = (patrol: CombatPatrol): ForceUnit[] =>
   }))
 
 /** The same force as a battle froze it, whose lines count each piece over all their models, with the datasheets of `patrol`. */
-export const frozenForce = (units: readonly SubmittedUnit[], patrol: CombatPatrol | undefined): ForceUnit[] =>
+export const frozenForce = (units: readonly SubmittedUnit[], patrol: CombatPatrol | null | undefined): ForceUnit[] =>
   units.map((unit) => ({
     key: unit.key,
     name: unit.name,

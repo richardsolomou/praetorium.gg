@@ -3,20 +3,15 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
-import type { CombatPatrol } from '../../../core/combatPatrol'
+import type { OfferedPatrol } from '../../../core/combatPatrol'
 import { meQuery } from '../../queries'
 import { EMPTY_SETUP } from './guestDraft'
 import { type RosterSetup, RosterSetupDialog, type RosterSetupFaction } from './RosterSetupDialog'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const patrol = (name: string): CombatPatrol => ({
-  id: `combat-patrol:${name}`,
-  name,
-  units: [{ id: 'lead', name: 'Captain', models: [{ name: 'Captain', count: 1, wargear: [] }] }],
-  enhancements: [],
-})
-const faction = (id: string, displayName: string, patrols: CombatPatrol[]): RosterSetupFaction => ({
+const patrol = (name: string): OfferedPatrol => ({ id: `combat-patrol:${name}`, name, units: 3, models: 5 })
+const faction = (id: string, displayName: string, patrols: OfferedPatrol[]): RosterSetupFaction => ({
   id,
   slug: id,
   name: displayName,
@@ -62,7 +57,7 @@ it('creates a Combat Patrol once one is chosen, and goes back to a points list t
           mode="create"
           guest={false}
           onOpenChange={() => {}}
-          factionOptions={factions.map(({ detachments: _detachments, patrols, ...option }) => ({ ...option, patrolNames: patrols }))}
+          factionOptions={factions.map(({ detachments: _detachments, ...option }) => option)}
           value={EMPTY_SETUP}
           hasUnits={false}
           onSave={(setup) => void saved.push(setup)}

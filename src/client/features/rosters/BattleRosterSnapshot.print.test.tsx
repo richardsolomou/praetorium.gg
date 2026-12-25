@@ -6,12 +6,13 @@ import { expect, it, vi } from 'vitest'
 import type { Roster } from '../../../core/battle'
 import { BattleRosterSnapshot } from './BattleRosterSnapshot'
 
-const seen = vi.hoisted(() => ({ ready: [] as boolean[], answer: (_faction: object | null) => {} }))
+const seen = vi.hoisted(() => ({ ready: [] as boolean[], answer: (_patrol: object | null) => {} }))
 
 vi.mock('../../queries', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../queries')>()),
-  factionQuery: () => ({
-    queryKey: ['faction'],
+  factionQuery: () => ({ queryKey: ['faction'], queryFn: async () => null }),
+  combatPatrolQuery: () => ({
+    queryKey: ['combat-patrol'],
     queryFn: () =>
       new Promise((resolve) => {
         seen.answer = resolve
@@ -32,8 +33,8 @@ vi.mock('./PatrolForce', () => ({ ChosenEnhancement: () => null, frozenForce: ()
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-// A patrol's datasheets come with its faction, so a print taken before it answers would leave them out.
-it.each([{ patrols: [] }, null])('prints a fielded Combat Patrol once its faction answered (%j)', async (faction) => {
+// A print taken before the patrol's own read answers would leave its datasheets out.
+it.each([{ units: [] }, null])('prints a fielded Combat Patrol once its patrol is read (%j)', async (patrol) => {
   seen.ready.length = 0
   const roster = {
     name: 'Strike',
@@ -54,7 +55,7 @@ it.each([{ patrols: [] }, null])('prints a fielded Combat Patrol once its factio
     )
   })
   expect(seen.ready.at(-1)).toBe(false)
-  await act(async () => seen.answer(faction))
+  await act(async () => seen.answer(patrol))
   await vi.waitFor(() => expect(seen.ready.at(-1)).toBe(true))
   act(() => root.unmount())
 })

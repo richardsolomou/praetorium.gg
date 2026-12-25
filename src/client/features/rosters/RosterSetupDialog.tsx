@@ -43,7 +43,7 @@ import { dispositionsFor, dispositionTag } from '../../components/rosterSetup'
 import { type CatalogueEdition, rulesVersionLabel } from '../../../core/catalogueEdition'
 import { currentCatalogueFamilyId } from '../../../core/retiredCatalogueIds'
 import { Problem } from '../../components/Problem'
-import { COMBAT_PATROL, type CombatPatrol, isPatrolList, PATROL_LIMIT, PATROL_SIZE_KEY } from '../../../core/combatPatrol'
+import { COMBAT_PATROL, isPatrolList, type OfferedPatrol, PATROL_LIMIT, PATROL_SIZE_KEY } from '../../../core/combatPatrol'
 import { PatrolField } from './PatrolField'
 import { ChoiceMark, DetachmentsField, detachmentChoice, FactionField } from './ArmyChoiceFields'
 
@@ -69,15 +69,13 @@ export type RosterSetupFaction = {
   /** The battle sizes its rules version records; absent from faction data cached before they were served. */
   battleSizes?: readonly BattleSize[]
   /** The Combat Patrols it can take; absent where it has none, or from faction data cached before they were served. */
-  patrols?: readonly CombatPatrol[]
+  patrols?: readonly OfferedPatrol[]
   edition?: CatalogueEdition | null
   rulesName?: string
   isDefault?: boolean
 }
 
-export type RosterSetupFactionOption = Omit<RosterSetupFaction, 'detachments' | 'withoutDetachments' | 'patrols'> & {
-  patrolNames?: readonly { id: string }[]
-}
+export type RosterSetupFactionOption = Omit<RosterSetupFaction, 'detachments' | 'withoutDetachments'>
 
 export type RosterSetup = {
   name: string
@@ -185,7 +183,7 @@ export function RosterSetupDialog({
   const loadingFaction = Boolean(draft.catalogueId && !faction)
   const [patrolSize, setPatrolSize] = useState(isPatrolList(value))
   // The size shows only where the army data has patrols to take at it.
-  const patrolsOffered = factionOptions.some((option) => option.patrolNames?.length)
+  const patrolsOffered = factionOptions.some((option) => option.patrols?.length)
   // A faction's only patrol is its choice already, as a list's only Force Disposition is.
   const patrol = patrolSize
     ? (faction?.patrols?.find((candidate) => candidate.id === draft.detachmentIds[0]) ??

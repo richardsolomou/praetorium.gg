@@ -12,6 +12,7 @@ import {
   deployments,
   detachmentDetail,
   detachmentRules,
+  combatPatrol,
   dispositionDetachments,
   faction,
   factionIndex,
@@ -145,6 +146,14 @@ export const detachmentRulesQuery = (catalogueId: string, detachmentNames: reado
         signal,
       }),
     enabled: Boolean(catalogueId && detachmentNames.length),
+    staleTime: Infinity,
+  })
+/** The patrol a Combat Patrol list or army takes, by its Detachment (`patrolIdOf`), whole: its faction only counts its units. */
+export const combatPatrolQuery = (catalogueId: string, patrolId: string | null) =>
+  queryOptions({
+    queryKey: ['combat-patrol', catalogueId, patrolId],
+    queryFn: ({ signal }) => combatPatrol({ data: { catalogueId, patrolId: patrolId! }, signal }),
+    enabled: patrolId !== null,
     staleTime: Infinity,
   })
 export const detachmentDetailQuery = (catalogueId: string, slug: string) =>

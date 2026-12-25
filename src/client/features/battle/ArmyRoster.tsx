@@ -1,4 +1,5 @@
 import { Calculator, ChevronLeft, Minus, Plus, Scroll, Shield } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ControlTooltip } from '../../components/ControlTooltip'
 import { useRef, useState } from 'react'
@@ -23,7 +24,7 @@ import { tint } from './battleTints'
 import { ArmyLoadout, standingWargearCounts } from './ArmyLoadout'
 import { ArmyThreats } from './ArmyThreats'
 import { PatrolLoadout } from './PatrolLoadout'
-import { useArmyFaction } from './sideRules'
+import { combatPatrolQuery } from '../../queries'
 import { OUTLINE_TAG } from '../../components/rosterSetup'
 import { storedBattleToken } from '../../../contracts/battles'
 import type { unitPickClock } from '../../../core/unitChoicePicks'
@@ -106,10 +107,9 @@ export function ArmyRoster({
   const [destroyedOpen, setDestroyedOpen] = useState(false)
   const { units, press } = usePendingCasualties(army.units, send)
   const roster = army.roster
-  const patrolId = patrolIdOf(roster?.built)
-  const faction = useArmyFaction(patrolId ? roster : null)
   // None for an army whose rules version retired, which keeps no patrol, so its units show what the battle recorded.
-  const patrol = faction && 'patrols' in faction ? faction.patrols?.find(({ id }) => id === patrolId) : undefined
+  const patrolId = roster?.frozenRules ? null : patrolIdOf(roster?.built)
+  const { data: patrol } = useQuery(combatPatrolQuery(roster?.built?.catalogueId ?? '', patrolId))
   const stored = storedBattleToken(token)
   if (!roster) return null
 

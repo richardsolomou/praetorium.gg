@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { factionColour } from '../../../core/factionColours'
 import { listSizeLabel, pointsBudgetOf } from '../../../core/battle'
-import { isPatrolList } from '../../../core/combatPatrol'
+import { isPatrolList, type OfferedPatrol } from '../../../core/combatPatrol'
 import { rosterLabel } from '../../../core/rosterLabel'
 import { useDateFormatting } from '../../dates'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -32,7 +32,7 @@ type RosterCardFacts = Pick<
 export type RosterSummaryFaction = FactionPresentation & {
   edition?: CatalogueEdition | null
   detachments: { id: string; name: string }[]
-  patrolNames?: { id: string; name: string; units: number }[]
+  patrols?: readonly OfferedPatrol[]
 }
 export type RosterProblem = 'over-limit' | 'not-legal'
 
@@ -95,12 +95,12 @@ export function rosterTitle(roster: RosterCardFacts, faction?: RosterSummaryFact
 
 const detachmentNames = (roster: RosterCardFacts, faction?: RosterSummaryFaction) =>
   roster.detachmentIds
-    .map((id) => [...(faction?.detachments ?? []), ...(faction?.patrolNames ?? [])].find((entry) => entry.id === id)?.name)
+    .map((id) => [...(faction?.detachments ?? []), ...(faction?.patrols ?? [])].find((entry) => entry.id === id)?.name)
     .filter((name): name is string => Boolean(name))
 
 /** A Combat Patrol saves no units of its own, so its faction says how many it fields. */
 const patrolUnitCount = (roster: RosterCardFacts, faction?: RosterSummaryFaction) =>
-  isPatrolList(roster) ? faction?.patrolNames?.find((patrol) => patrol.id === roster.detachmentIds[0])?.units : undefined
+  isPatrolList(roster) ? faction?.patrols?.find((patrol) => patrol.id === roster.detachmentIds[0])?.units : undefined
 
 const variantSetup = (roster: RosterCardFacts, faction?: RosterSummaryFaction, dispositionName?: string): VariantSetup => ({
   factionName: faction?.displayName,

@@ -77,6 +77,7 @@ export const APP_SNAPSHOT_QUERIES = new Set([
   'datasheet',
   'loadout-datasheets',
   'detachment-rules',
+  'combat-patrol',
 ])
 
 /** Reads an editor opens a roster from, which say beside the roster whether it is a copy an older app left (`olderCopy`). */
