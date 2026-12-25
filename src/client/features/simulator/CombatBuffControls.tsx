@@ -12,6 +12,7 @@ import {
 import { battleChipLabels, battleChoices } from '../../../core/battleChoices'
 import { combatTextKey } from '../../../core/combatRuleCompiler'
 import { combatReadingFor } from '../../../core/combatReading'
+import { carriedCount } from '../../../core/combatLoadout'
 import { combatWeapons } from '../../../core/combatProfiles'
 import type { LoadoutUnit } from '../rosters/builder/loadoutModel'
 import { CombatRuleLabel } from './CombatRuleLabel'
@@ -75,12 +76,11 @@ export function CombatBuffControls({
   const holderOf = (rule: CombatRule) => members.find(({ sheet }) => sheet?.name === rule.source) ?? members[0]
   const unitOf = (holder: (typeof members)[number] | undefined) =>
     holder?.sheet ? datasheetUnit(combatant.picks.positioned[holder.index]?.catalogueId ?? combatant.catalogueId, holder.sheet.id) : null
-  const ranged = members.flatMap(({ sheet }) =>
-    sheet
-      ? combatWeapons(sheet, opposingKeywords ?? [], 'ranged').flatMap(({ profile, weapon }) =>
-          weapon?.range ? [{ name: profile.name, range: weapon.range }] : [],
-        )
-      : [],
+  const fielded = combatant.snapshot ? [combatant.snapshot, ...(combatant.snapshot.companions ?? [])] : []
+  const ranged = fielded.flatMap(({ sheet, carriers }) =>
+    combatWeapons(sheet, opposingKeywords ?? [], 'ranged').flatMap(({ profile, weapon }) =>
+      weapon?.range && carriers.some((carrier) => carriedCount(carrier, profile) > 0) ? [{ name: profile.name, range: weapon.range }] : [],
+    ),
   )
   const rules = combatant.allRules
     .filter((rule) => combatRuleAppliesTo(rule, role, opposingKeywords))

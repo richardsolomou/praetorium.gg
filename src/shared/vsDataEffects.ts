@@ -123,6 +123,8 @@ const effectSchema = z.strictObject({
     .refine((wounds) => !wounds.to || wounds.to === 'around-target' || wounds.timing === 'outside-attacks')
     .refine((wounds) => AROUND.has(wounds.to) === (wounds.withinInches !== undefined))
     .refine((wounds) => !wounds.enemyOnly || wounds.to === 'around-target')
+    // Rolled once for each unit near the target, never for each attacking model.
+    .refine((wounds) => !wounds.perModel || wounds.to !== 'around-target')
     .optional(),
   /**
    * A destroyed model's Deadly Demise, which no attack reads: the results the player picks it from, in place of rolling, or

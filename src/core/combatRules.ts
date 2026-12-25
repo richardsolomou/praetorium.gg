@@ -205,14 +205,12 @@ export type CombatRuleEffect = {
   mortalFeelNoPain?: number
   /**
    * Rolls repeat for each attacking model, or once per point of the attacker's highest Toughness; sacrifice is how many
-   * of the attacker's own models the ability destroys before it attacks. `withAttacks` ones come of attacking the target,
-   * so a target its attacks can't reach suffers none.
+   * of the attacker's own models the ability destroys before it attacks.
    */
   mortalWounds?: NonNullable<CombatInput['mortalWounds']>[number] & {
     perModel?: boolean
     perToughness?: boolean
     sacrifice?: number
-    withAttacks?: true
   }
   damageReroll?: 'ones' | 'any'
   damageReduction?: number

@@ -1,7 +1,7 @@
-import type { CombatRuleChoice } from '../../../core/combatRules'
-import { reachesWeapon } from '../../../core/combatRules'
+import { beyondTargeting } from '../../../core/combat'
+import { type CombatRuleChoice, reachesWeapon } from '../../../core/combatRules'
 
-/** A ranged weapon by its name and printed Range in inches. */
+/** A ranged weapon the unit carries, by its name and Range in inches. */
 type RangedWeapon = { name: string; range: number }
 
 /**
@@ -13,7 +13,9 @@ export function ruleReach({ effects }: Pick<CombatRuleChoice, 'effects'>, distan
   const limit = effects.find((effect) => effect.options?.targetableWithin)?.options?.targetableWithin
   if (limit) {
     if (distance === undefined) return 'no effect until you set a range'
-    return distance > limit ? `no shooting at ${distance}"` : `no effect at ${distance}"`
+    return beyondTargeting({ phase: 'ranged', distance, targetableWithin: limit })
+      ? `no shooting at ${distance}"`
+      : `no effect at ${distance}"`
   }
   const rolled = effects.find((effect) => effect.mortalWounds?.withAttacks)
   if (!rolled || distance === undefined) return undefined

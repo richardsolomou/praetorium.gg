@@ -32,7 +32,11 @@ const rule = (name: string, choices: CombatRuleChoice[], reading: Partial<Combat
 })
 
 /** The attacker's rules as the page shows them, on the options the battle recorded. */
-function shown(rules: CombatRule[], picks: Record<string, string[]>) {
+function shown(
+  rules: CombatRule[],
+  picks: Record<string, string[]>,
+  { side = 'Attacker', distance }: { side?: string; distance?: number } = {},
+) {
   const selectRule = vi.fn()
   const combatant = {
     allRules: withBattlePicks(rules, picks),
@@ -47,9 +51,17 @@ function shown(rules: CombatRule[], picks: Record<string, string[]>) {
   } as unknown as Combatant
   const container = document.body.appendChild(document.createElement('div'))
   root = createRoot(container)
-  act(() => root!.render(<CombatBuffControls side="Attacker" combatant={combatant} opponent={{} as Combatant} />))
+  act(() => root!.render(<CombatBuffControls side={side} combatant={combatant} opponent={{} as Combatant} distance={distance} />))
   return { container, selectRule }
 }
+
+it('says on a targeting limit’s line what it does at the distance set', () => {
+  const effects: CombatRuleChoice['effects'] = [{ role: 'defender', phases: ['ranged'], options: { targetableWithin: 18 } }]
+  const limit = rule('Shade Weavers', [{ label: 'Targetable only within 18"', effects }], { roles: ['defender'] })
+  limit.reading!.compiled!.defaultChoice = 1
+  const { container } = shown([limit], {}, { side: 'Defender', distance: 24 })
+  expect(container.textContent).toContain('Targetable only within 18" · no shooting at 24"')
+})
 
 it('shows two options a battle recorded together as the rule’s choice, named as on the datasheet and marked as picked in the battle', () => {
   const doctrina = rule('Doctrina Imperatives', [option('Protector Imperative', 'Heavy'), option('Conqueror Imperative', 'Assault')])

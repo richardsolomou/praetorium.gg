@@ -25,7 +25,8 @@ const mortalWoundsSchema = z
     /** The most mortal wounds all the rolls together can inflict. */
     limit: z.int().min(1).max(100).optional(),
     psychic: z.boolean().optional(),
-    /** The attacks they come with reach this far, in inches: a target farther away suffers none. */
+    /** They come of attacking the target, whose attacks reach `range` inches: a target farther away suffers none. */
+    withAttacks: z.literal(true).optional(),
     range: z.int().min(1).max(999).optional(),
     outcomes: z
       .array(z.object({ min: z.int().min(1).max(6), max: z.int().min(1).max(6), damage: diceSchema }))
@@ -1306,6 +1307,13 @@ function workOf(input: CombatInput, layout: Allocation) {
   }, mortalWork)
 }
 
+/**
+ * Whether a unit sharing its Feel No Pain can fall while a model it protects still stands. Attacks are allocated to the
+ * groups in order, so one that falls last, as a Character leading the unit, protects the rest for as long as they stand.
+ */
+const sharedProtectionEnds = (groups: CombatInput['target']['groups']) =>
+  groups.some((group, at) => group.feelNoPainSources?.some((source) => groups.findLastIndex((owner) => owner.unit === source.unit) < at))
+
 function checkedCombat(scenario: CombatInput) {
   const parsed = combatSchema.parse(scenario)
   const input = {
@@ -1322,7 +1330,11 @@ function checkedCombat(scenario: CombatInput) {
     )
   )
     throw new Error('The source of a shared Feel No Pain ability is missing from the target.')
-  if (input.target.groups.some((group) => group.feelNoPainSources?.length) && input.mortalWounds?.length)
+  // Mortal wounds that come with attacks are worked out wherever the shared roll holds throughout; any other is refused.
+  if (
+    input.target.groups.some((group) => group.feelNoPainSources?.length) &&
+    input.mortalWounds?.some((ability) => !ability.withAttacks || sharedProtectionEnds(input.target.groups))
+  )
     throw new Error('Shared Feel No Pain source changes during separate mortal-wound abilities are not yet supported.')
   if (input.target.groups.some((group, index) => (group.damage ?? 0) + (index === 0 ? (input.target.damage ?? 0) : 0) >= group.wounds))
     throw new Error('The wounded model must have at least one wound remaining.')
