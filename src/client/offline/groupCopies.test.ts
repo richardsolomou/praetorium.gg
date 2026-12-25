@@ -173,6 +173,15 @@ it('keeps a list saved without its event until the event itself says the player 
   expect(mocks.openSealedEvent.mock.calls.map(([{ data }]) => data.token)).toEqual(['unreachable'])
 })
 
+it('asks about no event for a list’s page that no event holds', async () => {
+  mocks.listGroups.mockResolvedValue([])
+  const queryKey = sealedEventRosterKey('', '', 'my-list')
+  const close = new QueryObserver(client, { queryKey, queryFn: () => ({}), enabled: false }).subscribe(() => {})
+  await dropClosedGroups(client, 0)
+  expect(mocks.openSealedEvent).not.toHaveBeenCalled()
+  close()
+})
+
 const work = (id: string, resource: string, more: Partial<LocalOperation> = {}): LocalOperation => ({
   id,
   kind: 'updateSealedEvent',
