@@ -410,6 +410,7 @@ const optionsMembersSchema = z.record(z.string(), z.unknown())
 const namingRulesSchema = z.array(z.looseObject({ rule: refSchema }))
 /** A Stratagem's facts whose When VS Data types, its `after` too where it has one, as one an untriggered Battle-shock entry may take. */
 const typedWhenSchema = z.object({ when: z.object({ at: z.string().min(1), after: z.string().min(1).optional() }) })
+const targetedSchema = z.object({ target: z.record(z.string(), z.unknown()) })
 function effectsOf(released: readonly unknown[], update: string, identity: readonly Entry[]) {
   const names = new Map(identity.flatMap((entry) => (entry.name ? [[vsDataKey(entry), entry.name] as const] : [])))
   const effects: VsDataEffectsFile['effects'] = {}
@@ -430,6 +431,10 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
     )
     if (unread.length) blocks.unread = unread
     Object.assign(blocks, detailConditionsOf(facts.data.fields.detail))
+    // Whom a Stratagem can be used on, which `extraAttacks` leaves to it, so its destroyed models' attacks are offered to
+    // no other unit.
+    const targeted = blocks.extraAttacks === undefined ? null : targetedSchema.safeParse(facts.data.fields.stratagem)
+    if (targeted?.success) blocks.stratagemTarget = targeted.data.target
     if (!Object.keys(blocks).length) continue
     const references = z.array(refSchema).optional().parse(blocks.references)
     if (references) blocks.references = [...new Set(references.flatMap((reference) => names.get(vsDataKey(reference)) ?? []))]

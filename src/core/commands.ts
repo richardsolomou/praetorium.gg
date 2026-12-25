@@ -29,7 +29,15 @@ import {
 import { UNIT_GROUPS } from './unitGroups'
 import { NON_MATCHED_PLAY_KINDS } from './name'
 import { reminderTimingSchema, rosterReminderSchema, ROSTER_REMINDERS_MAX } from './reminders'
-import { CLAIM_CP_GAINS_MAX, CP_GAIN_CONDITIONS, CP_GAIN_EVENTS, CP_GAINS_MAX, EVENT_CP_GAINS_MAX } from './abilityCp'
+import {
+  CLAIM_CP_GAINS_MAX,
+  CP_GAIN_CONDITIONS,
+  CP_GAIN_EVENTS,
+  CP_GAINS_MAX,
+  cpGainRollSchema,
+  cpGainTermsSchema,
+  EVENT_CP_GAINS_MAX,
+} from './abilityCp'
 import { MISSION_SELECTION_KINDS } from './missionSelections'
 import { UNIT_NICKNAME_MAX_LENGTH, UNIT_NOTE_MAX_LENGTH } from './unitNotes'
 import { PROFILE_NAME_MAX_LENGTH } from './profileName'
@@ -486,7 +494,8 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
             .max(EVENT_CP_GAINS_MAX)
             .optional(),
           claimCpGains: z
-            .array(z.object({ ability: name }))
+            // Terms a later version words that no longer read are dropped, which leaves the claim as it was before terms.
+            .array(z.object({ ability: name, terms: cpGainTermsSchema.optional().catch(undefined) }))
             .max(CLAIM_CP_GAINS_MAX)
             .optional(),
           // Limits a later version wrote that no longer read are dropped rather than refusing the whole list: it limits nothing.
@@ -570,6 +579,8 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
                       ability: name,
                       timing: reminderTimingSchema,
                       condition: z.enum(CP_GAIN_CONDITIONS).optional(),
+                      roll: cpGainRollSchema.optional(),
+                      conditional: z.literal(true).optional(),
                     }),
                   )
                   .max(CP_GAINS_MAX)

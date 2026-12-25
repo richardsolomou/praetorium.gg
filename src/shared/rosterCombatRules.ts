@@ -899,7 +899,7 @@ function rosterNeighbours(
  */
 const UNRECORDED_COMBAT: CombatFacts = { ...UNREAD_COMBAT }
 /** What a record without a combat block reads: a data gap, unless it states in another block what the simulator leaves out. */
-const unstatedCombat = (facts: TextFacts) => (facts.uncalculated ? UNREAD_COMBAT : UNRECORDED_COMBAT)
+const unstatedCombat = (facts: TextFacts) => (facts.uncalculated || facts.statesElsewhere ? UNREAD_COMBAT : UNRECORDED_COMBAT)
 
 /**
  * A unit's own VS Data ability by its record, told apart as the army's rules are: one VS Data never wrote, or wrote no
@@ -1253,9 +1253,11 @@ function rosterCombatRules(
           ? sheet.keywords.some((keyword) => same(keyword, given))
           : sheet.abilities.some((ability) => same(ability.name, given))
       })
-    const recorded = (facts: TextFacts | undefined): (TextFacts & { combat: CombatFacts }) | null => {
+    // `leftOut` says which rule takes no part. A Stratagem is one only by VS Data's own word (`noCombat`): one that slows or
+    // exposes an enemy unit stays listed as not calculated, so the player knows of it.
+    const recorded = (facts: TextFacts | undefined, leftOut = actsOutsideCombat): (TextFacts & { combat: CombatFacts }) | null => {
       if (!facts) return { combat: UNRECORDED_COMBAT }
-      if (actsOutsideCombat(facts) || grantsHeld(facts)) return null
+      if (leftOut(facts) || grantsHeld(facts)) return null
       return {
         ...facts,
         combat: facts.combat ? withUnreadPlacements(facts.combat) : facts.noCombat ? UNREAD_COMBAT : unstatedCombat(facts),
@@ -1364,7 +1366,7 @@ function rosterCombatRules(
     for (const stratagem of [...written, ...core]) {
       // A Stratagem reads its combat by its VS Data record alone, as its rules do: one VS Data states takes no part is left
       // out, one it holds no reading for is not calculated. Its card gives its name and cost.
-      const recordedFacts = recorded(stratagemFacts(stratagem.vsDataId))
+      const recordedFacts = recorded(stratagemFacts(stratagem.vsDataId), (facts) => Boolean(facts.noCombat) && actsOutsideCombat(facts))
       if (recordedFacts === null) continue
       // A record's Stratagem fights in the phases its own effects reach, whatever phase its card is used in, as Black
       // Crusade, used in the Movement phase, keeps its shooting effects. One that states no effect is listed in both.

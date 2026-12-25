@@ -28,6 +28,12 @@ const blocks: Record<string, { name: string; cpGain: unknown }> = {
   transhuman: { name: 'Transhuman Strategist', cpGain: { timing: { at: 'round-start' }, condition: 'warlord' } },
   opening: { name: 'Opening Gambit', cpGain: { timing: { at: 'round-end', firstRoundOnly: true } } },
   rolled: { name: 'Rolled Fortune', cpGain: { unresolved: 'the CP needs a roll' } },
+  // Typed since vs-data#551: a roll each time a Stratagem targets its unit, and one at a fixed moment that needs a roll too.
+  uplink: { name: 'Command Uplink', cpGain: { event: 'stratagem-target', subject: 'unit', roll: { min: 5 } } },
+  leadership: {
+    name: 'Coordinated Leadership',
+    cpGain: { timing: { at: 'phase-end', phase: 'command', turn: 'own' }, roll: { min: 4 } },
+  },
   // Exempt from the round's 1 CP, as Code Chivalric's, so its side records it as exempt rather than claim it.
   honour: { name: 'Code of Honour', cpGain: { unresolved: 'The CP is an exception to the limit of 1CP per battle round.' } },
   // Held by no typed link: the datasheet prints it, but no alias makes it a record.
@@ -247,6 +253,24 @@ const companionsBattle = (attach: Command, ...after: [string, Command][]) =>
     [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
     ...after,
   )
+
+it('claims a gain VS Data types as it claimed it unresolved, with its terms, and asks about one at a fixed moment too', () => {
+  const attach = companionsAttach(true)
+  const state = reduceBattle(PLAYERS, companionsBattle(attach))
+  const ends = { moment: 'phase-end', phase: 'command', turn: 'your-turn' }
+  expect(claimAbilityCpGains(state, 0)).toEqual([
+    { ability: 'Labyrinthine Cunning' },
+    { ability: 'Rolled Fortune' },
+    { ability: 'Command Uplink', terms: { event: 'stratagem-target', subject: 'unit', roll: { min: 5 } } },
+    { ability: 'Coordinated Leadership', terms: { timing: ends, roll: { min: 4 } } },
+  ])
+  expect(state.players[0]!.units[0]!.cpGains).toContainEqual({ ability: 'Coordinated Leadership', timing: ends, roll: { min: 4 } })
+  expect(validate(state, ALICE, { kind: 'adjust-cp', delta: 1, claim: 'Command Uplink' })).toBeNull()
+  // Terms a later version words leave the claim, never the list, out of reach of this one.
+  const later = JSON.parse(JSON.stringify(attach).replaceAll('stratagem-target', 'a-later-event'))
+  const read = claimAbilityCpGains(reduceBattle(PLAYERS, companionsBattle(commandSchema.parse(later))), 0)
+  expect(read.find(({ ability: name }) => name === 'Command Uplink')).toEqual({ ability: 'Command Uplink' })
+})
 
 // As an older server stores the list, and an older client reads a newer log, with no claims frozen.
 it('folds a log without frozen claims as before, a claim logged against one still crediting its 1 CP', () => {

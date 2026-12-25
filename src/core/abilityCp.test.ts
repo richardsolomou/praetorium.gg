@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { FrozenCpGain } from './abilityCp'
+import { type CpGainTerms, cpGainTermsWords, type FrozenCpGain, mergedClaims } from './abilityCp'
 import { type BattleState, type Command, dueAbilityCpGains, type PlayerId, reduceBattle, type SubmittedUnit, validate } from './battle'
 import { ALICE, BOB, CAROL, log, NAMES, PLAYERS, turns } from './battle.fixtures'
 import { battleReport } from './battleReport'
@@ -277,4 +277,40 @@ describe('CP an ability gains at a fixed moment', () => {
     ])
     expect(validate(reduceBattle(PLAYERS, duel([{ cpGains: [strategist] }])), ALICE, spend)).toBe('an ability gains 1 command point')
   })
+})
+
+// Alice rolls it herself, so the offer carries what to roll and check rather than taking the CP as gained.
+it('offers a gain that needs a roll or a further condition with what the player settles', () => {
+  const rolled: FrozenCpGain = { ...strategist, roll: { min: 4, bonus: 1 }, conditional: true }
+  expect(dueAbilityCpGains(reduceBattle(PLAYERS, duel([{ cpGains: [rolled] }])), 0)).toEqual([
+    { ability: 'Grand Strategist', unit: 'Unit 0', condition: 'on-battlefield', roll: { min: 4, bonus: 1 }, conditional: true },
+  ])
+})
+
+it('says when a claimed gain comes and what it needs', () => {
+  const words: [CpGainTerms, string][] = [
+    [
+      { event: 'stratagem-target', subject: 'unit', roll: { min: 5, bonus: 1 } },
+      'A Stratagem targets its unit · roll 5+, sometimes with +1',
+    ],
+    [
+      { event: 'stratagem-target', subject: 'friendly', withinInches: 6, recipients: ['ADEPTUS ASTARTES'], roll: { min: 5 } },
+      'A Stratagem targets an ADEPTUS ASTARTES unit within 6" · roll 5+',
+    ],
+    [{ event: 'enemy-model-destroyed', subject: 'bearer', targets: ['CHARACTER'] }, 'This model destroys a CHARACTER model'],
+    [{ event: 'enemy-unit-destroyed', subject: 'unit', conditional: true }, 'Its unit destroys an enemy unit · check its condition'],
+    [
+      { during: { phase: 'command', turn: 'your-turn' }, condition: 'on-battlefield', roll: { min: 7, dice: 2 } },
+      'In your Command phase · while on the battlefield · roll 7+ on 2D6',
+    ],
+    [{ timing: { moment: 'phase-end', phase: 'command', turn: 'your-turn' }, roll: { min: 4 } }, 'End of your Command phase · roll 4+'],
+  ]
+  expect(words.map(([terms]) => cpGainTermsWords(terms))).toEqual(words.map(([, said]) => said))
+})
+
+it('claims one name once, saying nothing of when where two rules of that name differ', () => {
+  const kill = { event: 'enemy-unit-destroyed', subject: 'unit' } as const
+  expect(
+    mergedClaims([{ ability: 'A', terms: kill }, { ability: 'B', terms: kill }, { ability: 'A' }, { ability: 'B', terms: kill }]),
+  ).toEqual([{ ability: 'A' }, { ability: 'B', terms: kill }])
 })

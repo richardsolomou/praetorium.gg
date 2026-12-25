@@ -106,6 +106,7 @@ import {
   type FrozenClaimCpGain,
   type FrozenCpGain,
   type FrozenEventCpGain,
+  mergedClaims,
 } from './abilityCp'
 import { nicknamedUnit } from './unitNotes'
 import { type SplitsUnit, type UnitSplit, unitsAfterSplit, unitSplitRefusal } from './unitSplit'
@@ -3362,7 +3363,7 @@ function reachMoment(state: BattleState, moment: ReminderMoment, phase: Phase | 
 }
 
 /** A typed CP gain `side` may claim now: the ability, the unit holding it as the table names it, and what it asks of it. */
-export type DueCpGain = { ability: string; unit: string; condition?: CpGainCondition }
+export type DueCpGain = { ability: string; unit: string } & Pick<FrozenCpGain, 'condition' | 'roll' | 'conditional'>
 
 /**
  * The gains whose 1 CP `side` may claim now, one per ability, for the prompt that records one as an `adjust-cp` naming it:
@@ -3381,11 +3382,15 @@ export function dueAbilityCpGains(state: BattleState, side: number): DueCpGain[]
     const unit = player?.units.find((candidate) => candidate.key === reached.unitKey)
     if (!player || !unit || !cpGainHolderQualifies(state, player, unit, reached.condition)) continue
     // A list replaced mid-battle keeps its unit keys, so the unit under this key may no longer hold the gain.
-    if (!unit.cpGains?.some((gain) => gain.ability.trim() === reached.ability && gain.condition === reached.condition)) continue
-    const name = nicknamedUnit(unit.name, unit.nickname)
-    due.push(
-      reached.condition ? { ability: reached.ability, unit: name, condition: reached.condition } : { ability: reached.ability, unit: name },
-    )
+    const gain = unit.cpGains?.find((held) => held.ability.trim() === reached.ability && held.condition === reached.condition)
+    if (!gain) continue
+    due.push({
+      ability: reached.ability,
+      unit: nicknamedUnit(unit.name, unit.nickname),
+      ...(reached.condition ? { condition: reached.condition } : {}),
+      ...(gain.roll ? { roll: gain.roll } : {}),
+      ...(gain.conditional ? { conditional: true } : {}),
+    })
   }
   return due
 }
@@ -3413,7 +3418,7 @@ export function eventAbilityCpGains(state: BattleState, side: number): EventCpGa
 }
 
 /** A rule's CP gain that a roll, an event or a choice decides, which its side may claim by name (`claimAbilityCpGains`). */
-export type ClaimCpGain = { ability: string }
+export type ClaimCpGain = FrozenClaimCpGain
 
 /**
  * The gains a roll, an event or a choice decides that the lists of `side` hold (`claimCpGains`), one per rule, which the
@@ -3423,15 +3428,9 @@ export type ClaimCpGain = { ability: string }
  */
 export function claimAbilityCpGains(state: BattleState, side: number): ClaimCpGain[] {
   if (state.settings.manual) return []
-  const gains: ClaimCpGain[] = []
-  for (const player of sidePlayers(state, side)) {
-    for (const gain of player.roster?.built?.claimCpGains ?? []) {
-      // Trimmed as a claim's ability is (`commandSchema`).
-      const ability = gain.ability.trim()
-      if (ability && !gains.some((held) => held.ability === ability)) gains.push({ ability })
-    }
-  }
-  return gains
+  const claims = sidePlayers(state, side).flatMap((player) => player.roster?.built?.claimCpGains ?? [])
+  // Trimmed as a claim's ability is (`commandSchema`).
+  return mergedClaims(claims.map((gain) => ({ ...gain, ability: gain.ability.trim() })).filter((gain) => gain.ability))
 }
 
 /** Carries a CP change through every moment since the one it belongs to. */

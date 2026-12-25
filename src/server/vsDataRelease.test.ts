@@ -1370,6 +1370,32 @@ it('reads moving over every model and terrain, and a Battle-shock test for the u
   ])
 })
 
+// A Stratagem's destroyed models that fight name no unit but the one its own target types (vs-data#550).
+it('keeps a Stratagem’s typed target beside the attacks it gives, and beside nothing else', () => {
+  fs.rmSync(directory, { recursive: true })
+  const target = { count: 1, entity: 'unit', keywords: ['NECRONS'], side: 'friendly' }
+  const extraAttacks = [{ kind: 'after-destroyed', attack: 'fight', to: 'unit', when: 'with-unit', lasts: 'phase' }]
+  const withFields = (id: string, fields: Record<string, unknown>) => ({
+    ...record,
+    id: `necrons.test.${id}`,
+    data: {
+      facts: {
+        format: 'vs-data-facts',
+        version: '1',
+        fields: { stratagem: { limit: 'phase', when: { at: 'phase', after: 'enemy-fought' }, target }, ...fields },
+      },
+    },
+  })
+  writeFiles(directory, vsDataReleaseFiles([withFields('fights', { extraAttacks, combat: null }), withFields('moves', { combat: null })]))
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  const { effects } = JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8'))
+  expect([effects['ability:necrons.test.fights'], effects['ability:necrons.test.moves']]).toEqual([
+    { extraAttacks, combat: null, stratagemTarget: target },
+    { combat: null },
+  ])
+})
+
 // VS Data facts v1 grew by two optional fields (vs-data#383, vs-data#331), which a reader before them holds back.
 it('reads mortal wounds for the unit a typed When names, and wargear a model carries more than one of', () => {
   fs.rmSync(directory, { recursive: true })
