@@ -770,16 +770,18 @@ const patrolRuleRefs = z.array(z.object({ kind: z.enum(['ability', 'patrol-rule'
  * A patrol's data with each rule it and its units name given its name, its type and a Stratagem's cost and timing
  * (`PatrolRuleData`), so a list and a battle read a patrol's rules off its definition; the words stay in the summaries.
  */
-function patrolRuleReader({ manifest, identity, read, nameOf }: OpenRelease) {
-  const paths = new Map(manifest.categories.flatMap(({ records }) => records.map((entry) => [vsDataKey(entry), entry.path] as const)))
+function patrolRuleReader(release: OpenRelease) {
+  const paths = new Map(
+    release.manifest.categories.flatMap(({ records }) => records.map((entry) => [vsDataKey(entry), entry.path] as const)),
+  )
   const named = (refs: unknown): PatrolRuleData[] =>
     patrolRuleRefs.parse(refs).map((ref) => {
       const file = paths.get(vsDataKey(ref))
-      const record = file === undefined ? undefined : z.object({ data: recordSchema.shape.data.partial() }).parse(read(file))
-      const [stratagem] = record ? stratagemOf({ ...ref, data: { summary: '', ...record.data } }, identity.entries) : []
+      const record = file === undefined ? undefined : z.object({ data: recordSchema.shape.data.partial() }).parse(release.read(file))
+      const [stratagem] = record ? stratagemOf({ ...ref, data: { summary: '', ...record.data } }, release.identity.entries) : []
       return {
         ...ref,
-        name: nameOf(ref.kind, ref.id),
+        name: release.nameOf(ref.kind, ref.id),
         ...(record?.data.ruleType ? { ruleType: record.data.ruleType } : {}),
         ...(stratagem ? { stratagem } : {}),
       }

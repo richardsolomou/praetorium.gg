@@ -264,30 +264,39 @@ function EnhancementChoice({
   chosen: string | undefined
   onChoose: (id: string) => void
 }) {
+  const taken = patrol.enhancements.find((each) => each.id === chosen)
   return (
-    <fieldset aria-label="Enhancement" className="phone-bleed grid sm:grid-cols-2 sm:gap-x-4">
-      {patrol.enhancements.map((each) => (
-        <div
-          key={each.id}
-          className={`relative border-b border-edge bleed-px-2 transition-colors ${each.id === chosen ? 'bg-parchment/6' : 'hover:bg-raised'}`}
-        >
-          {/* The press covers the row; the text over it lets one through, except on the rules it links. */}
-          <button
-            type="button"
-            aria-pressed={each.id === chosen}
-            onClick={() => onChoose(each.id)}
-            className="flex min-h-12 w-full items-center gap-3 text-left text-sm font-medium text-bone after:absolute after:inset-0"
-          >
-            <ChoiceMark chosen={each.id === chosen} />
-            {each.name}
-          </button>
-          {each.rule ? (
-            <div className="pointer-events-none relative -mt-2 pb-3 pl-7 [&_a]:pointer-events-auto [&_button]:pointer-events-auto">
-              <EnhancementText catalogueId={catalogueId} rule={each.rule} />
-            </div>
-          ) : null}
+    <>
+      {/* Paper has no choice to make, so it holds the one taken. */}
+      {taken?.rule ? (
+        <div className="hidden print:block">
+          <ChosenEnhancement catalogueId={catalogueId} name={taken.name} rule={taken.rule} />
         </div>
-      ))}
-    </fieldset>
+      ) : null}
+      <fieldset aria-label="Enhancement" className={`phone-bleed grid sm:grid-cols-2 sm:gap-x-4 ${taken?.rule ? 'print:hidden' : ''}`}>
+        {patrol.enhancements.map((each) => (
+          <div
+            key={each.id}
+            className={`relative border-b border-edge bleed-px-2 transition-colors ${each.id === chosen ? 'bg-parchment/6' : 'hover:bg-raised'}`}
+          >
+            {/* The press covers the row; the text over it lets one through, except on the rules it links. */}
+            <button
+              type="button"
+              aria-pressed={each.id === chosen}
+              onClick={() => onChoose(each.id)}
+              className="flex min-h-12 w-full items-center gap-3 text-left text-sm font-medium text-bone after:absolute after:inset-0"
+            >
+              <ChoiceMark chosen={each.id === chosen} />
+              {each.name}
+            </button>
+            {each.rule ? (
+              <div className="pointer-events-none relative -mt-2 pb-3 pl-7 [&_a]:pointer-events-auto [&_button]:pointer-events-auto">
+                <EnhancementText catalogueId={catalogueId} rule={each.rule} />
+              </div>
+            ) : null}
+          </div>
+        ))}
+      </fieldset>
+    </>
   )
 }
