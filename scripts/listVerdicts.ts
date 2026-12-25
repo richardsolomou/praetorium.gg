@@ -1,9 +1,8 @@
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
 import { calculateRosterPrice, savedRosterPriceInput } from '../src/shared/pricing'
-import { loadSnapshot } from './lib/catalogueSnapshotLoad'
+import { snapshotEditions } from './lib/snapshotEditions'
 import { gateArguments } from './lib/gateArguments'
 import { compareVerdicts, verdictGate, type Verdicts } from './lib/listVerdictCompare'
 import { savedLists } from './lib/vsDataRosterParity'
@@ -16,12 +15,7 @@ import { savedLists } from './lib/vsDataRosterParity'
  *   pnpm exec tsx scripts/listVerdicts.ts [catalogue directory] [list copy] --out data-dev/list-verdicts.json [--against file] [--gate]
  */
 const { out, against, gate, directory, listFile } = gateArguments('data-dev/list-verdicts.json')
-const { catalogue, rules } = loadSnapshot(directory)
-const editions = catalogueEditionLoaders(
-  directory,
-  () => catalogue,
-  () => rules,
-)
+const editions = snapshotEditions(directory)
 
 const verdicts: Verdicts = {}
 for (const saved of await savedLists(listFile)) {

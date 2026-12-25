@@ -61,8 +61,8 @@ export type CheckRun = {
   recordedBy?: WorkflowRun | null
 }
 
-export const VERDICTS = 'verdicts'
-export const VERDICTS_WORKFLOW = '.github/workflows/vs-data-verdicts.yml'
+const VERDICTS = 'verdicts'
+const VERDICTS_WORKFLOW = '.github/workflows/vs-data-verdicts.yml'
 export type Verdict = 'none' | 'pending' | 'success' | 'failure'
 
 /**

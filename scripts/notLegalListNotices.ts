@@ -3,6 +3,7 @@ import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { z } from 'zod'
 import { listNoticeRun } from './lib/listNoticeRun'
+import { noticeSend } from './lib/noticeSend'
 
 /**
  * Tells each owner, once, which of their legal lists stopped being legal at the same points with nothing to reselect, which no
@@ -22,10 +23,7 @@ const { values, positionals } = parseArgs({
 if (positionals.length > 1 || Boolean(values.record) === (values.since !== undefined)) throw new Error(USAGE)
 if (values.record && values.send) throw new Error('--record only reads; --send applies to --since')
 const directory = path.resolve(positionals[0] ?? 'catalogue-data')
-const limit = values.limit === undefined ? undefined : Number(values.limit)
-if (limit !== undefined && !(Number.isInteger(limit) && limit > 0)) throw new Error('--limit takes a positive whole number')
-if (limit !== undefined && !values.send) throw new Error('--limit only applies to --send')
-const STOP = 'data-dev/stop-not-legal-list-notices'
+const sending = noticeSend(values, 'data-dev/stop-not-legal-list-notices')
 const RECORD = `data-dev/legal-lists-${new Date().toISOString().replaceAll(':', '-')}.ndjson`
 
 const markSchema = z.object({ id: z.string().min(1), updatedAt: z.number().int().nonnegative(), points: z.number().int().nonnegative() })
@@ -56,19 +54,16 @@ try {
     const counts = await notLegalListNotices(run.database, {
       ...run,
       legalBefore,
-      limit,
-      stop: () => (fs.existsSync(STOP) ? `stopped by ${STOP}` : undefined),
+      limit: sending.limit,
+      stop: sending.stop,
     })
     console.log(
       `${legalBefore.size} lists recorded legal, ${counts.compared} still active, ${counts.savedSince} saved since, ` +
         `${counts.unpriced} not priced, ${counts.stillLegal} still legal, ${counts.toReselect} with units to reselect, ` +
         `${counts.repriced} repriced, ${counts.lists} not legal to tell of, ${counts.owners} owners, ${counts.alreadyTold} already told, ` +
-        `${counts.due} notices ${values.send ? 'due' : 'it would send'}, ${counts.sent} sent`,
+        `${sending.due(counts)}`,
     )
-    if (values.send) console.log(run.pushes)
-    if (counts.stopped) console.log(counts.stopped)
-    // A guest seat's or practice opponent's notice is never kept, so `sent` can fall short of `due` on a run that finished.
-    process.exitCode = counts.stopped ? 1 : 0
+    sending.finish(counts, run.pushes)
   }
 } finally {
   await run.close()

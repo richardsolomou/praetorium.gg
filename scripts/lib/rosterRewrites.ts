@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { ROSTER_CONVERSIONS_MAX, rosterIdRewritesSchema } from '../../src/core/rosterConversions'
+import { chunks } from '../../src/core/collections'
 import { connect, databaseUrl } from '../../src/db/database'
 import { callProduct } from '../../src/server/product/dispatch'
 import { listCopyRecords } from './productionListCopy'
@@ -29,12 +30,8 @@ export async function copyRosters(file: string) {
 }
 
 /** Checks every batch before any is sent, so a bad one stops a run before it writes. */
-export function rewriteBatches(rewrites: z.input<typeof rosterIdRewritesSchema>) {
-  const batches: z.output<typeof rosterIdRewritesSchema>[] = []
-  for (let offset = 0; offset < rewrites.length; offset += ROSTER_CONVERSIONS_MAX)
-    batches.push(rosterIdRewritesSchema.parse(rewrites.slice(offset, offset + ROSTER_CONVERSIONS_MAX)))
-  return batches
-}
+export const rewriteBatches = (rewrites: z.input<typeof rosterIdRewritesSchema>) =>
+  chunks(rewrites, ROSTER_CONVERSIONS_MAX).map((batch) => rosterIdRewritesSchema.parse(batch))
 
 /** A database error can carry the parameters it bound, which name players and their lists, so only its class and code print. */
 const describeFailure = (error: unknown) => {

@@ -14,6 +14,21 @@ export function dokployApi(
   return (procedure, options = {}) => client.api(procedure, { ...options, signal: AbortSignal.timeout(timeoutMs) })
 }
 
+export const httpsDomain = (applicationId: string, host: string, path: string, port: number) => ({
+  applicationId,
+  host,
+  path,
+  port,
+  https: true,
+  certificateType: 'letsencrypt',
+  domainType: 'application',
+})
+
+export const environmentText = (entries: Record<string, string>) =>
+  Object.entries(entries)
+    .map(([name, value]) => `${name}=${value}`)
+    .join('\n')
+
 /** Refuses an application that is not `web` in `DOKPLOY_ENVIRONMENT_ID`. */
 export function dokployWebApplication<T extends object>(environment: NodeJS.ProcessEnv, request?: typeof fetch, timeoutMs?: number) {
   const origin = new URL(requiredEnv('DOKPLOY_URL', environment))

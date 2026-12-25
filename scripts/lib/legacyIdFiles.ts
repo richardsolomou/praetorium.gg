@@ -1,3 +1,4 @@
+import { bareBookId } from '../../src/core/bareBookId'
 import fs from 'node:fs'
 import path from 'node:path'
 import { legacyIdsSchema } from '../../src/core/legacyIds'
@@ -20,7 +21,7 @@ export function freezeLegacyIds(section: string, found: Iterable<readonly [strin
   const allegiances = frozen.allegiances ?? {}
   // A rules version's own key reads its bare ID where it holds none of its own.
   for (const id of Object.keys(allegiances))
-    if (frozen.ids[id] === undefined && frozen.ids[id.slice(id.indexOf('~') + 1)] === undefined)
+    if (frozen.ids[id] === undefined && frozen.ids[bareBookId(id)] === undefined)
       throw new Error(`${section}: ${id} has an allegiance but no ID`)
   const written = {
     ...frozen,

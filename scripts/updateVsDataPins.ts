@@ -28,30 +28,24 @@ const newer = (a: number[], b: number[]) => {
   return false
 }
 
-/** A MAJOR release, `0.x` included, changes what a reader must understand, so a person pins its first release by hand. */
-export function nextRelease(pinned: string, tags: readonly string[]): string | null {
+function newestRelease(pinned: string, tags: readonly string[], eligible: (version: number[], current: number[]) => boolean) {
   const current = versionOf(pinned)
   if (!current) return null
   let best: { tag: string; version: number[] } | null = null
   for (const tag of tags) {
     const version = versionOf(tag)
-    if (lineOf(tag) !== lineOf(pinned) || !version || version[0] !== current[0]) continue
-    if (newer(version, best?.version ?? current)) best = { tag, version }
-  }
-  return best?.tag ?? null
-}
-
-export function heldMajor(pinned: string, tags: readonly string[]): string | null {
-  const current = versionOf(pinned)
-  if (!current) return null
-  let best: { tag: string; version: number[] } | null = null
-  for (const tag of tags) {
-    const version = versionOf(tag)
-    if (lineOf(tag) !== lineOf(pinned) || !version || version[0]! <= current[0]!) continue
+    if (lineOf(tag) !== lineOf(pinned) || !version || !eligible(version, current)) continue
     if (!best || newer(version, best.version)) best = { tag, version }
   }
   return best?.tag ?? null
 }
+
+/** A MAJOR release, `0.x` included, changes what a reader must understand, so a person pins its first release by hand. */
+export const nextRelease = (pinned: string, tags: readonly string[]) =>
+  newestRelease(pinned, tags, (version, current) => version[0] === current[0] && newer(version, current))
+
+export const heldMajor = (pinned: string, tags: readonly string[]) =>
+  newestRelease(pinned, tags, (version, current) => version[0]! > current[0]!)
 
 /** `<pinned tag> <held tag>` for each pin, earlier ones included. */
 export function heldLines(summaries: Pin & { earlier: readonly Pin[] }, tags: readonly string[]) {

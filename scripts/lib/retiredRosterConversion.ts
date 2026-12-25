@@ -1,6 +1,7 @@
 import rawDetachments from '../../catalogue/legacy-ids/detachments.json' with { type: 'json' }
 import rawEnhancements from '../../catalogue/legacy-ids/enhancements.json' with { type: 'json' }
 import { catalogueEditionId } from '../../src/core/catalogueEdition'
+import { chunks } from '../../src/core/collections'
 import { legacyIdsSchema } from '../../src/core/legacyIds'
 import { currentCatalogueFamilyId } from '../../src/core/retiredCatalogueIds'
 import { loadoutPicks } from '../../src/core/rosterCopies'
@@ -288,18 +289,23 @@ export type RosterConversions = z.input<typeof rosterConversionsSchema>
 
 const sentSchema = z.object({ converted: z.number().int().min(0), skipped: z.number().int().min(0) })
 
-/** Commits 20 a transaction and skips a list saved since it was read. */
-export async function sendRosterConversions(database: AppDatabase, conversions: RosterConversions) {
+/** Commits 20 a transaction and skips a row changed since it was read. */
+async function sendConversions(database: AppDatabase, procedure: string, schema: z.ZodType, conversions: readonly unknown[]) {
   const totals = { converted: 0, skipped: 0 }
-  for (let offset = 0; offset < conversions.length; offset += ROSTER_CONVERSIONS_MAX) {
-    const rows = rosterConversionsSchema.parse(conversions.slice(offset, offset + ROSTER_CONVERSIONS_MAX))
-    // A one-off operator run: open tabs pick the converted lists up on their next read rather than live.
-    const sent = sentSchema.parse(await callProduct(database, () => {}, 'convert_retired_rosters', [JSON.stringify(rows)]))
+  for (const batch of chunks(conversions, ROSTER_CONVERSIONS_MAX)) {
+    // A one-off operator run: open tabs pick the converted rows up on their next read rather than live.
+    const sent = sentSchema.parse(await callProduct(database, () => {}, procedure, [JSON.stringify(schema.parse(batch))]))
     totals.converted += sent.converted
     totals.skipped += sent.skipped
   }
   return totals
 }
+
+export const sendRosterConversions = (database: AppDatabase, conversions: RosterConversions) =>
+  sendConversions(database, 'convert_retired_rosters', rosterConversionsSchema, conversions)
+
+export const sendLoadoutConversions = (database: AppDatabase, conversions: LoadoutConversions) =>
+  sendConversions(database, 'convert_retired_loadouts', loadoutConversionsSchema, conversions)
 
 type MovedLoadout = Pick<UnitLoadout, 'catalogueId' | 'pick' | 'joined'>
 const movedLoadoutSchema = unitLoadoutSchema.pick({ catalogueId: true, pick: true, joined: true }).strict()
@@ -315,16 +321,4 @@ export function convertedLoadout(loadout: MovedLoadout, translationOf?: SavedPic
   const catalogueId = currentCatalogueFamilyId(loadout.catalogueId)
   const [pick, ...joined] = (loadoutPicks(served, catalogueId) ?? []).map(({ catalogueId: _book, ...moved }) => moved)
   return movedLoadoutSchema.parse({ catalogueId, pick, ...(loadout.joined ? { joined } : {}) })
-}
-
-/** Commits 20 a transaction and skips a loadout changed since it was read. */
-export async function sendLoadoutConversions(database: AppDatabase, conversions: LoadoutConversions) {
-  const totals = { converted: 0, skipped: 0 }
-  for (let offset = 0; offset < conversions.length; offset += ROSTER_CONVERSIONS_MAX) {
-    const rows = loadoutConversionsSchema.parse(conversions.slice(offset, offset + ROSTER_CONVERSIONS_MAX))
-    const sent = sentSchema.parse(await callProduct(database, () => {}, 'convert_retired_loadouts', [JSON.stringify(rows)]))
-    totals.converted += sent.converted
-    totals.skipped += sent.skipped
-  }
-  return totals
 }

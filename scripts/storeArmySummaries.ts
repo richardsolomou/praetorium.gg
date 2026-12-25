@@ -12,7 +12,6 @@ import { catalogueEditionId } from '../src/core/catalogueEdition'
 import { chunks } from '../src/core/collections'
 import { connect, databaseUrl } from '../src/db/database'
 import { AccountRepository } from '../src/server/accountRepository'
-import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
 import { ProductOperator } from '../src/server/productOperator'
 import { ProductRepository } from '../src/server/productRepository'
 import { currentFingerprint, playedFingerprint, priceRevision, pricingFingerprint } from '../src/server/pricingFingerprint'
@@ -22,7 +21,7 @@ import { RosterService } from '../src/server/services/rosterService'
 import { StandingsRefresh } from '../src/server/standingsRefresh'
 import { pickedArmies, publicRostersOn, type SummarisedArmy } from '../src/server/summarisedArmies'
 import { calculateRosterAssessment, savedRosterPriceInput } from '../src/shared/pricing'
-import { loadSnapshot } from './lib/catalogueSnapshotLoad'
+import { snapshotEditions } from './lib/snapshotEditions'
 
 /**
  * Checks the army summaries the server stores (`src/server/armySummaries.ts`) and prints counts only. `--check` stores nothing
@@ -42,13 +41,7 @@ if (!given || positionals.length !== 1 || !(values.check || values.all))
   throw new Error('Usage: DATABASE_URL=… storeArmySummaries.ts <catalogue directory> --check [--all], or --all alone on a copy')
 const directory = path.resolve(given)
 
-// The loaders alone, not the app, whose start sends reminders and notices from whatever database it is pointed at.
-const { catalogue, rules } = loadSnapshot(directory)
-const editions = catalogueEditionLoaders(
-  directory,
-  () => catalogue,
-  () => rules,
-)
+const editions = snapshotEditions(directory)
 const database = connect(databaseUrl())
 const repository = new ProductRepository(new AccountRepository(database), new ProductOperator(database))
 const factions = async () => editions.battleFactions()

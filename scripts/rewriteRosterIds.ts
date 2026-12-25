@@ -2,10 +2,9 @@ import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { z } from 'zod'
 import type { rosterIdRewritesSchema } from '../src/core/rosterConversions'
-import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
 import type { rosterFromRow } from '../src/server/rosterPersistence'
 import { calculateRosterPrice, savedRosterPriceInput } from '../src/shared/pricing'
-import { loadSnapshot } from './lib/catalogueSnapshotLoad'
+import { snapshotEditions } from './lib/snapshotEditions'
 import { u64 } from './lib/productionRosters'
 import { type RosterRead, rosterIdCandidateOf, rosterIdRewriteOf } from './lib/rosterIdRewrite'
 import { copyRosters, rewriteBatches, sendRewrites, sourceKey } from './lib/rosterRewrites'
@@ -23,12 +22,7 @@ const { values, positionals } = parseArgs({ options: { copy: { type: 'string' },
 if (!values.copy) throw new Error('Usage: rewriteRosterIds.ts [catalogue directory] --copy <production copy> [--send]')
 const started = Date.now()
 const directory = path.resolve(positionals[0] ?? 'catalogue-data')
-const { catalogue, rules } = loadSnapshot(directory)
-const editions = catalogueEditionLoaders(
-  directory,
-  () => catalogue,
-  () => rules,
-)
+const editions = snapshotEditions(directory)
 
 type Row = Parameters<typeof rosterFromRow>[0]
 

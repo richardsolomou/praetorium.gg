@@ -6,6 +6,7 @@ import { execFile } from 'node:child_process'
 import { setTimeout as delay } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import { isEntryPoint } from './lib/entryPoint.ts'
+import { errorText } from './lib/errorText.ts'
 import { requiredEnv } from './lib/requiredEnv.ts'
 import { stepOutput } from './lib/stepOutput.ts'
 
@@ -35,7 +36,7 @@ export async function waitForReleaseJob(
       }
       seen = job ? `${name} is ${job.status}` : `the run lists ${listed.map((candidate) => candidate.name).join(', ')}`
     } catch (error) {
-      seen = error instanceof Error ? error.message : String(error)
+      seen = errorText(error)
     }
     await pause()
   }

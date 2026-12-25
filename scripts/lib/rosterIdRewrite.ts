@@ -2,10 +2,10 @@ import { currentRosterIds, picksForRulesVersion } from '../../src/core/retiredCa
 import type { RosterPick } from '../../src/core/roster'
 import { detachmentIds, rosterFromRow } from '../../src/server/rosterPersistence'
 
-export const MAPPED = ['catalogueId', 'entryId', 'choices', 'spreads', 'toggles'] as const
+const MAPPED = ['catalogueId', 'entryId', 'choices', 'spreads', 'toggles'] as const
 
 /** Keeps every other field and the stored order. */
-export function withMappedFields(stored: object, read: RosterPick): Record<string, unknown> {
+function withMappedFields(stored: object, read: RosterPick): Record<string, unknown> {
   const next: Record<string, unknown> = { ...stored }
   for (const field of MAPPED) {
     const value = read[field]

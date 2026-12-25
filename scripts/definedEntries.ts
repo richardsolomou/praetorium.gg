@@ -5,35 +5,16 @@
  *
  *   pnpm exec tsx scripts/definedEntries.ts --write|--check [--catalogue catalogue-data]
  */
-import fs from 'node:fs'
-import path from 'node:path'
-import { parseArgs } from 'node:util'
 import rawEnhancements from '../catalogue/legacy-ids/enhancements.json' with { type: 'json' }
 import rawUnits from '../catalogue/legacy-ids/units.json' with { type: 'json' }
 import { legacyIdsSchema } from '../src/core/legacyIds'
-import { vsDataConstructionSchema, vsDataDefinitions } from '../src/core/vsDataConstruction'
-import { readCatalogueComposition } from '../src/server/catalogueComposition'
 import { definedEntriesSchema, legacyImportIds } from '../src/server/legacyNames'
 import { frozenNameOf } from '../src/shared/frozenNames'
 import { datasheetOf, idsIn } from '../src/shared/vsDataPoints'
-import { catalogueDataDirectory } from './lib/catalogueFiles'
+import { baseVersionFile } from './lib/baseVersionFile'
 
-const { values } = parseArgs({
-  options: { catalogue: { type: 'string' }, write: { type: 'boolean', default: false }, check: { type: 'boolean', default: false } },
-})
-if (values.write === values.check) throw new Error('pass one of --write or --check')
-
-const directory = values.catalogue ? path.resolve(values.catalogue) : catalogueDataDirectory()
-const definedFile = path.join(import.meta.dirname, '..', 'catalogue', 'defined-entries.json')
-const file = definedEntriesSchema.parse(JSON.parse(fs.readFileSync(definedFile, 'utf8')))
-
-const base = readCatalogueComposition(directory)?.editions.find((entry) => entry.base)
-if (!base) throw new Error(`${directory} composes no base rules version`)
-const rulesVersion = base.edition.id
-// The file the snapshot's VS Data loaders read the base's construction from (`constructionIn`).
-const constructionFile = path.join(directory, 'summaries', `${base.summaries ?? rulesVersion}.construction.json`)
-if (!fs.existsSync(constructionFile)) throw new Error(`${constructionFile} is missing; sync or materialize the catalogue first`)
-const definitions = vsDataDefinitions(vsDataConstructionSchema.parse(JSON.parse(fs.readFileSync(constructionFile, 'utf8'))))
+const { rulesVersion, definitions, held: stored, save } = baseVersionFile('catalogue/defined-entries.json', 'scripts/definedEntries.ts')
+const file = definedEntriesSchema.parse(stored)
 
 // With no edition the maps give plain keys: a datasheet or `<book>/<datasheet>`, and `<Detachment>/<option>`.
 const read = [
@@ -56,7 +37,6 @@ const listed = [...new Set([...released, ...kept])].toSorted()
 const versions = Object.fromEntries(
   Object.entries({ ...file.versions, [rulesVersion]: listed }).toSorted(([left], [right]) => (left < right ? -1 : 1)),
 )
-const written = `${JSON.stringify({ ...file, versions }, null, 2)}\n`
 
 const heldIds = new Set(held)
 const added = listed.filter((id) => !heldIds.has(id))
@@ -69,8 +49,4 @@ console.log(
     (nameless.size ? `; ${nameless.size} keys no frozen name stands for left out` : ''),
 )
 
-if (values.write) fs.writeFileSync(definedFile, written)
-else if (fs.readFileSync(definedFile, 'utf8') !== written) {
-  console.error(`catalogue/defined-entries.json differs for ${rulesVersion}; run pnpm exec tsx scripts/definedEntries.ts --write`)
-  process.exitCode = 1
-}
+save({ ...file, versions })

@@ -9,6 +9,7 @@ import {
   pullRequestNumber,
 } from 'ras-stack/preview/dokploy'
 import { CI_OUTPUTS_BASE_URL } from '../src/server/r2Client.ts'
+import { environmentText, httpsDomain } from './lib/dokployWeb.ts'
 import { isEntryPoint } from './lib/entryPoint.ts'
 import { requiredEnv } from './lib/requiredEnv.ts'
 import { waitForWebRevision } from './lib/webReadiness.ts'
@@ -107,25 +108,12 @@ async function deployCentrifugo(client: DokployClient, prefix: string, number: s
   )
   if (details.memoryLimit !== centrifugoMemoryLimit)
     await client.api('application.update', { body: { applicationId, memoryLimit: centrifugoMemoryLimit } })
-  if (!details.domains?.some((domain) => domain.host === host && domain.path === '/connection')) {
-    await client.api('domain.create', {
-      body: {
-        applicationId,
-        host,
-        path: '/connection',
-        port: centrifugoPort,
-        https: true,
-        certificateType: 'letsencrypt',
-        domainType: 'application',
-      },
-    })
-  }
+  if (!details.domains?.some((domain) => domain.host === host && domain.path === '/connection'))
+    await client.api('domain.create', { body: httpsDomain(applicationId, host, '/connection', centrifugoPort) })
   await client.api('application.saveDockerProvider', {
     body: { applicationId, dockerImage: centrifugoImage, username: null, password: null, registryUrl: null },
   })
-  const env = Object.entries(centrifugoEnvironment(secret, `https://${host}`))
-    .map(([key, value]) => `${key}=${value}`)
-    .join('\n')
+  const env = environmentText(centrifugoEnvironment(secret, `https://${host}`))
   await client.api('application.saveEnvironment', {
     body: { applicationId, env, buildArgs: null, buildSecrets: null, createEnvFile: false },
   })

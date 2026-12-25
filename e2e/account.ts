@@ -219,7 +219,8 @@ export async function followLink(link: Locator, url: string | RegExp) {
   }).toPass({ timeout: 10_000 })
 }
 
-const spellingSource = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replaceAll(/['’]/g, "['’]")
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const spellingSource = (text: string) => escapeRegExp(text).replaceAll(/['’]/g, "['’]")
 
 /**
  * Matches a catalogue name in either catalogue's spelling (`C'tan` or `C’tan`, `Bloat-drone` or `Bloat-Drone`); keep UI copy out
@@ -279,9 +280,11 @@ export function recordSaves(page: Page) {
   return saves
 }
 
+const builderSaved = (page: Page) => expect(page.locator('[data-roster-builder]')).toHaveAttribute('data-saving', 'false')
+
 export async function waitForRosterSave(page: Page, action: () => Promise<unknown>, expectedText?: string) {
   // Lets an earlier autosave finish first, or its response would satisfy the waiter for a later change.
-  await expect(page.locator('[data-roster-builder]')).toHaveAttribute('data-saving', 'false')
+  await builderSaved(page)
   // Whichever tab holds the sync lease sends the save, so listen across the whole context.
   const saved = page
     .context()
@@ -294,7 +297,7 @@ export async function waitForRosterSave(page: Page, action: () => Promise<unknow
     )
   await action()
   await saved
-  await expect(page.locator('[data-roster-builder]')).toHaveAttribute('data-saving', 'false')
+  await builderSaved(page)
 }
 
 /**
@@ -302,8 +305,7 @@ export async function waitForRosterSave(page: Page, action: () => Promise<unknow
  * carries it.
  */
 export async function renameRoster(page: Page, name: string) {
-  const builder = page.locator('[data-roster-builder]')
-  await expect(builder).toHaveAttribute('data-saving', 'false')
+  await builderSaved(page)
   let saved = false
   const onResponse = (response: Response) => {
     if (response.ok() && isRosterSave(response.request()) && response.request().postData()?.includes(name)) saved = true
@@ -319,7 +321,7 @@ export async function renameRoster(page: Page, name: string) {
   } finally {
     page.context().off('response', onResponse)
   }
-  await expect(builder).toHaveAttribute('data-saving', 'false')
+  await builderSaved(page)
 }
 
 export async function saveAlert(editor: Locator, ability: string) {
@@ -332,7 +334,7 @@ export async function saveAlert(editor: Locator, ability: string) {
     })
   await editor.getByRole('button', { name: 'Save alert' }).click()
   await saved
-  await expect(editor.page().locator('[data-roster-builder]')).toHaveAttribute('data-saving', 'false')
+  await builderSaved(editor.page())
 }
 
 export async function addUnit(page: Page, name: string) {
@@ -501,8 +503,6 @@ export async function seededRoster(
 
 export const BATTLE_PAGE = /\/battles\/(?!join\/)[^/?#]+$/
 
-const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-
 export async function accountName(page: Page) {
   const label = await page.locator('button[aria-label^="Account menu for "]').first().getAttribute('aria-label')
   if (!label) throw new Error('The page must be signed in.')
@@ -556,8 +556,10 @@ export async function closeSetup(dialog: Locator) {
 export const armyPlace = (page: Page, side: 0 | 1) =>
   onPhone(page) ? page.locator(`[data-setup-row^="army-"][data-row-side="${side}"]`) : sideCard(page, side)
 
+const armyDialog = (page: Page) => page.getByRole('dialog').filter({ has: page.getByRole('switch', { name: /^Battle ready for / }) })
+
 export async function openArmy(page: Page, side: 0 | 1 = 0, name?: string) {
-  const dialog = page.getByRole('dialog').filter({ has: page.getByRole('switch', { name: /^Battle ready for / }) })
+  const dialog = armyDialog(page)
   const place = name ? armyPlace(page, side).filter({ hasText: name }) : armyPlace(page, side)
   await retryUntilVisible(dialog, () =>
     place
@@ -577,14 +579,17 @@ async function playWithoutPack(page: Page) {
   await expect(setupRow(page, 'pack')).toContainText('Scored by hand')
 }
 
+const playersDialog = (page: Page) => page.getByRole('dialog', { name: /^(Add your opponent|Players)$/ })
+const openPlaces = (page: Page) => page.locator('[data-setup-row^="place-"][data-done="false"]')
+
 export async function shareBattleLink(page: Page) {
-  const dialog = page.getByRole('dialog', { name: /^(Add your opponent|Players)$/ })
+  const dialog = playersDialog(page)
   const link = dialog.locator('p.font-mono')
   await expect(async () => {
     if (/^https?:/.test((await link.textContent({ timeout: 500 }).catch(() => '')) ?? '')) return
     if (!(await dialog.isVisible())) {
       const open = onPhone(page)
-        ? page.locator('[data-setup-row^="place-"][data-done="false"]').getByRole('button').first()
+        ? openPlaces(page).getByRole('button').first()
         : page.getByRole('button', { name: /^(Share a link|Show the link|Add them|Add your .+)$/ }).first()
       await open.click({ timeout: 1_000 })
     }
@@ -613,8 +618,6 @@ export async function joinBattle(page: Page, link: string, side: 0 | 1) {
   }).toPass({ timeout: 30_000 })
 }
 
-const openPlaces = (page: Page) => page.locator('[data-setup-row^="place-"][data-done="false"]')
-
 export async function addAllyPlace(page: Page, side: 0 | 1) {
   const dialog = await openSetup(page, 'format')
   const add = dialog.locator(`[data-format-side="${side}"]`).getByRole('button', { name: 'Add ally' })
@@ -631,7 +634,7 @@ export async function addAllyPlace(page: Page, side: 0 | 1) {
 }
 
 export async function playBothSides(page: Page) {
-  const dialog = page.getByRole('dialog', { name: /^(Add your opponent|Players)$/ })
+  const dialog = playersDialog(page)
   await expect(setupRow(page, 'pack')).toBeVisible()
   await expect(async () => {
     if ((await openPlaces(page).count()) === 0) return
@@ -750,7 +753,7 @@ export async function attachRoster(page: Page, name: string, { forPlayer, side }
         name: player === undefined ? /^Choose army( for .+)?$/ : new RegExp(`^Choose army( for ${escapeRegExp(player)})?$`),
       })
   const attached = place.getByText(name, { exact: true }).filter({ visible: true }).first()
-  const army = page.getByRole('dialog').filter({ has: page.getByRole('switch', { name: /^Battle ready for / }) })
+  const army = armyDialog(page)
   const chooser = page.getByRole('dialog', { name: /roster$/ })
   const choice = chooser.getByRole('button', { name: new RegExp(`^${escapeRegExp(name)}\\b`) })
   // Choices stay disabled until the server answers, and a stale shared setup leaves the chooser open to press again.
@@ -807,9 +810,12 @@ export async function confirmScoring(prompt: Locator, name: string | RegExp) {
 export const drawPrompt = (page: Page) => page.getByRole('dialog', { name: /secondary missions$/ })
 const owedPrompt = (page: Page) => page.getByRole('dialog', { name: /^Scoring end of (their turn|battle)/ })
 
+const reminderPrompt = (page: Page) => page.getByRole('dialog', { name: /^Battle reminders?$/ })
+const shown = (locator: Locator) => locator.isVisible().catch(() => false)
+
 async function dismissBattleReminder(page: Page) {
-  const reminder = page.getByRole('dialog', { name: /^Battle reminders?$/ })
-  if (!(await reminder.isVisible().catch(() => false))) return false
+  const reminder = reminderPrompt(page)
+  if (!(await shown(reminder))) return false
   await reminder.getByRole('button', { name: /^(Dismiss|End the phase|Continue to end of turn)$/ }).click()
   await expect(reminder).toBeHidden()
   return true
@@ -881,14 +887,19 @@ const cpGainPrompt = (page: Page) => page.getByRole('dialog', { name: 'Command p
 /** Lists with such an ability are asked every command phase; skipping writes no command and leaves CP untouched. */
 async function skipCpGains(page: Page) {
   const prompt = cpGainPrompt(page)
-  for (let guard = 0; guard < 4 && (await prompt.isVisible().catch(() => false)); guard += 1) {
+  for (let guard = 0; guard < 4 && (await shown(prompt)); guard += 1) {
     // The description names the side when the table plays both, so it tells two sides' same ability apart.
     const asked = await prompt.textContent()
     await prompt.getByRole('button', { name: /^Skip .+ for a period$/ }).click()
     await page.getByRole('menuitem', { name: 'This battle', exact: true }).click()
     // A closing dialog still counts as visible, so wait for this one to go rather than for the prompt to hide.
-    await expect.poll(async () => (await prompt.isVisible().catch(() => false)) && (await prompt.textContent()) === asked).toBe(false)
+    await expect.poll(async () => (await shown(prompt)) && (await prompt.textContent()) === asked).toBe(false)
   }
+}
+
+async function settleOwed(prompt: Locator) {
+  await confirmScoring(prompt, /^(Take the turn|Finish battle)$/)
+  await expect(prompt).toBeHidden()
 }
 
 /** Compact prompts leave the board accessible, so a test expecting a particular settlement waits for it before calling this. */
@@ -920,19 +931,43 @@ export async function takeTheTurn(page: Page, { keepChoices = false }: { keepCho
       // The CP prompt waits for every mission choice to close, so it can open only once the last one is skipped.
       await advanceButton(page)
         .or(cpGainPrompt(page))
-        .or(page.getByRole('dialog', { name: /^Battle reminders?$/ }))
+        .or(reminderPrompt(page))
         .first()
         .waitFor({ state: 'visible', timeout: 8_000 })
         .catch(() => undefined)
       return skipCpGains(page)
     }
-    const prompt = seen === 'owed' ? owedPrompt(page) : drawPrompt(page)
-    if (seen === 'drawn') await clearDrawPrompt(prompt)
-    else {
-      await confirmScoring(prompt, /^(Take the turn|Finish battle)$/)
-      await expect(prompt).toBeHidden()
-    }
+    await (seen === 'owed' ? settleOwed(owedPrompt(page)) : clearDrawPrompt(drawPrompt(page)))
   }
+}
+
+const phaseHeading = (page: Page) => page.locator('[data-scoreboard] h1')
+
+/** Answers whatever ending the `before` phase asks, until the board shows the next one. */
+async function settlePhaseEnd(page: Page, before: string | null, dismissReminders: boolean) {
+  const phase = phaseHeading(page)
+  const scoring = page.getByRole('dialog', { name: /^Scoring end of (turn|command|movement|shooting|charge|fight) / })
+  const discard = page.getByRole('dialog', { name: 'Discard tactical secondaries?' })
+  const owed = owedPrompt(page)
+  const prompts = [...(dismissReminders ? [reminderPrompt(page)] : []), scoring, discard, owed]
+  for (let guard = 0; guard < 8; guard += 1) {
+    await expect
+      .poll(async () => {
+        for (const prompt of prompts) if (await shown(prompt)) return true
+        return (await phase.textContent()) !== before
+      })
+      .toBe(true)
+    if ((await phase.textContent()) !== before) break
+    if (dismissReminders && (await dismissBattleReminder(page))) continue
+    if (await shown(scoring)) {
+      await confirmScoring(scoring, /^(Pass the turn|End the phase)$/)
+      await expect(scoring).toBeHidden()
+    } else if (await shown(discard)) {
+      await discard.getByRole('button', { name: 'Keep hand' }).click()
+      await expect(discard).toBeHidden()
+    } else await settleOwed(owed)
+  }
+  await expect.poll(() => phase.textContent()).not.toBe(before)
 }
 
 /** A tactical hand, a reminder and a card that pays as the moment passes each block the board until answered. */
@@ -940,27 +975,16 @@ export async function advance(
   page: Page,
   { dismissReminders = true, keepChoices = false }: { dismissReminders?: boolean; keepChoices?: boolean } = {},
 ) {
-  const reminder = page.getByRole('dialog', { name: /^Battle reminders?$/ })
   for (let guard = 0; guard < 3; guard += 1) {
     if (dismissReminders && (await dismissBattleReminder(page))) continue
     if (!keepChoices) await skipMissionChoices(page)
     await skipCpGains(page)
-    for (const [kind, prompt] of [
-      ['owed', owedPrompt(page)],
-      ['draw', drawPrompt(page)],
-    ] as const) {
-      if (!(await prompt.isVisible().catch(() => false))) continue
-      if (kind === 'draw') await clearDrawPrompt(prompt)
-      else {
-        await confirmScoring(prompt, /^(Take the turn|Finish battle)$/)
-        await expect(prompt).toBeHidden()
-      }
-    }
-    const phase = page.locator('[data-scoreboard] h1')
-    const before = await phase.textContent()
+    if (await shown(owedPrompt(page))) await settleOwed(owedPrompt(page))
+    if (await shown(drawPrompt(page))) await clearDrawPrompt(drawPrompt(page))
+    const before = await phaseHeading(page).textContent()
     // The button stays disabled until the last command lands, and a prompt opening instead hides it.
     const ready = advanceButton(page).and(page.locator(':enabled'))
-    await expect(ready.or(reminder).or(owedPrompt(page)).or(drawPrompt(page)).or(cpGainPrompt(page)).first()).toBeVisible()
+    await expect(ready.or(reminderPrompt(page)).or(owedPrompt(page)).or(drawPrompt(page)).or(cpGainPrompt(page)).first()).toBeVisible()
     // A prompt opening as the turn starts can cover the button; giving up quickly lets the next pass answer it.
     const clicked =
       (await ready.isVisible()) &&
@@ -969,41 +993,7 @@ export async function advance(
         .then(() => true)
         .catch(() => false))
     if (clicked) {
-      const scoring = page.getByRole('dialog', { name: /^Scoring end of (turn|command|movement|shooting|charge|fight) / })
-      const discard = page.getByRole('dialog', { name: 'Discard tactical secondaries?' })
-      const owed = owedPrompt(page)
-      for (let promptGuard = 0; promptGuard < 8; promptGuard += 1) {
-        await expect
-          .poll(async () =>
-            dismissReminders && (await reminder.isVisible().catch(() => false))
-              ? 'reminder'
-              : (await scoring.isVisible().catch(() => false))
-                ? 'scoring'
-                : (await discard.isVisible().catch(() => false))
-                  ? 'discard'
-                  : (await owed.isVisible().catch(() => false))
-                    ? 'owed'
-                    : (await phase.textContent()) === before
-                      ? 'waiting'
-                      : 'advanced',
-          )
-          .not.toBe('waiting')
-        if ((await phase.textContent()) !== before) break
-        if (dismissReminders && (await dismissBattleReminder(page))) continue
-        if (await scoring.isVisible().catch(() => false)) {
-          await confirmScoring(scoring, /^(Pass the turn|End the phase)$/)
-          await expect(scoring).toBeHidden()
-          continue
-        }
-        if (await discard.isVisible().catch(() => false)) {
-          await discard.getByRole('button', { name: 'Keep hand' }).click()
-          await expect(discard).toBeHidden()
-          continue
-        }
-        await confirmScoring(owed, /^(Take the turn|Finish battle)$/)
-        await expect(owed).toBeHidden()
-      }
-      await expect.poll(() => phase.textContent()).not.toBe(before)
+      await settlePhaseEnd(page, before, dismissReminders)
       if (!keepChoices) await skipMissionChoices(page)
       await skipCpGains(page)
       break
@@ -1036,14 +1026,13 @@ export async function startBattle(page: Page, firstSide?: string, takeOpeningTur
   await beginBattle(page, firstSide)
   // The hand's modal hides the board from the accessibility tree, so it is cleared before the phase can be read.
   await expect(
-    page
-      .getByRole('dialog', { name: /secondary missions$/ })
+    drawPrompt(page)
       .or(page.getByRole('heading', { name: 'command phase' }))
       .first(),
   ).toBeVisible()
   if (takeOpeningTurn) {
     if (openingSecondaries.length) {
-      const prompt = page.getByRole('dialog', { name: /secondary missions$/ })
+      const prompt = drawPrompt(page)
       await prompt.getByRole('button', { name: 'Select missions' }).click()
       for (const card of openingSecondaries) await prompt.getByRole('button', { name: `Select ${card}`, exact: true }).click()
       await prompt.getByRole('button', { name: 'Add selected missions' }).click()
@@ -1303,7 +1292,7 @@ export async function makeWarlord(page: Page, unit: string) {
   await expect(make.or(held)).toBeVisible()
   if (await make.isVisible()) await make.click()
   await expect(held).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.locator('[data-roster-builder]')).toHaveAttribute('data-saving', 'false')
+  await builderSaved(page)
   // An idle builder does not mean the saved roster a seal or battle reads holds the Warlord yet.
   const id = new URL(page.url()).pathname.match(/^\/rosters\/([^/]+)$/)?.[1]
   if (!id) return
@@ -1346,5 +1335,3 @@ export function currentTotp(uri: string) {
   const offset = digest.at(-1)! & 0x0f
   return ((digest.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).toString().padStart(6, '0')
 }
-
-/** Leaves only the layout's published distances on, the ones these counts were taken from. */

@@ -113,7 +113,7 @@ export async function overProductionSsh(mode: 'dump' | 'query', argument: string
 }
 
 /** Every account gets the preview password, so any player can be signed in as by their email. */
-export async function loadProductionCopy(file: string) {
+async function loadProductionCopy(file: string) {
   const preview = await runningLocalDevPreview(await realpath(process.cwd()))
   if (!preview?.ready) throw new Error('Start this worktree with just dev before copying production into it')
   const { DATABASE_URL: url } = z
