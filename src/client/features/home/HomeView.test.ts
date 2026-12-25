@@ -200,7 +200,7 @@ describe('battle rows', () => {
 
   it("shows a friend's public game once, as the friend's", () => {
     const markup = render({ friends: [battle('f1')], open: [battle('f1'), battle('p1')] })
-    expect(latest(markup)).toEqual(['Opponent f1', "Friend's game", 'Opponent p1', 'Public game'])
+    expect(latest(markup)).toEqual(["Friend's game", 'Opponent f1', 'Public game', 'Opponent p1'])
   })
 
   it.each<[string, number | undefined, boolean, string | undefined]>([
@@ -216,7 +216,7 @@ describe('battle rows', () => {
     const markup = render({ friends: friends?.pages.flat() ?? [], open: open.flat() })
     const cards: readonly string[] = latest(markup) ?? []
     const at = cards.indexOf('Public game')
-    expect(at === -1 ? undefined : cards[at - 1]).toBe(shown)
+    expect(at === -1 ? undefined : cards[at + 1]).toBe(shown)
   })
 
   type Feeds = { friends: string[]; friendsNext: boolean; open: string[][]; openNext: boolean; failed?: boolean }
