@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.370.1 (2026-12-25)
+
+### Patch Changes
+
+- db80c6b: [assistant] When the simulator can't work out a melee, assistants now list the rules that only let destroyed models fight back as not calculated.
+
 ## 0.370.0 (2026-12-25)
 
 ### Minor Changes
