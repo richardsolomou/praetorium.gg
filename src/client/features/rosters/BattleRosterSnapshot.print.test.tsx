@@ -38,7 +38,12 @@ it.each([{ patrols: [] }, null])('prints a fielded Combat Patrol once its factio
   const roster = {
     name: 'Strike',
     text: '',
-    built: { catalogueId: 'cat', detachmentIds: ['combat-patrol:host.strike'], limit: 0, units: [] },
+    built: {
+      catalogueId: 'cat',
+      detachmentIds: ['combat-patrol:host.strike'],
+      limit: 0,
+      units: [{ key: '0-patrol', name: 'Strike Squad', points: 0, models: 1, group: 'other' }],
+    },
   } as unknown as Roster
   const root = createRoot(document.createElement('div'))
   await act(async () => {

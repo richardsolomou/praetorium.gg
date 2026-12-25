@@ -111,12 +111,12 @@ it('opens a Combat Patrol unit on its own stats, strikes out what nobody still c
   expect(detail?.querySelector('[data-characteristic="M"]')?.textContent).toContain('6"')
   expect([...detail!.querySelectorAll('[data-fallen]')].map((row) => row.querySelector('h3')?.textContent)).toEqual(['Plasma gun'])
   expect([...container.querySelectorAll('button')].filter((each) => each.getAttribute('aria-label')?.startsWith('Simulate'))).toEqual([])
-  await unmount()
+  unmount()
 })
 
 it('opens no Combat Patrol unit while its release records no stats', async () => {
   const { container, button, unmount } = await openUnits(false)
   expect(container.textContent).toContain('Strike Squad')
   expect(button('Strike Squad')).toBeUndefined()
-  await unmount()
+  unmount()
 })
