@@ -46,9 +46,6 @@ export function resetPlayQuotaPause() {
  */
 const TOKEN_CHARACTERS = /^[\w.+/=-]+$/
 
-/** What a log may say of a token: never any of its text, only how many dots it has and its length, rounded up to a kilobyte. */
-const tokenShape = (token: string) => ({ dots: token.split('.').length - 1, kilobytes: Math.ceil(token.length / 1024) })
-
 /** What a shell sends to prove a verified start came from it: an App Attest assertion, or a Play Integrity token. */
 export type NativeStartProof = { keyId?: string; assertion?: string; integrityToken?: string }
 
@@ -202,19 +199,14 @@ function playIntegrity(environment: NodeJS.ProcessEnv, log: Log, decode?: (token
   return {
     project,
     verify: async (proof: NativeStartProof, clientData: string): Promise<NativeProofOutcome> => {
-      const { integrityToken } = proof
-      if (!integrityToken) return 'malformed_proof'
       // Each decode spends Play's daily quota. What bounds that is the start's rate limit, single-use nonce and token length:
       // a forged token can take any shape, so this drops only text that no token could be.
-      if (!TOKEN_CHARACTERS.test(integrityToken)) {
-        log('native_play_integrity_failed', { reason: 'malformed_proof', ...tokenShape(integrityToken) })
-        return 'malformed_proof'
-      }
+      if (!proof.integrityToken || !TOKEN_CHARACTERS.test(proof.integrityToken)) return 'malformed_proof'
       if (playQuotaPaused()) return 'quota_spent'
       const requestHash = createHash('sha256').update(clientData, 'utf8').digest('hex')
       const asked = Date.now()
       try {
-        return playVerdictOutcome(await verdictOf(integrityToken), { packageName: APP_ID, requestHash, certificates })
+        return playVerdictOutcome(await verdictOf(proof.integrityToken), { packageName: APP_ID, requestHash, certificates })
       } catch (error) {
         if (error instanceof PlayQuotaSpent) {
           // Until the reset after the request: a pause that ended sooner would offer Android a start that fails again, and
@@ -223,9 +215,9 @@ function playIntegrity(environment: NodeJS.ProcessEnv, log: Log, decode?: (token
           log('native_play_integrity_quota_spent')
           return 'quota_spent'
         }
-        // The reason, status and token's shape alone: an error's own message can quote the token or Google's answer.
+        // The reason and status alone: an error's own message can quote the token or Google's answer.
         const failed = error instanceof PlayDecodeFailed ? error : new PlayDecodeFailed('decode_error')
-        log('native_play_integrity_failed', { reason: failed.reason, status: failed.status, ...tokenShape(integrityToken) })
+        log('native_play_integrity_failed', { reason: failed.reason, status: failed.status })
         return failed.reason
       }
     },
