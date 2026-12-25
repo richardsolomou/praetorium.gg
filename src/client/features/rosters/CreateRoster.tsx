@@ -1,88 +1,32 @@
-import { useQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 import { Plus } from 'lucide-react'
-import { useEffect, useEffectEvent, useState } from 'react'
-import { posthog } from 'posthog-js'
 import { Button } from '@/components/ui/button'
-import { DEFAULT_PLAYER_DEFAULTS } from '../../../core/playerDefaults'
-import { playerDefaultsQuery } from '../../queries'
+import { buttonClass } from '../../components/buttonClass'
 import { advanceOnboarding } from '../onboarding/onboarding'
-import { EMPTY_SETUP } from './guestDraft'
-import { useNewRoster } from './newRoster'
-import { RosterSetupDialog, type RosterSetupFactionOption } from './RosterSetupDialog'
-import type { MissionReference } from './rosterStart'
 
 /**
- * `limit` starts the new list at a size the reader is filtering by, such as the one a sealed event asked for. `blocked`
- * replaces the setup for a visitor who already keeps their one list on this device. `starting` opens the setup once
- * the page knows whether this device keeps one, and `onStarted` then clears the request.
+ * The way to a new roster's page. `limit` starts the list at a size the reader is filtering by, such as the one a sealed
+ * event asked for. `blocked` answers a visitor who already keeps their one list on this device.
  */
-export function CreateRoster({
-  factionOptions,
-  limit,
-  blocked,
-  starting,
-  onStarted,
-  reference: arrivingReference,
-}: {
-  factionOptions: RosterSetupFactionOption[]
-  limit?: number
-  blocked?: () => void
-  starting?: boolean
-  onStarted?: () => void
-  reference?: MissionReference
-}) {
-  const [open, setOpen] = useState(false)
-  const [reference, setReference] = useState<MissionReference>()
-  const create = useNewRoster(reference)
-  const { data: defaults = DEFAULT_PLAYER_DEFAULTS } = useQuery({ ...playerDefaultsQuery(), enabled: !create.guest })
-  const initial = { ...EMPTY_SETUP, visibility: defaults.rosterVisibility, limit: limit ?? defaults.battleSize }
-  const started = (source?: MissionReference) => {
-    posthog.capture('roster_creation_started', source ? { reference: source } : undefined)
-    advanceOnboarding('roster', 'roster-start', 'roster-faction')
-  }
-  const begin = () => {
-    if (blocked) return blocked()
-    setReference(undefined)
-    started()
-    setOpen(true)
-  }
-  const arriving = Boolean(starting)
-  const [arrivingFrom, setArrivingFrom] = useState(false)
-  if (arriving !== arrivingFrom) {
-    setArrivingFrom(arriving)
-    if (arriving && !blocked) {
-      setReference(arrivingReference)
-      setOpen(true)
-    }
-  }
-  const arrive = useEffectEvent(() => {
-    onStarted?.()
-    if (blocked) blocked()
-    else started(arrivingReference)
-  })
-  useEffect(() => {
-    if (arriving) arrive()
-  }, [arriving])
-
-  return (
+export function CreateRoster({ limit, blocked }: { limit?: number; blocked?: () => void }) {
+  const face = (
     <>
-      <Button data-onboarding="create-roster" onClick={begin}>
-        <Plus /> New roster
-      </Button>
-      <RosterSetupDialog
-        // The dialog reads its value once, so defaults that arrive later start it again.
-        key={`${initial.visibility}-${initial.limit}`}
-        mode="create"
-        guest={create.guest}
-        open={open}
-        onOpenChange={setOpen}
-        factionOptions={factionOptions}
-        value={initial}
-        hasUnits={false}
-        pending={create.pending}
-        saveError={create.saveError}
-        onSave={(setup) => create.start(setup)}
-      />
+      <Plus /> New roster
     </>
+  )
+  return blocked ? (
+    <Button data-onboarding="create-roster" onClick={blocked}>
+      {face}
+    </Button>
+  ) : (
+    <Link
+      to="/rosters/new"
+      search={limit ? { limit } : {}}
+      data-onboarding="create-roster"
+      className={buttonClass()}
+      onClick={() => advanceOnboarding('roster', 'roster-start', 'roster-faction')}
+    >
+      {face}
+    </Link>
   )
 }

@@ -672,12 +672,13 @@ function PointsListBuilder({
     }),
     [held, limitUnlocks, listFrozen, pricePending, unitLimits],
   )
-  const { openSetup, convertSetup, setupDialog, pendingSetupKey } = useRosterSetupEditor({
+  const { openSetup, convertSetup, editDetachments, setupBar, setupDialog, pendingSetupKey } = useRosterSetupEditor({
     workspacePath,
     editable,
     guest,
     savedId,
     setup,
+    setSetup,
     listName,
     label,
     faction,
@@ -1012,6 +1013,7 @@ function PointsListBuilder({
           }
           disposition={frozen ? disposition : priced?.disposition}
           dispositions={frozen ? undefined : priced?.dispositions}
+          setupBar={building && !frozen ? setupBar : undefined}
           actions={
             <>
               <GuideHelp task="roster-editor">Roster guide</GuideHelp>
@@ -1044,7 +1046,6 @@ function PointsListBuilder({
                   ) : undefined
                 }
                 onAsk={account.ask}
-                onSetup={openSetup}
                 onShare={() => setSharing(true)}
                 onLend={() => setLending(true)}
                 onDelete={() => setDeleting(true)}
@@ -1068,7 +1069,10 @@ function PointsListBuilder({
             lentBy={lentBy}
             edition={faction?.edition}
             currentRules={currentRules ? rulesVersionDetails(currentRules).name : null}
-            onSetup={openSetup}
+            onSetup={() => {
+              leaveRead()
+              editDetachments()
+            }}
             onConvert={editable ? convertSetup : undefined}
             detachmentError={priced?.detachmentError}
             savedAt={conversionRow}

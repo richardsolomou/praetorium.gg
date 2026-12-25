@@ -9,26 +9,16 @@ const DATASHEET = '/factions/necrons/datasheets/imotekh-the-stormlord'
 async function addFromDatasheet(page: Page, datasheet = DATASHEET) {
   await page.goto(datasheet)
   await page.waitForLoadState('networkidle')
-  // Read before the setup dialog opens, which hides the page behind it.
+  // Read before the page is left for the builder.
   const name = (await page.getByRole('heading', { level: 1 }).first().textContent())?.trim() ?? ''
   await page.getByRole('button', { name: 'Add to roster', exact: true }).click()
   return name
 }
 
-/** Finishes the roster setup a datasheet's Add to roster opened, on a detachment and Take and Hold. */
-async function createFromSetup(page: Page, detachment: string) {
-  const setup = page.getByRole('dialog', { name: 'Create roster' })
-  await setup.getByRole('button', { name: `Select ${detachment}`, exact: true }).click()
-  await setup.getByRole('group', { name: 'Force disposition' }).getByRole('button', { name: 'Take and Hold', exact: true }).click()
-  await setup.getByRole('button', { name: 'Create roster', exact: true }).click()
-}
-
 /** A reader of one datasheet reaches the builder with that unit, under the roster's own limits. */
 test('a visitor starts a roster from a datasheet and is told when it cannot take another copy', async ({ page }) => {
   await addFromDatasheet(page)
-  const setup = page.getByRole('dialog', { name: 'Create roster' })
-  await expect(setup.getByRole('combobox', { name: 'Faction' })).toHaveText(/Necrons/)
-  await createFromSetup(page, 'Awakened Dynasty')
+  await expect(page.getByRole('combobox', { name: 'Faction' })).toHaveText(/Necrons/)
   await expect(page).toHaveURL(/\/rosters\/[^/]+$/)
   await expect(page.locator('[data-unit]').filter({ hasText: 'Imotekh the Stormlord' })).toHaveCount(1)
   // Edits are kept once they settle, so leaving waits for the stored draft to hold the unit.
@@ -77,9 +67,6 @@ test('a conditional core ability explains its grant first in the reference and r
   await page.getByRole('heading', { name: unit, exact: true }).tap()
 
   await page.getByRole('button', { name: 'Add to roster', exact: true }).click()
-  const setup = page.getByRole('dialog', { name: 'Create roster' })
-  await setup.getByRole('button', { name: 'Select Champions of Contagion', exact: true }).click()
-  await setup.getByRole('button', { name: 'Create roster', exact: true }).click()
   const row = page.locator(`[data-unit="${unit}"]`)
   await row.getByRole('button', { name: unit, exact: true }).click()
   await page.locator('aside[aria-label="Loadout"]').getByRole('button', { name: 'Lone Operative*', exact: true }).tap()
@@ -90,7 +77,6 @@ test('a visitor who started a list at the end of a datasheet is offered it again
   await page.goto(DATASHEET)
   await page.waitForLoadState('networkidle')
   await page.getByRole('button', { name: 'Add to a list', exact: true }).click()
-  await createFromSetup(page, 'Awakened Dynasty')
   await expect(page.locator('[data-unit]').filter({ hasText: 'Imotekh the Stormlord' })).toHaveCount(1)
   await expect.poll(() => guestDraft(page)).toContain('"picks":[{')
   const draftUrl = page.url()
@@ -100,22 +86,20 @@ test('a visitor who started a list at the end of a datasheet is offered it again
   await expect(page).toHaveURL(draftUrl)
 })
 
-test('a visitor starts a roster from a faction page with that faction chosen', async ({ page }) => {
-  await page.goto('/factions/necrons')
-  const setup = page.getByRole('dialog', { name: 'Create roster' })
-  await retryUntilVisible(setup, () => page.getByRole('button', { name: 'Start a roster', exact: true }).click())
-  await expect(setup.getByRole('combobox', { name: 'Faction' })).toHaveText(/Necrons/)
+test('a visitor starts a roster from a detachment page with its army already chosen', async ({ page }) => {
+  await page.goto('/factions/necrons/detachments/cryptek-conclave')
+  const faction = page.getByRole('combobox', { name: 'Faction' })
+  await retryUntilVisible(faction, () => page.getByRole('button', { name: 'Start a roster', exact: true }).click())
+  await expect(faction).toHaveText(/Necrons/)
+  await expect(page.getByRole('button', { name: 'Detachments: Cryptek Conclave', exact: true })).toBeVisible()
 })
 
-test('a mission page opens a new roster setup on the rosters page', async ({ page }) => {
+test('a mission page opens a new roster, and leaving it keeps no empty list', async ({ page }) => {
   await page.goto('/missions/chapter-approved-2026-2027')
-  const setup = page.getByRole('dialog', { name: 'Create roster' })
-  await retryUntilVisible(setup, () => page.getByRole('link', { name: 'Build a roster' }).click())
-  await expect(page).toHaveURL(/\/rosters$/)
-  await setup.getByRole('button', { name: 'Cancel', exact: true }).click()
-  await page.reload()
-  await expect(page.getByRole('button', { name: 'New roster' })).toBeVisible()
-  await expect(setup).toBeHidden()
+  await page.getByRole('link', { name: 'Build a roster' }).click()
+  await expect(page.getByRole('heading', { name: 'New roster', exact: true })).toBeVisible()
+  await page.goto('/rosters')
+  await expect(page.getByRole('heading', { name: 'No rosters yet' })).toBeVisible()
 })
 
 test('a datasheet opens the simulator on the side the reader picks', async ({ page }) => {

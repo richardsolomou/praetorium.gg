@@ -1,5 +1,15 @@
 import { expect, test, type Page } from './test'
-import { armyPlace, savedArmy, setupRow, sideCard, waitForRosterSave, openRosterSetup, practiceBattle, desktopContext } from './account'
+import {
+  armyPlace,
+  savedArmy,
+  setupRow,
+  sideCard,
+  waitForRosterSave,
+  practiceBattle,
+  desktopContext,
+  openSetupPart,
+  setupReview,
+} from './account'
 import { expectNoHorizontalOverflow } from './builder.harness'
 import { screenshot } from './screenshots'
 
@@ -11,12 +21,9 @@ async function openArmy(page: Page, name: string) {
 }
 
 async function setBudget(page: Page, budget: string) {
-  const setup = await openRosterSetup(page)
+  const setup = await openSetupPart(page, 'Battle size')
   await setup.getByLabel('Points limit').fill(budget)
-  await setup.getByRole('button', { name: 'Review changes' }).click()
-  const review = page.getByRole('dialog', { name: 'Review roster changes' })
-  await expect(review.getByLabel('Roster change preview')).toBeVisible()
-  return review
+  await setup.getByRole('button', { name: 'Set limit', exact: true }).click()
 }
 
 const phone = { width: 390, height: 900 }
@@ -38,27 +45,33 @@ test('a custom points budget is validated, enforced, saved and fielded', async (
   const points = page.locator('[data-stat="points"]')
   await expect(points).toContainText('/2000')
 
-  const setup = await openRosterSetup(page)
-  // The size's own points show as the box's placeholder, so an empty box plays the full size.
-  const budget = setup.getByLabel('Points limit')
-  await expect(budget).toHaveValue('')
-  await expect(budget).toHaveAttribute('placeholder', '2000')
   await atEachWidth(page, async (width) => {
+    // A phone holds the picker in a sheet, so each width opens its own.
+    const setup = await openSetupPart(page, 'Battle size')
+    // The size's own points show as the box's placeholder, so an empty box plays the full size.
+    const budget = setup.getByLabel('Points limit')
+    const set = setup.getByRole('button', { name: 'Set limit', exact: true })
+    await expect(budget).toHaveValue('')
+    await expect(budget).toHaveAttribute('placeholder', '2000')
     for (const [typed, problem] of [
       ['abc', 'Enter a whole number of points.'],
       ['499', 'Choose between 500 and 10,000 points.'],
     ]) {
       await budget.fill(typed)
       await expect(setup.getByRole('alert').filter({ hasText: problem })).toBeVisible()
-      await expect(setup.getByRole('button', { name: 'Review changes' })).toBeDisabled()
+      await expect(set).toBeDisabled()
     }
     await budget.fill('1000')
     await expect(setup.getByRole('alert')).toHaveCount(0)
+    await expect(set).toBeEnabled()
     await screenshot(setup, `budget-setup-${width}.png`)
+    await page.keyboard.press('Escape')
+    await expect(setup).toBeHidden()
   })
-  await setup.getByRole('button', { name: 'Cancel', exact: true }).click()
 
-  let review = await setBudget(page, '1000')
+  await setBudget(page, '1000')
+  const review = setupReview(page)
+  await expect(review.getByLabel('Roster change preview')).toBeVisible()
   await atEachWidth(page, async (width) => {
     await expect(review.getByRole('region', { name: 'Setup changes' })).not.toContainText('Battle size')
     await expect(review).toContainText('2000 → 1000')
@@ -87,13 +100,9 @@ test('a custom points budget is validated, enforced, saved and fielded', async (
   await operator.saveRoster({ ...stale, name: `${name} renamed`, automaticName: false, now: Date.now() })
   expect(await operator.roster(id)).toMatchObject({ name: `${name} renamed`, pointsBudget: 1000 })
   await page.reload()
-  review = await setBudget(page, '2500')
-  await atEachWidth(page, async () => {
-    await expect(page.getByLabel('List name')).toHaveValue(`${name} renamed`)
-    await expect(review).toContainText('1000 → 2500')
-    await expect(review).toContainText('No reported legality problems.')
-  })
-  await waitForRosterSave(page, () => review.getByRole('button', { name: 'Confirm changes' }).click())
+  await expect(page.getByLabel('List name')).toHaveValue(`${name} renamed`)
+  // A larger limit costs the list nothing, so it saves without a review.
+  await waitForRosterSave(page, () => setBudget(page, '2500'))
   await atEachWidth(page, async () => {
     await expect(points).toContainText('/2500')
     await expect(page.getByText('Within the points limit', { exact: true })).toBeAttached()

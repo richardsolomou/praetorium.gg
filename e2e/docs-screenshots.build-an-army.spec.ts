@@ -1,20 +1,19 @@
 import { expect, test } from './test'
-import { signUp, renameRoster, addUnit, chooseFaction, visitorSetup } from './account'
+import { signUp, renameRoster, addUnit, buildFaction, openSetupPart } from './account'
 import { capture, docsScreenshots } from './docsScreenshots'
 
 docsScreenshots()
 
 test('build an army screenshots', async ({ page }) => {
   await signUp(page, 'Docs player')
-  const setup = await visitorSetup(page)
-  await chooseFaction(setup, 'Space Marines')
-  await setup.getByRole('button', { name: /^Select Gladius Task Force$/ }).click()
-  const dispositions = setup.getByRole('group', { name: 'Force disposition' })
-  await dispositions.getByRole('button').first().click()
-  await capture('build-an-army-setup', setup, dispositions)
-
-  await setup.getByRole('button', { name: 'Create roster' }).click()
-  await page.waitForURL(/\/rosters\/[^/]+$/)
+  await page.goto('/rosters/new')
+  await capture('build-an-army-new', page.locator('main'), page.getByRole('button', { name: 'Build Space Marines', exact: true }))
+  await buildFaction(page, 'Space Marines')
+  const setup = await openSetupPart(page, 'Detachments')
+  const gladius = setup.getByRole('button', { name: 'Select Gladius Task Force', exact: true })
+  await gladius.click()
+  await capture('build-an-army-setup', page.locator('body'), page.locator('[data-slot="roster-setup-bar"]'))
+  await setup.getByRole('button', { name: 'Done', exact: true }).click()
   await renameRoster(page, 'Gladius strike force')
 
   const picker = page.getByLabel('Add a unit')
@@ -50,7 +49,4 @@ test('build an army screenshots', async ({ page }) => {
   await expect(loadout).toBeHidden()
   const footer = page.locator('footer').filter({ hasText: 'must be attached to a Bodyguard unit' })
   await capture('build-an-army-validation', footer, footer.locator('ul'))
-
-  await page.getByRole('button', { name: 'Roster actions', exact: true }).click()
-  await capture('build-an-army-roster-menu', page.locator('main'), page.getByRole('menuitem', { name: 'Edit roster setup', exact: true }))
 })

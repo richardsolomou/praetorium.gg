@@ -12,7 +12,6 @@ import {
   copyRoster,
   deleteRoster,
   exportRoster,
-  saveRoster,
   savedRosterPage,
   setRosterArchived,
   setRosterLocked,
@@ -26,7 +25,6 @@ import { shareLink } from '../../nativeBridge'
 import type { RosterSetupReview } from './rosterSetupReview'
 import { exportInput } from './rosterDraft'
 import { claimInput, clearGuestDraft, type GuestDraft } from './guestDraft'
-import { keepReviewedDraft } from './reviewedGuestDraft'
 
 /** One saved list, as the library reads it back. */
 export type SavedRoster = QueryData<typeof savedRosterSummariesQuery>[number]
@@ -132,22 +130,6 @@ export function useRosterActions(
     onSuccess: (code) => setExchangeCode(code),
   })
 
-  const update = useMutation({
-    mutationFn: async (review: RosterSetupReview) => {
-      const kept = onDevice(review.candidate)
-      if (!kept) return saveRoster({ data: review.candidate }, review.source, review.ownerId, review.serverSave)
-      if (!keepReviewedDraft(kept.guest, review.candidate, review.source)) throw new Error('This browser could not keep the roster.')
-      kept.onChanged()
-      return null
-    },
-    onSuccess: refresh,
-  })
-
-  const convertAsVariant = useMutation({
-    mutationFn: (review: RosterSetupReview) => convertAsVariantOf(review),
-    onSuccess: refresh,
-  })
-
   /**
    * Copies a link, making the list unlisted first when it is not already.
    *
@@ -188,8 +170,6 @@ export function useRosterActions(
     batch,
     take,
     exchange,
-    update,
-    convertAsVariant,
     share,
     print: (id: string) => window.open(`/rosters/${id}?print=true`, '_blank'),
     shareFeedback,
@@ -207,7 +187,7 @@ export type RosterActions = ReturnType<typeof useRosterActions>
  * A visitor's list, which the library lists beside nothing else: its actions change browser storage rather than the
  * server, and `points` is its row's price, since no saved page prices it.
  */
-export type DeviceRoster = { guest: GuestDraft; points: number | null; onChanged: () => void; onRemoved: () => void }
+export type DeviceRoster = { guest: GuestDraft; points: number | null; onRemoved: () => void }
 
 /** A reviewed conversion saved beside its original, which keeps its rules version. */
 export async function convertAsVariantOf(review: RosterSetupReview) {

@@ -5,14 +5,12 @@ import {
   signUp,
   uniqueName,
   expectNoPageOverflow,
-  openRosterSetup,
   setRosterAccess,
-  visitorSetup,
   recordSaves,
-  chooseLibraryAction,
   openLibraryShare,
   openRosterShare,
   PHONE,
+  retryUntilVisible,
 } from './account'
 import { savedWork } from './storage'
 
@@ -38,32 +36,19 @@ test('a private roster can be shared, indexed only while public, and made privat
   )
   await chooseRosterDefault(page, 'Private')
   await page.setViewportSize({ width: 390, height: 900 })
-  const creation = await visitorSetup(page)
-  await expect(creation.getByRole('combobox', { name: 'Access' }).locator('[data-slot="select-value"]')).toHaveText('Private')
-  await expect(creation).toContainText('You and friends you lend it to. A battle still shows the list as it was fielded')
-  await creation.locator('#setup-visibility-reach').scrollIntoViewIfNeeded()
-  await expect(creation.locator('#setup-visibility-reach')).toBeInViewport()
-  await creation.getByRole('button', { name: 'Cancel', exact: true }).click()
   await page.setViewportSize({ width: 1440, height: 900 })
   await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Shareable roster' })
-  const privateSetup = await openRosterSetup(page)
-  await expect(privateSetup.getByRole('combobox', { name: 'Access' }).locator('[data-slot="select-value"]')).toHaveText('Private')
-  await expect(privateSetup).toContainText('You and friends you lend it to. A battle still shows the list as it was fielded')
-  await page.setViewportSize({ width: 390, height: 900 })
-  await privateSetup.locator('#setup-visibility-reach').scrollIntoViewIfNeeded()
-  await expect(privateSetup.locator('#setup-visibility-reach')).toBeInViewport()
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await privateSetup.getByRole('button', { name: 'Cancel', exact: true }).click()
-  await page.getByRole('link', { name: 'Awakened Dynasty', exact: true }).click()
-  await page.getByRole('button', { name: 'Start a roster', exact: true }).click()
-  const referenceSetup = page.getByRole('dialog', { name: 'Create roster' })
-  await expect(referenceSetup.getByRole('combobox', { name: 'Access' }).locator('[data-slot="select-value"]')).toHaveText('Private')
-  await expect(referenceSetup).toContainText('You and friends you lend it to. A battle still shows the list as it was fielded')
-  await page.setViewportSize({ width: 390, height: 900 })
-  await referenceSetup.locator('#setup-visibility-reach').scrollIntoViewIfNeeded()
-  await expect(referenceSetup.locator('#setup-visibility-reach')).toBeInViewport()
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await referenceSetup.getByRole('button', { name: 'Cancel', exact: true }).click()
+  const rosterShareDialog = await openRosterShare(page)
+  await expect(rosterShareDialog.getByRole('radio', { name: /^Private/ })).toBeChecked()
+  await expect(rosterShareDialog).toContainText('You and friends you lend it to. A battle still shows the list as it was fielded')
+  await page.keyboard.press('Escape')
+  // A list started from a reference page takes the player's default without asking.
+  await page.goto('/factions/necrons/detachments/awakened-dynasty')
+  await retryUntilVisible(page.getByRole('combobox', { name: 'Faction' }), () =>
+    page.getByRole('button', { name: 'Start a roster', exact: true }).click(),
+  )
+  await expect((await openRosterShare(page)).getByRole('radio', { name: /^Private/ })).toBeChecked()
+  await page.keyboard.press('Escape')
   await page.goto('/profile')
   const privateDefault = page.getByRole('group', { name: 'Roster visibility' }).getByRole('button', { name: /^Private/ })
   await expect(privateDefault).toContainText('You and friends you lend it to. A battle still shows the list as it was fielded')
@@ -76,13 +61,6 @@ test('a private roster can be shared, indexed only while public, and made privat
   const row = page.locator('[data-roster="Shareable roster"]')
 
   await page.setViewportSize({ width: 390, height: 900 })
-  await chooseLibraryAction(page, 'Shareable roster', 'Edit roster setup')
-  const librarySetup = page.getByRole('dialog', { name: 'Edit roster setup' })
-  await expect(librarySetup.getByRole('combobox', { name: 'Access' }).locator('[data-slot="select-value"]')).toHaveText('Private')
-  await expect(librarySetup).toContainText('You and friends you lend it to. A battle still shows the list as it was fielded')
-  await librarySetup.locator('#setup-visibility-reach').scrollIntoViewIfNeeded()
-  await expect(librarySetup.locator('#setup-visibility-reach')).toBeInViewport()
-  await librarySetup.getByRole('button', { name: 'Cancel', exact: true }).click()
   // Both the right-click and overflow menus reach the same share dialog, which fits a phone.
   for (const menu of ['context', 'overflow']) {
     if (menu === 'context') await row.click({ button: 'right' })
@@ -127,7 +105,7 @@ test('a private roster can be shared, indexed only while public, and made privat
 
   await page.keyboard.press('Escape')
   await page.setViewportSize({ width: 1440, height: 900 })
-  await setRosterAccess(page, 'Public — listed on your profile', 'public')
+  await setRosterAccess(page, 'Public')
   const { pathname } = new URL(sharedUrl)
   await page.goto(`${pathname}?print=true`)
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', new URL(pathname, page.url()).href)
@@ -161,29 +139,25 @@ test('editable detail waits for public access to save before sharing, then copie
   const { promise: saveStarted, resolve: markSaveStarted } = Promise.withResolvers<void>()
   await page.route('**/_serverFn/**', async (route) => {
     const body = route.request().postData()
-    if (route.request().method() === 'POST' && body?.includes('"unlisted"') && body.includes('"picks"')) {
+    if (route.request().method() === 'POST' && body?.includes('"unlisted"')) {
       markSaveStarted()
       await saveHeld
     }
     await route.continue()
   })
 
-  const setup = await openRosterSetup(page)
-  await setup.getByRole('combobox', { name: 'Access' }).click()
-  await page.getByRole('option', { name: 'Unlisted — anyone with the link' }).click()
-  await setup.getByRole('button', { name: 'Review changes' }).click()
-  const review = page.getByRole('dialog', { name: 'Review roster changes' })
+  const share = await openRosterShare(page)
   try {
-    await review.getByRole('button', { name: 'Confirm changes' }).click()
+    await share.getByText('Unlisted', { exact: true }).click()
     await saveStarted
-    await expect(review.getByRole('button', { name: 'Saving…', exact: true })).toBeDisabled()
+    await expect(share.getByRole('radio', { name: /^Unlisted/ })).toBeDisabled()
     expect((await anonymous.request.get(previewPath, { timeout: 5000 })).status()).toBe(404)
     expect(await page.locator('html').getAttribute('data-native-message')).toBeNull()
   } finally {
     releaseSave()
   }
-  await expect(review).toBeHidden()
-  await (await openRosterShare(page)).getByRole('button', { name: 'Share link', exact: true }).click()
+  await expect(share.getByRole('radio', { name: /^Unlisted/ })).toBeChecked()
+  await share.getByRole('button', { name: 'Share link', exact: true }).click()
   await expect.poll(() => page.locator('html').getAttribute('data-native-message')).toContain('"type":"native-share"')
 
   await anonymous.goto(sharedUrl)

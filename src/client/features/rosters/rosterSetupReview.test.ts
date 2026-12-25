@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { reviewRosterSetup, verifySetupReview } from './rosterSetupReview'
+import { withHeldVs } from '../../../core/savedPicks'
 import { priceSchema, saveRosterSchema } from '../../../contracts/schemas'
 import { runConstructionRead } from '../../offline/constructionSource'
 import { constructionReadEvents, type ConstructionReadEvent } from '../../offline/constructionReads'
@@ -93,16 +94,6 @@ it('refuses confirmation when the account switches during pricing', async () => 
     return priced
   })
   await expect(verifySetupReview(reviewed)).rejects.toThrow('account changed')
-})
-
-it('retains the library roster that was loaded for review rather than loading a later copy at save', async () => {
-  mocks.load.mockResolvedValue({ ...source, automaticName: false, prep: null })
-  const reviewed = await reviewRosterSetup('army', setup)
-  expect({ source: reviewed.source.picks, loads: mocks.load.mock.calls.length, candidate: reviewed.candidate.picks[0]?.choices }).toEqual({
-    source: source.picks,
-    loads: 1,
-    candidate: { weapon: 'sword' },
-  })
 })
 
 describe('a removed Detachment, priced and reported as the device prices and reports it', () => {
@@ -239,7 +230,6 @@ describe('a removed Detachment, priced and reported as the device prices and rep
 
   const stored = {
     ...legal,
-    automaticName: false,
     picks: [
       {
         entryId: 'captain',
@@ -265,12 +255,13 @@ describe('a removed Detachment, priced and reported as the device prices and rep
       'catalogue reading failed',
     ],
   ])("blocks the review when the catalogue reading is %s, though the list's own pricing succeeds", async (_case, read, message) => {
-    mocks.load.mockResolvedValue(stored)
     const own = mocks.price.getMockImplementation()!
     mocks.price.mockImplementation(async (input: { data: { units: { entryId: string; vs?: unknown }[] } }) =>
       input.data.units.some((unit) => unit.entryId === 'captain' && !unit.vs) ? read() : own(input),
     )
-    await expect(reviewRosterSetup('army', removal)).rejects.toThrow(message)
+    await expect(reviewRosterSetup(saveRosterSchema.parse({ ...stored, picks: stored.picks.map(withHeldVs) }), removal)).rejects.toThrow(
+      message,
+    )
     expect({
       ownPricing: sent.map((event) => [event.name, event.properties.error_count]),
       candidatePriced: mocks.price.mock.calls.some(([input]) => input.data.detachmentIds.join() === removal.detachmentIds.join()),

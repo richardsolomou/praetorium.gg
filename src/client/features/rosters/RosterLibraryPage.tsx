@@ -25,20 +25,17 @@ import {
 import { CreateRoster } from './CreateRoster'
 import { buttonClass } from '../../components/buttonClass'
 import { useAccountPrompt } from './AccountPrompt'
-import { claimInput, GUEST_PATH, type GuestDraft, guestRosterSummary, readGuestDraft } from './guestDraft'
+import { GUEST_PATH, type GuestDraft, guestRosterSummary } from './guestDraft'
 import { useGuestRosterRow } from './GuestRoster'
 import { useNewRoster } from './newRoster'
 import { DEFAULT_ROSTER_ROWS, keepRosterNotices, keepRosterRows, useRosterCookieChoice } from './rosterCookie'
 import { NO_ROSTER_NOTICES, ROSTER_GROUPING_COOKIE, ROSTER_SORT_COOKIE, type RosterNotices } from '../../../contracts/rosterCookies'
-import type { MissionReference } from './rosterStart'
 import { PageContent, PageHeader } from '../../components/Page'
 import { PageState } from '../../components/PageState'
 import { RosterExportDialog } from './RosterExportDialog'
 import { RosterExchangeDialog } from './RosterExchangeDialog'
 import { RosterUpdatesNotice } from './RosterUpdatesNotice'
 import { RosterImport } from './RosterImport'
-import { RosterSetupDialog, type RosterSetup } from './RosterSetupDialog'
-import { rosterSetupOf } from './rosterDraft'
 import {
   NO_MATCHES_BESIDE_FILTERS,
   RosterGroupMenu,
@@ -76,7 +73,6 @@ import { type SavedRoster, useRosterActions } from './rosterLibrary'
 import { keepRosterGrouping, keepRosterSort, keptRosterGrouping, keptRosterSort } from './rosterSort'
 import { type RosterSort, sortRosters } from '../../../core/rosterSort'
 import { groupedEntries, groupsPage, type RosterGroup, type RosterGrouping } from '../../../core/rosterGrouping'
-import { SETUP_STATE, useWorkspaceState } from './workspaceState'
 import { useFavouriteFactions } from '../../favouriteFactions'
 import { DisclosureChevron } from '../../components/DisclosureChevron'
 import {
@@ -120,12 +116,10 @@ const STATE_GROUPS = ungrouped([
   { label: 'Locked', value: 'locked' },
   { label: 'Variant of another list', value: 'variant' },
 ])
-/** An unsaved setup edit, kept per tab so a refresh does not lose it. */
+
 type FilterableFaction =
   QueryData<typeof factionIndexQuery> extends infer Index ? (Index extends { factions: (infer Faction)[] } ? Faction : never) : never
-type EditingSession = { rosterId: string; draft: RosterSetup }
 
-const WORKSPACE_PATH = '/rosters/'
 /** How many rows a phone draws before it first paints the library, enough to fill its screen; the rest of the batch follows. */
 const FIRST_PAINT_ROWS = 6
 
@@ -146,8 +140,6 @@ export function RosterLibraryPage({
   notices = NO_ROSTER_NOTICES,
   rows = DEFAULT_ROSTER_ROWS,
   sent = false,
-  starting,
-  reference,
   importing,
   device,
 }: {
@@ -160,8 +152,6 @@ export function RosterLibraryPage({
   rows?: number
   /** Whether the server sent the library with this page (`loadLibrary`), so the first frame draws it. */
   sent?: boolean
-  starting?: boolean
-  reference?: MissionReference
   importing?: boolean
   device?: DeviceLibrary
 }) {
@@ -444,7 +434,6 @@ export function RosterLibraryPage({
       ? {
           guest,
           points: guestRow.points,
-          onChanged: () => device?.onChange(readGuestDraft()),
           onRemoved: () => device?.onChange(null),
         }
       : null,
@@ -474,8 +463,6 @@ export function RosterLibraryPage({
   const sharing = saved.find((roster) => roster.id === sharingId) ?? null
   const [lendingId, setLendingId] = useState<string | null>(null)
   const startBattle = useNewBattle()
-  const [session, setEditing] = useWorkspaceState<EditingSession>(WORKSPACE_PATH, SETUP_STATE)
-  const editing = saved.find((roster) => roster.id === session?.rosterId) ?? null
   // Only a signed-in player's own rosters can be changed together; rosters a filter hides stay out of the action.
   const [selecting, setSelecting] = useState(false)
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set())
@@ -558,7 +545,6 @@ export function RosterLibraryPage({
         updates={{ olderRules: olderRules(roster) }}
         showVisibility={roster.visibility !== head.roster.visibility}
         actions={actions}
-        onEdit={() => setEditing({ rosterId: roster.id, draft: rosterSetupOf(roster) })}
         onShare={() => setSharingId(roster.id)}
         onLend={() => setLendingId(roster.id)}
         onStartBattle={() => startBattle.mutate({ rosterId: roster.id })}
@@ -643,14 +629,7 @@ export function RosterLibraryPage({
         actions={
           <>
             <RosterImport onImport={me ? undefined : keepImported} blocked={another} ref={importer} />
-            <CreateRoster
-              factionOptions={available?.factions ?? []}
-              limit={facets.limit?.in.length === 1 ? Number(facets.limit.in[0]) || undefined : undefined}
-              blocked={another}
-              starting={starting}
-              reference={reference}
-              onStarted={() => void navigate({ to: '/rosters', search, replace: true })}
-            />
+            <CreateRoster limit={facets.limit?.in.length === 1 ? Number(facets.limit.in[0]) || undefined : undefined} blocked={another} />
           </>
         }
         help={<GuideHelp task="roster">Build guide</GuideHelp>}
@@ -976,35 +955,6 @@ export function RosterLibraryPage({
         </AlertDialogContent>
       </AlertDialog>
 
-      {editing ? (
-        <RosterSetupDialog
-          mode="edit"
-          sourceCatalogueId={editing.catalogueId}
-          open
-          onOpenChange={(open) => {
-            if (!open) {
-              setEditing(null)
-              actions.update.reset()
-            }
-          }}
-          factionOptions={available?.factions ?? []}
-          value={session?.draft ?? rosterSetupOf(editing)}
-          onDraftChange={(draft) => setEditing({ rosterId: editing.id, draft })}
-          hasUnits={Boolean(editing.unitCount)}
-          reviewSource={guest ? claimInput(guest) : editing.id}
-          guest={Boolean(guest)}
-          pending={actions.update.isPending}
-          saveError={actions.update.isError ? errorMessage(actions.update.error) : undefined}
-          canKeepOriginal={!guest}
-          onSave={async (_setup, review, options) => {
-            if (!review) throw new Error('Review the roster before saving changes.')
-            const id = options?.keepOriginal ? (await actions.convertAsVariant.mutateAsync(review)).id : editing.id
-            if (!options?.keepOriginal) await actions.update.mutateAsync(review)
-            setEditing(null)
-            if (options?.keepOriginal) void navigate({ to: '/rosters/$id', params: { id } })
-          }}
-        />
-      ) : null}
       {account.prompt}
       {sharing ? (
         <RosterShareDialog

@@ -25,7 +25,7 @@ import { screenshot } from './screenshots'
 for (const { faction, detachment, unit, group, name, label } of [
   {
     faction: 'Adepta Sororitas',
-    detachment: /Bringers of Flame/,
+    detachment: 'Bringers of Flame',
     unit: 'Palatine',
     group: 'Enhancements',
     name: 'Fire and Fury',
@@ -33,7 +33,7 @@ for (const { faction, detachment, unit, group, name, label } of [
   },
   {
     faction: 'Necrons',
-    detachment: /Skyshroud Spearhead/,
+    detachment: 'Skyshroud Spearhead',
     unit: 'Lokhust Destroyers',
     group: 'Unit upgrades',
     name: 'Deepening Madness',

@@ -1,21 +1,22 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { useState } from 'react'
+import { type Dispatch, type SetStateAction, useState } from 'react'
 import type { RosterPick } from '../../../core/roster'
 import { currentCatalogueFamilyId } from '../../../core/retiredCatalogueIds'
 import { saveRoster } from '../../functions'
 import { requireReviewedRoster } from '../../offline/reviewedRoster'
 import { invalidateSavedRosters } from '../../queries'
-import { draftKey, NO_PREP, type RosterDraft } from './rosterDraft'
+import { draftKey, NO_PREP, type RosterDraft, rosterSetupOf } from './rosterDraft'
 import { convertAsVariantOf } from './rosterLibrary'
 import type { RosterSetupReview } from './rosterSetupReview'
+import { RosterSetupBar, type SetupPartDraft } from './RosterSetupBar'
 import { RosterSetupDialog, type RosterSetup } from './RosterSetupDialog'
-import { SETUP_STATE, useWorkspaceState } from './workspaceState'
+import { SETUP_PART_STATE, SETUP_STATE, useWorkspaceState } from './workspaceState'
 
 type SetupDialogProps = Parameters<typeof RosterSetupDialog>[0]
 
 /**
- * Editing the roster's setup, or converting it to the current rules, through a reviewed save.
+ * Editing the roster's setup from its bar, or in the dialog when its army is gone or converts to the current rules.
  *
  * The open draft is kept with the workspace, so it is still open when the player comes back.
  */
@@ -25,6 +26,7 @@ export function useRosterSetupEditor({
   guest,
   savedId,
   setup,
+  setSetup,
   listName,
   label,
   faction,
@@ -41,6 +43,7 @@ export function useRosterSetupEditor({
   guest?: { onReviewedChange: (draft: RosterDraft, source: RosterDraft) => boolean }
   savedId: string
   setup: Omit<RosterSetup, 'name'>
+  setSetup: Dispatch<SetStateAction<Omit<RosterSetup, 'name'>>>
   listName: string
   label: string
   faction: SetupDialogProps['initialFaction']
@@ -56,6 +59,7 @@ export function useRosterSetupEditor({
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [setupDraft, setSetupDraft] = useWorkspaceState<RosterSetup>(workspacePath, SETUP_STATE)
+  const [part, setPart] = useWorkspaceState<SetupPartDraft>(workspacePath, SETUP_PART_STATE)
   const [setupMode, setSetupMode] = useState<'edit' | 'convert'>('edit')
   const editingSetup = setupDraft !== null
   const { catalogueId } = setup
@@ -113,8 +117,30 @@ export function useRosterSetupEditor({
       />
     ) : null
 
+  const barSetup = { ...setup, name: listName }
+  const setupBar =
+    editable && faction ? (
+      <RosterSetupBar
+        setup={barSetup}
+        faction={faction}
+        factions={factions}
+        draft={draft}
+        saving={saving || setupSave.isPending}
+        guest={Boolean(guest)}
+        open={part}
+        onOpen={setPart}
+        onSave={({ name: _name, ...change }) => {
+          setSetup((current) => ({ ...current, ...change }))
+          if (change.catalogueId && change.catalogueId !== catalogueId) onFactionChanged()
+        }}
+        onReviewed={(review) => applySetup(rosterSetupOf(review.candidate), review)}
+      />
+    ) : null
+
   return {
     openSetup,
+    editDetachments: () => setPart({ part: 'detachments', setup: barSetup }),
+    setupBar,
     convertSetup: () => {
       openSetup()
       setSetupMode('convert')

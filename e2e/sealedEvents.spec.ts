@@ -3,7 +3,6 @@ import { expect, test, type Locator, type Page } from './test'
 import { z } from 'zod'
 import {
   chooseRosterDefault,
-  confirmRosterSetup,
   befriend,
   seededRoster,
   uniqueName,
@@ -14,7 +13,6 @@ import {
   sealableRoster,
   expectNoPageOverflow,
   addUnit,
-  openRosterSetup,
   chooseOption,
   PHONE,
   uploadAvatar,
@@ -23,6 +21,7 @@ import {
   openSetup,
   setupRow,
   sideCard,
+  pressDetachments,
 } from './account'
 import {
   productOperator,
@@ -1177,9 +1176,7 @@ test('a revealed roster keeps its selected upgrades and reference metadata', asy
   await waitForRosterSave(owner, () => owner.getByRole('button', { name: 'Select Mark of the Nekrosor' }).click())
   await makeWarlord(owner, 'Skorpekh Lord')
 
-  const setup = await openRosterSetup(owner)
-  await setup.getByRole('button', { name: 'Select Skyshroud Spearhead' }).click()
-  await waitForRosterSave(owner, () => confirmRosterSetup(setup))
+  await waitForRosterSave(owner, () => pressDetachments(owner, 'Skyshroud Spearhead'))
 
   await add(owner, 'Lokhust Destroyers')
   await owner.locator('[data-unit="Lokhust Destroyers"]').getByRole('button', { name: 'Lokhust Destroyers', exact: true }).click()

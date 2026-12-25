@@ -4,22 +4,22 @@ import { join } from 'node:path'
 import { devices, expect, type Locator, type Page, test } from './test'
 import { NATIVE_SHELL_SCRIPT } from './native.harness'
 import {
-  confirmRosterSetup,
   seededRoster,
   followLink,
   retryUntilVisible,
   signUp,
   signUpThroughForm,
-  visitorSetup,
   expectNoPageOverflow,
-  chooseRosterAction,
-  openRosterSetup,
-  chooseFaction,
-  chooseOption,
   signOut,
   nextFrames,
   PHONE,
   practiceBattle,
+  buildFaction,
+  openSetupPart,
+  pressBattleSize,
+  pressDetachments,
+  pressDisposition,
+  startRoster,
 } from './account'
 import { catalogue } from './stackEnv'
 import { screenshot } from './screenshots'
@@ -930,83 +930,56 @@ test('a player can enter through the roster library and browse the product', asy
   // The default is written, not expired: the iOS shell would bring an expired cookie back on its next launch.
   expect((await page.context().cookies()).find((cookie) => cookie.name === 'praetorium_roster_sort')?.value).toBe('updated-desc')
   await screenshot(page, 'roster-library.png', { fullPage: true })
-  await page.getByRole('button', { name: 'New roster', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: 'Create roster' })
-  await expect(dialog).toBeVisible()
-  await expect(dialog.getByRole('combobox', { name: 'Access' }).locator('[data-slot="select-value"]')).toHaveText('Public')
-  await expect(dialog).toContainText('Listed on your profile and for anyone to find')
-  await expect(dialog.getByLabel('Tags')).toHaveCount(0)
-  await screenshot(page, 'create-roster-dialog.png', { fullPage: true })
+  await page.getByRole('link', { name: 'New roster', exact: true }).click()
+  await expect(page).toHaveURL('/rosters/new')
+  await expect(page.getByRole('heading', { name: 'New roster', exact: true })).toBeVisible()
+  await page.getByLabel('Find a faction').fill('Necr')
+  await expect(page.getByRole('button', { name: 'Build Necrons', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Build Death Guard', exact: true })).toHaveCount(0)
+  await screenshot(page, 'new-roster.png', { fullPage: true })
   await page.setViewportSize(PHONE)
-  await screenshot(page, 'create-roster-dialog-phone.png', { fullPage: true })
-  await page.setViewportSize({ width: 1280, height: 720 })
-  await expect(dialog.getByRole('button', { name: 'Create roster' })).toBeDisabled()
-  await dialog.getByRole('combobox', { name: 'Faction' }).click()
-  await page.getByPlaceholder('Search factions…').fill('Necr')
-  await expect(page.getByRole('option', { name: 'Necrons', exact: true })).toBeVisible()
-  await expect(page.getByRole('option', { name: 'Death Guard', exact: true })).toBeHidden()
-  await screenshot(page, 'faction-combobox.png', { fullPage: true })
-  await page.keyboard.press('Escape')
-  await page.setViewportSize(PHONE)
-  await dialog.getByRole('combobox', { name: 'Faction' }).click()
-  await page.getByPlaceholder('Search factions…').fill('Necr')
   await expectNoPageOverflow(page)
-  await screenshot(page, 'faction-combobox-phone.png', { fullPage: true })
+  await screenshot(page, 'new-roster-phone.png', { fullPage: true })
   await page.setViewportSize({ width: 1600, height: 900 })
-  await page.getByRole('option', { name: 'Necrons', exact: true }).click()
-  await expect(dialog.getByRole('combobox', { name: 'Battle size' })).toContainText('Strike Force')
-  await expect(dialog.getByText('0/3 DP used')).toBeVisible()
-  await expect(dialog.getByRole('button', { name: 'Create roster' })).toBeDisabled()
-  await dialog.getByRole('button', { name: 'Select Awakened Dynasty' }).click()
-  await expect(dialog.getByText('3/3 DP used')).toBeVisible()
-  await expect(dialog.getByRole('button', { name: 'Take and Hold', exact: true })).toBeVisible()
-  await page.setViewportSize({ width: 1600, height: 640 })
-  const body = dialog.locator('[data-slot="dialog-body"]')
-  await expect.poll(() => body.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true)
-  // One scroll can land short of the end while the dialog is still laying out at the new height.
-  await expect(async () => {
-    await body.evaluate((element) => element.scrollTo({ top: element.scrollHeight }))
-    await expect(dialog.getByRole('button', { name: 'Create roster' })).toBeInViewport({ timeout: 1_000 })
-  }).toPass()
-  await chooseOption(page, 'Battle size', /^Onslaught/)
-  await expect(dialog.getByText('3/3 DP used')).toBeVisible()
-  await expect(dialog.getByRole('button', { name: 'Select Cryptek Conclave', exact: true })).toBeHidden()
-  await chooseOption(page, 'Battle size', /^Strike Force/)
-  await dialog.getByRole('button', { name: 'Create roster' }).click()
-  await expect(page).toHaveURL(/\/rosters\/[^/]+$/)
-  await expect(page.getByRole('heading', { name: /Edit Necrons — Awakened Dynasty/ })).toHaveCount(0)
-  await expect(page.getByRole('link', { name: 'Necrons', exact: true })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Awakened Dynasty', exact: true })).toBeVisible()
-  await expect(page.getByRole('combobox', { name: 'Faction' })).toHaveCount(0)
-  await expect(page.getByRole('combobox', { name: 'Battle size' })).toHaveCount(0)
-  await expect(page.getByRole('combobox', { name: 'Force' })).toHaveCount(0)
+  await buildFaction(page, 'Necrons')
+  // Back passes over the page the roster was started from.
+  const built = page.url()
+  await page.goBack()
+  await expect(page).toHaveURL('/rosters')
+  await page.goto(built)
+  let setup = await openSetupPart(page, 'Detachments')
+  await expect(setup.getByText('0/3 DP used')).toBeVisible()
+  await expect(setup.getByRole('button', { name: 'Done', exact: true })).toBeDisabled()
+  await setup.getByRole('button', { name: 'Select Awakened Dynasty' }).click()
+  await expect(setup.getByText('3/3 DP used')).toBeVisible()
+  await setup.getByRole('button', { name: 'Done', exact: true }).click()
+  await expect(setup).toBeHidden()
+  await pressDisposition(page, 'Take and Hold')
+  await expect(page.getByRole('combobox', { name: 'Faction' })).toContainText('Necrons')
+  await expect(page.getByRole('button', { name: 'Detachments: Awakened Dynasty', exact: true })).toBeVisible()
   await expect(page.getByText('Take and Hold', { exact: true })).toBeVisible()
-  const setup = await openRosterSetup(page)
-  await chooseOption(page, 'Battle size', /^Incursion/)
-  await setup.getByRole('button', { name: 'Select Awakened Dynasty', pressed: true }).click()
-  await setup.getByRole('button', { name: 'Select Cryptek Conclave' }).click()
-  await confirmRosterSetup(setup)
-  await expect(page.getByText('Incursion', { exact: true })).toBeVisible()
+  await pressBattleSize(page, /^Incursion/)
+  await expect(page.getByRole('button', { name: 'Battle size: Incursion', exact: true })).toBeVisible()
+  await pressDetachments(page, 'Awakened Dynasty', 'Cryptek Conclave')
   await expect(page.getByLabel('Add a unit')).toBeVisible()
   await expectNoPageScroll(page)
   await page.setViewportSize(PHONE)
   await expectNoPageScroll(page)
   await screenshot(page, 'roster-editor-phone.png')
   await page.setViewportSize({ width: 1600, height: 900 })
-  await chooseRosterAction(page, 'Edit roster setup')
-  // An outside click closes only the dialog on top: the reference first, then the setup beneath it.
-  await setup.getByRole('button', { name: 'View Cryptek Conclave detachment reference', exact: true }).click()
+  setup = await openSetupPart(page, 'Detachments')
+  // An outside click or Escape closes only what is on top: the reference first, then the picker beneath it.
   const detachmentReference = page.getByRole('dialog', { name: 'Cryptek Conclave', exact: true })
-  await expect(detachmentReference).toBeVisible()
-  await page.mouse.click(10, 450)
-  await expect(detachmentReference).toBeHidden()
-  await expect(setup).toBeVisible()
-  await page.mouse.click(10, 450)
+  for (const close of [() => page.keyboard.press('Escape'), () => page.mouse.click(10, 850)]) {
+    await setup.getByRole('button', { name: 'View Cryptek Conclave detachment reference', exact: true }).click()
+    await expect(detachmentReference).toBeVisible()
+    await close()
+    await expect(detachmentReference).toBeHidden()
+    await expect(setup).toBeVisible()
+  }
+  await page.mouse.click(10, 850)
   await expect(setup).toBeHidden()
-  await chooseRosterAction(page, 'Edit roster setup')
-  await setup.getByRole('button', { name: 'Select Cryptek Conclave', pressed: true }).click()
-  await setup.getByRole('button', { name: 'Select Cursed Legion' }).click()
-  await confirmRosterSetup(setup)
+  await pressDetachments(page, 'Cryptek Conclave', 'Cursed Legion')
   await add(page, 'Lokhust Destroyers')
   await page
     .getByRole('button', { name: /^Lokhust Destroyers/ })
@@ -1068,12 +1041,11 @@ test('a player can enter through the roster library and browse the product', asy
   await expect(page.getByText('Vehicles', { exact: true }).locator('..')).toContainText(/Vehicles\s*\d+/)
   await expect(page.getByRole('link', { name: /Asmodai/ })).toBeVisible()
   await expect(page.getByRole('link', { name: /Intercessor Squad/ })).toHaveCount(0)
-  const darkAngelsSetup = await visitorSetup(page)
-  await chooseFaction(darkAngelsSetup, 'Dark Angels')
+  await page.goto('/rosters/new')
+  await buildFaction(page, 'Dark Angels')
+  const darkAngelsSetup = await openSetupPart(page, 'Detachments')
   await expect(darkAngelsSetup.getByRole('button', { name: 'Select Inner Circle Task Force' })).toBeVisible()
   await expect(darkAngelsSetup.getByRole('button', { name: 'Select Gladius Task Force' })).toBeVisible()
-  await expect(darkAngelsSetup.getByRole('button', { name: 'Select Assault Brethren' })).toBeVisible()
-  await chooseFaction(darkAngelsSetup, 'Blood Angels')
   await expect(darkAngelsSetup.getByRole('button', { name: 'Select Assault Brethren' })).toBeVisible()
   await page.keyboard.press('Escape')
   await page.goto('/factions')
@@ -1090,19 +1062,10 @@ test('a player can enter through the roster library and browse the product', asy
   expect(serverRenderedFavourites).toMatch(/data-shelf="Favourites"[\s\S]+data-faction="Necrons"/)
   await screenshot(page, 'faction-index.png', { fullPage: true })
   await page.getByRole('link', { name: 'Rosters' }).click()
-  await page.getByRole('button', { name: 'New roster', exact: true }).click()
-  await page.getByRole('dialog', { name: 'Create roster' }).getByRole('combobox', { name: 'Faction' }).click()
-  const favourites = page.getByRole('group').filter({ has: page.getByText('Favourites', { exact: true }) })
-  await expect(favourites.getByRole('option').first()).toHaveText('Necrons')
-  await expect(page.getByRole('option').first()).toHaveText('Necrons')
-  await expect(page.getByRole('option').first().locator('[data-faction-mark]')).toBeVisible()
-  await page.getByRole('option').first().click()
-  await expect(
-    page.getByRole('dialog', { name: 'Create roster' }).getByRole('combobox', { name: 'Faction' }).locator('[data-faction-mark]'),
-  ).toBeVisible()
-  await page.getByRole('dialog', { name: 'Create roster' }).getByRole('combobox', { name: 'Faction' }).click()
-  await page.keyboard.press('Escape')
-  await page.keyboard.press('Escape')
+  await page.getByRole('link', { name: 'New roster', exact: true }).click()
+  const favourite = page.locator('main [data-shelf]').first()
+  await expect(favourite).toHaveAttribute('data-shelf', 'Favourites')
+  await expect(favourite.getByRole('button', { name: 'Build Necrons', exact: true })).toBeVisible()
   await reference.getByRole('link', { name: 'Factions' }).click()
   await necrons.getByRole('link').click()
   await expect(page).toHaveURL('/factions/necrons')
@@ -1235,11 +1198,7 @@ test('the first sort choice orders saved rosters and persists on mobile', async 
 test('a guest roster stays within the native mobile builder viewport', async ({ page, context }) => {
   await context.addInitScript({ content: NATIVE_SHELL_SCRIPT })
   await page.setViewportSize(PHONE)
-  const setup = await visitorSetup(page)
-  await chooseFaction(setup, 'Necrons')
-  await page.getByRole('button', { name: 'Select Awakened Dynasty' }).click()
-  await page.getByRole('group', { name: 'Force disposition' }).getByRole('button', { name: 'Take and Hold' }).click()
-  await page.getByRole('button', { name: 'Create roster' }).click()
+  await startRoster(page)
 
   const content = page.locator('[data-native-app-content]')
   await expect(content).toHaveAttribute('data-immersive', 'true')

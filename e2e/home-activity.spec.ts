@@ -164,8 +164,8 @@ test('each home page action a visitor takes opens its tool without an account', 
   await followLink(page.getByRole('link', { name: 'Discover armies', exact: true }), /\/rosters\?view=discover/)
   await expect(page.getByRole('heading', { name: 'Recent activity' })).toBeVisible()
   await page.goto('/')
-  await followLink(page.getByRole('link', { name: 'Build an army', exact: true }), '/rosters')
-  await expect(page.getByRole('dialog', { name: 'Create roster' })).toBeVisible()
+  await followLink(page.getByRole('link', { name: 'Build an army', exact: true }), '/rosters/new')
+  await expect(page.getByRole('heading', { name: 'New roster', exact: true })).toBeVisible()
 
   await page.goto('/')
   await followLink(page.getByRole('link', { name: 'Try importing a list' }), /\/rosters/)

@@ -154,13 +154,75 @@ export async function retryUntilVisible(outcome: Locator, action: () => Promise<
   }).toPass({ timeout: 30_000 })
 }
 
-/** A visitor's roster setup, opened from the rosters page as a signed-in player opens theirs. */
-export async function visitorSetup(page: Page) {
-  await page.goto('/rosters')
-  await page.waitForLoadState('networkidle')
-  const setup = page.getByRole('dialog', { name: 'Create roster' })
-  await retryUntilVisible(setup, () => page.getByRole('button', { name: 'New roster', exact: true }).click())
-  return setup
+/** A roster open in the builder, rather than the page a new one starts from. */
+const BUILDER_URL = /\/rosters\/(?!new(?:[?#]|$))[^/?#]+(?:[?#]|$)/
+
+/** Chooses the faction on a new roster's page, which opens the roster, pressing again if hydration swallowed the first press. */
+export async function buildFaction(page: Page, faction: string) {
+  const choice = page.getByRole('button', { name: `Build ${faction}`, exact: true }).first()
+  await expect(async () => {
+    if (!BUILDER_URL.test(page.url())) await choice.click({ timeout: 5_000 })
+    await page.waitForURL(BUILDER_URL, { timeout: 5_000 })
+  }).toPass({ timeout: 30_000 })
+  await expect(page.locator('[data-slot="roster-setup-bar"]').getByRole('combobox', { name: 'Faction' })).toBeVisible()
+}
+
+type SetupPart = 'Detachments' | 'Force disposition' | 'Battle size'
+
+/** Opens one of the pickers on a roster's bar. */
+export async function openSetupPart(page: Page, part: SetupPart) {
+  const picker = page.getByRole('dialog', { name: part, exact: true })
+  const opener = page.locator('[data-slot="roster-setup-bar"]').getByRole('button', { name: new RegExp(`^${part}: `) })
+  // A retry pressing a picker that opened late would close it again.
+  await retryUntilVisible(picker, async () => {
+    if ((await opener.getAttribute('aria-expanded')) !== 'true') await opener.click()
+  })
+  return picker
+}
+
+/** Presses each detachment in turn, giving back one already taken, and finishes with Done; a costly change then opens its review. */
+export async function pressDetachments(page: Page, ...names: string[]) {
+  const picker = await openSetupPart(page, 'Detachments')
+  for (const name of names) await picker.getByRole('button', { name: `Select ${name}`, exact: true }).click()
+  await picker.getByRole('button', { name: 'Done', exact: true }).click()
+  await expect(picker).toBeHidden()
+}
+
+export async function pressDisposition(page: Page, name: string) {
+  const picker = await openSetupPart(page, 'Force disposition')
+  await picker.getByRole('button', { name, exact: true }).click()
+  await expect(picker).toBeHidden()
+}
+
+/** Presses a battle size, which saves, opens its review, or asks for detachments that fit it. */
+export async function pressBattleSize(page: Page, size: RegExp) {
+  const picker = await openSetupPart(page, 'Battle size')
+  await picker.getByRole('button', { name: size }).click()
+  await expect(picker).toBeHidden()
+}
+
+export const setupReview = (page: Page) => page.getByRole('dialog', { name: 'Review roster changes' })
+
+export async function confirmSetupReview(page: Page) {
+  const review = setupReview(page)
+  await expect(review.getByLabel('Roster change preview')).toBeVisible()
+  await review.getByRole('button', { name: 'Confirm changes', exact: true }).click()
+  await expect(review).toBeHidden()
+}
+
+/** A new roster from its page, with a detachment and maybe one of the dispositions it offers, left open in the builder. */
+export async function startRoster(
+  page: Page,
+  {
+    faction = 'Necrons',
+    detachment = 'Awakened Dynasty',
+    disposition,
+  }: { faction?: string; detachment?: string; disposition?: string } = {},
+) {
+  await page.goto('/rosters/new')
+  await buildFaction(page, faction)
+  await pressDetachments(page, detachment)
+  if (disposition) await pressDisposition(page, disposition)
 }
 
 /** The roster page's share dialog holds these, so choosing one goes through Share… first. */
@@ -401,23 +463,18 @@ export async function chooseBattleSize(setup: Locator, size: RegExp) {
 
 export async function createRoster(
   page: Page,
-  { faction, detachment, name, size, rules }: { faction: string; detachment: RegExp; name?: string; size?: RegExp; rules?: string },
+  { faction, detachment, name, size }: { faction: string; detachment: string; name?: string; size?: RegExp },
 ) {
-  await page.goto('/rosters')
-  const dialog = page.getByRole('dialog', { name: 'Create roster' })
-  await retryUntilVisible(dialog, () => page.getByRole('button', { name: 'New roster', exact: true }).click())
-  await chooseFaction(dialog, faction)
-  if (rules) {
-    await dialog.getByRole('combobox', { name: 'Rules version' }).click()
-    await page.getByRole('option', { name: rules, exact: true }).click()
-  }
+  await page.goto('/rosters/new')
   // A 2v1 ally brings half the battle size, so the size is a choice rather than the default.
-  if (size) await chooseBattleSize(dialog, size)
-  await dialog.getByRole('button', { name: new RegExp(`^Select (?:${detachment.source})$`, detachment.flags) }).click()
-  const dispositions = dialog.getByRole('group', { name: 'Force disposition' }).getByRole('button')
-  if ((await dispositions.count()) > 1) await dispositions.first().click()
-  await dialog.getByRole('button', { name: 'Create roster' }).click()
-  await page.waitForURL(/\/rosters\/[^/]+$/)
+  if (size) await pressBattleSize(page, size)
+  await buildFaction(page, faction)
+  await pressDetachments(page, detachment)
+  if (await page.getByRole('button', { name: /^Force disposition: / }).count()) {
+    const dispositions = await openSetupPart(page, 'Force disposition')
+    await dispositions.locator('button[aria-pressed]').first().click()
+    await expect(dispositions).toBeHidden()
+  }
   const rosterName = name ?? `${faction} roster`
   await renameRoster(page, rosterName)
   await page.reload()
@@ -1142,16 +1199,6 @@ export async function startBattle(page: Page, firstSide?: string, takeOpeningTur
   }
 }
 
-/** A visitor's Necrons roster, left open in the builder. */
-export async function startVisitorRoster(page: Page) {
-  const setup = await visitorSetup(page)
-  await chooseFaction(setup, 'Necrons')
-  await setup.getByRole('button', { name: /^Select (?:Awakened Dynasty)$/ }).click()
-  await setup.getByRole('group', { name: 'Force disposition' }).getByRole('button', { name: 'Take and Hold' }).click()
-  await setup.getByRole('button', { name: 'Create roster' }).click()
-  await page.waitForURL(/\/rosters\/[^/]+$/)
-}
-
 /** Two new players with a roster each, the first Death Guard and the second Necrons. */
 export async function rosteredPlayers(alice: Page, bob: Page) {
   const aliceName = uniqueName('Alice')
@@ -1205,14 +1252,6 @@ export async function setupBattle(
   await startBattle(host, undefined, true, openingSecondaries)
   await expect(guest.getByRole('heading', { name: 'command phase' })).toBeVisible()
   return url
-}
-
-export async function confirmRosterSetup(dialog: Locator) {
-  await dialog.getByRole('button', { name: /^(Review changes|Convert roster)$/ }).click()
-  const review = dialog.page().getByRole('dialog', { name: 'Review roster changes' })
-  await expect(review.getByLabel('Roster change preview')).toBeVisible()
-  await review.getByRole('button', { name: 'Confirm changes', exact: true }).click()
-  await expect(review).toBeHidden()
 }
 
 export async function scrollSearchResultIntoView(page: Page, result: Locator) {
@@ -1286,17 +1325,13 @@ export async function takeWargear(scope: Locator, name: string | RegExp) {
   await scope.getByRole('button', { name, exact: true }).click()
 }
 
-export async function openRosterSetup(page: Page) {
-  await chooseRosterAction(page, 'Edit roster setup')
-  return page.getByRole('dialog', { name: 'Edit roster setup' })
-}
-
-/** Changes who can open the roster and waits until the saved roster says so. */
-export async function setRosterAccess(page: Page, name: string, value: string) {
-  const setup = await openRosterSetup(page)
-  await setup.getByRole('combobox', { name: 'Access' }).click()
-  await page.getByRole('option', { name }).click()
-  await waitForRosterSave(page, () => confirmRosterSetup(setup), `"${value}"`)
+/** Changes who can open the open roster from its share dialog, and waits until it says so. */
+export async function setRosterAccess(page: Page, access: 'Private' | 'Unlisted' | 'Public') {
+  const share = await openRosterShare(page)
+  await share.getByText(access, { exact: true }).click()
+  await expect(share.getByRole('radio', { name: new RegExp(`^${access}`) })).toBeChecked()
+  await page.keyboard.press('Escape')
+  await expect(share).toBeHidden()
 }
 
 export const PHONE = { width: 390, height: 844 }

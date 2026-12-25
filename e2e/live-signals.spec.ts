@@ -19,7 +19,7 @@ test('a list leaves a visitor’s discovery page as its owner makes it private',
   await expect(card).toBeVisible()
   await socket.connected
 
-  await setRosterAccess(owner, 'Private', 'private')
+  await setRosterAccess(owner, 'Private')
   await expect(card).toHaveCount(0)
   expect(socket.heard(/^public:signals$/).map(({ data }) => data.scope)).toContain('rosters')
 })

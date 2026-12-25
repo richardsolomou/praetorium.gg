@@ -11,12 +11,13 @@ import {
   uniqueName,
   expectNoPageOverflow,
   addUnit,
-  visitorSetup,
   signIn,
   signOut,
   chooseLibraryAction,
   PHONE,
   setupRow,
+  buildFaction,
+  openRosterShare,
 } from './account'
 import { screenshot } from './screenshots'
 
@@ -257,10 +258,11 @@ test('profile defaults apply to rosters while battles infer their format', async
   await expect(visibility.getByRole('button', { name: /^Unlisted/ })).toHaveAttribute('aria-pressed', 'true')
   await expect(size.getByRole('button', { name: /^Incursion/ })).toHaveAttribute('aria-pressed', 'true')
 
-  const dialog = await visitorSetup(page)
-  await expect(dialog.getByRole('combobox', { name: 'Battle size' })).toContainText('Incursion')
-  await expect(dialog.locator('#setup-visibility')).toContainText('Unlisted')
-  await expect(dialog.locator('#setup-visibility-reach')).toHaveText('Anyone with the link')
+  await page.goto('/rosters/new')
+  await expect(page.getByRole('button', { name: 'Battle size: Incursion', exact: true })).toBeVisible()
+  await buildFaction(page, 'Necrons')
+  await expect(page.getByRole('button', { name: 'Battle size: Incursion', exact: true })).toBeVisible()
+  await expect((await openRosterShare(page)).getByRole('radio', { name: /^Unlisted/ })).toBeChecked()
   await page.keyboard.press('Escape')
 
   await createBattle(page, { practice: true })
@@ -394,7 +396,7 @@ test('a list saved under an account is there on another device', async ({ browse
   const { email, password } = await signUpThroughForm(page, 'Alice')
   await expect(page.getByRole('button', { name: 'Account menu for Alice' })).toBeVisible()
 
-  await createRoster(page, { faction: 'Death Guard', detachment: /Shamblerot Vectorium/, name: 'Kept list' })
+  await createRoster(page, { faction: 'Death Guard', detachment: 'Shamblerot Vectorium', name: 'Kept list' })
   await addUnit(page, 'Plague Marines')
 
   // A different browser entirely: no cookie, no storage, nothing but the account.

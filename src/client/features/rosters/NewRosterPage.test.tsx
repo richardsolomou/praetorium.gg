@@ -1,0 +1,84 @@
+// @vitest-environment happy-dom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { expect, it, vi } from 'vitest'
+import type { OfferedPatrol } from '../../../core/combatPatrol'
+import { factionIndexQuery, meQuery } from '../../queries'
+import { NewRosterPage } from './NewRosterPage'
+import type { RosterSetupFaction } from './RosterSetupDialog'
+
+;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+const patrol = (name: string): OfferedPatrol => ({ id: `combat-patrol:${name}`, name, units: 3, models: 5 })
+const faction = (id: string, displayName: string, patrols: OfferedPatrol[]): RosterSetupFaction => ({
+  id,
+  slug: id,
+  name: displayName,
+  displayName,
+  icon: null,
+  detachments: [
+    {
+      id: `${id}.host`,
+      slug: 'host',
+      name: `${displayName} Host`,
+      points: 1,
+      dispositions: [{ id: 'reconnaissance', name: 'Reconnaissance' }],
+    },
+  ],
+  ...(patrols.length ? { patrols } : {}),
+})
+const factions = [
+  faction('custodes', 'Custodes', [patrol('talon'), patrol('wing')]),
+  faction('orks', 'Orks', [patrol('ardmob')]),
+  faction('knights', 'Knights', []),
+]
+
+const start = vi.fn()
+vi.mock('./newRoster', () => ({ useNewRoster: () => ({ start, pending: false, saveError: undefined }) }))
+vi.mock('../../functions', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../functions')>()),
+  favouriteFactions: async () => [],
+}))
+vi.mock('../onboarding/GuideHelp', () => ({ GuideHelp: () => null }))
+
+it('starts a Combat Patrol with the patrol chosen, and offers only factions that have one', async () => {
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
+  client.setQueryData(meQuery().queryKey, null as never)
+  client.setQueryData(factionIndexQuery().queryKey, { factions } as never)
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={client}>
+        <NewRosterPage limit={2000} />
+      </QueryClientProvider>,
+    ),
+  )
+  const labelled = (label: string) => document.querySelector<HTMLElement>(`[aria-label="${label}"]`)
+  const press = (label: string) => act(async () => labelled(label)!.click())
+  try {
+    // A points list needs only its faction; its size is what the page was opened at.
+    await press('Build Knights')
+    expect(start).toHaveBeenLastCalledWith({ catalogueId: 'knights', detachmentIds: [], limit: 2000 })
+
+    await press('Battle size: Strike Force')
+    await vi.waitFor(() => expect(labelled('Combat Patrol')).not.toBeNull())
+    await press('Combat Patrol')
+    expect(labelled('Build Knights')).toBeNull()
+
+    // A faction's only patrol is its choice already.
+    await press('Build Orks')
+    expect(start).toHaveBeenLastCalledWith({ catalogueId: 'orks', detachmentIds: ['combat-patrol:ardmob'], limit: 0 })
+
+    // One of several is the player's to choose.
+    await press('Build Custodes')
+    expect(start).toHaveBeenCalledTimes(2)
+    await press('Select wing')
+    expect(start).toHaveBeenLastCalledWith({ catalogueId: 'custodes', detachmentIds: ['combat-patrol:wing'], limit: 0 })
+  } finally {
+    await act(async () => root.unmount())
+    client.clear()
+    container.remove()
+  }
+})

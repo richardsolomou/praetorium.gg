@@ -1,5 +1,5 @@
 import { downloadOfflineAppAtOnce, waitForOfflineApp } from './offline'
-import { visitorSetup, chooseFaction, PHONE, desktopContext } from './account'
+import { PHONE, desktopContext, buildFaction, openSetupPart } from './account'
 import { expect, test, type Locator, type Page } from './test'
 import { add, expectNoHorizontalOverflow } from './builder.harness'
 import { screenshot } from './screenshots'
@@ -10,21 +10,21 @@ test('Custodes codex presentation', async ({ page, context }) => {
   await downloadOfflineAppAtOnce(page)
   test.setTimeout(240_000)
   await page.setViewportSize(desktopContext.viewport)
-  const setup = await visitorSetup(page)
-  await chooseFaction(setup, 'Adeptus Custodes')
-  await expect(setup.getByRole('combobox', { name: 'Rules version' })).toHaveCount(0)
+  await page.goto('/rosters/new')
+  await buildFaction(page, 'Adeptus Custodes')
+  let setup = await openSetupPart(page, 'Detachments')
   await expectSetup(setup)
   await setup.getByRole('button', { name: 'Select Aquilan Shield', exact: true }).click()
-  await setup.getByRole('group', { name: 'Force disposition' }).getByRole('button', { name: 'Take and Hold' }).click()
   for (const viewport of [desktopContext.viewport, phone]) {
     await page.setViewportSize(viewport)
+    // Its sheet on a phone is another element than the popover, holding the same choice.
+    setup = await openSetupPart(page, 'Detachments')
     if (viewport === phone) await expectSetup(setup)
-    await setup.getByRole('combobox', { name: 'Faction' }).scrollIntoViewIfNeeded()
     await screenshot(page, `custodes-setup-${viewport.width}.png`)
   }
   await page.setViewportSize(desktopContext.viewport)
-  await setup.getByRole('button', { name: 'Create roster' }).click()
-  await page.waitForURL(/\/rosters\/[^/]+$/)
+  await setup.getByRole('button', { name: 'Done', exact: true }).click()
+  await expect(setup).toBeHidden()
   const builder = page.url()
   await add(page, 'Allarus Custodians')
   await page.getByRole('button', { name: 'Allarus Custodians', exact: true }).click()

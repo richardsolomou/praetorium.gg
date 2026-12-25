@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { reviewRosterSetup, verifySetupReview, type RosterSetupReview as SetupReview } from './rosterSetupReview'
 import { SetupConsequences } from './SetupConsequences'
+import { dispositionChoice, withOfferedDisposition } from './setupChanges'
 import { rulesVersionChoices } from './rulesVersionChoices'
 import { type RosterDraft, rosterSetupOf } from './rosterDraft'
 import { errorMessage } from '../../queryClient'
@@ -17,7 +18,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import {
   allowsPointsBudget,
   type BattleSize,
-  borrowedDispositionError,
   customPointsBudget,
   detachmentLimit,
   type FormatRuleId,
@@ -26,7 +26,6 @@ import {
   optionalRules,
   pickedOptionalRules,
   type OptionalRuleId,
-  BORROWED_DISPOSITION_BUDGET,
   plays,
   pointsBudgetError,
   ROSTER_NAME_MAX_LENGTH,
@@ -35,15 +34,14 @@ import { rosterLabel } from '../../../core/rosterLabel'
 import { ROSTER_VISIBILITIES, type RosterVisibility } from '../../../core/savedRoster'
 import { VISIBILITY_NAME, visibilityDetail, visibilityReach } from './visibility'
 import { factionQuery } from '../../queries'
-import { advanceOnboarding } from '../onboarding/onboarding'
 import { SearchableSelect, type SearchableGroup } from '../../components/SearchableSelect'
 import { PointsTotalError, PointsTotalInput } from '../../components/PointsTotalInput'
 import { OptionalRulesDialog } from './OptionalRulesDialog'
-import { dispositionsFor, dispositionTag } from '../../components/rosterSetup'
+import { dispositionTag } from '../../components/rosterSetup'
 import { type CatalogueEdition, rulesVersionLabel } from '../../../core/catalogueEdition'
 import { currentCatalogueFamilyId } from '../../../core/retiredCatalogueIds'
 import { Problem } from '../../components/Problem'
-import { COMBAT_PATROL, isPatrolList, type OfferedPatrol, PATROL_LIMIT, PATROL_SIZE_KEY } from '../../../core/combatPatrol'
+import { COMBAT_PATROL, isPatrolList, type OfferedPatrol, PATROL_SIZE_KEY } from '../../../core/combatPatrol'
 import { PatrolField } from './PatrolField'
 import { ChoiceMark, DetachmentsField, detachmentChoice, FactionField } from './ArmyChoiceFields'
 
@@ -96,7 +94,7 @@ export type RosterSetup = {
 
 type Props = {
   open: boolean
-  mode?: 'create' | 'edit' | 'convert'
+  mode?: 'edit' | 'convert'
   sourceCatalogueId?: string
   onOpenChange: (open: boolean) => void
   factionOptions: RosterSetupFactionOption[]
@@ -111,7 +109,7 @@ type Props = {
    * over the one it priced and the library falls back to the setup alone.
    */
   namePlaceholder?: string
-  reviewSource?: RosterDraft | string
+  reviewSource?: RosterDraft
   onSave: (value: RosterSetup, review?: SetupReview, options?: { keepOriginal: boolean }) => void | Promise<void>
   /** A conversion of a saved roster can leave it as it was and save the result as a variant instead. */
   canKeepOriginal?: boolean
@@ -119,14 +117,12 @@ type Props = {
   saveError?: string
   /** A visitor's list, which stays private until an account saves it, so its access is shown but not chosen. */
   guest?: boolean
-  /** The list is started to take a unit, which a Combat Patrol never does. */
-  forUnit?: boolean
 }
 
 const PATROL_CHOICE = { label: COMBAT_PATROL, value: PATROL_SIZE_KEY }
-const POINTS_CHOICES = GAME_SIZES.map((size) => ({ label: battleSizeOptionLabel(size), value: String(size.limit) }))
-const POINTS_SIZES: SearchableGroup[] = [{ label: '', items: POINTS_CHOICES }]
-const ALL_SIZES: SearchableGroup[] = [{ label: '', items: [PATROL_CHOICE, ...POINTS_CHOICES] }]
+const POINTS_SIZES: SearchableGroup[] = [
+  { label: '', items: GAME_SIZES.map((size) => ({ label: battleSizeOptionLabel(size), value: String(size.limit) })) },
+]
 /** A saved patrol stays one: its units are its own, so another size would have none of them to keep. */
 const PATROL_SIZE: SearchableGroup[] = [{ label: '', items: [PATROL_CHOICE] }]
 
@@ -147,7 +143,6 @@ export function RosterSetupDialog({
   saveError,
   guest = false,
   canKeepOriginal = false,
-  forUnit = false,
 }: Props) {
   const [draft, setDraft] = useState(value)
   const [budgetText, setBudgetText] = useState(value.pointsBudget == null ? '' : String(value.pointsBudget))
@@ -155,7 +150,7 @@ export function RosterSetupDialog({
   const [keepOriginal, setKeepOriginal] = useState(false)
   const keepOriginalId = useId()
   // Changing the rules version can leave the original as it was, from either the setup or the out-of-date notice.
-  const offerKeepOriginal = canKeepOriginal && mode !== 'create' && draft.catalogueId !== (sourceCatalogueId ?? value.catalogueId)
+  const offerKeepOriginal = canKeepOriginal && draft.catalogueId !== (sourceCatalogueId ?? value.catalogueId)
   const reviewing = useMutation({ mutationFn: (setup: RosterSetup) => reviewRosterSetup(reviewSource!, setup), onSuccess: setReview })
   const confirming = useMutation({
     mutationFn: async () => {
@@ -181,42 +176,19 @@ export function RosterSetupDialog({
   }
 
   const loadingFaction = Boolean(draft.catalogueId && !faction)
-  const [patrolSize, setPatrolSize] = useState(isPatrolList(value))
-  // The size shows only where the army data has patrols to take at it.
-  const patrolsOffered = factionOptions.some((option) => option.patrols?.length)
+  // A saved patrol keeps its size, and a points list never becomes one, so the size a player can change is a points list's.
+  const patrolSize = isPatrolList(value)
   // A faction's only patrol is its choice already, as a list's only Force Disposition is.
   const patrol = patrolSize
     ? (faction?.patrols?.find((candidate) => candidate.id === draft.detachmentIds[0]) ??
       (faction?.patrols?.length === 1 ? faction.patrols[0] : undefined))
     : undefined
-  const { selected, unavailableIds: unavailableDetachmentIds, spent, pointsError, toggled } = detachmentChoice(faction, draft)
-  // The King of the Colosseum optional rule. Nothing offers it unasked: a roster only sees it
-  // at a size that plays it, and it borrows a disposition alone — never the detachment's
-  // rules, enhancements or stratagems.
-  const ownPoints = selected.some((detachment) => detachment.points == null) ? null : spent
+  const { selected, unavailableIds: unavailableDetachmentIds, pointsError, toggled } = detachmentChoice(faction, draft)
+  // Nothing offers an optional rule unasked: a roster only sees it at a size that plays it.
   const offeredOptionalRules = optionalRules(draft.limit)
   const pickedRules = pickedOptionalRules(draft.limit, draft.optionalRules)
-  const borrowing = plays(draft.optionalRules, 'kotc-borrowed-disposition')
-  const borrowable = borrowing
-    ? (faction?.detachments ?? []).filter(
-        (detachment) =>
-          !draft.detachmentIds.includes(detachment.id) &&
-          detachment.points != null &&
-          ownPoints !== null &&
-          ownPoints + detachment.points <= BORROWED_DISPOSITION_BUDGET,
-      )
-    : []
-  const borrowed = borrowable.find((detachment) => detachment.id === draft.borrowedDetachmentId) ?? null
-  const borrowedError = borrowedDispositionError(
-    draft.limit,
-    draft.optionalRules,
-    { points: ownPoints },
-    draft.borrowedDetachmentId ? { points: borrowed?.points ?? null } : null,
-  )
+  const { borrowable, borrowedError, dispositions } = dispositionChoice(faction, draft)
   const takesNone = faction?.withoutDetachments
-  const dispositions =
-    takesNone?.dispositions ??
-    dispositionsFor(faction?.detachments ?? [], borrowed ? [...draft.detachmentIds, borrowed.id] : draft.detachmentIds)
   const selectedDisposition = dispositions.length === 1 ? (dispositions[0]?.id ?? null) : draft.disposition
   const placeholder =
     namePlaceholder ||
@@ -229,19 +201,7 @@ export function RosterSetupDialog({
   const editions = rulesVersionChoices(factionOptions, draft.catalogueId, sourceCatalogueId, value.catalogueId)
 
   const toggleDetachment = (id: string) => {
-    advanceOnboarding('roster', 'roster-detachment', 'roster-optional-rules')
-    const ids = toggled(id)
-    const offered = dispositionsFor(faction?.detachments ?? [], ids)
-    changeDraft({
-      ...draft,
-      detachmentIds: ids,
-      disposition:
-        offered.length === 1
-          ? (offered[0]?.id ?? null)
-          : offered.some((entry) => entry.id === draft.disposition)
-            ? draft.disposition
-            : null,
-    })
+    changeDraft(withOfferedDisposition(faction, { ...draft, detachmentIds: toggled(id) }))
   }
 
   const typedBudget = (text: string) => (text.trim() ? Number(text) : null)
@@ -255,10 +215,8 @@ export function RosterSetupDialog({
     changeDraft({ ...draft, pointsBudget: savedBudget(draft.limit, text) })
   }
   const changeSize = (next: string) => {
-    advanceOnboarding('roster', 'roster-size', 'roster-detachment')
-    const toPatrol = next === PATROL_SIZE_KEY
-    setPatrolSize(toPatrol)
-    const limit = toPatrol ? PATROL_LIMIT : Number(next)
+    if (patrolSize) return
+    const limit = Number(next)
     // A points limit the player typed survives a change of size, unless the new size takes none or it was the old size's total.
     const typed = typedBudget(budgetText)
     const text = allowsPointsBudget(limit) && typed !== draft.limit ? budgetText : ''
@@ -267,12 +225,12 @@ export function RosterSetupDialog({
       ...draft,
       limit,
       pointsBudget: savedBudget(limit, text),
-      detachmentIds: toPatrol || patrolSize ? [] : draft.detachmentIds.slice(0, detachmentLimit(limit, draft.waivedRules)),
+      detachmentIds: draft.detachmentIds.slice(0, detachmentLimit(limit, draft.waivedRules)),
       disposition: limit === draft.limit ? draft.disposition : null,
     })
   }
 
-  const title = mode === 'create' ? 'Create roster' : mode === 'convert' ? 'Convert rules version' : 'Edit roster setup'
+  const title = mode === 'convert' ? 'Convert rules version' : 'Edit roster setup'
   // The form shows what is left to choose, so the disabled action says nothing of its own.
   const incomplete =
     !draft.catalogueId ||
@@ -282,13 +240,9 @@ export function RosterSetupDialog({
     (patrolSize ? !patrol : (!draft.detachmentIds.length && !takesNone) || unavailableDetachmentIds.length > 0 || Boolean(pointsError))
   const description = (
     <>
-      {mode === 'create'
-        ? patrolSize
-          ? 'Choose the army and its Combat Patrol.'
-          : 'Choose the army and its rules before adding units.'
-        : mode === 'convert'
-          ? 'Convert this roster to another rules version. Your units and choices are kept and checked against its rules.'
-          : 'Set the roster identity and the rules that shape its available units.'}
+      {mode === 'convert'
+        ? 'Convert this roster to another rules version. Your units and choices are kept and checked against its rules.'
+        : 'Set the roster identity and the rules that shape its available units.'}
       {guest ? (
         <>
           {' '}
@@ -303,7 +257,7 @@ export function RosterSetupDialog({
   const fields = (
     <div className="space-y-5">
       <div className={`grid gap-4 ${editions.length > 1 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
-        <div data-onboarding="setup-faction">
+        <div>
           <FactionField
             id="setup-faction"
             open={open}
@@ -312,7 +266,6 @@ export function RosterSetupDialog({
             faction={faction}
             catalogueId={draft.catalogueId}
             onChange={(catalogueId) => {
-              advanceOnboarding('roster', 'roster-faction', 'roster-size')
               changeDraft({
                 ...draft,
                 catalogueId,
@@ -355,7 +308,7 @@ export function RosterSetupDialog({
           </div>
         ) : null}
 
-        <div data-onboarding="setup-size">
+        <div>
           <div className="flex gap-2">
             <div className="min-w-0 flex-1">
               <Label className="eyebrow block" htmlFor="setup-size">
@@ -366,7 +319,7 @@ export function RosterSetupDialog({
                 disabled={mode === 'convert'}
                 ariaLabel="Battle size"
                 value={patrolSize ? PATROL_SIZE_KEY : String(draft.limit)}
-                groups={mode === 'create' && patrolsOffered && !forUnit ? ALL_SIZES : patrolSize ? PATROL_SIZE : POINTS_SIZES}
+                groups={patrolSize ? PATROL_SIZE : POINTS_SIZES}
                 onValueChange={changeSize}
                 placeholder="Battle size"
                 popupClassName="min-w-[min(22rem,var(--available-width))]"
@@ -419,7 +372,7 @@ export function RosterSetupDialog({
       )}
 
       {offeredOptionalRules.length ? (
-        <div data-onboarding="setup-optional-rules">
+        <div>
           <h3 className="rubric">Optional rules</h3>
           <div className="phone-bleed mt-2">
             <button
@@ -470,24 +423,21 @@ export function RosterSetupDialog({
         </fieldset>
       ) : null}
 
-      {/* A new roster is named from its army until the builder's List name renames it. */}
-      {mode === 'create' ? null : (
-        <div>
-          <Label className="eyebrow block" htmlFor="setup-name">
-            Roster name
-          </Label>
-          <Input
-            id="setup-name"
-            disabled={mode === 'convert'}
-            value={draft.name}
-            onChange={(event) => changeDraft({ ...draft, name: event.target.value })}
-            placeholder={placeholder}
-            maxLength={ROSTER_NAME_MAX_LENGTH}
-            className="mt-1 h-11 text-base"
-          />
-          <p className="mt-1.5 text-xs text-dim">Leave this empty to name the list from your army.</p>
-        </div>
-      )}
+      <div>
+        <Label className="eyebrow block" htmlFor="setup-name">
+          Roster name
+        </Label>
+        <Input
+          id="setup-name"
+          disabled={mode === 'convert'}
+          value={draft.name}
+          onChange={(event) => changeDraft({ ...draft, name: event.target.value })}
+          placeholder={placeholder}
+          maxLength={ROSTER_NAME_MAX_LENGTH}
+          className="mt-1 h-11 text-base"
+        />
+        <p className="mt-1.5 text-xs text-dim">Leave this empty to name the list from your army.</p>
+      </div>
 
       {/* A visitor's draft stays on their device, and signing up gives it the account's default access. */}
       {guest ? null : (
@@ -544,7 +494,6 @@ export function RosterSetupDialog({
         </Button>
       ) : null}
       <Button
-        data-onboarding="setup-create"
         className="sm:min-w-40"
         disabled={pending || reviewing.isPending || confirming.isPending || (!review && incomplete)}
         onClick={() => {
@@ -570,16 +519,12 @@ export function RosterSetupDialog({
             : loadingFaction
               ? 'Loading faction…'
               : pending
-                ? mode === 'create'
-                  ? 'Creating…'
-                  : 'Saving…'
-                : mode === 'create'
-                  ? 'Create roster'
-                  : mode === 'convert'
-                    ? 'Convert roster'
-                    : reviewSource
-                      ? 'Review changes'
-                      : 'Save changes'}
+                ? 'Saving…'
+                : mode === 'convert'
+                  ? 'Convert roster'
+                  : reviewSource
+                    ? 'Review changes'
+                    : 'Save changes'}
       </Button>
     </>
   )

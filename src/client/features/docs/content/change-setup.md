@@ -1,10 +1,13 @@
 ## Change setup later
 
-1. Choose **Edit roster setup** in the roster menu and make your changes.
-2. If the list has units, **Review changes** shows what happens to each one: **Unchanged**, **Changed**, **Needs review**, **Illegal** or **Removed**. Illegal units stay in the list for you to fix.
-3. Choose **Confirm changes** to save, or **Cancel** to save nothing.
+In **Edit**, choose the faction, detachments, Force disposition or battle size on the line under the roster's name, and pick something else. In **Read**, each of them links to its rules instead.
 
-![The roster menu open beside the roster header, listing Edit roster setup, Create variant, Export and more.](screenshot:build-an-army-roster-menu 'Edit roster setup in the roster menu')
+- A change that costs your list nothing saves straight away, and **Undo** puts it back.
+- If it would take something from a unit, or leave the list with a new problem, **Review roster changes** shows what happens to each unit first: **Unchanged**, **Changed**, **Needs review**, **Illegal** or **Removed**. Choose **Confirm changes** to save, **Back** to choose again, or **Cancel** to save nothing. Illegal units stay in the list for you to fix.
+- If your detachments don't fit a smaller battle size, you choose which to keep before it saves.
+- Changing faction asks for the new army's detachments, and removes every unit.
+
+Change the name in **List name**, and who can open the roster in **Share…**.
 
 ## Rules versions
 

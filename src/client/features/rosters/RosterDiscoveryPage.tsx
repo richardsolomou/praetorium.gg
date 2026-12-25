@@ -473,7 +473,7 @@ export function RosterDiscoveryPage({
         actions={
           <>
             <RosterImport onImport={me ? undefined : create.keepImported} blocked={another} />
-            <CreateRoster factionOptions={factions} blocked={another} />
+            <CreateRoster blocked={another} />
           </>
         }
       >

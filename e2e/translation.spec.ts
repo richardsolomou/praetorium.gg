@@ -1,5 +1,5 @@
 import { expect, screenHydrated, test, type Page } from './test'
-import { chooseUnit, openImport, retryUntilVisible, signUp, uniqueName, waitForRosterSave } from './account'
+import { chooseUnit, openImport, signUp, uniqueName, waitForRosterSave, buildFaction, pressDetachments, pressDisposition } from './account'
 import { screenshot } from './screenshots'
 
 async function replaceTranslatedText(page: Page) {
@@ -21,19 +21,14 @@ async function replaceTranslatedText(page: Page) {
   })
 }
 
-test('a translated signed-in roster dialog keeps working through creation', async ({ page }) => {
+test('a translated new roster page keeps working through creation', async ({ page }) => {
   await signUp(page, uniqueName('Translated setup'))
-  await page.goto('/rosters')
-  const dialog = page.getByRole('dialog', { name: 'Create roster', exact: true })
-  await retryUntilVisible(dialog, () => page.getByRole('button', { name: 'New roster', exact: true }).click())
+  await page.goto('/rosters/new')
   await replaceTranslatedText(page)
-  const faction = dialog.getByRole('combobox', { name: 'Faction', exact: true })
-  await faction.click()
-  await page.getByRole('option', { name: 'Necrons', exact: true }).click()
-  await expect(faction).toContainText('Necrons')
-  await dialog.getByRole('button', { name: 'Select Awakened Dynasty', exact: true }).click()
-  await dialog.getByRole('group', { name: 'Force disposition' }).getByRole('button', { name: 'Take and Hold', exact: true }).click()
-  await dialog.getByRole('button', { name: 'Create roster', exact: true }).click()
+  await buildFaction(page, 'Necrons')
+  await replaceTranslatedText(page)
+  await pressDetachments(page, 'Awakened Dynasty')
+  await pressDisposition(page, 'Take and Hold')
   await waitForRosterSave(
     page,
     () => page.getByRole('textbox', { name: 'List name', exact: true }).fill('Translated army'),

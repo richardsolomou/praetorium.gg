@@ -26,13 +26,13 @@ test('battle setup stays shared and does not wait for the other device', async (
   const bobName = uniqueName('Bob')
 
   await signUp(bob, bobName)
-  const bobRoster = await createRoster(bob, { faction: 'Death Guard', detachment: /Shamblerot Vectorium/, name: 'Bob army' })
+  const bobRoster = await createRoster(bob, { faction: 'Death Guard', detachment: 'Shamblerot Vectorium', name: 'Bob army' })
   await signUp(alice, aliceName)
-  const aliceRoster = await createRoster(alice, { faction: 'Necrons', detachment: /Awakened Dynasty/, name: 'Alice army' })
+  const aliceRoster = await createRoster(alice, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Alice army' })
   await addUnit(alice, 'Immortals')
   const incursionRoster = await createRoster(alice, {
     faction: 'Necrons',
-    detachment: /Canoptek Court/,
+    detachment: 'Canoptek Court',
     name: 'Alice Incursion army',
     size: /Incursion/,
   })
@@ -195,7 +195,7 @@ test('both devices settle mandatory tactical cards without racing', async ({ bro
   await signUp(bob, bobName)
   const bobRoster = await createRoster(bob, {
     faction: 'Death Guard',
-    detachment: /Shamblerot Vectorium/,
+    detachment: 'Shamblerot Vectorium',
     name: 'Bob KOTC army',
     size: /King of the Colosseum/,
   })
@@ -207,7 +207,7 @@ test('both devices settle mandatory tactical cards without racing', async ({ bro
   await signUp(alice, aliceName)
   const aliceRoster = await createRoster(alice, {
     faction: 'Necrons',
-    detachment: /Awakened Dynasty/,
+    detachment: 'Awakened Dynasty',
     name: 'Alice KOTC army',
     size: /King of the Colosseum/,
   })

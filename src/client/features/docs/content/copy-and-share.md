@@ -1,6 +1,6 @@
 ## Share, export and print
 
-In the library, choose **Share…** in a roster's menu. Under **Who can open it**, pick **Private**, **Unlisted** or **Public**. It changes straight away. You can also change **Access** in **Edit roster setup**.
+In the library, choose **Share…** in a roster's menu. Under **Who can open it**, pick **Private**, **Unlisted** or **Public**. It changes straight away.
 
 ![The Share dialog with Private, Unlisted and Public under Who can open it, the link with Copy link, and Export, Exchange code and Print.](screenshot:copy-and-share-dialog 'Who can open it, at the top of the Share dialog')
 

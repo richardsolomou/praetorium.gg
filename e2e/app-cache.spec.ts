@@ -43,7 +43,7 @@ test(
     test.setTimeout(240_000)
     const player = uniqueName('Seamless')
     await signUp(page, player)
-    const roster = await createRoster(page, { faction: 'Necrons', detachment: /Awakened Dynasty/, name: 'Saved army' })
+    const roster = await createRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Saved army' })
     const rosterPath = new URL(page.url()).pathname
     // Home and Battles list a battle once every army is in.
     const battlePath = new URL(await practiceBattle(page, roster)).pathname
@@ -114,7 +114,7 @@ test(
     const other = await context.newPage()
     const newRoster = await createRoster(other, {
       faction: 'Necrons',
-      detachment: /Awakened Dynasty/,
+      detachment: 'Awakened Dynasty',
       name: 'New army from another device',
     })
     const newBattlePath = new URL(await practiceBattle(other, newRoster)).pathname
