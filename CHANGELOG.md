@@ -1,5 +1,13 @@
 # praetorium
 
+## 0.367.0 (2026-12-25)
+
+### Minor Changes
+
+- 10b385b: [battles] Start a battle from a Combat Patrol list and it opens on the Combat Patrol mission pack with your patrol's primary.
+- eace894: [rosters] Open a unit of a Combat Patrol, in your list or in a battle, to see its stat lines, weapons, keywords and core abilities.
+- 10b385b: [rosters] Build a Combat Patrol: pick it as the battle size, choose your faction's patrol, and it opens filled in with only the Enhancement left to choose.
+
 ## 0.366.5 (2026-12-25)
 
 ### Patch Changes
