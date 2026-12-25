@@ -60,6 +60,22 @@ const allied = (over: Partial<RecordBattle> = {}): RecordBattle =>
     ...over,
   })
 
+/** A 2v2 with Alice and her ally against Bob and Carol. */
+const doubles = (factions: RecordBattle['factions'], over: Partial<RecordBattle> = {}) =>
+  duel({
+    playerIds: ['alice', 'ally', 'bob', 'carol'],
+    players: ['Alice', 'Ally', 'Bob', 'Carol'],
+    sides: [0, 0, 1, 1],
+    scores: [55, 0, 41, 0],
+    factions,
+    detachments: [[], [], [], []],
+    ...over,
+  })
+
+/** Enough battles holding these cards for them to be ranked. */
+const heldOften = (...cards: CardPlay[]) =>
+  Array.from({ length: RECORD_SAMPLE }, (_, at) => duel({ lastActivity: at, plays: [play({ cards }), idle()] }))
+
 /** Folds a log as the profile does. */
 const folded = (...entries: [string, Command][]) => {
   const logged = log(...entries)
@@ -185,18 +201,7 @@ describe('a service record', () => {
   })
 
   it('adds an ally into the side totals rather than reading one seat', () => {
-    const teamed = duel({
-      playerIds: ['alice', 'ally', 'bob'],
-      players: ['Alice', 'Ally', 'Bob'],
-      sides: [0, 0, 1],
-      scores: [55, 0, 41],
-      primaries: [20, 10, 25],
-      secondaries: [15, 10, 16],
-      factions: [army('necrons'), army('necrons'), army('death-guard')],
-      detachments: [['Awakened Dynasty'], ['Awakened Dynasty'], ['Plague Company']],
-    })
-
-    expect(serviceRecord([teamed], 'alice').averagePrimary).toBe(30)
+    expect(serviceRecord([allied({ primaries: [20, 10, 25] })], 'alice').averagePrimary).toBe(30)
   })
 
   it('gives a conceded battle to the side that stayed, whatever the points said', () => {
@@ -231,46 +236,19 @@ describe('win streaks', () => {
 })
 
 describe('narrowing a record', () => {
-  it('counts only the battles the player brought that faction to', () => {
-    const battles = [duel(), duel({ lastActivity: 20, factions: [army('orks'), army('death-guard')], scores: [41, 55] })]
+  /** The second battle, and the only one each filter finds. */
+  const lostTo = (over: Partial<RecordBattle>) => duel({ lastActivity: 20, scores: [41, 55], ...over })
 
-    expect(serviceRecord(battles, 'alice', { faction: 'necrons' })).toMatchObject({ battles: 1, won: 1 })
-  })
-
-  it('counts only the battles against that faction', () => {
-    const battles = [duel(), duel({ lastActivity: 20, factions: [army('necrons'), army('orks')], scores: [41, 55] })]
-
-    expect(serviceRecord(battles, 'alice', { opponentFaction: 'orks' })).toMatchObject({ battles: 1, lost: 1 })
-  })
-
-  it('counts only the battles against that player', () => {
-    const battles = [duel(), duel({ lastActivity: 20, playerIds: ['alice', 'carol'], players: ['Alice', 'Carol'], scores: [41, 55] })]
-
-    expect(serviceRecord(battles, 'alice', { opponentId: 'carol' })).toMatchObject({ battles: 1, lost: 1 })
-  })
-
-  it('counts only the battles at that size', () => {
-    const battles = [duel(), duel({ lastActivity: 20, settings: { missionPackId: 'pariah-nexus', limit: 1000 }, scores: [41, 55] })]
-
-    expect(serviceRecord(battles, 'alice', { limit: 1000 })).toMatchObject({ battles: 1, lost: 1 })
-  })
-
-  it('counts only the battles played with that mission pack', () => {
-    const battles = [duel(), duel({ lastActivity: 20, settings: { missionPackId: 'leviathan', limit: 2000 }, scores: [41, 55] })]
-
-    expect(serviceRecord(battles, 'alice', { missionPackId: 'leviathan' })).toMatchObject({ battles: 1, lost: 1 })
-  })
-
-  it('counts only the battles their own detachment was in', () => {
-    const battles = [duel(), duel({ lastActivity: 20, detachments: [['Canoptek Court'], ['Plague Company']], scores: [41, 55] })]
-
-    expect(serviceRecord(battles, 'alice', { detachment: 'Canoptek Court' })).toMatchObject({ battles: 1, lost: 1 })
-  })
-
-  it('counts only the battles facing that detachment', () => {
-    const battles = [duel(), duel({ lastActivity: 20, detachments: [['Awakened Dynasty'], ['Death Lords']], scores: [41, 55] })]
-
-    expect(serviceRecord(battles, 'alice', { opponentDetachment: 'Death Lords' })).toMatchObject({ battles: 1, lost: 1 })
+  it.each<[string, Parameters<typeof serviceRecord>[2], Partial<RecordBattle>]>([
+    ['the faction the player brought', { faction: 'orks' }, { factions: [army('orks'), army('death-guard')] }],
+    ['the faction faced', { opponentFaction: 'orks' }, { factions: [army('necrons'), army('orks')] }],
+    ['the player faced', { opponentId: 'carol' }, { playerIds: ['alice', 'carol'], players: ['Alice', 'Carol'] }],
+    ['the battle size', { limit: 1000 }, { settings: { missionPackId: 'pariah-nexus', limit: 1000 } }],
+    ['the mission pack', { missionPackId: 'leviathan' }, { settings: { missionPackId: 'leviathan', limit: 2000 } }],
+    ['the player’s own detachment', { detachment: 'Canoptek Court' }, { detachments: [['Canoptek Court'], ['Plague Company']] }],
+    ['the detachment faced', { opponentDetachment: 'Death Lords' }, { detachments: [['Awakened Dynasty'], ['Death Lords']] }],
+  ])('counts only the battles with %s chosen', (_title, filter, over) => {
+    expect(serviceRecord([duel(), lostTo(over)], 'alice', filter)).toMatchObject({ battles: 1, lost: 1 })
   })
 })
 
@@ -311,16 +289,7 @@ describe('recordFacets', () => {
   })
 
   it('counts a 2v2 once for a faction both opponents brought', () => {
-    const teamed = duel({
-      playerIds: ['alice', 'ally', 'bob', 'carol'],
-      players: ['Alice', 'Ally', 'Bob', 'Carol'],
-      sides: [0, 0, 1, 1],
-      scores: [55, 0, 41, 0],
-      primaries: [30, 0, 25, 0],
-      secondaries: [25, 0, 16, 0],
-      factions: [army('necrons'), army('necrons'), army('orks'), army('orks')],
-      detachments: [[], [], [], []],
-    })
+    const teamed = doubles([army('necrons'), army('necrons'), army('orks'), army('orks')])
 
     expect(recordFacets([teamed], 'alice').opponentFactions).toEqual([{ value: 'orks', label: 'orks', battles: 1, latest: 10 }])
   })
@@ -358,18 +327,12 @@ describe('stratagems in a record', () => {
   })
 
   it('credits both allies of a 2v2 with their own side’s stratagems and not the other side’s', () => {
-    const doubles = duel({
-      playerIds: ['alice', 'ally', 'bob', 'carol'],
-      players: ['Alice', 'Ally', 'Bob', 'Carol'],
-      sides: [0, 0, 1, 1],
-      scores: [55, 0, 41, 0],
-      factions: [army('necrons'), army('orks'), army('death-guard'), army('tau')],
-      detachments: [[], [], [], []],
+    const battle = doubles([army('necrons'), army('orks'), army('death-guard'), army('tau')], {
       plays: [play({ stratagems: [used('grenade')] }), idle(), play({ stratagems: [used('smoke')] }), idle()],
     })
 
     expect(
-      [serviceRecord([doubles], 'ally'), serviceRecord([doubles], 'carol')].map((record) => record.stratagems.map((row) => row.key)),
+      [serviceRecord([battle], 'ally'), serviceRecord([battle], 'carol')].map((record) => record.stratagems.map((row) => row.key)),
     ).toEqual([['grenade'], ['smoke']])
   })
 
@@ -496,20 +459,14 @@ describe('secondary cards in a record', () => {
   })
 
   it('names the best and worst cards among those held often enough', () => {
-    const battles = Array.from({ length: RECORD_SAMPLE }, (_, at) =>
-      duel({ lastActivity: at, plays: [play({ cards: [held('steady', 5), held('poor', 1)] }), idle()] }),
-    )
-
-    const record = serviceRecord(battles, 'alice')
+    const record = serviceRecord(heldOften(held('steady', 5), held('poor', 1)), 'alice')
 
     expect([record.bestCard?.key, record.worstCard?.key]).toEqual(['steady', 'poor'])
   })
 
   it('does not let a card held fewer times than the sample top the table', () => {
     const battles = [
-      ...Array.from({ length: RECORD_SAMPLE }, (_, at) =>
-        duel({ lastActivity: at, plays: [play({ cards: [held('steady', 5), held('poor', 1)] }), idle()] }),
-      ),
+      ...heldOften(held('steady', 5), held('poor', 1)),
       duel({ lastActivity: 99, plays: [play({ cards: [held('lucky', 20)] }), idle()] }),
     ]
 
@@ -517,12 +474,7 @@ describe('secondary cards in a record', () => {
   })
 
   it('names no best or worst card while fewer than two cards reach the sample', () => {
-    const battles = [
-      ...Array.from({ length: RECORD_SAMPLE }, (_, at) =>
-        duel({ lastActivity: at, plays: [play({ cards: [held('steady', 5)] }), idle()] }),
-      ),
-      duel({ lastActivity: 99, plays: [play({ cards: [held('rare', 1)] }), idle()] }),
-    ]
+    const battles = [...heldOften(held('steady', 5)), duel({ lastActivity: 99, plays: [play({ cards: [held('rare', 1)] }), idle()] })]
 
     const record = serviceRecord(battles, 'alice')
 
@@ -630,16 +582,6 @@ describe('results against each opponent', () => {
 })
 
 describe('results against each faction', () => {
-  const doubles = (factions: RecordBattle['factions']) =>
-    duel({
-      playerIds: ['alice', 'ally', 'bob', 'carol'],
-      players: ['Alice', 'Ally', 'Bob', 'Carol'],
-      sides: [0, 0, 1, 1],
-      scores: [55, 0, 41, 0],
-      factions,
-      detachments: [[], [], [], []],
-    })
-
   it('counts the results against each army faced, most faced first', () => {
     const battles = [
       duel(),

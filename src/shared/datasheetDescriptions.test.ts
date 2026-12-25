@@ -1,17 +1,11 @@
 import { expect, it } from 'vitest'
 import { grantedArmyRuleOf } from './datasheetDescriptions'
-import { record } from '../core/vsRecord.fixtures'
+import { record, releaseOf } from '../core/vsRecord.fixtures'
 
 const loadedWith = (faction: Record<string, ReturnType<typeof record>>) =>
   ({
     vsRoster: {
-      construction: {
-        release: 'test',
-        rulesVersion: { edition: '11th', update: 'test' },
-        unavailable: [],
-        points: [],
-        definitions: { faction },
-      },
+      construction: releaseOf({ faction }),
       books: { daemons: 'chaos-daemons' },
       abilities: { records: { byId: {}, bySheet: {} }, names: { 'chaos-space-marines.dark-pacts': 'Dark Pacts' } },
     },

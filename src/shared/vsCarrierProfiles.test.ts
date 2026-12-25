@@ -8,6 +8,7 @@ import { datasheetFixture } from '../core/datasheet.fixtures'
 import { vsBearerLineId, vsBuiltUnit, vsHeldCopies } from '../core/vsDataBuild'
 import { vsDataDefinitions } from '../core/vsDataConstruction'
 import { vsAbilityBearers } from '../core/vsDataRoster'
+import { record, releaseOf } from '../core/vsRecord.fixtures'
 import { onVsLines, vsCarriersOnBearerLines, vsDataFiring, vsDefenderLines, vsGivenWeaponProfile } from './vsCarrierProfiles'
 import type { VsProfilesIndex } from './vsDataProfiles'
 import { vsOnlyCarriers } from './vsOnlySheet'
@@ -71,12 +72,12 @@ describe('a VS pick defending on VS Data’s own stat lines, each model on its l
   })
   // The catalogue prints its own lines under names VS Data does not use, which no carrier names.
   const catalogueLines = [{ id: 'cat', name: 'Catalogue Name', type: 'Unit', values: [{ name: 'W', value: '9' }] }]
+  const catalogueSheet = datasheetFixture({ id: 'entry', name: 'Unit', slug: 'unit', profiles: catalogueLines })
   const groups = (lines: Line[], carriers: CombatCarrier[]) => {
     const fielded = vsDefenderLines(withLines(lines), 'book', 'entry', carriers)!
-    const sheet = datasheetFixture({ id: 'entry', name: 'Unit', slug: 'unit', profiles: catalogueLines })
     const target = combatUnitTarget(
       {
-        sheet: { ...sheet, defence: fielded.profiles },
+        sheet: { ...catalogueSheet, defence: fielded.profiles },
         models: carriers.reduce((total, carrier) => total + carrier.models, 0),
         carriers: fielded.carriers,
         rules: [],
@@ -135,22 +136,20 @@ describe('a VS pick defending on VS Data’s own stat lines, each model on its l
       ability === 'vs:drone'
         ? { source: 'Shield Drone', changes: [{ kind: 'wounds' as const, add: 1, bearerOnly: true as const }] }
         : undefined
-    const target = (rules: (typeof drone)[]) => {
-      const fielded = vsDefenderLines(
-        withLines([line('ui', ['ui'], '4'), line('vre', ['vre'], '4')]),
-        'book',
-        'entry',
-        [carrier('ui', 1), carrier('vre', 1), { ...carrier('ui', 1), abilities: { 'vs:drone': 1 } }],
-        grants,
-      )!
-      const sheet = {
-        ...datasheetFixture({ id: 'entry', name: 'Unit', slug: 'unit', profiles: catalogueLines }),
-        defence: fielded.profiles,
-      }
-      return combatUnitTarget({ sheet, models: 3, carriers: fielded.carriers, rules }, 'ranged').target?.groups.map(
-        ({ models, wounds }) => ({ models, wounds }),
-      )
+    const bearing = (lines: Line[], models: number, carriers: CombatCarrier[], rules: (typeof drone)[] = []) => {
+      const fielded = vsDefenderLines(withLines(lines), 'book', 'entry', carriers, grants)!
+      const sheet = { ...catalogueSheet, defence: fielded.profiles }
+      return combatUnitTarget({ sheet, models, carriers: fielded.carriers, rules }, 'ranged').target?.groups ?? []
     }
+    const woundsOfEach = (fielded: ReturnType<typeof bearing>) =>
+      fielded.flatMap(({ models, wounds }) => Array.from({ length: models }, () => wounds)).toSorted((a, b) => a - b)
+    const target = (rules: (typeof drone)[]) =>
+      bearing(
+        [line('ui', ['ui'], '4'), line('vre', ['vre'], '4')],
+        3,
+        [carrier('ui', 1), carrier('vre', 1), { ...carrier('ui', 1), abilities: { 'vs:drone': 1 } }],
+        rules,
+      ).map(({ models, wounds }) => ({ models, wounds }))
     const split = [
       { models: 2, wounds: 4 },
       { models: 1, wounds: 5 },
@@ -161,69 +160,42 @@ describe('a VS pick defending on VS Data’s own stat lines, each model on its l
     it('counts the change once beside the wargear’s own rule', () => expect(target([drone])).toEqual(split))
 
     it('adds the change once for each copy its bearer carries, as a Coldstar’s two Shield Drones give it two Wounds', () => {
-      const record = (name: string, data: Record<string, unknown>) => ({ name, data })
-      const definitions = vsDataDefinitions({
-        release: 'test',
-        rulesVersion: { edition: '11th', update: 'test' },
-        unavailable: [],
-        points: [],
-        definitions: {
+      const definitions = vsDataDefinitions(
+        releaseOf({
           unit: { suit: record('Suit', { faction: 'f', keywords: ['VEHICLE'], sizes: [1] }) },
           model: { 'suit.suit': record('Suit', { unit: 'suit', min: 1, max: 1, wargear: {} }) },
           'roster-option': {
             'suit.drones': record('Drones', { unit: 'suit', carrier: 'suit.suit', choose: { min: 0, max: 2 }, choices: ['drone'] }),
           },
           wargear: { drone: record('Shield Drone', { rules: ['drone'] }) },
-        },
-      })
+        }),
+      )
       const wounds = (drones: number) => {
         const { carriers } = vsBuiltUnit(definitions, 'suit', { models: {}, options: { 'suit.drones': { drone: drones } } })
-        const fielded = vsDefenderLines(withLines([line('suit', ['suit.suit'], '6')]), 'book', 'entry', carriers, grants)!
-        const sheet = {
-          ...datasheetFixture({ id: 'entry', name: 'Unit', slug: 'unit', profiles: catalogueLines }),
-          defence: fielded.profiles,
-        }
-        return combatUnitTarget({ sheet, models: 1, carriers: fielded.carriers, rules: [] }, 'ranged').target?.groups[0]?.wounds
+        return bearing([line('suit', ['suit.suit'], '6')], 1, carriers)[0]?.wounds
       }
       expect([wounds(1), wounds(2)]).toEqual([7, 8])
     })
 
     it('adds it for the copies each bearer carries, as a Shas’ui with one Shield Drone beside a Shas’vre with two', () => {
-      const record = (name: string, data: Record<string, unknown>) => ({ name, data })
       const model = (id: string) => record(id, { unit: 'suits', min: 1, max: 1, wargear: {} })
       const drones = (bearer: string) =>
         record('Drones', { unit: 'suits', carrier: bearer, choose: { min: 0, max: 2 }, choices: ['drone'], per: 'carrier' })
-      const definitions = vsDataDefinitions({
-        release: 'test',
-        rulesVersion: { edition: '11th', update: 'test' },
-        unavailable: [],
-        points: [],
-        definitions: {
+      const definitions = vsDataDefinitions(
+        releaseOf({
           unit: { suits: record('Suits', { faction: 'f', keywords: ['VEHICLE'], sizes: [2] }) },
           model: { 'suits.ui': model('Shas’ui'), 'suits.vre': model('Shas’vre') },
           'roster-option': { 'suits.ui-drones': drones('suits.ui'), 'suits.vre-drones': drones('suits.vre') },
           wargear: { drone: record('Shield Drone', { rules: ['drone'] }) },
-        },
-      })
+        }),
+      )
       const read = (ui: number, vre: number) => {
         const picked = { unit: 'suits', models: {}, options: { 'suits.ui-drones': { drone: ui }, 'suits.vre-drones': { drone: vre } } }
         const { carriers } = vsBuiltUnit(definitions, 'suits', picked)
-        const fielded = vsDefenderLines(
-          withLines([line('ui', ['suits.ui'], '6'), line('vre', ['suits.vre'], '6')]),
-          'book',
-          'entry',
-          carriers,
-          grants,
-        )!
-        const sheet = {
-          ...datasheetFixture({ id: 'entry', name: 'Unit', slug: 'unit', profiles: catalogueLines }),
-          defence: fielded.profiles,
-        }
-        const fieldedGroups = combatUnitTarget({ sheet, models: 2, carriers: fielded.carriers, rules: [] }, 'ranged').target?.groups ?? []
         return {
           // The builder's sheet reads its bearers' copies, as the simulator's lines do.
           copies: vsAbilityBearers(definitions, picked, 'drone').map((group) => group.copies ?? 1),
-          wounds: fieldedGroups.flatMap((group) => Array.from({ length: group.models }, () => group.wounds)).toSorted((a, b) => a - b),
+          wounds: woundsOfEach(bearing([line('ui', ['suits.ui'], '6'), line('vre', ['suits.vre'], '6')], 2, carriers)),
         }
       }
       expect([read(1, 2), read(2, 2)]).toEqual([
@@ -233,13 +205,8 @@ describe('a VS pick defending on VS Data’s own stat lines, each model on its l
     })
 
     it('adds it to each Shas’ui once a weapon swap splits two Shas’ui with one each onto two lines', () => {
-      const record = (name: string, data: Record<string, unknown>) => ({ name, data })
-      const definitions = vsDataDefinitions({
-        release: 'test',
-        rulesVersion: { edition: '11th', update: 'test' },
-        unavailable: [],
-        points: [],
-        definitions: {
+      const definitions = vsDataDefinitions(
+        releaseOf({
           unit: { pair: record('Pair', { faction: 'f', keywords: ['VEHICLE'], sizes: [2] }) },
           model: { 'pair.ui': record('Shas’ui', { unit: 'pair', min: 2, max: 2, wargear: { fist: 1 } }) },
           // Options apply in ID order, as a Fireknife's do: the swap splits the Shas'ui before the drones go on.
@@ -261,28 +228,21 @@ describe('a VS pick defending on VS Data’s own stat lines, each model on its l
             }),
           },
           wargear: { drone: record('Shield Drone', { rules: ['drone'] }), fist: record('Fist', {}), gun: record('Gun', {}) },
-        },
-      })
+        }),
+      )
       const picked = { unit: 'pair', models: {}, options: { 'pair.plasma': { gun: 1 }, 'pair.wargear': { drone: 2 } } }
       const { carriers } = vsBuiltUnit(definitions, 'pair', picked)
-      const fielded = vsDefenderLines(withLines([line('ui', ['pair.ui'], '6')]), 'book', 'entry', carriers, grants)!
-      const sheet = {
-        ...datasheetFixture({ id: 'entry', name: 'Unit', slug: 'unit', profiles: catalogueLines }),
-        defence: fielded.profiles,
-      }
-      const splitGroups = combatUnitTarget({ sheet, models: 2, carriers: fielded.carriers, rules: [] }, 'ranged').target?.groups ?? []
       // The build gives each Shas'ui one drone, as the sheet counts them, so each gains one Wound.
       expect({
         copies: vsAbilityBearers(definitions, picked, 'drone').map((group) => group.copies ?? 1),
-        wounds: splitGroups.flatMap((group) => Array.from({ length: group.models }, () => group.wounds)).toSorted((a, b) => a - b),
+        wounds: woundsOfEach(bearing([line('ui', ['pair.ui'], '6')], 2, carriers)),
       }).toEqual({ copies: [1], wounds: [7, 7] })
     })
   })
 
   describe('a VS pick’s own sheet beside the lines it defends on', () => {
-    const sheet = datasheetFixture({ id: 'entry', name: 'Unit', slug: 'unit', profiles: catalogueLines })
     const fielded = onVsLines(withLines([line('a', ['a'], '2'), line('b', ['b'], '3')]), 'book', 'entry', {
-      sheet,
+      sheet: catalogueSheet,
       carriers: [carrier('a', 2), carrier('b', 1)],
     })
 

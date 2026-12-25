@@ -143,6 +143,14 @@ export function shelfOf(...catalogues: FixtureBook[]): LoadedCatalogue {
 
 export const bookOf = (catalogue: FixtureBook) => shelfOf(catalogue)
 
+/** The upgrade a book files its Detachments under. */
+export const detachmentWrapper = (options: FixtureEntry[]): FixtureEntry => ({
+  id: 'wrapper',
+  name: 'Detachment',
+  type: 'upgrade',
+  selectionEntryGroups: [{ id: 'choices', name: 'Detachment', selectionEntries: options }],
+})
+
 /** `vs` is the roster's own (`vsCurrentOf`), so only the datasheets it maps are offered. */
 export const onRoster = <T extends object, R extends VsRosterData>(loaded: T, vsRoster: R) => ({
   ...loaded,

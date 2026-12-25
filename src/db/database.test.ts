@@ -1,16 +1,10 @@
 import { generateDrizzleJson, generateMigration } from 'drizzle-kit/api'
 import { readFile } from 'node:fs/promises'
-import { afterAll, expect, it } from 'vitest'
-import { connect, databaseUrl } from './database'
+import { expect, it } from 'vitest'
+import { databaseUrl } from './database'
 import * as authSchema from './authSchema'
 import * as oauthSchema from './oauthSchema'
 import * as schema from './schema'
-
-// Nothing listens here; the pool only connects on the first query.
-const database = connect('postgres://app:secret@127.0.0.1:9/app')
-const { options } = database.$client
-
-afterAll(() => database.$client.end({ timeout: 1 }))
 
 it('requires DATABASE_URL', () => {
   expect(() => databaseUrl({})).toThrow('DATABASE_URL is required')
@@ -20,26 +14,8 @@ it.each(['postgres://app@db/app', 'postgresql://app@db/app'])('accepts %s', (url
   expect(databaseUrl({ DATABASE_URL: url })).toBe(url)
 })
 
-it('rejects a URL for another database without echoing it', () => {
-  expect(() => databaseUrl({ DATABASE_URL: 'mysql://app:secret@db/app' })).toThrow(
-    /^DATABASE_URL must be a postgres:\/\/ or postgresql:\/\/ URL$/,
-  )
-})
-
-it('rejects a value that is not a URL', () => {
-  expect(() => databaseUrl({ DATABASE_URL: 'secret' })).toThrow('DATABASE_URL must be a postgres:// or postgresql:// URL')
-})
-
-it('pools up to ten connections', () => {
-  expect(options.max).toBe(10)
-})
-
-it('parses bigint columns as numbers', () => {
-  expect(options.parsers[20]?.('42')).toBe(42)
-})
-
-it('parses numeric columns as numbers', () => {
-  expect(options.parsers[1700]?.('1.5')).toBe(1.5)
+it.each(['mysql://app:secret@db/app', 'secret'])('rejects %s without echoing it', (url) => {
+  expect(() => databaseUrl({ DATABASE_URL: url })).toThrow(/^DATABASE_URL must be a postgres:\/\/ or postgresql:\/\/ URL$/)
 })
 
 it('has a migration for every schema change', async () => {

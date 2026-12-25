@@ -1,16 +1,12 @@
 import { vsDataDefinitions } from './vsDataConstruction'
-import { record } from './vsRecord.fixtures'
+import { record, releaseOf } from './vsRecord.fixtures'
 
 /**
  * A small book: a squad whose sergeant and troopers swap rifles, a Character, a band of two freely counted models, a
  * tank whose sponsons come as one pair of flamers, and Character units whose Warlord model the roster can change.
  */
-export const definitions = vsDataDefinitions({
-  release: 'test',
-  rulesVersion: { edition: '11th', update: 'test' },
-  unavailable: [],
-  points: [],
-  definitions: {
+export const definitions = vsDataDefinitions(
+  releaseOf({
     faction: { host: record('Host', {}), titans: record('Titans', { withoutDetachments: { warlords: ['titans.walker.walker'] } }) },
     detachment: {
       'host.vanguard': record('Vanguard', { faction: 'host' }),
@@ -259,5 +255,5 @@ export const definitions = vsDataDefinitions({
       'host.flamer': record('Flamer', {}),
       'host.flamers': record('2× Flamer', { includes: { 'host.flamer': 2 } }),
     },
-  },
-})
+  }),
+)

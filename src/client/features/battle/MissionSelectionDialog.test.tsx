@@ -24,6 +24,61 @@ const choice = {
   units: [],
 } satisfies MissionChoiceView
 
+const attackerZone: Deployment['zones'][number] = {
+  player: 'attacker',
+  name: 'Attacker Deployment',
+  colour: '#f00',
+  points: [
+    { x: 0, y: 0 },
+    { x: 14, y: 0 },
+    { x: 14, y: 44 },
+    { x: 0, y: 44 },
+  ],
+}
+const defenderZone: Deployment['zones'][number] = {
+  player: 'defender',
+  name: 'Defender Deployment',
+  colour: '#00f',
+  points: [
+    { x: 46, y: 0 },
+    { x: 60, y: 0 },
+    { x: 60, y: 44 },
+    { x: 46, y: 44 },
+  ],
+}
+const deploymentOf = (zones: Deployment['zones'], objectives: Deployment['objectives']): Deployment => ({
+  id: 'deployment',
+  name: 'Deployment',
+  description: null,
+  zones,
+  attackerTerritory: null,
+  objectives,
+})
+
+async function renderDialog(client: QueryClient, view: BattleView, prompt: MissionChoiceView, run: (send: Mock) => Promise<void>) {
+  const container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container)
+  const send = vi.fn()
+  try {
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={client}>
+          <MissionSelectionDialog view={view} choice={prompt} pending={false} send={send} onClose={() => {}} />
+        </QueryClientProvider>,
+      )
+    })
+    await run(send)
+  } finally {
+    await act(async () => root.unmount())
+    client.clear()
+    container.remove()
+  }
+}
+
+const dialogButton = (label: string) =>
+  [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((button) => button.textContent === label)!
+
 it.each([
   { allies: false, owner: ALICE, label: 'Plague Marines with Lord of Contagion' },
   { allies: true, owner: CAROL, label: 'Carol · Plague Marines with Lord of Contagion' },
@@ -59,47 +114,23 @@ it.each([
   const view = battleView({ token: 'test' }, [...NAMES, { id: CAROL, name: 'Carol' }], state, ALICE)
   const guards = view.missionChoices!.find((candidate) => candidate.kind === 'guards')!
   const guard = { playerId: owner, rosterSeq: 2, unitKey: 'u0' }
-  const deployment: Deployment = {
-    id: 'deployment',
-    name: 'Deployment',
-    description: null,
-    zones: [],
-    attackerTerritory: null,
-    objectives: [{ x: 30, y: 22 }],
-  }
+  const deployment = deploymentOf([], [{ x: 30, y: 22 }])
   view.deploymentId = deployment.id
   const client = new QueryClient()
   client.setQueryData(deploymentsQuery().queryKey, [deployment])
-  const container = document.createElement('div')
-  document.body.append(container)
-  const root = createRoot(container)
-  const send = vi.fn()
-  try {
-    await act(async () => {
-      root.render(
-        <QueryClientProvider client={client}>
-          <MissionSelectionDialog view={view} choice={guards} pending={false} send={send} onClose={() => {}} />
-        </QueryClientProvider>,
-      )
-    })
+  await renderDialog(client, view, guards, async (send) => {
     const picker = document.querySelector<HTMLButtonElement>('button[aria-label^="Guard for "]')!
     await act(async () => picker.click())
     const option = document.querySelector<HTMLElement>('[role="option"]')!
     expect(option.textContent).toBe(label)
     await act(async () => option.click())
     expect(picker.textContent).toBe(label)
-    const record = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
-      (button) => button.textContent === 'Record choice',
-    )!
+    const record = dialogButton('Record choice')
     await act(async () => record.click())
     expect(send).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ selection: { kind: 'guards', guards: [{ objective: expect.any(Object), unit: guard }] } }),
     )
-  } finally {
-    await act(async () => root.unmount())
-    client.clear()
-    container.remove()
-  }
+  })
 })
 
 it.each([
@@ -114,37 +145,7 @@ it.each([
   view.attackerId = ALICE
   view.players[0]!.disposition = 'priority-assets'
   view.players[1]!.disposition = 'disruption'
-  const deployment: Deployment = {
-    id: 'deployment',
-    name: 'Deployment',
-    description: null,
-    zones: [
-      {
-        player: 'attacker',
-        name: 'Attacker Deployment',
-        colour: '#f00',
-        points: [
-          { x: 0, y: 0 },
-          { x: 14, y: 0 },
-          { x: 14, y: 44 },
-          { x: 0, y: 44 },
-        ],
-      },
-      {
-        player: 'defender',
-        name: 'Defender Deployment',
-        colour: '#00f',
-        points: [
-          { x: 46, y: 0 },
-          { x: 60, y: 0 },
-          { x: 60, y: 44 },
-          { x: 46, y: 44 },
-        ],
-      },
-    ],
-    attackerTerritory: null,
-    objectives: [],
-  }
+  const deployment = deploymentOf([attackerZone, defenderZone], [])
   const layout: TerrainLayout = {
     id: 'layout',
     name: 'Layout',
@@ -179,29 +180,17 @@ it.each([
   client.setQueryData(deploymentsQuery().queryKey, [deployment])
   const terrainKey = terrainReferencesQuery(battleMatchupIds(view)).queryKey
   client.setQueryData(terrainKey, { layouts: [layout], templates: [] })
-  const container = document.createElement('div')
-  document.body.append(container)
-  const root = createRoot(container)
-  const send = vi.fn()
-  try {
-    await act(async () => {
-      root.render(
-        <QueryClientProvider client={client}>
-          <MissionSelectionDialog view={view} choice={choice} pending={false} send={send} onClose={() => {}} />
-        </QueryClientProvider>,
-      )
-    })
+  await renderDialog(client, view, choice, async (send) => {
     const dialog = document.querySelector('[role="dialog"]')!
     const checkboxes = dialog.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')
     const action = answer === 'none' ? 'Record no action' : centreCount === 1 ? 'Record centre marker' : 'Record choice'
-    const button = (label: string) => [...dialog.querySelectorAll<HTMLButtonElement>('button')].find((item) => item.textContent === label)!
     if (answer === 'manual after refresh') {
       const input = dialog.querySelector<HTMLInputElement>('input[aria-label="Central objective name at the table"]')!
       await act(async () => {
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Table centre')
         input.dispatchEvent(new Event('input', { bubbles: true }))
       })
-      await act(async () => button('Add').click())
+      await act(async () => dialogButton('Add').click())
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       try {
         await act(async () => {
@@ -223,7 +212,7 @@ it.each([
       ])
       await act(async () => checkboxes[0]!.click())
     }
-    const record = button(action)
+    const record = dialogButton(action)
     expect(record.disabled).toBe(false)
     await act(async () => record.click())
     expect(send).toHaveBeenCalledExactlyOnceWith({
@@ -242,11 +231,7 @@ it.each([
         confirmed: answer !== 'none',
       },
     })
-  } finally {
-    await act(async () => root.unmount())
-    client.clear()
-    container.remove()
-  }
+  })
 })
 
 const decoys = { key: 'decoys', name: 'Decoys', selection: 'decoy' as const }
@@ -291,55 +276,15 @@ function rosterlessChoice(card: typeof decoys | typeof locate, played: number) {
   return { view, prompt: prompt!, saved }
 }
 
-async function renderDialog(client: QueryClient, view: BattleView, prompt: MissionChoiceView, run: (send: Mock) => Promise<void>) {
-  const container = document.createElement('div')
-  document.body.append(container)
-  const root = createRoot(container)
-  const send = vi.fn()
-  try {
-    await act(async () => {
-      root.render(
-        <QueryClientProvider client={client}>
-          <MissionSelectionDialog view={view} choice={prompt} pending={false} send={send} onClose={() => {}} />
-        </QueryClientProvider>,
-      )
-    })
-    await run(send)
-  } finally {
-    await act(async () => root.unmount())
-    client.clear()
-    container.remove()
-  }
-}
-
-const dialogButton = (label: string) =>
-  [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((button) => button.textContent === label)!
-
 it('records places with a note to skip the home objective when no Defender was recorded', async () => {
   const { view, prompt, saved } = rosterlessChoice(decoys, 5)
-  const deployment: Deployment = {
-    id: 'deployment',
-    name: 'Deployment',
-    description: null,
-    zones: [
-      {
-        player: 'attacker',
-        name: 'Attacker Deployment',
-        colour: '#f00',
-        points: [
-          { x: 0, y: 0 },
-          { x: 14, y: 0 },
-          { x: 14, y: 44 },
-          { x: 0, y: 44 },
-        ],
-      },
-    ],
-    attackerTerritory: null,
-    objectives: [
+  const deployment = deploymentOf(
+    [attackerZone],
+    [
       { x: 7, y: 22 },
       { x: 30, y: 22 },
     ],
-  }
+  )
   const client = new QueryClient()
   client.setQueryData(deploymentsQuery().queryKey, [deployment])
   await renderDialog(client, view, prompt, async (send) => {

@@ -35,10 +35,10 @@ function snapshot(records: Parameters<typeof vsDataReleaseFiles>[0], identity: P
   return { directory, summaries: completeSteps(vsDataSummariesSteps(directory, [])) }
 }
 
-/** What agents read of a detachment whose Stratagem VS Data summarizes as `summary`. */
-function agentAnswer(summary: string, data?: Record<string, unknown>) {
-  const { summaries } = snapshot([{ kind: 'ability', id: 'necrons.test.focused-fire', aliases: [], summary, ...(data ? { data } : {}) }])
-  const detachment: CanonicalCatalogue['detachments'][number] = {
+type Detachment = CanonicalCatalogue['detachments'][number]
+/** A Detachment of the Necrons, and what the reference holds of it beside these summaries. */
+function referenced(summaries: ReturnType<typeof snapshot>['summaries'], parts: Partial<Detachment>) {
+  const detachment: Detachment = {
     catalogueId: 'necrons',
     faction: 'Necrons',
     factionSlug: 'necrons',
@@ -50,18 +50,10 @@ function agentAnswer(summary: string, data?: Record<string, unknown>) {
     rules: [],
     enhancements: [],
     upgrades: [],
-    stratagems: [
-      {
-        id: 'necrons.test.focused-fire',
-        name: 'Focused Fire',
-        cp: 1,
-        type: 'Battle Tactic',
-        phases: ['shooting'],
-        turn: 'your-turn',
-      },
-    ],
+    stratagems: [],
     keywordRules: [],
     attribution: 'Community data',
+    ...parts,
   }
   const catalogue: CanonicalCatalogue = {
     format: 'praetorium.canonical-catalogue.v1',
@@ -72,16 +64,29 @@ function agentAnswer(summary: string, data?: Record<string, unknown>) {
     ruleDocuments: [],
     issues: [],
   }
-  const corpus = referenceCorpusFor({
-    canonicalCatalogue: () => catalogue,
-    catalogue: () => null,
-    rules: () => null,
-    summaries,
-  })!
+  const corpus = referenceCorpusFor({ canonicalCatalogue: () => catalogue, catalogue: () => null, rules: () => null, summaries })!
+  return { detachment, document: corpus.byId.get('detachment:necrons:test')! }
+}
+
+/** What agents read of a detachment whose Stratagem VS Data summarizes as `summary`. */
+function agentAnswer(summary: string, data?: Record<string, unknown>) {
+  const { summaries } = snapshot([{ kind: 'ability', id: 'necrons.test.focused-fire', aliases: [], summary, ...(data ? { data } : {}) }])
+  const { detachment, document } = referenced(summaries, {
+    stratagems: [
+      {
+        id: 'necrons.test.focused-fire',
+        name: 'Focused Fire',
+        cp: 1,
+        type: 'Battle Tactic',
+        phases: ['shooting'],
+        turn: 'your-turn',
+      },
+    ],
+  })
   const finder = ruleSummaryFinder(summaries)
   const published = <T>(value: T) => withRuleSummaries(value)
   return {
-    section: published(corpus.byId.get('detachment:necrons:test')!).sections.find((entry) => entry.title === 'Focused Fire')!,
+    section: published(document).sections.find((entry) => entry.title === 'Focused Fire')!,
     data: published(detachmentWithSummaries(finder, detachment)),
   }
 }
@@ -248,36 +253,13 @@ it('serves a core ability another rule gives a unit the summary of its name', ()
 
 it('says a Detachment rule has no description only where it has no summary either', () => {
   const { summaries } = snapshot([{ kind: 'ability', id: 'necrons.test.awakened', aliases: [], summary: 'Your army wakes up.' }])
-  const detachment: CanonicalCatalogue['detachments'][number] = {
-    catalogueId: 'necrons',
-    faction: 'Necrons',
-    factionSlug: 'necrons',
-    id: 'test',
-    slug: 'test',
-    name: 'Test',
-    points: null,
-    dispositions: [],
+  const { document } = referenced(summaries, {
     rules: [
       { name: 'Awakened', description: null, vsDataId: 'necrons.test.awakened' },
       { name: 'Unrecorded', description: null },
     ],
-    enhancements: [],
-    upgrades: [],
-    stratagems: [],
-    keywordRules: [],
-    attribution: 'VS Data',
-  }
-  const catalogue: CanonicalCatalogue = {
-    format: 'praetorium.canonical-catalogue.v1',
-    compilerVersion: 1,
-    revisions: {},
-    datasheets: [],
-    detachments: [detachment],
-    ruleDocuments: [],
-    issues: [],
-  }
-  const corpus = referenceCorpusFor({ canonicalCatalogue: () => catalogue, catalogue: () => null, rules: () => null, summaries })!
-  const sections = corpus.byId.get('detachment:necrons:test')!.sections.filter(({ id }) => id.startsWith('rule-'))
+  })
+  const sections = document.sections.filter(({ id }) => id.startsWith('rule-'))
   expect(sections.map(({ id, text, ruleSummary }) => ({ id, text, summary: ruleSummary?.text ?? null }))).toEqual([
     { id: 'rule-awakened', text: '', summary: 'Your army wakes up.' },
     { id: 'rule-unrecorded', text: 'Description unavailable.', summary: null },

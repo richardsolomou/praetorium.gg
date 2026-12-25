@@ -1,6 +1,11 @@
 import type { Command } from '../core/battle'
 import { user } from '../db/authSchema'
 import type { AppDatabase } from '../db/database'
+import { AccountRepository } from './accountRepository'
+import type { Signals } from './product/runtime'
+import { ProductOperator } from './productOperator'
+import { ProductRepository } from './productRepository'
+import { PraetoriumService } from './service'
 
 export const refusal = (pending: Promise<unknown>) =>
   pending.then(
@@ -32,4 +37,18 @@ export async function seedAccounts(database: AppDatabase, ids: Record<string, st
       updatedAt: now,
     })),
   )
+}
+
+/** The service on the real store of `database`, and the notices it sends. It draws `randomIndex` of what it picks from. */
+export function serviceOn(
+  database: AppDatabase,
+  { randomIndex = () => 0, publish }: { randomIndex?: (limit: number) => number; publish?: (signals: Signals) => void } = {},
+) {
+  const operator = new ProductOperator(database, publish)
+  const repository = new ProductRepository(new AccountRepository(database), operator)
+  const notices: unknown[] = []
+  const service = new PraetoriumService(repository, () => Date.now(), randomIndex, {
+    notify: (sent: readonly unknown[]) => void notices.push(...sent),
+  })
+  return { operator, repository, service, notices }
 }

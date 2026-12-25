@@ -71,6 +71,21 @@ const vsRoster = vsRosterData(
     })[id],
 )
 const datasheet = (id: string, name: string) => ({ id, name, type: 'unit' as const, costs: points(10) })
+/** A book's Detachment option holding a choice of each name, whose ID is the name in lower case. */
+const detachmentPicker = (prefix: string, ...names: string[]): Catalogue['sharedSelectionEntries'] => [
+  {
+    id: `${prefix}-wrapper`,
+    name: 'Detachment',
+    type: 'upgrade',
+    selectionEntryGroups: [
+      {
+        id: `${prefix}-choices`,
+        name: 'Detachment',
+        selectionEntries: names.map((name) => ({ id: name.toLowerCase(), name, type: 'upgrade' as const })),
+      },
+    ],
+  },
+]
 const book: Partial<Catalogue> = {
   selectionEntries: [
     datasheet('mob', 'Mob'),
@@ -80,52 +95,17 @@ const book: Partial<Catalogue> = {
     datasheet('relic', 'Relic [Legends]'),
     datasheet('ghost', 'Ghost [Legends]'),
   ],
-  sharedSelectionEntries: [
-    {
-      id: 'wrapper',
-      name: 'Detachment',
-      type: 'upgrade',
-      selectionEntryGroups: [
-        {
-          id: 'choices',
-          name: 'Detachment',
-          selectionEntries: [
-            { id: 'guard', name: 'Guard', type: 'upgrade' },
-            { id: 'raid', name: 'Raid', type: 'upgrade' },
-            { id: 'lost', name: 'Lost', type: 'upgrade' },
-          ],
-        },
-      ],
-    },
-  ],
+  sharedSelectionEntries: detachmentPicker('host', 'Guard', 'Raid', 'Lost'),
 }
 // A Titan book none of whose datasheets VS Data reads as its own, as Titanicus Traitoris's, holding another army's Detachment.
 const titans: Partial<Catalogue> = {
   selectionEntries: [datasheet('titan', 'Titan')],
-  sharedSelectionEntries: [
-    {
-      id: 'titan-wrapper',
-      name: 'Detachment',
-      type: 'upgrade',
-      selectionEntryGroups: [
-        { id: 'titan-choices', name: 'Detachment', selectionEntries: [{ id: 'tide', name: 'Tide', type: 'upgrade' }] },
-      ],
-    },
-  ],
+  sharedSelectionEntries: detachmentPicker('titan', 'Tide'),
 }
 // A Titan book VS Data places, so its checker reads the book's lists whole.
 const engines: Partial<Catalogue> = {
   selectionEntries: [datasheet('warlord-titan', 'Warlord Titan')],
-  sharedSelectionEntries: [
-    {
-      id: 'engine-wrapper',
-      name: 'Detachment',
-      type: 'upgrade',
-      selectionEntryGroups: [
-        { id: 'engine-choices', name: 'Detachment', selectionEntries: [{ id: 'storm', name: 'Storm', type: 'upgrade' }] },
-      ],
-    },
-  ],
+  sharedSelectionEntries: detachmentPicker('engine', 'Storm'),
 }
 const loaded = onRoster(shelfOf(book, titans, engines), vsRoster)
 const offered = unitsIn(loaded, 'cat', '')
@@ -279,16 +259,7 @@ describe('the allies a current book offers under VS Data', () => {
     {
       name: 'Host',
       selectionEntries: [sheet('mob', 'Mob', 'Host'), sheet('priest', 'Priest', 'Host')],
-      sharedSelectionEntries: [
-        {
-          id: 'wrapper',
-          name: 'Detachment',
-          type: 'upgrade',
-          selectionEntryGroups: [
-            { id: 'choices', name: 'Detachment', selectionEntries: [{ id: 'guard', name: 'Guard', type: 'upgrade' }] },
-          ],
-        },
-      ],
+      sharedSelectionEntries: detachmentPicker('host', 'Guard'),
       catalogueLinks: [
         { targetId: 'cat-1', importRootEntries: true },
         { targetId: 'cat-2', importRootEntries: true },
@@ -374,16 +345,7 @@ describe('a pick kept from a retired rules version, read in the release that bui
   const retired = release('old', 'host.old-guard')
   const lords: Partial<Catalogue> = {
     selectionEntries: [datasheet('lord', 'Lord')],
-    sharedSelectionEntries: [
-      {
-        id: 'lord-wrapper',
-        name: 'Detachment',
-        type: 'upgrade',
-        selectionEntryGroups: [
-          { id: 'lord-choices', name: 'Detachment', selectionEntries: [{ id: 'guard', name: 'Guard', type: 'upgrade' }] },
-        ],
-      },
-    ],
+    sharedSelectionEntries: detachmentPicker('lord', 'Guard'),
   }
   const loadedLords = {
     ...shelfOf(lords),

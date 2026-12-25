@@ -3,6 +3,7 @@ import {
   borrowedDispositionError,
   type Command,
   commandRefusal,
+  type LoggedCommand,
   optionalRules,
   pickedOptionalRules,
   isKotcLimit,
@@ -23,37 +24,50 @@ import {
 } from './battle'
 import { battleView } from './battleView'
 import { guestSeatId } from './newBattle'
-import { ALICE, BOB, CAROL, NAMES, PLAYERS, advance, builtRoster, factionOnly, log, roster, started } from './battle.fixtures'
+import {
+  advance,
+  ALICE,
+  append,
+  BOB,
+  builtRoster,
+  CAROL,
+  configureBattle,
+  factionOnly,
+  fold,
+  log,
+  NAMES,
+  PLAYERS,
+  roster,
+  setPrep,
+  started,
+} from './battle.fixtures'
+
+type Built = NonNullable<Extract<Command, { kind: 'attach-roster' }>['roster']['built']>
+
+const BEGIN: Command = { kind: 'begin-battle', firstPlayerId: ALICE }
+/** A saved list, which a team battle needs: a faction-only army has no saved ID. */
+const savedList = (name: string, built: Partial<Built> = {}): Command => ({
+  kind: 'attach-roster',
+  roster: {
+    id: `${name}-list`,
+    name,
+    text: name,
+    built: { catalogueId: 'cat', revision: 'rev', limit: 2_000, detachment: null, disposition: null, units: [], ...built },
+  },
+})
+/** Alice alone against Bob and Carol. */
+const twoOnOne = (history: LoggedCommand[]) => reduceBattle([ALICE, BOB, CAROL], history, [0, 1, 1])
+const teamLog = (...entries: [string, Command][]) => log([ALICE, configureBattle({ teamBattle: true })], ...entries)
 
 describe('setup', () => {
   const fourSeatState = (sides: number[], rosterLimits: number[] = [1_000, 1_000, 1_000, 1_000], nextLimit?: number) => {
     const ids = [ALICE, BOB, CAROL, 'dave']
-    const configured: Command = {
-      kind: 'configure-battle',
-      limit: 2_000,
-      missionPackId: null,
-      terrainLayoutId: null,
-      twistId: null,
-      teamBattle: true,
-      playerCount: 4,
-      clockLimitMinutes: null,
-    }
-    // Saved lists, which a team battle needs: a faction-only army has no saved ID.
-    const list = (playerId: string, limit: number): Command => ({
-      kind: 'attach-roster',
-      playerId,
-      roster: {
-        id: `${playerId}-list`,
-        name: `${playerId} army`,
-        text: 'units',
-        built: { catalogueId: 'cat', revision: 'rev', limit, detachment: null, disposition: null, units: [] },
-      },
-    })
+    const configured: Command = configureBattle({ limit: 2_000, teamBattle: true, playerCount: 4 })
     return reduceBattle(
       ids,
       log(
         [ALICE, configured],
-        ...ids.map((id, index) => [ALICE, list(id, rosterLimits[index]!)] as [string, Command]),
+        ...ids.map((id, index) => [id, savedList(id, { limit: rosterLimits[index]! })] as [string, Command]),
         ...(nextLimit === undefined ? [] : ([[ALICE, { ...configured, limit: nextLimit }]] as [string, Command][])),
       ),
       sides,
@@ -63,7 +77,7 @@ describe('setup', () => {
   it('requires two armies on each side of a four-seat battle and half-size rosters', () => {
     const state = fourSeatState([0, 0, 1, 1])
 
-    expect(validate(state, ALICE, { kind: 'begin-battle', firstPlayerId: ALICE })).toBeNull()
+    expect(validate(state, ALICE, BEGIN)).toBeNull()
   })
 
   it('keeps selected rosters when the shared battle size stays the same', () => {
@@ -79,22 +93,12 @@ describe('setup', () => {
   })
 
   it('unselects a built roster whose size no longer matches while keeping an unpriced import', () => {
-    const configured: Command = {
-      kind: 'configure-battle',
-      limit: 2_000,
-      missionPackId: null,
-      terrainLayoutId: null,
-      twistId: null,
-      clockLimitMinutes: null,
-    }
-    const state = reduceBattle(
-      PLAYERS,
-      log(
-        [ALICE, configured],
-        [ALICE, builtRoster('Strike Force', ['Intercessors'])],
-        [BOB, roster('Imported army')],
-        [ALICE, { ...configured, limit: 1_000 }],
-      ),
+    const configured: Command = configureBattle({ limit: 2_000 })
+    const state = fold(
+      [ALICE, configured],
+      [ALICE, builtRoster('Strike Force', ['Intercessors'])],
+      [BOB, roster('Imported army')],
+      [ALICE, { ...configured, limit: 1_000 }],
     )
 
     expect(state.players.map((player) => player.roster?.name ?? null)).toEqual([null, 'Imported army'])
@@ -103,166 +107,98 @@ describe('setup', () => {
   it('refuses a four-seat battle seated three against one', () => {
     const state = fourSeatState([0, 0, 0, 1])
 
-    expect(validate(state, ALICE, { kind: 'begin-battle', firstPlayerId: ALICE })).toBe('players must be seated on two valid sides')
+    expect(validate(state, ALICE, BEGIN)).toBe('players must be seated on two valid sides')
   })
 
   it('refuses to configure fewer seats than are already occupied', () => {
     const state = reduceBattle([ALICE, BOB, CAROL, 'dave'], log(), [0, 0, 1, 1])
 
-    expect(
-      validate(state, ALICE, {
-        kind: 'configure-battle',
-        limit: 2_000,
-        missionPackId: null,
-        terrainLayoutId: null,
-        twistId: null,
-        teamBattle: true,
-        playerCount: 3,
-        clockLimitMinutes: null,
-      }),
-    ).toBe('choose enough seats for every player')
+    expect(validate(state, ALICE, configureBattle({ limit: 2_000, teamBattle: true, playerCount: 3 }))).toBe(
+      'choose enough seats for every player',
+    )
   })
 
   it('refuses to begin when four occupied seats are configured for three players', () => {
     const state = fourSeatState([0, 0, 1, 1])
     state.settings.playerCount = 3
 
-    expect(validate(state, ALICE, { kind: 'begin-battle', firstPlayerId: ALICE })).toBe('too many players are seated')
+    expect(validate(state, ALICE, BEGIN)).toBe('too many players are seated')
   })
 
   it('refuses a three-seat battle unless its sides contain one and two players', () => {
     const state = reduceBattle([ALICE, BOB, CAROL], log(), [0, 1, 2])
     state.settings = { ...state.settings, teamBattle: true, playerCount: 3 }
 
-    expect(validate(state, ALICE, { kind: 'begin-battle', firstPlayerId: ALICE })).toBe('players must be seated on two valid sides')
+    expect(validate(state, ALICE, BEGIN)).toBe('players must be seated on two valid sides')
   })
 
   it('refuses allies whose lists are saved to different points totals', () => {
     const state = fourSeatState([0, 0, 1, 1], [1_000, 1_000, 1_000, 2_000])
 
-    expect(validate(state, ALICE, { kind: 'begin-battle', firstPlayerId: ALICE })).toBe('allies bring lists saved to the same points total')
+    expect(validate(state, ALICE, BEGIN)).toBe('allies bring lists saved to the same points total')
   })
 
   it('keeps a legacy team-battle command at three seats', () => {
-    const state = reduceBattle(
-      [ALICE, BOB, CAROL],
-      log([
-        ALICE,
-        {
-          kind: 'configure-battle',
-          limit: 2_000,
-          missionPackId: null,
-          terrainLayoutId: null,
-          twistId: null,
-          teamBattle: true,
-          clockLimitMinutes: null,
-        },
-      ]),
-      [0, 1, 1],
-    )
+    const state = reduceBattle([ALICE, BOB, CAROL], log([ALICE, configureBattle({ limit: 2_000, teamBattle: true })]), [0, 1, 1])
 
     expect(state.settings.playerCount).toBe(3)
   })
   const sealedEventBattle = () =>
-    reduceBattle(
-      PLAYERS,
-      log(
-        [
-          ALICE,
-          {
-            kind: 'configure-battle',
-            limit: 2000,
-            missionPackId: null,
-            terrainLayoutId: null,
-            twistId: null,
-            clockLimitMinutes: null,
-          },
-        ],
-        [ALICE, builtRoster('Alice army', ['Intercessors'])],
-        [BOB, builtRoster('Bob army', ['Plague Marines'])],
-        [ALICE, { kind: 'lock-sealed-event-rosters', sealedEventToken: 'tournament' }],
-      ),
+    fold(
+      [ALICE, configureBattle()],
+      [ALICE, builtRoster('Alice army', ['Intercessors'])],
+      [BOB, builtRoster('Bob army', ['Plague Marines'])],
+      [ALICE, { kind: 'lock-sealed-event-rosters', sealedEventToken: 'tournament' }],
     )
 
   it('shares the sealed event that sealed the battle rosters', () => {
     expect(battleView({ token: 'sealed-event-battle' }, NAMES, sealedEventBattle(), ALICE).sealedEventToken).toBe('tournament')
   })
 
-  it.each<[string, Command]>([
-    ['replace a sealed roster', builtRoster('Replacement', ['Terminators'])],
-    ['remove a sealed roster', { kind: 'detach-roster' }],
-    ['reset sealed rosters', { kind: 'reset-setup' }],
-  ])('refuses to %s', (_action, command) => {
-    expect(validate(sealedEventBattle(), ALICE, command)).toBe('these rosters are sealed')
-  })
-
-  it('refuses to change a sealed battle size', () => {
-    expect(
-      validate(sealedEventBattle(), ALICE, {
-        kind: 'configure-battle',
-        limit: 1000,
-        missionPackId: null,
-        terrainLayoutId: null,
-        twistId: null,
-        clockLimitMinutes: null,
-      }),
-    ).toBe('this battle’s size is sealed')
-  })
-
-  it('refuses to add another side to a sealed battle', () => {
-    expect(
-      validate(sealedEventBattle(), ALICE, {
-        kind: 'configure-battle',
-        limit: 2000,
-        missionPackId: null,
-        terrainLayoutId: null,
-        twistId: null,
-        teamBattle: true,
-        clockLimitMinutes: null,
-      }),
-    ).toBe('this battle’s sides are sealed')
+  it.each<[string, Command, string]>([
+    ['replace a sealed roster', builtRoster('Replacement', ['Terminators']), 'these rosters are sealed'],
+    ['remove a sealed roster', { kind: 'detach-roster' }, 'these rosters are sealed'],
+    ['reset sealed rosters', { kind: 'reset-setup' }, 'these rosters are sealed'],
+    ['change a sealed battle size', configureBattle({ limit: 1000 }), 'this battle’s size is sealed'],
+    ['add another side to a sealed battle', configureBattle({ teamBattle: true }), 'this battle’s sides are sealed'],
+  ])('refuses to %s', (_action, command, message) => {
+    expect(validate(sealedEventBattle(), ALICE, command)).toBe(message)
   })
 
   it('shares the current setup section with every player', () => {
-    const state = reduceBattle(PLAYERS, log([BOB, { kind: 'set-setup-step', step: 2 }]))
+    const state = fold([BOB, { kind: 'set-setup-step', step: 2 }])
 
     expect(battleView({ token: 'shared-step' }, NAMES, state, ALICE).setupStep).toBe(2)
   })
 
   it('ticks setup sections independently and clears one without the others', () => {
-    const state = reduceBattle(
-      PLAYERS,
-      log(
-        [BOB, { kind: 'set-setup-checked', step: 6, checked: true }],
-        [ALICE, { kind: 'set-setup-checked', step: 2, checked: true }],
-        [BOB, { kind: 'set-setup-checked', step: 6, checked: false }],
-      ),
+    const state = fold(
+      [BOB, { kind: 'set-setup-checked', step: 6, checked: true }],
+      [ALICE, { kind: 'set-setup-checked', step: 2, checked: true }],
+      [BOB, { kind: 'set-setup-checked', step: 6, checked: false }],
     )
 
     expect(battleView({ token: 'shared-checks' }, NAMES, state, ALICE).setupChecked).toEqual([2])
   })
 
   it('records deployment order before the first-turn roll-off', () => {
-    const state = reduceBattle(
-      PLAYERS,
-      log(
-        [ALICE, roster('Alice army')],
-        [BOB, roster('Bob army')],
-        [BOB, { kind: 'set-attacker', attackerId: BOB }],
-        [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
-      ),
+    const state = fold(
+      [ALICE, roster('Alice army')],
+      [BOB, roster('Bob army')],
+      [BOB, { kind: 'set-attacker', attackerId: BOB }],
+      [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
     )
 
     expect(state).toMatchObject({ attackerId: BOB, firstPlayerId: ALICE, activePlayerId: ALICE })
   })
 
   it('clears deployment order when setup is reset', () => {
-    const state = reduceBattle(PLAYERS, log([ALICE, { kind: 'set-attacker', attackerId: BOB }], [ALICE, { kind: 'reset-setup' }]))
+    const state = fold([ALICE, { kind: 'set-attacker', attackerId: BOB }], [ALICE, { kind: 'reset-setup' }])
     expect(state.attackerId).toBeNull()
   })
 
   it('shares the first-turn roll-off with every device before the battle begins', () => {
-    const state = reduceBattle(PLAYERS, log([BOB, { kind: 'set-first-turn', firstPlayerId: BOB }]))
+    const state = fold([BOB, { kind: 'set-first-turn', firstPlayerId: BOB }])
 
     // Recorded a section before the battle starts, so the seat that presses start is
     // not necessarily the seat that watched the dice.
@@ -271,66 +207,41 @@ describe('setup', () => {
   })
 
   it('clears the first-turn roll-off when setup is reset', () => {
-    const state = reduceBattle(PLAYERS, log([ALICE, { kind: 'set-first-turn', firstPlayerId: BOB }], [ALICE, { kind: 'reset-setup' }]))
+    const state = fold([ALICE, { kind: 'set-first-turn', firstPlayerId: BOB }], [ALICE, { kind: 'reset-setup' }])
     expect(state.firstPlayerId).toBeNull()
   })
 
   it('rejects a first turn for someone who is not seated', () => {
-    expect(validate(reduceBattle(PLAYERS, log()), ALICE, { kind: 'set-first-turn', firstPlayerId: CAROL })).toBe(
-      'that player is not in this battle',
-    )
+    expect(validate(fold(), ALICE, { kind: 'set-first-turn', firstPlayerId: CAROL })).toBe('that player is not in this battle')
   })
 
   it('takes an army back off the table', () => {
-    const state = reduceBattle(PLAYERS, log([ALICE, builtRoster('Alice army', ['Bloat-drone'])], [ALICE, { kind: 'detach-roster' }]))
+    const state = fold([ALICE, builtRoster('Alice army', ['Bloat-drone'])], [ALICE, { kind: 'detach-roster' }])
 
     expect(state.players[0]).toMatchObject({ roster: null, units: [] })
     // Nothing may be started without it, which is the point of being able to take it back.
-    expect(validate(state, ALICE, { kind: 'begin-battle', firstPlayerId: ALICE })).toBe('both armies need a list')
+    expect(validate(state, ALICE, BEGIN)).toBe('both armies need a list')
   })
 
   // The creator fielded a faction-only army while the other place was one they played; then the table grew into a team
   // battle, or the place went back to the link and an account joined, each newcomer bringing a saved list.
-  const savedList = (playerId: string): Command => ({
-    kind: 'attach-roster',
-    playerId,
-    roster: {
-      id: `${playerId}-list`,
-      name: `${playerId} army`,
-      text: 'units',
-      built: { catalogueId: 'cat', revision: 'rev', limit: 2_000, detachment: null, disposition: null, units: [] },
-    },
-  })
-
   it('refuses to begin a team battle while the creator still holds a faction-only army', () => {
     const ids = [ALICE, BOB, CAROL, 'dave']
     const team = reduceBattle(
       ids,
       log(
         [ALICE, factionOnly('Orks')],
-        [
-          ALICE,
-          {
-            kind: 'configure-battle',
-            limit: 2_000,
-            missionPackId: null,
-            terrainLayoutId: null,
-            twistId: null,
-            teamBattle: true,
-            playerCount: 4,
-            clockLimitMinutes: null,
-          },
-        ],
+        [ALICE, configureBattle({ limit: 2_000, teamBattle: true, playerCount: 4 })],
         ...[BOB, CAROL, 'dave'].map((id) => [id, savedList(id)] as [string, Command]),
       ),
       [0, 0, 1, 1],
     )
-    expect(validate(team, ALICE, { kind: 'begin-battle', firstPlayerId: ALICE })).toBe('every army in a team battle needs a list')
+    expect(validate(team, ALICE, BEGIN)).toBe('every army in a team battle needs a list')
   })
 
   it('refuses to begin a duel between accounts while the creator still holds a faction-only army', () => {
-    const accounts = reduceBattle(PLAYERS, log([ALICE, factionOnly('Orks')], [BOB, savedList(BOB)]))
-    expect(validate(accounts, ALICE, { kind: 'begin-battle', firstPlayerId: ALICE })).toBe('choose a saved list for this battle')
+    const accounts = fold([ALICE, factionOnly('Orks')], [BOB, savedList(BOB)])
+    expect(validate(accounts, ALICE, BEGIN)).toBe('choose a saved list for this battle')
   })
 
   it('takes a faction-only army for a practice duel', () => {
@@ -339,35 +250,21 @@ describe('setup', () => {
   })
 
   it('refuses to take back a seat that has no army', () => {
-    expect(validate(reduceBattle(PLAYERS, log()), ALICE, { kind: 'detach-roster' })).toBe('that seat has no army')
+    expect(validate(fold(), ALICE, { kind: 'detach-roster' })).toBe('that seat has no army')
   })
 
   it('rejects an attacker who is not seated', () => {
-    expect(validate(reduceBattle(PLAYERS, log()), ALICE, { kind: 'set-attacker', attackerId: CAROL })).toBe(
-      'that attacker is not in this battle',
-    )
+    expect(validate(fold(), ALICE, { kind: 'set-attacker', attackerId: CAROL })).toBe('that attacker is not in this battle')
   })
 
   it('lets allies share one turn in a 2v1 battle', () => {
-    const configure: Command = {
-      kind: 'configure-battle',
-      limit: 2000,
-      missionPackId: null,
-      terrainLayoutId: null,
-      twistId: null,
-      teamBattle: true,
-      clockLimitMinutes: null,
-    }
-    const state = reduceBattle(
-      [ALICE, BOB, CAROL],
-      log(
-        [ALICE, configure],
+    const state = twoOnOne(
+      teamLog(
         [ALICE, roster('Knights')],
         [BOB, roster('Marines')],
         [CAROL, roster('Guard')],
         [ALICE, { kind: 'begin-battle', firstPlayerId: BOB }],
       ),
-      [0, 1, 1],
     )
 
     expect(validate(state, CAROL, advance())).toBeNull()
@@ -378,69 +275,28 @@ describe('setup', () => {
    * and not each list's — and an unpainted half costs the side all of it.
    */
   it('pays an allied side one battle-ready bonus, and only when both armies earn it', () => {
-    const teamBattle: Command = {
-      kind: 'configure-battle',
-      limit: 2000,
-      missionPackId: null,
-      terrainLayoutId: null,
-      twistId: null,
-      teamBattle: true,
-      clockLimitMinutes: null,
-    }
-    const seats = [ALICE, BOB, CAROL]
-    const sideOfEach = [0, 1, 1]
-    const both = log(
-      [ALICE, teamBattle],
+    const both = teamLog(
       [ALICE, roster('Knights')],
       [BOB, roster('Marines')],
       [CAROL, roster('Guard')],
       [BOB, { kind: 'set-painted', painted: true }],
       [CAROL, { kind: 'set-painted', painted: true }],
     )
-    const one = [...both, { seq: both.length + 1, by: CAROL, at: both.length, command: { kind: 'set-painted', painted: false } as Command }]
+    const one = append(both, CAROL, { kind: 'set-painted', painted: false })
 
-    const paid = battleView({ token: 'painted' }, NAMES, reduceBattle(seats, both, sideOfEach), BOB)
-    const short = battleView({ token: 'painted' }, NAMES, reduceBattle(seats, one, sideOfEach), BOB)
+    const paid = battleView({ token: 'painted' }, NAMES, twoOnOne(both), BOB)
+    const short = battleView({ token: 'painted' }, NAMES, twoOnOne(one), BOB)
 
     expect(paid.players.filter((player) => player.side === 1).map((player) => player.paintedPoints)).toEqual([10, 10])
     expect(short.players.filter((player) => player.side === 1).map((player) => player.paintedPoints)).toEqual([0, 0])
   })
 
   describe('the Warlord a side of allies fields', () => {
-    const teamBattle: Command = {
-      kind: 'configure-battle',
-      limit: 2000,
-      missionPackId: null,
-      terrainLayoutId: null,
-      twistId: null,
-      teamBattle: true,
-      clockLimitMinutes: null,
-    }
-    const army = (name: string, limit: number): Command => ({
-      kind: 'attach-roster',
-      roster: {
-        name,
-        text: name,
-        built: {
-          catalogueId: 'cat',
-          revision: 'rev',
-          limit,
-          detachment: null,
-          disposition: null,
-          units: [{ key: `${name}-lord`, name: `${name} Lord`, points: 100, models: 1, warlord: true }],
-        },
-      },
-    })
-    const seats = [ALICE, BOB, CAROL]
-    const sideOfEach = [0, 1, 1]
-    const seated = log([ALICE, teamBattle], [ALICE, army('Knights', 2000)], [BOB, army('Marines', 1000)], [CAROL, army('Guard', 1000)])
-    const undecided = reduceBattle(seats, seated, sideOfEach)
-    const chosen = (by: string, playerId: string) =>
-      reduceBattle(
-        seats,
-        [...seated, { seq: seated.length + 1, by, at: 4, command: { kind: 'set-side-warlord', side: 1, playerId } }],
-        sideOfEach,
-      )
+    const army = (name: string, limit: number) =>
+      savedList(name, { limit, units: [{ key: `${name}-lord`, name: `${name} Lord`, points: 100, models: 1, warlord: true }] })
+    const seated = teamLog([ALICE, army('Knights', 2000)], [BOB, army('Marines', 1000)], [CAROL, army('Guard', 1000)])
+    const undecided = twoOnOne(seated)
+    const chosen = (by: string, playerId: string) => append(seated, by, { kind: 'set-side-warlord', side: 1, playerId })
 
     it('is owed by allies whose lists each name one', () => {
       expect(sideWarlord(undecided, 1)).toBeNull()
@@ -451,7 +307,7 @@ describe('setup', () => {
     })
 
     it('is the ally the side names', () => {
-      expect(sideWarlord(chosen(BOB, CAROL), 1)).toBe(CAROL)
+      expect(sideWarlord(twoOnOne(chosen(BOB, CAROL)), 1)).toBe(CAROL)
     })
 
     it('refuses an army from the other side', () => {
@@ -461,26 +317,15 @@ describe('setup', () => {
     })
 
     it('holds the battle until allies have chosen', () => {
-      expect(validate(undecided, ALICE, { kind: 'begin-battle', firstPlayerId: ALICE })).toBe(
-        'each side of allies must choose whose Warlord leads it',
-      )
+      expect(validate(undecided, ALICE, BEGIN)).toBe('each side of allies must choose whose Warlord leads it')
     })
 
     it('lets the battle begin once chosen', () => {
-      expect(validate(chosen(CAROL, BOB), ALICE, { kind: 'begin-battle', firstPlayerId: ALICE })).toBeNull()
+      expect(validate(twoOnOne(chosen(CAROL, BOB)), ALICE, BEGIN)).toBeNull()
     })
 
     it('is asked again when the chosen army leaves the table', () => {
-      const left = [
-        ...seated,
-        { seq: seated.length + 1, by: BOB, at: 4, command: { kind: 'set-side-warlord', side: 1, playerId: CAROL } as Command },
-      ]
-      const gone = reduceBattle(
-        seats,
-        [...left, { seq: left.length + 1, by: CAROL, at: 5, command: { kind: 'detach-roster' } }],
-        sideOfEach,
-      )
-      expect(gone.sideWarlords).toEqual({})
+      expect(twoOnOne(append(chosen(BOB, CAROL), CAROL, { kind: 'detach-roster' })).sideWarlords).toEqual({})
     })
   })
 
@@ -489,35 +334,14 @@ describe('setup', () => {
    * who wrote down different cards are asked which; nothing picks one for them.
    */
   it('asks an allied side which force disposition it plays, and refuses one nobody brought', () => {
-    const teamBattle: Command = {
-      kind: 'configure-battle',
-      limit: 2000,
-      missionPackId: null,
-      terrainLayoutId: null,
-      twistId: null,
-      teamBattle: true,
-      clockLimitMinutes: null,
-    }
     // The solo side brings the whole battle size; the allied pair splits it.
-    const army = (name: string, disposition: string, limit: number): Command => ({
-      kind: 'attach-roster',
-      roster: {
-        id: name,
-        name,
-        text: name,
-        built: { catalogueId: 'cat', revision: 'rev', limit, detachment: null, disposition, units: [] },
-      },
-    })
-    const seats = [ALICE, BOB, CAROL]
-    const sideOfEach = [0, 1, 1]
-    const disagreeing = log(
-      [ALICE, teamBattle],
-      [ALICE, army('Knights', 'take-and-hold', 2000)],
-      [BOB, army('Marines', 'recon', 1000)],
-      [CAROL, army('Guard', 'purge-the-foe', 1000)],
+    const disagreeing = teamLog(
+      [ALICE, savedList('Knights', { disposition: 'take-and-hold' })],
+      [BOB, savedList('Marines', { disposition: 'recon', limit: 1000 })],
+      [CAROL, savedList('Guard', { disposition: 'purge-the-foe', limit: 1000 })],
     )
 
-    const undecided = reduceBattle(seats, disagreeing, sideOfEach)
+    const undecided = twoOnOne(disagreeing)
     expect(sideDisposition(undecided, 1)).toBeNull()
     expect(sideDispositionChoices(undecided, 1)).toEqual(['recon', 'purge-the-foe'])
     // The side across the table brought one card, so there is nothing to settle there.
@@ -526,155 +350,78 @@ describe('setup', () => {
       'that force disposition is not one this side brought',
     )
 
-    const settled = reduceBattle(
-      seats,
-      [
-        ...disagreeing,
-        { seq: disagreeing.length + 1, by: CAROL, at: 4, command: { kind: 'set-side-disposition', side: 1, disposition: 'purge-the-foe' } },
-      ],
-      sideOfEach,
-    )
+    const settled = twoOnOne(append(disagreeing, CAROL, { kind: 'set-side-disposition', side: 1, disposition: 'purge-the-foe' }))
     expect(sideDisposition(settled, 1)).toBe('purge-the-foe')
     expect(battleView({ token: 'disposition' }, NAMES, settled, BOB).players[1]?.disposition).toBe('purge-the-foe')
 
     // Nothing starts on an unanswered question, because the answer decides the mission.
-    expect(validate(undecided, ALICE, { kind: 'begin-battle', firstPlayerId: ALICE })).toBe(
-      'each side must choose the force disposition it plays',
-    )
-    expect(validate(settled, ALICE, { kind: 'begin-battle', firstPlayerId: ALICE })).toBeNull()
+    expect(validate(undecided, ALICE, BEGIN)).toBe('each side must choose the force disposition it plays')
+    expect(validate(settled, ALICE, BEGIN)).toBeNull()
 
     // A battle begun before the question was asked keeps the card it was being played
     // on, rather than losing its mission and every cap with it.
-    const begun = reduceBattle(
-      seats,
-      [...disagreeing, { seq: disagreeing.length + 1, by: ALICE, at: 4, command: { kind: 'begin-battle', firstPlayerId: ALICE } }],
-      sideOfEach,
-    )
+    const begun = twoOnOne(append(disagreeing, ALICE, BEGIN))
     expect(begun.status).toBe('playing')
     expect(sideDisposition(begun, 1)).toBe('recon')
   })
 
   describe('cards a side may play', () => {
-    const teamBattle: Command = {
-      kind: 'configure-battle',
-      limit: 2000,
-      missionPackId: null,
-      terrainLayoutId: null,
-      twistId: null,
-      teamBattle: true,
-      clockLimitMinutes: null,
-    }
-    const army = (name: string, disposition: string | null, dispositions: string[], limit: number): Command => ({
-      kind: 'attach-roster',
-      roster: {
-        name,
-        text: name,
-        built: { catalogueId: 'cat', revision: 'rev', limit, detachment: null, disposition, dispositions, units: [] },
-      },
-    })
-    const seats = [ALICE, BOB, CAROL]
-    const sideOfEach = [0, 1, 1]
-    const table = (bob: Command, carol: Command) =>
-      log(
-        [ALICE, teamBattle],
-        [ALICE, army('Necrons', 'take-and-hold', ['take-and-hold', 'priority-assets'], 2000)],
+    const marines = (dispositions: string[]) => savedList('Marines', { limit: 1000, disposition: 'recon', dispositions })
+    const guard = (disposition: string) => savedList('Guard', { limit: 1000, disposition, dispositions: [disposition] })
+    const table = (bob: Command, carol: Command, disposition: string | null = 'take-and-hold') =>
+      teamLog(
+        [ALICE, savedList('Necrons', { disposition, dispositions: ['take-and-hold', 'priority-assets'] })],
         [BOB, bob],
         [CAROL, carol],
       )
-    const then = (entries: ReturnType<typeof log>, by: string, command: Command) => [
-      ...entries,
-      { seq: entries.length + 1, by, at: entries.length, command },
-    ]
+    const disagreeing = table(marines(['recon', 'take-and-hold']), guard('purge-the-foe'))
+    const agreeing = table(marines(['recon']), guard('recon'))
+    const choose = (side: number, disposition: string): Command => ({ kind: 'set-side-disposition', side, disposition })
 
     it('offers allies every card either list’s detachments offered', () => {
-      const state = reduceBattle(
-        seats,
-        table(army('Marines', 'recon', ['recon', 'take-and-hold'], 1000), army('Guard', 'purge-the-foe', ['purge-the-foe'], 1000)),
-        sideOfEach,
-      )
-      expect(sideDispositionChoices(state, 1)).toEqual(['recon', 'take-and-hold', 'purge-the-foe'])
+      expect(sideDispositionChoices(twoOnOne(disagreeing), 1)).toEqual(['recon', 'take-and-hold', 'purge-the-foe'])
     })
 
     it('accepts an offered card neither ally chose', () => {
-      const entries = table(
-        army('Marines', 'recon', ['recon', 'take-and-hold'], 1000),
-        army('Guard', 'purge-the-foe', ['purge-the-foe'], 1000),
-      )
-      expect(
-        validate(reduceBattle(seats, entries, sideOfEach), BOB, { kind: 'set-side-disposition', side: 1, disposition: 'take-and-hold' }),
-      ).toBeNull()
+      expect(validate(twoOnOne(disagreeing), BOB, choose(1, 'take-and-hold'))).toBeNull()
     })
 
     it('lets a lone army play any card its list offers', () => {
-      const entries = table(army('Marines', 'recon', ['recon'], 1000), army('Guard', 'recon', ['recon'], 1000))
-      expect(
-        validate(reduceBattle(seats, entries, sideOfEach), ALICE, {
-          kind: 'set-side-disposition',
-          side: 0,
-          disposition: 'priority-assets',
-        }),
-      ).toBeNull()
+      expect(validate(twoOnOne(agreeing), ALICE, choose(0, 'priority-assets'))).toBeNull()
     })
 
     it('keeps a lone army sealed for an event on the card it sealed', () => {
-      const entries = then(table(army('Marines', 'recon', ['recon'], 1000), army('Guard', 'recon', ['recon'], 1000)), ALICE, {
-        kind: 'lock-sealed-event-rosters',
-        sealedEventToken: 'tournament',
-        eventToken: 'event',
-      })
-      expect(
-        validate(reduceBattle(seats, entries, sideOfEach), ALICE, {
-          kind: 'set-side-disposition',
-          side: 0,
-          disposition: 'priority-assets',
-        }),
-      ).toBe('that force disposition is not one this side brought')
+      const sealed = append(agreeing, ALICE, { kind: 'lock-sealed-event-rosters', sealedEventToken: 'tournament', eventToken: 'event' })
+      expect(validate(twoOnOne(sealed), ALICE, choose(0, 'priority-assets'))).toBe('that force disposition is not one this side brought')
     })
 
     it('asks a lone army whose list names no card which one it plays before the battle starts', () => {
-      const entries = log(
-        [ALICE, teamBattle],
-        [ALICE, army('Necrons', null, ['take-and-hold', 'priority-assets'], 2000)],
-        [BOB, army('Marines', 'recon', ['recon'], 1000)],
-        [CAROL, army('Guard', 'recon', ['recon'], 1000)],
-      )
-      expect(validate(reduceBattle(seats, entries, sideOfEach), ALICE, { kind: 'begin-battle', firstPlayerId: ALICE })).toBe(
+      expect(validate(twoOnOne(table(marines(['recon']), guard('recon'), null)), ALICE, BEGIN)).toBe(
         'each side must choose the force disposition it plays',
       )
     })
 
     it('plays the card allies agree on until they pick another they were offered', () => {
-      const entries = table(army('Marines', 'recon', ['recon', 'take-and-hold'], 1000), army('Guard', 'recon', ['recon'], 1000))
-      expect(sideDisposition(reduceBattle(seats, entries, sideOfEach), 1)).toBe('recon')
-      expect(
-        sideDisposition(
-          reduceBattle(seats, then(entries, BOB, { kind: 'set-side-disposition', side: 1, disposition: 'take-and-hold' }), sideOfEach),
-          1,
-        ),
-      ).toBe('take-and-hold')
+      const entries = table(marines(['recon', 'take-and-hold']), guard('recon'))
+      expect(sideDisposition(twoOnOne(entries), 1)).toBe('recon')
+      expect(sideDisposition(twoOnOne(append(entries, BOB, choose(1, 'take-and-hold'))), 1)).toBe('take-and-hold')
     })
 
     describe('sealed by a sealed event lock', () => {
-      const entries = table(
-        army('Marines', 'recon', ['recon', 'take-and-hold'], 1000),
-        army('Guard', 'purge-the-foe', ['purge-the-foe'], 1000),
-      )
       const lock = (dispositions?: { side: number; disposition: string }[]): Command => ({
         kind: 'lock-sealed-event-rosters',
         sealedEventToken: 'tournament',
         eventToken: 'event',
         ...(dispositions ? { dispositions } : {}),
       })
-      const sealed = reduceBattle(seats, then(entries, ALICE, lock([{ side: 1, disposition: 'take-and-hold' }])), sideOfEach)
+      const sealed = twoOnOne(append(disagreeing, ALICE, lock([{ side: 1, disposition: 'take-and-hold' }])))
 
       it('plays the sealed card', () => {
         expect(sideDisposition(sealed, 1)).toBe('take-and-hold')
       })
 
       it('refuses changing the sealed card in setup', () => {
-        expect(validate(sealed, CAROL, { kind: 'set-side-disposition', side: 1, disposition: 'purge-the-foe' })).toBe(
-          'each side’s force disposition is sealed',
-        )
+        expect(validate(sealed, CAROL, choose(1, 'purge-the-foe'))).toBe('each side’s force disposition is sealed')
       })
 
       it('stops asking the side to choose', () => {
@@ -682,39 +429,27 @@ describe('setup', () => {
       })
 
       it('refuses sealing a card the side was not offered', () => {
-        expect(validate(reduceBattle(seats, entries, sideOfEach), ALICE, lock([{ side: 1, disposition: 'priority-assets' }]))).toBe(
+        expect(validate(twoOnOne(disagreeing), ALICE, lock([{ side: 1, disposition: 'priority-assets' }]))).toBe(
           'that force disposition is not one this side brought',
         )
       })
 
       it('leaves an older event’s lock to the setup choice', () => {
-        const unsealed = reduceBattle(seats, then(entries, ALICE, lock()), sideOfEach)
-        expect(validate(unsealed, CAROL, { kind: 'set-side-disposition', side: 1, disposition: 'purge-the-foe' })).toBeNull()
+        const unsealed = twoOnOne(append(disagreeing, ALICE, lock()))
+        expect(validate(unsealed, CAROL, choose(1, 'purge-the-foe'))).toBeNull()
       })
     })
   })
 
   it('shares allied command points while keeping their rosters separate', () => {
-    const configure: Command = {
-      kind: 'configure-battle',
-      limit: 2000,
-      missionPackId: null,
-      terrainLayoutId: null,
-      twistId: null,
-      teamBattle: true,
-      clockLimitMinutes: null,
-    }
-    const state = reduceBattle(
-      [ALICE, BOB, CAROL],
-      log(
-        [ALICE, configure],
+    const state = twoOnOne(
+      teamLog(
         [ALICE, roster('Knights')],
         [BOB, roster('Marines')],
         [CAROL, roster('Guard')],
         [ALICE, { kind: 'begin-battle', firstPlayerId: BOB }],
         [CAROL, { kind: 'adjust-cp', delta: 1 }],
       ),
-      [0, 1, 1],
     )
     const view = battleView({ token: 'team' }, [...NAMES, { id: CAROL, name: 'Carol' }], state, CAROL)
 
@@ -746,36 +481,50 @@ describe('setup', () => {
     expect(isKotcLimit(500)).toBe(true)
   })
 
-  it('lets a King of the Colosseum roster borrow a disposition its leftover points cover', () => {
-    expect(borrowedDispositionError(600, ['kotc-borrowed-disposition'], { points: 1 }, { points: 2 })).toBeNull()
-  })
-
-  it('refuses a borrowed disposition the roster cannot pay for', () => {
-    expect(borrowedDispositionError(600, ['kotc-borrowed-disposition'], { points: 2 }, { points: 2 })).toBe(
+  it.each([
+    ['lets a King of the Colosseum roster borrow a disposition its leftover points cover', 600, true, 1, 2, null],
+    [
+      'refuses a borrowed disposition the roster cannot pay for',
+      600,
+      true,
+      2,
+      2,
       'This combination costs 4 DP; the borrowed disposition rule allows 3 DP.',
-    )
-  })
-
-  it('refuses a borrowed disposition the catalogue cannot price', () => {
-    expect(borrowedDispositionError(600, ['kotc-borrowed-disposition'], { points: null }, { points: 2 })).toBe(
+    ],
+    [
+      'refuses a borrowed disposition the catalogue cannot price',
+      600,
+      true,
+      null,
+      2,
       'One of these detachments has no points value, so the borrowed disposition cannot be paid for.',
-    )
-  })
-
-  it('offers the borrowed disposition optional rule only at King of the Colosseum', () => {
-    expect(borrowedDispositionError(2000, ['kotc-borrowed-disposition'], { points: 1 }, { points: 1 })).toBe(
-      'Only a King of the Colosseum roster may borrow another detachment\u2019s Force Disposition.',
-    )
-  })
-
-  it('charges nothing to a roster that borrows no disposition', () => {
-    expect(borrowedDispositionError(600, ['kotc-borrowed-disposition'], { points: 3 }, null)).toBeNull()
-  })
-
-  it('refuses a borrow the roster never picked the optional rule for', () => {
-    expect(borrowedDispositionError(600, [], { points: 1 }, { points: 1 })).toBe(
+    ],
+    [
+      'offers the borrowed disposition only at King of the Colosseum',
+      2000,
+      true,
+      1,
+      1,
+      'Only a King of the Colosseum roster may borrow another detachment’s Force Disposition.',
+    ],
+    ['charges nothing to a roster that borrows no disposition', 600, true, 3, null, null],
+    [
+      'refuses a borrow the roster never picked the optional rule for',
+      600,
+      false,
+      1,
+      1,
       'This roster is not playing the borrowed disposition optional rule.',
-    )
+    ],
+  ])('%s', (_title, limit, picked, own, borrowed, error) => {
+    expect(
+      borrowedDispositionError(
+        limit,
+        picked ? ['kotc-borrowed-disposition'] : [],
+        { points: own },
+        borrowed === null ? null : { points: borrowed },
+      ),
+    ).toBe(error)
   })
 
   it('offers homebrew only at the sizes that have any', () => {
@@ -862,64 +611,49 @@ describe('setup', () => {
   })
 
   it('has no active player before the battle begins', () => {
-    expect(reduceBattle(PLAYERS, log()).activePlayerId).toBeNull()
+    expect(fold().activePlayerId).toBeNull()
   })
 
   it('refuses to begin until both armies have a list', () => {
-    const state = reduceBattle(PLAYERS, log([ALICE, roster('Ultramarines')]))
-    expect(validate(state, ALICE, { kind: 'begin-battle', firstPlayerId: ALICE })).toBe('both armies need a list')
+    const state = fold([ALICE, roster('Ultramarines')])
+    expect(validate(state, ALICE, BEGIN)).toBe('both armies need a list')
   })
 
   it('allows correcting a list once the battle has begun', () => {
-    const state = reduceBattle(PLAYERS, log(...started()))
+    const state = fold(...started())
     expect(validate(state, BOB, roster('Death Guard'))).toBeNull()
   })
 
   it('refuses a change of cards once the battle has begun', () => {
-    const state = reduceBattle(PLAYERS, log(...started()))
-    const prep: Command = { kind: 'set-prep', stratagems: [], secondaries: [], primary: null, secondaryMode: 'fixed' }
+    const state = fold(...started())
+    const prep: Command = setPrep()
     expect(validate(state, ALICE, prep)).toBe('cards are settled before the battle begins')
   })
 
   it('refuses duplicate selected secondaries', () => {
-    const state = reduceBattle(PLAYERS, log())
+    const state = fold()
     const secondary = { key: 'secondary', name: 'Behind Enemy Lines' }
-    const prep: Command = {
-      kind: 'set-prep',
-      stratagems: [],
-      secondaries: [secondary, secondary],
-      primary: null,
-      secondaryMode: 'fixed',
-    }
+    const prep: Command = setPrep({ secondaries: [secondary, secondary] })
 
     expect(validate(state, ALICE, prep)).toBe('the selected secondaries contain duplicates')
   })
 
   it('lets either player settle the opposing side cards during setup', () => {
-    const command: Command = {
-      kind: 'set-prep',
-      playerId: BOB,
-      stratagems: [],
-      secondaries: [{ key: 'secondary', name: 'Behind Enemy Lines' }],
-      primary: null,
-      secondaryMode: 'fixed',
-    }
-    const state = reduceBattle(PLAYERS, log())
+    const command: Command = setPrep({ playerId: BOB, secondaries: [{ key: 'secondary', name: 'Behind Enemy Lines' }] })
+    const state = fold()
 
     expect(validate(state, ALICE, command)).toBeNull()
-    expect(reduceBattle(PLAYERS, log([ALICE, command])).players[1]?.secondaries).toEqual(command.secondaries)
+    expect(fold([ALICE, command]).players[1]?.secondaries).toEqual(command.secondaries)
   })
 
   it('allows a missing tactical deck to be restored after the battle begins', () => {
     const stratagem = { key: 'reroll', name: 'Command Re-roll', cp: 1, limit: 'phase' as const }
-    const repair: Command = {
-      kind: 'set-prep',
+    const repair: Command = setPrep({
       stratagems: [stratagem],
-      secondaries: [],
       secondaryDeck: [{ key: 'a', name: 'Behind Enemy Lines' }],
       primary: { key: 'primary', name: 'Battlefield Dominance' },
       secondaryMode: 'tactical',
-    }
+    })
     const prep: Command = { ...repair, secondaryDeck: undefined }
     const history: [string, Command][] = [
       [ALICE, roster('Ultramarines')],
@@ -927,8 +661,8 @@ describe('setup', () => {
       [ALICE, prep],
       [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
     ]
-    const missing = reduceBattle(PLAYERS, log(...history))
-    const restored = reduceBattle(PLAYERS, log(...history, [ALICE, repair]))
+    const missing = fold(...history)
+    const restored = fold(...history, [ALICE, repair])
 
     expect(validate(missing, ALICE, repair)).toBeNull()
     expect(validate(missing, ALICE, { ...repair, stratagems: [] })).toBe('cards are settled before the battle begins')
@@ -940,32 +674,26 @@ describe('setup', () => {
     const selected = { key: 'a', name: 'Behind Enemy Lines' }
     const secret = { key: 'b', name: 'Assassination' }
     const primary = { key: 'primary', name: 'Battlefield Dominance' }
-    const fixedPrep: Command = {
-      kind: 'set-prep',
-      stratagems: [],
-      secondaries: [selected],
-      primary: null,
-      secondaryMode: 'fixed',
-    }
+    const fixedPrep: Command = setPrep({ secondaries: [selected] })
     const history: [string, Command][] = [
       [ALICE, roster('Ultramarines')],
       [BOB, roster('Death Guard')],
       [ALICE, fixedPrep],
       [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
     ]
-    const missing = reduceBattle(PLAYERS, log(...history))
+    const missing = fold(...history)
     const repair: Command = { ...fixedPrep, primary, secondaryDeck: [selected, secret] }
 
     expect(validate(missing, ALICE, fixedPrep)).toBe('cards are settled before the battle begins')
     expect(validate(missing, ALICE, repair)).toBeNull()
-    const restored = reduceBattle(PLAYERS, log(...history, [ALICE, repair]))
+    const restored = fold(...history, [ALICE, repair])
     expect(battleView({ token: 'abc' }, NAMES, restored, ALICE).players[0]?.remainingSecondaries).toEqual([secret])
     expect(restored.players[0]?.primaryCard).toEqual(primary)
     expect(validate(missing, ALICE, { ...repair, secondaries: [secret] })).toBe('cards are settled before the battle begins')
   })
 
   it('refuses cards carried in with a replacement list', () => {
-    const state = reduceBattle(PLAYERS, log(...started()))
+    const state = fold(...started())
     const command: Command = {
       kind: 'attach-roster',
       roster: { name: 'Death Guard', text: '10 Plague Marines' },
@@ -976,10 +704,9 @@ describe('setup', () => {
 
   it('keeps legacy logs with a non-default roster size startable', () => {
     const alice = builtRoster('Incursion army', ['Intercessors'])
-    if (alice.kind !== 'attach-roster' || !alice.roster.built) throw new Error('expected a built roster')
     alice.roster.built.limit = 1000
-    const state = reduceBattle(PLAYERS, log([ALICE, alice], [BOB, roster('Death Guard')]))
-    expect(validate(state, ALICE, { kind: 'begin-battle', firstPlayerId: ALICE })).toBeNull()
+    const state = fold([ALICE, alice], [BOB, roster('Death Guard')])
+    expect(validate(state, ALICE, BEGIN)).toBeNull()
   })
 
   it('dates a list by when the battle took it, which the list itself never claims', () => {
@@ -988,135 +715,57 @@ describe('setup', () => {
   })
 
   it('requires attached rosters to match an explicitly configured size', () => {
-    const state = reduceBattle(
-      PLAYERS,
-      log(
-        [
-          ALICE,
-          {
-            kind: 'configure-battle',
-            limit: 1000,
-            missionPackId: null,
-            terrainLayoutId: null,
-            twistId: null,
-            clockLimitMinutes: null,
-          },
-        ],
-        [ALICE, builtRoster('Strike force', ['Intercessors'])],
-        [BOB, roster('Death Guard')],
-      ),
+    const state = fold(
+      [ALICE, configureBattle({ limit: 1000 })],
+      [ALICE, builtRoster('Strike force', ['Intercessors'])],
+      [BOB, roster('Death Guard')],
     )
-    expect(validate(state, ALICE, { kind: 'begin-battle', firstPlayerId: ALICE })).toBe('every roster must match the battle size')
+    expect(validate(state, ALICE, BEGIN)).toBe('every roster must match the battle size')
   })
 
   it('refuses a replacement roster at the wrong configured size', () => {
-    const state = reduceBattle(
-      PLAYERS,
-      log(
-        [
-          ALICE,
-          {
-            kind: 'configure-battle',
-            limit: 1000,
-            missionPackId: null,
-            terrainLayoutId: null,
-            twistId: null,
-            clockLimitMinutes: null,
-          },
-        ],
-        [ALICE, roster('Incursion army')],
-        [BOB, roster('Death Guard')],
-        [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
-      ),
-    )
+    const state = fold([ALICE, configureBattle({ limit: 1000 })], ...started(roster('Incursion army')))
     expect(validate(state, ALICE, builtRoster('Strike force', ['Intercessors']))).toBe('that roster does not match the battle size')
   })
 
-  it('refuses multiple detachments over the battle-size allowance', () => {
+  const conclave = { name: 'Cryptek Conclave', points: 2 }
+  const hand = { name: 'Hand of the Dynasty', points: 1 }
+  it.each([
+    ['refuses multiple detachments over the battle-size allowance', [conclave, hand], undefined, 'invalid detachment combination'],
+    ['attaches a list over the allowance whose owner waived detachment points', [conclave, hand], ['detachment-points'], null],
+    ['attaches a list with one detachment above the battle size’s allowance', [{ ...hand, points: 3 }], undefined, null],
+  ])('%s', (_title, detachments, waivedRules, message) => {
     const command = builtRoster('Necrons', ['Immortals'])
-    if (command.kind !== 'attach-roster' || !command.roster.built) throw new Error('expected a built roster')
-    command.roster.built.detachments = [
-      { name: 'Cryptek Conclave', points: 2 },
-      { name: 'Hand of the Dynasty', points: 1 },
-    ]
-    command.roster.built.detachmentPointBudget = 2
+    Object.assign(command.roster.built, { detachments, detachmentPointBudget: 2, waivedRules })
 
-    expect(validate(reduceBattle(PLAYERS, log()), ALICE, command)).toBe('invalid detachment combination')
+    expect(validate(fold(), ALICE, command)).toBe(message)
   })
 
-  it('attaches a list over the allowance whose owner waived detachment points', () => {
-    const command = builtRoster('Necrons', ['Immortals'])
-    if (command.kind !== 'attach-roster' || !command.roster.built) throw new Error('expected a built roster')
-    command.roster.built.detachments = [
-      { name: 'Cryptek Conclave', points: 2 },
-      { name: 'Hand of the Dynasty', points: 1 },
-    ]
-    command.roster.built.detachmentPointBudget = 2
-    command.roster.built.waivedRules = ['detachment-points']
-
-    expect(validate(reduceBattle(PLAYERS, log()), ALICE, command)).toBeNull()
-  })
-
-  it('attaches a list with one detachment above the battle size’s allowance', () => {
-    const command = builtRoster('Necrons', ['Immortals'])
-    if (command.kind !== 'attach-roster' || !command.roster.built) throw new Error('expected a built roster')
-    command.roster.built.detachments = [{ name: 'Hand of the Dynasty', points: 3 }]
-    command.roster.built.detachmentPointBudget = 2
-
-    expect(validate(reduceBattle(PLAYERS, log()), ALICE, command)).toBeNull()
-  })
-
-  it('validates tactical prep attached with a roster', () => {
-    const command: Command = {
-      kind: 'attach-roster',
-      roster: { name: 'Necrons', text: '10 Immortals' },
-      prep: { stratagems: [], secondaries: [], primary: null, secondaryMode: 'tactical' },
-    }
-
-    expect(validate(reduceBattle(PLAYERS, log()), ALICE, command)).toBe('choose a tactical secondary deck')
-  })
-
-  it('refuses duplicate cards in prep attached with a roster', () => {
-    const card = { key: 'a', name: 'Behind Enemy Lines' }
-    const command: Command = {
-      kind: 'attach-roster',
-      roster: { name: 'Necrons', text: '10 Immortals' },
-      prep: { stratagems: [], secondaries: [card], secondaryDeck: [card, card], primary: null, secondaryMode: 'tactical' },
-    }
-
-    expect(validate(reduceBattle(PLAYERS, log()), ALICE, command)).toBe('the secondary deck contains duplicates')
-  })
-
-  it('refuses selected cards outside prep attached with a roster', () => {
-    const command: Command = {
-      kind: 'attach-roster',
-      roster: { name: 'Necrons', text: '10 Immortals' },
-      prep: {
-        stratagems: [],
-        secondaries: [{ key: 'b', name: 'Bring It Down' }],
-        secondaryDeck: [{ key: 'a', name: 'Behind Enemy Lines' }],
-        primary: null,
-        secondaryMode: 'tactical',
-      },
-    }
-
-    expect(validate(reduceBattle(PLAYERS, log()), ALICE, command)).toBe('a selected secondary is not in the deck')
+  const behind = { key: 'a', name: 'Behind Enemy Lines' }
+  it.each([
+    ['no tactical deck', {}, 'choose a tactical secondary deck'],
+    ['duplicate cards', { secondaries: [behind], secondaryDeck: [behind, behind] }, 'the secondary deck contains duplicates'],
+    [
+      'a selected card outside its deck',
+      { secondaries: [{ key: 'b', name: 'Bring It Down' }], secondaryDeck: [behind] },
+      'a selected secondary is not in the deck',
+    ],
+  ])('refuses prep attached with a roster that has %s', (_title, cards, message) => {
+    const { kind: _kind, ...prep } = setPrep({ secondaryMode: 'tactical', ...cards })
+    expect(validate(fold(), ALICE, { ...roster('Necrons'), prep })).toBe(message)
   })
 
   it('refuses to start a battle with only one seat filled', () => {
     const state = reduceBattle([ALICE], log([ALICE, roster('Practice army')]))
 
-    expect(validate(state, ALICE, { kind: 'begin-battle', firstPlayerId: ALICE })).toBe('waiting for an opponent')
+    expect(validate(state, ALICE, BEGIN)).toBe('waiting for an opponent')
   })
 
   it('resets a setup draft without deleting its history', () => {
-    const state = reduceBattle(
-      PLAYERS,
-      log(
-        [ALICE, roster('Ultramarines')],
-        [ALICE, { kind: 'set-deployment', patternId: 'sweeping-engagement' }],
-        [ALICE, { kind: 'reset-setup' }],
-      ),
+    const state = fold(
+      [ALICE, roster('Ultramarines')],
+      [ALICE, { kind: 'set-deployment', patternId: 'sweeping-engagement' }],
+      [ALICE, { kind: 'reset-setup' }],
     )
 
     expect(state.players.every((player) => player.roster === null)).toBe(true)
@@ -1124,22 +773,18 @@ describe('setup', () => {
   })
 
   it('keeps the configured format when setup is reset', () => {
-    const state = reduceBattle(
-      PLAYERS,
-      log(
-        [
-          ALICE,
-          {
-            kind: 'configure-battle',
-            limit: 1000,
-            missionPackId: 'chapter-approved',
-            terrainLayoutId: 'layout-a',
-            twistId: 'twist-a',
-            clockLimitMinutes: 45,
-          },
-        ],
-        [ALICE, { kind: 'reset-setup' }],
-      ),
+    const state = fold(
+      [
+        ALICE,
+        configureBattle({
+          limit: 1000,
+          missionPackId: 'chapter-approved',
+          terrainLayoutId: 'layout-a',
+          twistId: 'twist-a',
+          clockLimitMinutes: 45,
+        }),
+      ],
+      [ALICE, { kind: 'reset-setup' }],
     )
 
     expect(state.settings).toEqual({
@@ -1154,84 +799,45 @@ describe('setup', () => {
   })
 
   it('clears deployment and terrain when a setup roster changes', () => {
-    const state = reduceBattle(
-      PLAYERS,
-      log(
-        [ALICE, { kind: 'set-deployment', patternId: 'tipping-point' }],
-        [
-          ALICE,
-          {
-            kind: 'configure-battle',
-            limit: 2000,
-            missionPackId: null,
-            terrainLayoutId: 'layout-a',
-            twistId: null,
-            clockLimitMinutes: null,
-          },
-        ],
-        [ALICE, roster('Ultramarines')],
-      ),
+    const state = fold(
+      [ALICE, { kind: 'set-deployment', patternId: 'tipping-point' }],
+      [ALICE, configureBattle({ terrainLayoutId: 'layout-a' })],
+      [ALICE, roster('Ultramarines')],
     )
 
     expect(state).toMatchObject({ deploymentId: null, settings: { terrainLayoutId: null } })
   })
 
-  it('reconciles saved prep when a roster is replaced', () => {
-    const replacement = roster('Corrected roster')
-    if (replacement.kind !== 'attach-roster') throw new Error('expected an attached roster')
-    replacement.prep = {
-      stratagems: [{ key: 'new', name: 'New Order', cp: 1, limit: 'turn' }],
-      secondaries: [{ key: 'new-card', name: 'New Card' }],
-      primary: null,
-      secondaryMode: 'fixed',
-    }
-    const state = reduceBattle(
-      PLAYERS,
-      log(
-        ...started(),
-        [
-          ALICE,
-          {
-            kind: 'set-prep',
-            stratagems: [{ key: 'old', name: 'Old Order', cp: 1, limit: 'turn' }],
-            secondaries: [{ key: 'old-card', name: 'Old Card' }],
-            primary: null,
-            secondaryMode: 'fixed',
-          },
-        ],
-        [ALICE, replacement],
-      ),
-    )
+  describe('replacing a roster once cards are chosen', () => {
+    const old = setPrep({
+      stratagems: [{ key: 'old', name: 'Old Order', cp: 1, limit: 'turn' }],
+      secondaries: [{ key: 'old-card', name: 'Old Card' }],
+    })
+    const replacedBy = (replacement: Command) => fold(...started(), [ALICE, old], [ALICE, replacement]).players[0]
 
-    expect(state.players[0]).toMatchObject({ stratagems: [{ key: 'new' }], secondaries: [{ key: 'new-card' }] })
-  })
+    it('reconciles saved prep', () => {
+      const { kind: _kind, ...prep } = setPrep({
+        stratagems: [{ key: 'new', name: 'New Order', cp: 1, limit: 'turn' }],
+        secondaries: [{ key: 'new-card', name: 'New Card' }],
+      })
+      expect(replacedBy({ ...roster('Corrected roster'), prep })).toMatchObject({
+        stratagems: [{ key: 'new' }],
+        secondaries: [{ key: 'new-card' }],
+      })
+    })
 
-  it('keeps prep when replaying a legacy roster replacement without prep data', () => {
-    const state = reduceBattle(
-      PLAYERS,
-      log(
-        ...started(),
-        [
-          ALICE,
-          {
-            kind: 'set-prep',
-            stratagems: [{ key: 'old', name: 'Old Order', cp: 1, limit: 'turn' }],
-            secondaries: [{ key: 'old-card', name: 'Old Card' }],
-            primary: null,
-            secondaryMode: 'fixed',
-          },
-        ],
-        [ALICE, roster('Legacy corrected roster')],
-      ),
-    )
-
-    expect(state.players[0]).toMatchObject({ stratagems: [{ key: 'old' }], secondaries: [{ key: 'old-card' }] })
+    it('keeps prep when replaying a legacy replacement without prep data', () => {
+      expect(replacedBy(roster('Legacy corrected roster'))).toMatchObject({
+        stratagems: [{ key: 'old' }],
+        secondaries: [{ key: 'old-card' }],
+      })
+    })
   })
 })
 
 describe('refusal codes', () => {
   it('names an outsider refusal with a stable code beside its message', () => {
-    const state = reduceBattle(PLAYERS, log(...started()))
+    const state = fold(...started())
     expect(commandRefusal(state, CAROL, advance())).toEqual({ code: 'not-seated', message: 'you are not in this battle' })
   })
 
@@ -1244,24 +850,16 @@ describe('refusal codes', () => {
   })
 
   it('answers no refusal for a legal command', () => {
-    expect(commandRefusal(reduceBattle(PLAYERS, log(...started())), ALICE, advance())).toBeNull()
+    expect(commandRefusal(fold(...started()), ALICE, advance())).toBeNull()
   })
 })
 
 describe('group battles', () => {
   const group: Command = { kind: 'set-battle-group', groupId: 'group' }
-  const configure = (manual: boolean): Command => ({
-    kind: 'configure-battle',
-    limit: 2000,
-    missionPackId: null,
-    terrainLayoutId: null,
-    twistId: null,
-    clockLimitMinutes: null,
-    manual,
-  })
+  const configure = (manual: boolean): Command => configureBattle({ manual })
 
   it('refuses a group once the battle has started', () => {
-    expect(commandRefusal(reduceBattle(PLAYERS, log(...started())), ALICE, group)?.code).toBe('battle-started')
+    expect(commandRefusal(fold(...started()), ALICE, group)?.code).toBe('battle-started')
   })
 
   it('refuses a group for a battle with a guest', () => {
@@ -1269,27 +867,27 @@ describe('group battles', () => {
   })
 
   it('refuses a group for a sealed event battle', () => {
-    const state = reduceBattle(PLAYERS, log([ALICE, { kind: 'lock-sealed-event-rosters', sealedEventToken: 'tournament' }]))
+    const state = fold([ALICE, { kind: 'lock-sealed-event-rosters', sealedEventToken: 'tournament' }])
     expect(commandRefusal(state, ALICE, group)?.code).toBe('group-ineligible')
   })
 
   it('refuses a group for a manually tracked battle', () => {
-    expect(commandRefusal(reduceBattle(PLAYERS, log([ALICE, configure(true)])), ALICE, group)?.code).toBe('group-ineligible')
+    expect(commandRefusal(fold([ALICE, configure(true)]), ALICE, group)?.code).toBe('group-ineligible')
   })
 
   it('keeps a group battle on missions and scoring', () => {
-    expect(commandRefusal(reduceBattle(PLAYERS, log([ALICE, group])), ALICE, configure(true))?.code).toBe('group-ineligible')
+    expect(commandRefusal(fold([ALICE, group]), ALICE, configure(true))?.code).toBe('group-ineligible')
   })
 
   it('forgets the group when its choice is undone', () => {
-    expect(reduceBattle(PLAYERS, log([ALICE, group], [ALICE, { kind: 'undo', target: 1 }])).groupId).toBeNull()
+    expect(fold([ALICE, group], [ALICE, { kind: 'undo', target: 1 }]).groupId).toBeNull()
   })
 })
 
 describe('refereed battles', () => {
   const group: Command = { kind: 'set-battle-group', groupId: 'group' }
   const appoint: Command = { kind: 'appoint-referee', refereeId: CAROL }
-  const refereed = (...after: [string, Command][]) => reduceBattle(PLAYERS, log([ALICE, group], [ALICE, appoint], ...after))
+  const refereed = (...after: [string, Command][]) => fold([ALICE, group], [ALICE, appoint], ...after)
 
   it('lets the referee act from the seat that opened the battle', () => {
     const state = refereed()
@@ -1310,9 +908,7 @@ describe('refereed battles', () => {
   })
 
   it('refuses a referee who plays in the battle', () => {
-    expect(commandRefusal(reduceBattle(PLAYERS, log([ALICE, group])), ALICE, { kind: 'appoint-referee', refereeId: BOB })?.code).toBe(
-      'referee-seated',
-    )
+    expect(commandRefusal(fold([ALICE, group]), ALICE, { kind: 'appoint-referee', refereeId: BOB })?.code).toBe('referee-seated')
   })
 
   it('refuses a referee outside a group game', () => {
@@ -1324,6 +920,6 @@ describe('refereed battles', () => {
   })
 
   it('refuses a referee once the battle has started', () => {
-    expect(commandRefusal(reduceBattle(PLAYERS, log([ALICE, group], ...started())), ALICE, appoint)?.code).toBe('battle-started')
+    expect(commandRefusal(fold([ALICE, group], ...started()), ALICE, appoint)?.code).toBe('battle-started')
   })
 })

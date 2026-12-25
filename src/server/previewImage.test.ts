@@ -22,12 +22,6 @@ const pngSize = (png: Uint8Array) => {
   return { width: view.getUint32(16), height: view.getUint32(20) }
 }
 
-const deferred = () => {
-  let resolve = () => {}
-  const promise = new Promise<void>((done) => (resolve = done))
-  return { promise, resolve }
-}
-
 describe('preview images', () => {
   it('render at the size unfurling clients ask for', async () => {
     expect(pngSize(await renderPreview(battle('Alice')))).toEqual({ width: 1200, height: 630 })
@@ -92,30 +86,14 @@ describe('preview images', () => {
     expect([response.status, response.headers.get('cache-control')]).toEqual([404, 'no-store'])
   })
 
-  it('turn a request away once the renders waiting are bounded', async () => {
-    const gate = deferred()
-    const held = Array.from({ length: 18 }, () =>
-      previewResponse(async () => {
-        await gate.promise
-        return null
-      }),
-    )
+  it('turn a request away once the renders waiting are bounded, and serve again once the queue drains', async () => {
+    let drain = () => {}
+    const drained = new Promise<null>((resolve) => (drain = () => resolve(null)))
+    const held = Array.from({ length: 18 }, () => previewResponse(() => drained))
     const refused = await previewResponse(async () => null)
-    gate.resolve()
+    drain()
     await Promise.all(held)
     expect([refused.status, refused.headers.get('retry-after')]).toEqual([503, '5'])
-  })
-
-  it('serve again once the queue drains', async () => {
-    const gate = deferred()
-    const held = Array.from({ length: 18 }, () =>
-      previewResponse(async () => {
-        await gate.promise
-        return null
-      }),
-    )
-    gate.resolve()
-    await Promise.all(held)
     expect((await previewResponse(async () => null)).status).toBe(404)
   })
 })

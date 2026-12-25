@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { Datasheet } from '../contracts/catalogue'
-import type { CombatPhase, DiceExpression } from './combat'
+import type { CombatInput, CombatPhase, CombatTargetGroup, DiceExpression } from './combat'
+import { D3, D6, flat, profileValues, ruleFixture } from './combat.fixtures'
 import { combatWeapons } from './combatProfiles'
 import {
   activeCombatRules,
   adjustedCharacteristic,
   combatDamageStateSelections,
   combatRuleSelections,
-  combatRuleRecord,
   combatRuleChoices,
   combatRuleOptionPicks,
   combatRuleAppliesTo,
@@ -24,23 +24,40 @@ import {
   withModelAttacks,
   type ActiveCombatRule,
   type CombatRule,
+  type CombatRuleChoice,
+  type CombatRuleEffect,
   type CombatRuleJudge,
   judgedCombatRule,
   woundsRemainingRange,
 } from './combatRules'
 import { datasheetFixture } from './datasheet.fixtures'
 
-const rule = (description: string, extra: Partial<CombatRule> = {}): CombatRule => ({
-  id: 'buff',
-  name: 'Buff',
-  source: 'Source',
-  scope: 'unit',
-  description,
-  models: 1,
-  ...extra,
-})
 const combatRuleEligible = (description: string, keywords: readonly string[]) => combatTargetAdmits(combatRuleTarget(description), keywords)
 const rangedAttack = { role: 'attacker' as const, phases: ['ranged' as const] }
+const rangedDefence = { role: 'defender' as const, phases: ['ranged' as const] }
+/** The effects of the first choice the wording offers. */
+const effectsOf = (description: string, extra: Partial<CombatRule> = {}) => combatRuleChoices(ruleFixture(description, extra))[0]!.effects
+/** What a rule VS Data records reads as, without its wording. */
+const recorded = (
+  choices: CombatRuleChoice[],
+  more: Partial<NonNullable<CombatRule['reading']>> = {},
+): NonNullable<CombatRule['reading']> => ({
+  compiled: { choices, defaultChoice: 0 },
+  legacy: [],
+  legacyDefault: 0,
+  roles: ['attacker'],
+  ...more,
+})
+const defender = (group: Partial<CombatTargetGroup> = {}): CombatInput['target'] => ({
+  groups: [{ models: 1, toughness: 4, save: 3, invulnerable: null, wounds: 1, ...group }],
+  feelNoPain: null,
+})
+/** A rule in play for the first choice its wording offers. */
+const buff = (description: string, extra: Partial<CombatRule> = {}): ActiveCombatRule => ({
+  name: extra.name ?? 'Buff',
+  effects: effectsOf(description, extra),
+})
+const inPlay = (...effects: ActiveCombatRule['effects']): ActiveCombatRule[] => [{ name: 'Rule', effects }]
 
 const weapons = (): Datasheet =>
   datasheetFixture({
@@ -51,17 +68,23 @@ const weapons = (): Datasheet =>
         name: 'Rifle',
         type: 'Ranged Weapons',
         count: 1,
-        values: Object.entries({ A: 'D6', BS: '3+', S: '4', AP: '-1', D: '2', Keywords: '' }).map(([name, value]) => ({ name, value })),
+        values: profileValues({ A: 'D6', BS: '3+', S: '4', AP: '-1', D: '2', Keywords: '' }),
       },
       {
         id: 'blade',
         name: 'Blade',
         type: 'Melee Weapons',
         count: 1,
-        values: Object.entries({ A: '3', WS: '3+', S: '4', AP: '-1', D: '2', Keywords: '' }).map(([name, value]) => ({ name, value })),
+        values: profileValues({ A: '3', WS: '3+', S: '4', AP: '-1', D: '2', Keywords: '' }),
       },
     ],
   })
+const characteristic = (sheet: Datasheet, name: string, profile = 0) =>
+  sheet.profiles[profile]!.values.find((value) => value.name === name)!
+/** The sheet's first weapon of the phase as the attacker's rules, and the opponent's, leave it. */
+const attackWith = (phase: CombatPhase, rules: ActiveCombatRule[], sheet = weapons(), opposing: ActiveCombatRule[] = []) =>
+  combatWeapons(combatRuleProfiles(sheet, rules, 'attacker', [], opposing), [], phase)[0]?.weapon
+const carried = (sheet: Datasheet, phase: CombatPhase) => combatWeapons(sheet, [], phase).map((entry) => ({ ...entry, count: 1 }))
 
 describe('combat rule eligibility', () => {
   const target = '**Target:** One **ARMY** unit (excluding **MONSTERS** and **VEHICLES**) from your army.\n\n**Effect:** Attack.'
@@ -113,7 +136,7 @@ describe('combat rule eligibility', () => {
 })
 
 describe('judging a rule in its place in a roster', () => {
-  const pulse = rule(
+  const pulse = ruleFixture(
     '**Target:** One **CRYPTEK** model from your army.\n\n**Effect:** Until the end of the phase, weapons equipped by friendly **NECRONS** models have the **[IGNORES COVER]** ability.',
     { scope: 'stratagem', phases: ['ranged'] },
   )
@@ -123,6 +146,9 @@ describe('judging a rule in its place in a roster', () => {
     unitKeywords: ['Necrons', 'Infantry'],
     supportKeywords: [],
   }
+  /** As another unit's ability, and as one from inside its own attached unit. */
+  const support: CombatRuleJudge = { ...immortals, origin: 'support' }
+  const led: CombatRuleJudge = { ...support, attached: true }
   it('keeps a support stratagem off a unit while nothing in the roster can be its source', () =>
     expect(judgedCombatRule(pulse, immortals)).toBeNull())
   it('applies a support stratagem to its eligible recipient once the roster holds its source', () =>
@@ -130,21 +156,19 @@ describe('judging a rule in its place in a roster', () => {
   it('reads another unit’s aura as reaching this unit nearby', () =>
     expect(
       judgedCombatRule(
-        rule(
+        ruleFixture(
           'While a friendly **NECRONS** unit is within 6" of this model, each time a model in that unit makes an attack, re-roll a Hit roll of 1.',
         ),
-        { ...immortals, origin: 'support' },
+        support,
       )?.scope,
     ).toBe('nearby'))
   describe('an aura written as what nearby units can do', () => {
-    const captain = rule(
+    const captain = ruleFixture(
       'Friendly NECRONS units (excluding MONSTER/VEHICLE units) within 6" of this model can\n- Re-roll hit rolls of 1\n- Re-roll wound rolls of 1',
     )
-    it('reaches another unit nearby', () => expect(judgedCombatRule(captain, { ...immortals, origin: 'support' })?.scope).toBe('nearby'))
-    it('needs no range check inside its own attached unit', () =>
-      expect(judgedCombatRule(captain, { ...immortals, origin: 'support', attached: true })?.scope).toBe('attached'))
-    it('stays off a unit it excludes', () =>
-      expect(judgedCombatRule(captain, { ...immortals, keywords: ['Necrons', 'Vehicle'], origin: 'support' })).toBeNull())
+    it('reaches another unit nearby', () => expect(judgedCombatRule(captain, support)?.scope).toBe('nearby'))
+    it('needs no range check inside its own attached unit', () => expect(judgedCombatRule(captain, led)?.scope).toBe('attached'))
+    it('stays off a unit it excludes', () => expect(judgedCombatRule(captain, { ...support, keywords: ['Necrons', 'Vehicle'] })).toBeNull())
   })
   it.each([
     "This unit's melee attacks have +1 A.",
@@ -152,45 +176,37 @@ describe('judging a rule in its place in a roster', () => {
     'Melee attacks that target this unit have -1 to hit rolls.',
     'While a NOBLE model is leading this unit, each time an attack targets this unit, subtract 1 from the Wound roll.',
     'Each time an attack is allocated to a model\u00a0in this unit, subtract 1 from the Damage characteristic of that attack.',
-  ])('shares %s across its attached unit', (description) =>
-    expect(judgedCombatRule(rule(description), { ...immortals, origin: 'support', attached: true })?.scope).toBe('attached'),
-  )
+  ])('shares %s across its attached unit', (description) => expect(judgedCombatRule(ruleFixture(description), led)?.scope).toBe('attached'))
   it('reads an aura from a unit as reaching other units nearby', () =>
     expect(
       judgedCombatRule(
-        rule(
+        ruleFixture(
           'While a friendly NECRONS unit is within 6" of this unit, models in that unit have the Feel No Pain 5+ ability against Psychic Attacks.',
         ),
-        {
-          ...immortals,
-          origin: 'support',
-        },
+        support,
       )?.scope,
     ).toBe('nearby'))
   it('keeps a one-off charge trigger with the unit that rolls it', () =>
     expect(
       judgedCombatRule(
-        rule(
+        ruleFixture(
           'Each time this unit ends a Charge move, select one enemy unit within Engagement Range of it and roll one D6 for each model in this unit: for each 4+, that enemy unit suffers 1 mortal wound.',
         ),
-        { ...immortals, origin: 'support', attached: true },
+        led,
       ),
     ).toBeNull())
   it("keeps an enhancement's single-model effect with its bearer", () =>
-    expect(judgedCombatRule(rule("The bearer's melee weapons have +1 A."), { ...immortals, origin: 'support', attached: true })).toBeNull())
+    expect(judgedCombatRule(ruleFixture("The bearer's melee weapons have +1 A."), led)).toBeNull())
   describe("a unit's ability written as what its attacks have", () => {
-    const slayer = rule("This unit's melee attacks that target a unit with a T greater than this unit's T have +1 to wound rolls.")
-    it('reaches the rest of its attached unit', () =>
-      expect(judgedCombatRule(slayer, { ...immortals, origin: 'support', attached: true })?.scope).toBe('attached'))
-    it('stays with its own unit otherwise', () => expect(judgedCombatRule(slayer, { ...immortals, origin: 'support' })).toBeNull())
+    const slayer = ruleFixture("This unit's melee attacks that target a unit with a T greater than this unit's T have +1 to wound rolls.")
+    it('reaches the rest of its attached unit', () => expect(judgedCombatRule(slayer, led)?.scope).toBe('attached'))
+    it('stays with its own unit otherwise', () => expect(judgedCombatRule(slayer, support)).toBeNull())
   })
   it('leaves out another unit’s ability that reaches no other unit', () =>
-    expect(
-      judgedCombatRule(rule('Each time this model makes an attack, re-roll a Hit roll of 1.'), { ...immortals, origin: 'support' }),
-    ).toBeNull())
+    expect(judgedCombatRule(ruleFixture('Each time this model makes an attack, re-roll a Hit roll of 1.'), support)).toBeNull())
   it('leaves out its own ability that selects another unit', () =>
     expect(
-      judgedCombatRule(rule('In your Shooting phase, select one other friendly **NECRONS** unit within 6" of this model.'), {
+      judgedCombatRule(ruleFixture('In your Shooting phase, select one other friendly **NECRONS** unit within 6" of this model.'), {
         ...immortals,
         origin: 'own',
       }),
@@ -201,7 +217,7 @@ describe('judging a rule in its place in a roster', () => {
 it('leaves out of not calculated a rule whose reading changes no roll and shows what it gives, but not one showing nothing', () => {
   const doctrine = (option: string, effects: ActiveCombatRule['effects']) => ({ label: option, option, effects })
   const doctrines = (shown?: ReturnType<typeof doctrine>[]) =>
-    rule('', {
+    ruleFixture('', {
       reading: {
         compiled: { choices: [], defaultChoice: 0 },
         ...(shown ? { shown: { choices: shown, defaultChoice: 0 } } : {}),
@@ -219,14 +235,8 @@ it('leaves out of not calculated a rule whose reading changes no roll and shows 
 
 it('applies together the options of which VS Data says a player picks several', () => {
   const blessing = (option: string, keyword: string) => ({ label: option, option, effects: [{ ...rangedAttack, keyword }] })
-  const picked = rule('', {
-    reading: {
-      compiled: { choices: [blessing('Warp Blades', 'Lance'), blessing('Martial Excellence', 'Lethal Hits')], defaultChoice: 0 },
-      legacy: [],
-      legacyDefault: 0,
-      roles: ['attacker'],
-      picks: 2,
-    },
+  const picked = ruleFixture('', {
+    reading: recorded([blessing('Warp Blades', 'Lance'), blessing('Martial Excellence', 'Lethal Hits')], { picks: 2 }),
   })
   expect(combatRuleChoices(picked).at(-1)).toEqual({
     label: 'Warp Blades and Martial Excellence',
@@ -239,21 +249,15 @@ it('applies together the options of which VS Data says a player picks several', 
 
 it('lets the simulator apply more options together than VS Data says a player picks, keeping the number of each pair', () => {
   const blessing = (option: string, keyword: string) => ({ label: option, option, effects: [{ ...rangedAttack, keyword }] })
-  const blessings = rule('', {
-    reading: {
-      compiled: {
-        choices: [
-          blessing('Martial Excellence', 'Sustained Hits 1'),
-          blessing('Warp Blades', 'Lethal Hits'),
-          blessing('Decapitating Strikes', 'Devastating Wounds'),
-        ],
-        defaultChoice: 0,
-      },
-      legacy: [],
-      legacyDefault: 0,
-      roles: ['attacker'],
-      picks: 2,
-    },
+  const blessings = ruleFixture('', {
+    reading: recorded(
+      [
+        blessing('Martial Excellence', 'Sustained Hits 1'),
+        blessing('Warp Blades', 'Lethal Hits'),
+        blessing('Decapitating Strikes', 'Devastating Wounds'),
+      ],
+      { picks: 2 },
+    ),
   })
   const choices = combatRuleChoices(blessings)
   // A saved simulator link holds a pair by its number, so the pairs keep theirs and all three come after them.
@@ -276,14 +280,8 @@ it('lets the simulator apply more options together than VS Data says a player pi
 
 it('orders the combinations it adds by how many options each holds, not by the words in their names', () => {
   const option = (label: string) => ({ label, option: label, effects: [{ ...rangedAttack, keyword: 'Lance' }] })
-  const picked = rule('', {
-    reading: {
-      compiled: { choices: [option('Blood and Fire'), option('Rage'), option('Fury')], defaultChoice: 0 },
-      legacy: [],
-      legacyDefault: 0,
-      roles: ['attacker'],
-      picks: 3,
-    },
+  const picked = ruleFixture('', {
+    reading: recorded([option('Blood and Fire'), option('Rage'), option('Fury')], { picks: 3 }),
   })
   expect(combatRuleChoices(picked).map(({ label }) => label)).toEqual([
     'Blood and Fire',
@@ -297,7 +295,7 @@ it('orders the combinations it adds by how many options each holds, not by the w
 })
 
 describe('orders', () => {
-  const orders = rule(
+  const orders = ruleFixture(
     'If your Army Faction is **ARMY**, **OFFICER** with this ability can issue Orders. Only **ARMY** models gain the benefit of an Order issued to their unit.\n\n### TAKE AIM!\nImprove the Ballistic Skill characteristic of ranged weapons equipped by models in this unit by 1.',
   )
   const troops: CombatRuleJudge = {
@@ -317,17 +315,10 @@ describe('orders', () => {
         name: keywords,
         type: 'Ranged Weapons',
         count: 1,
-        values: Object.entries({ A: '1', BS: '4+', Keywords: keywords }).map(([name, value]) => ({ name, value })),
+        values: profileValues({ A: '1', BS: '4+', Keywords: keywords }),
       })),
     })
-    const active = [
-      {
-        name: 'Order',
-        effects: combatRuleChoices(
-          rule('Improve the Attacks characteristic of Rapid Fire weapons equipped by models in this unit by 1.'),
-        )[0]!.effects,
-      },
-    ]
+    const active = [buff('Improve the Attacks characteristic of Rapid Fire weapons equipped by models in this unit by 1.')]
     expect(combatRuleProfiles(sheet, active, 'attacker').profiles.map((profile) => profile.values[0]!.value)).toEqual(['2', '1'])
   })
   it.each([
@@ -335,199 +326,141 @@ describe('orders', () => {
     [3, 3],
     [2, 2],
   ])('improve a %i+ Save to %i+ but never past 3+', (save, improved) => {
-    const target = { groups: [{ models: 1, toughness: 3, save, invulnerable: null, wounds: 1 }], feelNoPain: null }
-    const cover = rule(
+    const target = defender({ toughness: 3, save })
+    const cover = buff(
       "Improve the Save characteristic of models in this unit by 1 (this cannot improve a model's Save to better than 3+).",
     )
-    expect(combatRuleDefences(target, [{ name: 'Order', effects: combatRuleChoices(cover)[0]!.effects }], 'ranged').groups[0]!.save).toBe(
-      improved,
-    )
+    expect(combatRuleDefences(target, [cover], 'ranged').groups[0]!.save).toBe(improved)
   })
 })
 
 describe('combat rule effects', () => {
-  it('applies an incoming damage replacement to the attacking weapons', () => {
-    const defensive = {
-      name: 'Protection',
-      effects: combatRuleChoices(
-        rule('Each time an attack is allocated to this model, change the Damage characteristic of that attack to 1.'),
-      )[0]!.effects,
-    }
-    const sheet = combatRuleProfiles(weapons(), [], 'attacker', [], [defensive])
-    expect(combatWeapons(sheet, [], 'ranged')[0]?.weapon?.damage).toEqual({ dice: 0, sides: 6, bonus: 1 })
-  })
-  it('does not apply a defensive damage replacement when its source is attacking', () => {
-    const defensive = {
-      name: 'Protection',
-      effects: combatRuleChoices(
-        rule('Each time an attack is allocated to this model, change the Damage characteristic of that attack to 1.'),
-      )[0]!.effects,
-    }
-    expect(combatWeapons(combatRuleProfiles(weapons(), [defensive], 'attacker'), [], 'ranged')[0]?.weapon?.damage).toEqual({
-      dice: 0,
-      sides: 6,
-      bonus: 2,
-    })
+  it('applies an incoming damage replacement to the attacking weapons, not those of its own unit', () => {
+    const defensive = buff('Each time an attack is allocated to this model, change the Damage characteristic of that attack to 1.')
+    expect(attackWith('ranged', [], weapons(), [defensive])?.damage).toEqual(flat(1))
+    expect(attackWith('ranged', [defensive])?.damage).toEqual(flat(2))
   })
   it('adds dice to a weapon’s Damage', () => {
-    const active = [
-      {
-        name: 'Buff',
-        effects: [{ ...rangedAttack, characteristic: { kind: 'damage' as const, add: { dice: 1, sides: 3 as const, bonus: 0 } } }],
-      },
-    ]
-    expect(combatWeapons(combatRuleProfiles(weapons(), active, 'attacker'), [], 'ranged')[0]?.weapon?.damage).toEqual({
-      dice: 1,
-      sides: 3,
-      bonus: 2,
-    })
+    const active = inPlay({ ...rangedAttack, characteristic: { kind: 'damage', add: D3 } })
+    expect(attackWith('ranged', active)?.damage).toEqual({ dice: 1, sides: 3, bonus: 2 })
   })
   it('halves a weapon’s Damage, rounding up', () => {
     const sheet = weapons()
-    sheet.profiles[0]!.values.find((value) => value.name === 'D')!.value = '3'
-    const active = [{ name: 'Damaged', effects: [{ ...rangedAttack, characteristic: { kind: 'damage' as const, divide: 2 } }] }]
-    expect(combatWeapons(combatRuleProfiles(sheet, active, 'attacker'), [], 'ranged')[0]?.weapon?.damage.bonus).toBe(2)
+    characteristic(sheet, 'D').value = '3'
+    const active = inPlay({ ...rangedAttack, characteristic: { kind: 'damage', divide: 2 } })
+    expect(attackWith('ranged', active, sheet)?.damage.bonus).toBe(2)
   })
   it('refuses a weapon whose Attacks dice a rule multiplies', () => {
-    const active = [{ name: 'Buff', effects: [{ ...rangedAttack, characteristic: { kind: 'attacks' as const, multiply: 2 } }] }]
-    expect(combatWeapons(combatRuleProfiles(weapons(), active, 'attacker'), [], 'ranged')[0]?.weapon).toBeNull()
+    const active = inPlay({ ...rangedAttack, characteristic: { kind: 'attacks', multiply: 2 } })
+    expect(attackWith('ranged', active)).toBeNull()
   })
   it('extends a weapon’s Range', () => {
     const sheet = weapons()
     sheet.profiles[0]!.values.unshift({ name: 'Range', value: '12"' })
-    const active = [{ name: 'Buff', effects: [{ ...rangedAttack, characteristic: { kind: 'range' as const, add: 6 } }] }]
-    expect(combatWeapons(combatRuleProfiles(sheet, active, 'attacker'), [], 'ranged')[0]?.weapon?.range).toBe(18)
+    const active = inPlay({ ...rangedAttack, characteristic: { kind: 'range', add: 6 } })
+    expect(attackWith('ranged', active, sheet)?.range).toBe(18)
   })
   it('takes away a weapon ability the attacks lose', () => {
     const sheet = weapons()
-    sheet.profiles[0]!.values.find((value) => value.name === 'Keywords')!.value = 'Lethal Hits, Heavy'
-    const active = [{ name: 'Curse', effects: [{ role: 'defender' as const, phases: ['ranged' as const], lostKeyword: 'Lethal Hits' }] }]
-    expect(combatWeapons(combatRuleProfiles(sheet, [], 'attacker', [], active), [], 'ranged')[0]?.weapon?.lethal).toBe(false)
+    characteristic(sheet, 'Keywords').value = 'Lethal Hits, Heavy'
+    const active = inPlay({ ...rangedDefence, lostKeyword: 'Lethal Hits' })
+    expect(attackWith('ranged', [], sheet, active)?.lethal).toBe(false)
   })
   it('gives a weapon ability only to weapons without another', () => {
     const sheet = weapons()
-    sheet.profiles[0]!.values.find((value) => value.name === 'Keywords')!.value = 'Torrent'
+    characteristic(sheet, 'Keywords').value = 'Torrent'
     const both: CombatPhase[] = ['ranged', 'melee']
-    const active = [{ name: 'Buff', effects: [{ ...rangedAttack, phases: both, keyword: 'Lethal Hits', lacksWeaponKeyword: 'Torrent' }] }]
-    expect(
-      combatRuleProfiles(sheet, active, 'attacker').profiles.map(
-        (profile) => profile.values.find((value) => value.name === 'Keywords')!.value,
-      ),
-    ).toEqual(['Torrent', 'Lethal Hits'])
+    const active = inPlay({ ...rangedAttack, phases: both, keyword: 'Lethal Hits', lacksWeaponKeyword: 'Torrent' })
+    const given = combatRuleProfiles(sheet, active, 'attacker')
+    expect([0, 1].map((profile) => characteristic(given, 'Keywords', profile).value)).toEqual(['Torrent', 'Lethal Hits'])
   })
   it('re-rolls the hits of only the weapons a rule names by their ability', () => {
     const sheet = weapons()
-    sheet.profiles[0]!.values.find((value) => value.name === 'Keywords')!.value = 'Assault'
-    const carried = [{ weapon: combatWeapons(sheet, [], 'ranged')[0]!.weapon, count: 1, profile: sheet.profiles[0]! }]
-    const active = [
-      { name: 'Racks', effects: [{ ...rangedAttack, requiresWeaponKeyword: 'Assault', options: { hitReroll: 'failed' as const } }] },
-    ]
-    expect(combatRuleWeapons(sheet, carried, active, 'attacker', 'ranged', [])[0]?.hitReroll).toBe('failed')
+    characteristic(sheet, 'Keywords').value = 'Assault'
+    const used = [{ weapon: combatWeapons(sheet, [], 'ranged')[0]!.weapon, count: 1, profile: sheet.profiles[0]! }]
+    const active = inPlay({ ...rangedAttack, requiresWeaponKeyword: 'Assault', options: { hitReroll: 'failed' } })
+    expect(combatRuleWeapons(sheet, used, active, 'attacker', 'ranged', [])[0]?.hitReroll).toBe('failed')
   })
   it('sets a model’s Wounds before adding to them', () => {
-    const target = { groups: [{ models: 1, toughness: 6, save: 3, invulnerable: null, wounds: 3 }], feelNoPain: null }
-    const shield = { role: 'defender' as const, phases: ['ranged' as const], unitStat: { kind: 'wounds' as const, set: 4 }, wounds: 1 }
-    expect(combatRuleDefences(target, [{ name: 'Shield', effects: [shield] }], 'ranged').groups[0]!.wounds).toBe(5)
+    const target = defender({ toughness: 6, wounds: 3 })
+    expect(
+      combatRuleDefences(target, inPlay({ ...rangedDefence, unitStat: { kind: 'wounds', set: 4 }, wounds: 1 }), 'ranged').groups[0]!.wounds,
+    ).toBe(5)
   })
   it('sets a model’s Save even when it is worse, before improving it', () => {
-    const target = { groups: [{ models: 1, toughness: 4, save: 3, invulnerable: null, wounds: 3 }], feelNoPain: null }
-    const set = { role: 'defender' as const, phases: ['ranged' as const], save: 5 }
-    const improve = { role: 'defender' as const, phases: ['ranged' as const], improveSave: { by: 1, best: 3 } }
-    expect(combatRuleDefences(target, [{ name: 'Augmentations', effects: [set] }], 'ranged').groups[0]!.save).toBe(5)
-    expect(combatRuleDefences(target, [{ name: 'Augmentations', effects: [set, improve] }], 'ranged').groups[0]!.save).toBe(4)
+    const target = defender({ wounds: 3 })
+    const set = { ...rangedDefence, save: 5 }
+    const improve = { ...rangedDefence, improveSave: { by: 1, best: 3 } }
+    expect(combatRuleDefences(target, inPlay(set), 'ranged').groups[0]!.save).toBe(5)
+    expect(combatRuleDefences(target, inPlay(set, improve), 'ranged').groups[0]!.save).toBe(4)
   })
   it('re-rolls the saving throws a rule lets the defender re-roll', () => {
-    const target = { groups: [{ models: 1, toughness: 6, save: 3, invulnerable: null, wounds: 3 }], feelNoPain: null }
-    const ward = { role: 'defender' as const, phases: ['ranged' as const], saveReroll: 'ones' as const }
-    expect(combatRuleDefences(target, [{ name: 'Ward', effects: [ward] }], 'ranged').saveReroll).toBe('ones')
+    const target = defender({ toughness: 6, wounds: 3 })
+    expect(combatRuleDefences(target, inPlay({ ...rangedDefence, saveReroll: 'ones' }), 'ranged').saveReroll).toBe('ones')
   })
   it('retains feel no pain when the toughness bonus is already projected', () => {
     expect(
-      combatRuleChoices(
-        rule("Add 1 to the bearer's Toughness characteristic and the bearer has the Feel No Pain 5+ ability.", {
-          appliedDefences: ['toughness'],
-        }),
-      )[0]?.effects,
+      effectsOf("Add 1 to the bearer's Toughness characteristic and the bearer has the Feel No Pain 5+ ability.", {
+        appliedDefences: ['toughness'],
+      }),
     ).toEqual([{ role: 'defender', phases: ['ranged', 'melee'], feelNoPain: 5 }])
   })
   it('keeps random Sustained Hits when a weaker fixed grant is added', () => {
     const sheet = weapons()
-    sheet.profiles[0]!.values.find((value) => value.name === 'Keywords')!.value = 'Sustained Hits D3'
-    const active = [
-      {
-        name: 'Buff',
-        effects: combatRuleChoices(rule('Ranged weapons equipped by models in this unit have the [SUSTAINED HITS 1] ability.'))[0]!.effects,
-      },
-    ]
-    expect(combatWeapons(combatRuleProfiles(sheet, active, 'attacker'), [], 'ranged')[0]?.weapon?.sustained).toEqual({
-      dice: 1,
-      sides: 3,
-      bonus: 0,
-    })
+    characteristic(sheet, 'Keywords').value = 'Sustained Hits D3'
+    const active = [buff('Ranged weapons equipped by models in this unit have the [SUSTAINED HITS 1] ability.')]
+    expect(attackWith('ranged', active, sheet)?.sustained).toEqual(D3)
   })
   it.each(['ranged', 'melee'] as const)(
     'applies enemy Toughness and armour penalties without changing invulnerable saves in %s',
     (phase) => {
-      const target = { groups: [{ models: 5, toughness: 4, save: 3, invulnerable: 4, wounds: 2 }], feelNoPain: null }
-      const aura = {
-        name: 'Infection',
-        effects: [
-          { role: 'attacker' as const, phases: ['ranged', 'melee'] as const, targetToughness: -1 },
-          { role: 'attacker' as const, phases: ['ranged', 'melee'] as const, targetSaveModifier: 1 },
-        ].map((effect) => ({ ...effect, phases: [...effect.phases] })),
-      }
-      expect(combatRuleDefences(target, [], phase, [aura, aura]).groups[0]).toMatchObject({ toughness: 3, save: 4, invulnerable: 4 })
+      const target = defender({ models: 5, invulnerable: 4, wounds: 2 })
+      const both: CombatPhase[] = ['ranged', 'melee']
+      const aura = inPlay(
+        { role: 'attacker', phases: both, targetToughness: -1 },
+        { role: 'attacker', phases: both, targetSaveModifier: 1 },
+      )
+      expect(combatRuleDefences(target, [], phase, [...aura, ...aura]).groups[0]).toMatchObject({ toughness: 3, save: 4, invulnerable: 4 })
     },
   )
   it('does not apply a defending aura to its own Toughness or armour', () => {
-    const target = { groups: [{ models: 5, toughness: 4, save: 3, invulnerable: null, wounds: 2 }], feelNoPain: null }
+    const target = defender({ models: 5, wounds: 2 })
     expect(
       combatRuleDefences(
         target,
-        [{ name: 'Infection', effects: [{ role: 'attacker', phases: ['ranged', 'melee'], targetToughness: -1, targetSaveModifier: 1 }] }],
+        inPlay({ role: 'attacker', phases: ['ranged', 'melee'], targetToughness: -1, targetSaveModifier: 1 }),
         'ranged',
       ).groups[0],
     ).toMatchObject({ toughness: 4, save: 3 })
   })
   it('combines opposing Toughness changes before applying characteristic limits', () => {
-    const target = { groups: [{ models: 1, toughness: 1, save: 7, invulnerable: null, wounds: 1 }], feelNoPain: null }
+    const target = defender({ toughness: 1, save: 7 })
     expect(
-      combatRuleDefences(target, [{ name: 'Defence', effects: [{ role: 'defender', phases: ['melee'], toughness: 1 }] }], 'melee', [
-        { name: 'Infection', effects: [{ role: 'attacker', phases: ['melee'], targetToughness: -1, targetSaveModifier: 1 }] },
-      ]).groups[0],
+      combatRuleDefences(
+        target,
+        inPlay({ role: 'defender', phases: ['melee'], toughness: 1 }),
+        'melee',
+        inPlay({ role: 'attacker', phases: ['melee'], targetToughness: -1, targetSaveModifier: 1 }),
+      ).groups[0],
     ).toMatchObject({ toughness: 1, save: 7 })
   })
   it('keeps enemy characteristic penalties within their phase', () => {
-    const target = { groups: [{ models: 1, toughness: 4, save: 3, invulnerable: null, wounds: 1 }], feelNoPain: null }
+    const target = defender()
     expect(
-      combatRuleDefences(target, [], 'ranged', [
-        { name: 'Infection', effects: [{ role: 'attacker', phases: ['melee'], targetToughness: -1, targetSaveModifier: 1 }] },
-      ]).groups[0],
+      combatRuleDefences(target, [], 'ranged', inPlay({ role: 'attacker', phases: ['melee'], targetToughness: -1, targetSaveModifier: 1 }))
+        .groups[0],
     ).toMatchObject({ toughness: 4, save: 3 })
   })
   it('carries a not-stronger wound condition only onto melee weapons', () => {
     const sheet = weapons()
     const active = [
-      {
-        name: 'Challenge',
-        effects: combatRuleChoices(
-          rule(
-            'Each time a model in this unit makes a melee attack, if the Strength characteristic of that attack is less than or equal to the Toughness characteristic of the target, add 1 to the Wound roll.',
-          ),
-        )[0]!.effects,
-      },
+      buff(
+        'Each time a model in this unit makes a melee attack, if the Strength characteristic of that attack is less than or equal to the Toughness characteristic of the target, add 1 to the Wound roll.',
+      ),
     ]
     expect(
       (['ranged', 'melee'] as const).map(
-        (phase) =>
-          combatRuleWeapons(
-            sheet,
-            combatWeapons(sheet, [], phase).map((entry) => ({ ...entry, count: 1 })),
-            active,
-            'attacker',
-            phase,
-            [],
-          )[0]?.notStrongerWoundModifier,
+        (phase) => combatRuleWeapons(sheet, carried(sheet, phase), active, 'attacker', phase, [])[0]?.notStrongerWoundModifier,
       ),
     ).toEqual([undefined, 1])
   })
@@ -539,7 +472,7 @@ describe('combat rule effects', () => {
     const sheet = weapons()
     sheet.profiles[0]!.name = 'The Rifle'
     sheet.profiles.push({ ...sheet.profiles[0]!, id: 'other', name: 'Sidearm' })
-    const active = [{ name: 'Buff', effects: combatRuleChoices(rule(weaponReplacement))[0]!.effects }]
+    const active = [buff(weaponReplacement)]
     const projected = combatRuleProfiles(sheet, active, 'attacker', [target])
     expect(
       combatWeapons(projected, [target], 'ranged').map(({ weapon }) => ({
@@ -554,20 +487,13 @@ describe('combat rule effects', () => {
   })
   it.each([false, true])('sets random damage before additive modifiers regardless of effect order (%s)', (reverse) => {
     const sheet = weapons()
-    sheet.profiles[0]!.values.find((value) => value.name === 'D')!.value = 'D6'
+    characteristic(sheet, 'D').value = 'D6'
     const buffs = [
-      { name: 'Replacement', effects: combatRuleChoices(rule(weaponReplacement))[0]!.effects },
-      {
-        name: 'Bonus',
-        effects: combatRuleChoices(rule('Add 1 to the Damage characteristic of ranged weapons equipped by this model.'))[0]!.effects,
-      },
+      buff(weaponReplacement),
+      buff('Add 1 to the Damage characteristic of ranged weapons equipped by this model.', { name: 'Bonus' }),
     ]
     if (reverse) buffs.reverse()
-    expect(combatWeapons(combatRuleProfiles(sheet, buffs, 'attacker'), [], 'ranged')[0]?.weapon?.damage).toEqual({
-      dice: 0,
-      sides: 6,
-      bonus: 4,
-    })
+    expect(attackWith('ranged', buffs, sheet)?.damage).toEqual(flat(4))
   })
   it('checks existing abilities for each weapon before the same rule grants Sustained Hits', () => {
     const sheet = weapons()
@@ -577,8 +503,8 @@ describe('combat rule effects', () => {
       name: 'Burst rifle',
       values: sheet.profiles[0]!.values.map((value) => (value.name === 'Keywords' ? { ...value, value: 'Sustained Hits 1' } : value)),
     })
-    const active = [{ name: 'Buff', effects: combatRuleChoices(rule(existingAbilityUpgrade, { scope: 'stratagem' }))[0]!.effects }]
-    const used = combatWeapons(combatRuleProfiles(sheet, active, 'attacker'), [], 'ranged').map((entry) => ({ ...entry, count: 1 }))
+    const active = [buff(existingAbilityUpgrade, { scope: 'stratagem' })]
+    const used = carried(combatRuleProfiles(sheet, active, 'attacker'), 'ranged')
     expect(
       combatRuleWeapons(sheet, used, active, 'attacker', 'ranged', []).map((weapon) => ({
         sustained: weapon.sustained,
@@ -592,218 +518,136 @@ describe('combat rule effects', () => {
   it('counts a stronger Sustained Hits grant from a separate active source', () => {
     const sheet = weapons()
     const active = [
-      { name: 'Buff', effects: combatRuleChoices(rule(existingAbilityUpgrade, { scope: 'stratagem' }))[0]!.effects },
-      {
-        name: 'Aura',
-        effects: combatRuleChoices(rule('Ranged weapons equipped by models in this unit have the [SUSTAINED HITS 2] ability.'))[0]!.effects,
-      },
+      buff(existingAbilityUpgrade, { scope: 'stratagem' }),
+      buff('Ranged weapons equipped by models in this unit have the [SUSTAINED HITS 2] ability.', { name: 'Aura' }),
     ]
-    const used = combatWeapons(combatRuleProfiles(sheet, active, 'attacker'), [], 'ranged').map((entry) => ({ ...entry, count: 1 }))
+    const used = carried(combatRuleProfiles(sheet, active, 'attacker'), 'ranged')
     expect(combatRuleWeapons(sheet, used, active, 'attacker', 'ranged', [])[0]).toMatchObject({ sustained: 2, criticalHit: 5 })
   })
   it('does not apply a ranged existing-ability upgrade in melee', () => {
     const sheet = weapons()
-    const active = [{ name: 'Buff', effects: combatRuleChoices(rule(existingAbilityUpgrade, { scope: 'stratagem' }))[0]!.effects }]
-    const used = combatWeapons(combatRuleProfiles(sheet, active, 'attacker'), [], 'melee').map((entry) => ({ ...entry, count: 1 }))
+    const active = [buff(existingAbilityUpgrade, { scope: 'stratagem' })]
+    const used = carried(combatRuleProfiles(sheet, active, 'attacker'), 'melee')
     expect(combatRuleWeapons(sheet, used, active, 'attacker', 'melee', [])[0]).toMatchObject({ sustained: 0 })
     expect(combatRuleWeapons(sheet, used, active, 'attacker', 'melee', [])[0]?.criticalHit).toBeUndefined()
   })
   it('does not mistake the opposing aura for an already applied friendly aura with the same name', () => {
-    const buff = rule(
+    const active = buff(
       'While a friendly ARMY unit is within 3" of this model, each time a model in that unit makes an attack, improve the Armour Penetration characteristic of that attack by 1, and each time an attack targets that unit, worsen the Armour Penetration characteristic of that attack by 1.',
     )
-    const active = { name: 'Buff', effects: combatRuleChoices(buff)[0]!.effects }
     const sheet = weapons()
-    const original = sheet.profiles[0]!.values.find((value) => value.name === 'AP')!
-    Object.assign(original, { value: '-2', baseValue: '-1', modifiers: ['Buff'] })
-    expect(combatWeapons(combatRuleProfiles(sheet, [active], 'attacker', [], [active]), [], 'ranged')[0]?.weapon?.ap).toBe(-1)
+    Object.assign(characteristic(sheet, 'AP'), { value: '-2', baseValue: '-1', modifiers: ['Buff'] })
+    expect(attackWith('ranged', [active], sheet, [active])?.ap).toBe(-1)
   })
-  it('does not reapply a detachment rule the catalogue credits to an enhancement', () => {
-    const effects = combatRuleChoices(rule('Add 2 to the Strength characteristic of weapons equipped by models in this unit.'))[0]!.effects
+  it.each<[string, string, Partial<ActiveCombatRule>]>([
+    ['to an enhancement', 'Murdermind', { name: 'Cold Fervour', appliedAs: ['Cursed Legion', 'Murdermind'] }],
+    ['under another case', 'Relic shield', { name: 'Relic Shield' }],
+  ])('does not reapply a rule the catalogue credits %s', (_, credit, rule) => {
     const sheet = weapons()
-    Object.assign(
-      sheet.profiles[1]!.values.find((value) => value.name === 'S')!,
-      { value: '6', baseValue: '4', modifiers: ['Murdermind'] },
-    )
-    const active = { name: 'Cold Fervour', appliedAs: ['Cursed Legion', 'Murdermind'], effects }
-    expect(combatWeapons(combatRuleProfiles(sheet, [active], 'attacker'), [], 'melee')[0]?.weapon?.strength).toBe(6)
+    Object.assign(characteristic(sheet, 'S', 1), { value: '6', baseValue: '4', modifiers: [credit] })
+    const active = { ...buff('Add 2 to the Strength characteristic of weapons equipped by models in this unit.'), ...rule }
+    expect(attackWith('melee', [active], sheet)?.strength).toBe(6)
   })
   describe("a change the catalogue credits to the unit's name", () => {
+    const pierce = 'Improve the Armour Penetration characteristic of melee weapons equipped by models in this unit by 1.'
+    const strengthen = 'Add 1 to the Strength characteristic of melee weapons equipped by models in this unit.'
+    const sustain = 'Melee weapons equipped by models in this unit have the [SUSTAINED HITS 2] ability.'
     const own = (name: string, text: string) => ({
       name,
       source: 'Unit',
       own: true as const,
-      effects: combatRuleChoices(rule(text))[0]!.effects,
+      effects: effectsOf(text),
     })
     const credited = (name: string, value: string, baseValue: string) => {
       const sheet = weapons()
-      Object.assign(
-        sheet.profiles[1]!.values.find((characteristic) => characteristic.name === name)!,
-        {
-          value,
-          baseValue,
-          modifiers: ['Unit'],
-        },
-      )
+      Object.assign(characteristic(sheet, name, 1), { value, baseValue, modifiers: ['Unit'] })
       return sheet
     }
-    const melee = (sheet: Datasheet, rules: ActiveCombatRule[]) =>
-      combatWeapons(combatRuleProfiles(sheet, rules, 'attacker'), [], 'melee')[0]?.weapon
+    const melee = (sheet: Datasheet, rules: ActiveCombatRule[]) => attackWith('melee', rules, sheet)
 
-    it("does not reapply the unit's own rule", () =>
-      expect(
-        melee(credited('AP', '-2', '-1'), [
-          own('Aura', 'Improve the Armour Penetration characteristic of melee weapons equipped by models in this unit by 1.'),
-        ])?.ap,
-      ).toBe(-2))
+    it("does not reapply the unit's own rule", () => expect(melee(credited('AP', '-2', '-1'), [own('Aura', pierce)])?.ap).toBe(-2))
     it('still applies a namesake unit’s rule that is not the unit’s own', () => {
-      const { own: _own, ...nearby } = own(
-        'Aura',
-        'Improve the Armour Penetration characteristic of melee weapons equipped by models in this unit by 1.',
-      )
+      const { own: _own, ...nearby } = own('Aura', pierce)
       expect(melee(credited('AP', '-2', '-1'), [nearby])?.ap).toBe(-3)
     })
     it('still applies a second ability beyond the printed change', () =>
-      expect(
-        melee(credited('S', '5', '4'), [
-          own('First', 'Add 1 to the Strength characteristic of melee weapons equipped by models in this unit.'),
-          own('Second', 'Add 1 to the Strength characteristic of melee weapons equipped by models in this unit.'),
-        ])?.strength,
-      ).toBe(6))
+      expect(melee(credited('S', '5', '4'), [own('First', strengthen), own('Second', strengthen)])?.strength).toBe(6))
     it('still grants a keyword whose kind the weapon printed before the change', () =>
-      expect(
-        melee(credited('Keywords', 'Sustained Hits 1, Assault', 'Sustained Hits 1'), [
-          own('Fury', 'Melee weapons equipped by models in this unit have the [SUSTAINED HITS 2] ability.'),
-        ])?.sustained,
-      ).toBe(2))
+      expect(melee(credited('Keywords', 'Sustained Hits 1, Assault', 'Sustained Hits 1'), [own('Fury', sustain)])?.sustained).toBe(2))
     it('still grants a stronger numbered keyword than the one the change added', () =>
-      expect(
-        melee(credited('Keywords', 'Sustained Hits 1', ''), [
-          own('Fury', 'Melee weapons equipped by models in this unit have the [SUSTAINED HITS 2] ability.'),
-        ])?.sustained,
-      ).toBe(2))
+      expect(melee(credited('Keywords', 'Sustained Hits 1', ''), [own('Fury', sustain)])?.sustained).toBe(2))
     it('leaves the share of a rule credited by its own name out of what the unit spends', () => {
       const sheet = credited('S', '6', '4')
-      sheet.profiles[1]!.values.find((value) => value.name === 'S')!.modifiers = ['Unit', 'Named']
-      const add = 'Add 1 to the Strength characteristic of melee weapons equipped by models in this unit.'
-      const named = { name: 'Named', effects: combatRuleChoices(rule(add))[0]!.effects }
-      expect(melee(sheet, [own('First', add), own('Second', add), named])?.strength).toBe(7)
-      expect(melee(sheet, [own('First', add), own('Second', add)])?.strength).toBe(7)
+      characteristic(sheet, 'S', 1).modifiers = ['Unit', 'Named']
+      const named = { name: 'Named', effects: effectsOf(strengthen) }
+      expect(melee(sheet, [own('First', strengthen), own('Second', strengthen), named])?.strength).toBe(7)
+      expect(melee(sheet, [own('First', strengthen), own('Second', strengthen)])?.strength).toBe(7)
     })
     it('still grants a keyword for any target beside one the change limited to some', () => {
       const sheet = credited('Keywords', 'Sustained Hits 1: non-Vehicle', '')
-      const fury = own('Fury', 'Melee weapons equipped by models in this unit have the [SUSTAINED HITS 2] ability.')
+      const fury = own('Fury', sustain)
       const granted = combatRuleProfiles(sheet, [fury], 'attacker', ['Vehicle'])
-      expect(granted.profiles[1]!.values.find((value) => value.name === 'Keywords')?.value).toBe('SUSTAINED HITS 2')
+      expect(characteristic(granted, 'Keywords', 1).value).toBe('SUSTAINED HITS 2')
       expect(combatWeapons(granted, ['Infantry'], 'melee')[0]?.weapon?.sustained).toBe(2)
     })
     it("counts a leader's leading ability as its own once it reaches the unit it leads", () => {
       const leading = judgedCombatRule(
-        rule('While this model is leading a unit, weapons equipped by models in that unit have the [LETHAL HITS] ability.'),
+        ruleFixture('While this model is leading a unit, weapons equipped by models in that unit have the [LETHAL HITS] ability.'),
         { origin: 'own', attached: true, keywords: [], unitKeywords: [], supportKeywords: [] },
       )
       expect(leading?.scope).toBe('attached')
       expect(activeCombatRules([leading!], {})[0]?.own).toBe(true)
     })
   })
-  it('does not reapply a rule the catalogue credits under another case', () => {
-    const effects = combatRuleChoices(rule('Add 2 to the Strength characteristic of weapons equipped by models in this unit.'))[0]!.effects
-    const sheet = weapons()
-    Object.assign(
-      sheet.profiles[1]!.values.find((value) => value.name === 'S')!,
-      { value: '6', baseValue: '4', modifiers: ['Relic shield'] },
-    )
-    const active = { name: 'Relic Shield', effects }
-    expect(combatWeapons(combatRuleProfiles(sheet, [active], 'attacker'), [], 'melee')[0]?.weapon?.strength).toBe(6)
-  })
   it('sums opposing modifiers before clamping the final skill', () => {
-    const attack = {
-      name: 'Boost',
-      effects: combatRuleChoices(
-        rule('Improve the Ballistic Skill characteristic of ranged weapons equipped by models in this unit by 3.'),
-      )[0]!.effects,
-    }
-    const defence = {
+    const attack = buff('Improve the Ballistic Skill characteristic of ranged weapons equipped by models in this unit by 3.')
+    const defence = buff('Each time a ranged attack targets this unit, worsen the Ballistic Skill characteristic of that attack by 1.', {
       name: 'Penalty',
-      effects: combatRuleChoices(
-        rule('Each time a ranged attack targets this unit, worsen the Ballistic Skill characteristic of that attack by 1.'),
-      )[0]!.effects,
-    }
-    expect(combatWeapons(combatRuleProfiles(weapons(), [attack], 'attacker', [], [defence]), [], 'ranged')[0]?.weapon?.skill).toBe(2)
+    })
+    expect(attackWith('ranged', [attack], weapons(), [defence])?.skill).toBe(2)
   })
+  const exclusive =
+    'Improve the Armour Penetration characteristic of melee weapons equipped by models in this unit by 1 (this is not cumulative with any other modifiers that improve Armour Penetration).'
   it('uses the stronger AP improvement when an effect cannot stack', () => {
-    const effects = combatRuleChoices(
-      rule(
-        'Improve the Armour Penetration characteristic of melee weapons equipped by models in this unit by 1 (this is not cumulative with any other modifiers that improve Armour Penetration).',
-      ),
-    )[0]!.effects
-    const other = combatRuleChoices(
-      rule('Improve the Armour Penetration characteristic of melee weapons equipped by models in this unit by 2.'),
-    )[0]!.effects
-    expect(
-      combatWeapons(
-        combatRuleProfiles(
-          weapons(),
-          [
-            { name: 'Exclusive', effects },
-            { name: 'Normal', effects: other },
-          ],
-          'attacker',
-        ),
-        [],
-        'melee',
-      )[0]?.weapon?.ap,
-    ).toBe(-3)
+    const other = buff('Improve the Armour Penetration characteristic of melee weapons equipped by models in this unit by 2.', {
+      name: 'Other',
+    })
+    expect(attackWith('melee', [buff(exclusive), other])?.ap).toBe(-3)
   })
   it('does not stack an exclusive AP bonus with an already projected improvement', () => {
     const sheet = weapons()
-    Object.assign(
-      sheet.profiles[1]!.values.find((value) => value.name === 'AP')!,
-      { value: '-2', baseValue: '-1', modifiers: ['Other'] },
-    )
-    const effects = combatRuleChoices(
-      rule(
-        'Improve the Armour Penetration characteristic of melee weapons equipped by models in this unit by 1 (this is not cumulative with any other modifiers that improve Armour Penetration).',
-      ),
-    )[0]!.effects
-    expect(combatWeapons(combatRuleProfiles(sheet, [{ name: 'Exclusive', effects }], 'attacker'), [], 'melee')[0]?.weapon?.ap).toBe(-2)
+    Object.assign(characteristic(sheet, 'AP', 1), { value: '-2', baseValue: '-1', modifiers: ['Other'] })
+    expect(attackWith('melee', [buff(exclusive)], sheet)?.ap).toBe(-2)
   })
-  it('keeps target-specific and weapon-specific wound bonuses off other attacks', () => {
-    const sheet = weapons()
-    const effects = combatRuleChoices(
-      rule('Each time this model makes a ranged attack with its Rifle that targets a VEHICLE unit, add 1 to the Wound roll.'),
-    )[0]!.effects
-    const used = combatWeapons(sheet, [], 'ranged').map((profile) => ({ ...profile, count: 1 }))
-    expect(
-      combatRuleWeapons(weapons(), used, [{ name: 'Buff', effects }], 'attacker', 'ranged', ['Infantry'])[0]?.woundModifier,
-    ).toBeUndefined()
-  })
-  it('applies a target-specific wound bonus to the matching named weapon', () => {
-    const effects = combatRuleChoices(
-      rule('Each time this model makes a ranged attack with its Rifle that targets a VEHICLE unit, add 1 to the Wound roll.'),
-    )[0]!.effects
-    const used = combatWeapons(weapons(), [], 'ranged').map((profile) => ({ ...profile, count: 1 }))
-    expect(combatRuleWeapons(weapons(), used, [{ name: 'Buff', effects }], 'attacker', 'ranged', ['Vehicle'])[0]?.woundModifier).toBe(1)
+  it.each([
+    ['applies a target-specific wound bonus to the matching named weapon', 'Vehicle', 1],
+    ['keeps it off attacks against any other target', 'Infantry', undefined],
+  ])('%s', (_, target, modifier) => {
+    const active = [buff('Each time this model makes a ranged attack with its Rifle that targets a VEHICLE unit, add 1 to the Wound roll.')]
+    const used = carried(weapons(), 'ranged')
+    expect(combatRuleWeapons(weapons(), used, active, 'attacker', 'ranged', [target])[0]?.woundModifier).toBe(modifier)
   })
   const leadership = 'While this model is leading a unit, weapons equipped by models in that unit have the [LETHAL HITS] ability.'
-  it('starts a supported attached leader effect active', () => expect(combatRuleDefault(rule(leadership, { scope: 'attached' }))).toBe(1))
-  it('does not assume an unattached leader is leading', () => expect(combatRuleDefault(rule(leadership, { scope: 'unit' }))).toBe(0))
-  it('does not assume a nearby unit is in range', () => expect(combatRuleDefault(rule(leadership, { scope: 'nearby' }))).toBe(0))
+  it.each([
+    ['starts a supported attached leader effect active', 'attached', 1],
+    ['does not assume an unattached leader is leading', 'unit', 0],
+    ['does not assume a nearby unit is in range', 'nearby', 0],
+  ] as const)('%s', (_, scope, choice) => expect(combatRuleDefault(ruleFixture(leadership, { scope }))).toBe(choice))
   it('starts single-model passive damage reduction active', () =>
     expect(
       combatRuleDefault(
-        rule('Each time an attack is allocated to this model, subtract 1 from the Damage characteristic of that attack.', {
+        ruleFixture('Each time an attack is allocated to this model, subtract 1 from the Damage characteristic of that attack.', {
           scope: 'unit',
           models: 1,
         }),
       ),
     ).toBe(1))
   it('cannot activate unsupported extra clauses by default', () =>
-    expect(combatRuleDefault(rule(`${leadership} Add D3 mortal wounds as well.`, { scope: 'attached' }))).toBe(0))
+    expect(combatRuleDefault(ruleFixture(`${leadership} Add D3 mortal wounds as well.`, { scope: 'attached' }))).toBe(0))
   const grant = 'Until the end of the phase, ranged weapons equipped by models in your unit have the **[IGNORES COVER]** ability.'
   it('separates a conditional bonus from the base effect', () => {
     const choices = combatRuleChoices(
-      rule(
+      ruleFixture(
         `${grant} If your unit is under the effects of the Siege Doctrine, until the end of the phase, improve the Armour Penetration characteristic of such weapons by 1 as well.`,
       ),
     )
@@ -816,74 +660,49 @@ describe('combat rule effects', () => {
     ])
   })
   it('refuses a partly understood compound effect', () =>
-    expect(combatRuleChoices(rule(`${grant} In addition, each critical hit inflicts D3 mortal wounds.`))).toEqual([]))
+    expect(combatRuleChoices(ruleFixture(`${grant} In addition, each critical hit inflicts D3 mortal wounds.`))).toEqual([]))
   it('does not reapply an effect already in the evaluated profile', () =>
-    expect(combatRuleChoices(rule(grant, { included: true }))).toEqual([]))
+    expect(combatRuleChoices(ruleFixture(grant, { included: true }))).toEqual([]))
   it('keeps bearer-only defences off a multi-model unit', () =>
     expect(
       combatRuleChoices(
-        rule('Each time an attack is allocated to this model, subtract 1 from the Damage characteristic of that attack.', { models: 5 }),
+        ruleFixture('Each time an attack is allocated to this model, subtract 1 from the Damage characteristic of that attack.', {
+          models: 5,
+        }),
       ),
     ).toEqual([]))
   it('retains the phase of a defensive hit modifier', () =>
     expect(
-      combatRuleChoices(
-        rule('Until the end of the phase, each time an attack targets your unit, subtract 1 from the Hit roll.', { phases: ['melee'] }),
-      )[0]?.effects,
+      effectsOf('Until the end of the phase, each time an attack targets your unit, subtract 1 from the Hit roll.', { phases: ['melee'] }),
     ).toEqual([{ role: 'defender', phases: ['melee'], options: { hitModifier: -1 } }]))
   it('recognizes a nearby unit reroll while preserving its explicit scope', () =>
     expect(
-      combatRuleChoices(
-        rule(
-          'While a friendly ARMY unit is within 6" of this model, each time a model in that unit makes a ranged attack, you can re-roll a Hit roll of 1.',
-          { scope: 'nearby' },
-        ),
-      )[0]?.effects,
+      effectsOf(
+        'While a friendly ARMY unit is within 6" of this model, each time a model in that unit makes a ranged attack, you can re-roll a Hit roll of 1.',
+        { scope: 'nearby' },
+      ),
     ).toEqual([{ role: 'attacker', phases: ['ranged'], options: { hitReroll: 'ones' } }]))
-  it('feeds granted keywords through the existing weapon parser', () => {
-    const effects = combatRuleChoices(rule(grant))[0]!.effects
-    expect(
-      combatWeapons(combatRuleProfiles(weapons(), [{ name: 'Buff', effects }], 'attacker'), [], 'ranged')[0]?.weapon?.ignoresCover,
-    ).toBe(true)
-  })
-  it('does not apply a shooting grant in melee', () => {
-    const effects = combatRuleChoices(rule(grant))[0]!.effects
-    expect(
-      combatWeapons(combatRuleProfiles(weapons(), [{ name: 'Buff', effects }], 'attacker'), [], 'melee')[0]?.weapon?.ignoresCover,
-    ).toBe(false)
+  it('feeds granted keywords through the existing weapon parser, in their phase alone', () => {
+    expect(attackWith('ranged', [buff(grant)])?.ignoresCover).toBe(true)
+    expect(attackWith('melee', [buff(grant)])?.ignoresCover).toBe(false)
   })
   it('does not duplicate a keyword the weapon already has', () => {
-    const buffs = [{ name: 'Buff', effects: combatRuleChoices(rule(grant))[0]!.effects }]
+    const buffs = [buff(grant)]
     const once = combatRuleProfiles(weapons(), buffs, 'attacker')
     expect(combatWeapons(combatRuleProfiles(once, buffs, 'attacker'), [], 'ranged')[0]?.error).toBeNull()
   })
   it('modifies dice attacks without replacing them with a fixed count', () => {
-    const modified = combatRuleProfiles(
-      weapons(),
-      [{ name: 'Extra attacks', effects: [{ role: 'attacker', phases: ['ranged'], characteristic: { kind: 'attacks', add: 2 } }] }],
-      'attacker',
-    )
-    expect(combatWeapons(modified, [], 'ranged')[0]?.weapon?.attacks).toEqual({ dice: 1, sides: 6, bonus: 2 })
+    const active = inPlay({ ...rangedAttack, characteristic: { kind: 'attacks', add: 2 } })
+    expect(attackWith('ranged', active)?.attacks).toEqual({ dice: 1, sides: 6, bonus: 2 })
   })
   it('does not apply another named weapon’s bonus', () => {
-    const modified = combatRuleProfiles(
-      weapons(),
-      [
-        {
-          name: 'Extra attacks',
-          effects: [{ role: 'attacker', phases: ['ranged'], weapon: 'Other gun', characteristic: { kind: 'attacks', add: 2 } }],
-        },
-      ],
-      'attacker',
-    )
-    expect(combatWeapons(modified, [], 'ranged')[0]?.weapon?.attacks.bonus).toBe(0)
+    const active = inPlay({ ...rangedAttack, weapon: 'Other gun', characteristic: { kind: 'attacks', add: 2 } })
+    expect(attackWith('ranged', active)?.attacks.bonus).toBe(0)
   })
   it('applies defensive armour penetration only to the opponent’s attacks', () => {
-    const effects = combatRuleChoices(
-      rule(
-        'Until the attacking unit has finished making its attacks, each time an attack targets your unit, worsen the Armour Penetration characteristic of that attack by 1.',
-      ),
-    )[0]!.effects
+    const effects = effectsOf(
+      'Until the attacking unit has finished making its attacks, each time an attack targets your unit, worsen the Armour Penetration characteristic of that attack by 1.',
+    )
     expect(combatWeapons(combatRuleProfiles(weapons(), [{ name: 'Armour', effects }], 'defender'), [], 'ranged')[0]?.weapon?.ap).toBe(0)
   })
   it('combines independent modifiers before the combat engine caps them', () =>
@@ -899,7 +718,7 @@ describe('combat rule effects', () => {
     ).toBe(2))
   const coverRule = (name: string, ability?: string) => ({
     name,
-    effects: [{ role: 'defender' as const, phases: ['ranged' as const], options: { cover: true }, ...(ability ? { ability } : {}) }],
+    effects: [{ ...rangedDefence, options: { cover: true }, ...(ability ? { ability } : {}) }],
   })
   it.each([
     ['the Stealth ability', coverRule('Stealth'), true],
@@ -911,41 +730,24 @@ describe('combat rule effects', () => {
     expect(options.stealth).toBe(stealth)
   })
   describe('single-die re-rolls limited to some targets', () => {
-    const optics = [
-      {
-        name: 'Optics',
-        effects: [
-          {
-            role: 'attacker' as const,
-            phases: ['ranged' as const],
-            targetKeywords: ['Vehicle'],
-            options: { singleRerolls: ['damage' as const] },
-          },
-        ],
-      },
-    ]
+    const optics = inPlay({ ...rangedAttack, targetKeywords: ['Vehicle'], options: { singleRerolls: ['damage'] } })
     it('applies them against a target with the keyword', () =>
       expect(combatRuleOptions(optics, 'attacker', 'ranged', ['Vehicle']).singleRerolls).toEqual(['damage']))
     it('leaves them out against any other target', () =>
       expect(combatRuleOptions(optics, 'attacker', 'ranged', ['Infantry']).singleRerolls).toBeUndefined())
   })
   describe('a defender’s roll change against some attackers alone', () => {
-    const wardings = [
-      {
-        name: 'Wardings',
-        effects: [{ role: 'defender' as const, phases: ['ranged' as const], attackerKeywords: ['DAEMON'], options: { hitModifier: -1 } }],
-      },
-    ]
+    const wardings = inPlay({ ...rangedDefence, attackerKeywords: ['DAEMON'], options: { hitModifier: -1 } })
     it('applies it against an attacker with the keyword', () =>
       expect(combatRuleOptions(wardings, 'defender', 'ranged', ['Daemon']).hitModifier).toBe(-1))
     it('leaves it out against any other attacker', () =>
       expect(combatRuleOptions(wardings, 'defender', 'ranged', ['Infantry']).hitModifier).toBeUndefined())
   })
   it('stacks damage reduction from distinct rules', () => {
-    const effects = [{ role: 'defender' as const, phases: ['ranged' as const], damageReduction: 1 }]
+    const effects = [{ ...rangedDefence, damageReduction: 1 }]
     expect(
       combatRuleDefences(
-        { groups: [{ models: 1, toughness: 4, save: 3, wounds: 5, invulnerable: null }], feelNoPain: null },
+        defender({ wounds: 5 }),
         [
           { name: 'First', effects },
           { name: 'Second', effects },
@@ -969,16 +771,8 @@ describe('combat rule effects', () => {
   it('keeps the best damage prevention instead of stacking copies', () =>
     expect(
       combatRuleDefences(
-        { groups: [{ models: 1, toughness: 4, save: 3, wounds: 5, invulnerable: null }], feelNoPain: 4 },
-        [
-          {
-            name: 'Guard',
-            effects: [
-              { role: 'defender', phases: ['ranged'], feelNoPain: 5, damageReduction: 1 },
-              { role: 'defender', phases: ['ranged'], damageReduction: 1 },
-            ],
-          },
-        ],
+        { ...defender({ wounds: 5 }), feelNoPain: 4 },
+        inPlay({ ...rangedDefence, feelNoPain: 5, damageReduction: 1 }, { ...rangedDefence, damageReduction: 1 }),
         'ranged',
       ),
     ).toMatchObject({ feelNoPain: 4, damageReduction: 1 }))
@@ -987,7 +781,7 @@ describe('combat rule effects', () => {
 describe('conditional support auras', () => {
   const description =
     'While a friendly ^^**ARMY^^** unit (excluding ^^**MONSTER**^^ and ^^**TITANIC^^** units) is within 6” of this model, each time a model in that unit makes an attack, if that model has the ^^**CULT^^** keyword or that enemy unit is the closest eligible target, that attack has the [SUSTAINED HITS 1] ability.'
-  const aura = (keywords: string[]) => rule(description, { scope: 'nearby', keywords })
+  const aura = (keywords: string[]) => ruleFixture(description, { scope: 'nearby', keywords })
   it('keeps the closest-target requirement for other eligible units', () =>
     expect(combatRuleChoices(aura(['Army', 'Infantry']))[0]?.label).toBe('Within 6" · Closest eligible target'))
   it('needs only range confirmation when the recipient has the required keyword', () =>
@@ -1009,48 +803,39 @@ describe('conditional support auras', () => {
         'While this model is within 3" of one or more other friendly CULT units, this model has the Lone Operative ability.',
       ),
     ).toBeUndefined())
-  it('keeps the stronger existing Sustained Hits value', () => {
-    const strong = [{ name: 'Strong', effects: [{ role: 'attacker' as const, phases: ['ranged' as const], keyword: 'Sustained Hits 2' }] }]
-    const sheet = combatRuleProfiles(weapons(), strong, 'attacker')
-    const buffed = combatRuleProfiles(sheet, [{ name: 'Aura', effects: combatRuleChoices(aura(['Army']))[0]!.effects }], 'attacker')
-    expect(combatWeapons(buffed, [], 'ranged')[0]?.weapon?.sustained).toBe(2)
-  })
-  it('replaces a weaker Sustained Hits value without stacking', () => {
-    const sheet = combatRuleProfiles(weapons(), [{ name: 'Aura', effects: combatRuleChoices(aura(['Army']))[0]!.effects }], 'attacker')
-    const buffed = combatRuleProfiles(
-      sheet,
-      [{ name: 'Strong', effects: [{ role: 'attacker', phases: ['ranged'], keyword: 'Sustained Hits 2' }] }],
-      'attacker',
-    )
-    expect(combatWeapons(buffed, [], 'ranged')[0]?.weapon?.sustained).toBe(2)
+  it.each([
+    ['keeps the stronger existing Sustained Hits value', ['strong', 'aura']],
+    ['replaces a weaker Sustained Hits value without stacking', ['aura', 'strong']],
+  ] as const)('%s', (_, [first, second]) => {
+    const rules = {
+      aura: [{ name: 'Aura', effects: combatRuleChoices(aura(['Army']))[0]!.effects }],
+      strong: [{ name: 'Strong', effects: [{ ...rangedAttack, keyword: 'Sustained Hits 2' }] }],
+    }
+    expect(attackWith('ranged', rules[second], combatRuleProfiles(weapons(), rules[first], 'attacker'))?.sustained).toBe(2)
   })
 })
 
 describe('combat roles', () => {
   const unsupported = 'Weapons equipped by this unit have the [PRECISION] ability. These warriors are legends.'
   it('hides unsupported wording without requiring a classification', () =>
-    expect(combatRuleAppliesTo(rule(unsupported), 'attacker')).toBe(false))
+    expect(combatRuleAppliesTo(ruleFixture(unsupported), 'attacker')).toBe(false))
   it('keeps calculated offensive effects visible', () =>
-    expect(combatRuleAppliesTo(rule('Weapons equipped by this unit have the [LETHAL HITS] ability.'), 'attacker')).toBe(true))
+    expect(combatRuleAppliesTo(ruleFixture('Weapons equipped by this unit have the [LETHAL HITS] ability.'), 'attacker')).toBe(true))
   it('keeps already applied profile changes visible', () =>
-    expect(combatRuleAppliesTo(rule(unsupported, { included: true }), 'attacker')).toBe(true))
+    expect(combatRuleAppliesTo(ruleFixture(unsupported, { included: true }), 'attacker')).toBe(true))
   it.each(['attacker', 'defender'] as const)('limits already applied defences to the defender when checking %s', (role) =>
-    expect(combatRuleAppliesTo(rule('An unfamiliar defensive effect.', { appliedDefences: ['save'] }), role)).toBe(role === 'defender'),
+    expect(combatRuleAppliesTo(ruleFixture('An unfamiliar defensive effect.', { appliedDefences: ['save'] }), role)).toBe(
+      role === 'defender',
+    ),
   )
   it.each([
     ['While this model is leading a unit, weapons equipped by models in that unit have the [LETHAL HITS] ability.', 'defender'],
     ['Each time an attack targets this unit, subtract 1 from the Hit roll, unless that unit is within 6".', 'attacker'],
+    ['Each time an attack targets this unit, subtract 1 from the Hit roll, unless that unit is within 6".', 'defender'],
     ['Models in this unit have the Feel No Pain 5+ ability against mortal wounds and Psychic Attacks.', 'attacker'],
     ['At the end of your Command phase, this unit heals D3 wounds.', 'attacker'],
     ['At the end of your Command phase, this unit heals D3 wounds.', 'defender'],
-  ] as const)('hides %s from the %s', (description, role) => expect(combatRuleAppliesTo(rule(description), role)).toBe(false))
-  it('hides an unsupported defensive rule on the defender', () =>
-    expect(
-      combatRuleAppliesTo(
-        rule('Each time an attack targets this unit, subtract 1 from the Hit roll, unless that unit is within 6".'),
-        'defender',
-      ),
-    ).toBe(false))
+  ] as const)('hides %s from the %s', (description, role) => expect(combatRuleAppliesTo(ruleFixture(description), role)).toBe(false))
   it.each([
     "This unit's ranged attacks that target a MONSTER/VEHICLE unit can: Re-roll one hit roll. Re-roll one wound roll. Re-roll one damage roll.",
     'Friendly ADEPTUS CUSTODES units (excluding MONSTER/VEHICLE units) within 6" of this model can\n- Re-roll hit rolls of 1\n- Re-roll wound rolls of 1',
@@ -1073,24 +858,25 @@ describe('combat roles', () => {
     ).toEqual(['attacker', 'defender']))
   it('filters already projected offensive stats by role too', () =>
     expect(
-      combatRuleAppliesTo(rule('Melee weapons equipped by this model have the [LETHAL HITS] ability.', { included: true }), 'defender'),
+      combatRuleAppliesTo(
+        ruleFixture('Melee weapons equipped by this model have the [LETHAL HITS] ability.', { included: true }),
+        'defender',
+      ),
     ).toBe(false))
 })
 
 describe('conditional defence and triggered support', () => {
   it('limits conditional damage prevention to Psychic attacks and mortal wounds', () =>
     expect(
-      combatRuleChoices(
-        rule(
-          'While a friendly ARMY unit is within 6" of the bearer, models in that unit have the Feel No Pain 5+ ability against mortal wounds and Psychic Attacks.',
-          { scope: 'nearby' },
-        ),
-      )[0]?.effects,
+      effectsOf(
+        'While a friendly ARMY unit is within 6" of the bearer, models in that unit have the Feel No Pain 5+ ability against mortal wounds and Psychic Attacks.',
+        { scope: 'nearby' },
+      ),
     ).toEqual([{ role: 'defender', phases: ['ranged', 'melee'], psychicFeelNoPain: 5, mortalFeelNoPain: 5 }]))
   it('keeps the destruction trigger and range explicit', () =>
     expect(
       combatRuleChoices(
-        rule(
+        ruleFixture(
           'Each time this model destroys an enemy unit, select one other friendly CULT unit within 9" of it. Until the end of the phase, each time a model in that unit makes an attack, re‑roll a Wound roll of 1.',
           { scope: 'nearby' },
         ),
@@ -1100,14 +886,13 @@ describe('conditional defence and triggered support', () => {
       effects: [{ role: 'attacker', phases: ['ranged', 'melee'], options: { woundReroll: 'ones' } }],
     }))
   it('recognizes the alternate damage-reduction phrasing', () =>
-    expect(
-      combatRuleChoices(rule('Each time an attack is allocated to this model, subtract 1 from that attack’s Damage characteristic.'))[0]
-        ?.effects,
-    ).toEqual([{ role: 'defender', phases: ['ranged', 'melee'], damageReduction: 1 }]))
+    expect(effectsOf('Each time an attack is allocated to this model, subtract 1 from that attack’s Damage characteristic.')).toEqual([
+      { role: 'defender', phases: ['ranged', 'melee'], damageReduction: 1 },
+    ]))
 })
 
 it('keeps a passive reroll and its objective-dependent upgrade separate', () => {
-  const passive = rule(
+  const passive = ruleFixture(
     'Each time a model in this unit makes an attack, re-roll a Wound roll of 1. If the target of that attack is an enemy unit within range of an objective marker, you can re-roll the Wound roll instead.',
   )
   expect([combatRuleDefault(passive), combatRuleChoices(passive).map((choice) => choice.effects[0]?.options?.woundReroll)]).toEqual([
@@ -1117,13 +902,13 @@ it('keeps a passive reroll and its objective-dependent upgrade separate', () => 
 })
 
 describe('Aspect Shrine tokens', () => {
-  const tokens = rule(
+  const tokens = ruleFixture(
     "Once per battle for each Aspect Shrine token this unit has, you can change the result of one Hit roll or one Wound roll made for a model in this unit (excluding **CHARACTER** models) to an unmodified 6.\n\n**Designer's Note:** Place an Aspect Shrine token next to the unit for each Aspect Shrine token it has, removing one each time this ability is used.",
     { models: 5 },
   )
   const spent = (sheet: Datasheet, choice: number, phase: 'ranged' | 'melee' = 'ranged') => {
     const active = withModelAttacks({ sheet, carriers: [], rules: [{ name: 'Buff', effects: combatRuleChoices(tokens)[choice]!.effects }] })
-    const used = combatWeapons(sheet, [], phase).map((entry) => ({ ...entry, count: 1 }))
+    const used = carried(sheet, phase)
     return combatRuleWeapons(sheet, used, active.rules, 'attacker', phase, [])[0]?.unmodifiedSix
   }
 
@@ -1150,11 +935,14 @@ describe('Aspect Shrine tokens', () => {
 })
 
 describe('a rule that makes two options of another active together', () => {
-  const stances = rule(
+  const stances = ruleFixture(
     'At the start of the battle round, you can select one of the Stances below. Until the end of the battle round, that Stance is active for your army, and all units from your army that have the Stances ability gain the relevant abilities shown below.\nGUARD STANCE\n■ Improve the Ballistic Skill characteristic of ranged weapons equipped by models in this unit by 1.\nSTRIKE STANCE\n■ Improve the Weapon Skill characteristic of melee weapons equipped by models in this unit by 1.\n■ Each time a model in this unit makes an attack, if this unit is within range of an objective marker, add 1 to the Wound roll.',
     { name: 'Stances' },
   )
-  const grant = rule("The Guard Stance and Strike Stance are both active for the bearer's unit.", { name: 'Grant', scope: 'attached' })
+  const grant = ruleFixture("The Guard Stance and Strike Stance are both active for the bearer's unit.", {
+    name: 'Grant',
+    scope: 'attached',
+  })
   const stanceEffects = (choices: Record<string, number>) =>
     activeCombatRules([stances, grant], choices).find((active) => active.name === 'Stances')?.effects
   const guard = { role: 'attacker', phases: ['ranged'], characteristic: { kind: 'ballistic-skill', add: -1 } }
@@ -1170,92 +958,39 @@ describe('a rule that makes two options of another active together', () => {
     ]))
 })
 
-it('leaves a weapon keyword the catalogue already gives under the name the rule is credited to', () => {
-  const sheet = weapons()
-  const projected = {
-    ...sheet,
-    profiles: sheet.profiles.map((profile) => ({
-      ...profile,
-      values: profile.values.map((value) =>
-        value.name === 'Keywords' ? { ...value, value: 'Sustained Hits 1: non-Vehicle', modifiers: ['Upgrade'] } : value,
+describe('a weapon keyword granted beside one the catalogue credits', () => {
+  const granted = (
+    credited: { value: string; modifiers: string[] },
+    grant: Partial<ActiveCombatRule>,
+    effect: Partial<CombatRuleEffect>,
+  ) => {
+    const sheet = weapons()
+    Object.assign(characteristic(sheet, 'Keywords'), credited)
+    const rule = { name: 'Grant', ...grant, effects: [{ ...rangedAttack, ...effect }] }
+    return characteristic(combatRuleProfiles(sheet, [rule], 'attacker'), 'Keywords').value
+  }
+
+  it('leaves one already given under the name the rule is credited to', () =>
+    expect(
+      granted(
+        { value: 'Sustained Hits 1: non-Vehicle', modifiers: ['Upgrade'] },
+        { appliedAs: ['Upgrade'] },
+        { keyword: 'Sustained Hits 1', excludedTargetKeywords: ['Vehicle'] },
       ),
-    })),
-  }
-  const grant = {
-    name: 'Grant',
-    appliedAs: ['Upgrade'],
-    effects: [{ role: 'attacker' as const, phases: ['ranged' as const], keyword: 'Sustained Hits 1', excludedTargetKeywords: ['Vehicle'] }],
-  }
-  expect(combatRuleProfiles(projected, [grant], 'attacker').profiles[0]!.values.at(-1)!.value).toBe('Sustained Hits 1: non-Vehicle')
-})
-
-it('adds a weapon keyword the catalogue does not give, though it gives another under the same rule', () => {
-  const sheet = weapons()
-  const projected = {
-    ...sheet,
-    profiles: sheet.profiles.map((profile) => ({
-      ...profile,
-      values: profile.values.map((value) => (value.name === 'Keywords' ? { ...value, value: 'Assault', modifiers: ['Grant'] } : value)),
-    })),
-  }
-  const grant = { name: 'Grant', effects: [{ role: 'attacker' as const, phases: ['ranged' as const], keyword: 'Heavy' }] }
-  expect(combatRuleProfiles(projected, [grant], 'attacker').profiles[0]!.values.at(-1)!.value).toBe('Assault, Heavy')
-})
-
-describe('combatRuleRecord', () => {
-  const reading = (role: 'attacker' | 'defender', phases: ('ranged' | 'melee')[], defaultChoice: number) => ({
-    compiled: { choices: [{ label: 'Active', effects: [{ role, phases, invulnerable: 4 }] }], defaultChoice },
-    legacy: [],
-    legacyDefault: 0,
-    roles: [role],
-  })
-
-  it('applies every rule the measurement makes active, member by member', () => {
-    const leader = rule('', { name: 'Ward', source: 'Leader', reading: reading('defender', ['ranged'], 1) })
-    const bodyguard = rule('', { name: 'Ward', source: 'Bodyguard', reading: reading('defender', ['melee'], 0) })
-    const selected = combatRuleSelections([leader, bodyguard], {})
-    expect(combatRuleRecord([[bodyguard], [leader]], selected.choices)).toEqual({ applied: ['Ward'], off: [], unsupported: [] })
-  })
-
-  it('lists a rule one member counts in its profile only as applied, though another member has a same-named one left off', () => {
-    const counted = rule('', { name: 'Shield', source: 'Bodyguard', included: true })
-    const conditional = rule('', { name: 'Shield', source: 'Leader', reading: reading('defender', ['melee'], 0) })
-    const selected = combatRuleSelections([counted, conditional], {})
-    const record = combatRuleRecord([[counted], [conditional]], selected.choices)
-    expect([record.applied, record.off]).toEqual([['Shield'], []])
-  })
-
-  // A unit's own Dark Pacts reads; the army's record of it is one VS Data has not read, which stays reported.
-  it('reports a VS record as not calculated beside an active namesake that is not that record', () => {
-    const unread = { compiled: null, legacy: [], legacyDefault: 0, roles: ['attacker' as const, 'defender' as const] }
-    const own = rule('', { id: 'unit:pacts', name: 'Dark Pacts', source: 'Chaos Lord', reading: reading('defender', ['melee'], 1) })
-    const army = rule('', {
-      id: 'army:pacts',
-      name: 'Dark Pacts',
-      source: 'Army rule',
-      scope: 'detachment',
-      vsDataId: 'chaos-space-marines.dark-pacts',
-      reading: unread,
-    })
-    const selected = combatRuleSelections([own, army], {})
-    expect(combatRuleRecord([[own, army]], selected.choices)).toEqual({ applied: ['Dark Pacts'], off: [], unsupported: ['Dark Pacts'] })
-  })
+    ).toBe('Sustained Hits 1: non-Vehicle'))
+  it('adds one it does not give, though it gives another under the same rule', () =>
+    expect(granted({ value: 'Assault', modifiers: ['Grant'] }, {}, { keyword: 'Heavy' })).toBe('Assault, Heavy'))
 })
 
 // Two Detachments can each list a Stratagem of one name and cost, as two VS records.
 it('chooses two same-named Stratagems of different VS records apart', () => {
-  const first = rule('', {
+  const first = ruleFixture('', {
     id: 'stratagem:a',
     name: 'Exit the Stage',
     source: '1 CP',
     scope: 'stratagem',
     vsDataId: 'aeldari.ghosts-of-the-webway.exit-the-stage',
-    reading: {
-      compiled: { choices: [{ label: 'Active', effects: [{ role: 'defender', phases: ['ranged'], invulnerable: 4 }] }], defaultChoice: 0 },
-      legacy: [],
-      legacyDefault: 0,
-      roles: ['defender'],
-    },
+    reading: recorded([{ label: 'Active', effects: [{ role: 'defender', phases: ['ranged'], invulnerable: 4 }] }], { roles: ['defender'] }),
   })
   const second = { ...first, id: 'stratagem:b', vsDataId: 'aeldari.fateful-performance.exit-the-stage' }
   const selected = combatRuleSelections([first, second], { 'stratagem:b': 1 })
@@ -1271,7 +1006,6 @@ describe('adjusting a weapon characteristic', () => {
     add: number,
     more: { set?: number | DiceExpression; multiply?: number; divide?: number; dice?: readonly DiceExpression[] } = {},
   ) => adjustedCharacteristic({ name, value }, add, ['Buff'], more.set, more.multiply, more.divide, more.dice).value
-  const d3: DiceExpression = { dice: 1, sides: 3, bonus: 0 }
 
   it.each([
     ['adds to Strength', 'S', '4', 1, {}, '5'],
@@ -1287,14 +1021,14 @@ describe('adjusting a weapon characteristic', () => {
     ['adds to a rolled Attacks', 'A', 'D6', 1, {}, 'D6+1'],
     ['takes a rolled Attacks bonus down to none', 'D', 'D3+1', -1, {}, 'D3'],
     ['sets Strength before adding to it', 'S', '4', 1, { set: 8 }, '9'],
-    ['sets Damage to a roll', 'D', '1', 0, { set: { dice: 1, sides: 6, bonus: 0 } }, 'D6'],
+    ['sets Damage to a roll', 'D', '1', 0, { set: D6 }, 'D6'],
     ['ignores a multiplier on a characteristic that is not rolled', 'S', '4', 1, { multiply: 2 }, '5'],
     ['multiplies a fixed Attacks', 'A', '3', 0, { multiply: 2 }, '6'],
     ['divides a fixed Damage, rounding up', 'D', '3', 0, { divide: 2 }, '2'],
-    ['adds dice to a fixed Damage', 'D', '2', 0, { dice: [d3] }, 'D3+2'],
-    ['adds dice of the same size together', 'A', 'D6', 0, { dice: [{ dice: 1, sides: 6, bonus: 0 }] }, '2D6'],
+    ['adds dice to a fixed Damage', 'D', '2', 0, { dice: [D3] }, 'D3+2'],
+    ['adds dice of the same size together', 'A', 'D6', 0, { dice: [D6] }, '2D6'],
     // The weapon parser reads none of these, so the calculation refuses the weapon rather than approximate it.
-    ['writes out dice of two sizes', 'D', 'D6', 0, { dice: [d3] }, 'D6+D3'],
+    ['writes out dice of two sizes', 'D', 'D6', 0, { dice: [D3] }, 'D6+D3'],
     ['writes out a multiplied roll', 'A', 'D6', 1, { multiply: 2 }, '2×(D6)+1'],
     ['writes out a divided roll', 'D', 'D6', 0, { divide: 2 }, '(D6)÷2'],
     ['takes from a roll it wrote out, which stays refused', 'A', '2×(D6)', -1, {}, '2×(D6)-1'],
@@ -1318,10 +1052,10 @@ describe('adjusting a weapon characteristic', () => {
 describe('a weapon ability the attacks lose', () => {
   const lose = (keywords: string, ...losses: [string, string][]) => {
     const sheet = weapons()
-    sheet.profiles[0]!.values.find((value) => value.name === 'Keywords')!.value = keywords
+    characteristic(sheet, 'Keywords').value = keywords
     const opposing = losses.map(([name, lostKeyword]) => ({
       name,
-      effects: [{ role: 'defender' as const, phases: ['ranged' as const], lostKeyword }],
+      effects: [{ ...rangedDefence, lostKeyword }],
     }))
     return combatRuleProfiles(sheet, [], 'attacker', [], opposing).profiles[0]!.values.find((value) => value.name === 'Keywords')
   }
@@ -1347,22 +1081,16 @@ describe('wounds remaining', () => {
     ['1-3 wounds remaining while it is in cover', null],
   ])('reads "%s" as a range', (label, range) => expect(woundsRemainingRange(label)).toEqual(range))
 
-  const damaged = rule('', {
+  const damaged = ruleFixture('', {
     id: 'damaged',
-    reading: {
-      compiled: {
-        choices: ['4-6 wounds remaining', '1-3 wounds remaining'].map((label) => ({
-          label,
-          effects: [{ role: 'attacker' as const, phases: ['ranged' as const], options: { hitModifier: -1 } }],
-        })),
-        defaultChoice: 0,
-      },
-      legacy: [],
-      legacyDefault: 0,
-      roles: ['attacker'],
-    },
+    reading: recorded(
+      ['4-6 wounds remaining', '1-3 wounds remaining'].map((label) => ({
+        label,
+        effects: [{ ...rangedAttack, options: { hitModifier: -1 } }],
+      })),
+    ),
   })
-  const other = rule('', { id: 'other', reading: { compiled: { choices: [], defaultChoice: 0 }, legacy: [], legacyDefault: 0, roles: [] } })
+  const other = ruleFixture('', { id: 'other', reading: recorded([], { roles: [] }) })
   const start = (models: number, damage: number, wounds?: number) =>
     combatDamageStateSelections([damaged, other], { models, damage, wounds })
 
@@ -1373,9 +1101,9 @@ describe('wounds remaining', () => {
 })
 
 it('names the attached rules whose defences a unit already counts, from the rules asked about', () => {
-  const ward = rule('', { id: 'ward', source: 'Leader', scope: 'attached', appliedDefences: ['save'] })
-  const own = rule('', { id: 'own', source: 'Squad', appliedDefences: ['save'] })
-  const plain = rule('', { id: 'plain', source: 'Ancient', scope: 'attached' })
-  const elsewhere = rule('', { id: 'elsewhere', source: 'Captain', scope: 'attached', appliedDefences: ['toughness'] })
+  const ward = ruleFixture('', { id: 'ward', source: 'Leader', scope: 'attached', appliedDefences: ['save'] })
+  const own = ruleFixture('', { id: 'own', source: 'Squad', appliedDefences: ['save'] })
+  const plain = ruleFixture('', { id: 'plain', source: 'Ancient', scope: 'attached' })
+  const elsewhere = ruleFixture('', { id: 'elsewhere', source: 'Captain', scope: 'attached', appliedDefences: ['toughness'] })
   expect(combatRuleSelections([ward, own, plain, elsewhere], {}).appliedDefenceSources([ward, own, plain])).toEqual(['Leader'])
 })

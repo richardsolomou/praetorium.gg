@@ -3,12 +3,10 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { DiscoverList } from '../core/rosterTrending'
 import { savedLists } from '../db/schema'
 import { freshDatabase } from '../db/testDatabase'
-import { AccountRepository } from './accountRepository'
-import { ProductOperator } from './productOperator'
-import { ProductRepository } from './productRepository'
+import type { ProductOperator } from './productOperator'
 import { saveList, savedListKeys, savedListsPage } from './savedLists'
-import { PraetoriumService } from './service'
-import { refusal } from './service.fixtures'
+import { refusal, serviceOn } from './service.fixtures'
+import { rosterSave } from './rosterSave.fixtures'
 
 // Saved lists read the application's repository and service. Here both run against a fresh database; only tournament
 // lists, which live in files the importer writes, and telemetry stand in.
@@ -21,15 +19,11 @@ describe.skipIf(!process.env.DATABASE_URL)('saved lists', () => {
   const shownTournamentLists = new Set<string>()
   beforeAll(async () => {
     fresh = await freshDatabase()
-    operator = new ProductOperator(fresh.database)
-    const repository = new ProductRepository(new AccountRepository(fresh.database), operator)
+    const served = serviceOn(fresh.database)
+    operator = served.operator
     Object.assign(instance, {
-      repository,
-      service: new PraetoriumService(
-        repository,
-        () => Date.now(),
-        () => 0,
-      ),
+      repository: served.repository,
+      service: served.service,
       winningLists: { list: async (id: string) => (shownTournamentLists.has(id) ? { list: { id } } : null) },
       battleFactionsFor: async () => [],
       telemetry: { posthog: { capture: () => undefined } },
@@ -40,24 +34,7 @@ describe.skipIf(!process.env.DATABASE_URL)('saved lists', () => {
   /** A roster of `userId`'s, as its owner saved it. */
   async function roster(userId: string, visibility: 'private' | 'public') {
     const id = randomUUID()
-    await operator.saveRoster({
-      id,
-      userId,
-      name: 'Saved list proof',
-      catalogueId: 'catalogue-proof',
-      detachmentId: null,
-      disposition: null,
-      limit: 1_000,
-      picks: '[]',
-      prep: null,
-      tags: '[]',
-      waivedRules: '[]',
-      optionalRules: '[]',
-      borrowedDetachmentId: null,
-      visibility,
-      source: 'editable',
-      now: Date.now(),
-    })
+    await operator.saveRoster(rosterSave({ id, userId, visibility }))
     return { source: 'community' as const, id }
   }
 

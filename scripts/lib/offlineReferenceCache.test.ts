@@ -35,6 +35,12 @@ afterEach(() => fs.rmSync(root, { recursive: true, force: true }))
 
 const written = () =>
   Object.fromEntries([bundle, current, complete].map((file) => [file, fs.readFileSync(path.join(outDir, file), 'utf8')]))
+const publishedFiles = {
+  'offline-reference-version.json': manifest,
+  [bundle.slice(1)]: 'b',
+  [current.slice(1)]: 'c',
+  [complete.slice(1)]: 'd',
+}
 const archiveOf = (files: Record<string, string>) =>
   zipSync(Object.fromEntries(Object.entries(files).map(([name, content]) => [name, new TextEncoder().encode(content)])))
 
@@ -61,12 +67,7 @@ it('shares a built reference under its key', async () => {
 })
 
 it('restores a shared reference without building', async () => {
-  const shared = archiveOf({
-    'offline-reference-version.json': manifest,
-    [bundle.slice(1)]: 'b',
-    [current.slice(1)]: 'c',
-    [complete.slice(1)]: 'd',
-  })
+  const shared = archiveOf(publishedFiles)
   const result = await prepareReferenceBundle(outDir, 'key', directory, null, build, { ...empty(), download: async () => shared })
   expect({ result, builds: build.mock.calls.length, assets: written() }).toEqual({
     result: 'downloaded',
@@ -76,13 +77,7 @@ it('restores a shared reference without building', async () => {
 })
 
 it('builds instead of restoring an archive with files its manifest does not name', async () => {
-  const shared = archiveOf({
-    'offline-reference-version.json': manifest,
-    [bundle.slice(1)]: 'b',
-    [current.slice(1)]: 'c',
-    [complete.slice(1)]: 'd',
-    '../escape.js': 'x',
-  })
+  const shared = archiveOf({ ...publishedFiles, '../escape.js': 'x' })
   expect(await prepareReferenceBundle(outDir, 'key', directory, null, build, { ...empty(), download: async () => shared })).toBe('built')
 })
 

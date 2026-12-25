@@ -345,9 +345,6 @@ function effectsTogether(options: readonly CombatRuleChoice[], at: number, names
 /** A shared defence the roster already counts in this unit's characteristics, so no estimate can remove it. */
 export const combatRuleHasAppliedSharedDefence = (rule: CombatRule) => rule.scope === 'attached' && Boolean(rule.appliedDefences?.length)
 
-/** Those applied, those left `off` with why, and those the simulator recognises but cannot model. */
-export type CombatRuleRecord = { applied: string[]; off: string[]; unsupported: string[] }
-
 /**
  * A rule that changes no roll but shows what it gives, as Combat Doctrines' [ASSAULT], leaves nothing uncalculated; one whose options all
  * show nothing, as Prototype Weapon System's, stays uncalculated.
@@ -378,39 +375,6 @@ export const combatRuleNotCalculated = (rule: CombatRule, roles: readonly Combat
   (ruleRoles(rule).some((role) => roles.includes(role)) ||
     // A token rule with no reading recorded does something unknown; a stratagem stays off anyway.
     (rule.scope !== 'stratagem' && !rule.reading && hasTextTokens(rule.description)))
-
-/**
- * `members` holds one list each, measured with the `choices` of `combatRuleSelections`; a rule counts as applied where the unit's active
- * rules carry it, as another rule's option can make it active, or its profile already counts it.
- */
-export function combatRuleRecord(members: readonly (readonly CombatRule[])[], choices: Readonly<Record<string, number>>): CombatRuleRecord {
-  const applied = new Set<string>()
-  const unsupported = new Set<string>()
-  // Each name left off with its reason, so a name another member applies can be dropped.
-  const off = new Map<string, string>()
-  const rules = uniqueBy(members.flat(), combatRuleKey)
-  // Each member's rules are active as the measured snapshot makes them, so two members' same-named rules both count.
-  const active = new Map<string, CombatRuleEffect[]>()
-  for (const member of members)
-    for (const rule of activeCombatRules(member, choices))
-      active.set(activeKey(rule), [...(active.get(activeKey(rule)) ?? []), ...rule.effects])
-  for (const rule of rules) {
-    const effects = active.get(activeKey(rule))
-    const leaveOff = (why: string) => off.set(`${rule.name} (${why})`, rule.name)
-    if (rule.included || rule.appliedDefences?.length || effects) applied.add(rule.name)
-    else if (combatRuleChoices(rule).length) leaveOff(offBecause(rule))
-    else if (combatRuleNotCalculated(rule, ['attacker', 'defender'])) unsupported.add(rule.name)
-  }
-  // A name one member's rule applies, as a bodyguard's profile counting it, is applied however a namesake fares.
-  return {
-    applied: [...applied],
-    off: [...off].filter(([, name]) => !applied.has(name)).map(([entry]) => entry),
-    unsupported: [...unsupported],
-  }
-}
-
-const offBecause = (rule: CombatRule) =>
-  rule.scope === 'stratagem' ? 'stratagem' : rule.scope === 'nearby' ? `from ${rule.source}` : 'conditional'
 
 /** The player's choice by rule id, or its default. */
 export function combatRuleSelections(rules: readonly CombatRule[], selections: Readonly<Record<string, number>>) {

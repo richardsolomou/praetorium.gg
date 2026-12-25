@@ -30,34 +30,35 @@ Terminator Squad (380 Points)
 describe.skipIf(!holdsVsData(directory))('an imported unit the builder adds by VS Data', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
-  const imported = (maps?: ReturnType<typeof importVsMaps>) =>
-    importRosterFile({ file }, loaded, undefined, rules, undefined, undefined, maps)
+  type Maps = ReturnType<typeof importVsMaps>
+  const read = (list: string, maps: Maps | null = importVsMaps()) =>
+    importRosterFile({ file: list }, loaded, undefined, rules, undefined, undefined, maps ?? undefined)
 
   beforeAll(() => {
     ;({ catalogue: loaded, rules } = sharedSnapshot(directory))
   })
 
   it('comes in as a VS pick holding the selections its choices stand for', () => {
-    expect(imported(importVsMaps()).units[0]!.vs?.options).toEqual({ [`${squad}.terminator-loadout`]: { [`${squad}.heavy-flamer`]: 1 } })
+    expect(read(file).units[0]!.vs?.options).toEqual({ [`${squad}.terminator-loadout`]: { [`${squad}.heavy-flamer`]: 1 } })
   })
 
   // A Legends unit only VS Data defines, which the picker offers an Orks list by its `vs:` entry, its klaw swapped for a killsaw.
-  const megaDread = (maps?: ReturnType<typeof importVsMaps>) => {
+  const megaDread = (maps?: Maps | null) => {
     const unit = ['Mega Dread (225 Points)', '  • 2x Boombits', '  • 1x Dread killsaw', '  • 1x Killkannon', '  • 1x Stompy feet'].join(
       '\n',
     )
     const list = `Test (225 Points)\n\nOrks\nWar Horde\nStrike Force (2,000 Points)\n\nOTHER DATASHEETS\n\n${unit}\n`
-    return importRosterFile({ file: list }, loaded, undefined, rules, undefined, undefined, maps)
+    return read(list, maps)
   }
 
   it('comes in as a VS pick of the unit only VS Data defines that the picker offers, on the current server', () => {
     const dread = 'orks.mega-dread'
-    const read = megaDread(importVsMaps())
+    const list = megaDread()
     expect({
-      units: read.units.map((unit) => [unit.entryId, unit.vs?.options]),
-      currentPoints: read.currentPoints,
-      unknown: read.unknown.map((entry) => entry.name),
-      unplaced: read.unplaced,
+      units: list.units.map((unit) => [unit.entryId, unit.vs?.options]),
+      currentPoints: list.currentPoints,
+      unknown: list.unknown.map((entry) => entry.name),
+      unplaced: list.unplaced,
     }).toEqual({
       units: [[`vs:${dread}`, { [`${dread}.mega-dread-dread-rippa-klaw`]: { [`${dread}.dread-killsaw`]: 1 } }]],
       currentPoints: 225,
@@ -68,21 +69,13 @@ describe.skipIf(!holdsVsData(directory))('an imported unit the builder adds by V
 
   // VS Data names every unit and selection itself, so a device that holds no frozen maps reads the same picks.
   it('reads the same VS picks where the frozen maps are not held, as on a device', () => {
-    const picks = (read: ReturnType<typeof imported>) => read.units.map((unit) => [unit.entryId, unit.vs])
-    expect([picks(imported()), picks(megaDread())]).toEqual([picks(imported(importVsMaps())), picks(megaDread(importVsMaps()))])
+    const picks = (list: ReturnType<typeof read>) => list.units.map((unit) => [unit.entryId, unit.vs])
+    expect([picks(read(file, null)), picks(megaDread(null))]).toEqual([picks(read(file)), picks(megaDread())])
   })
 
   // BSData lists a drone's weapon beside the drone, where VS Data files it as a profile of the drone.
   const carried = (unit: string) =>
-    importRosterFile(
-      { file: `Test (2,000 Points)\n\nT'au Empire\nKauyon\nStrike Force (2,000 Points)\n\nOTHER DATASHEETS\n\n${unit}\n` },
-      loaded,
-      undefined,
-      rules,
-      undefined,
-      undefined,
-      importVsMaps(),
-    ).units[0]!.vs
+    read(`Test (2,000 Points)\n\nT'au Empire\nKauyon\nStrike Force (2,000 Points)\n\nOTHER DATASHEETS\n\n${unit}\n`).units[0]!.vs
 
   it("comes in as a VS pick where the list prints a Recon Drone's burst cannon", () => {
     const team = 'tau-empire.pathfinder-team'
@@ -103,95 +96,78 @@ describe.skipIf(!holdsVsData(directory))('an imported unit the builder adds by V
     expect(carried(unit.join('\n'))?.options[`${team}.pathfinder-shasui-wargear-3`]).toEqual({ [`${team}.recon-drone`]: 1 })
   })
 
+  const bikers = 'chaos-space-marines.chaos-bikers'
+  const bikersPick = (champion: string) =>
+    read(
+      [
+        '+ FACTION KEYWORD: Chaos - Chaos Space Marines',
+        '',
+        'OTHER DATASHEETS',
+        '',
+        'Chaos Bikers (70 pts)',
+        `• 1x ${champion}`,
+        '    • 1x Close combat weapon',
+        '    • 1x Combi-bolter',
+        '    • 1x Power fist',
+        '    • Chaos icon',
+        '• 2x Biker',
+        '    • 2x Close combat weapon',
+        '    • 2x Combi-bolter',
+        '    • 2x Meltagun',
+        '    • 2x Astartes chainsword',
+        '',
+        'Created with newrecruit.eu v35.79',
+      ].join('\n'),
+    ).units[0]!.vs
+
   it('comes in as a VS pick where a NewRecruit list names a Chaos Biker "Biker"', () => {
-    const list = [
-      '+ FACTION KEYWORD: Chaos - Chaos Space Marines',
-      '',
-      'OTHER DATASHEETS',
-      '',
-      'Chaos Bikers (70 pts)',
-      '• 1x Biker Champion',
-      '    • 1x Close combat weapon',
-      '    • 1x Combi-bolter',
-      '    • 1x Power fist',
-      '    • Chaos icon',
-      '• 2x Biker',
-      '    • 2x Close combat weapon',
-      '    • 2x Combi-bolter',
-      '    • 2x Meltagun',
-      '    • 2x Astartes chainsword',
-      '',
-      'Created with newrecruit.eu v35.79',
-    ].join('\n')
-    const bikers = 'chaos-space-marines.chaos-bikers'
-    const pick = importRosterFile({ file: list }, loaded, undefined, rules, undefined, undefined, importVsMaps()).units[0]!.vs
-    expect(pick?.options[`${bikers}.biker-champion-wargear`]).toEqual({ [`${bikers}.chaos-icon`]: 1 })
+    expect(bikersPick('Biker Champion')?.options[`${bikers}.biker-champion-wargear`]).toEqual({ [`${bikers}.chaos-icon`]: 1 })
   })
 
   // A translated name keeps no Latin letters, so it must not match a model that has no reviewed spelling: the icon's carrier is a guess.
   it('guesses the carrier where a NewRecruit list names a model in another script', () => {
-    const list = [
-      '+ FACTION KEYWORD: Chaos - Chaos Space Marines',
-      '',
-      'OTHER DATASHEETS',
-      '',
-      'Chaos Bikers (70 pts)',
-      '• 1x Чемпион',
-      '    • 1x Close combat weapon',
-      '    • 1x Combi-bolter',
-      '    • 1x Power fist',
-      '    • Chaos icon',
-      '• 2x Biker',
-      '    • 2x Close combat weapon',
-      '    • 2x Combi-bolter',
-      '    • 2x Meltagun',
-      '    • 2x Astartes chainsword',
-      '',
-      'Created with newrecruit.eu v35.79',
-    ].join('\n')
-    const bikers = 'chaos-space-marines.chaos-bikers'
-    const pick = importRosterFile({ file: list }, loaded, undefined, rules, undefined, undefined, importVsMaps()).units[0]!.vs
-    expect(pick?.carrierGuessed).toEqual({ item: `${bikers}.chaos-icon`, kind: `${bikers}.biker-champion` })
+    expect(bikersPick('Чемпион')?.carrierGuessed).toEqual({ item: `${bikers}.chaos-icon`, kind: `${bikers}.biker-champion` })
   })
 
-  it('guesses the Champion carries the Chaos Icon a Chosen list prints on no model', () => {
-    const unit = [
-      'Chosen (140 Points)',
-      '  • 1x Chosen Champion',
-      '     ◦ 1x Boltgun',
-      '     ◦ 1x Plasma pistol',
-      '     ◦ 1x Power fist',
-      '  • 4x Chosen',
-      '     ◦ 3x Accursed weapon',
-      '     ◦ 3x Bolt pistol',
-      '     ◦ 1x Boltgun',
-      '     ◦ 2x Combi-weapon',
-      '     ◦ 1x Paired accursed weapons',
-      '     ◦ 1x Plasma pistol',
-      '  • 1x Chaos icon',
-    ]
-    const list = `Test (2,000 Points)\n\nChaos Space Marines\nVeterans of the Long War\nStrike Force (2,000 Points)\n\nOTHER DATASHEETS\n\n${unit.join('\n')}\n`
-    const chosen = 'chaos-space-marines.chosen'
-    const pick = importRosterFile({ file: list }, loaded, undefined, rules, undefined, undefined, importVsMaps()).units[0]!.vs
-    expect(pick?.carrierGuessed).toEqual({ item: `${chosen}.chaos-icon`, kind: `${chosen}.chosen-champion` })
-  })
-
-  it('guesses the Aspiring Champion carries the Chaos Icon a Legionaries list prints on no model', () => {
-    const unit = [
-      'Legionaries (90 Points)',
-      '  • 1x Aspiring Champion',
-      '     ◦ 1x Astartes chainsword',
-      '     ◦ 1x Bolt pistol',
-      '  • 4x Legionary',
-      '     ◦ 4x Bolt pistol',
-      '     ◦ 4x Boltgun',
-      '     ◦ 4x Close combat weapon',
-      '  • 1x Chaos icon',
-    ]
-    const list = `Test (2,000 Points)\n\nChaos Space Marines\nVeterans of the Long War\nStrike Force (2,000 Points)\n\nOTHER DATASHEETS\n\n${unit.join('\n')}\n`
-    const legionaries = 'chaos-space-marines.legionaries'
-    const pick = importRosterFile({ file: list }, loaded, undefined, rules, undefined, undefined, importVsMaps()).units[0]!.vs
-    expect(pick?.carrierGuessed).toEqual({ item: `${legionaries}.chaos-icon`, kind: `${legionaries}.aspiring-champion` })
+  it.each([
+    [
+      'chosen',
+      'chosen-champion',
+      [
+        'Chosen (140 Points)',
+        '  • 1x Chosen Champion',
+        '     ◦ 1x Boltgun',
+        '     ◦ 1x Plasma pistol',
+        '     ◦ 1x Power fist',
+        '  • 4x Chosen',
+        '     ◦ 3x Accursed weapon',
+        '     ◦ 3x Bolt pistol',
+        '     ◦ 1x Boltgun',
+        '     ◦ 2x Combi-weapon',
+        '     ◦ 1x Paired accursed weapons',
+        '     ◦ 1x Plasma pistol',
+        '  • 1x Chaos icon',
+      ],
+    ],
+    [
+      'legionaries',
+      'aspiring-champion',
+      [
+        'Legionaries (90 Points)',
+        '  • 1x Aspiring Champion',
+        '     ◦ 1x Astartes chainsword',
+        '     ◦ 1x Bolt pistol',
+        '  • 4x Legionary',
+        '     ◦ 4x Bolt pistol',
+        '     ◦ 4x Boltgun',
+        '     ◦ 4x Close combat weapon',
+        '  • 1x Chaos icon',
+      ],
+    ],
+  ])('guesses the champion carries the Chaos Icon a list prints on no model of its %s', (unit, champion, lines) => {
+    const list = `Test (2,000 Points)\n\nChaos Space Marines\nVeterans of the Long War\nStrike Force (2,000 Points)\n\nOTHER DATASHEETS\n\n${lines.join('\n')}\n`
+    const datasheet = `chaos-space-marines.${unit}`
+    expect(read(list).units[0]!.vs?.carrierGuessed).toEqual({ item: `${datasheet}.chaos-icon`, kind: `${datasheet}.${champion}` })
   })
 
   it("comes in as a VS pick where the list prints each MV15 Gun Drone's twin pulse blaster", () => {
@@ -213,17 +189,10 @@ describe.skipIf(!holdsVsData(directory))('an imported unit the builder adds by V
   })
 
   // An import reads `SPELLINGS`, and a line in another number than VS Data's (`vsNumberSpelling`) still reads as its piece.
-  const listed = (army: string, detachment: string, unit: string, maps: ReturnType<typeof importVsMaps> | null = importVsMaps()) =>
-    importRosterFile(
-      {
-        file: `Test (2,000 Points)\n\n${army}\n${detachment}\nPriority Assets\nStrike Force (2,000 Points)\n\nOTHER DATASHEETS\n\n${unit}\n`,
-      },
-      loaded,
-      undefined,
-      rules,
-      undefined,
-      undefined,
-      maps ?? undefined,
+  const listed = (army: string, detachment: string, unit: string, maps?: Maps | null) =>
+    read(
+      `Test (2,000 Points)\n\n${army}\n${detachment}\nPriority Assets\nStrike Force (2,000 Points)\n\nOTHER DATASHEETS\n\n${unit}\n`,
+      maps,
     )
 
   it('reads a piece the list prints in another number, as a Knight’s Icarus autocannons', () => {

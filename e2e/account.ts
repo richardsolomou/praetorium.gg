@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto'
-import type { BrowserContextOptions, Locator, Page, Request, Response } from '@playwright/test'
+import type { APIRequestContext, Browser, BrowserContextOptions, Locator, Page, Request, Response } from '@playwright/test'
 import { expect } from '@playwright/test'
 import { PHASES } from '../src/core/battle'
 import type { RosterPick } from '../src/core/roster'
@@ -10,6 +10,19 @@ import { baseURL } from './stackEnv'
 import { screenshot } from './screenshots'
 
 export const desktopContext = { viewport: { width: 1440, height: 900 } } satisfies BrowserContextOptions
+
+/** A page with `page`'s session and no scripts, so it holds only what the server draws. */
+export async function serverDrawnPage(browser: Browser, page: Page, options: BrowserContextOptions = {}) {
+  const context = await browser.newContext({ ...options, javaScriptEnabled: false, storageState: await page.context().storageState() })
+  return context.newPage()
+}
+
+/** Refuses every write until the route is lifted, while reads still answer. */
+export const refuseWrites = (page: Page) =>
+  page.route('**/_serverFn/**', async (route) => {
+    if (route.request().method() === 'POST') await route.abort()
+    else await route.continue()
+  })
 
 function newAccount(name: string) {
   return {
@@ -1006,6 +1019,22 @@ export const scoreboard = (page: Page) => page.getByRole('region', { name: 'Batt
 
 export const playerPanel = (scope: Page | Locator, side: 0 | 1) => scope.locator(`[data-panel="player"][data-side="${side}"]`)
 
+/** Opens a side's Units list in battle. */
+export const openUnits = (page: Page, side: 0 | 1, roster: string) =>
+  playerPanel(page, side)
+    .getByRole('button', { name: `Units: ${roster}`, exact: true })
+    .click()
+
+/** Opens a unit's datasheet from the first side's Units list, and returns the pane showing it. */
+export async function openFieldedUnit(page: Page, roster: string, unit: string) {
+  const army = page.locator('[data-army-roster]')
+  await retryUntilVisible(army, () => openUnits(page, 0, roster))
+  const select = army.locator(`[data-army-list] [data-unit="${unit}"] button[aria-pressed]`).first()
+  await select.click()
+  await expect(select).toHaveAttribute('aria-pressed', 'true')
+  return army.locator('[data-army-loadout]')
+}
+
 /** Concedes the open battle from its options menu, reopening the menu until it shows: a press before hydration opens nothing. */
 export async function concede(page: Page) {
   const choice = page.getByRole('menuitem', { name: 'Concede battle', exact: true })
@@ -1106,10 +1135,15 @@ export async function setupBattle(
   return url
 }
 
-export async function confirmRosterSetup(dialog: Locator) {
+export async function reviewRosterSetup(dialog: Locator) {
   await dialog.getByRole('button', { name: /^(Review changes|Convert roster)$/ }).click()
   const review = dialog.page().getByRole('dialog', { name: 'Review roster changes' })
   await expect(review.getByLabel('Roster change preview')).toBeVisible()
+  return review
+}
+
+export async function confirmRosterSetup(dialog: Locator) {
+  const review = await reviewRosterSetup(dialog)
   await review.getByRole('button', { name: 'Confirm changes', exact: true }).click()
   await expect(review).toBeHidden()
 }
@@ -1334,4 +1368,22 @@ export function currentTotp(uri: string) {
   const digest = createHmac('sha1', decodeBase32(secret)).update(counter).digest()
   const offset = digest.at(-1)! & 0x0f
   return ((digest.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).toString().padStart(6, '0')
+}
+
+/** Enables the authenticator the open two-factor setup offers, up to its recovery codes. */
+export async function enableAuthenticator(page: Page, request: APIRequestContext, uri: string) {
+  const setup = page.getByRole('dialog', { name: 'Set up two-factor authentication' })
+  // Verifying replaces the session, and the old one's revocation reaches the page over the live connection before this
+  // response carries the new cookie. Holding the response makes that order certain; it must not read as a sign-out.
+  // `route.fetch` would store the new cookie in the page's context at once, so a separate request context sends it.
+  const verification = '**/api/auth/two-factor/verify-totp'
+  await page.route(verification, async (route) => {
+    const response = await request.fetch(route.request(), { headers: await route.request().allHeaders() })
+    await new Promise((resolve) => setTimeout(resolve, 2_000))
+    await route.fulfill({ response })
+  })
+  await setup.getByLabel('Authenticator code').fill(currentTotp(uri))
+  await setup.getByRole('button', { name: 'Verify and enable' }).click()
+  await expect(setup.getByText('Save these one-time recovery codes somewhere secure.')).toBeVisible()
+  await page.unroute(verification)
 }

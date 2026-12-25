@@ -133,18 +133,30 @@ export async function refereed() {
   return { ...table, token }
 }
 
+/** The sequence the referee's page holds. */
+export async function refereeSeq({ service, token }: Pick<Awaited<ReturnType<typeof refereed>>, 'service' | 'token'>) {
+  const opened = await service.screen(token, REFEREE)
+  return opened.kind === 'battle' ? opened.view.seq : -1
+}
+
+/** A refereed battle both armies have joined, with the sequence its next command is sent at. */
+export async function mustered() {
+  const table = await refereed()
+  const { service, token } = table
+  const seq = await refereeSeq(table)
+  await service.submit(token, REFEREE, seq, builtRoster('Ultramarines', ['Intercessors']))
+  await service.submit(token, REFEREE, seq + 1, { ...builtRoster('Death Guard', ['Plague Marines']), playerId: BEN } as Command)
+  return { ...table, seq: seq + 2 }
+}
+
 /**
  * In the first battle round with no side's additional command point gained yet, so the domain would append an exempt or
  * ordinary +1 CP.
  */
 export async function begun() {
-  const table = await refereed()
+  const { seq, ...table } = await mustered()
   const { service, battles, token } = table
-  const opened = await service.screen(token, REFEREE)
-  const seq = opened.kind === 'battle' ? opened.view.seq : -1
-  await service.submit(token, REFEREE, seq, builtRoster('Ultramarines', ['Intercessors']))
-  await service.submit(token, REFEREE, seq + 1, { ...builtRoster('Death Guard', ['Plague Marines']), playerId: BEN } as Command)
-  await service.submit(token, REFEREE, seq + 2, { kind: 'begin-battle', firstPlayerId: BEN })
+  await service.submit(token, REFEREE, seq, { kind: 'begin-battle', firstPlayerId: BEN })
   const history = battles.get(token)!
   return { ...table, status: reduceBattle(...battleFoldArgs(history.players as never, history.log)).status }
 }

@@ -57,7 +57,6 @@ ${nativeAuthCompletionScript(baseURL)}`,
   }, nativeAuthConsumeScript(callback))
   expect((await consumed).status()).toBe(200)
   await expect(webView.getByRole('button', { name: `Account menu for ${name}` })).toBeVisible()
-  await webViewContext.close()
 })
 
 test('the page the shell opens hands the provider’s answer back to the shell', async ({ page }) => {

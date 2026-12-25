@@ -3,11 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Command } from '../core/battle'
 import { builtRoster } from '../core/battle.fixtures'
 import { freshDatabase } from '../db/testDatabase'
-import { AccountRepository } from './accountRepository'
-import { ProductOperator } from './productOperator'
-import { ProductRepository } from './productRepository'
-import { PraetoriumService } from './service'
-import { refusal, seedAccounts } from './service.fixtures'
+import { refusal, seedAccounts, serviceOn } from './service.fixtures'
 
 describe.skipIf(!process.env.DATABASE_URL)('league scores, accounts and practice seats through the service', () => {
   let fresh: Awaited<ReturnType<typeof freshDatabase>>
@@ -18,13 +14,7 @@ describe.skipIf(!process.env.DATABASE_URL)('league scores, accounts and practice
 
   /** Olivia, Alice, Bob, Carol, Mallory and Practice hold accounts. */
   async function accounts() {
-    const operator = new ProductOperator(fresh.database)
-    const repository = new ProductRepository(new AccountRepository(fresh.database), operator)
-    const service = new PraetoriumService(
-      repository,
-      () => Date.now(),
-      () => 0,
-    )
+    const { operator, service } = serviceOn(fresh.database)
     const names = ['Olivia', 'Alice', 'Bob', 'Carol', 'Mallory', 'Practice'] as const
     const ids = Object.fromEntries(names.map((name) => [name, randomUUID()])) as Record<(typeof names)[number], string>
     await seedAccounts(fresh.database, ids)

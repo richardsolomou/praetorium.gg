@@ -33,41 +33,17 @@ it('rejects a snapshot whose private data belongs to another account', () => {
   expect(parseAppSnapshot({ version: 1, owner: 'bob', queries: [{ key: ['me'], data: { id: 'alice' }, updatedAt: 1 }] })).toBeNull()
 })
 
-it('restores a snapshot an earlier release saved with reference queries, leaving those to the download', () => {
-  const saved = {
-    version: 1,
-    owner: 'alice',
-    queries: [
-      { key: ['me'], data: { id: 'alice' }, updatedAt: 1 },
-      { key: ['home-rosters'], data: [], updatedAt: 1 },
-      { key: ['reference-changes', 'datasheet', 'necrons', 'warriors'], data: [], updatedAt: 1 },
-    ],
-  }
-  expect(parseAppSnapshot(saved)?.queries.map((query) => query.key[0])).toEqual(['me', 'home-rosters'])
-})
-
-it('restores a snapshot an earlier release saved with the retired battle audience, dropping that query', () => {
-  const saved = {
-    version: 1,
-    owner: 'alice',
-    queries: [
-      { key: ['me'], data: { id: 'alice' }, updatedAt: 1 },
-      { key: ['battle-audience'], data: 'friends', updatedAt: 1 },
-    ],
-  }
-  expect(parseAppSnapshot(saved)?.queries.map((query) => query.key[0])).toEqual(['me'])
-})
-
-it('restores a snapshot an earlier release saved with the retired text sources, dropping that query', () => {
-  const saved = {
-    version: 1,
-    owner: 'alice',
-    queries: [
-      { key: ['me'], data: { id: 'alice' }, updatedAt: 1 },
-      { key: ['text-sources'], data: {}, updatedAt: 1 },
-    ],
-  }
-  expect(parseAppSnapshot(saved)?.queries.map((query) => query.key[0])).toEqual(['me'])
+it.each([
+  { saved: 'reference queries', key: ['reference-changes', 'datasheet', 'necrons', 'warriors'], data: [] },
+  { saved: 'the retired battle audience', key: ['battle-audience'], data: 'friends' },
+  { saved: 'the retired text sources', key: ['text-sources'], data: {} },
+])('restores a snapshot an earlier release saved with $saved, dropping that query', ({ key, data }) => {
+  const queries = [
+    { key: ['me'], data: { id: 'alice' }, updatedAt: 1 },
+    { key: ['home-rosters'], data: [], updatedAt: 1 },
+    { key, data, updatedAt: 1 },
+  ]
+  expect(parseAppSnapshot({ version: 1, owner: 'alice', queries })?.queries.map((query) => query.key[0])).toEqual(['me', 'home-rosters'])
 })
 
 it('does not save an impersonated account', () => {

@@ -5,11 +5,7 @@ import { builtRoster } from '../core/battle.fixtures'
 import { guestSeatId } from '../core/newBattle'
 import { guestSeats } from '../db/schema'
 import { freshDatabase } from '../db/testDatabase'
-import { AccountRepository } from './accountRepository'
-import { ProductOperator } from './productOperator'
-import { ProductRepository } from './productRepository'
-import { PraetoriumService } from './service'
-import { configure, refusal, seedAccounts } from './service.fixtures'
+import { configure, refusal, seedAccounts, serviceOn } from './service.fixtures'
 
 describe.skipIf(!process.env.DATABASE_URL)('reading and removing a battle through the service', () => {
   let fresh: Awaited<ReturnType<typeof freshDatabase>>
@@ -20,13 +16,7 @@ describe.skipIf(!process.env.DATABASE_URL)('reading and removing a battle throug
 
   /** Alice, Bob and Carol hold accounts; `table` seats Alice against Bob, or against an unnamed guest. */
   async function accounts() {
-    const operator = new ProductOperator(fresh.database)
-    const repository = new ProductRepository(new AccountRepository(fresh.database), operator)
-    const service = new PraetoriumService(
-      repository,
-      () => Date.now(),
-      () => 0,
-    )
+    const { operator, service } = serviceOn(fresh.database)
     const ids = { Alice: randomUUID(), Bob: randomUUID(), Carol: randomUUID() }
     await seedAccounts(fresh.database, ids)
     const table = async (seats: { opponentIds?: string[]; guestNames?: string[]; draft?: boolean }, first: Command = configure()) =>

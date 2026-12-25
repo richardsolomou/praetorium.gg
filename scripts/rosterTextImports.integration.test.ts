@@ -853,13 +853,12 @@ Exported with App Version: v2.8.1 (1), Data Version: v${dataVersion}`
     expect(notes.flatMap((unit) => unit.choices.map((choice) => choice.name))).not.toContain('230 points')
   })
 
-  it("leaves the points of an export from older app data to that data's own prices", () => {
-    const notes = pricedFrom(appExport('Assault Brethren', terminators(400), rules!.appDataBuild! - 1), rules!.appDataBuild).unplaced
-    expect(notes.flatMap((unit) => unit.choices.map((choice) => choice.name))).not.toContain('400 points')
-  })
-
-  it("leaves the points of an export from newer app data to that data's own prices", () => {
-    const notes = pricedFrom(appExport('Assault Brethren', terminators(400), rules!.appDataBuild! + 1), rules!.appDataBuild).unplaced
+  it.each([
+    ['older', -1],
+    ['newer', 1],
+  ])("leaves the points of an export from %s app data to that data's own prices", (_, builds) => {
+    const file = appExport('Assault Brethren', terminators(400), rules!.appDataBuild! + builds)
+    const notes = pricedFrom(file, rules!.appDataBuild).unplaced
     expect(notes.flatMap((unit) => unit.choices.map((choice) => choice.name))).not.toContain('400 points')
   })
 
@@ -1006,10 +1005,9 @@ Exported with App Version: v2.8.1 (1), Data Version: v${dataVersion}`
   })
 
   it("reads a squad's wargear in VS Data's spelling as the model that carries it", () => {
-    const result = imported(
-      officialApp(
-        'Aeldari',
-        `Corsair Voidscarred (140 Points)
+    const file = officialApp(
+      'Aeldari',
+      `Corsair Voidscarred (140 Points)
     • 5x Power sword
     • 10x Close combat weapon
     • 1x Neuro disruptor
@@ -1023,13 +1021,8 @@ Exported with App Version: v2.8.1 (1), Data Version: v${dataVersion}`
     • 1x Wraithcannon
     • 2x Blaster
     • Models: 10`,
-      ),
     )
-    const [unit] = calculateRosterPrice(
-      { catalogueId: result.catalogueId!, detachmentIds: result.detachmentIds, disposition: null, limit: 2000, units: result.units },
-      catalogue,
-      rules,
-    )!.units
+    const [unit] = priced(file)!.units
     expect(unit!.wargear).toContainEqual({ name: 'Channeller Stones', count: 1 })
   })
 
@@ -1132,21 +1125,15 @@ Exported with App Version: v2.8.1 (1), Data Version: v${dataVersion}`
   })
 
   it("reads an official-app Termagant squad's spinefists at the size the list prints", () => {
-    const result = imported(
-      officialApp(
-        'Tyranids',
-        `Termagants (55 Points)
+    const file = officialApp(
+      'Tyranids',
+      `Termagants (55 Points)
     • 10x Termagant
     • 10x Chitinous claws and teeth
     • 1x Strangleweb
     • 9x Termagant spinefists`,
-      ),
     )
-    const [unit] = calculateRosterPrice(
-      { catalogueId: result.catalogueId!, detachmentIds: result.detachmentIds, disposition: null, limit: 2000, units: result.units },
-      catalogue,
-      rules,
-    )!.units
+    const [unit] = priced(file)!.units
     expect({ models: unit!.size.models, points: unit!.points }).toEqual({ models: 10, points: 55 })
   })
 
@@ -1808,16 +1795,57 @@ Exported with App Version: v2.8.0 (2), Data Version: v981`).mismatches,
     ).toEqual([])
   })
 
-  it('imports the reported official-app Custodes roster without mismatches', () => {
-    expect(summary(custodesOfficial)).toEqual({
-      format: 'roster-file',
-      faction: 'Imperium - Adeptus Custodes',
-      detachments: 3,
-      units: '10 of 10',
-      attached: 2,
-      mismatches: [],
-      points: '2000 for 2000',
-    })
+  it.each([
+    ['the reported official-app Custodes roster', custodesOfficial, 'Imperium - Adeptus Custodes', 3, '10 of 10', 2, '2000 for 2000'],
+    [
+      'the reported official-app Blood Angels roster, which writes "Chainsword" for "Astartes Chainsword"',
+      bloodAngelsOfficial,
+      'Imperium - Adeptus Astartes - Blood Angels',
+      3,
+      '12 of 12',
+      3,
+      '1965 for 2000',
+    ],
+    ['official-app Necrons with every leader and support attachment', necronsOfficial, 'Xenos - Necrons', 1, '7 of 7', 3, '990 for 1000'],
+    [
+      'the reported official-app Salamanders roster with both detachments and all attachments',
+      salamandersOfficial,
+      'Imperium - Adeptus Astartes - Salamanders',
+      2,
+      '12 of 12',
+      4,
+      '1450 for 1435',
+    ],
+    [
+      'the reported official-app White Scars roster, pasted without blank lines or price brackets',
+      whiteScarsOfficialFlattened,
+      'Imperium - Adeptus Astartes - White Scars',
+      2,
+      '18 of 18',
+      4,
+      '2140 for null',
+    ],
+    [
+      'the reported Chaos Space Marines roster, whose loadouts share their weapons',
+      chaosSpaceMarinesNewRecruit,
+      'Chaos - Chaos Space Marines',
+      1,
+      '7 of 7',
+      1,
+      '950 for 995',
+    ],
+    [
+      'the reported German official-app Krieg roster, without checking the points of its older build',
+      kriegGermanOfficial,
+      'Imperium - Astra Militarum',
+      1,
+      '20 of 20',
+      2,
+      '1980 for 1995',
+    ],
+    ['the New Recruit Astra Militarum list', astraMilitarumNewRecruit, 'Imperium - Astra Militarum', 1, '11 of 11', 3, '1015 for 1000'],
+  ])('imports %s without mismatches', (_, file, faction, detachments, units, attached, points) => {
+    expect(summary(file)).toEqual({ format: 'roster-file', faction, detachments, units, attached, mismatches: [], points })
   })
 
   it('matches a squad that older official-app data names by its models', () => {
@@ -1969,19 +1997,6 @@ Exported with App Version: v2.8.0 (2), Data Version: v981`).mismatches,
     expect(imported(file).units.map((unit) => unit.models)).toEqual([1])
   })
 
-  // The official app writes "Chainsword" where the catalogue writes "Astartes Chainsword".
-  it('imports the reported official-app Blood Angels roster without mismatches', () => {
-    expect(summary(bloodAngelsOfficial)).toEqual({
-      format: 'roster-file',
-      faction: 'Imperium - Adeptus Astartes - Blood Angels',
-      detachments: 3,
-      units: '12 of 12',
-      attached: 3,
-      mismatches: [],
-      points: '1965 for 2000',
-    })
-  })
-
   it('arms the Wolf Guard Pack Leader with the Relic Greataxe the catalogue spells Relic Great Axe', () => {
     expect(vsWargear(spaceWolvesOfficial, 'Wolf Guard Terminators')).toContain('1x relic-greataxe')
   })
@@ -1992,30 +2007,6 @@ Exported with App Version: v2.8.0 (2), Data Version: v981`).mismatches,
 
   it('counts the Thunderwolf Cavalry Pack Leader among its models', () => {
     expect(imported(spaceWolvesOfficial).units.at(-1)?.models).toBe(6)
-  })
-
-  it('imports official-app Necrons with every leader and support attachment', () => {
-    expect(summary(necronsOfficial)).toEqual({
-      format: 'roster-file',
-      faction: 'Xenos - Necrons',
-      detachments: 1,
-      units: '7 of 7',
-      attached: 3,
-      mismatches: [],
-      points: '990 for 1000',
-    })
-  })
-
-  it('imports the reported official-app Salamanders roster with both detachments and all attachments', () => {
-    expect(summary(salamandersOfficial)).toEqual({
-      format: 'roster-file',
-      faction: 'Imperium - Adeptus Astartes - Salamanders',
-      detachments: 2,
-      units: '12 of 12',
-      attached: 4,
-      mismatches: [],
-      points: '1450 for 1435',
-    })
   })
 
   it.each([
@@ -2030,30 +2021,6 @@ Exported with App Version: v2.8.0 (2), Data Version: v981`).mismatches,
       attached: 2,
       mismatches: [],
       points: '2095 for 1990',
-    })
-  })
-
-  it('imports the reported official-app White Scars roster pasted without blank lines or price brackets', () => {
-    expect(summary(whiteScarsOfficialFlattened)).toEqual({
-      format: 'roster-file',
-      faction: 'Imperium - Adeptus Astartes - White Scars',
-      detachments: 2,
-      units: '18 of 18',
-      attached: 4,
-      mismatches: [],
-      points: '2140 for null',
-    })
-  })
-
-  it('places the reported Chaos Space Marines loadouts that share their weapons', () => {
-    expect(summary(chaosSpaceMarinesNewRecruit)).toEqual({
-      format: 'roster-file',
-      faction: 'Chaos - Chaos Space Marines',
-      detachments: 1,
-      units: '7 of 7',
-      attached: 1,
-      mismatches: [],
-      points: '950 for 995',
     })
   })
 
@@ -2077,30 +2044,6 @@ Exported with App Version: v2.8.0 (2), Data Version: v981`).mismatches,
       { name: 'Deathwatch Support', points: 1 },
       { name: "Forgefather's Seekers", points: 2 },
     ])
-  })
-
-  it('imports the reported German official-app Krieg roster without checking the points of its older build', () => {
-    expect(summary(kriegGermanOfficial)).toEqual({
-      format: 'roster-file',
-      faction: 'Imperium - Astra Militarum',
-      detachments: 1,
-      units: '20 of 20',
-      attached: 2,
-      mismatches: [],
-      points: '1980 for 1995',
-    })
-  })
-
-  it('imports the New Recruit Astra Militarum list without a mismatch', () => {
-    expect(summary(astraMilitarumNewRecruit)).toEqual({
-      format: 'roster-file',
-      faction: 'Imperium - Astra Militarum',
-      detachments: 1,
-      units: '11 of 11',
-      attached: 3,
-      mismatches: [],
-      points: '1015 for 1000',
-    })
   })
 
   // Their pistol and melee swaps sit inside the loadout their wargear group picks, seven containers below the datasheet.

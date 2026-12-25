@@ -19,6 +19,7 @@ function sender(respond: (url: string, body: unknown) => Response | Promise<Resp
   const requests: { url: string; body: unknown; headers: Headers }[] = []
   const unregistered: string[][] = []
   const deferred: (() => void)[] = []
+  const log = vi.fn()
   const push = expoPushSender({
     accessToken: 'access-token',
     onUnregistered: (tokens) => {
@@ -33,9 +34,9 @@ function sender(respond: (url: string, body: unknown) => Response | Promise<Resp
     later: (work) => {
       deferred.push(work)
     },
-    log: () => undefined,
+    log,
   })
-  return { push, requests, unregistered, deferred }
+  return { push, requests, unregistered, deferred, log }
 }
 
 const okTickets = (body: unknown) => json({ data: (body as unknown[]).map((_, index) => ({ status: 'ok', id: `ticket-${index}` })) })
@@ -93,13 +94,7 @@ describe('Expo push sender', () => {
   })
 
   it('logs a refused ticket without logging the device token', async () => {
-    const log = vi.fn()
-    const push = expoPushSender({
-      accessToken: 'access-token',
-      onUnregistered: () => undefined,
-      fetch: async () => json({ data: [{ status: 'error', details: { error: 'InvalidCredentials' } }] }),
-      log,
-    })
+    const { push, log } = sender(() => json({ data: [{ status: 'error', details: { error: 'InvalidCredentials' } }] }))
 
     await push.send([message(0)])
 
@@ -118,41 +113,15 @@ describe('Expo push sender', () => {
     await vi.waitFor(() => expect(unregistered).toEqual([[message(1).to]]))
   })
 
-  // Receipts only prune dead devices, so their checks stay in memory: a restart that drops one costs that device one
-  // more send, whose own receipt prunes it, and never a notice to a live device.
-  it('forgets a dead device at the next send when a restart dropped its receipt check', async () => {
-    const receipts = (url: string, body: unknown) =>
-      url.endsWith('/getReceipts')
-        ? json({ data: { 'ticket-0': { status: 'error', details: { error: 'DeviceNotRegistered' } } } })
-        : okTickets(body)
-    const beforeRestart = sender(receipts)
-    await beforeRestart.push.send([message(0)])
-    expect(beforeRestart.deferred).toHaveLength(1)
-    const afterRestart = sender(receipts)
-    await afterRestart.push.send([message(0)])
-
-    afterRestart.deferred.forEach((work) => work())
-    await vi.waitFor(() => expect(afterRestart.unregistered).toEqual([[message(0).to]]))
-    expect(beforeRestart.unregistered).toEqual([])
-  })
-
   it('logs a failed receipt after Expo accepts the ticket', async () => {
-    const deferred: (() => void)[] = []
-    const log = vi.fn()
-    const push = expoPushSender({
-      accessToken: 'access-token',
-      onUnregistered: () => undefined,
-      fetch: async (url) =>
-        (typeof url === 'string' ? url : url instanceof URL ? url.href : url.url).endsWith('/getReceipts')
-          ? json({ data: { one: { status: 'error', details: { error: 'InvalidCredentials' } } } })
-          : json({ data: [{ status: 'ok', id: 'one' }] }),
-      later: (work) => deferred.push(work),
-      log,
-    })
+    const { push, deferred, log } = sender((url, body) =>
+      url.endsWith('/getReceipts')
+        ? json({ data: { 'ticket-0': { status: 'error', details: { error: 'InvalidCredentials' } } } })
+        : okTickets(body),
+    )
     await push.send([message(0)])
 
     deferred.forEach((work) => work())
-
     await vi.waitFor(() => expect(log).toHaveBeenCalledWith('push_receipt_failed', { error: 'InvalidCredentials' }))
   })
 

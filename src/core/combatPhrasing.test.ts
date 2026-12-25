@@ -1,9 +1,8 @@
 import { expect, it } from 'vitest'
+import { ruleFixture } from './combat.fixtures'
 import { compileCombatRule } from './combatRuleCompiler'
-import type { CombatRule } from './combatRules'
 
-const rule = (description: string): CombatRule => ({ id: 'rule', name: 'Rule', source: 'Source', scope: 'unit', description, models: 1 })
-const effects = (description: string) => compileCombatRule(rule(description))?.choices.flatMap((choice) => choice.effects)
+const effects = (description: string) => compileCombatRule(ruleFixture(description))?.choices.flatMap((choice) => choice.effects)
 
 it.each([
   [
@@ -48,5 +47,5 @@ it("offers each readied ka'tah that changes an attack as a choice", () => {
     '### Kaptaris\n\nWHEN: Start of the Fight phase.\n\nEFFECT: Melee attacks that target your unit have -1 to <b>hit rolls</b>.',
     '### Conservai\n\nWHEN: Your Command phase.\n\nEFFECT: Until the end of the turn:\n\n- Starting an <b>action</b> does not prevent your unit from being <b>eligible to shoot</b>.',
   ].join('\n\n')
-  expect(compileCombatRule(rule(katah))?.choices.map((choice) => choice.label)).toEqual(['Dacatarai', 'Kaptaris'])
+  expect(compileCombatRule(ruleFixture(katah))?.choices.map((choice) => choice.label)).toEqual(['Dacatarai', 'Kaptaris'])
 })

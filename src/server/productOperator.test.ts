@@ -15,6 +15,32 @@ function operatorFor(request: (name: string, args: unknown[]) => Promise<unknown
   return new ProductOperator({} as AppDatabase)
 }
 
+/** A roster as the database stores it, before the archived column. */
+const storedRoster = {
+  id: 'roster',
+  userId: 'user',
+  name: 'Army',
+  automaticName: false,
+  catalogueId: 'cat',
+  detachmentId: '[]',
+  disposition: null,
+  limit: 1000,
+  pointsBudget: null,
+  picks: '[]',
+  prep: null,
+  tags: '[]',
+  waivedRules: '[]',
+  optionalRules: '[]',
+  borrowedDetachmentId: null,
+  baseRosterId: null,
+  locked: false,
+  copiedFromRosterId: null,
+  visibility: 'private',
+  source: 'editable',
+  createdAt: 1,
+  updatedAt: 2,
+}
+
 it.each([true, false])('retains whether this transaction applied the saved action (%s)', async (applied) => {
   const defaults = { rosterVisibility: 'private', battleSize: 1000 } as const
   const request = vi.fn(async (_name: string, _args: unknown[]) => ({ result: defaults, applied }))
@@ -24,18 +50,19 @@ it.each([true, false])('retains whether this transaction applied the saved actio
   expect({ result, applied: offlineContext.run(context, () => offlineContext.getStore()?.applied) }).toEqual({ result: defaults, applied })
 })
 
-it('sends account deletion to the selected database', async () => {
-  const request = vi.fn(async (_name: string, _args: unknown[]) => undefined)
-  const operator = operatorFor(request)
-  await operator.deleteUserData('user-1')
-  expect(request.mock.calls[0]).toEqual(['delete_user_data', ['user-1']])
-})
-
-it('reads a bounded home roster page through the operator procedure', async () => {
-  const request = vi.fn(async (_name: string, _args: unknown[]) => ({ count: 0, rows: [] }))
-  const operator = operatorFor(request)
-  expect(await operator.homeRostersByUser('user-1')).toEqual({ count: 0, rows: [] })
-  expect(request.mock.calls[0]).toEqual(['home_rosters_by_user', ['user-1']])
+it.each<[string, (operator: ProductOperator) => Promise<unknown>, unknown[], unknown]>([
+  ['account deletion', (operator) => operator.deleteUserData('user-1'), ['delete_user_data', ['user-1']], undefined],
+  ['a home roster page', (operator) => operator.homeRostersByUser('user-1'), ['home_rosters_by_user', ['user-1']], { count: 0, rows: [] }],
+  [
+    'the requested roster IDs of an owner',
+    (operator) => operator.rostersByIds('user-1', ['first', 'second']),
+    ['rosters_by_ids', ['user-1', ['first', 'second']]],
+    [],
+  ],
+])('asks the database for %s through one procedure', async (_, ask, called, answer) => {
+  const request = vi.fn(async (_name: string, _args: unknown[]) => answer)
+  expect(await ask(operatorFor(request))).toEqual(answer)
+  expect(request.mock.calls).toEqual([called])
 })
 
 it('reads compact roster summaries without requiring picks or preparation data', async () => {
@@ -72,41 +99,8 @@ it.each([
   [false, false],
   [true, true],
 ])('reads a stored archived value of %s as %s', async (stored, archived) => {
-  const row = {
-    id: 'roster',
-    userId: 'user',
-    name: 'Army',
-    automaticName: false,
-    catalogueId: 'cat',
-    detachmentId: '[]',
-    disposition: null,
-    limit: 1000,
-    pointsBudget: null,
-    picks: '[]',
-    prep: null,
-    tags: '[]',
-    waivedRules: '[]',
-    optionalRules: '[]',
-    borrowedDetachmentId: null,
-    baseRosterId: null,
-    locked: false,
-    archived: stored,
-    copiedFromRosterId: null,
-    visibility: 'private',
-    source: 'editable',
-    createdAt: 1,
-    updatedAt: 2,
-  }
-  const request = vi.fn(async (_name: string, _args: unknown[]) => row)
-  const operator = operatorFor(request)
+  const operator = operatorFor(async () => ({ ...storedRoster, archived: stored }))
   expect((await operator.roster('roster'))?.archived).toBe(archived)
-})
-
-it('reads only the requested roster ids for an owner', async () => {
-  const request = vi.fn(async (_name: string, _args: unknown[]) => [])
-  const operator = operatorFor(request)
-  expect(await operator.rostersByIds('user-1', ['first', 'second'])).toEqual([])
-  expect(request.mock.calls[0]).toEqual(['rosters_by_ids', ['user-1', ['first', 'second']]])
 })
 
 describe('battle submission refusals', () => {
@@ -163,97 +157,58 @@ describe('battle submission refusals', () => {
   })
 })
 
-it('reads a roster row carrying a column added after this build', async () => {
-  const row = {
-    id: 'roster',
-    userId: 'user',
-    name: 'Army',
-    automaticName: false,
-    catalogueId: 'cat',
-    detachmentId: '[]',
-    disposition: null,
-    limit: 1000,
-    pointsBudget: null,
-    picks: '[]',
-    prep: null,
-    tags: '[]',
-    waivedRules: '[]',
-    optionalRules: '[]',
-    borrowedDetachmentId: null,
-    baseRosterId: null,
-    locked: false,
-    copiedFromRosterId: null,
-    visibility: 'private',
-    source: 'editable',
-    createdAt: 1,
-    updatedAt: 2,
-    columnFromALaterRelease: 'value',
-  }
-  const request = vi.fn(async (_name: string, _args: unknown[]) => row)
-  const operator = operatorFor(request)
-  expect((await operator.roster('roster'))?.name).toBe('Army')
-})
+describe('an answer carrying fields added after this build', () => {
+  const later = { fieldFromALaterRelease: 1 }
+  const discovery = {
+    audience: 'public',
+    viewerId: null,
+    sort: 'updated-desc',
+    catalogueIds: null,
+    detachmentIds: null,
+    before: null,
+    limit: 24,
+  } as const
 
-it('reads a battle carrying fields added after this build', async () => {
-  const battle = {
-    battle: { id: 'battle-1', token: 'token-1', createdAt: 0, fieldFromALaterRelease: 1 },
-    seats: [{ id: 'alice', side: 0, automated: false, fieldFromALaterRelease: 1 }],
-    log: [{ seq: 1, by: 'alice', at: 0, command: { kind: 'advance' }, fieldFromALaterRelease: 1 }],
-    fieldFromALaterRelease: 1,
-  }
-  const request = vi.fn(async (_name: string, _args: unknown[]) => battle)
-  const operator = operatorFor(request)
-  expect((await operator.battleForOperator('battle-1')).log[0]?.seq).toBe(1)
-})
-
-it('reads product stats carrying a field added after this build', async () => {
-  const stats = {
-    userId: 'user',
-    rosterCount: 1,
-    battleCount: 0,
-    tournamentCount: 0,
-    friendCount: 0,
-    fieldFromALaterRelease: 1,
-  }
-  const request = vi.fn(async (_name: string, _args: unknown[]) => [stats])
-  const operator = operatorFor(request)
-  expect((await operator.productStats(['user'])).get('user')?.rosterCount).toBe(1)
-})
-
-it('reads onboarding carrying a fact added after this build', async () => {
-  const stored = {
-    tasks: [],
-    facts: { roster: true, friend: false, battle: false, tournament: false, factFromALaterRelease: true },
-  }
-  const request = vi.fn(async (_name: string, _args: unknown[]) => stored)
-  const operator = operatorFor(request)
-  expect((await operator.onboardingProgress('user')).completedTasks).toEqual(['roster'])
-})
-
-it('reads player defaults carrying a field added after this build', async () => {
-  const stored = { rosterVisibility: 'private', battleSize: 1000, fieldFromALaterRelease: true }
-  const request = vi.fn(async (_name: string, _args: unknown[]) => stored)
-  const operator = operatorFor(request)
-  expect((await operator.playerDefaults('user')).battleSize).toBe(1000)
-})
-
-it('reads a roster discovery cursor carrying a field added after this build', async () => {
-  const page = { rows: [], total: 0, nextCursor: { at: 1, id: 'roster', fieldFromALaterRelease: 1 } }
-  const request = vi.fn(async (_name: string, _args: unknown[]) => page)
-  const operator = operatorFor(request)
-  expect(
-    (
-      await operator.discoverRosters({
-        audience: 'public',
-        viewerId: null,
-        sort: 'updated-desc',
-        catalogueIds: null,
-        detachmentIds: null,
-        before: null,
-        limit: 24,
-      })
-    ).nextCursor?.id,
-  ).toBe('roster')
+  it.each<[string, unknown, (operator: ProductOperator) => Promise<unknown>, unknown]>([
+    ['a roster', { ...storedRoster, ...later }, async (operator) => (await operator.roster('roster'))?.name, 'Army'],
+    [
+      'a battle',
+      {
+        battle: { id: 'battle-1', token: 'token-1', createdAt: 0, ...later },
+        seats: [{ id: 'alice', side: 0, automated: false, ...later }],
+        log: [{ seq: 1, by: 'alice', at: 0, command: { kind: 'advance' }, ...later }],
+        ...later,
+      },
+      async (operator) => (await operator.battleForOperator('battle-1')).log[0]?.seq,
+      1,
+    ],
+    [
+      'product stats',
+      [{ userId: 'user', rosterCount: 1, battleCount: 0, tournamentCount: 0, friendCount: 0, ...later }],
+      async (operator) => (await operator.productStats(['user'])).get('user')?.rosterCount,
+      1,
+    ],
+    [
+      'onboarding',
+      { tasks: [], facts: { roster: true, friend: false, battle: false, tournament: false, ...later } },
+      async (operator) => (await operator.onboardingProgress('user')).completedTasks,
+      ['roster'],
+    ],
+    [
+      'player defaults',
+      { rosterVisibility: 'private', battleSize: 1000, ...later },
+      async (operator) => (await operator.playerDefaults('user')).battleSize,
+      1000,
+    ],
+    [
+      'a roster discovery cursor',
+      { rows: [], total: 0, nextCursor: { at: 1, id: 'roster', ...later } },
+      async (operator) => (await operator.discoverRosters(discovery)).nextCursor?.id,
+      'roster',
+    ],
+  ])('still reads as %s', async (_, answer, read, expected) => {
+    expect(await read(operatorFor(async () => answer))).toEqual(expected)
+  })
 })
 
 it.each([true, undefined])('passes on whether a save starts each choice on its printed default (%s)', async (printedDefaults) => {

@@ -3,12 +3,19 @@ import type { CustomUnit } from '../core/customUnits'
 import type { Datasheet } from '../core/datasheet'
 import { rosterCombatant } from '../shared/rosterCombatRules'
 import { rosterLoadoutDatasheets } from '../shared/rosterReads'
-import { gladiusList, gladiusTaskForce, spaceMarines, vsOnlyLoaded, vsOnlyProfiled } from './vsOnly.fixtures'
+import {
+  characterRecord,
+  gladiusList,
+  gladiusTaskForce,
+  gravisCaptain,
+  pricedUnit,
+  spaceMarines,
+  vsOnlyLoaded,
+  vsOnlyProfiled,
+} from './vsOnly.fixtures'
 import { record } from '../core/vsRecord.fixtures'
 
-const captain = 'space-marines.captain-in-gravis-armour'
-/** The saved datasheet entry the frozen maps read as the Captain. */
-const captainEntry = '152d-fdb1-dfcd-2251'
+const { unit: captain, entryId: captainEntry } = gravisCaptain
 const rifle = `${captain}.boltstorm-rifle`
 const improved = `${gladiusTaskForce.id}.master-crafted`
 
@@ -41,13 +48,7 @@ const loaded = vsOnlyProfiled(
     ],
     definitions: {
       unit: {
-        [captain]: record('Captain in Gravis Armour', {
-          faction: spaceMarines.faction,
-          coreAbilities: [],
-          factionKeywords: ['ADEPTUS ASTARTES'],
-          keywords: ['CHARACTER', 'IMPERIUM', 'INFANTRY', 'GRAVIS', 'ADEPTUS ASTARTES', 'CAPTAIN'],
-          sizes: [1],
-        }),
+        [captain]: characterRecord('Captain in Gravis Armour', ['CHARACTER', 'GRAVIS', 'CAPTAIN']),
       },
       model: { [`${captain}.captain`]: record('Captain in Gravis Armour', { unit: captain, min: 1, max: 1, wargear: { [rifle]: 2 } }) },
       wargear: { [rifle]: record('Boltstorm rifle') },
@@ -82,7 +83,7 @@ const loaded = vsOnlyProfiled(
       {
         id: spaceMarines.faction,
         detachments: [],
-        units: [{ id: captain, name: 'Captain in Gravis Armour', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 80 }] }] }],
+        units: [pricedUnit(captain, 'Captain in Gravis Armour', 1, 80)],
       },
     ],
   }),

@@ -1,5 +1,6 @@
 import { expect, type Page, test } from './test'
 import {
+  refuseWrites,
   retryUntilVisible,
   signUp,
   uniqueName,
@@ -21,6 +22,13 @@ import { screenshot } from './screenshots'
 async function startGuestRoster(page: Page) {
   await startVisitorRoster(page)
   await expect(page.getByLabel('Add a unit')).toBeVisible()
+}
+
+/** Starts the list with a unit in it, and waits until the browser holds both. */
+async function keepGuestRoster(page: Page) {
+  await startGuestRoster(page)
+  await add(page, 'Necron Warriors')
+  await expect.poll(() => guestDraft(page)).toContain('"picks":[{')
 }
 
 const DRAFT_KEY = 'praetorium.guest-draft'
@@ -89,9 +97,7 @@ test('a visitor can open a datasheet when the roster is too large for a URL', as
 })
 
 test("a visitor's list follows an edit made in another tab", async ({ page, context }) => {
-  await startGuestRoster(page)
-  await add(page, 'Necron Warriors')
-  await expect.poll(() => guestDraft(page)).toContain('"picks":[{')
+  await keepGuestRoster(page)
   const other = await context.newPage()
   await other.goto(page.url())
   await other.waitForLoadState('networkidle')
@@ -145,9 +151,7 @@ test('signing up keeps the list a visitor built', async ({ page }) => {
 
 test('signing in later asks before saving a list left on the device', async ({ page }) => {
   const saves = recordSaves(page)
-  await startGuestRoster(page)
-  await add(page, 'Necron Warriors')
-  await expect.poll(() => guestDraft(page)).toContain('"picks":[{')
+  await keepGuestRoster(page)
   await signUp(page, uniqueName('Returning'))
 
   await page.goto('/rosters')
@@ -159,9 +163,7 @@ test('signing in later asks before saving a list left on the device', async ({ p
 })
 
 test('a list left on the device can be discarded after signing in', async ({ page }) => {
-  await startGuestRoster(page)
-  await add(page, 'Necron Warriors')
-  await expect.poll(() => guestDraft(page)).toContain('"picks":[{')
+  await keepGuestRoster(page)
   await signUp(page, uniqueName('Returning'))
 
   await page.goto('/rosters')
@@ -188,9 +190,7 @@ test('a visitor with no roster is offered both ways in, and told the device limi
 })
 
 test("a visitor's roster is listed on the rosters page as a saved one is", async ({ page }) => {
-  await startGuestRoster(page)
-  await add(page, 'Necron Warriors')
-  await expect.poll(() => guestDraft(page)).toContain('"picks":[{')
+  await keepGuestRoster(page)
   const builder = page.url()
 
   // The server cannot see the draft, only the cookie saying there is one, so its rosters page holds a row rather than saying there are none.
@@ -211,9 +211,7 @@ test("a visitor's roster is listed on the rosters page as a saved one is", async
 
 test('a visitor keeping a roster is asked to sign up for a second one', async ({ page }) => {
   const saves = recordSaves(page)
-  await startGuestRoster(page)
-  await add(page, 'Necron Warriors')
-  await expect.poll(() => guestDraft(page)).toContain('"picks":[{')
+  await keepGuestRoster(page)
   const kept = await guestDraft(page)
   await page.goto('/rosters')
   await page.waitForLoadState('networkidle')
@@ -348,10 +346,7 @@ test('a failed unit-limit check can be retried without losing the roster', async
   await add(page, 'Necron Warriors')
   await expect(page.locator('[data-unit="Necron Warriors"]')).toBeVisible()
   await expect(page.locator('[data-stat="points"]')).not.toHaveText(/^0\//)
-  await page.route('**/_serverFn/**', async (route) => {
-    if (route.request().method() === 'POST') await route.abort()
-    else await route.continue()
-  })
+  await refuseWrites(page)
   await add(page, 'Immortals')
   await expect(page.getByRole('alert')).toContainText('Could not check unit limits')
   // The list keeps the units its last price drew, with that price's total marked out of date. The footer's label runs on
@@ -377,10 +372,7 @@ test('a list nothing could price since it opened says so, keeps its units saved,
   await expect(page.locator('[data-unit="Necron Warriors"]')).toBeVisible()
   // Opened again with no rules on the device to price it and the service's price refused.
   await page.route('**/assets/reference-*.bin', (route) => route.abort())
-  await page.route('**/_serverFn/**', async (route) => {
-    if (route.request().method() === 'POST') await route.abort()
-    else await route.continue()
-  })
+  await refuseWrites(page)
   await page.reload()
   await expect(page.getByText(/Could not check this roster.s units/)).toBeVisible()
   await expect(page.getByText('Could not check', { exact: true })).toBeVisible()

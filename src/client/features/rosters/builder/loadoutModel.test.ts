@@ -564,123 +564,88 @@ it('keeps only spread groups changed since the evaluated result', () => {
 })
 
 describe('matching a wargear name to what describes it', () => {
-  it('reads a parenthesised mode as the same weapon', () => {
-    expect(sameWargear('Staff of light', 'Staff of light (Melee)')).toBe(true)
-    expect(sameWargear('Staff of light (Ranged)', 'Staff of light (Melee)')).toBe(true)
+  it.each([
+    ['Staff of light', 'Staff of light (Melee)', true],
+    ['Staff of light (Ranged)', 'Staff of light (Melee)', true],
+    ['➤ Bellicatus missile array - Frag', 'Bellicatus missile array (Icarus)', true],
+    ['➤ Plasma pistol - Supercharge', 'Plasma pistol (Standard)', true],
+    ["Dragon's Breath Flamer", 'Dragon’s breath flamer', true],
+    ['Gauss flayer', 'Gauss reaper', false],
+    ['➤ Bellicatus missile array - Frag', 'Multi-melta (Melta)', false],
+  ])('reads %s and %s as the same weapon: %s', (one, other, same) => {
+    expect(sameWargear(one, other)).toBe(same)
   })
 
   it.each([
-    ['➤ Bellicatus missile array - Frag', 'Bellicatus missile array (Icarus)'],
-    ['➤ Plasma pistol - Supercharge', 'Plasma pistol (Standard)'],
-  ])('reads marked and parenthesised modes as the same weapon', (marked, parenthesised) => {
-    expect(sameWargear(marked, parenthesised)).toBe(true)
+    ['Bolt rifle', 'Bolt rifle', true],
+    ['Bolt rifle', 'Bolt rifle (Heavy)', true],
+    ['Bolt rifle', 'Bolt pistol', false],
+    ['Chainsword and bolt pistol', 'Chainsword', true],
+    ['Veteran w/ Black Shield blades', 'Blackshield blades', true],
+    ['Missile Launcher', '➤ Missile Launcher - Frag', true],
+    ['Missile Launcher', '➤ Missile Launcher - Krak', true],
+    ['Missile Launcher', '➤ Multi-melta - Melta', false],
+    ['Cyclone Missile Launcher & Storm Bolter', '➤ Cyclone missile launcher - frag', true],
+    ['Cyclone Missile Launcher & Storm Bolter', '➤ Cyclone missile launcher - krak', true],
+  ])('matches the option %s to the profile %s: %s', (named, profile, matches) => {
+    expect(optionNameMatches(named, profile)).toBe(matches)
   })
 
-  it('keeps two different weapons apart', () => {
-    expect(sameWargear('Gauss flayer', 'Gauss reaper')).toBe(false)
-  })
-
-  it('matches straight and curly apostrophes', () => {
-    expect(sameWargear("Dragon's Breath Flamer", 'Dragon’s breath flamer')).toBe(true)
-  })
-
-  it('keeps marked profiles of different weapons apart', () => {
-    expect(sameWargear('➤ Bellicatus missile array - Frag', 'Multi-melta (Melta)')).toBe(false)
-  })
-
-  it('matches a profile named after the option, with or without a mode', () => {
-    expect(optionNameMatches('Bolt rifle', 'Bolt rifle')).toBe(true)
-    expect(optionNameMatches('Bolt rifle', 'Bolt rifle (Heavy)')).toBe(true)
-    expect(optionNameMatches('Bolt rifle', 'Bolt pistol')).toBe(false)
-  })
-
-  it('matches a profile the option pairs with something else', () => {
-    expect(optionNameMatches('Chainsword and bolt pistol', 'Chainsword')).toBe(true)
-  })
-
-  it('matches spacing differences between an option and its profile', () => {
-    expect(optionNameMatches('Veteran w/ Black Shield blades', 'Blackshield blades')).toBe(true)
-  })
-
-  it('matches a marked, hyphen-separated mode such as a missile launcher prints', () => {
-    expect(optionNameMatches('Missile Launcher', '➤ Missile Launcher - Frag')).toBe(true)
-    expect(optionNameMatches('Missile Launcher', '➤ Missile Launcher - Krak')).toBe(true)
-    expect(optionNameMatches('Missile Launcher', '➤ Multi-melta - Melta')).toBe(false)
-  })
-
-  it('matches marked modes of one weapon in a combined option', () => {
-    expect(optionNameMatches('Cyclone Missile Launcher & Storm Bolter', '➤ Cyclone missile launcher - frag')).toBe(true)
-    expect(optionNameMatches('Cyclone Missile Launcher & Storm Bolter', '➤ Cyclone missile launcher - krak')).toBe(true)
-  })
-
-  it('finds the selected weapons nested inside a composite option', () => {
-    const profiles = [
-      weapon('Bolt pistol', 'Ranged Weapons'),
-      weapon('Master-crafted bolter', 'Ranged Weapons'),
-      weapon('Close combat weapon', 'Melee Weapons'),
-    ]
-
-    expect(
-      weaponProfilesFor(
-        {
-          name: 'Bolt Pistol, Master-crafted Bolter, Melee Weapon',
-          pieces: ['Bolt pistol', 'Master-crafted bolter', 'Close combat weapon'],
-        },
-        profiles,
-      ).map((profile) => profile.name),
-    ).toEqual(['Bolt pistol', 'Master-crafted bolter', 'Close combat weapon'])
-  })
-
-  it('finds the profile of wargear VS Data spells apart from the datasheet', () => {
-    expect(
-      weaponProfilesFor({ name: 'Astareus Las-ripper' }, [weapon('Astraeus las-ripper', 'Ranged Weapons')]).map((profile) => profile.name),
-    ).toEqual(['Astraeus las-ripper'])
-  })
-
-  it('finds the profile of wargear VS Data spells with a Unicode hyphen', () => {
-    expect(
-      weaponProfilesFor({ name: 'Sentry hot\u2010shot volley gun' }, [weapon('Sentry hot-shot volley gun', 'Ranged Weapons')]).map(
-        (profile) => profile.name,
-      ),
-    ).toEqual(['Sentry hot-shot volley gun'])
-  })
-
-  it('keeps the single fist profile out of a bundle containing dual fists', () => {
-    expect(
-      weaponProfilesFor({ name: 'Dual Caestus Fists + 2 Projectors', pieces: ['Dual Caestus Fists', 'Projectors'] }, [
-        weapon('Dual Caestus Fists', 'Melee Weapons'),
-        weapon('Caestus Fist', 'Melee Weapons'),
-        weapon('Projectors', 'Ranged Weapons'),
-      ]).map((profile) => profile.name),
-    ).toEqual(['Dual Caestus Fists', 'Projectors'])
-  })
-
-  it('keeps a shorter weapon whose name sits inside the option out of it', () => {
-    expect(
-      weaponProfilesFor({ name: 'Heavy Onslaught Gatling Cannon' }, [
-        weapon('Heavy Onslaught Gatling Cannon', 'Ranged Weapons'),
-        weapon('Onslaught gatling cannon', 'Ranged Weapons'),
-      ]).map((profile) => profile.name),
-    ).toEqual(['Heavy Onslaught Gatling Cannon'])
-  })
-
-  it('keeps a shorter weapon the option also names on its own', () => {
-    expect(
-      weaponProfilesFor({ name: 'Heavy bolter and bolter' }, [
-        weapon('Heavy bolter', 'Ranged Weapons'),
-        weapon('Bolter', 'Ranged Weapons'),
-      ]).map((profile) => profile.name),
-    ).toEqual(['Heavy bolter', 'Bolter'])
-  })
-
-  it('keeps marked and unmarked firing modes on structured equipment', () => {
-    expect(
-      weaponProfilesFor({ name: 'Launcher and Blade', pieces: ['Launcher', 'Blade'] }, [
-        weapon('➤ Launcher - Frag', 'Ranged Weapons'),
-        weapon('Launcher - Krak', 'Ranged Weapons'),
-        weapon('Blade', 'Melee Weapons'),
-      ]).map((profile) => profile.name),
-    ).toEqual(['➤ Launcher - Frag', 'Launcher - Krak', 'Blade'])
+  it.each([
+    {
+      does: 'finds the selected weapons nested inside a composite option',
+      wargear: {
+        name: 'Bolt Pistol, Master-crafted Bolter, Melee Weapon',
+        pieces: ['Bolt pistol', 'Master-crafted bolter', 'Close combat weapon'],
+      },
+      profiles: ['Bolt pistol', 'Master-crafted bolter', 'Close combat weapon'],
+      found: ['Bolt pistol', 'Master-crafted bolter', 'Close combat weapon'],
+    },
+    {
+      does: 'finds the profile of wargear VS Data spells apart from the datasheet',
+      wargear: { name: 'Astareus Las-ripper' },
+      profiles: ['Astraeus las-ripper'],
+      found: ['Astraeus las-ripper'],
+    },
+    {
+      does: 'finds the profile of wargear VS Data spells with a Unicode hyphen',
+      wargear: { name: 'Sentry hot\u2010shot volley gun' },
+      profiles: ['Sentry hot-shot volley gun'],
+      found: ['Sentry hot-shot volley gun'],
+    },
+    {
+      does: 'keeps the single fist profile out of a bundle containing dual fists',
+      wargear: { name: 'Dual Caestus Fists + 2 Projectors', pieces: ['Dual Caestus Fists', 'Projectors'] },
+      profiles: ['Dual Caestus Fists', 'Caestus Fist', 'Projectors'],
+      found: ['Dual Caestus Fists', 'Projectors'],
+    },
+    {
+      does: 'keeps a shorter weapon whose name sits inside the option out of it',
+      wargear: { name: 'Heavy Onslaught Gatling Cannon' },
+      profiles: ['Heavy Onslaught Gatling Cannon', 'Onslaught gatling cannon'],
+      found: ['Heavy Onslaught Gatling Cannon'],
+    },
+    {
+      does: 'keeps a shorter weapon the option also names on its own',
+      wargear: { name: 'Heavy bolter and bolter' },
+      profiles: ['Heavy bolter', 'Bolter'],
+      found: ['Heavy bolter', 'Bolter'],
+    },
+    {
+      does: 'keeps marked and unmarked firing modes on structured equipment',
+      wargear: { name: 'Launcher and Blade', pieces: ['Launcher', 'Blade'] },
+      profiles: ['➤ Launcher - Frag', 'Launcher - Krak', 'Blade'],
+      found: ['➤ Launcher - Frag', 'Launcher - Krak', 'Blade'],
+    },
+    {
+      does: 'keeps bundle profiles in equipment order when the available profiles change order',
+      wargear: { name: 'Cannon and Fist and Projector', pieces: ['Cannon', 'Fist', 'Projector'] },
+      profiles: ['Projector', 'Fist', 'Cannon'],
+      found: ['Cannon', 'Fist', 'Projector'],
+    },
+  ])('$does', ({ wargear, profiles, found }) => {
+    const weapons = profiles.map((name) => weapon(name, 'Ranged Weapons'))
+    expect(weaponProfilesFor(wargear, weapons).map((profile) => profile.name)).toEqual(found)
   })
 
   it.each([undefined, ['Melta Rifle']])('shows both Melta Rifle profiles with equipment pieces %s', (pieces) => {
@@ -700,16 +665,6 @@ describe('matching a wargear name to what describes it', () => {
         { ...weapon('Other mode', 'Ranged Weapons'), equipmentName: 'Other weapon' },
       ]).map((profile) => profile.name),
     ).toEqual(['Special target'])
-  })
-
-  it('keeps bundle profiles in equipment order when the available profiles change order', () => {
-    expect(
-      weaponProfilesFor({ name: 'Cannon and Fist and Projector', pieces: ['Cannon', 'Fist', 'Projector'] }, [
-        weapon('Projector', 'Ranged Weapons'),
-        weapon('Fist', 'Melee Weapons'),
-        weapon('Cannon', 'Ranged Weapons'),
-      ]).map((profile) => profile.name),
-    ).toEqual(['Cannon', 'Fist', 'Projector'])
   })
 
   it('collapses equivalent profiles whose names differ only in presentation', () => {

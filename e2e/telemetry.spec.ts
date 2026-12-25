@@ -181,17 +181,17 @@ test('each failed import reports only its reason and format, and a matched impor
     await page.getByRole('button', { name: 'Import pasted roster' }).click()
   }
 
+  const expectFailedImport = (outcome: { reason: string; format: string }) =>
+    expect
+      .poll(() => events)
+      .toEqual([
+        { name: 'roster_import_started', properties: { input: 'text' } },
+        { name: 'roster_import_submitted', properties: { input: 'text' } },
+        { name: 'roster_import_failed', properties: { ...outcome, input: 'text' } },
+      ])
+
   await importText('private unmatched roster')
-  await expect
-    .poll(() => events)
-    .toEqual([
-      { name: 'roster_import_started', properties: { input: 'text' } },
-      { name: 'roster_import_submitted', properties: { input: 'text' } },
-      {
-        name: 'roster_import_failed',
-        properties: { reason: 'catalogue_unmatched', input: 'text', format: 'unrecognized' },
-      },
-    ])
+  await expectFailedImport({ reason: 'catalogue_unmatched', format: 'unrecognized' })
   await expect
     .poll(() => reports)
     .toEqual([
@@ -203,38 +203,20 @@ test('each failed import reports only its reason and format, and a matched impor
   // A New Recruit link that cannot be opened asks for the exported text and reports no list contents.
   await importText('https://www.newrecruit.eu/app/list/AbC123xyz')
   await expect(page.getByText('export the list as text and paste the text here.')).toBeVisible()
-  await expect
-    .poll(() => events)
-    .toEqual([
-      { name: 'roster_import_started', properties: { input: 'text' } },
-      { name: 'roster_import_submitted', properties: { input: 'text' } },
-      { name: 'roster_import_failed', properties: { reason: 'share_link', input: 'text', format: 'newrecruit' } },
-    ])
+  await expectFailedImport({ reason: 'share_link', format: 'newrecruit' })
 
   // A Listhammer link asks for the list text and sends no automatic report.
   await importText('https://listhammer.info/list/a1b2c3')
   await expect(
     page.getByText("Listhammer links can't be read. Open the list on Listhammer, copy its text, and paste that here.", { exact: true }),
   ).toBeVisible()
-  await expect
-    .poll(() => events)
-    .toEqual([
-      { name: 'roster_import_started', properties: { input: 'text' } },
-      { name: 'roster_import_submitted', properties: { input: 'text' } },
-      { name: 'roster_import_failed', properties: { reason: 'share_link', input: 'text', format: 'listhammer' } },
-    ])
+  await expectFailedImport({ reason: 'share_link', format: 'listhammer' })
   expect(reports).toHaveLength(1)
 
   // A pasted roster file asks for the exported text and reports only its format.
   await importText('<?xml version="1.0"?>\n<roster name="Private roster file">')
   await expect(page.getByText('That looks like a .ros roster file')).toBeVisible()
-  await expect
-    .poll(() => events)
-    .toEqual([
-      { name: 'roster_import_started', properties: { input: 'text' } },
-      { name: 'roster_import_submitted', properties: { input: 'text' } },
-      { name: 'roster_import_failed', properties: { reason: 'structured_file', input: 'text', format: 'ros' } },
-    ])
+  await expectFailedImport({ reason: 'structured_file', format: 'ros' })
 
   await importText(`Private imported army (2000 Points)
 

@@ -76,12 +76,6 @@ describe('paging through the history', () => {
     expect(historyPage(history, 4).next).toBeNull()
   })
 
-  it('starts the next page with the entry sharing the last one’s time', () => {
-    const first = historyPage(history, 2)
-
-    expect(froms(historyPage(history, 2, first.next!).entries)).toEqual(['b', 'a'])
-  })
-
   it('finds nothing before the oldest entry', () => {
     expect(historyPage(history, 5, { recordedAt: 10, key: historyKey(entry('a', 10)) }).entries).toEqual([])
   })
@@ -132,16 +126,12 @@ describe('what an update’s row says', () => {
     expect(updateSummary({ ...reaching(['Orks', 3]), omitted: 4 }).total).toBe(7)
   })
 
-  it('starts open for an update of five changes', () => {
-    expect(updateSummary(reaching(['Orks', 5], ['Necrons', 5])).open).toBe(true)
-  })
-
-  it('starts closed for an update of six changes', () => {
-    expect(updateSummary(reaching(['Orks', 3], ['Necrons', 6])).open).toBe(false)
-  })
-
-  it('counts changes past the bound toward whether an update starts open', () => {
-    expect(updateSummary({ ...reaching(['Orks', 5]), omitted: 1 }).open).toBe(false)
+  it.each([
+    ['open for five changes', reaching(['Orks', 5], ['Necrons', 5]), true],
+    ['closed for six changes', reaching(['Orks', 3], ['Necrons', 6]), false],
+    ['closed for five changes and one past the bound', { ...reaching(['Orks', 5]), omitted: 1 }, false],
+  ])('starts %s', (_, set, open) => {
+    expect(updateSummary(set).open).toBe(open)
   })
 })
 

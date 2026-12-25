@@ -3,7 +3,7 @@ import type { VsPick } from './roster'
 import { definitions } from './vsUnit.fixtures'
 import { vsDataDefinitions } from './vsDataConstruction'
 import { vsPickIn, vsPickReadIn } from './vsPickUpgrade'
-import { record } from './vsRecord.fixtures'
+import { record, releaseOf } from './vsRecord.fixtures'
 
 const squad: VsPick = {
   models: { 'host.squad.sergeant': 1, 'host.squad.trooper': 4 },
@@ -27,18 +27,14 @@ describe('vsPickIn', () => {
 describe('vsPickReadIn on a datasheet split by its wargear', () => {
   const lances = 'adeptus-custodes.venatari-with-verutum-lances'
   const destroyers = 'adeptus-custodes.venatari-with-kinetic-destroyers'
-  const split = vsDataDefinitions({
-    release: 'test',
-    rulesVersion: { edition: '11th', update: 'test' },
-    unavailable: [],
-    points: [],
-    definitions: {
+  const split = vsDataDefinitions(
+    releaseOf({
       unit: Object.fromEntries([lances, destroyers].map((unit) => [unit, record(unit, { faction: 'adeptus-custodes', sizes: [3] })])),
       model: Object.fromEntries(
         [lances, destroyers].map((unit) => [`${unit}.venatari`, record('Venatari', { unit, min: 3, max: 3, wargear: {} })]),
       ),
-    },
-  })
+    }),
+  )
   const read = (held: Record<string, number>) => {
     const counts = Object.fromEntries(Object.entries(held).map(([id, count]) => [`${lances}.${id}`, count]))
     const vs = { models: { [`${lances}.venatari`]: 3 }, options: { [`${lances}.venatari-custodian-venatari-lance`]: counts } }

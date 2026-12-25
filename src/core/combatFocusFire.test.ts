@@ -2,9 +2,9 @@ import { expect, it } from 'vitest'
 import { focusFireOrderProblems, focusFireSequence, focusFireShares, type FocusFireSide, type FocusFireStep } from './combatFocusFire'
 import { resolveCombatRequest, type CombatantSnapshot } from './combatMatchup'
 import { combatRuleKey, type CombatRule } from './combatRules'
+import { profileValues as values } from './combat.fixtures'
 import { datasheetFixture } from './datasheet.fixtures'
 
-const values = (entries: Record<string, string>) => Object.entries(entries).map(([name, value]) => ({ name, value }))
 /** One two-wound model without a save, whose two shots do `damage` each. */
 const unit = (damage: string): CombatantSnapshot => ({
   sheet: datasheetFixture({

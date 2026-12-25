@@ -18,24 +18,14 @@ const reported = () => vi.mocked(reportServerFailure).mock.calls.map(([record]) 
 
 beforeEach(() => vi.mocked(reportServerFailure).mockClear())
 
-test('stays quiet through one missed run', async () => {
-  await checkDatabaseBackup(production, published(dump('2026-11-09T01-30-00-000Z')), now)
-  expect(reported()).toEqual([])
-})
-
-test('reports a backup older than two runs', async () => {
-  await checkDatabaseBackup(production, published(dump('2026-11-09T00-30-00-000Z')), now)
-  expect(reported()).toEqual(['database_backup_stale'])
-})
-
-test('judges by the newest of several dumps', async () => {
-  await checkDatabaseBackup(production, published(dump('2026-11-01T00-00-00-000Z'), dump('2026-11-09T12-00-00-000Z')), now)
-  expect(reported()).toEqual([])
-})
-
-test('reports a missing backup', async () => {
-  await checkDatabaseBackup(production, published(), now)
-  expect(reported()).toEqual(['database_backup_check_failed'])
+test.each([
+  ['stays quiet through one missed run', [dump('2026-11-09T01-30-00-000Z')], []],
+  ['reports a backup older than two runs', [dump('2026-11-09T00-30-00-000Z')], ['database_backup_stale']],
+  ['judges by the newest of several dumps', [dump('2026-11-01T00-00-00-000Z'), dump('2026-11-09T12-00-00-000Z')], []],
+  ['reports a missing backup', [], ['database_backup_check_failed']],
+])('%s', async (_case, dumps, events) => {
+  await checkDatabaseBackup(production, published(...dumps), now)
+  expect(reported()).toEqual(events)
 })
 
 test('lists the dumps Dokploy files under the database service', async () => {
@@ -45,7 +35,6 @@ test('lists the dumps Dokploy files under the database service', async () => {
 })
 
 test('leaves previews alone', async () => {
-  const keys = published()
-  await checkDatabaseBackup({ APP_URL: 'https://pr-1.praetorium.gg' }, keys, now)
+  await checkDatabaseBackup({ APP_URL: 'https://pr-1.praetorium.gg' }, published(), now)
   expect(reported()).toEqual([])
 })

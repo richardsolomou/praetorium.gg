@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { type Command, reduceBattle, validate } from './battle'
 import { armyPickShown, armyWideChoices, choiceUsesAcross, choiceUsesOf, datasheetChoiceChange, recordsArmyUses } from './armyChoiceUses'
-import type { BattleChoice } from './battleChoices'
 import type { CombatRule } from './combatRules'
 import { ALICE, BOB, CAROL, PLAYERS, builtRoster, log, roster, turns } from './battle.fixtures'
 import { commandSchema } from './commands'
+import { choiceOf } from './armyChoice.fixtures'
 
 type UseExtra = Omit<Extract<Command, { kind: 'use-army-choice' }>, 'kind' | 'rule' | 'option'>
 const use = (option: string | null, extra: UseExtra = {}): Command => ({
@@ -13,25 +13,16 @@ const use = (option: string | null, extra: UseExtra = {}): Command => ({
   option,
   ...extra,
 })
+const stored = (command: Command) => commandSchema.parse(JSON.parse(JSON.stringify(command)))
 const opening = (): [string, Command][] => [
   [ALICE, builtRoster('Ultramarines', ['Captain', 'Intercessors'])],
   [BOB, roster('Tyranids')],
   [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
 ]
 const after = (...entries: [string, Command][]) => reduceBattle(PLAYERS, log(...opening(), ...entries))
+const doctrines = choiceOf('Combat Doctrines', ['Devastator Doctrine', 'Tactical Doctrine', 'Assault Doctrine'])
 // Combat Doctrines as a list fielded before limits reads it: its latest round's pick.
-const doctrinesPick = (state: ReturnType<typeof after>) =>
-  armyPickShown(
-    {
-      rule: { name: 'Combat Doctrines' },
-      options: ['Devastator Doctrine', 'Tactical Doctrine', 'Assault Doctrine'].map((label) => ({ label, effects: [] })),
-      armyWide: true,
-      limit: 1,
-    } as unknown as BattleChoice,
-    state.players[0]!.choiceUses,
-    undefined,
-    null,
-  )
+const doctrinesPick = (state: ReturnType<typeof after>) => armyPickShown(doctrines, state.players[0]!.choiceUses, undefined, null)
 const uses = (state: ReturnType<typeof after>) => state.players[0]!.choiceUses.map(({ option, round, unitKey }) => [option, round, unitKey])
 
 describe('an army-wide pick used during the battle', () => {
@@ -94,7 +85,6 @@ describe('an army-wide pick used during the battle', () => {
 
   // Two abilities giving one unit a pick, as Master Tactician and Author of the Codex, name their source; a log from before names none.
   it('keeps each source’s use of a unit’s pick in a round apart, through the stored JSON, and one without a source replaces as before', () => {
-    const stored = (command: Command) => commandSchema.parse(JSON.parse(JSON.stringify(command)))
     const sourced = (state: ReturnType<typeof after>) =>
       state.players[0]!.choiceUses.map(({ option, unitKey, source }) => [option, unitKey, source])
     const two: [string, Command][] = [
@@ -155,7 +145,6 @@ describe('an army-wide pick used during the battle', () => {
 
   // A rule allowing two at once, as Blessings of Khorne, sends the round's other use alongside; before, the second replaced the first.
   it('keeps an option used beside this round’s other, through the stored JSON, and takes one back while keeping the other', () => {
-    const stored = (command: Command) => commandSchema.parse(JSON.parse(JSON.stringify(command)))
     const both: [string, Command][] = [
       [ALICE, use('Devastator Doctrine')],
       [
@@ -182,15 +171,7 @@ describe('an army-wide pick used during the battle', () => {
 
   // The datasheet shows the latest round's picks, so a press there in a round with none yet once carried an earlier pick in.
   it('records a datasheet press against this round’s uses, whichever round’s pick it shows', () => {
-    const choice = (labels: string[], limit: number) =>
-      ({
-        rule: { name: 'Blessings' },
-        options: labels.map((label) => ({ label, effects: [] })),
-        armyWide: true,
-        limit,
-      }) as unknown as BattleChoice
-    const blessings = choice(['Martial Excellence', 'Warp Blades', 'Total Carnage'], 2)
-    const doctrines = choice(['Tactical Doctrine', 'Assault Doctrine'], 1)
+    const blessings = choiceOf('Blessings', ['Martial Excellence', 'Warp Blades', 'Total Carnage'], 2)
     const shown = ['Martial Excellence', 'Warp Blades']
     expect([
       datasheetChoiceChange(blessings, [], shown, [...shown, 'Total Carnage']),
@@ -262,7 +243,6 @@ describe('an army-wide pick used during the battle', () => {
 })
 
 describe('the moment, the dice and the corrections of an army-wide pick', () => {
-  const stored = (command: Command) => commandSchema.parse(JSON.parse(JSON.stringify(command)))
   const moments = (state: ReturnType<typeof after>) =>
     state.players[0]!.choiceUses.map(({ option, round, phase, turn, rolled }) => [option, round, phase, turn, rolled])
   const twoRounds = (): [string, Command][] => [
@@ -412,14 +392,17 @@ describe('the moment, the dice and the corrections of an army-wide pick', () => 
 
   // Another rule's use can stand before a rule's earlier one, as a press moves a round's uses last when they change.
   it('keeps a rule’s uses in the order of their moments where another rule’s stand among them', () => {
-    const state = after(
+    const shooting: [string, Command][] = [
       [ALICE, use('Devastator Doctrine')],
       [ALICE, { kind: 'advance' }],
       [ALICE, { kind: 'advance' }],
+    ]
+    const hunting: [string, Command][] = [
+      ...shooting,
       [ALICE, { kind: 'use-army-choice', rule: 'Oath of Moment', option: 'Hunt' }],
       [ALICE, use('Tactical Doctrine', { alongside: ['Devastator Doctrine'] })],
-      [ALICE, late('Assault Doctrine', 1, 'movement', ALICE)],
-    )
+    ]
+    const state = after(...hunting, [ALICE, late('Assault Doctrine', 1, 'movement', ALICE)])
     expect(state.players[0]!.choiceUses.map(({ option, phase }) => [option, phase])).toEqual([
       ['Hunt', 'shooting'],
       ['Devastator Doctrine', 'command'],
@@ -427,22 +410,13 @@ describe('the moment, the dice and the corrections of an army-wide pick', () => 
       ['Tactical Doctrine', 'shooting'],
     ])
     // The other rule's late use goes before its own later one, past this rule's that stand between them.
-    const otherLate = after(
-      [ALICE, use('Devastator Doctrine')],
-      [ALICE, { kind: 'advance' }],
-      [ALICE, { kind: 'advance' }],
-      [ALICE, { kind: 'use-army-choice', rule: 'Oath of Moment', option: 'Hunt' }],
-      [ALICE, use('Tactical Doctrine', { alongside: ['Devastator Doctrine'] })],
-      [
-        ALICE,
-        stored({ kind: 'use-army-choice', rule: 'Oath of Moment', option: 'Stalk', missed: { round: 1, phase: 'movement', turn: ALICE } }),
-      ],
-    )
+    const otherLate = after(...hunting, [
+      ALICE,
+      stored({ kind: 'use-army-choice', rule: 'Oath of Moment', option: 'Stalk', missed: { round: 1, phase: 'movement', turn: ALICE } }),
+    ])
     // A unit's use that stands before the army's, as a press moves the army's last, never places the army's late one.
     const pastUnit = after(
-      [ALICE, use('Devastator Doctrine')],
-      [ALICE, { kind: 'advance' }],
-      [ALICE, { kind: 'advance' }],
+      ...shooting,
       [ALICE, use('Assault Doctrine', { unitKey: 'u0' })],
       [ALICE, use('Tactical Doctrine', { alongside: ['Devastator Doctrine'] })],
       [ALICE, late('Assault Doctrine', 1, 'movement', ALICE)],
@@ -575,20 +549,13 @@ describe('the moment, the dice and the corrections of an army-wide pick', () => 
 })
 
 describe('which picks the battle records for the army', () => {
-  const doctrines = (together?: string[]) =>
-    ({
-      rule: { name: 'Combat Doctrines' },
-      options: ['Devastator Doctrine', 'Tactical Doctrine', 'Assault Doctrine'].map((label) => ({ label, effects: [] })),
-      armyWide: true,
-      limit: 1,
-      ...(together ? { together: { labels: together, source: 'Adept of the Codex' } } : {}),
-    }) as unknown as BattleChoice
+  const kept = (...labels: string[]) => ({ ...doctrines, together: { labels, source: 'Adept of the Codex' } })
 
   it('still records the army’s pick for a unit another rule keeps one option active for', () =>
-    expect([recordsArmyUses(doctrines()), recordsArmyUses(doctrines(['Tactical Doctrine']))]).toEqual([true, true]))
+    expect([recordsArmyUses(doctrines), recordsArmyUses(kept('Tactical Doctrine'))]).toEqual([true, true]))
 
   it('records none where another rule keeps every option active together', () =>
-    expect(recordsArmyUses(doctrines(['Devastator Doctrine', 'Tactical Doctrine', 'Assault Doctrine']))).toBe(false))
+    expect(recordsArmyUses(kept('Devastator Doctrine', 'Tactical Doctrine', 'Assault Doctrine'))).toBe(false))
 
   // Transcendent Cogitation activates both Doctrina Imperatives for one unit it targets, so only those units hold it.
   it('offers the army no option a Stratagem one of its units holds makes active together, whichever unit comes first', () => {

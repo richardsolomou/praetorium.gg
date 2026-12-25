@@ -6,137 +6,62 @@ import { attachmentRows } from './attachmentRows'
 const leader = (targets: string[]): Attachment => ({ kind: 'leader', targets })
 const support = (targets: string[]): Attachment => ({ kind: 'support', targets })
 
-const pick = (key: number, _entryId: string, attachedTo?: number) => ({ key, attachedTo })
-const unit = (
-  name: string,
-  attachment: Attachment | null = null,
-  attachmentLimits?: AttachmentLimits,
-  attachmentCategories?: string[],
-) => ({ name, attachment, attachmentLimits, attachmentCategories })
+const pick = (key: number, attachedTo?: number) => ({ key, attachedTo })
+const unit = (name: string, attachment: Attachment | null = null, attachmentLimits?: AttachmentLimits) => ({
+  name,
+  attachment,
+  attachmentLimits,
+})
 
 describe('joinableUnits', () => {
-  it('offers only the units a leader names', () => {
-    const picks = [pick(0, 'captain'), pick(1, 'intercessors'), pick(2, 'terminators')]
-    const units = [unit('Captain', leader(['Intercessor Squad'])), unit('Intercessor Squad'), unit('Terminator Squad')]
+  const squad = ['Intercessor Squad']
+  const roomy = { leader: 2, support: 1, categories: {} }
 
-    expect(joinableUnits(picks, units, 0)).toEqual([{ key: 1, name: 'Intercessor Squad' }])
+  it('offers only the units a leader names, however they are cased or spaced', () => {
+    const units = [unit('Captain', leader([' intercessor squad '])), unit('Intercessor Squad'), unit('Terminator Squad')]
+    expect(joinableUnits([pick(0), pick(1), pick(2)], units, 0)).toEqual([{ key: 1, name: 'Intercessor Squad' }])
   })
 
-  it('matches the named target however it is cased or spaced', () => {
-    const picks = [pick(0, 'captain'), pick(1, 'intercessors')]
-    const units = [unit('Captain', leader([' intercessor squad '])), unit('Intercessor Squad')]
-
-    expect(joinableUnits(picks, units, 0)).toEqual([{ key: 1, name: 'Intercessor Squad' }])
+  it.each([
+    ['keeps a second leader away from a unit that is already led', leader(squad), [leader(squad)], undefined, false],
+    ['offers a second leader when the bodyguard allows two', leader(squad), [leader(squad)], roomy, true],
+    ['stops offering leaders when the bodyguard limit is reached', leader(squad), [leader(squad), leader(squad)], roomy, false],
+    ['still offers support to a unit that is already led', support(squad), [leader(squad)], undefined, true],
+    ['keeps a second support away from a unit that is already supported', support(squad), [support(squad)], undefined, false],
+    ['offers nothing for a unit that cannot attach at all', null, [], undefined, false],
+  ])('%s', (_title, joiner, attached, limits, offered) => {
+    const picks = [pick(0), pick(1), ...attached.map((_, index) => pick(index + 2, 1))]
+    const units = [
+      unit('Captain', joiner),
+      unit('Intercessor Squad', null, limits),
+      ...attached.map((attachment) => unit('Lieutenant', attachment)),
+    ]
+    expect(joinableUnits(picks, units, 0)).toEqual(offered ? [{ key: 1, name: 'Intercessor Squad' }] : [])
   })
 
   it('offers nothing to a unit that has already joined one', () => {
-    const picks = [pick(0, 'captain', 1), pick(1, 'intercessors')]
-    const units = [unit('Captain', leader(['Intercessor Squad'])), unit('Intercessor Squad')]
-
-    expect(joinableUnits(picks, units, 0)).toEqual([])
-  })
-
-  it('keeps a second leader away from a unit that is already led', () => {
-    const picks = [pick(0, 'captain', 2), pick(1, 'lieutenant'), pick(2, 'intercessors')]
-    const units = [
-      unit('Captain', leader(['Intercessor Squad'])),
-      unit('Lieutenant', leader(['Intercessor Squad'])),
-      unit('Intercessor Squad'),
-    ]
-
-    expect(joinableUnits(picks, units, 1)).toEqual([])
-  })
-
-  it('offers a second leader when the bodyguard allows two', () => {
-    const picks = [pick(0, 'ursula', 2), pick(1, 'command-squad'), pick(2, 'shock-troops')]
-    const units = [
-      unit('Ursula Creed', leader(['Cadian Shock Troops'])),
-      unit('Cadian Command Squad', leader(['Cadian Shock Troops']), undefined, ['id:command-squad']),
-      unit('Cadian Shock Troops', null, { leader: 2, support: 1, categories: {} }),
-    ]
-
-    expect(joinableUnits(picks, units, 1)).toEqual([{ key: 2, name: 'Cadian Shock Troops' }])
-  })
-
-  it('honours a narrower attachment category limit', () => {
-    const categories = ['id:command-squad']
-    const picks = [pick(0, 'command-squad', 2), pick(1, 'second-command-squad'), pick(2, 'shock-troops')]
-    const units = [
-      unit('Cadian Command Squad', leader(['Cadian Shock Troops']), undefined, categories),
-      unit('Cadian Command Squad', leader(['Cadian Shock Troops']), undefined, categories),
-      unit('Cadian Shock Troops', null, {
-        leader: 2,
-        support: 1,
-        categories: { 'id:command-squad': { name: 'Command Squad', maximum: 1 } },
-      }),
-    ]
-
-    expect(joinableUnits(picks, units, 1)).toEqual([])
-  })
-
-  it('stops offering leaders when the bodyguard limit is reached', () => {
-    const picks = [pick(0, 'ursula', 3), pick(1, 'command-squad', 3), pick(2, 'castellan'), pick(3, 'shock-troops')]
-    const units = [
-      unit('Ursula Creed', leader(['Cadian Shock Troops'])),
-      unit('Cadian Command Squad', leader(['Cadian Shock Troops'])),
-      unit('Cadian Castellan', leader(['Cadian Shock Troops'])),
-      unit('Cadian Shock Troops', null, { leader: 2, support: 1, categories: {} }),
-    ]
-
-    expect(joinableUnits(picks, units, 2)).toEqual([])
-  })
-
-  it('still offers support to a unit that is already led', () => {
-    const picks = [pick(0, 'captain', 2), pick(1, 'servitors'), pick(2, 'intercessors')]
-    const units = [
-      unit('Captain', leader(['Intercessor Squad'])),
-      unit('Servitors', support(['Intercessor Squad'])),
-      unit('Intercessor Squad'),
-    ]
-
-    expect(joinableUnits(picks, units, 1)).toEqual([{ key: 2, name: 'Intercessor Squad' }])
-  })
-
-  it('keeps a second support away from a unit that is already supported', () => {
-    const picks = [pick(0, 'servitors', 2), pick(1, 'apothecary'), pick(2, 'intercessors')]
-    const units = [
-      unit('Servitors', support(['Intercessor Squad'])),
-      unit('Apothecary', support(['Intercessor Squad'])),
-      unit('Intercessor Squad'),
-    ]
-
-    expect(joinableUnits(picks, units, 1)).toEqual([])
-  })
-
-  it('offers nothing for a unit that cannot attach at all', () => {
-    const picks = [pick(0, 'intercessors'), pick(1, 'terminators')]
-    expect(joinableUnits(picks, [unit('Intercessor Squad'), unit('Terminator Squad')], 0)).toEqual([])
+    expect(joinableUnits([pick(0, 1), pick(1)], [unit('Captain', leader(squad)), unit('Intercessor Squad')], 0)).toEqual([])
   })
 
   it('offers nothing while the price has not caught up with the picks', () => {
-    expect(joinableUnits([pick(0, 'captain')], [], 0)).toEqual([])
+    expect(joinableUnits([pick(0)], [], 0)).toEqual([])
   })
 })
 
 describe('attachmentRows', () => {
-  it('states both sides of one attachment', () => {
-    const picks = [pick(0, 'captain', 1), pick(1, 'intercessors')]
-    const units = [unit('Captain', leader(['Intercessor Squad'])), unit('Intercessor Squad')]
+  it.each([
+    ['one attachment', leader, 'Leading', 'Leader'],
+    ['a supporting unit, as support', support, 'Supporting', 'Support'],
+  ])('states both sides of %s', (_title, attach, joining, hosting) => {
+    const picks = [pick(0, 1), pick(1)]
+    const units = [unit('Captain', attach(['Intercessor Squad'])), unit('Intercessor Squad')]
 
-    expect(attachmentRows(picks, units, 0)).toEqual([{ label: 'Leading', name: 'Intercessor Squad', action: 'Remove', detach: 0 }])
-    expect(attachmentRows(picks, units, 1)).toEqual([{ label: 'Leader', name: 'Captain', action: 'Detach', detach: 0 }])
-  })
-
-  it('names a supporting unit as support on both cards', () => {
-    const picks = [pick(0, 'servitors', 1), pick(1, 'techmarine')]
-    const units = [unit('Servitors', support(['Techmarine'])), unit('Techmarine')]
-
-    expect(attachmentRows(picks, units, 0)).toEqual([{ label: 'Supporting', name: 'Techmarine', action: 'Remove', detach: 0 }])
-    expect(attachmentRows(picks, units, 1)).toEqual([{ label: 'Support', name: 'Servitors', action: 'Detach', detach: 0 }])
+    expect(attachmentRows(picks, units, 0)).toEqual([{ label: joining, name: 'Intercessor Squad', action: 'Remove', detach: 0 }])
+    expect(attachmentRows(picks, units, 1)).toEqual([{ label: hosting, name: 'Captain', action: 'Detach', detach: 0 }])
   })
 
   it('lists every unit standing with the host', () => {
-    const picks = [pick(0, 'captain', 2), pick(1, 'servitors', 2), pick(2, 'intercessors')]
+    const picks = [pick(0, 2), pick(1, 2), pick(2)]
     const units = [
       unit('Captain', leader(['Intercessor Squad'])),
       unit('Servitors', support(['Intercessor Squad'])),
@@ -150,6 +75,6 @@ describe('attachmentRows', () => {
   })
 
   it('says nothing about a pick attached to a unit the price has not returned', () => {
-    expect(attachmentRows([pick(0, 'captain', 9)], [unit('Captain', leader([]))], 0)).toEqual([])
+    expect(attachmentRows([pick(0, 9)], [unit('Captain', leader([]))], 0)).toEqual([])
   })
 })

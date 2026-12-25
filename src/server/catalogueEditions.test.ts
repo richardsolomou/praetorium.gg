@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { CanonicalCatalogue, CanonicalDatasheet } from '../contracts/catalogue'
-import { shelfOf } from './catalogue.fixtures'
+import { detachmentWrapper, shelfOf } from './catalogue.fixtures'
 import { gladiusTaskForce, spaceMarines, VS_ONLY_RULES_VERSION, vsOnlySnapshot } from './vsOnly.fixtures'
 import { catalogueEditionLoaders, ON_DEMAND_VERSIONS } from './catalogueEditions'
 import { type CatalogueEdition, editionCatalogueId } from '../core/catalogueEdition'
@@ -87,32 +87,17 @@ beforeEach(() => {
 afterEach(() => fs.rmSync(directory, { recursive: true, force: true }))
 
 const books = (prefix = '') => {
-  const parent = `${prefix}parent`,
-    child = `${prefix}child`
   return shelfOf(
     {
-      id: parent,
+      id: `${prefix}parent`,
       name: 'Marines',
       selectionEntries: [{ id: 'leader', name: 'Leader', type: 'unit' }],
-      sharedSelectionEntries: [
-        {
-          id: 'wrapper',
-          name: 'Detachments',
-          type: 'upgrade',
-          selectionEntryGroups: [
-            {
-              id: 'options',
-              selectionEntries: [{ id: 'shared-detachment', name: 'Shared detachment', type: 'upgrade' }],
-            },
-          ],
-        },
-      ],
+      sharedSelectionEntries: [detachmentWrapper([{ id: 'shared-detachment', name: 'Shared detachment' }])],
     },
     {
-      id: child,
+      id: `${prefix}child`,
       name: 'Chapter',
       selectionEntries: [{ id: 'squad', name: 'Squad', type: 'unit' }],
-      catalogueLinks: [{ targetId: parent, importRootEntries: true }],
     },
   )
 }

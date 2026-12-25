@@ -64,8 +64,7 @@ async function inspectChoices(page: Page, card: Locator, name: string, board = t
 }
 
 test('source matchup nominations survive undo and reload', async ({ page, browser }) => {
-  const guestContext = await browser.newContext(desktopContext)
-  const guest = await guestContext.newPage()
+  const guest = await (await browser.newContext(desktopContext)).newPage()
   const guestName = uniqueName('Disruption captain')
   await signUp(guest, guestName)
   const guestRoster = await seededRoster(guest, {
@@ -178,7 +177,6 @@ test('source matchup nominations survive undo and reload', async ({ page, browse
   await expect(guardRecord).toBeInViewport()
   const guardBox = (await guardRecord.boundingBox())!
   expect(guardBox.y + guardBox.height).toBeLessThan((await page.locator('[data-turn-control]').boundingBox())!.y)
-  await guestContext.close()
 })
 
 test('Beacon asks for its unit when drawn, and a destroyed Beacon is locked and offered for discard', async ({ page }) => {

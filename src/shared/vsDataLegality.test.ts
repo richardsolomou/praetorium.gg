@@ -13,171 +13,165 @@ import {
 } from './vsDataLegality'
 import { textFactsOfVsData } from './vsDataEffects'
 import { checkVsRoster, keywordsOf, vsUnitAllowance, type VsRoster } from '../core/vsDataRoster'
-import { record } from '../core/vsRecord.fixtures'
+import { record, releaseOf } from '../core/vsRecord.fixtures'
 
 const data = vsRosterData(
-  {
-    release: 'test',
-    rulesVersion: { edition: '11th', update: 'test' },
-    unavailable: [],
-    points: [],
-    definitions: {
-      faction: {
-        host: record('Host', {
-          allies: [
-            { units: ['other.scout'], points: [{ battleSize: 'small', max: 100 }] },
-            { units: ['other.warden', 'host.seer'], detachments: ['host.vigil'] },
-          ],
-        }),
-        other: record('Other', {}),
-        titan: record('Titan', {}),
-        engines: record('Engines', { withoutDetachments: { warlords: [], dispositions: ['pack.take-and-hold'] } }),
-        relics: record('Relics', { withoutDetachments: { warlords: [], dispositions: [] } }),
-      },
-      'battle-size': { small: record('Small', { points: 1000, enhancements: 1 }) },
-      detachment: {
-        'host.guard': record('Guard', { faction: 'host', group: 'SHIELD HOST' }),
-        'host.vigil': record('Vigil', { faction: 'host' }),
-        'host.watch': record('Watch', { faction: 'host', group: 'SHIELD HOST' }),
-        'other.raid': record('Raid', { faction: 'other' }),
-      },
-      allegiance: { 'host.mark.fire': record('Fire', {}) },
-      unit: {
-        'host.mob': record('Mob', { faction: 'host', keywords: ['INFANTRY'], sizes: [10, 20] }),
-        'host.lord': record('Lord', {
-          faction: 'host',
-          keywords: ['CHARACTER', 'INFANTRY'],
-          sizes: [1],
-          allegiances: [{ choices: ['host.mark.fire'], required: true }],
-        }),
-        'engines.walker': record('Walker', { faction: 'engines', keywords: ['TITANIC'], sizes: [1] }),
-        'other.fort': record('Fort', { faction: 'other', keywords: ['FORTIFICATION'], sizes: [1], legends: true }),
-        'titan.walker': record('Walker', { faction: 'titan', keywords: ['TITANIC'], sizes: [1] }),
-        'host.squad': record('Squad', {
-          faction: 'host',
-          keywords: ['INFANTRY'],
-          sizes: [5, 10],
-          uniformOptions: [['host.squad.trooper-carbines', 'host.squad.sergeant-carbine']],
-          optionGroups: [
-            {
-              max: 1,
-              options: [
-                { option: 'host.squad.guns', choices: ['host.squad.melta'] },
-                { option: 'host.squad.rokkits', choices: ['host.squad.melta'] },
-              ],
-            },
-          ],
-        }),
-        'host.chariot': record('Chariot', {
-          faction: 'host',
-          keywords: ['MOUNTED'],
-          sizes: [1],
-          optionGroups: [
-            {
-              max: 2,
-              options: [
-                { option: 'host.chariot.patron', choices: ['host.chariot.blood'], weight: 2 },
-                { option: 'host.chariot.weapons', choices: ['host.chariot.axle', 'host.chariot.tongue'] },
-              ],
-            },
-          ],
-        }),
-        // VS Data marks a Crucible copy on its record, which is what leaves it to the catalogue, not its name.
-        'other.agent': record('Agent', { faction: 'other', keywords: ['INFANTRY'], sizes: [1], crucible: true }),
-        'other.envoy': record('Envoy', { faction: 'other', keywords: ['INFANTRY'], sizes: [1] }),
-        'other.warden': record('Warden', { faction: 'other', keywords: ['INFANTRY'], sizes: [1] }),
-        'host.seer': record('Seer', { faction: 'host', keywords: ['INFANTRY'], sizes: [1] }),
-        // The army's own Crucible datasheets, which share no keyword; the Hermit also has a copy limit of its own.
-        'host.champion': record('Champion', { faction: 'host', keywords: ['INFANTRY'], sizes: [1], crucible: true }),
-        'host.duelist': record('Duelist', { faction: 'host', keywords: ['MOUNTED'], sizes: [1], crucible: true }),
-        'host.hermit': record('Hermit', { faction: 'host', keywords: ['INFANTRY'], sizes: [1], crucible: true, perRoster: 1 }),
-        'host.zealot': record('Zealot', { faction: 'host', keywords: ['BEASTS'], sizes: [1], crucible: true }),
-        'other.scout': record('Scout', { faction: 'other', keywords: ['INFANTRY'], sizes: [1] }),
-      },
-      'roster-option': {
-        'host.squad.guns': record('Trooper guns', {
-          unit: 'host.squad',
-          carrier: 'host.squad.trooper',
-          per: 'carrier',
-          choose: { min: 0, max: 1 },
-          choices: ['host.squad.plasma', 'host.squad.melta'],
-          caps: [{ choices: ['host.squad.plasma'], max: 1 }],
-        }),
-        'host.squad.rokkits': record('Rokkits', {
-          unit: 'host.squad',
-          carrier: 'host.squad.trooper',
-          per: 'carrier',
-          choose: { min: 0, max: 1 },
-          choices: ['host.squad.pulsa', 'host.squad.melta'],
-          caps: [{ choices: ['host.squad.pulsa', 'host.squad.melta'], max: 1 }],
-        }),
-        'host.squad.trooper-carbines': record('Trooper carbines', {
-          unit: 'host.squad',
-          carrier: 'host.squad.trooper',
-          per: 'carrier',
-          uniform: true,
-          choose: { min: 0, max: 1 },
-          choices: ['host.squad.ember', 'host.squad.ash'],
-        }),
-        'host.squad.sergeant-carbine': record('Sergeant carbine', {
-          unit: 'host.squad',
-          carrier: 'host.squad.sergeant',
-          per: 'carrier',
-          uniform: true,
-          choose: { min: 0, max: 1 },
-          choices: ['host.squad.ember', 'host.squad.ash'],
-        }),
-        'host.chariot.patron': record('Patron', {
-          unit: 'host.chariot',
-          choose: { min: 0, max: 1 },
-          choices: ['host.chariot.blood'],
-        }),
-        'host.chariot.weapons': record('Melee weapons', {
-          unit: 'host.chariot',
-          choose: { min: 0, max: 2 },
-          choices: ['host.chariot.axle', 'host.chariot.tongue'],
-        }),
-        'host.squad.scope': record('Scope', {
-          unit: 'host.squad',
-          choose: { min: 0, max: 1 },
-          choices: ['host.squad.sight'],
-          requires: { option: 'host.squad.guns', choices: ['host.squad.plasma'] },
-        }),
-        'host.squad.oath': record('Oath', {
-          unit: 'host.squad',
-          choose: { min: 0, max: 1 },
-          choices: ['host.squad.vow'],
-          requires: { factions: ['other'] },
-        }),
-      },
-      wargear: {
-        'host.squad.plasma': record('Plasma gun', {}),
-        'host.squad.melta': record('Meltagun', {}),
-        'host.squad.sight': record('Sight', {}),
-        'host.squad.vow': record('Vow', {}),
-        'host.squad.ember': record('Ember carbine', {}),
-        'host.squad.ash': record('Ash carbine', {}),
-        'host.squad.pulsa': record('Pulsa Rokkit (Once per battle, per unit)', {}),
-        'host.chariot.blood': record('Daemon of Blood', {}),
-        'host.chariot.axle': record('Bladed axle', {}),
-        'host.chariot.tongue': record('Lashing tongue', {}),
-      },
-      model: {
-        'host.mob.grunt': record('Grunt', { unit: 'host.mob', min: 10, max: 20, wargear: {} }),
-        'host.lord.lord': record('Lord', { unit: 'host.lord', min: 1, max: 1, wargear: {} }),
-        'host.squad.sergeant': record('Sergeant', { unit: 'host.squad', min: 1, max: 1, wargear: {} }),
-        'host.squad.trooper': record('Trooper', { unit: 'host.squad', min: 4, max: 9, wargear: {} }),
-        'host.chariot.chariot': record('Chariot', { unit: 'host.chariot', min: 1, max: 1, wargear: {} }),
-      },
-      enhancement: {
-        'host.guard.crown': record('Crown', {
-          detachment: 'host.guard',
-          type: 'model',
-          eligibility: { anyOf: [{ keywords: ['CHARACTER'] }] },
-        }),
-      },
+  releaseOf({
+    faction: {
+      host: record('Host', {
+        allies: [
+          { units: ['other.scout'], points: [{ battleSize: 'small', max: 100 }] },
+          { units: ['other.warden', 'host.seer'], detachments: ['host.vigil'] },
+        ],
+      }),
+      other: record('Other', {}),
+      titan: record('Titan', {}),
+      engines: record('Engines', { withoutDetachments: { warlords: [], dispositions: ['pack.take-and-hold'] } }),
+      relics: record('Relics', { withoutDetachments: { warlords: [], dispositions: [] } }),
     },
-  },
+    'battle-size': { small: record('Small', { points: 1000, enhancements: 1 }) },
+    detachment: {
+      'host.guard': record('Guard', { faction: 'host', group: 'SHIELD HOST' }),
+      'host.vigil': record('Vigil', { faction: 'host' }),
+      'host.watch': record('Watch', { faction: 'host', group: 'SHIELD HOST' }),
+      'other.raid': record('Raid', { faction: 'other' }),
+    },
+    allegiance: { 'host.mark.fire': record('Fire', {}) },
+    unit: {
+      'host.mob': record('Mob', { faction: 'host', keywords: ['INFANTRY'], sizes: [10, 20] }),
+      'host.lord': record('Lord', {
+        faction: 'host',
+        keywords: ['CHARACTER', 'INFANTRY'],
+        sizes: [1],
+        allegiances: [{ choices: ['host.mark.fire'], required: true }],
+      }),
+      'engines.walker': record('Walker', { faction: 'engines', keywords: ['TITANIC'], sizes: [1] }),
+      'other.fort': record('Fort', { faction: 'other', keywords: ['FORTIFICATION'], sizes: [1], legends: true }),
+      'titan.walker': record('Walker', { faction: 'titan', keywords: ['TITANIC'], sizes: [1] }),
+      'host.squad': record('Squad', {
+        faction: 'host',
+        keywords: ['INFANTRY'],
+        sizes: [5, 10],
+        uniformOptions: [['host.squad.trooper-carbines', 'host.squad.sergeant-carbine']],
+        optionGroups: [
+          {
+            max: 1,
+            options: [
+              { option: 'host.squad.guns', choices: ['host.squad.melta'] },
+              { option: 'host.squad.rokkits', choices: ['host.squad.melta'] },
+            ],
+          },
+        ],
+      }),
+      'host.chariot': record('Chariot', {
+        faction: 'host',
+        keywords: ['MOUNTED'],
+        sizes: [1],
+        optionGroups: [
+          {
+            max: 2,
+            options: [
+              { option: 'host.chariot.patron', choices: ['host.chariot.blood'], weight: 2 },
+              { option: 'host.chariot.weapons', choices: ['host.chariot.axle', 'host.chariot.tongue'] },
+            ],
+          },
+        ],
+      }),
+      // VS Data marks a Crucible copy on its record, which is what leaves it to the catalogue, not its name.
+      'other.agent': record('Agent', { faction: 'other', keywords: ['INFANTRY'], sizes: [1], crucible: true }),
+      'other.envoy': record('Envoy', { faction: 'other', keywords: ['INFANTRY'], sizes: [1] }),
+      'other.warden': record('Warden', { faction: 'other', keywords: ['INFANTRY'], sizes: [1] }),
+      'host.seer': record('Seer', { faction: 'host', keywords: ['INFANTRY'], sizes: [1] }),
+      // The army's own Crucible datasheets, which share no keyword; the Hermit also has a copy limit of its own.
+      'host.champion': record('Champion', { faction: 'host', keywords: ['INFANTRY'], sizes: [1], crucible: true }),
+      'host.duelist': record('Duelist', { faction: 'host', keywords: ['MOUNTED'], sizes: [1], crucible: true }),
+      'host.hermit': record('Hermit', { faction: 'host', keywords: ['INFANTRY'], sizes: [1], crucible: true, perRoster: 1 }),
+      'host.zealot': record('Zealot', { faction: 'host', keywords: ['BEASTS'], sizes: [1], crucible: true }),
+      'other.scout': record('Scout', { faction: 'other', keywords: ['INFANTRY'], sizes: [1] }),
+    },
+    'roster-option': {
+      'host.squad.guns': record('Trooper guns', {
+        unit: 'host.squad',
+        carrier: 'host.squad.trooper',
+        per: 'carrier',
+        choose: { min: 0, max: 1 },
+        choices: ['host.squad.plasma', 'host.squad.melta'],
+        caps: [{ choices: ['host.squad.plasma'], max: 1 }],
+      }),
+      'host.squad.rokkits': record('Rokkits', {
+        unit: 'host.squad',
+        carrier: 'host.squad.trooper',
+        per: 'carrier',
+        choose: { min: 0, max: 1 },
+        choices: ['host.squad.pulsa', 'host.squad.melta'],
+        caps: [{ choices: ['host.squad.pulsa', 'host.squad.melta'], max: 1 }],
+      }),
+      'host.squad.trooper-carbines': record('Trooper carbines', {
+        unit: 'host.squad',
+        carrier: 'host.squad.trooper',
+        per: 'carrier',
+        uniform: true,
+        choose: { min: 0, max: 1 },
+        choices: ['host.squad.ember', 'host.squad.ash'],
+      }),
+      'host.squad.sergeant-carbine': record('Sergeant carbine', {
+        unit: 'host.squad',
+        carrier: 'host.squad.sergeant',
+        per: 'carrier',
+        uniform: true,
+        choose: { min: 0, max: 1 },
+        choices: ['host.squad.ember', 'host.squad.ash'],
+      }),
+      'host.chariot.patron': record('Patron', {
+        unit: 'host.chariot',
+        choose: { min: 0, max: 1 },
+        choices: ['host.chariot.blood'],
+      }),
+      'host.chariot.weapons': record('Melee weapons', {
+        unit: 'host.chariot',
+        choose: { min: 0, max: 2 },
+        choices: ['host.chariot.axle', 'host.chariot.tongue'],
+      }),
+      'host.squad.scope': record('Scope', {
+        unit: 'host.squad',
+        choose: { min: 0, max: 1 },
+        choices: ['host.squad.sight'],
+        requires: { option: 'host.squad.guns', choices: ['host.squad.plasma'] },
+      }),
+      'host.squad.oath': record('Oath', {
+        unit: 'host.squad',
+        choose: { min: 0, max: 1 },
+        choices: ['host.squad.vow'],
+        requires: { factions: ['other'] },
+      }),
+    },
+    wargear: {
+      'host.squad.plasma': record('Plasma gun', {}),
+      'host.squad.melta': record('Meltagun', {}),
+      'host.squad.sight': record('Sight', {}),
+      'host.squad.vow': record('Vow', {}),
+      'host.squad.ember': record('Ember carbine', {}),
+      'host.squad.ash': record('Ash carbine', {}),
+      'host.squad.pulsa': record('Pulsa Rokkit (Once per battle, per unit)', {}),
+      'host.chariot.blood': record('Daemon of Blood', {}),
+      'host.chariot.axle': record('Bladed axle', {}),
+      'host.chariot.tongue': record('Lashing tongue', {}),
+    },
+    model: {
+      'host.mob.grunt': record('Grunt', { unit: 'host.mob', min: 10, max: 20, wargear: {} }),
+      'host.lord.lord': record('Lord', { unit: 'host.lord', min: 1, max: 1, wargear: {} }),
+      'host.squad.sergeant': record('Sergeant', { unit: 'host.squad', min: 1, max: 1, wargear: {} }),
+      'host.squad.trooper': record('Trooper', { unit: 'host.squad', min: 4, max: 9, wargear: {} }),
+      'host.chariot.chariot': record('Chariot', { unit: 'host.chariot', min: 1, max: 1, wargear: {} }),
+    },
+    enhancement: {
+      'host.guard.crown': record('Crown', {
+        detachment: 'host.guard',
+        type: 'model',
+        eligibility: { anyOf: [{ keywords: ['CHARACTER'] }] },
+      }),
+    },
+  }),
   {
     books: { 'bs-host': 'host', 'bs-titan': 'titan', 'bs-engines': 'engines', 'bs-relics': 'relics' },
     detachments: { 'bs-guard': 'host.guard', 'bs-vigil': 'host.vigil', 'bs-watch': 'host.watch', 'bs-raid': 'other.raid' },
@@ -541,18 +535,12 @@ describe('vsDataDetachmentsOffering', () => {
 })
 
 describe('the keywords a rule a unit holds grants', () => {
-  const construction = {
-    release: 'test',
-    rulesVersion: { edition: '11th', update: 'test' },
-    unavailable: [],
-    points: [],
-    definitions: {
-      faction: { host: record('Host', {}) },
-      unit: { 'host.rider': record('Rider', { faction: 'host', keywords: ['INFANTRY'], sizes: [1], wargear: { 'host.rider.flare': 1 } }) },
-      model: { 'host.rider.rider': record('Rider', { unit: 'host.rider', min: 1, max: 1, wargear: {} }) },
-      wargear: { 'host.rider.flare': record('Flare launcher', { rules: ['host.rider.flare-rule'] }) },
-    },
-  }
+  const construction = releaseOf({
+    faction: { host: record('Host', {}) },
+    unit: { 'host.rider': record('Rider', { faction: 'host', keywords: ['INFANTRY'], sizes: [1], wargear: { 'host.rider.flare': 1 } }) },
+    model: { 'host.rider.rider': record('Rider', { unit: 'host.rider', min: 1, max: 1, wargear: {} }) },
+    wargear: { 'host.rider.flare': record('Flare launcher', { rules: ['host.rider.flare-rule'] }) },
+  })
   const picked = { unit: 'host.rider', models: { 'host.rider.rider': 1 } }
   const keywords = (qualifiers: Record<string, unknown>) => {
     const grant = { written: 'Smoke', recipient: 'unit', keyword: true, ...qualifiers }
@@ -572,55 +560,49 @@ describe('the keywords a rule a unit holds grants', () => {
 // A Detachment rule's keyword grants, read by the rule's VS Data ID from the effect blocks VS Data publishes for it.
 describe('the keywords a Detachment rule grants', () => {
   const hostUnit = (name: string, fields: Record<string, unknown>) => record(name, { faction: 'host', sizes: [1], ...fields })
-  const construction = {
-    release: 'test',
-    rulesVersion: { edition: '11th', update: 'test' },
-    unavailable: [],
-    points: [],
-    definitions: {
-      faction: { host: record('Host', {}) },
-      'battle-size': { 'strike-force': record('Strike Force', { points: 2000, duplicates: 3, enhancements: 4 }) },
-      detachment: {
-        'host.horde': record('Horde', { faction: 'host', rules: ['host.horde.mob-rule'] }),
-        'host.forge': record('Forge', { faction: 'host', rules: ['host.forge.boons'] }),
-        'host.court': record('Court', { faction: 'host', rules: ['host.court.chosen'] }),
-        'host.hammer': record('Hammer', { faction: 'host', rules: ['host.hammer.command'] }),
-        'host.plain': record('Plain', { faction: 'host' }),
-      },
-      allegiance: { 'host.hammer.character': record('Command tank', {}) },
-      unit: {
-        // Battleline in the Horde by its own conditional keyword too, as VS Data's units name it beside the rule.
-        'host.grunts': hostUnit('Grunts', {
-          keywords: ['INFANTRY', 'HOST', 'GRUNTS'],
-          conditionalKeywords: [{ keywords: ['BATTLELINE'], when: { detachment: 'host.horde' } }],
-          limits: [
-            { battleSize: 'strike-force', perRoster: 6, when: { detachment: 'host.horde' } },
-            { battleSize: 'strike-force', perRoster: 3 },
-          ],
-        }),
-        'host.brutes': hostUnit('Brutes', { keywords: ['INFANTRY', 'HOST', 'BRUTES'] }),
-        // A keyword VS Data spells in another case than the grant's.
-        'host.ogres': hostUnit('Ogres', { keywords: ['INFANTRY', 'HOST', 'OGRES', 'Battleline'] }),
-        'host.engine': hostUnit('Engine', { keywords: ['VEHICLE', 'HOST', 'ENGINE'] }),
-        'host.seer': hostUnit('Seer', {
-          keywords: ['INFANTRY', 'CHARACTER', 'HOST'],
-          conditionalKeywords: [{ keywords: ['CHOSEN'], when: { detachment: 'host.court' } }],
-        }),
-        'host.hero': hostUnit('Hero', { keywords: ['INFANTRY', 'CHARACTER', 'EPIC HERO', 'HOST'] }),
-        'host.tank': hostUnit('Tank', {
-          keywords: ['VEHICLE', 'TITANIC', 'HOST'],
-          allegiances: [{ detachment: 'host.hammer', choices: ['host.hammer.character'] }],
-          conditionalKeywords: [{ keywords: ['CHARACTER'], when: { allegiance: 'host.hammer.character' } }],
-        }),
-      },
-      model: Object.fromEntries(
-        ['grunts', 'brutes', 'ogres', 'engine', 'seer', 'hero', 'tank'].map((name) => [
-          `host.${name}.${name}`,
-          record(name, { unit: `host.${name}`, min: 1, max: 1, wargear: {} }),
-        ]),
-      ),
+  const construction = releaseOf({
+    faction: { host: record('Host', {}) },
+    'battle-size': { 'strike-force': record('Strike Force', { points: 2000, duplicates: 3, enhancements: 4 }) },
+    detachment: {
+      'host.horde': record('Horde', { faction: 'host', rules: ['host.horde.mob-rule'] }),
+      'host.forge': record('Forge', { faction: 'host', rules: ['host.forge.boons'] }),
+      'host.court': record('Court', { faction: 'host', rules: ['host.court.chosen'] }),
+      'host.hammer': record('Hammer', { faction: 'host', rules: ['host.hammer.command'] }),
+      'host.plain': record('Plain', { faction: 'host' }),
     },
-  }
+    allegiance: { 'host.hammer.character': record('Command tank', {}) },
+    unit: {
+      // Battleline in the Horde by its own conditional keyword too, as VS Data's units name it beside the rule.
+      'host.grunts': hostUnit('Grunts', {
+        keywords: ['INFANTRY', 'HOST', 'GRUNTS'],
+        conditionalKeywords: [{ keywords: ['BATTLELINE'], when: { detachment: 'host.horde' } }],
+        limits: [
+          { battleSize: 'strike-force', perRoster: 6, when: { detachment: 'host.horde' } },
+          { battleSize: 'strike-force', perRoster: 3 },
+        ],
+      }),
+      'host.brutes': hostUnit('Brutes', { keywords: ['INFANTRY', 'HOST', 'BRUTES'] }),
+      // A keyword VS Data spells in another case than the grant's.
+      'host.ogres': hostUnit('Ogres', { keywords: ['INFANTRY', 'HOST', 'OGRES', 'Battleline'] }),
+      'host.engine': hostUnit('Engine', { keywords: ['VEHICLE', 'HOST', 'ENGINE'] }),
+      'host.seer': hostUnit('Seer', {
+        keywords: ['INFANTRY', 'CHARACTER', 'HOST'],
+        conditionalKeywords: [{ keywords: ['CHOSEN'], when: { detachment: 'host.court' } }],
+      }),
+      'host.hero': hostUnit('Hero', { keywords: ['INFANTRY', 'CHARACTER', 'EPIC HERO', 'HOST'] }),
+      'host.tank': hostUnit('Tank', {
+        keywords: ['VEHICLE', 'TITANIC', 'HOST'],
+        allegiances: [{ detachment: 'host.hammer', choices: ['host.hammer.character'] }],
+        conditionalKeywords: [{ keywords: ['CHARACTER'], when: { allegiance: 'host.hammer.character' } }],
+      }),
+    },
+    model: Object.fromEntries(
+      ['grunts', 'brutes', 'ogres', 'engine', 'seer', 'hero', 'tank'].map((name) => [
+        `host.${name}.${name}`,
+        record(name, { unit: `host.${name}`, min: 1, max: 1, wargear: {} }),
+      ]),
+    ),
+  })
   const facts = {
     'ability:host.horde.mob-rule': textFactsOfVsData({
       grants: { keywords: [{ keyword: 'BATTLELINE', recipientKeywords: ['GRUNTS', 'BRUTES', 'OGRES'], to: 'unit' }] },
@@ -699,22 +681,16 @@ describe('the keywords a Detachment rule grants', () => {
 // here a SUPREME COMMANDER whose unit's first Character is its herald.
 describe('a Warlord a unit checked by its datasheet holds', () => {
   const court = vsRosterData(
-    {
-      release: 'test',
-      rulesVersion: { edition: '11th', update: 'test' },
-      unavailable: [],
-      points: [],
-      definitions: {
-        faction: { host: record('Host', {}) },
-        // VS Data checks a book only where its faction has a Detachment (`vsDataBook`).
-        detachment: { 'host.court': record('Court', { faction: 'host' }) },
-        unit: { 'host.throne': record('Throne', { faction: 'host', keywords: ['CHARACTER', 'INFANTRY'], sizes: [2] }) },
-        model: {
-          'host.throne.herald': record('Herald', { unit: 'host.throne', min: 1, max: 1, keywords: ['CHARACTER'], wargear: {} }),
-          'host.throne.king': record('King', { unit: 'host.throne', min: 1, max: 1, wargear: {}, warlord: 'required' }),
-        },
+    releaseOf({
+      faction: { host: record('Host', {}) },
+      // VS Data checks a book only where its faction has a Detachment (`vsDataBook`).
+      detachment: { 'host.court': record('Court', { faction: 'host' }) },
+      unit: { 'host.throne': record('Throne', { faction: 'host', keywords: ['CHARACTER', 'INFANTRY'], sizes: [2] }) },
+      model: {
+        'host.throne.herald': record('Herald', { unit: 'host.throne', min: 1, max: 1, keywords: ['CHARACTER'], wargear: {} }),
+        'host.throne.king': record('King', { unit: 'host.throne', min: 1, max: 1, wargear: {}, warlord: 'required' }),
       },
-    },
+    }),
     { books: { 'bs-host': 'host' }, detachments: {}, units: { 'bs-throne': 'host.throne' }, enhancements: {} },
     null,
     () => 'Throne',

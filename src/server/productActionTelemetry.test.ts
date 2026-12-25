@@ -288,6 +288,15 @@ it('refuses a folder change an app from before tags sends, telling the player to
   expect(mocks.capture).not.toHaveBeenCalled()
 })
 
+const queuedContext = () => ({
+  id: crypto.randomUUID(),
+  owner: 'actor',
+  fingerprint: 'fingerprint',
+  createdAt: 100,
+  identifiers: {},
+  wrote: false,
+})
+
 it.each(cases)('keeps the direct $kind event contract consistent', async ({ kind, input, result, method, events }) => {
   mocks.service[method ?? kind] = vi.fn().mockResolvedValue(result)
   await productActions[kind]('actor', input)
@@ -299,10 +308,7 @@ it.each(cases)('captures newly committed $kind using bounded properties', async 
     offlineContext.getStore()!.applied = true
     return result
   })
-  await offlineContext.run(
-    { id: crypto.randomUUID(), owner: 'actor', fingerprint: 'fingerprint', createdAt: 100, identifiers: {}, wrote: false },
-    () => offlineActions[kind]('actor', input),
-  )
+  await offlineContext.run(queuedContext(), () => offlineActions[kind]('actor', input))
   expect(mocks.capture.mock.calls).toEqual(events.map(([event, properties]) => ['actor', event, { ...properties, delivery: 'sync' }]))
 })
 
@@ -311,19 +317,12 @@ it.each(cases)('does not recapture concurrent $kind receipts', async ({ kind, in
     offlineContext.getStore()!.applied = false
     return result
   })
-  await offlineContext.run(
-    { id: crypto.randomUUID(), owner: 'actor', fingerprint: 'fingerprint', createdAt: 100, identifiers: {}, wrote: false },
-    () => offlineActions[kind]('actor', input),
-  )
+  await offlineContext.run(queuedContext(), () => offlineActions[kind]('actor', input))
   expect(mocks.capture).not.toHaveBeenCalled()
 })
 
 it.each(cases)('does not capture a refused $kind', async ({ kind, input, method }) => {
   mocks.service[method ?? kind] = vi.fn().mockRejectedValue(new Error('write refused'))
-  await offlineContext
-    .run({ id: crypto.randomUUID(), owner: 'actor', fingerprint: 'fingerprint', createdAt: 100, identifiers: {}, wrote: false }, () =>
-      offlineActions[kind]('actor', input),
-    )
-    .catch(() => {})
+  await offlineContext.run(queuedContext(), () => offlineActions[kind]('actor', input)).catch(() => {})
   expect(mocks.capture).not.toHaveBeenCalled()
 })

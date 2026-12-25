@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Datasheet } from './datasheet'
-import type { CombatResult } from './combat'
+import type { CombatResult, CombatTargetGroup } from './combat'
+import { profileValues } from './combat.fixtures'
 import type { CombatCarrier } from './combatLoadout'
 import { calculateCombatSequence, DEFAULT_COMBAT_OPTIONS } from './combat'
 import { combatAttackInput, combatAttacks } from './combatScenario'
@@ -27,15 +28,30 @@ const squad = (weapons: Record<string, number>, models = 5): CombatCarrier[] => 
   { name: 'Trooper', models, weapons: Object.entries(weapons).map(([name, count]) => ({ name, count })) },
 ]
 
+type Profile = Datasheet['profiles'][number]
+/** A 3+ ranged weapon at Strength 4, AP -1, with these characteristics changed. */
+const gun = (id: string, count?: number, stats: Record<string, string> = {}): Profile => ({
+  id,
+  name: id,
+  type: 'Ranged Weapons',
+  ...(count ? { count } : {}),
+  values: profileValues({ A: '2', BS: '3+', S: '4', AP: '-1', D: '1', Keywords: '-', ...stats }),
+})
+const unopposed = {
+  models: 1,
+  rules: [],
+  opponent: { keywords: [], rules: [] },
+  preferences: {},
+  excluded: { ranged: [], melee: [] },
+} satisfies Partial<LoadoutScoring>
+
 describe('optimization phase', () => {
-  const weapon = (name: string, phase: 'ranged' | 'melee', attacks: string): Datasheet['profiles'][number] => ({
+  const weapon = (name: string, phase: 'ranged' | 'melee', attacks: string, stats: Record<string, string> = {}): Profile => ({
     id: name,
     name,
     type: phase === 'ranged' ? 'Ranged Weapons' : 'Melee Weapons',
     count: 1,
-    values: Object.entries({ A: attacks, [phase === 'ranged' ? 'BS' : 'WS']: '2+', S: '8', AP: '-3', D: '1', Keywords: '-' }).map(
-      ([characteristic, value]) => ({ name: characteristic, value }),
-    ),
+    values: profileValues({ A: attacks, [phase === 'ranged' ? 'BS' : 'WS']: '2+', S: '8', AP: '-3', D: '1', Keywords: '-', ...stats }),
   })
   const candidate = (entryId: string, ranged: string, melee: string) => ({
     members: [
@@ -59,31 +75,57 @@ describe('optimization phase', () => {
     adjustment: {},
   }
   const scoring: LoadoutScoring = {
+    ...unopposed,
     sheet: space.candidates[0]!.members[0]!.sheet,
-    models: 1,
-    rules: [],
-    opponent: { keywords: [], rules: [] },
-    preferences: {},
-    excluded: { ranged: [], melee: [] },
     phases: { ranged: setup, melee: setup },
   }
+  const facing = (group: Partial<CombatTargetGroup>) => ({
+    ...setup,
+    target: { ...setup.target, groups: [{ ...setup.target.groups[0]!, ...group }] },
+  })
+  const { candidates: walkers } = space
+  it.each<[string, LoadoutCandidates['candidates'], Partial<LoadoutScoring>, 'combined' | 'ranged' | 'melee', string]>([
+    ['ranks both phases together', walkers, {}, 'combined', 'melee'],
+    ['chooses the better ranged loadout despite its weaker combined attack', walkers, {}, 'ranged', 'ranged'],
+    [
+      'chooses the better melee loadout despite its weaker ranged attack',
+      [candidate('ranged', '8', '1'), candidate('melee', '1', '4')],
+      {},
+      'melee',
+      'melee',
+    ],
+    [
+      'scores ranged loadouts when melee is unsupported',
+      [candidate('ranged', '4', '?')],
+      { phases: { ranged: setup, melee: null } },
+      'ranged',
+      'ranged',
+    ],
+    [
+      'scores melee loadouts when ranged is unsupported',
+      [candidate('melee', '?', '4')],
+      { phases: { ranged: null, melee: setup } },
+      'melee',
+      'melee',
+    ],
+    [
+      'does not apply combined-sequence restrictions to one phase',
+      walkers,
+      { sequenceError: 'Shared defence can expire.' },
+      'ranged',
+      'ranged',
+    ],
+  ])('%s', (_, candidates, changes, phase, best) => {
+    expect(optimizeLoadout({ candidates }, { ...scoring, ...changes }, phase).best?.picks[0]?.pick.entryId).toBe(best)
+  })
   it('ranks both phases together by default', () => {
-    expect(optimizeLoadout(space, scoring).best?.picks[0]?.pick.entryId).toBe('melee')
-  })
-  it('chooses the better ranged loadout despite its weaker combined attack', () => {
-    expect(optimizeLoadout(space, scoring, 'ranged').best?.picks[0]?.pick.entryId).toBe('ranged')
-  })
-  it('chooses the better melee loadout despite its weaker ranged attack', () => {
-    expect(
-      optimizeLoadout({ candidates: [candidate('ranged', '8', '1'), candidate('melee', '1', '4')] }, scoring, 'melee').best?.picks[0]?.pick
-        .entryId,
-    ).toBe('melee')
+    expect(optimizeLoadout(space, scoring)).toEqual(optimizeLoadout(space, scoring, 'combined'))
   })
   it('returns only the selected phase’s damage', () => {
     expect(optimizeLoadout(space, scoring, 'ranged').best?.result.meanDamage).toBeCloseTo(4 * (5 / 6) ** 3, 10)
   })
   it('reports the uncapped kills of the best loadout, which the search ranks without', () => {
-    const one = { ...setup, target: { ...setup.target, groups: [{ ...setup.target.groups[0]!, models: 1 }] } }
+    const one = facing({ models: 1 })
     const best = optimizeLoadout(space, { ...scoring, phases: { ranged: one, melee: one } }, 'ranged').best
     expect(best?.result.uncappedKills).toBeCloseTo(4 * (5 / 6) ** 3, 10)
   })
@@ -98,13 +140,7 @@ describe('optimization phase', () => {
           carriers: squad(Object.fromEntries(guns.map(([id]) => [id, 1])), 1),
           sheet: datasheetFixture({
             name: 'Walker',
-            profiles: guns.map(([id, damage, skill, ap = '0']) => ({
-              id,
-              name: id,
-              type: 'Ranged Weapons',
-              count: 1,
-              values: Object.entries({ A: '1', BS: skill, S: '8', AP: ap, D: damage }).map(([name, value]) => ({ name, value })),
-            })),
+            profiles: guns.map(([id, damage, skill, ap = '0']) => gun(id, 1, { A: '1', BS: skill, S: '8', AP: ap, D: damage })),
           }),
         },
       ],
@@ -121,7 +157,7 @@ describe('optimization phase', () => {
       ['a-heavy', '3', '2+', '-1'],
       ['b-light', '1', '4+'],
     ])
-    const two = { ...setup, target: { ...setup.target, groups: [{ ...setup.target.groups[0]!, models: 2, save: 7, wounds: 3 }] } }
+    const two = facing({ models: 2, save: 7, wounds: 3 })
     const options = { ...scoring, phases: { ranged: two, melee: null } }
     const [first, second] = [ordered, steady].map((one) => optimizeLoadout({ candidates: [one] }, options, 'ranged').best)
     expect(first!.result.meanDamage).toBeGreaterThan(second!.result.meanDamage)
@@ -133,19 +169,9 @@ describe('optimization phase', () => {
     expect(compareLoadouts(first!, { ...second!, ranking: undefined })).toBeGreaterThan(0)
   })
   it('finds what trying every weapon mode afresh finds, with a leader and what earlier loadouts worked out', () => {
-    const mode = (
-      piece: string,
-      name: string,
-      phase: 'ranged' | 'melee',
-      values: Record<string, string>,
-    ): Datasheet['profiles'][number] => ({
-      id: `${piece}-${name}`,
+    const mode = (piece: string, name: string, phase: 'ranged' | 'melee', stats: Record<string, string>): Profile => ({
+      ...weapon(`${piece}-${name}`, phase, '2', { [phase === 'ranged' ? 'BS' : 'WS']: '3+', S: '5', AP: '-1', ...stats }),
       name: `➤ ${piece} - ${name}`,
-      type: phase === 'ranged' ? 'Ranged Weapons' : 'Melee Weapons',
-      count: 1,
-      values: Object.entries({ A: '2', [phase === 'ranged' ? 'BS' : 'WS']: '3+', S: '5', AP: '-1', D: '1', Keywords: '-', ...values }).map(
-        ([characteristic, value]) => ({ name: characteristic, value }),
-      ),
     })
     const member = (name: string, attacks: string) => {
       const profiles = [
@@ -165,7 +191,7 @@ describe('optimization phase', () => {
       ],
     })
     const candidates = [loadout('first', '4'), loadout('second', '5'), loadout('third', '4')]
-    const tough = { ...setup, target: { ...setup.target, groups: [{ ...setup.target.groups[0]!, models: 6, wounds: 3 }] } }
+    const tough = facing({ models: 6, wounds: 3 })
     const options = { ...scoring, phases: { ranged: tough, melee: tough } }
     const afresh = (tried: (typeof candidates)[number]) => {
       const [unit, leader] = tried.members
@@ -193,15 +219,13 @@ describe('optimization phase', () => {
     }
   })
   it('keeps the shooting type the player chose', () => {
-    const gun = weapon('Gun', 'ranged', '8')
-    const pistol = {
-      ...weapon('Sidearm', 'ranged', '1'),
-      values: [...weapon('Sidearm', 'ranged', '1').values.slice(0, -1), { name: 'Keywords', value: 'Pistol' }],
-    }
     const member = {
       ...candidate('engaged', '1', '1').members[0]!,
       carriers: squad({ Gun: 1, Sidearm: 1 }, 1),
-      sheet: datasheetFixture({ name: 'Trooper', profiles: [gun, pistol] }),
+      sheet: datasheetFixture({
+        name: 'Trooper',
+        profiles: [weapon('Gun', 'ranged', '8'), weapon('Sidearm', 'ranged', '1', { Keywords: 'Pistol' })],
+      }),
     }
     const preferences = { 'ranged:shooting-type': 'close-quarters' }
     expect(
@@ -209,23 +233,6 @@ describe('optimization phase', () => {
         'ranged:shooting-type'
       ],
     ).toBe('close-quarters')
-  })
-  it('scores ranged loadouts when melee is unsupported', () => {
-    expect(
-      optimizeLoadout({ candidates: [candidate('ranged', '4', '?')] }, { ...scoring, phases: { ranged: setup, melee: null } }, 'ranged')
-        .best?.picks[0]?.pick.entryId,
-    ).toBe('ranged')
-  })
-  it('scores melee loadouts when ranged is unsupported', () => {
-    expect(
-      optimizeLoadout({ candidates: [candidate('melee', '?', '4')] }, { ...scoring, phases: { ranged: null, melee: setup } }, 'melee').best
-        ?.picks[0]?.pick.entryId,
-    ).toBe('melee')
-  })
-  it('does not apply combined-sequence restrictions to one phase', () => {
-    expect(optimizeLoadout(space, { ...scoring, sequenceError: 'Shared defence can expire.' }, 'ranged').best?.picks[0]?.pick.entryId).toBe(
-      'ranged',
-    )
   })
   it('leaves out an unsupported loadout and keeps the best supported one', () => {
     expect(
@@ -251,7 +258,7 @@ describe('loadout datasheets', () => {
       ).carriers[0]?.modelProfileIds,
     ).toEqual(['attached:1:leader-model'])
   })
-  const profile = (name: string): Datasheet['profiles'][number] => ({ id: name, name, type: 'Ranged Weapons', values: [] })
+  const profile = (name: string): Profile => ({ id: name, name, type: 'Ranged Weapons', values: [] })
   const sheet = datasheetFixture({
     name: 'Squad',
     profiles: [{ id: 'unit', name: 'Squad', type: 'Unit', values: [] }],
@@ -331,78 +338,50 @@ describe('option estimates', () => {
     option('plasma', { ranged: result(0.4), melee: result(0.5) }),
     option('grip', { ranged: result(0.2), melee: result(0.5) }),
   ]
-  const found = optionEstimates([pistol], now)
+  const estimate = (choices: Parameters<typeof optionEstimates>[0], entry: string) =>
+    optionEstimates(choices, now).get(estimateKey('pistol', entry))
   it('estimates the option the unit already carries', () => {
-    expect(found.get(estimateKey('pistol', 'bolt'))?.phases.ranged?.result.wipe).toBe(0.2)
+    expect(estimate([pistol], 'bolt')?.phases.ranged?.result.wipe).toBe(0.2)
   })
-  it('marks the strongest option of a choice', () => {
-    expect(found.get(estimateKey('pistol', 'plasma'))?.phases.ranged?.best).toBe(true)
-  })
-  it('leaves weaker options unmarked', () => {
-    expect(found.get(estimateKey('pistol', 'grip'))?.phases.ranged?.best).toBe(false)
+  it('marks only the strongest option of a choice', () => {
+    expect(['plasma', 'grip'].map((entry) => estimate([pistol], entry)?.phases.ranged?.best)).toEqual([true, false])
   })
   it('says nothing about a phase the choice does not change', () => {
-    expect(found.get(estimateKey('pistol', 'plasma'))?.phases.melee).toBeUndefined()
+    expect(estimate([pistol], 'plasma')?.phases.melee).toBeUndefined()
   })
   it('marks the strongest option however small its lead', () => {
-    const close = optionEstimates([[pistol[0]!, option('plasma', { ranged: result(0.201), melee: null })]], now)
-    expect(close.get(estimateKey('pistol', 'plasma'))?.phases.ranged?.best).toBe(true)
+    const close = [pistol[0]!, option('plasma', { ranged: result(0.201), melee: null })]
+    expect(estimate([close], 'plasma')?.phases.ranged?.best).toBe(true)
   })
   it('marks the option the unit already carries when nothing beats it', () => {
-    const weaker = optionEstimates([[pistol[0]!, option('grip', { ranged: result(0.1), melee: null })]], now)
-    expect(weaker.get(estimateKey('pistol', 'bolt'))?.phases.ranged?.best).toBe(true)
+    const weaker = [pistol[0]!, option('grip', { ranged: result(0.1), melee: null })]
+    expect(estimate([weaker], 'bolt')?.phases.ranged?.best).toBe(true)
   })
   it('compares options only within their own choice', () => {
     const other = { group: 'sword', entry: 'axe', step: 0 as const, score: { ranged: result(0.9), melee: null } }
-    const apart = optionEstimates([pistol, [{ ...other, entry: 'blade', score: now }, other]], now)
-    expect(apart.get(estimateKey('pistol', 'plasma'))?.phases.ranged?.best).toBe(true)
+    expect(estimate([pistol, [{ ...other, entry: 'blade', score: now }, other]], 'plasma')?.phases.ranged?.best).toBe(true)
   })
   it('describes a squad option as one more model', () => {
-    const step = optionEstimates([[option('bolt', now), option('plasma', { ranged: result(0.3), melee: null }, 1)]], now)
-    expect(step.get(estimateKey('pistol', 'plasma'))?.step).toBe(1)
+    const step = [option('bolt', now), option('plasma', { ranged: result(0.3), melee: null }, 1)]
+    expect(estimate([step], 'plasma')?.step).toBe(1)
   })
 })
 
+const horde = { groups: [{ models: 10, toughness: 4, save: 3, invulnerable: null, wounds: 1 }], feelNoPain: null }
+const shooting = { target: horde, options: DEFAULT_COMBAT_OPTIONS, adjustment: {} }
+const boltgunSquad = datasheetFixture({ name: 'Squad', profiles: [gun('Boltgun', 5)] })
+const boltguns: LoadoutScoring = { ...unopposed, sheet: boltgunSquad, models: 5, phases: { ranged: shooting, melee: null } }
+
 describe('weapon profile odds', () => {
-  const weapon = (id: string, carried?: number): Datasheet['profiles'][number] => ({
-    id,
-    name: id,
-    type: 'Ranged Weapons',
-    ...(carried ? { count: carried } : {}),
-    values: Object.entries({ A: '2', BS: '3+', S: '4', AP: '-1', D: '1', Keywords: '-' }).map(([name, value]) => ({ name, value })),
-  })
-  const attacker = datasheetFixture({
-    name: 'Squad',
-    profiles: [weapon('Boltgun', 5)],
-  })
-  const target = { groups: [{ models: 10, toughness: 4, save: 3, invulnerable: null, wounds: 1 }], feelNoPain: null }
-  const odds = loadoutProfileOdds(
-    { carriers: squad({ Boltgun: 5 }), choices: [], weapons: [weapon('Boltgun'), weapon('Plasma gun')] },
-    {
-      sheet: attacker,
-      models: 5,
-      rules: [],
-      opponent: { keywords: [], rules: [] },
-      preferences: {},
-      excluded: { ranged: [], melee: [] },
-      phases: { ranged: { target, options: DEFAULT_COMBAT_OPTIONS, adjustment: {} }, melee: null },
-    },
-  )
+  const odds = loadoutProfileOdds({ carriers: squad({ Boltgun: 5 }), choices: [], weapons: [gun('Boltgun'), gun('Plasma gun')] }, boltguns)
   it('leaves out weapons the chosen shooting type cannot fire', () => {
-    const sidearm = {
-      ...weapon('Sidearm', 5),
-      values: [...weapon('Sidearm', 5).values.slice(0, -1), { name: 'Keywords', value: 'Pistol' }],
-    }
+    const sidearm = gun('Sidearm', 5, { Keywords: 'Pistol' })
     const engaged = loadoutProfileOdds(
-      { carriers: squad({ Boltgun: 5, Sidearm: 5 }), choices: [], weapons: [weapon('Boltgun'), sidearm] },
+      { carriers: squad({ Boltgun: 5, Sidearm: 5 }), choices: [], weapons: [gun('Boltgun'), sidearm] },
       {
-        sheet: datasheetFixture({ name: 'Squad', profiles: [weapon('Boltgun', 5), sidearm] }),
-        models: 5,
-        rules: [],
-        opponent: { keywords: [], rules: [] },
+        ...boltguns,
+        sheet: { ...boltgunSquad, profiles: [...boltgunSquad.profiles, sidearm] },
         preferences: { 'ranged:shooting-type': 'close-quarters' },
-        excluded: { ranged: [], melee: [] },
-        phases: { ranged: { target, options: DEFAULT_COMBAT_OPTIONS, adjustment: {} }, melee: null },
       },
     )
     expect([...engaged.keys()]).toEqual(['Sidearm'])
@@ -411,24 +390,10 @@ describe('weapon profile odds', () => {
     expect(odds.get('Boltgun')?.result.meanDamage).toBeCloseTo(5 * 2 * (4 / 6) * (3 / 6) * (3 / 6), 10)
   })
   it("marks the strongest of one weapon's profiles", () => {
-    const mode = (id: string, strength: string): Datasheet['profiles'][number] => ({
-      id,
-      name: `➤ Launcher - ${id}`,
-      type: 'Ranged Weapons',
-      count: 1,
-      values: Object.entries({ A: '1', BS: '3+', S: strength, AP: '0', D: '1', Keywords: '-' }).map(([name, value]) => ({ name, value })),
-    })
+    const mode = (id: string, S: string) => ({ ...gun(id, 1, { A: '1', S, AP: '0' }), name: `➤ Launcher - ${id}` })
     const modes = loadoutProfileOdds(
       { carriers: [], choices: [], weapons: [] },
-      {
-        sheet: { ...attacker, profiles: [mode('Frag', '3'), mode('Krak', '8')] },
-        models: 1,
-        rules: [],
-        opponent: { keywords: [], rules: [] },
-        preferences: {},
-        excluded: { ranged: [], melee: [] },
-        phases: { ranged: { target, options: DEFAULT_COMBAT_OPTIONS, adjustment: {} }, melee: null },
-      },
+      { ...boltguns, sheet: { ...boltgunSquad, profiles: [mode('Frag', '3'), mode('Krak', '8')] }, models: 1 },
     )
     expect([modes.get('Frag')?.best, modes.get('Krak')?.best]).toEqual([false, true])
   })
@@ -438,15 +403,7 @@ describe('weapon profile odds', () => {
   it('counts a model carrying two of one weapon once', () => {
     const twin = loadoutProfileOdds(
       { carriers: [{ name: 'Gunslinger', models: 1, weapons: [{ name: 'Boltgun', count: 2 }] }], choices: [], weapons: [] },
-      {
-        sheet: { ...attacker, profiles: [weapon('Boltgun', 2)] },
-        models: 1,
-        rules: [],
-        opponent: { keywords: [], rules: [] },
-        preferences: {},
-        excluded: { ranged: [], melee: [] },
-        phases: { ranged: { target, options: DEFAULT_COMBAT_OPTIONS, adjustment: {} }, melee: null },
-      },
+      { ...boltguns, sheet: { ...boltgunSquad, profiles: [gun('Boltgun', 2)] }, models: 1 },
     )
     expect(twin.get('Boltgun')?.models).toBe(1)
   })
@@ -459,31 +416,9 @@ describe('weapon profile odds', () => {
 })
 
 describe('loadout odds', () => {
-  const weapon = (id: string, carried?: number, ap = '-1'): Datasheet['profiles'][number] => ({
-    id,
-    name: id,
-    type: 'Ranged Weapons',
-    ...(carried ? { count: carried } : {}),
-    values: Object.entries({ A: '2', BS: '3+', S: '4', AP: ap, D: '1', Keywords: '-' }).map(([name, value]) => ({ name, value })),
-  })
-  const sheet = datasheetFixture({
-    name: 'Squad',
-    profiles: [weapon('Boltgun', 5)],
-  })
-  const target = { groups: [{ models: 10, toughness: 4, save: 3, invulnerable: null, wounds: 1 }], feelNoPain: null }
-  const setup = { target, options: DEFAULT_COMBAT_OPTIONS, adjustment: {} }
-  const scoring = {
-    sheet,
-    models: 5,
-    rules: [],
-    opponent: { keywords: [], rules: [] },
-    preferences: {},
-    excluded: { ranged: [], melee: [] },
-    phases: { ranged: setup, melee: null },
-  }
   const space = {
     carriers: squad({ Boltgun: 5 }),
-    weapons: [weapon('Boltgun'), weapon('Plasma gun', undefined, '-3')],
+    weapons: [gun('Boltgun'), gun('Plasma gun', undefined, { AP: '-3' })],
     choices: [
       [
         { group: 'gun', entry: 'boltgun', step: 0 as const, carriers: squad({ Boltgun: 5 }) },
@@ -491,26 +426,27 @@ describe('loadout odds', () => {
       ],
     ],
   }
+  const lone = { sheet: { ...boltgunSquad, profiles: [gun('Boltgun', 1)] }, models: 1, carriers: squad({ Boltgun: 1 }, 1), rules: [] }
   const own = combatAttackInput(
-    combatAttacks({ sheet, carriers: space.carriers, models: 5, rules: [] }, scoring.opponent, {}, scoring.excluded).ranged,
-    target,
+    combatAttacks({ sheet: boltgunSquad, carriers: space.carriers, models: 5, rules: [] }, boltguns.opponent, {}, boltguns.excluded).ranged,
+    horde,
     DEFAULT_COMBAT_OPTIONS,
     {},
   )
   it("scores each option with its own carriers when the current loadout reproduces the matchup's attack", () => {
-    expect(loadoutOdds(space, scoring, { ranged: own, melee: null }).estimates.get(estimateKey('gun', 'plasma'))?.phases.ranged?.best).toBe(
-      true,
-    )
+    expect(
+      loadoutOdds(space, boltguns, { ranged: own, melee: null }).estimates.get(estimateKey('gun', 'plasma'))?.phases.ranged?.best,
+    ).toBe(true)
   })
   it('estimates no option for an attack the current loadout does not reproduce', () => {
-    expect(loadoutOdds(space, scoring, { ranged: null, melee: null }).estimates.size).toBe(0)
+    expect(loadoutOdds(space, boltguns, { ranged: null, melee: null }).estimates.size).toBe(0)
   })
   it('scores a leader’s alternative equipment with the unchanged squad’s attacks', () => {
     const prefix = 'attached:1:'
     const leaderSpace = namespaceLoadoutSpace(
       {
         carriers: squad({ Boltgun: 1 }, 1),
-        weapons: [weapon('Boltgun'), weapon('Plasma gun', undefined, '-3')],
+        weapons: [gun('Boltgun'), gun('Plasma gun', undefined, { AP: '-3' })],
         choices: [
           [
             { group: 'gun', entry: 'boltgun', step: 0, carriers: squad({ Boltgun: 1 }, 1) },
@@ -521,32 +457,24 @@ describe('loadout odds', () => {
       prefix,
     )
     const companion = {
-      sheet: { ...sheet, profiles: [{ ...weapon('Boltgun', 1), id: `${prefix}Boltgun` }] },
-      models: 1,
+      ...lone,
+      sheet: { ...boltgunSquad, profiles: [{ ...gun('Boltgun', 1), id: `${prefix}Boltgun` }] },
       carriers: leaderSpace.carriers,
-      rules: [],
     }
-    const unit = {
-      sheet: { ...sheet, profiles: [weapon('Boltgun', 1)] },
-      models: 1,
-      carriers: squad({ Boltgun: 1 }, 1),
-      rules: [],
-      companions: [companion],
-    }
-    const full = combatAttackInput(combatAttacks(unit, scoring.opponent, {}, scoring.excluded).ranged, target, DEFAULT_COMBAT_OPTIONS, {})
-    const odds = loadoutOdds(leaderSpace, { ...scoring, ...unit, memberIndex: 1 }, { ranged: full, melee: null })
+    const unit = { ...lone, companions: [companion] }
+    const full = combatAttackInput(combatAttacks(unit, boltguns.opponent, {}, boltguns.excluded).ranged, horde, DEFAULT_COMBAT_OPTIONS, {})
+    const odds = loadoutOdds(leaderSpace, { ...boltguns, ...unit, memberIndex: 1 }, { ranged: full, melee: null })
     expect(odds.estimates.get(estimateKey('gun', 'plasma'))?.phases.ranged).toMatchObject({
       best: true,
       result: { meanDamage: expect.closeTo(1 / 3 + 5 / 9, 12) },
     })
   })
   it('scores a leader’s weapon profile alone with its own model count', () => {
-    const companion = { sheet: { ...sheet, profiles: [weapon('Boltgun', 1)] }, models: 1, carriers: squad({ Boltgun: 1 }, 1), rules: [] }
-    const odds = loadoutProfileOdds({ ...space, carriers: companion.carriers }, { ...scoring, companions: [companion], memberIndex: 1 })
+    const odds = loadoutProfileOdds({ ...space, carriers: lone.carriers }, { ...boltguns, companions: [lone], memberIndex: 1 })
     expect(odds.get('Boltgun')).toMatchObject({ models: 1, result: { meanDamage: expect.closeTo(1 / 3, 12) } })
   })
   it('scales a leader’s change for every so many models by the whole unit it leads', () => {
-    const tough = { ...target, groups: [{ ...target.groups[0]!, toughness: 6 }] }
+    const tough = { ...horde, groups: [{ ...horde.groups[0]!, toughness: 6 }] }
     const powers = {
       name: 'Powers',
       effects: [
@@ -557,56 +485,47 @@ describe('loadout odds', () => {
         },
       ],
     }
-    const companion = {
-      sheet: { ...sheet, profiles: [weapon('Boltgun', 1)] },
-      models: 1,
-      carriers: squad({ Boltgun: 1 }, 1),
-      rules: [powers],
-    }
     const odds = loadoutProfileOdds(
-      { ...space, carriers: companion.carriers },
-      { ...scoring, models: 10, companions: [companion], memberIndex: 1, phases: { ranged: { ...setup, target: tough }, melee: null } },
+      { ...space, carriers: lone.carriers },
+      {
+        ...boltguns,
+        models: 10,
+        companions: [{ ...lone, rules: [powers] }],
+        memberIndex: 1,
+        phases: { ranged: { ...shooting, target: tough }, melee: null },
+      },
     )
     // Eleven models make the leader's Boltgun S6, wounding T6 on a 4+.
     expect(odds.get('Boltgun')?.result.meanDamage).toBeCloseTo(2 * (4 / 6) * (3 / 6) * (3 / 6), 12)
   })
   it('refuses optimization when a shared defensive source lifetime is unsupported', () => {
-    expect(() => optimizeLoadout({ candidates: [] }, { ...scoring, sequenceError: 'Shared defence can expire.' })).toThrow(
+    expect(() => optimizeLoadout({ candidates: [] }, { ...boltguns, sequenceError: 'Shared defence can expire.' })).toThrow(
       'Shared defence can expire.',
     )
   })
-  it('refuses a loadout that changes inherited unit-wide attack options', () => {
-    expect(
-      optimizeLoadout(
-        { candidates: [{ members: [{ pickIndex: 0, pick: { entryId: 'unit' }, sheet, models: 5, carriers: space.carriers, rules: [] }] }] },
-        {
-          ...scoring,
-          rules: [{ name: 'Accuracy', effects: [{ role: 'attacker', phases: ['ranged'], options: { hitReroll: 'ones' } }] }],
-        },
-      ).reason,
-    ).toBe('Some loadouts change unit-wide rules. Optimization could not finish.')
-  })
-  it('names the unsupported rule that stops an optimization', () => {
-    expect(
-      optimizeLoadout(
-        {
-          candidates: [
-            { members: [{ pickIndex: 0, pick: { entryId: 'unit' }, sheet, models: 5, carriers: squad({ Boltgun: 4 }), rules: [] }] },
-          ],
-        },
-        scoring,
-      ).reason,
-    ).toBe('Boltgun: equipped weapons could not be matched to their models. Optimization could not finish.')
-  })
-  it('refuses a loadout that changes the opponent’s calculated defences', () => {
-    expect(
-      optimizeLoadout(
-        { candidates: [{ members: [{ pickIndex: 0, pick: { entryId: 'unit' }, sheet, models: 5, carriers: space.carriers, rules: [] }] }] },
-        {
-          ...scoring,
-          rules: [{ name: 'Infection', effects: [{ role: 'attacker', phases: ['ranged'], targetToughness: -1 }] }],
-        },
-      ).reason,
-    ).toBe('Some loadouts change unit-wide rules. Optimization could not finish.')
+  it.each<[string, Partial<LoadoutScoring>, CombatCarrier[], string]>([
+    [
+      'a loadout that changes inherited unit-wide attack options',
+      { rules: [{ name: 'Accuracy', effects: [{ role: 'attacker', phases: ['ranged'], options: { hitReroll: 'ones' } }] }] },
+      space.carriers,
+      'Some loadouts change unit-wide rules.',
+    ],
+    [
+      'a loadout that changes the opponent’s calculated defences',
+      { rules: [{ name: 'Infection', effects: [{ role: 'attacker', phases: ['ranged'], targetToughness: -1 }] }] },
+      space.carriers,
+      'Some loadouts change unit-wide rules.',
+    ],
+    [
+      'an unsupported loadout, naming what stops it',
+      {},
+      squad({ Boltgun: 4 }),
+      'Boltgun: equipped weapons could not be matched to their models.',
+    ],
+  ])('refuses %s', (_, changes, carriers, reason) => {
+    const members = [{ pickIndex: 0, pick: { entryId: 'unit' }, sheet: boltgunSquad, models: 5, carriers, rules: [] }]
+    expect(optimizeLoadout({ candidates: [{ members }] }, { ...boltguns, ...changes }).reason).toBe(
+      `${reason} Optimization could not finish.`,
+    )
   })
 })

@@ -12,7 +12,7 @@ import {
   vsHeldAbilities,
   vsUnitAllowance,
 } from './vsDataRoster'
-import { record } from './vsRecord.fixtures'
+import { record, releaseOf } from './vsRecord.fixtures'
 
 const construction: VsDataConstruction = {
   release: 'test',
@@ -163,12 +163,6 @@ const construction: VsDataConstruction = {
         detachment: 'host.guard',
         type: 'model',
         eligibility: { anyOf: [{ keywords: ['INFANTRY'] }], epicHeroes: true },
-      }),
-      'host.guard.banner': record('Banner', {
-        detachment: 'host.guard',
-        type: 'upgrade',
-        perRoster: 3,
-        eligibility: { anyOf: [{ keywords: ['INFANTRY'] }], nonCharacters: true },
       }),
       'host.guard.mark': record('Mark', {
         detachment: 'host.guard',
@@ -380,21 +374,18 @@ describe('keywordsOf', () => {
 })
 
 describe('checkVsRoster', () => {
-  const codes = (units: VsRoster['units']) => checkVsRoster(definitions, roster(units)).map((problem) => problem.code)
-
-  const courtCodes = (units: VsRoster['units']) => checkVsRoster(definitions, roster(units, 'court', [])).map((problem) => problem.code)
+  const codes = (...army: Parameters<typeof roster>) => checkVsRoster(definitions, roster(...army)).map((problem) => problem.code)
 
   it('counts an ally a Character model leads towards an allied CHARACTER limit', () => {
-    expect(courtCodes([{ unit: 'band.boss' }, { unit: 'band.retinue' }])).toContain('ally-limit')
+    expect(codes([{ unit: 'band.boss' }, { unit: 'band.retinue' }], 'court', [])).toContain('ally-limit')
   })
 
   it('frees an allied CHARACTER for each unit whose model holds the keyword the allowance names', () => {
-    expect(courtCodes([{ unit: 'band.boss' }, { unit: 'band.boss' }, { unit: 'court.crew' }])).not.toContain('ally-limit')
+    expect(codes([{ unit: 'band.boss' }, { unit: 'band.boss' }, { unit: 'court.crew' }], 'court', [])).not.toContain('ally-limit')
   })
 
   it('counts a unit a Character model leads towards a CHARACTER limit', () => {
-    const band = roster([{ unit: 'band.boss' }, { unit: 'band.retinue' }], 'band', [])
-    expect(checkVsRoster(definitions, band).map((problem) => problem.code)).toContain('unit-limit')
+    expect(codes([{ unit: 'band.boss' }, { unit: 'band.retinue' }], 'band', [])).toContain('unit-limit')
   })
 
   it('refuses an Enhancement to a unit that is not a Character', () => {
@@ -428,11 +419,6 @@ describe('checkVsRoster', () => {
     expect(codes([marked, marked])).toEqual(['enhancement-repeated'])
   })
 
-  it('refuses a fourth copy of an upgrade', () => {
-    const bannered = { unit: 'host.agent', enhancement: 'host.guard.banner' }
-    expect(codes([bannered, bannered, bannered, bannered])).toEqual(['enhancement-repeated'])
-  })
-
   it('refuses the Warlord to a model its datasheet keeps from the role', () => {
     expect(codes([{ unit: 'host.oracle', warlord: 'host.oracle.oracle' }])).toEqual(['warlord-ineligible'])
   })
@@ -447,20 +433,13 @@ describe('checkVsRoster', () => {
   })
 
   it('gives the Warlord to such a model where a Detachment grants it', () => {
-    expect(
-      checkVsRoster(definitions, roster([{ unit: 'host.oracle', warlord: 'host.oracle.oracle' }], 'host', ['host.sworn'])).map(
-        (problem) => problem.code,
-      ),
-    ).toEqual([])
+    expect(codes([{ unit: 'host.oracle', warlord: 'host.oracle.oracle' }], 'host', ['host.sworn'])).toEqual([])
   })
 
   it('keeps a unit a Detachment claims to that Detachment’s Enhancements', () => {
-    expect(
-      checkVsRoster(
-        definitions,
-        roster([{ unit: 'host.captain', enhancement: 'host.guard.relic' }], 'host', ['host.guard', 'host.watch']),
-      ).map((problem) => problem.code),
-    ).toEqual(['enhancement-exclusive'])
+    expect(codes([{ unit: 'host.captain', enhancement: 'host.guard.relic' }], 'host', ['host.guard', 'host.watch'])).toEqual([
+      'enhancement-exclusive',
+    ])
   })
 
   it('refuses an upgrade beyond the copies it allows', () => {
@@ -480,22 +459,20 @@ describe('checkVsRoster', () => {
   it('refuses an option only another army takes', () => {
     const sworn = { unit: 'host.envoy', models: { 'host.envoy.envoy': 1 }, options: { 'host.envoy.vows': { 'host.envoy.vow': 1 } } }
     expect(codes([sworn])).toContain('option-unavailable')
-    expect(checkVsRoster(definitions, roster([sworn], 'chapter', [])).map((problem) => problem.code)).not.toContain('option-unavailable')
+    expect(codes([sworn], 'chapter', [])).not.toContain('option-unavailable')
   })
 
   it('refuses a parent’s Detachment the faction excludes', () => {
-    expect(checkVsRoster(definitions, roster([], 'chapter')).map((problem) => problem.code)).toEqual(['detachment-excluded'])
+    expect(codes([], 'chapter')).toEqual(['detachment-excluded'])
   })
 
   it('refuses any Detachment to a faction that takes none', () => {
     const engine = { unit: 'titan.engine', warlord: 'titan.engine.engine' }
-    expect(checkVsRoster(definitions, roster([engine], 'titan')).map((problem) => problem.code)).toContain('detachment-count')
+    expect(codes([engine], 'titan')).toContain('detachment-count')
   })
 
   it('needs the Warlord of a faction without Detachments to be one it names', () => {
-    expect(checkVsRoster(definitions, roster([{ unit: 'titan.engine' }], 'titan', [])).map((problem) => problem.code)).toEqual([
-      'warlord-required',
-    ])
+    expect(codes([{ unit: 'titan.engine' }], 'titan', [])).toEqual(['warlord-required'])
   })
 
   it('gives an Enhancement to a squad whose leader is a Character', () => {
@@ -602,33 +579,27 @@ describe('vsAbilityBearers', () => {
 
 describe('a unit holding an upgrade that removes a keyword', () => {
   const mounted = vsDataDefinitions(
-    {
-      release: 'test',
-      rulesVersion: { edition: '11th', update: 'test' },
-      unavailable: [],
-      points: [],
-      definitions: {
-        faction: { host: record('Host', {}) },
-        detachment: { 'host.guard': record('Guard', { faction: 'host' }) },
-        unit: {
-          'host.rider': record('Rider', {
-            faction: 'host',
-            keywords: ['CHARACTER', 'INFANTRY'],
-            sizes: [1],
-            wargear: { 'host.rider.steed': 1 },
-          }),
-        },
-        model: { 'host.rider.rider': record('Rider', { unit: 'host.rider', min: 1, max: 1, wargear: {} }) },
-        wargear: { 'host.rider.steed': record('Steed', { rules: ['host.rider.mount'] }) },
-        enhancement: {
-          'host.guard.relic': record('Relic', {
-            detachment: 'host.guard',
-            type: 'model',
-            eligibility: { anyOf: [{ keywords: ['INFANTRY'] }] },
-          }),
-        },
+    releaseOf({
+      faction: { host: record('Host', {}) },
+      detachment: { 'host.guard': record('Guard', { faction: 'host' }) },
+      unit: {
+        'host.rider': record('Rider', {
+          faction: 'host',
+          keywords: ['CHARACTER', 'INFANTRY'],
+          sizes: [1],
+          wargear: { 'host.rider.steed': 1 },
+        }),
       },
-    },
+      model: { 'host.rider.rider': record('Rider', { unit: 'host.rider', min: 1, max: 1, wargear: {} }) },
+      wargear: { 'host.rider.steed': record('Steed', { rules: ['host.rider.mount'] }) },
+      enhancement: {
+        'host.guard.relic': record('Relic', {
+          detachment: 'host.guard',
+          type: 'model',
+          eligibility: { anyOf: [{ keywords: ['INFANTRY'] }] },
+        }),
+      },
+    }),
     new Map([
       [
         'host.rider.mount',
@@ -647,37 +618,31 @@ describe('a unit holding an upgrade that removes a keyword', () => {
 
 describe('a unit an upgrade makes a CHARACTER', () => {
   const flown = vsDataDefinitions(
-    {
-      release: 'test',
-      rulesVersion: { edition: '11th', update: 'test' },
-      unavailable: [],
-      points: [],
-      definitions: {
-        faction: { host: record('Host', {}) },
-        detachment: { 'host.wing': record('Wing', { faction: 'host' }) },
-        unit: {
-          'host.jet': record('Jet', { faction: 'host', keywords: ['AIRCRAFT'], sizes: [1] }),
-          'host.ace': record('Ace', { faction: 'host', keywords: ['CHARACTER', 'AIRCRAFT'], sizes: [1] }),
-        },
-        model: {
-          'host.jet.jet': record('Jet', { unit: 'host.jet', min: 1, max: 1, wargear: {} }),
-          'host.ace.ace': record('Ace', { unit: 'host.ace', min: 1, max: 1, wargear: {} }),
-        },
-        enhancement: {
-          'host.wing.boss': record('Boss', {
-            detachment: 'host.wing',
-            type: 'upgrade',
-            eligibility: { anyOf: [{ keywords: ['AIRCRAFT'] }], nonCharacters: true },
-          }),
-          'host.wing.crown': record('Crown', {
-            detachment: 'host.wing',
-            type: 'model',
-            eligibility: { anyOf: [{ keywords: ['AIRCRAFT'] }] },
-          }),
-          'host.wing.ace': record('Ace', { detachment: 'host.wing', type: 'model', eligibility: { anyOf: [{ keywords: ['AIRCRAFT'] }] } }),
-        },
+    releaseOf({
+      faction: { host: record('Host', {}) },
+      detachment: { 'host.wing': record('Wing', { faction: 'host' }) },
+      unit: {
+        'host.jet': record('Jet', { faction: 'host', keywords: ['AIRCRAFT'], sizes: [1] }),
+        'host.ace': record('Ace', { faction: 'host', keywords: ['CHARACTER', 'AIRCRAFT'], sizes: [1] }),
       },
-    },
+      model: {
+        'host.jet.jet': record('Jet', { unit: 'host.jet', min: 1, max: 1, wargear: {} }),
+        'host.ace.ace': record('Ace', { unit: 'host.ace', min: 1, max: 1, wargear: {} }),
+      },
+      enhancement: {
+        'host.wing.boss': record('Boss', {
+          detachment: 'host.wing',
+          type: 'upgrade',
+          eligibility: { anyOf: [{ keywords: ['AIRCRAFT'] }], nonCharacters: true },
+        }),
+        'host.wing.crown': record('Crown', {
+          detachment: 'host.wing',
+          type: 'model',
+          eligibility: { anyOf: [{ keywords: ['AIRCRAFT'] }] },
+        }),
+        'host.wing.ace': record('Ace', { detachment: 'host.wing', type: 'model', eligibility: { anyOf: [{ keywords: ['AIRCRAFT'] }] } }),
+      },
+    }),
     new Map(
       ['host.wing.boss', 'host.wing.crown'].map(
         (id) => [id, { removed: [], granted: [{ keyword: 'Character', recipient: 'unit', held: true as const }] }] as const,

@@ -4,11 +4,7 @@ import type { Command } from '../core/battle'
 import { builtRoster } from '../core/battle.fixtures'
 import { freshDatabase } from '../db/testDatabase'
 import type { LoadedRules } from '../shared/rules'
-import { AccountRepository } from './accountRepository'
-import { ProductOperator } from './productOperator'
-import { ProductRepository } from './productRepository'
-import { PraetoriumService } from './service'
-import { configure, refusal, seedAccounts } from './service.fixtures'
+import { configure, refusal, seedAccounts, serviceOn } from './service.fixtures'
 
 /**
  * One matchup between two reconnaissance armies paying 15 VP a round of each kind, and a pack that deals no secondaries.
@@ -68,13 +64,7 @@ describe.skipIf(!process.env.DATABASE_URL)('appending a command through the serv
 
   /** Alice and Bob hold accounts; the service draws the last card still in a deck. */
   async function accounts() {
-    const operator = new ProductOperator(fresh.database)
-    const repository = new ProductRepository(new AccountRepository(fresh.database), operator)
-    const service = new PraetoriumService(
-      repository,
-      () => Date.now(),
-      (limit) => limit - 1,
-    )
+    const { operator, repository, service } = serviceOn(fresh.database, { randomIndex: (limit) => limit - 1 })
     const ids = { Alice: randomUUID(), Bob: randomUUID() }
     await seedAccounts(fresh.database, ids)
     const table = async (first: Command = configure(), draft = false) =>

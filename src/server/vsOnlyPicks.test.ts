@@ -8,7 +8,15 @@ import { unitIdsIn } from '../shared/cataloguePicker'
 import { pickerUnitsFor } from '../shared/pickerUnits'
 import type { VsLoaded } from '../shared/vsLoaded'
 import { vsCurrentOf } from '../shared/vsCurrent'
-import { gladiusList, intercessorSquad, spaceMarines, VS_ONLY_RULES_VERSION, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
+import {
+  gladiusList,
+  intercessorSquad,
+  pricedUnit,
+  spaceMarines,
+  VS_ONLY_RULES_VERSION,
+  vsOnlyCatalogue,
+  vsOnlyLoaded,
+} from './vsOnly.fixtures'
 import { record } from '../core/vsRecord.fixtures'
 
 const loaded = vsOnlyCatalogue()
@@ -74,13 +82,7 @@ describe('a native VS pick with no BSData definitions', () => {
           {
             id: spaceMarines.faction,
             detachments: [],
-            units: [
-              {
-                id: intercessorSquad.unit,
-                name: 'Intercessor Squad',
-                tiers: [{ copies: { from: 1 }, costs: [{ models: 5, points: 90 }] }],
-              },
-            ],
+            units: [pricedUnit(intercessorSquad.unit, 'Intercessor Squad', 5, 90)],
           },
         ],
       }),
@@ -107,7 +109,7 @@ describe('the picker of a catalogue with no BSData definitions', () => {
           {
             id: spaceMarines.faction,
             detachments: [],
-            units: [{ id: added, name: 'Test Reivers', tiers: [{ copies: { from: 1 }, costs: [{ models: 5, points: 80 }] }] }],
+            units: [pricedUnit(added, 'Test Reivers', 5, 80)],
           },
         ],
       }),
@@ -142,7 +144,7 @@ describe('the picker of a catalogue with no BSData definitions', () => {
           {
             id: 'imperial-agents',
             detachments: [],
-            units: [{ id: ally, name: 'Exaction Squad', tiers: [{ copies: { from: 1 }, costs: [{ models: 10, points: 90 }] }] }],
+            units: [pricedUnit(ally, 'Exaction Squad', 10, 90)],
           },
         ],
       }),

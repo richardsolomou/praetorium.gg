@@ -6,7 +6,7 @@ import type { ReferenceCorpus } from './referenceCorpus'
 import { missionMatchup, referenceRecord, referenceUnits, referenceFaction } from './referenceService'
 import type { LoadedRules } from '../shared/rules'
 import { editionCatalogueId } from '../core/catalogueEdition'
-import { spaceMarines, intercessorSquad, VS_ONLY_RULES_VERSION, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
+import { intercessorSquad, pricedUnit, spaceMarines, VS_ONLY_RULES_VERSION, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
 import { record } from '../core/vsRecord.fixtures'
 
 const lordsCorpus = (): ReferenceCorpus => ({
@@ -40,16 +40,16 @@ const lordsCorpus = (): ReferenceCorpus => ({
 })
 
 /** A one-model unit of `faction` a release defines and prices at 60 points, as `vsOnlyLoaded` takes it. */
-const pricedUnit = (id: string, name: string, faction: string, keywords: string[]) => ({
+const pricedRecords = (id: string, name: string, faction: string, keywords: string[]) => ({
   definitions: {
     unit: { [id]: record(name, { faction, coreAbilities: [], factionKeywords: [keywords.at(-1)!], keywords, sizes: [1] }) },
     model: { [`${id}.model`]: record(name, { unit: id, min: 1, max: 1, wargear: {} }) },
   },
-  factions: [{ id: faction, detachments: [], units: [{ id, name, tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 60 }] }] }] }],
+  factions: [{ id: faction, detachments: [], units: [pricedUnit(id, name, 1, 60)] }],
 })
 
 const chaplain = 'space-marines.reliquary-chaplain'
-const reliquaryChaplain = pricedUnit(chaplain, 'Reliquary Chaplain', spaceMarines.faction, ['INFANTRY', 'CHARACTER', 'ADEPTUS ASTARTES'])
+const reliquaryChaplain = pricedRecords(chaplain, 'Reliquary Chaplain', spaceMarines.faction, ['INFANTRY', 'CHARACTER', 'ADEPTUS ASTARTES'])
 
 /** The reference corpus of a Space Marines book that files the Intercessor Squad's page, and `copies` filed elsewhere. */
 const spaceMarinesCorpus = (...copies: object[]) =>
@@ -118,7 +118,7 @@ it("cites an ally's page under the book of its VS Data faction when no BSData bo
   const callidus = { entryId: '8d21-12d5-3726-38c8', unit: 'imperial-agents.callidus-assassin' }
   const agentsBook = 'b00-cd86-4b4c-97ba'
   const custodesBook = '1f19-6509-d906-ca10'
-  const assassin = pricedUnit(callidus.unit, 'Callidus Assassin', 'imperial-agents', ['INFANTRY', 'CHARACTER', 'IMPERIAL AGENTS'])
+  const assassin = pricedRecords(callidus.unit, 'Callidus Assassin', 'imperial-agents', ['INFANTRY', 'CHARACTER', 'IMPERIAL AGENTS'])
   const loaded = vsOnlyCatalogue(
     vsOnlyLoaded({
       ...assassin,
@@ -155,7 +155,7 @@ it("cites an ally's page under the book of its VS Data faction when no BSData bo
 it("cites an ally's page in a current book of plain ID, whatever entry ID that book lists it by", () => {
   const reaver = { allied: '3d92-c50-b2c2-1635', own: 'e20a-8101-443d-6ae8', unit: 'titan-legions.reaver-titan' }
   const titans = 'bdc0-c0d-72d7-87e2'
-  const titan = pricedUnit(reaver.unit, 'Reaver Titan', 'titan-legions', ['VEHICLE', 'ADEPTUS TITANICUS'])
+  const titan = pricedRecords(reaver.unit, 'Reaver Titan', 'titan-legions', ['VEHICLE', 'ADEPTUS TITANICUS'])
   const loaded = vsOnlyCatalogue(
     vsOnlyLoaded({
       ...titan,

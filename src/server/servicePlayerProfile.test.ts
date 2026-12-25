@@ -7,52 +7,43 @@ import type { FeedPage } from './services/battleFeedService'
 import type { BattleFilter } from '../core/battleFilter'
 import { PraetoriumService } from './service'
 
-it('shows a player’s battles in their profile to an anonymous reader', async () => {
-  const history = {
-    battle: { id: 'battle', token: 'token', createdAt: 0 },
-    players: NAMES.map((player, side) => ({ ...player, side, automated: false })),
-    log: log(...started(), [ALICE, { kind: 'end-battle', reason: 'conceded', concededBy: ALICE }]),
-  }
-  const repository = {
-    battlesSeatedBy: vi.fn().mockResolvedValue([battleCard(history)]),
-    currentStandingsView: vi.fn().mockResolvedValue(null),
-    claimStandingsRefresh: vi.fn().mockResolvedValue({ state: 'fresh', standings: '1' }),
-    ratingChanges: vi.fn().mockResolvedValue([]),
-    profilesByIds: vi.fn().mockResolvedValue(new Map()),
-  } as unknown as RepositoryPort
-  const service = new PraetoriumService(
-    repository,
+/** A battle Alice conceded to Bob. */
+const conceded = battleCard({
+  battle: { id: 'battle', token: 'token', createdAt: 0 },
+  players: NAMES.map((player, side) => ({ ...player, side, automated: false })),
+  log: log(...started(), [ALICE, { kind: 'end-battle', reason: 'conceded', concededBy: ALICE }]),
+})
+
+/** A profile service over a repository answering these reads. */
+const profileOver = (reads: object) =>
+  new PraetoriumService(
+    {
+      currentStandingsView: vi.fn().mockResolvedValue(null),
+      claimStandingsRefresh: vi.fn().mockResolvedValue({ state: 'fresh', standings: '1' }),
+      ratingChanges: vi.fn().mockResolvedValue([]),
+      profilesByIds: vi.fn().mockResolvedValue(new Map()),
+      ...reads,
+    } as unknown as RepositoryPort,
     () => 10,
     () => 0,
-  )
-  expect((await service.profileService.playerProfile(ALICE, null)).played).toBe(1)
+  ).profileService
+
+/** Alice's profile, read signed out, holding only `card`. */
+const profileWith = (card: ReturnType<typeof battleCard>, reads: object = {}) =>
+  profileOver({ battlesSeatedBy: vi.fn().mockResolvedValue([card]), ...reads }).playerProfile(ALICE, null)
+
+it('shows a player’s battles in their profile to an anonymous reader', async () => {
+  expect((await profileWith(conceded)).played).toBe(1)
 })
 
 it('shows how far the leaderboard says each profile battle moved each player’s rating', async () => {
-  const history = {
-    battle: { id: 'battle', token: 'token', createdAt: 0 },
-    players: NAMES.map((player, side) => ({ ...player, side, automated: false })),
-    log: log(...started(), [ALICE, { kind: 'end-battle', reason: 'conceded', concededBy: ALICE }]),
-  }
-  const repository = {
-    battlesSeatedBy: vi.fn().mockResolvedValue([battleCard(history)]),
-    currentStandingsView: vi.fn().mockResolvedValue(null),
-    claimStandingsRefresh: vi.fn().mockResolvedValue({ state: 'fresh', standings: '1' }),
-    ratingChanges: vi.fn().mockResolvedValue([{ token: 'token', changes: { [ALICE]: -12, bob: 12 } }]),
-    profilesByIds: vi.fn().mockResolvedValue(new Map()),
-  } as unknown as RepositoryPort
-  const service = new PraetoriumService(
-    repository,
-    () => 10,
-    () => 0,
-  )
-  const [battle] = (await service.profileService.playerProfile(ALICE, null)).battles
-
-  expect(battle?.ratingChanges).toEqual({ [ALICE]: -12, bob: 12 })
+  const changes = { [ALICE]: -12, bob: 12 }
+  const { battles } = await profileWith(conceded, { ratingChanges: vi.fn().mockResolvedValue([{ token: 'token', changes }]) })
+  expect(battles[0]?.ratingChanges).toEqual(changes)
 })
 
 function recordAgainst(opponent: { id: string; name: string }) {
-  const history = {
+  const card = battleCard({
     battle: { id: 'battle', token: 'token', createdAt: 0 },
     players: [
       { id: ALICE, name: 'Alice', image: null, side: 0, automated: false },
@@ -64,20 +55,8 @@ function recordAgainst(opponent: { id: string; name: string }) {
       [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
       [ALICE, { kind: 'end-battle', reason: 'conceded', concededBy: opponent.id }],
     ),
-  }
-  const repository = {
-    battlesSeatedBy: vi.fn().mockResolvedValue([battleCard(history)]),
-    currentStandingsView: vi.fn().mockResolvedValue(null),
-    claimStandingsRefresh: vi.fn().mockResolvedValue({ state: 'fresh', standings: '1' }),
-    ratingChanges: vi.fn().mockResolvedValue([]),
-    profilesByIds: vi.fn().mockResolvedValue(new Map()),
-  } as unknown as RepositoryPort
-  const service = new PraetoriumService(
-    repository,
-    () => 10,
-    () => 0,
-  )
-  return service.profileService.playerProfile(ALICE, null)
+  })
+  return profileWith(card)
 }
 
 it('counts a battle against a guest in the host’s record', async () => {
@@ -89,24 +68,8 @@ it('leaves a battle against a practice opponent out of the record', async () => 
 })
 
 it('reads a profile battle’s result from its player’s seat, not the reader’s', async () => {
-  const history = {
-    battle: { id: 'battle', token: 'token', createdAt: 0 },
-    at: 5,
-    players: NAMES.map((player, side) => ({ ...player, side, automated: false })),
-    log: log(...started(), [ALICE, { kind: 'end-battle', reason: 'conceded', concededBy: ALICE }]),
-  }
-  const repository = {
-    battlesInProfile: vi.fn().mockResolvedValue({ battles: [battleCard(history)], nextCursor: null }),
-    currentStandingsView: vi.fn().mockResolvedValue(null),
-    claimStandingsRefresh: vi.fn().mockResolvedValue({ state: 'fresh', standings: '1' }),
-    ratingChanges: vi.fn().mockResolvedValue([]),
-  } as unknown as RepositoryPort
-  const service = new PraetoriumService(
-    repository,
-    () => 10,
-    () => 0,
-  )
-  const { battles } = await service.profileService.playerBattles(ALICE, null, { filter: { result: { in: ['lost'], out: [] } } })
+  const profile = profileOver({ battlesInProfile: vi.fn().mockResolvedValue({ battles: [{ ...conceded, at: 5 }], nextCursor: null }) })
+  const { battles } = await profile.playerBattles(ALICE, null, { filter: { result: { in: ['lost'], out: [] } } })
 
   expect(battles.map((battle) => battle.token)).toEqual(['token'])
 })
@@ -116,15 +79,10 @@ const range = (count: number, first: number) => Array.from({ length: count }, (_
 
 /** Counts over a profile feed of a battle Alice conceded at each of `ats`, paged newest first as the repository pages it. */
 const profileCounts = (ats: readonly number[], filter: BattleFilter = {}) => {
-  const card = battleCard({
-    battle: { id: 'battle', token: 'token', createdAt: 0 },
-    players: NAMES.map((player, side) => ({ ...player, side, automated: false })),
-    log: log(...started(), [ALICE, { kind: 'end-battle', reason: 'conceded', concededBy: ALICE }]),
-  })
   const cards = ats
     .toSorted((a, b) => b - a)
-    .map((at, index) => ({ ...card, battle: { ...card.battle, id: `battle-${index}`, token: `token-${index}` }, at }))
-  const repository = {
+    .map((at, index) => ({ ...conceded, battle: { ...conceded.battle, id: `battle-${index}`, token: `token-${index}` }, at }))
+  return profileOver({
     battlesInProfile: vi.fn(async (_userId: string, _viewerId: string | null, read: FeedPage) => {
       const older = cards.filter(
         ({ at, battle }) => !read.before || at < read.before.at || (at === read.before.at && battle.id < read.before.id),
@@ -132,12 +90,7 @@ const profileCounts = (ats: readonly number[], filter: BattleFilter = {}) => {
       const page = older.slice(0, read.limit)
       return { battles: page, nextCursor: older.length > page.length ? { at: page.at(-1)!.at, id: page.at(-1)!.battle.id } : null }
     }),
-  } as unknown as RepositoryPort
-  return new PraetoriumService(
-    repository,
-    () => 10,
-    () => 0,
-  ).profileService.playerBattleCounts(ALICE, null, filter)
+  }).playerBattleCounts(ALICE, null, filter)
 }
 
 it('counts a profile’s battles from its player’s seat, not the reader’s', async () => {

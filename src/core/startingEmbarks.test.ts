@@ -58,7 +58,6 @@ describe('starting embarks', () => {
 
   it('drops a starting embark in a transport whose capacity cannot be read', () => {
     const command = rosterWithRhino(10, { u0: 'rhino' })
-    if (command.kind !== 'attach-roster') throw new Error('expected attach-roster')
     command.roster.built.units[2]!.transportRule = 'This model has a transport capacity of 10 models from 2 units.'
     expect(startingEmbarks(fieldedUnits(command.roster.built.units))[0]?.startingEmbarkRefused).toBe(
       'this transport has no known model capacity',
@@ -102,33 +101,18 @@ describe('starting embarks after an edit', () => {
   /** Two five-model squads starting in a ten-model Rhino. */
   const squads = (edit: (units: SubmittedUnit[]) => void) => {
     const command = rosterWithRhino(10, { u0: 'rhino', u1: 'rhino' })
-    if (command.kind !== 'attach-roster') throw new Error('expected attach-roster')
     const units = structuredClone(command.roster.built.units)
     edit(units)
     return fieldedUnits(units)
   }
   const refused = (units: UnitState[]) => units.flatMap((unit) => (unit.startingEmbarkRefused ? [unit.key] : []))
 
-  it('disembarks the first squad when it grows', () => {
-    expect(
-      refused(
-        startingEmbarks(
-          squads((units) => (units[0]!.models = 6)),
-          ['u0'],
-        ),
-      ),
-    ).toEqual(['u0'])
-  })
-
-  it('disembarks the second squad when it grows', () => {
-    expect(
-      refused(
-        startingEmbarks(
-          squads((units) => (units[1]!.models = 6)),
-          ['u1'],
-        ),
-      ),
-    ).toEqual(['u1'])
+  it.each([
+    ['first', 0],
+    ['second', 1],
+  ])('disembarks the %s squad when it grows', (_place, index) => {
+    const army = squads((units) => (units[index]!.models = 6))
+    expect(refused(startingEmbarks(army, [`u${index}`]))).toEqual([`u${index}`])
   })
 
   it('disembarks the unit a character joins when it no longer fits', () => {
@@ -145,7 +129,6 @@ describe('starting embarks after an edit', () => {
 describe('starting embark refusal', () => {
   const units = (capacity: number, embarks: Record<string, string>) => {
     const command = rosterWithRhino(capacity, embarks)
-    if (command.kind !== 'attach-roster') throw new Error('expected attach-roster')
     return fieldedUnits(command.roster.built.units)
   }
 

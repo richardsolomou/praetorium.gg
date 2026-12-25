@@ -155,6 +155,13 @@ const seedFactions: Factions = [
   },
 ]
 
+/** The points row of a unit bought at one size, at one price for every copy. */
+export const pricedUnit = (id: string, name: string, models: number, points: number) => ({
+  id,
+  name,
+  tiers: [{ copies: { from: 1 }, costs: [{ models, points }] }],
+})
+
 /** Each added row replaces the one of its ID in place; the rest follow. */
 const byId = <T extends { id: string }>(rows: readonly T[], added: readonly T[]) => [
   ...rows.map((row) => added.find((candidate) => candidate.id === row.id) ?? row),
@@ -234,6 +241,12 @@ export function vsOnlyProfiled(loaded: VsLoaded = vsOnlyLoaded(), revision?: str
     vsProfiles: vsProfilesIndex(vsRosterDefinitions(loaded.vsRoster!), {}, null, [], () => undefined),
   }
 }
+
+/** `loaded`, which keeps the records of `earlier` for the lists built on them, as the version `earlier`. */
+export const withEarlier = <T extends VsLoaded>(loaded: T, earlier: VsLoaded) => ({
+  ...loaded,
+  vsRosterIn: (version: string) => (version === 'earlier' ? (earlier.vsRoster ?? null) : null),
+})
 
 /** Joins each kind's records, but a faction's points come from one part alone. */
 export function joinedRecords(...parts: VsOnlyRecords[]): VsOnlyRecords {
@@ -328,11 +341,7 @@ export const gravisCaptainRecords: VsOnlyRecords = {
   },
 }
 
-export const gravisCaptainPoints = {
-  id: gravisCaptain.unit,
-  name: 'Captain in Gravis Armour',
-  tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 90 }] }],
-}
+export const gravisCaptainPoints = pricedUnit(gravisCaptain.unit, 'Captain in Gravis Armour', 1, 90)
 
 /** `later` renames both their guns, so a test can tell a frozen read (`fielded`) from today's catalogue. */
 export function ledSquadReleases(): { fielded: LoadedCatalogue; later: LoadedCatalogue } {

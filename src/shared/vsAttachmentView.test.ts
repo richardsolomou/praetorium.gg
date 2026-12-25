@@ -1,17 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { vsDataDefinitions } from '../core/vsDataConstruction'
+import { record, releaseOf } from '../core/vsRecord.fixtures'
 import { vsAttachmentView, vsLetsJoin } from './vsAttachmentView'
 import { vsCurrentOf } from './vsCurrent'
 import { vsRosterData } from './vsDataLegality'
 
-const record = (name: string, data: Record<string, unknown>) => ({ name, data })
 const unit = (name: string, keywords: string[] = []) => record(name, { faction: 'test', keywords, sizes: [1] })
 const construction = {
-  release: 'test',
-  rulesVersion: { edition: '11th', update: 'MFM 1.6' },
-  unavailable: ['test.retired'],
-  points: [],
-  definitions: {
+  ...releaseOf({
     unit: {
       'test.lord': unit('Lord'),
       'test.chosen': unit('Chosen', ['INFANTRY']),
@@ -44,7 +40,8 @@ const construction = {
       'test.judiciar': record('Judiciar', { unit: 'test.judiciar', leads: ['test.chosen'], supports: ['test.raiders'] }),
       'test.retired': record('Retired', { unit: 'test.retired', leads: ['test.chosen'] }),
     },
-  },
+  }),
+  unavailable: ['test.retired'],
 }
 const definitions = vsDataDefinitions(construction)
 const view = vsAttachmentView(definitions)

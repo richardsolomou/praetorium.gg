@@ -1,20 +1,16 @@
 import { expect, it } from 'vitest'
 import { vsDataDefinitions } from '../core/vsDataConstruction'
+import { record, releaseOf } from '../core/vsRecord.fixtures'
 import { vsProfilesIndex, vsUnitOf } from './vsDataProfiles'
 
 const unit = 'test.squad'
-const record = (name: string, data: Record<string, unknown>) => ({ name, data })
 const STATS = { movement: 6, toughness: 4, save: 3, wounds: 2, leadership: 6, objectiveControl: 2 }
 const RIFLE = { range: 24, attacks: 2, skill: 3, strength: 4, armourPenetration: 0, damage: 1 }
 
 function indexOf(definitions: Record<string, Record<string, { name: string; data: Record<string, unknown> }>>, datasheet = 'Squad') {
   return vsProfilesIndex(
-    vsDataDefinitions({
-      release: 'test',
-      rulesVersion: { edition: '11th', update: 'MFM 1.6' },
-      unavailable: [],
-      points: [],
-      definitions: {
+    vsDataDefinitions(
+      releaseOf({
         unit: { [unit]: record('Squad', { faction: 'test', keywords: [], sizes: [5] }) },
         model: {
           [`${unit}.trooper`]: record('Trooper', { unit, min: 4, max: 4, wargear: {} }),
@@ -22,8 +18,8 @@ function indexOf(definitions: Record<string, Record<string, { name: string; data
         },
         ...definitions,
         wargear: { [`${unit}.rifle`]: record('Rifle', {}), ...definitions.wargear },
-      },
-    }),
+      }),
+    ),
     { entry: unit },
     null,
     ['Rapid Fire', 'Assault'],

@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { hash } from 'node:crypto'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PROFILE_IMAGE_MAX_LENGTH } from '../authConfig'
 import { isStoredProfileImageUrl, storeProfileImage, storeProfileImageFromUrl } from './avatarStorage'
 
@@ -16,23 +17,19 @@ const STORE = { publicBaseUrl: PUBLIC_BASE_URL, head: vi.fn(), put: vi.fn() }
 const WEBP_BYTES = Buffer.from('RIFF\0\0\0\0WEBP')
 const WEBP = `data:image/webp;base64,${WEBP_BYTES.toString('base64')}`
 
+beforeEach(() => configuredObjectStore.mockReturnValue(STORE))
 afterEach(() => vi.clearAllMocks())
 
 describe('storeProfileImage', () => {
-  it('rejects a format outside the allowed raster types', async () => {
-    configuredObjectStore.mockReturnValue(STORE)
-    await expect(storeProfileImage('data:image/svg+xml;base64,PHN2Zy8+')).rejects.toThrow('Choose a JPEG, PNG or WebP profile picture.')
-    expect(putIfAbsent).not.toHaveBeenCalled()
-  })
-
-  it('rejects bytes that do not match the declared format', async () => {
-    configuredObjectStore.mockReturnValue(STORE)
-    await expect(storeProfileImage('data:image/webp;base64,YXZhdGFy')).rejects.toThrow('Choose a JPEG, PNG or WebP profile picture.')
+  it.each([
+    ['a format outside the allowed raster types', 'data:image/svg+xml;base64,PHN2Zy8+'],
+    ['bytes that do not match the declared format', 'data:image/webp;base64,YXZhdGFy'],
+  ])('rejects %s', async (_case, dataUrl) => {
+    await expect(storeProfileImage(dataUrl)).rejects.toThrow('Choose a JPEG, PNG or WebP profile picture.')
     expect(putIfAbsent).not.toHaveBeenCalled()
   })
 
   it('rejects a payload over the configured length before touching storage', async () => {
-    configuredObjectStore.mockReturnValue(STORE)
     await expect(storeProfileImage(`data:image/png;base64,${'a'.repeat(PROFILE_IMAGE_MAX_LENGTH)}`)).rejects.toThrow(
       'Choose a JPEG, PNG or WebP profile picture.',
     )
@@ -45,17 +42,9 @@ describe('storeProfileImage', () => {
   })
 
   it('uploads under a content-addressed key and returns its public URL', async () => {
-    configuredObjectStore.mockReturnValue(STORE)
-    const url = await storeProfileImage(WEBP)
-    expect(url).toMatch(/^https:\/\/s3\.praetorium\.gg\/avatars\/[0-9a-f]{64}\.webp$/)
-    expect(putIfAbsent).toHaveBeenCalledWith(STORE, expect.stringContaining('avatars/'), WEBP_BYTES, 'image/webp')
-  })
-
-  it('gives identical bytes the same key every time', async () => {
-    configuredObjectStore.mockReturnValue(STORE)
-    const first = await storeProfileImage(WEBP)
-    const second = await storeProfileImage(WEBP)
-    expect(first).toBe(second)
+    const key = `avatars/${hash('sha256', WEBP_BYTES)}.webp`
+    expect(await storeProfileImage(WEBP)).toBe(`${PUBLIC_BASE_URL}/${key}`)
+    expect(putIfAbsent).toHaveBeenCalledWith(STORE, key, WEBP_BYTES, 'image/webp')
   })
 })
 
@@ -71,7 +60,6 @@ describe('storeProfileImageFromUrl', () => {
   })
 
   it('only contacts provider avatar origins', async () => {
-    configuredObjectStore.mockReturnValue(STORE)
     const request = vi.fn()
     vi.stubGlobal('fetch', request)
     await storeProfileImageFromUrl('https://example.test/avatar.png')
@@ -79,7 +67,6 @@ describe('storeProfileImageFromUrl', () => {
   })
 
   it('downloads and uploads under a content-addressed key', async () => {
-    configuredObjectStore.mockReturnValue(STORE)
     const bytes = Buffer.from('89504e470d0a1a0a', 'hex')
     vi.stubGlobal(
       'fetch',
@@ -94,56 +81,30 @@ describe('storeProfileImageFromUrl', () => {
     expect(putIfAbsent).toHaveBeenCalledWith(STORE, expect.stringContaining('avatars/'), bytes, 'image/png')
   })
 
-  it('returns null for a fetch that fails outright', async () => {
-    configuredObjectStore.mockReturnValue(STORE)
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => {
-        throw new Error('network error')
-      }),
-    )
+  it.each([
+    ['a fetch that fails outright', () => Promise.reject(new Error('network error'))],
+    ['a non-OK response', async () => new Response(null, { status: 404 })],
+    [
+      'a content type outside the allowed raster types',
+      async () => new Response('<svg/>', { status: 200, headers: { 'content-type': 'image/svg+xml' } }),
+    ],
+  ])('returns null for %s', async (_case, answer) => {
+    vi.stubGlobal('fetch', answer)
     expect(await storeProfileImageFromUrl('https://avatars.githubusercontent.com/avatar.png')).toBeNull()
-    expect(putIfAbsent).not.toHaveBeenCalled()
-  })
-
-  it('returns null for a non-OK response', async () => {
-    configuredObjectStore.mockReturnValue(STORE)
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => new Response(null, { status: 404 })),
-    )
-    expect(await storeProfileImageFromUrl('https://avatars.githubusercontent.com/avatar.png')).toBeNull()
-  })
-
-  it('returns null for a content type outside the allowed raster types', async () => {
-    configuredObjectStore.mockReturnValue(STORE)
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => new Response(Buffer.from('<svg/>'), { status: 200, headers: { 'content-type': 'image/svg+xml' } })),
-    )
-    expect(await storeProfileImageFromUrl('https://avatars.githubusercontent.com/avatar.svg')).toBeNull()
     expect(putIfAbsent).not.toHaveBeenCalled()
   })
 })
 
 describe('isStoredProfileImageUrl', () => {
-  it('accepts a URL this module could have produced', () => {
-    expect(isStoredProfileImageUrl(`${PUBLIC_BASE_URL}/avatars/${'a'.repeat(64)}.webp`)).toBe(true)
-  })
+  const key = 'a'.repeat(64)
 
-  it('accepts a legacy avatar URL until saved profiles are updated', () => {
-    expect(isStoredProfileImageUrl(`https://s3.praetorium.gg/praetorium/avatars/${'a'.repeat(64)}.webp`)).toBe(true)
-  })
-
-  it('rejects a data URL, which is a fresh upload rather than something already stored', () => {
-    expect(isStoredProfileImageUrl('data:image/webp;base64,YXZhdGFy')).toBe(false)
-  })
-
-  it('rejects a URL under a different origin, however plausible its path looks', () => {
-    expect(isStoredProfileImageUrl(`https://evil.example/avatars/${'a'.repeat(64)}.webp`)).toBe(false)
-  })
-
-  it('rejects a same-origin URL whose key is not a content hash', () => {
-    expect(isStoredProfileImageUrl(`${PUBLIC_BASE_URL}/avatars/not-a-hash.webp`)).toBe(false)
+  it.each([
+    ['accepts a URL this module could have produced', `${PUBLIC_BASE_URL}/avatars/${key}.webp`, true],
+    ['accepts a legacy avatar URL saved profiles still hold', `https://s3.praetorium.gg/praetorium/avatars/${key}.webp`, true],
+    ['rejects a data URL, which is a fresh upload', 'data:image/webp;base64,YXZhdGFy', false],
+    ['rejects a URL under a different origin, however plausible its path looks', `https://evil.example/avatars/${key}.webp`, false],
+    ['rejects a same-origin URL whose key is not a content hash', `${PUBLIC_BASE_URL}/avatars/not-a-hash.webp`, false],
+  ])('%s', (_case, url, stored) => {
+    expect(isStoredProfileImageUrl(url)).toBe(stored)
   })
 })

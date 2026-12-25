@@ -3,32 +3,20 @@ import { admitsHost, attachmentRefusals, beforeHostChoices, inArmy } from './att
 import { attachedUnit } from './attachedUnits'
 
 describe('the unit an attachment makes', () => {
-  // A Leader and a supporting character on one bodyguard unit: all three are one
-  // unit, so each of them counts the other two.
+  // A Leader and a supporting character on one bodyguard unit are one unit, so each of them counts the other two.
   const attached = [{}, { attachedTo: 0 }, { attachedTo: 0 }]
-
-  it('counts the host and everything else joined to it', () => {
-    expect(attachedUnit(attached, 1)).toEqual([0, 2])
-    expect(attachedUnit(attached, 2)).toEqual([0, 1])
-  })
-
-  it('counts everything joined to a host, from the host', () => {
-    expect(attachedUnit(attached, 0)).toEqual([1, 2])
-  })
-
-  it('leaves a unit standing on its own alone', () => {
-    expect(attachedUnit([{}, { attachedTo: 0 }, {}], 2)).toEqual([])
-  })
-
   // A Loyal Protector joins a Command Squad, which can then lead its bodyguard unit.
-  const protected_ = [{}, { attachedTo: 0 }, { attachedTo: 1 }]
+  const chained = [{}, { attachedTo: 0 }, { attachedTo: 1 }]
 
-  it('counts a character joined to an attached character with the whole unit', () => {
-    expect(attachedUnit(protected_, 2)).toEqual([0, 1])
-  })
-
-  it('counts a character joined to an attached character from the bodyguard', () => {
-    expect(attachedUnit(protected_, 0)).toEqual([1, 2])
+  it.each([
+    ['the host and everything else joined to it, from the first character', attached, 1, [0, 2]],
+    ['the host and everything else joined to it, from the second character', attached, 2, [0, 1]],
+    ['everything joined to a host, from the host', attached, 0, [1, 2]],
+    ['nothing for a unit standing on its own', [{}, { attachedTo: 0 }, {}], 2, []],
+    ['the whole unit, from a character joined to an attached character', chained, 2, [0, 1]],
+    ['a character joined to an attached character, from the bodyguard', chained, 0, [1, 2]],
+  ])('counts %s', (_title, units, position, others) => {
+    expect(attachedUnit(units, position)).toEqual(others)
   })
 })
 

@@ -1,5 +1,15 @@
 import { expect, test, type Page } from './test'
-import { armyPlace, savedArmy, setupRow, sideCard, waitForRosterSave, openRosterSetup, practiceBattle, desktopContext } from './account'
+import {
+  armyPlace,
+  savedArmy,
+  setupRow,
+  sideCard,
+  waitForRosterSave,
+  openRosterSetup,
+  reviewRosterSetup,
+  practiceBattle,
+  desktopContext,
+} from './account'
 import { expectNoHorizontalOverflow } from './builder.harness'
 import { screenshot } from './screenshots'
 
@@ -13,10 +23,7 @@ async function openArmy(page: Page, name: string) {
 async function setBudget(page: Page, budget: string) {
   const setup = await openRosterSetup(page)
   await setup.getByLabel('Points limit').fill(budget)
-  await setup.getByRole('button', { name: 'Review changes' }).click()
-  const review = page.getByRole('dialog', { name: 'Review roster changes' })
-  await expect(review.getByLabel('Roster change preview')).toBeVisible()
-  return review
+  return reviewRosterSetup(setup)
 }
 
 const phone = { width: 390, height: 900 }

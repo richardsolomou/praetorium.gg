@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { combatRuleChoices, combatRuleDefault, combatRuleRecord } from '../core/combatRules'
+import { combatRuleChoices, combatRuleDefault, combatRuleNotCalculated } from '../core/combatRules'
 import type { CombatFacts } from '../core/combatReading'
 import { bookOf, categories } from './catalogue.fixtures'
 import type { LoadedRules } from '../shared/rules'
@@ -200,7 +200,7 @@ describe("the rules a list's army, its bought Detachment and their Stratagems br
   it('lists a Stratagem its record reads nothing for in both phases, as not calculated', () => {
     const read = fought()
     const feint = read.find((rule) => rule.name === 'Feint')
-    expect([feint?.phases, combatRuleRecord([read], {}).unsupported.includes('Feint')]).toEqual([['ranged', 'melee'], true])
+    expect([feint?.phases, combatRuleNotCalculated(feint!, ['attacker', 'defender'])]).toEqual([['ranged', 'melee'], true])
   })
 
   it('offers a Stratagem that lets destroyed models fight, off until the player uses it, and lists one that only slows an enemy', () => {
@@ -211,7 +211,9 @@ describe("the rules a list's army, its bought Detachment and their Stratagems br
       ['Destroyed models fight on 4+, as their unit does'],
       ['melee'],
     ])
-    expect(combatRuleRecord([read], {}).unsupported).toContain('Snare')
+    expect(read.filter((rule) => rule.name === 'Snare').map((rule) => combatRuleNotCalculated(rule, ['attacker', 'defender']))).toEqual([
+      true,
+    ])
   })
 
   it('marks Feint, whose record holds no facts, as unrecorded, but not Ambush, whose record holds its combat back', () =>
@@ -296,7 +298,7 @@ describe("a unit's own VS Data records without a reading", () => {
   it('lists each gap as not calculated and unrecorded, as the army rule of that record is', () =>
     expect(
       rosterCombatant(loaded, null, { ...list, picks: [{ entryId, vs: vsFirstPickOf(loaded, list, entryId)! }], pickIndex: 0 })!
-        .rules.filter((rule) => combatRuleRecord([[rule]], {}).unsupported.length)
+        .rules.filter((rule) => combatRuleNotCalculated(rule, ['attacker', 'defender']))
         .map(({ name, unrecorded }) => [name, Boolean(unrecorded)]),
     ).toEqual([
       ['Vigil', true],

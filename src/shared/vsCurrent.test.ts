@@ -2,25 +2,19 @@ import { describe, expect, it } from 'vitest'
 import { vsCurrentOf } from './vsCurrent'
 import { vsRosterData } from './vsDataLegality'
 import { vsDefinitionsOf } from './vsDataBuild'
-import { record } from '../core/vsRecord.fixtures'
+import { record, releaseOf } from '../core/vsRecord.fixtures'
 
 const roster = () =>
   vsRosterData(
-    {
-      release: 'v0.1.0',
-      rulesVersion: { edition: '11th', update: 'test' },
-      unavailable: [],
-      points: [],
-      definitions: {
-        faction: { host: record('Host', {}), other: record('Other', {}) },
-        unit: {
-          'host.squad': record('Squad', { faction: 'host', keywords: ['INFANTRY'], sizes: [5] }),
-          'other.squad': record('Squad', { faction: 'other', keywords: ['INFANTRY'], sizes: [5] }),
-          'host.beast': record('Beast', { faction: 'host', keywords: ['MONSTER'], sizes: [1] }),
-        },
-        detachment: { 'host.vanguard': record('Vanguard', { faction: 'host' }), 'host.wall': record('Wall', { faction: 'host' }) },
+    releaseOf({
+      faction: { host: record('Host', {}), other: record('Other', {}) },
+      unit: {
+        'host.squad': record('Squad', { faction: 'host', keywords: ['INFANTRY'], sizes: [5] }),
+        'other.squad': record('Squad', { faction: 'other', keywords: ['INFANTRY'], sizes: [5] }),
+        'host.beast': record('Beast', { faction: 'host', keywords: ['MONSTER'], sizes: [1] }),
       },
-    },
+      detachment: { 'host.vanguard': record('Vanguard', { faction: 'host' }), 'host.wall': record('Wall', { faction: 'host' }) },
+    }),
     {
       books: { 'cat-host': 'host', 'cat-other': 'other' },
       // A Detachment can be filed under its own ID and under IDs scoped to a book, as BSData copies one into each chapter.

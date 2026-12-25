@@ -4,35 +4,25 @@ import type { AttachmentParty } from './attach'
 
 const host: AttachmentParty = { name: 'Bodyguard', attachment: null }
 const leader = { id: 'leader', name: 'Captain', attachment: { kind: 'leader' as const, targets: ['Bodyguard'] } }
+const support = { ...leader, id: 'support', attachment: { kind: 'support' as const, targets: ['Bodyguard'] } }
 const bodyguard = { id: 'host', ...host }
 
 describe('new units that could join a roster unit', () => {
-  it('finds a compatible leader by its attachment rules', () => {
-    expect(newJoiners([leader], [{ key: 7 }], [host], 0)).toEqual([leader])
-  })
-
-  it('does not mistake a name for a relationship', () => {
-    expect(newJoiners([{ ...leader, name: 'Bodyguard Captain', attachment: null }], [{ key: 7 }], [host], 0)).toEqual([])
-  })
-
-  it('excludes a leader that names a different bodyguard', () => {
-    expect(newJoiners([{ ...leader, attachment: { kind: 'leader', targets: ['Other'] } }], [{ key: 7 }], [host], 0)).toEqual([])
-  })
-
-  it('offers compatible support alongside leaders', () => {
-    const support = { ...leader, id: 'support', attachment: { kind: 'support' as const, targets: ['Bodyguard'] } }
-    expect(newJoiners([support], [{ key: 7 }], [host], 0).map((unit) => unit.id)).toEqual(['support'])
-  })
-
-  it('offers nothing once the only leader slot is full and the unit takes no support', () => {
-    expect(newJoiners([leader], [{ key: 7 }, { key: 8, attachedTo: 7 }], [host, leader], 0)).toEqual([])
+  it.each([
+    ['finds a compatible leader by its attachment rules', leader, true],
+    ['offers compatible support alongside leaders', support, true],
+    ['does not mistake a name for a relationship', { ...leader, name: 'Bodyguard Captain', attachment: null }, false],
+    [
+      'excludes a leader that names a different bodyguard',
+      { ...leader, attachment: { kind: 'leader' as const, targets: ['Other'] } },
+      false,
+    ],
+  ])('%s', (_title, candidate, offered) => {
+    expect(newJoiners([candidate], [{ key: 7 }], [host], 0)).toEqual(offered ? [candidate] : [])
   })
 
   it('offers only support while the leader slot is full and the support slot is free', () => {
-    const support = { ...leader, id: 'support', attachment: { kind: 'support' as const, targets: ['Bodyguard'] } }
-    expect(newJoiners([leader, support], [{ key: 7 }, { key: 8, attachedTo: 7 }], [host, leader], 0).map((unit) => unit.id)).toEqual([
-      'support',
-    ])
+    expect(newJoiners([leader, support], [{ key: 7 }, { key: 8, attachedTo: 7 }], [host, leader], 0)).toEqual([support])
   })
 
   it('honours a bodyguard that permits more than one leader', () => {

@@ -38,13 +38,13 @@ const reconRecords: VsDataConstruction['definitions'] = {
     [id('recon-sergeant')]: record('Recon Sergeant', {
       max: 1,
       min: 1,
-      unit: 'astra-militarum.cadian-recon-squad',
+      unit,
       wargear: { [id('close-combat-weapon')]: 1, [id('lasgun')]: 1 },
     }),
     [id('recon-trooper')]: record('Recon Trooper', {
       max: 9,
       min: 9,
-      unit: 'astra-militarum.cadian-recon-squad',
+      unit,
       wargear: { [id('close-combat-weapon')]: 1, [id('lasgun')]: 1 },
     }),
   },
@@ -62,7 +62,7 @@ const reconRecords: VsDataConstruction['definitions'] = {
       choose: { max: 1, min: 0 },
       per: 'carrier',
       replaces: { [id('lasgun')]: 1 },
-      unit: 'astra-militarum.cadian-recon-squad',
+      unit,
     }),
     [id('recon-trooper-loadout')]: record('Recon Trooper wargear', {
       caps: [{ choices: [id('vox-caster-and-vox-relay-beacon')], max: 1 }],
@@ -70,7 +70,7 @@ const reconRecords: VsDataConstruction['definitions'] = {
       choices: [id('vox-caster-and-vox-relay-beacon')],
       choose: { max: 1, min: 0 },
       per: 'carrier',
-      unit: 'astra-militarum.cadian-recon-squad',
+      unit,
     }),
   },
   wargear: {
@@ -110,20 +110,14 @@ function armed(swaps: Record<string, number>) {
 }
 
 describe('a Cadian Recon Squad added to a list', () => {
-  it('takes a weapons team alongside a long-las, as the official app does', () => {
-    expect(armed({ ...weaponsTeam, [id('long-las')]: 1 })).toEqual([])
-  })
+  it.each([
+    ['a weapons team alongside a long-las, as the official app does', { ...weaponsTeam, [id('long-las')]: 1 }],
+    ['two long-las without a weapons team', { [id('long-las')]: 2 }],
+  ])('takes %s', (_, swaps) => expect(armed(swaps)).toEqual([]))
 
-  it('takes two long-las without a weapons team', () => {
-    expect(armed({ [id('long-las')]: 2 })).toEqual([])
-  })
-
-  // Each refusal breaks one limit alone, so losing any one of them fails its own test.
-  it('refuses a second missile launcher', () => {
-    expect(armed({ [id('laspistol-and-missile-launcher')]: 2 })).toHaveLength(1)
-  })
-
-  it('refuses a second long-las beside the missile launcher', () => {
-    expect(armed({ [id('laspistol-and-missile-launcher')]: 1, [id('long-las')]: 2 })).toHaveLength(1)
-  })
+  // Each refusal breaks one limit alone, so losing any one of them fails its own case.
+  it.each([
+    ['a second missile launcher', { [id('laspistol-and-missile-launcher')]: 2 }],
+    ['a second long-las beside the missile launcher', { [id('laspistol-and-missile-launcher')]: 1, [id('long-las')]: 2 }],
+  ])('refuses %s', (_, swaps) => expect(armed(swaps)).toHaveLength(1))
 })

@@ -51,6 +51,12 @@ vi.mock('@tanstack/react-start', () => {
 })
 
 const invokeAction = syncAction as unknown as (input: { data: Parameters<typeof syncAction>[0]['data'] }) => ReturnType<typeof syncAction>
+/** A device holding `state`, whose queued operations `send` answers. */
+function deviceHolding(state: LocalState, send: ConstructorParameters<typeof SyncEngine>[1]) {
+  let held = state
+  const engine = new SyncEngine(savingAtOnce({ read: async () => held, change: async (update) => (held = update(held)) }), send, () => {})
+  return { engine, state: () => held }
+}
 function creation(kind: 'createBattle' | 'createSealedEventBattle') {
   return {
     owner: 'actor',
@@ -66,17 +72,12 @@ it.each(['createBattle', 'createSealedEventBattle'] as const)(
   async (kind) => {
     mocks.syncReceipt.mockResolvedValue({ outcome: 'applied', message: '' })
     mocks.battleWorkspace.mockRejectedValue(new Response('Battle deleted', { status: 404 }))
-    let state = emptyLocalState('actor')
     const data = creation(kind)
-    const engine = new SyncEngine(
-      savingAtOnce({ read: async () => state, change: async (update) => (state = update(state)) }),
-      async (operation) => {
-        if (operation.kind === 'saveRoster') return { outcome: 'applied', data: 'Saved roster' }
-        const answer = await invokeAction({ data })
-        return answer.outcome === 'applied' ? { outcome: 'applied', data: null } : { outcome: 'refused', message: answer.message }
-      },
-      () => {},
-    )
+    const { engine, state } = deviceHolding(emptyLocalState('actor'), async (operation) => {
+      if (operation.kind === 'saveRoster') return { outcome: 'applied', data: 'Saved roster' }
+      const answer = await invokeAction({ data })
+      return answer.outcome === 'applied' ? { outcome: 'applied', data: null } : { outcome: 'refused', message: answer.message }
+    })
     await engine.enqueue(
       { id: data.operationId, kind, resource: 'battle:created', input: {}, createdAt: 100, status: 'pending' },
       { log: ['Played history'] },
@@ -91,9 +92,9 @@ it.each(['createBattle', 'createSealedEventBattle'] as const)(
     })
     await engine.sync()
     expect({
-      retained: state.operations.map((operation) => ({ kind: operation.kind, status: operation.status })),
-      battle: state.documents['battle:created']?.data,
-      roster: state.documents['roster:army']?.data,
+      retained: state().operations.map((operation) => ({ kind: operation.kind, status: operation.status })),
+      battle: state().documents['battle:created']?.data,
+      roster: state().documents['roster:army']?.data,
     }).toEqual({ retained: [{ kind, status: 'refused' }], battle: { log: ['Played history'] }, roster: 'Saved roster' })
   },
 )
@@ -107,17 +108,12 @@ it.each([401, 429, 503])('retries creation acknowledgement hydration after HTTP 
   mocks.battleWorkspace.mockRejectedValue(new Response('Try later', { status }))
   await expect(invokeAction({ data: creation('createBattle') })).rejects.toMatchObject({ status })
 })
-it('returns the workspace when recovering an accepted battle creation', async () => {
+it.each([
+  ['recovering an accepted battle creation', []],
+  ['its creation commits a receipt', [null]],
+])('returns the workspace after %s', async (_when, earlier) => {
+  for (const receipt of earlier) mocks.syncReceipt.mockResolvedValueOnce(receipt)
   mocks.syncReceipt.mockResolvedValue({ outcome: 'applied', message: '' })
-  expect(await invokeAction({ data: creation('createBattle') })).toEqual({
-    outcome: 'applied',
-    message: '',
-    workspace: { serverSeq: 2 },
-    version: 2,
-  })
-})
-it('hydrates a battle immediately after its creation commits a receipt', async () => {
-  mocks.syncReceipt.mockResolvedValueOnce(null).mockResolvedValueOnce({ outcome: 'applied', message: '' })
   expect(await invokeAction({ data: creation('createBattle') })).toEqual({
     outcome: 'applied',
     message: '',
@@ -168,6 +164,7 @@ function input() {
     command: { ...command, roster: { ...command.roster, id: 'roster' } },
   }
 }
+const score = { kind: 'score' as const, category: 'primary' as const, delta: 5 }
 beforeEach(() => {
   vi.resetAllMocks()
   mocks.user = { id: 'actor', impersonatedBy: null }
@@ -186,7 +183,7 @@ it('submits and reads back a synced command with the rules it started on when th
     mocks.swapped = { rules: { name: 'swapped' } }
     return false
   })
-  await invoke({ data: { ...input(), command: { kind: 'score', category: 'primary', delta: 5 } } })
+  await invoke({ data: { ...input(), command: score } })
   expect({ submitted: mocks.submitWithWorkspace.mock.calls[0]?.[4], readBack: mocks.battleWorkspace.mock.calls[0]?.[2] }).toEqual({
     submitted: started,
     readBack: started,
@@ -248,17 +245,12 @@ it('retains a battle deleted before the acknowledgement read as a refusal', asyn
 
 it('syncs an unrelated roster after retaining a deleted battle command for review', async () => {
   mocks.hasBattleOperation.mockRejectedValue(new Response('Battle deleted', { status: 404 }))
-  let state = emptyLocalState('actor')
   const data = input()
-  const engine = new SyncEngine(
-    savingAtOnce({ read: async () => state, change: async (update) => (state = update(state)) }),
-    async (operation) => {
-      if (operation.kind !== 'battleCommand') return { outcome: 'applied', data: { name: 'Saved army' } }
-      const answer = await invoke({ data })
-      return answer.outcome === 'applied' ? { outcome: 'applied', data: answer.workspace, serverVersion: answer.version } : answer
-    },
-    () => {},
-  )
+  const { engine, state } = deviceHolding(emptyLocalState('actor'), async (operation) => {
+    if (operation.kind !== 'battleCommand') return { outcome: 'applied', data: { name: 'Saved army' } }
+    const answer = await invoke({ data })
+    return answer.outcome === 'applied' ? { outcome: 'applied', data: answer.workspace, serverVersion: answer.version } : answer
+  })
   await engine.enqueue({
     id: data.operationId,
     resource: 'battle:battle',
@@ -270,8 +262,8 @@ it('syncs an unrelated roster after retaining a deleted battle command for revie
   await engine.enqueue({ id: crypto.randomUUID(), resource: 'roster:army', kind: 'saveRoster', input: {}, createdAt: 2, status: 'pending' })
   await engine.sync()
   expect({
-    retained: state.operations.map((operation) => ({ resource: operation.resource, status: operation.status })),
-    roster: state.documents['roster:army']?.data,
+    retained: state().operations.map((operation) => ({ resource: operation.resource, status: operation.status })),
+    roster: state().documents['roster:army']?.data,
   }).toEqual({ retained: [{ resource: 'battle:battle', status: 'refused' }], roster: { name: 'Saved army' } })
 })
 
@@ -282,21 +274,17 @@ it('syncs an unrelated roster after retaining a deleted battle command for revie
  */
 async function syncQueued(workspace: BattleWorkspace, operationId: string, queued: object) {
   const resource = `battle:${workspace.battle.token}`
-  let state: LocalState = { ...emptyLocalState(ANNA), documents: { [resource]: { data: workspace, serverVersion: workspace.serverSeq } } }
-  const engine = new SyncEngine(
-    savingAtOnce({ read: async () => state, change: async (update) => (state = update(state)) }),
-    async (operation, current) => {
-      const saved = operation.input as Omit<Parameters<typeof syncBattleCommand>[0]['data'], 'owner' | 'operationId'>
-      const answer = await invoke({ data: { ...saved, owner: current.owner, operationId: operation.id } })
-      return answer.outcome === 'applied' ? { outcome: 'applied', data: answer.workspace, serverVersion: answer.version } : answer
-    },
-    () => {},
-  )
+  const held: LocalState = { ...emptyLocalState(ANNA), documents: { [resource]: { data: workspace, serverVersion: workspace.serverSeq } } }
+  const { engine, state } = deviceHolding(held, async (operation, current) => {
+    const saved = operation.input as Omit<Parameters<typeof syncBattleCommand>[0]['data'], 'owner' | 'operationId'>
+    const answer = await invoke({ data: { ...saved, owner: current.owner, operationId: operation.id } })
+    return answer.outcome === 'applied' ? { outcome: 'applied', data: answer.workspace, serverVersion: answer.version } : answer
+  })
   await engine.enqueue({ id: operationId, resource, kind: 'battleCommand', input: queued, createdAt: 1, status: 'pending' })
   await engine.sync()
   return {
-    queued: state.operations.map((operation) => operation.status),
-    serverSeq: (state.documents[resource]?.data as BattleWorkspace | undefined)?.serverSeq,
+    queued: state().operations.map((operation) => operation.status),
+    serverSeq: (state().documents[resource]?.data as BattleWorkspace | undefined)?.serverSeq,
     failure: engine.lastError,
   }
 }
@@ -386,7 +374,7 @@ it('records the version of the downloaded workspace when another command arrived
 
 it('retains offline scoring for review when the downloaded rules changed before sync', async () => {
   mocks.catalogue.mockReturnValue({ revision: 'updated-rules' })
-  const result = await invoke({ data: { ...input(), command: { kind: 'score', category: 'primary', delta: 5 } } })
+  const result = await invoke({ data: { ...input(), command: score } })
   expect({ result, writes: mocks.submitWithWorkspace.mock.calls.length }).toEqual({
     result: {
       outcome: 'conflict',
@@ -396,19 +384,9 @@ it('retains offline scoring for review when the downloaded rules changed before 
   })
 })
 
-it('keeps a new offline command pending when authoritative rules are unavailable', async () => {
-  mocks.rules.mockReturnValue(null)
-  await expect(invoke({ data: { ...input(), command: { kind: 'score', category: 'primary', delta: 5 } } })).rejects.toMatchObject({
-    status: 503,
-  })
-  expect(mocks.submitWithWorkspace).not.toHaveBeenCalled()
-})
-
-it('keeps a new offline command pending when the authoritative catalogue is unavailable', async () => {
-  mocks.catalogue.mockReturnValue(null)
-  await expect(invoke({ data: { ...input(), command: { kind: 'score', category: 'primary', delta: 5 } } })).rejects.toMatchObject({
-    status: 503,
-  })
+it.each(['rules', 'catalogue'] as const)('keeps a new offline command pending without the authoritative %s', async (source) => {
+  mocks[source].mockReturnValue(null)
+  await expect(invoke({ data: { ...input(), command: score } })).rejects.toMatchObject({ status: 503 })
   expect(mocks.submitWithWorkspace).not.toHaveBeenCalled()
 })
 
@@ -416,7 +394,7 @@ it('acknowledges an accepted command after a rules update without replaying its 
   mocks.hasBattleOperation.mockResolvedValue(true)
   mocks.catalogue.mockReturnValue({ revision: 'updated-rules' })
   mocks.rules.mockReturnValue(null)
-  expect(await invoke({ data: { ...input(), command: { kind: 'score', category: 'primary', delta: 5 } } })).toEqual({
+  expect(await invoke({ data: { ...input(), command: score } })).toEqual({
     outcome: 'applied',
     workspace: { serverSeq: 2 },
     version: 2,

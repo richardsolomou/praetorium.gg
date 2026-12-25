@@ -61,91 +61,11 @@ it('stops configuration when Dokploy rejects the health check', async () => {
   expect(request).toHaveBeenCalledTimes(1)
 })
 
-it('keeps the private bucket key out of staging', () => {
-  expect(nodeEnvironment(environment, 'staging')).not.toMatch(/^R2_ACCESS_KEY_ID=/m)
-})
-
-it('keeps private backup credentials only in production', () => {
-  const config = nodeEnvironment(
-    { ...environment, APPLE_CLIENT_ID: 'apple', APPLE_TEAM_ID: 'team', APPLE_KEY_ID: 'key', APPLE_PRIVATE_KEY: 'private' },
-    'production',
-  )
-  expect(config).toContain('R2_ACCESS_KEY_ID=r2-id')
-})
-
-it('gives production its own key to the catalogue bucket', () => {
-  const config = nodeEnvironment({ ...environment, ...apple }, 'production')
-  expect(config).toContain('SNAPSHOT_R2_ACCESS_KEY_ID=snapshot-id')
-})
-
-const github = { GITHUB_CLIENT_ID: 'github-id', GITHUB_CLIENT_SECRET: 'github-secret', GITHUB_SPONSORS_TOKEN: 'sponsors-token' }
 const apple = { APPLE_CLIENT_ID: 'apple', APPLE_TEAM_ID: 'team', APPLE_KEY_ID: 'key', APPLE_PRIVATE_KEY: 'private' }
 
 it('names each deploy attempt, so the server can tell a redeploy from a restart', () => {
   const run = (attempt: string) => nodeEnvironment({ ...environment, GITHUB_RUN_ID: '42', GITHUB_RUN_ATTEMPT: attempt }, 'staging')
   expect([run('1'), run('2')].map((config) => config.match(/^DEPLOY_RUN=.*$/m)?.[0])).toEqual(['DEPLOY_RUN=42.1', 'DEPLOY_RUN=42.2'])
-})
-
-it('publishes the live catalogue for releases from production only', () => {
-  expect(
-    [nodeEnvironment({ ...environment, ...apple }, 'production'), nodeEnvironment(environment, 'staging')].map((config) =>
-      config.includes('CATALOGUE_LIVE_ARCHIVE=production'),
-    ),
-  ).toEqual([true, false])
-})
-
-it('passes GitHub sponsor linking to production', () => {
-  expect(nodeEnvironment({ ...environment, ...apple, ...github }, 'production')).toContain(
-    'GITHUB_CLIENT_ID=github-id\nGITHUB_CLIENT_SECRET=github-secret\nGITHUB_SPONSORS_TOKEN=sponsors-token',
-  )
-})
-
-it('leaves GitHub sponsor linking out of staging, whose address the OAuth app does not answer', () => {
-  expect(nodeEnvironment({ ...environment, ...github }, 'staging')).not.toContain('GITHUB_')
-})
-
-it('passes the Ko-fi webhook token to production only, whose address Ko-fi posts to', () => {
-  const kofi = { KOFI_VERIFICATION_TOKEN: 'kofi-token' }
-  expect(
-    [nodeEnvironment({ ...environment, ...apple, ...kofi }, 'production'), nodeEnvironment({ ...environment, ...kofi }, 'staging')].map(
-      (config) => config.includes('KOFI_VERIFICATION_TOKEN=kofi-token'),
-    ),
-  ).toEqual([true, false])
-})
-
-it('passes the Discord Supporter role bot to production only, so previews never change roles in the real server', () => {
-  const bot = { DISCORD_BOT_TOKEN: 'bot', DISCORD_GUILD_ID: 'guild', DISCORD_SUPPORTER_ROLE_ID: 'role' }
-  expect(
-    [nodeEnvironment({ ...environment, ...apple, ...bot }, 'production'), nodeEnvironment({ ...environment, ...bot }, 'staging')].map(
-      (config) => config.includes('DISCORD_BOT_TOKEN=bot\nDISCORD_GUILD_ID=guild\nDISCORD_SUPPORTER_ROLE_ID=role'),
-    ),
-  ).toEqual([true, false])
-})
-
-it('passes the Discord rules bot’s public key to production only, whose address Discord posts to', () => {
-  const bot = { DISCORD_RULES_PUBLIC_KEY: 'public-key' }
-  expect(
-    [nodeEnvironment({ ...environment, ...apple, ...bot }, 'production'), nodeEnvironment({ ...environment, ...bot }, 'staging')].map(
-      (config) => config.includes('DISCORD_RULES_PUBLIC_KEY=public-key'),
-    ),
-  ).toEqual([true, false])
-  // The deploy job must hand it over too, from a variable, since it is no secret.
-  expect(readFileSync('.github/workflows/dokploy-web.yml', 'utf8')).toContain(
-    'DISCORD_RULES_PUBLIC_KEY: ${{ vars.DISCORD_RULES_PUBLIC_KEY }}',
-  )
-})
-
-it('passes the IndexNow key to production', () => {
-  expect(nodeEnvironment({ ...environment, ...apple, INDEXNOW_KEY: 'index-key' }, 'production')).toContain('INDEXNOW_KEY=index-key')
-})
-
-it('passes the photo screening key to production only', () => {
-  expect(
-    [
-      nodeEnvironment({ ...environment, ...apple, TYPESAFE_API_KEY: 'screening-key' }, 'production'),
-      nodeEnvironment({ ...environment, TYPESAFE_API_KEY: 'screening-key' }, 'staging'),
-    ].map((config) => config.includes('TYPESAFE_API_KEY=screening-key')),
-  ).toEqual([true, false])
 })
 
 it('passes the native sign-in switch to the server, which the deploy otherwise rewrites without it', () => {
@@ -154,45 +74,47 @@ it('passes the native sign-in switch to the server, which the deploy otherwise r
   )
 })
 
-it.each(['NATIVE_APP_ATTEST_ENVIRONMENT', 'PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER', 'PLAY_INTEGRITY_SERVICE_ACCOUNT_BASE64'])(
-  'passes the app attestation setting %s to production only, the host the store builds return to',
-  (name) => {
-    expect(
-      [
-        nodeEnvironment({ ...environment, ...apple, [name]: 'configured' }, 'production'),
-        nodeEnvironment({ ...environment, [name]: 'configured' }, 'staging'),
-      ].map((config) => config.includes(`${name}=configured`)),
-    ).toEqual([true, false])
-  },
-)
-
-it('passes the Android app-signing fingerprints to production only, the domain the app verifies', () => {
-  const fingerprints = Array(32).fill('AB').join(':')
-  expect(
-    [
-      nodeEnvironment({ ...environment, ...apple, ANDROID_APP_CERTIFICATE_SHA256_FINGERPRINTS: fingerprints }, 'production'),
-      nodeEnvironment({ ...environment, ANDROID_APP_CERTIFICATE_SHA256_FINGERPRINTS: fingerprints }, 'staging'),
-    ].map((config) => config.includes(`ANDROID_APP_CERTIFICATE_SHA256_FINGERPRINTS=${fingerprints}`)),
-  ).toEqual([true, false])
-})
-
+// Staging holds previews and seeded players on another host, so none of these may act on real players, stores or services.
 it.each([
+  'R2_ACCESS_KEY_ID',
+  'SNAPSHOT_R2_ACCESS_KEY_ID',
+  'GITHUB_CLIENT_ID',
+  'GITHUB_CLIENT_SECRET',
+  'GITHUB_SPONSORS_TOKEN',
+  'KOFI_VERIFICATION_TOKEN',
+  'DISCORD_BOT_TOKEN',
+  'DISCORD_GUILD_ID',
+  'DISCORD_SUPPORTER_ROLE_ID',
+  'DISCORD_RULES_PUBLIC_KEY',
+  'INDEXNOW_KEY',
+  'TYPESAFE_API_KEY',
+  'NATIVE_APP_ATTEST_ENVIRONMENT',
+  'PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER',
+  'PLAY_INTEGRITY_SERVICE_ACCOUNT_BASE64',
+  'ANDROID_APP_CERTIFICATE_SHA256_FINGERPRINTS',
   'POSTHOG_SUPPORT_IDENTITY_SECRET',
   'POSTHOG_SUPPORT_API_KEY',
   'SUPPORT_REPLY_WEBHOOK_SECRET',
   'SUPPORT_EMAIL_REPLY_SECRET',
   'SUPPORT_EMAIL_WORKER_SECRET',
-])('passes %s to production only, so previews never reach the Support inbox or its players', (name) => {
+])('passes %s to production only', (name) => {
+  const line = new RegExp(`^${name}=configured$`, 'm')
+  const configured = { ...environment, ...apple, [name]: 'configured' }
+  expect([line.test(nodeEnvironment(configured, 'production')), line.test(nodeEnvironment(configured, 'staging'))]).toEqual([true, false])
+})
+
+it('publishes the live catalogue for releases from production only', () => {
   expect(
-    [
-      nodeEnvironment({ ...environment, ...apple, [name]: 'support-secret' }, 'production'),
-      nodeEnvironment({ ...environment, [name]: 'support-secret' }, 'staging'),
-    ].map((config) => config.includes(`${name}=support-secret`)),
+    (['production', 'staging'] as const).map((target) =>
+      nodeEnvironment({ ...environment, ...apple }, target).includes('CATALOGUE_LIVE_ARCHIVE=production'),
+    ),
   ).toEqual([true, false])
 })
 
-it('leaves the IndexNow key out of staging, whose pages search engines should not be told about', () => {
-  expect(nodeEnvironment({ ...environment, INDEXNOW_KEY: 'index-key' }, 'staging')).not.toContain('INDEXNOW_KEY')
+it('hands the deploy the Discord rules bot’s public key from a variable, since it is no secret', () => {
+  expect(readFileSync('.github/workflows/dokploy-web.yml', 'utf8')).toContain(
+    'DISCORD_RULES_PUBLIC_KEY: ${{ vars.DISCORD_RULES_PUBLIC_KEY }}',
+  )
 })
 
 it('refuses a database URL that is not Postgres', () => {
@@ -289,16 +211,7 @@ it('refuses a backup that keeps only the latest dumps, which would prune the wee
 
 it('keeps a multiline Apple key on one environment line', () => {
   const privateKey = '-----BEGIN PRIVATE KEY-----\nkey\n-----END PRIVATE KEY-----'
-  const config = nodeEnvironment(
-    {
-      ...environment,
-      APPLE_CLIENT_ID: 'gg.praetorium.web',
-      APPLE_TEAM_ID: 'team',
-      APPLE_KEY_ID: 'key-id',
-      APPLE_PRIVATE_KEY: privateKey,
-    },
-    'production',
-  )
+  const config = nodeEnvironment({ ...environment, ...apple, APPLE_PRIVATE_KEY: privateKey }, 'production')
   const encoded = config.match(/^APPLE_PRIVATE_KEY_BASE64=(.*)$/m)?.[1]
   expect(Buffer.from(encoded ?? '', 'base64').toString('utf8')).toBe(privateKey)
 })

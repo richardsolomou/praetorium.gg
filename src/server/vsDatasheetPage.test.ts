@@ -3,7 +3,7 @@ import { compileCanonicalCatalogue } from './canonicalCatalogue'
 import { vsRosterDefinitions } from '../shared/vsDataLegality'
 import { vsProfilesIndex } from '../shared/vsDataProfiles'
 import { frozenNameIn, legacyUnitIds } from './vsDataPoints'
-import { intercessorSquad, spaceMarines, VS_ONLY_RULES_VERSION, vsOnlyLoaded, vsOnlyProfiled } from './vsOnly.fixtures'
+import { intercessorSquad, pricedUnit, spaceMarines, VS_ONLY_RULES_VERSION, vsOnlyLoaded, vsOnlyProfiled } from './vsOnly.fixtures'
 import { record } from '../core/vsRecord.fixtures'
 
 // A datasheet page of a rules version VS Data alone defines prints its stat and weapon lines, keywords, wargear options and
@@ -80,7 +80,7 @@ const released = vsOnlyLoaded({
     {
       id: spaceMarines.faction,
       detachments: [],
-      units: [{ id: rhino.unit, name: 'Rhino', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 75 }] }] }],
+      units: [pricedUnit(rhino.unit, 'Rhino', 1, 75)],
     },
   ],
 })

@@ -1,14 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { vsDataDefinitions } from '../core/vsDataConstruction'
 import { vsModels } from './importedVsPicks'
-import { record } from '../core/vsRecord.fixtures'
+import { record, releaseOf } from '../core/vsRecord.fixtures'
 
-const definitions = vsDataDefinitions({
-  release: 'test',
-  rulesVersion: { edition: '11th', update: 'test' },
-  unavailable: [],
-  points: [],
-  definitions: {
+const definitions = vsDataDefinitions(
+  releaseOf({
     faction: { host: record('Host', {}) },
     unit: { 'host.squad': record('Squad', { faction: 'host', keywords: [], sizes: [5, 10] }) },
     model: {
@@ -24,8 +20,8 @@ const definitions = vsDataDefinitions({
         ],
       }),
     },
-  },
-})
+  }),
+)
 
 describe('VS Data model counts by name', () => {
   it('reads no counts for a model kind whose name matches no model', () => {

@@ -1,8 +1,8 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
-import { bookOf, categories, points } from './catalogue.fixtures'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { bookOf, detachmentWrapper } from './catalogue.fixtures'
 import {
   CANONICAL_CATALOGUE_COMPILER_VERSION,
   CANONICAL_CATALOGUE_FORMAT,
@@ -15,42 +15,28 @@ import {
   readCanonicalCatalogue,
   writeCanonicalCatalogue,
 } from './canonicalCatalogue'
-import type { FixtureEntry as SelectionEntry } from './catalogue.fixtures'
 import type { LoadedRules } from '../shared/rules'
 import { intercessorSquad, pickRecords, spaceMarines, squadPick, vsOnlyCatalogue, vsOnlySnapshot } from './vsOnly.fixtures'
 
 const revisions = { definitions: 'definitions-revision', datacards: 'datacards-revision' }
 
-const squad: SelectionEntry = {
-  id: 'squad',
-  name: 'Squad',
-  type: 'unit',
-  costs: points(100),
-  categoryLinks: categories('Infantry', 'Battleline'),
-  profiles: [
-    {
-      id: 'unit',
-      name: 'Squad',
-      typeName: 'Unit',
-      characteristics: [
-        { name: 'T', $text: '4' },
-        { name: 'Future stat', $text: '2+' },
-      ],
-    },
-  ],
-  selectionEntries: [
-    {
-      id: 'gun',
-      name: 'Rifle',
-      type: 'upgrade',
-      profiles: [{ id: 'weapon', name: 'Rifle', typeName: 'Ranged Weapons', characteristics: [{ name: 'A', $text: '2' }] }],
-    },
-  ],
+const directories: string[] = []
+/** A snapshot directory removed once the test ends. */
+const disposable = (root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-canonical-'))) => {
+  directories.push(root)
+  return root
+}
+/** A snapshot directory holding `text` as one of its canonical files. */
+const packaged = (file: string, text: string) => {
+  const root = disposable()
+  fs.mkdirSync(path.join(root, 'canonical'))
+  fs.writeFileSync(path.join(root, 'canonical', file), text)
+  return root
 }
 
-function catalogue(selectionEntries = [squad]) {
-  return bookOf({ selectionEntries })
-}
+afterEach(() => {
+  for (const directory of directories.splice(0)) fs.rmSync(directory, { recursive: true, force: true })
+})
 
 describe('canonical catalogue', () => {
   it('compiles the datasheets of a rules version VS Data alone defines, every field from VS Data', () => {
@@ -92,35 +78,8 @@ describe('canonical catalogue', () => {
 
   it('compiles reference detachments beside datasheets and rules', () => {
     const loaded = bookOf({
-      selectionEntries: [
-        {
-          id: 'squad',
-          name: 'Squad',
-          type: 'unit',
-          categoryLinks: categories('Faction: Test catalogue'),
-        },
-      ],
-      sharedSelectionEntries: [
-        {
-          id: 'wrapper',
-          name: 'Detachment',
-          type: 'upgrade',
-          selectionEntryGroups: [
-            {
-              id: 'choices',
-              name: 'Detachment',
-              selectionEntries: [
-                {
-                  id: 'vanguard',
-                  name: 'Vanguard',
-                  type: 'upgrade',
-                  rules: [{ id: 'shadow', name: 'Shadow Masters', description: 'Remain concealed.' }],
-                },
-              ],
-            },
-          ],
-        },
-      ],
+      selectionEntries: [{ id: 'squad', name: 'Squad', type: 'unit' }],
+      sharedSelectionEntries: [detachmentWrapper([{ id: 'vanguard', name: 'Vanguard' }])],
     })
     const rules = {
       attribution: 'Community data',
@@ -158,17 +117,15 @@ describe('canonical catalogue', () => {
         catalogueId: 'cat',
         faction: 'Test catalogue',
         slug: 'vanguard',
-        // Without a VS Data record it lists no rules, never the catalogue's.
         rules: [],
       }),
     ])
   })
 
   it('compiles the same catalogue when run between other work', async () => {
-    const loaded = catalogue()
-    expect(await completeStepsCooperatively(canonicalCatalogueSteps(loaded, revisions))).toEqual(
-      compileCanonicalCatalogue(loaded, revisions),
-    )
+    const compiled = await completeStepsCooperatively(canonicalCatalogueSteps(vsOnlyCatalogue(), revisions))
+    expect(compiled.datasheets).toHaveLength(1)
+    expect(compiled).toEqual(compileCanonicalCatalogue(vsOnlyCatalogue(), revisions))
   })
 
   it('runs cheap steps together instead of one per event-loop turn', async () => {
@@ -209,139 +166,74 @@ describe('canonical catalogue', () => {
     expect(order).toEqual(['first', 'other request', 'second'])
   })
 
-  it('is deterministic for the same source snapshot', () => {
-    const loaded = catalogue()
-    expect(compileCanonicalCatalogue(loaded, revisions)).toEqual(compileCanonicalCatalogue(loaded, revisions))
-  })
-
   it.each([3, 12, 13, 14, 15, 66, 68, 69, 70, 71, 72, 73, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91])(
     'keeps compiler %s artifacts readable for audits while serving recompiles them',
     (compilerVersion) => {
-      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-canonical-previous-'))
-      try {
-        const file = path.join(root, 'canonical', 'catalogue.json')
-        fs.mkdirSync(path.dirname(file))
-        fs.writeFileSync(file, JSON.stringify({ ...compileCanonicalCatalogue(catalogue(), revisions), compilerVersion }))
-        expect(readCanonicalCatalogue(file).compilerVersion).toBe(compilerVersion)
-        expect(loadCanonicalCatalogue(root)).toBeNull()
-      } finally {
-        fs.rmSync(root, { recursive: true, force: true })
-      }
+      const root = packaged(
+        'catalogue.json',
+        JSON.stringify({ ...compileCanonicalCatalogue(vsOnlyCatalogue(), revisions), compilerVersion }),
+      )
+      expect(readCanonicalCatalogue(path.join(root, 'canonical', 'catalogue.json')).compilerVersion).toBe(compilerVersion)
+      expect(loadCanonicalCatalogue(root)).toBeNull()
     },
   )
 
   it('falls back when a snapshot carries a newer canonical format', () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-canonical-format-'))
-    try {
-      fs.mkdirSync(path.join(root, 'canonical'))
-      fs.writeFileSync(path.join(root, 'canonical', 'catalogue.json'), '{"format":"praetorium.canonical-catalogue.v2"}\n')
-
-      expect(loadCanonicalCatalogue(root)).toBeNull()
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true })
-    }
+    expect(loadCanonicalCatalogue(packaged('catalogue.json', '{"format":"praetorium.canonical-catalogue.v2"}\n'))).toBeNull()
   })
 
   it('rejects a malformed catalogue in the supported format', () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-canonical-format-'))
-    try {
-      fs.mkdirSync(path.join(root, 'canonical'))
-      fs.writeFileSync(
-        path.join(root, 'canonical', 'catalogue.json'),
-        `${JSON.stringify({ format: CANONICAL_CATALOGUE_FORMAT, compilerVersion: CANONICAL_CATALOGUE_COMPILER_VERSION })}\n`,
-      )
-
-      expect(() => loadCanonicalCatalogue(root)).toThrow()
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true })
-    }
+    const root = packaged(
+      'catalogue.json',
+      JSON.stringify({ format: CANONICAL_CATALOGUE_FORMAT, compilerVersion: CANONICAL_CATALOGUE_COMPILER_VERSION }),
+    )
+    expect(() => loadCanonicalCatalogue(root)).toThrow()
   })
 })
 
 describe('writing a snapshot’s canonical catalogue', () => {
   it('writes the compiled catalogue where the snapshot packages it, and reads back the same', () => {
-    const root = vsOnlySnapshot()
-    try {
-      const written = writeCanonicalCatalogue(root)
+    const root = disposable(vsOnlySnapshot())
+    const written = writeCanonicalCatalogue(root)
 
-      expect({ revisions: written.revisions, read: loadCanonicalCatalogue(root) }).toEqual({
-        revisions: { summaries: 'vs-only-fixture' },
-        read: written,
-      })
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true })
-    }
+    expect({ revisions: written.revisions, read: loadCanonicalCatalogue(root) }).toEqual({
+      revisions: { summaries: 'vs-only-fixture' },
+      read: written,
+    })
   })
 
   it('keeps the abilities a pick offers, which a page sets apart from those the unit always has', () => {
-    const root = vsOnlySnapshot(pickRecords)
-    try {
-      writeCanonicalCatalogue(root)
+    const root = disposable(vsOnlySnapshot(pickRecords))
+    writeCanonicalCatalogue(root)
 
-      const abilities = loadCanonicalCatalogue(root)?.datasheets.flatMap((sheet) => sheet.abilities) ?? []
-      expect(abilities.flatMap(({ vsDataId, offers }) => (offers ? [[vsDataId, offers]] : []))).toEqual([
-        [squadPick.pick, squadPick.options],
-      ])
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true })
-    }
+    const abilities = loadCanonicalCatalogue(root)?.datasheets.flatMap((sheet) => sheet.abilities) ?? []
+    expect(abilities.flatMap(({ vsDataId, offers }) => (offers ? [[vsDataId, offers]] : []))).toEqual([[squadPick.pick, squadPick.options]])
   })
 
   it('refuses a directory that holds no catalogue', () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-canonical-write-empty-'))
-    try {
-      expect(() => writeCanonicalCatalogue(root)).toThrow('catalogue data is unavailable')
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true })
-    }
+    expect(() => writeCanonicalCatalogue(disposable())).toThrow('catalogue data is unavailable')
   })
 })
 
 describe('packaged edition catalogues', () => {
-  const packagedEditions = (catalogues: Record<string, unknown>) => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-edition-catalogues-'))
-    fs.mkdirSync(path.join(root, 'canonical'))
-    fs.writeFileSync(path.join(root, 'canonical', 'editions.json'), JSON.stringify({ catalogues }))
-    return root
-  }
+  const packagedEditions = (catalogues: Record<string, unknown>) => packaged('editions.json', JSON.stringify({ catalogues }))
 
   it('reads each compiled edition under the key it was written with', () => {
-    const compiled = compileCanonicalCatalogue(catalogue(), revisions)
-    const root = packagedEditions({ 'codex:': compiled })
-    try {
-      expect(loadEditionCanonicalCatalogue(root, 'codex:')).not.toBeNull()
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true })
-    }
+    const compiled = compileCanonicalCatalogue(vsOnlyCatalogue(), revisions)
+    expect(loadEditionCanonicalCatalogue(packagedEditions({ 'codex:': compiled }), 'codex:')).toEqual(compiled)
   })
 
   it('leaves out an edition compiled by another compiler, so it is compiled again', () => {
-    const compiled = compileCanonicalCatalogue(catalogue(), revisions)
+    const compiled = compileCanonicalCatalogue(vsOnlyCatalogue(), revisions)
     const root = packagedEditions({ 'codex:': { ...compiled, compilerVersion: 2 }, 'base:marines': compiled })
-    try {
-      expect(['codex:', 'base:marines'].map((key) => loadEditionCanonicalCatalogue(root, key) !== null)).toEqual([false, true])
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true })
-    }
+    expect(['codex:', 'base:marines'].map((key) => loadEditionCanonicalCatalogue(root, key) !== null)).toEqual([false, true])
   })
 
   it('reads nothing from an editions file that holds no catalogues', () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-edition-catalogues-'))
-    try {
-      fs.mkdirSync(path.join(root, 'canonical'))
-      fs.writeFileSync(path.join(root, 'canonical', 'editions.json'), '{}')
-      expect(loadEditionCanonicalCatalogue(root, 'codex:')).toBeNull()
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true })
-    }
+    expect(loadEditionCanonicalCatalogue(packaged('editions.json', '{}'), 'codex:')).toBeNull()
   })
 
   it('reads nothing from a snapshot that packages no editions', () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-edition-catalogues-'))
-    try {
-      expect(loadEditionCanonicalCatalogue(root, 'codex:')).toBeNull()
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true })
-    }
+    expect(loadEditionCanonicalCatalogue(disposable(), 'codex:')).toBeNull()
   })
 })

@@ -145,6 +145,29 @@ function release({
   write(path.join(directory, 'summaries', `${base.edition.id}.json`), file)
 }
 
+/** Writes the retained release `earlier`, holding only `parts`, and reads the rules under it. */
+const earlierRules = (parts: Partial<VsDataSummariesFile>) => {
+  write(path.join(directory, 'summaries', 'earlier.json'), {
+    release: '0.1.0',
+    rulesVersion: { edition: '11th', update: 'Earlier' },
+    entries: {},
+    attributions: [],
+    stratagems: [],
+    records: [],
+    ...parts,
+  })
+  return loadedRules({ rulesVersion: 'earlier' })
+}
+/** The Flyblown Host as a retained release lists it. */
+const flyblownListing = (parts: object = {}) => [
+  { name: 'Flyblown Host', stratagems: [], stratagemsUnlisted: [], enhancements: [], enhancementsUnlisted: [], ...parts },
+]
+const flyblownKeys = (loaded: ReturnType<typeof loadedRules>) =>
+  loaded.byDetachment
+    .get('death-guard')
+    ?.get('flyblown-host')
+    ?.map((stratagem) => stratagem.key)
+
 beforeEach(() => {
   directory = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-datacard-rules-'))
   write(path.join(directory, 'composition.json'), { ...composition, editions: [base] })
@@ -314,7 +337,7 @@ it('keeps a Stratagem out of the end of a turn where VS Data leaves that phase o
   expect(rules().core[0]?.phases).toEqual(['command', 'movement', 'shooting', 'charge', 'fight'])
 })
 
-it('times a Stratagem by the turn each of its phases is in', () => {
+it('times a Stratagem by the turn each of its phases is in, in battle and on its Detachment’s reference', () => {
   release({
     stratagems: [
       {
@@ -327,63 +350,33 @@ it('times a Stratagem by the turn each of its phases is in', () => {
       },
     ],
   })
-  expect(rules().byDetachment.get('death-guard')?.get('flyblown-host')?.[0]?.windows).toEqual([
+  const loaded = rules()
+  const windows = [
     { phase: 'shooting', turn: 'opponent-turn' },
     { phase: 'fight', turn: 'either' },
-  ])
+  ]
+  expect([
+    loaded.byDetachment.get('death-guard')?.get('flyblown-host')?.[0]?.windows,
+    loaded.detachmentDetails.get('death-guard')?.get('flyblown-host')?.stratagems[0]?.windows,
+  ]).toEqual([windows, windows])
 })
 
 it('fills a Detachment its release does not list from the base release’s printed cards', () => {
-  write(path.join(directory, 'summaries', 'earlier.json'), {
-    release: '0.1.0',
-    rulesVersion: { edition: '11th', update: 'Earlier' },
-    entries: {},
-    attributions: [],
-    stratagems: [],
-    records: [],
-  })
-  expect(
-    loadedRules({ rulesVersion: 'earlier' })
-      .byDetachment.get('death-guard')
-      ?.get('flyblown-host')
-      ?.map((card) => card.key),
-  ).toEqual([reapers.id])
+  expect(flyblownKeys(earlierRules({}))).toEqual([reapers.id])
 })
 
 it('takes a retained Detachment’s Stratagems from its listing, and names the printed ones its release does not publish', () => {
   const card = (id: string, detachment: string): VsDataStratagem => ({ ...reapers, id, name: id, detachment })
   release({ stratagems: [reapers, card('death-guard.plague-host.tide', 'Plague Host'), reroll] })
-  const retained: VsDataSummariesFile = {
-    release: '0.1.0',
-    rulesVersion: { edition: '11th', update: 'Earlier' },
-    entries: {},
-    attributions: [],
+  const loaded = earlierRules({
     stratagems: [card('death-guard.plague-host.miasma', 'Flyblown Host')],
-    missionPacks: [],
-    missionActions: [],
-    terrain: [],
-    detachments: [
-      {
-        name: 'Flyblown Host',
-        stratagems: ['death-guard.plague-host.miasma', 'death-guard.plague-host.tide'],
-        stratagemsUnlisted: ['Rot Unbound'],
-        enhancements: [],
-        enhancementsUnlisted: [],
-      },
-    ],
-    units: {},
-    factions: {},
-    keywords: {},
-    coreRules: [],
-    records: [],
-  }
-  write(path.join(directory, 'summaries', 'earlier.json'), retained)
-  const loaded = loadedRules({ rulesVersion: 'earlier' })
+    detachments: flyblownListing({
+      stratagems: ['death-guard.plague-host.miasma', 'death-guard.plague-host.tide'],
+      stratagemsUnlisted: ['Rot Unbound'],
+    }),
+  })
   expect([
-    loaded.byDetachment
-      .get('death-guard')
-      ?.get('flyblown-host')
-      ?.map((stratagem) => stratagem.key),
+    flyblownKeys(loaded),
     loaded.detachmentDetails
       .get('death-guard')
       ?.get('flyblown-host')
@@ -399,23 +392,11 @@ it('takes a retained Detachment’s Stratagems from its listing, and names the p
 })
 
 it('plays a printed card its release does not publish as a release types the Game Datacards card of that name', () => {
-  write(path.join(directory, 'summaries', 'earlier.json'), {
-    release: '0.1.0',
-    rulesVersion: { edition: '11th', update: 'Earlier' },
+  const loaded = earlierRules({
     entries: { [`ability:${reapers.id}`]: ['gdc.stratagem.grim.reapers'] },
-    attributions: [],
-    stratagems: [],
-    detachments: [
-      { name: 'Flyblown Host', stratagems: [], stratagemsUnlisted: ['Grim Reapers'], enhancements: [], enhancementsUnlisted: [] },
-    ],
-    records: [],
+    detachments: flyblownListing({ stratagemsUnlisted: ['Grim Reapers'] }),
   })
-  expect(
-    loadedRules({ rulesVersion: 'earlier' })
-      .byDetachment.get('death-guard')
-      ?.get('flyblown-host')
-      ?.map((card) => card.key),
-  ).toEqual([reapers.id])
+  expect(flyblownKeys(loaded)).toEqual([reapers.id])
 })
 
 it('plays a printed card its release does not publish as its own faction’s card of that name before another’s', () => {
@@ -431,48 +412,21 @@ it('plays a printed card its release does not publish as its own faction’s car
     stratagems: [{ id: 'agents-rot', name: { en: 'Rot Unbound' }, detachment: 'Hunters', effect: { en: 'Rot.' } }],
   })
   const card = (id: string, detachment: string): VsDataStratagem => ({ ...reapers, id, name: 'Rot Unbound', detachment })
-  write(path.join(directory, 'summaries', 'earlier.json'), {
-    release: '0.1.0',
-    rulesVersion: { edition: '11th', update: 'Earlier' },
+  const loaded = earlierRules({
     entries: {
       'ability:agents.hunters.rot-unbound': ['gdc.stratagem.agents.rot'],
       'ability:death-guard.plague-host.rot-unbound': ['gdc.stratagem.dg.rot'],
     },
-    attributions: [],
     stratagems: [card('agents.hunters.rot-unbound', 'Hunters'), card('death-guard.plague-host.rot-unbound', 'Plague Host')],
-    detachments: [
-      { name: 'Flyblown Host', stratagems: [], stratagemsUnlisted: ['Rot Unbound'], enhancements: [], enhancementsUnlisted: [] },
-    ],
-    records: [],
+    detachments: flyblownListing({ stratagemsUnlisted: ['Rot Unbound'] }),
   })
-  expect(
-    loadedRules({ rulesVersion: 'earlier' })
-      .byDetachment.get('death-guard')
-      ?.get('flyblown-host')
-      ?.map((stratagem) => stratagem.key),
-  ).toEqual(['death-guard.plague-host.rot-unbound'])
+  expect(flyblownKeys(loaded)).toEqual(['death-guard.plague-host.rot-unbound'])
 })
 
 it('names an Enhancement its release prints but does not publish, unless VS Data records it or it is an Upgrade', () => {
-  write(path.join(directory, 'summaries', 'earlier.json'), {
-    release: '0.1.0',
-    rulesVersion: { edition: '11th', update: 'Earlier' },
-    entries: {},
-    attributions: [],
-    stratagems: [],
-    detachments: [
-      {
-        name: 'Flyblown Host',
-        stratagems: [],
-        stratagemsUnlisted: [],
-        enhancements: [],
-        enhancementsUnlisted: ['Living Plague (Aura)', 'Plaguecaster (Upgrade)', 'Rot Charm'],
-      },
-    ],
-    records: [],
-  })
+  const detachments = flyblownListing({ enhancementsUnlisted: ['Living Plague (Aura)', 'Plaguecaster (Upgrade)', 'Rot Charm'] })
   expect(
-    loadedRules({ rulesVersion: 'earlier' })
+    earlierRules({ detachments })
       .detachmentDetails.get('death-guard')
       ?.get('flyblown-host')
       ?.enhancements.map((enhancement) => [enhancement.name, enhancement.points]),
@@ -483,41 +437,11 @@ it('names an Enhancement its release prints but does not publish, unless VS Data
 })
 
 it('drops a Detachment a rules version’s build does not have', () => {
-  write(path.join(directory, 'summaries', 'earlier.json'), {
-    release: '0.1.0',
-    rulesVersion: { edition: '11th', update: 'Earlier' },
-    entries: {},
-    attributions: [],
-    stratagems: [],
-    detachments: [
-      { name: 'Flyblown Host', absent: true, stratagems: [], stratagemsUnlisted: [], enhancements: [], enhancementsUnlisted: [] },
-    ],
-    records: [],
-  })
-  const loaded = loadedRules({ rulesVersion: 'earlier' })
+  const loaded = earlierRules({ detachments: flyblownListing({ absent: true }) })
   expect([
     loaded.byDetachment.get('death-guard')?.has('flyblown-host') ?? false,
     loaded.detachmentDetails.get('death-guard')?.has('flyblown-host') ?? false,
   ]).toEqual([false, false])
-})
-
-it('shows a Stratagem’s turn for each of its phases on its detachment’s reference', () => {
-  release({
-    stratagems: [
-      {
-        ...reapers,
-        phases: ['shooting', 'fight'],
-        windows: [
-          { phase: 'shooting', turn: 'opponent' },
-          { phase: 'fight', turn: 'any' },
-        ],
-      },
-    ],
-  })
-  expect(rules().detachmentDetails.get('death-guard')?.get('flyblown-host')?.stratagems[0]?.windows).toEqual([
-    { phase: 'shooting', turn: 'opponent-turn' },
-    { phase: 'fight', turn: 'either' },
-  ])
 })
 
 it('finds the primary from its declared force disposition pairing', () => {

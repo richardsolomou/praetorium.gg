@@ -1,5 +1,15 @@
 import { expect, test, type Page } from './test'
-import { seededRoster, signUp, startBattle, uniqueName, addUnit, practiceBattle, playerPanel, waitForRosterSave } from './account'
+import {
+  seededRoster,
+  signUp,
+  startBattle,
+  uniqueName,
+  addUnit,
+  practiceBattle,
+  openUnits,
+  playerPanel,
+  waitForRosterSave,
+} from './account'
 import { attach, expectInsideHorizontalBounds } from './builder.harness'
 
 test('model and wound controls fit inside an attached unit on a narrow phone', async ({ page }) => {
@@ -11,9 +21,7 @@ test('model and wound controls fit inside an attached unit on a narrow phone', a
   await waitForRosterSave(page, () => attach(page, command, 'Tempestus Scions'))
   await practiceBattle(page, roster)
   await startBattle(page)
-  await playerPanel(page, 0)
-    .getByRole('button', { name: `Units: ${roster}` })
-    .click()
+  await openUnits(page, 0, roster)
   await page.setViewportSize({ width: 320, height: 680 })
 
   const list = page.locator('[data-army-roster] [data-army-list]')
@@ -31,9 +39,7 @@ test("a destroyed leader's abilities leave the datasheet of the unit it led, and
   await waitForRosterSave(page, () => attach(page, 'Technomancer', 'Canoptek Wraiths'))
   await practiceBattle(page, roster)
   await startBattle(page)
-  await playerPanel(page, 0)
-    .getByRole('button', { name: `Units: ${roster}` })
-    .click()
+  await openUnits(page, 0, roster)
 
   const army = page.locator('[data-army-roster]')
   const list = army.locator('[data-army-list]')

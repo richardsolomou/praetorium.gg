@@ -67,7 +67,6 @@
   "scripts/titanLists.integration.test.ts": 0.1,
   "scripts/translatedPickTree.integration.test.ts": 0.1,
   "scripts/transportCapacity.integration.test.ts": 25,
-  "scripts/treelessVsPicks.integration.test.ts": 0,
   "scripts/unheldUnitLimits.integration.test.ts": 0.1,
   "scripts/unitBattleDetails.integration.test.ts": 2.1,
   "scripts/unitChoices.integration.test.ts": 0.8,

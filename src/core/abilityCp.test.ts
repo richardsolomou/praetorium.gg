@@ -74,6 +74,21 @@ const team = (bob: Partial<SubmittedUnit>[], carol: Partial<SubmittedUnit>[], ..
   )
 const teamState = (entries: ReturnType<typeof team>) => reduceBattle([ALICE, BOB, CAROL], entries, [0, 1, 1])
 
+/** Alice's strategist starting the battle in reserves, then whatever follows. */
+const inReserves = (...after: [string, Command][]) =>
+  offers(
+    reduceBattle(
+      PLAYERS,
+      log(
+        [ALICE, fielding('Necrons', [{ cpGains: [strategist], formationOptions: ['strategic-reserves'] }])],
+        [BOB, fielding('Marines')],
+        [ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'strategic-reserves' }],
+        [ALICE, begin(ALICE)],
+        ...after,
+      ),
+    ),
+  )
+
 describe('CP an ability gains at a fixed moment', () => {
   it('is offered from its holder’s own Command phase, not the opponent’s, and never added on its own', () => {
     const aliceTurn = reduceBattle(PLAYERS, duel([{}], [{ cpGains: [strategist] }]))
@@ -148,37 +163,15 @@ describe('CP an ability gains at a fixed moment', () => {
   })
 
   it('is not offered for a holder in reserves, and is withdrawn once its holder is destroyed', () => {
-    const reserves = reduceBattle(
-      PLAYERS,
-      log(
-        [ALICE, fielding('Necrons', [{ cpGains: [strategist], formationOptions: ['strategic-reserves'] }])],
-        [BOB, fielding('Marines')],
-        [ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'strategic-reserves' }],
-        [ALICE, begin(ALICE)],
-      ),
-    )
     const destroyed = reduceBattle(PLAYERS, duel([{ cpGains: [strategist] }], [{}], destroy))
 
-    expect([offers(reserves), offers(destroyed)]).toEqual([
+    expect([inReserves(), offers(destroyed)]).toEqual([
       [null, null],
       [null, null],
     ])
   })
 
   it('is not offered for a moment its holder spent in reserves, though it arrives later that battle round', () => {
-    const inReserves = (...after: [string, Command][]) =>
-      offers(
-        reduceBattle(
-          PLAYERS,
-          log(
-            [ALICE, fielding('Necrons', [{ cpGains: [strategist], formationOptions: ['strategic-reserves'] }])],
-            [BOB, fielding('Marines')],
-            [ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'strategic-reserves' }],
-            [ALICE, begin(ALICE)],
-            ...after,
-          ),
-        ),
-      )
     const arrives: [string, Command] = [ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'battlefield' }]
 
     // Arriving in the second round's Movement phase, after its Command phase began without him.

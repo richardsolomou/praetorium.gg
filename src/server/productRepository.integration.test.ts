@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto'
 import { expect, it } from 'vitest'
 import { concededBattle, CREATOR, IMPORTED_ARMIES, OPPONENT } from '../core/battlebaseBattle.fixtures'
 import { BCP_40K, bcpTable } from '../core/bcpBattle'
-import { guestSeatId } from '../core/newBattle'
 import { user } from '../db/authSchema'
 import { freshDatabase } from '../db/testDatabase'
 import { buildSealedEventBattle } from '../shared/sealedEventBattle'
@@ -250,61 +249,6 @@ it.skipIf(!process.env.DATABASE_URL)('joins account profiles with battles, relat
   }
 })
 
-it.skipIf(!process.env.DATABASE_URL)('reads back external accounts from more than one source for a player', async () => {
-  const local = await freshDatabase()
-  const repository = new ProductRepository(new AccountRepository(local.database), new ProductOperator(local.database))
-  const userId = randomUUID()
-  try {
-    const now = new Date()
-    await local.database
-      .insert(user)
-      .values({ id: userId, name: 'Player', email: `${userId}@example.com`, emailVerified: true, createdAt: now, updatedAt: now })
-    await repository.linkExternalAccount({ source: 'battlebase', playerId: 'bb-player', userId, name: 'Player' })
-    await repository.linkExternalAccount({ source: 'bcp', playerId: 'bcp-player', userId, name: 'Player' })
-    expect((await repository.externalAccountsByUser(userId)).map((account) => account.source).sort()).toEqual(['battlebase', 'bcp'])
-  } finally {
-    await local.close()
-  }
-})
-
-it.skipIf(!process.env.DATABASE_URL)('keeps both reported scores when a BCP opponent claims their seat', async () => {
-  const local = await freshDatabase()
-  const repository = new ProductRepository(new AccountRepository(local.database), new ProductOperator(local.database))
-  const creatorId = randomUUID()
-  const opponentId = randomUUID()
-  const battleId = randomUUID()
-  const battleToken = randomUUID()
-  try {
-    const now = new Date()
-    await local.database.insert(user).values([
-      { id: creatorId, name: 'Creator', email: `${creatorId}@example.com`, emailVerified: true, createdAt: now, updatedAt: now },
-      { id: opponentId, name: 'Opponent', email: `${opponentId}@example.com`, emailVerified: true, createdAt: now, updatedAt: now },
-    ])
-    await repository.linkExternalAccount({ source: 'bcp', playerId: 'bcp-creator', userId: creatorId, name: 'Creator' })
-
-    await repository.createBattle({
-      id: battleId,
-      token: battleToken,
-      userId: creatorId,
-      guestNames: ['BCP opponent'],
-      initialCommands: [{ kind: 'report-result', vp: { [creatorId]: 72, [guestSeatId(battleId, 0)]: 60 } }],
-      now: now.getTime(),
-      imported: { source: 'bcp', sourceId: 'pairing-1', times: [now.getTime()], players: ['bcp-creator', 'bcp-opponent'] },
-    })
-    expect(await repository.linkExternalAccount({ source: 'bcp', playerId: 'bcp-opponent', userId: opponentId, name: 'Opponent' })).toEqual(
-      ['pairing-1'],
-    )
-
-    const state = foldHistory((await repository.battleHistoryByToken(battleToken))!)
-    expect(state.players.map((player) => [player.id, player.primary])).toEqual([
-      [creatorId, 72],
-      [opponentId, 60],
-    ])
-  } finally {
-    await local.close()
-  }
-})
-
 const BCP_EVENT = { id: 'event1', eventDate: '2026-04-11T09:00:00.000Z', pointsValue: 2000, numberOfRounds: 5, gameSystemId: BCP_40K }
 
 /** One finished BCP table as BCP answers it: the opponent's Space Marines on 60 against the creator's Necrons on 72. */
@@ -344,7 +288,7 @@ async function bcpBattlesOf(repository: ProductRepository, userId: string) {
   )
 }
 
-async function bcpPlayers() {
+async function twoPlayers() {
   const local = await freshDatabase()
   const repository = new ProductRepository(new AccountRepository(local.database), new ProductOperator(local.database))
   const [creatorId, opponentId] = [randomUUID(), randomUUID()]
@@ -353,6 +297,11 @@ async function bcpPlayers() {
     { id: creatorId, name: 'Creator', email: `${creatorId}@example.com`, emailVerified: true, createdAt: now, updatedAt: now },
     { id: opponentId, name: 'Opponent', email: `${opponentId}@example.com`, emailVerified: true, createdAt: now, updatedAt: now },
   ])
+  return { local, repository, creatorId, opponentId }
+}
+
+async function bcpPlayers() {
+  const { local, repository, creatorId, opponentId } = await twoPlayers()
   await repository.linkExternalAccount({ source: 'bcp', playerId: 'bcp-creator', userId: creatorId, name: 'Creator' })
   const linkOpponent = () =>
     repository.linkExternalAccount({ source: 'bcp', playerId: 'bcp-opponent', userId: opponentId, name: 'Opponent' })
@@ -425,14 +374,7 @@ it.skipIf(!process.env.DATABASE_URL)('refuses an import from a BCP account the p
 
 /** Two players with no linked accounts, and a link of a BattleBase account to either. */
 async function battlebasePlayers() {
-  const local = await freshDatabase()
-  const repository = new ProductRepository(new AccountRepository(local.database), new ProductOperator(local.database))
-  const [creatorId, opponentId] = [randomUUID(), randomUUID()]
-  const now = new Date()
-  await local.database.insert(user).values([
-    { id: creatorId, name: 'Creator', email: `${creatorId}@example.com`, emailVerified: true, createdAt: now, updatedAt: now },
-    { id: opponentId, name: 'Opponent', email: `${opponentId}@example.com`, emailVerified: true, createdAt: now, updatedAt: now },
-  ])
+  const { local, repository, creatorId, opponentId } = await twoPlayers()
   const link = (userId: string, playerId: string) =>
     repository.linkExternalAccount({ source: 'battlebase', playerId, userId, name: playerId })
   return { local, repository, creatorId, opponentId, link }

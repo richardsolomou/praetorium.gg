@@ -11,6 +11,7 @@ import {
   gravisCaptainRecords,
   intercessorSquad,
   joinedRecords,
+  pricedUnit,
   spaceMarines,
   squadProfileRecords,
   vsOnlyLoaded,
@@ -32,10 +33,7 @@ const released = vsOnlyLoaded(
       {
         id: spaceMarines.faction,
         detachments: [],
-        units: [
-          gravisCaptainPoints,
-          { id: lieutenant, name: 'Lieutenant', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 65 }] }] },
-        ],
+        units: [gravisCaptainPoints, pricedUnit(lieutenant, 'Lieutenant', 1, 65)],
       },
     ],
   }),

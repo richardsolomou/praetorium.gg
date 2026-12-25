@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { calculateRosterAssessment, calculateRosterPrice, calculateRosterTotals } from '../shared/pricing'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
-import { vsRosterData } from '../shared/vsDataLegality'
-import { bookOf, onRoster, points, shelfOf } from './catalogue.fixtures'
+import { bookOf, detachmentWrapper, onRoster, testVsRoster } from './catalogue.fixtures'
 import { gladiusList, gladiusTaskForce, intercessorSquad, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
 import type { PriceInput } from '../contracts/schemas'
 import { record } from '../core/vsRecord.fixtures'
@@ -12,30 +11,8 @@ import { record } from '../core/vsRecord.fixtures'
 
 const necrons = () =>
   bookOf({
-    selectionEntries: [
-      { id: 'ctan', name: "C'tan Shard of the Nightbringer", type: 'unit', costs: points(330) },
-      {
-        id: 'hexmark',
-        name: 'Hexmark Destroyer',
-        type: 'unit',
-        costs: points(90),
-        selectionEntries: [{ id: 'warlord', name: 'Warlord', type: 'upgrade' }],
-      },
-    ],
-    sharedSelectionEntries: [
-      {
-        id: 'wrapper',
-        name: 'Detachment',
-        type: 'upgrade',
-        selectionEntryGroups: [
-          {
-            id: 'choices',
-            name: 'Detachment',
-            selectionEntries: [{ id: 'hypercrypt', name: 'Hypercrypt Legion', type: 'upgrade' }],
-          },
-        ],
-      },
-    ],
+    selectionEntries: [{ id: 'ctan', name: "C'tan Shard of the Nightbringer", type: 'unit' }],
+    sharedSelectionEntries: [detachmentWrapper([{ id: 'hypercrypt', name: 'Hypercrypt Legion' }])],
   })
 
 const list = (units: PriceInput['units'], detachmentIds: string[] = ['hypercrypt']): PriceInput => ({
@@ -84,13 +61,9 @@ describe('a list priced without its catalogue', () => {
 })
 
 describe('a saved VS pick pricing builds by the catalogue instead', () => {
-  // The Mob's VS Data takes an Axe in its Arms, which the catalogue's tree offers too.
-  const vsRoster = vsRosterData(
+  // The Mob's VS Data takes an Axe in its Arms.
+  const vsRoster = testVsRoster(
     {
-      release: 'test',
-      rulesVersion: { edition: '11th', update: 'test' },
-      unavailable: [],
-      points: [],
       definitions: {
         faction: { host: record('Host', {}) },
         unit: { 'host.mob': record('Mob', { faction: 'host', keywords: ['INFANTRY'], sizes: [1] }) },
@@ -101,22 +74,10 @@ describe('a saved VS pick pricing builds by the catalogue instead', () => {
         wargear: { 'host.mob.axe': record('Axe', {}) },
       },
     },
-    { books: { cat: 'host' }, detachments: {}, units: { mob: 'host.mob' }, enhancements: {} },
-    null,
+    { books: { cat: 'host' }, units: { mob: 'host.mob' } },
     () => 'Mob',
   )
-  const arms = {
-    id: 'arms',
-    name: 'Arms',
-    constraints: [{ id: 'arms-max', type: 'max' as const, value: 1, field: 'selections', scope: 'parent' }],
-    selectionEntries: [{ id: 'axe', name: 'Axe', type: 'upgrade' as const }],
-  }
-  const loaded = onRoster(
-    shelfOf({
-      selectionEntries: [{ id: 'mob', name: 'Mob', type: 'model', costs: points(50), selectionEntryGroups: [arms] }],
-    }),
-    vsRoster,
-  )
+  const loaded = onRoster(bookOf({ selectionEntries: [{ id: 'mob', name: 'Mob', type: 'model' }] }), vsRoster)
   const listOf = (pick: PriceInput['units'][number]) => ({ ...list([pick], []), waivedRules: ['warlord' as const] })
   const reported = (pick: PriceInput['units'][number]) => {
     const price = calculateRosterPrice(listOf(pick), loaded, null)
