@@ -21,7 +21,7 @@ import {
 import { facetsOf, periodSearch } from '../../searchParams'
 import { localWorkQuery, useOnline } from '../../offline/reads'
 import { holdsBattleWork } from '../../../contracts/localState'
-import { factionFamilies } from '../rosters/factionFamilies'
+import { factionFamilies } from '../../../core/factionFamilies'
 import { factionSelectGroups } from '../rosters/builder/factions'
 import { battleFilterOf, type BattleListSearch } from './battleSearch'
 import { DropdownMenuRadioItem } from '../../components/Menu'
