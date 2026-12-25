@@ -88,7 +88,8 @@ describe('starting a game', () => {
   // Nothing above the sections holds it, so a page that dropped it from every heading would leave no way in.
   it.each<[string, Partial<HomeData>, RegExp]>([
     ['games in progress', { mine: [game('a')] }, /In progress \d+ New battle/],
-    ['only the latest battles', { open: [game('p', { status: 'finished' })] }, /Latest battles New battle/],
+    ['finished games', { mine: [game('a', { status: 'finished' })], open: [game('p')] }, /Your results New battle/],
+    ["only other players' games", { open: [game('p', { status: 'finished' })] }, /Public games New battle/],
     ['no battles at all', {}, /Your rosters \d+ Build a roster New battle/],
   ])('puts New battle on the first battles heading with %s', (_, feeds, placed) => {
     const page = text(render({ ...controls, rosterCount: 1, ...feeds }))
@@ -171,26 +172,21 @@ describe('battle rows', () => {
   })
 
   it('names how a finished game went for the player', () => {
-    expect(text(render({ mine: [battle('a', { status: 'finished', scores: [20, 50] })] }))).toMatch(/Latest battles .*\bLost\b/)
+    expect(text(render({ mine: [battle('a', { status: 'finished', scores: [20, 50] })] }))).toMatch(/Your results .*\bLost\b/)
   })
 
-  const latest = (markup: string) => text(markup).match(/(Your|Friend's|Public) game|Opponent \w+/g)
-
-  it("shows the latest of the player's, a friend's and a public game", () => {
-    const finished = { status: 'finished' } as const
-    const markup = render({
-      mine: [battle('m1', finished), battle('m2', finished)],
-      friends: [battle('f1'), battle('f2')],
-      open: [battle('p1', finished), battle('p2')],
-    })
-    expect(latest(markup)).toEqual(['Opponent m1', 'Your game', 'Opponent f1', "Friend's game", 'Opponent p1', 'Public game'])
-  })
+  const latest = (markup: string) => text(markup).match(/(Friend's|Public) game\b|Opponent \w+/g)
 
   it.each<[string, { mine?: string[]; friends?: string[]; open?: string[] }, string[]]>([
-    ['public games', { friends: ['f1'], open: ['p1', 'p2', 'p3'] }, ['f1', 'p1', 'p2']],
-    ["friends' games when public ones run out", { mine: ['m1'], friends: ['f1', 'f2', 'f3'], open: [] }, ['m1', 'f1', 'f2']],
-    ["the player's own games last", { mine: ['m1', 'm2', 'm3'] }, ['m1', 'm2', 'm3']],
-  ])('fills the slots a kind leaves empty with %s', (_, feeds, shown) => {
+    [
+      "the player's last four results, then two friends' and two public games",
+      { mine: ['m1', 'm2', 'm3', 'm4', 'm5'], friends: ['f1', 'f2', 'f3'], open: ['p1', 'p2', 'p3'] },
+      ['m1', 'm2', 'm3', 'm4', 'f1', 'f2', 'p1', 'p2'],
+    ],
+    ["public games in the places friends' leave empty", { friends: ['f1'], open: ['p1', 'p2', 'p3', 'p4'] }, ['f1', 'p1', 'p2', 'p3']],
+    ["friends' games in the places public ones leave empty", { friends: ['f1', 'f2', 'f3', 'f4'], open: ['p1'] }, ['f1', 'f2', 'f3', 'p1']],
+    ["a game against a friend once, as the player's", { mine: ['m1'], friends: ['m1', 'f1'] }, ['m1', 'f1']],
+  ])('shows %s', (_, feeds, shown) => {
     const finished = (tokens: readonly string[] = []) => tokens.map((token) => battle(token, { status: 'finished' }))
     const markup = render({ mine: finished(feeds.mine), friends: finished(feeds.friends), open: finished(feeds.open) })
     expect(text(markup).match(/Opponent \w+/g)).toEqual(shown.map((token) => `Opponent ${token}`))
@@ -204,7 +200,7 @@ describe('battle rows', () => {
 
   it("shows a friend's public game once, as the friend's", () => {
     const markup = render({ friends: [battle('f1')], open: [battle('f1'), battle('p1')] })
-    expect(latest(markup)).toEqual(['Opponent f1', "Friend's game", 'Opponent p1', 'Public game'])
+    expect(latest(markup)).toEqual(["Friend's game", 'Opponent f1', 'Public game', 'Opponent p1'])
   })
 
   it.each<[string, number | undefined, boolean, string | undefined]>([
@@ -220,7 +216,7 @@ describe('battle rows', () => {
     const markup = render({ friends: friends?.pages.flat() ?? [], open: open.flat() })
     const cards: readonly string[] = latest(markup) ?? []
     const at = cards.indexOf('Public game')
-    expect(at === -1 ? undefined : cards[at - 1]).toBe(shown)
+    expect(at === -1 ? undefined : cards[at + 1]).toBe(shown)
   })
 
   type Feeds = { friends: string[]; friendsNext: boolean; open: string[][]; openNext: boolean; failed?: boolean }

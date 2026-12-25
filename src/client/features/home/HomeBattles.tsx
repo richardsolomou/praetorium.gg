@@ -4,48 +4,38 @@ import { ShelfLink } from '../../components/ShelfLink'
 import { SectionHeading } from '../../components/SectionHeading'
 import type { Battle } from '../battles/battle'
 import { BattleCard } from '../battles/BattleCard'
+import { BattleLines } from '../battles/BattleLines'
 
-/** Whose game a card shows. */
-type Whose = 'mine' | 'friends' | 'public'
+/** How many games each shelf shows. */
+const SHOWN = 4
+/** How many of the watched games may be friends' while there are strangers' games to show too. */
+const FRIENDS_SHOWN = 2
 
-export type LatestBattle = { whose: Whose; battle: Battle }
+export type WatchedBattle = { whose: 'friends' | 'public'; battle: Battle }
 
-/** How many games the shelf shows. */
-const SHOWN = 3
-
-const LABEL: Record<Whose, string> = { mine: 'Your game', friends: "Friend's game", public: 'Public game' }
-
-/** A slot left over once each kind has its one game goes to the next public game, then a friend's, then the player's. */
-const TOP_UP: readonly Whose[] = ['public', 'friends', 'mine']
+const LABEL: Record<WatchedBattle['whose'], string> = { friends: "Friend's game", public: 'Public game' }
 
 /**
- * The latest game of each kind, the player's own last result, a friend's and a stranger's, topped up to three from
- * the kinds that have more when one has none.
+ * Other players' latest games: two friends' and two strangers', either kind taking the places the other leaves empty.
  *
- * The player's games still going lead the page in In progress, so theirs are finished ones. A friend's game is usually
- * public too, so a public game a friend sits in is left to the friends' kind and the public kind holds strangers' games.
+ * A friend's game is usually public too, so a public game a friend sits in counts as the friend's, and a game the
+ * player sits in is left to their own shelves.
  */
-export function latestBattles(finished: readonly Battle[], friends: readonly Battle[], open: readonly Battle[]): LatestBattle[] {
-  const seen = new Set<string>()
+export function watchedBattles(mine: readonly Battle[], friends: readonly Battle[], open: readonly Battle[]): WatchedBattle[] {
+  const seen = new Set(mine.map(({ token }) => token))
   const unseen = (battles: readonly Battle[]) =>
-    battles.filter((battle) => {
-      if (seen.has(battle.token)) return false
-      seen.add(battle.token)
+    battles.filter(({ token }) => {
+      if (seen.has(token)) return false
+      seen.add(token)
       return true
     })
-  const pools: Record<Whose, Battle[]> = { mine: unseen(finished), friends: unseen(friends), public: unseen(open) }
-  const taken: Record<Whose, number> = {
-    mine: Math.min(1, pools.mine.length),
-    friends: Math.min(1, pools.friends.length),
-    public: Math.min(1, pools.public.length),
-  }
-  for (const whose of TOP_UP) {
-    const left = SHOWN - taken.mine - taken.friends - taken.public
-    taken[whose] = Math.min(pools[whose].length, taken[whose] + left)
-  }
-  return (['mine', 'friends', 'public'] as const).flatMap((whose) =>
-    pools[whose].slice(0, taken[whose]).map((battle) => ({ whose, battle })),
-  )
+  const theirs = unseen(friends)
+  const strangers = unseen(open)
+  const friendsShown = Math.max(FRIENDS_SHOWN, SHOWN - strangers.length)
+  return [
+    ...theirs.slice(0, friendsShown).map((battle) => ({ whose: 'friends' as const, battle })),
+    ...strangers.map((battle) => ({ whose: 'public' as const, battle })),
+  ].slice(0, SHOWN)
 }
 
 /** How many pages of public games Home reads, at most, looking for a stranger's game for the shelf. */
@@ -86,26 +76,43 @@ export function shelfPublicPages<Page>(
   return friends && !friendsHasNextPage ? [...open] : open.slice(0, friends?.pages.length ?? 0)
 }
 
-/** The signed-in home page's one shelf of battles, each card saying whose game it is, or nothing when there are none. */
-export function HomeBattles({ battles, viewerId, action }: { battles: readonly LatestBattle[]; viewerId: string; action?: ReactNode }) {
+/** The player's latest finished games; the ones still going lead the page in In progress. */
+export function HomeResults({ battles, viewerId, action }: { battles: readonly Battle[]; viewerId: string; action?: ReactNode }) {
+  if (!battles.length) return null
+  return (
+    <section data-battle-shelf="Your results">
+      <SectionHeading title="Your results" action={action} />
+      <div className="phone-bleed">
+        <BattleLines battles={battles.slice(0, SHOWN)} viewerId={viewerId} />
+      </div>
+      <ShelfLink to="/battles" className="mt-3">
+        All my battles
+      </ShelfLink>
+    </section>
+  )
+}
+
+/** Other players' latest games, each card saying whether it is a friend's or a stranger's. */
+export function HomeWatched({ battles, viewerId, action }: { battles: readonly WatchedBattle[]; viewerId: string; action?: ReactNode }) {
   if (!battles.length) return null
   const firstPublic = battles.find(({ whose }) => whose === 'public')
+  const title = battles.some(({ whose }) => whose === 'friends') ? 'Friends and public games' : 'Public games'
   return (
-    <section data-battle-shelf="Latest battles">
-      <SectionHeading title="Latest battles" action={action} />
+    <section data-battle-shelf={title}>
+      <SectionHeading title={title} action={action} />
       <div className="phone-bleed">
         <ul className="card-stack">
-          {battles.map((latest) => (
+          {battles.map((watched) => (
             // The Community guide points at a stranger's game, which only the public kind holds.
-            <li key={latest.battle.token} data-onboarding={latest === firstPublic ? 'home-public' : undefined}>
-              <BattleCard battle={latest.battle} viewerId={viewerId} label={LABEL[latest.whose]} />
+            <li key={watched.battle.token} data-onboarding={watched === firstPublic ? 'home-public' : undefined}>
+              <BattleCard battle={watched.battle} viewerId={viewerId} label={LABEL[watched.whose]} compact />
             </li>
           ))}
         </ul>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <ShelfLink to="/battles" className="mt-3">
-          All battles
+        <ShelfLink to="/battles" search={{ view: 'public' }} className="mt-3">
+          All public games
         </ShelfLink>
         {/* The Community guide's way in, which walks to the public card, so it shows only beside one. */}
         {firstPublic ? <GuideHelp task="community">Watching games</GuideHelp> : null}
