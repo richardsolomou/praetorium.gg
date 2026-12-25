@@ -41,8 +41,12 @@ function patrolSheet(unit: UnitData, units: readonly UnitData[], glossary: reado
   if (!lines.length) return undefined
   const factionKeywords = new Set(unit.factionKeywords)
   const modelKeywords = unit.models.flatMap(({ name, keywords }) => (keywords?.length ? [{ models: [name], keywords }] : []))
-  const relation = ({ name }: UnitData) => ({ name, entryId: null, route: null })
-  const leaders = units.filter((other) => other.leads?.includes(unit.id))
+  // Two squads of one kind share a name, which a sheet lists once.
+  const related = (found: readonly UnitData[]) =>
+    uniqueBy(
+      found.map(({ name }) => ({ name, entryId: null, route: null })),
+      ({ name }) => name,
+    )
   return {
     id: unit.id,
     slug: '',
@@ -68,8 +72,8 @@ function patrolSheet(unit: UnitData, units: readonly UnitData[], glossary: reado
     baseSize: null,
     transport: null,
     costs: [],
-    attachments: units.filter((other) => unit.leads?.includes(other.id)).map((other) => ({ kind: 'leader', ...relation(other) })),
-    leaders: uniqueBy(leaders.map(relation), ({ name }) => name),
+    attachments: related(units.filter((other) => unit.leads?.includes(other.id))).map((led) => ({ kind: 'leader', ...led })),
+    leaders: related(units.filter((other) => other.leads?.includes(unit.id))),
     supporters: [],
     keywordRules: [],
   }
@@ -78,14 +82,22 @@ function patrolSheet(unit: UnitData, units: readonly UnitData[], glossary: reado
 /** A model's name without the wargear that tells it from others of its kind, as "Initiate with Pyreblaster" is an Initiate. */
 const kindOf = (name: string) => name.split(/ with /i)[0]!
 
+/** A kind written one way, as "Cadian Veteran Guardsmen" beside a Cadian Veteran Guardsman is one kind. */
+const singular = (kind: string) => kind.toLowerCase().replace(/men$/, 'man').replace(/s$/, '')
+
 /** The unit's stat lines, one for all its models that read alike, named for their kinds, or in full where a kind has two lines. */
 function unitLines(unit: UnitData): Datasheet['profiles'] {
   const profiled = unit.models.flatMap((model) => (model.profile ? [{ ...model, profile: model.profile }] : []))
   const groups = [
     ...groupBy(profiled, ({ profile }) => JSON.stringify([vsUnitValues({ unit: unit.id, ...profile }), profile.invulnerableSave ?? null])),
   ].map(([, models]) => models)
-  const kinds = groups.map((models) => [...new Set(models.map(({ name }) => kindOf(name)))])
-  const split = new Set(kinds.flat()).size < kinds.flat().length
+  const kinds = groups.map((models) =>
+    uniqueBy(
+      models.map(({ name }) => kindOf(name)),
+      singular,
+    ),
+  )
+  const split = new Set(kinds.flat().map(singular)).size < kinds.flat().length
   return groups.map((models, at) => {
     const { profile } = models[0]!
     const saves = [profile.invulnerableSave ?? []].flat()
