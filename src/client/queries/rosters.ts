@@ -222,7 +222,7 @@ export const tournamentListComparisonQuery = (catalogueId: string, battleSize: n
     refetchInterval: ({ state: { data } }) => (data === null ? 15_000 : data?.waiting ? 2000 : false),
   })
 
-/** One winning list as it imports today, with its units to read and its text to import. */
+/** One winning list as it imports today, with its units to read and the draft a copy is saved from. */
 export const winningListQuery = (id: string) =>
   queryOptions({
     queryKey: ['winning-list', id],

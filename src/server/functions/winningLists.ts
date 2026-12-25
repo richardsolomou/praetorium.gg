@@ -40,7 +40,7 @@ export const tournamentListComparison = createServerFn({ method: 'GET' })
   .validator(z.object({ catalogueId: heldListBookSchema, battleSize: z.number().int().positive().max(100_000) }))
   .handler(({ data }) => rpc(() => app().winningLists.comparison(data.catalogueId, data.battleSize)))
 
-/** One finish's list as it imports today with its price, to read before importing, and its army text for the import review. */
+/** One finish's list as it imports today with its price, to read before copying, and the draft a copy is saved from. */
 export const winningList = createServerFn({ method: 'GET' })
   .validator(z.object({ id: z.string().max(64) }))
   .handler(({ data }) =>
@@ -48,13 +48,14 @@ export const winningList = createServerFn({ method: 'GET' })
       const instance = app()
       const found = await instance.winningLists.list(data.id)
       if (!found) throw new Response(WINNING_LIST_GONE, { status: 404 })
-      const { list, units, text } = found
+      const { list, units, draft, text } = found
       const setup = { ...list, picks: units, waivedRules: undefined, optionalRules: undefined, borrowedDetachmentId: null }
       // An imported list changes only with the release or the catalogue, and a price is kept by its catalogue. The list never
       // waits for a rules version still to be loaded; the screen then asks for the price itself.
       const price = instance.rulesVersionLoaded(list.catalogueId)
         ? await cachedRosterPrice({ ...setup, id: `tournament-list:${list.id}`, updatedAt: 0 }).catch(() => null)
         : null
-      return { list, units, text, price }
+      // Only a page opened before this release reads `text`, to open the list in the import review.
+      return { list, units, draft, text, price }
     }),
   )

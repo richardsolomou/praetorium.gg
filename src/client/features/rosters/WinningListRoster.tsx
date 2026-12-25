@@ -1,25 +1,26 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
-import { Link, useLocation, useNavigate, useRouter } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
+import { Link, useLocation, useRouter } from '@tanstack/react-router'
 import { ArrowLeft, Copy, ExternalLink, Trophy } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { buttonClass } from '../../components/buttonClass'
 import { FullPageState, PageLoading } from '../../components/PageState'
 import { Problem } from '../../components/Problem'
-import { factionQuery, winningListQuery } from '../../queries'
+import { factionQuery, meQuery, winningListQuery } from '../../queries'
 import { errorMessage } from '../../queryClient'
 import { countLabel } from '../../text'
 import { ListBuilder } from './ListBuilder'
 import { NO_PREP } from './rosterDraft'
-import { openWinningImport } from './winningListImport'
+import { useDuplicateWinningList } from './duplicateWinningList'
 import { openedWinningList } from './winningListRouteData'
 import { SaveListToggle } from './SaveListToggle'
 import { recordLabel } from '../../../core/tournamentRecord'
-import { useHydrated } from '../../useClientValue'
+import { useClientValue, useHydrated } from '../../useClientValue'
+import { useAccountPrompt } from './AccountPrompt'
+import { peekGuestDraft } from './guestDraft'
 import type { DiscoverSearch, RostersSearch } from './rosterSearch'
 
-/** A winning list read in the roster screen before anyone imports it, with the way to import it. */
+/** A winning list read in the roster screen before anyone copies it, with the way to copy it. */
 export function WinningListRoster({ id }: { id: string }) {
-  const navigate = useNavigate()
   const router = useRouter()
   // History state is the browser's alone, and a reload keeps it, so the first render reads none, as the server did.
   const hydrated = useHydrated()
@@ -29,16 +30,17 @@ export function WinningListRoster({ id }: { id: string }) {
   })
   const fromList = Boolean(openedFrom?.fromWinningLists)
   const fromDiscover = openedFrom?.discoverySearch
-  // A list opened from Saved leads back there, and so does importing it.
+  // A list opened from Saved leads back there.
   const fromSaved = Boolean(openedFrom?.fromSaved)
   const discovery: RostersSearch = fromSaved ? { view: 'saved' } : { view: 'discover', ...(fromDiscover ?? { source: 'tournament' }) }
   const backLabel = fromSaved ? 'Saved lists' : fromList && !fromDiscover ? 'Tournament lists' : 'Discover lists'
   const result = useQuery(winningListQuery(id))
   const found = result.data
   const faction = useQuery({ ...factionQuery(found?.list.catalogueId ?? ''), enabled: Boolean(found) }).data
-  const open = useMutation({
-    mutationFn: () => (found ? openWinningImport(navigate, found.list, found.text, discovery) : Promise.resolve()),
-  })
+  const { data: me } = useQuery(meQuery())
+  const draft = useClientValue(peekGuestDraft, null)
+  const account = useAccountPrompt()
+  const duplicate = useDuplicateWinningList()
 
   if (result.isPending) return <PageLoading />
   if (!found)
@@ -84,12 +86,17 @@ export function WinningListRoster({ id }: { id: string }) {
         {list.event.players ? <span className="shrink-0">{countLabel(list.event.players, 'player')}</span> : null}
         <span className="ml-auto flex items-center gap-1">
           <SaveListToggle list={{ source: 'tournament', id: list.id }} name={list.name} />
-          <Button size="sm" disabled={open.isPending} onClick={() => open.mutate()}>
-            <Copy /> {open.isPending ? 'Opening…' : 'Duplicate'}
+          <Button
+            size="sm"
+            disabled={duplicate.isPending}
+            // A visitor keeps one list; making another asks them to sign up first.
+            onClick={() => (!me && draft ? account.ask('another-roster') : duplicate.mutate(list))}
+          >
+            <Copy /> {duplicate.isPending ? 'Duplicating…' : 'Duplicate'}
           </Button>
         </span>
       </div>
-      {open.isError ? <Problem>Could not open that list: {errorMessage(open.error)}</Problem> : null}
+      {duplicate.isError ? <Problem>Could not duplicate that list: {errorMessage(duplicate.error)}</Problem> : null}
       <ListBuilder
         key={list.id}
         prep={NO_PREP}
@@ -98,6 +105,7 @@ export function WinningListRoster({ id }: { id: string }) {
         editable={false}
         resolvePersistedRoster={false}
       />
+      {account.prompt}
     </main>
   )
 }
