@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.366.5 (2026-12-25)
+
+### Patch Changes
+
+- fe1d82c: [rosters] The Legends Crisis Battlesuits can be added to a T'au Empire list.
+
 ## 0.366.4 (2026-12-25)
 
 ### Patch Changes
