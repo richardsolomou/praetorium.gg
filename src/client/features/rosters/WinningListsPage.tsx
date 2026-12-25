@@ -169,6 +169,7 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
   const prepare = (next: WinningSearch) => {
     if (holdsTournamentLists()) queryClient.infiniteQuery(tournamentListsQuery(next)).catch(() => {})
   }
+  const prepareFacet = (key: string, facet: Facet | undefined) => prepare(withFacet(key, facet))
   const choose = (next: WinningSearch) => {
     prepare(next)
     void navigate({ to: '/rosters', search: { view: 'tournament-lists', ...next }, replace: true, resetScroll: false })
@@ -239,6 +240,7 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
             maxQueryLength={ROSTER_SEARCH_MAX_LENGTH}
             dimensions={choices}
             value={facets}
+            onPressStart={prepareFacet}
             onChange={chooseFacet}
             period={{
               label: 'Played',
@@ -253,7 +255,7 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
             dimensions={first?.lines ? countedUnder(first.lines) : choices}
             // Each press adds to what is chosen now, while the lines stay those of the faction they were counted for.
             value={{ ...facets, faction: counted.faction }}
-            onPressStart={(key, facet) => prepare(withFacet(key, facet))}
+            onPressStart={prepareFacet}
             onChange={chooseFacet}
           />
         </div>

@@ -167,6 +167,7 @@ export function FilterBar({
   maxQueryLength,
   dimensions,
   value,
+  onPressStart,
   onChange,
   period,
   onClear,
@@ -185,6 +186,8 @@ export function FilterBar({
   dimensions: FilterDimension[]
   /** Every facet the list applies, which Clear filters empties. */
   value: Record<string, Facet | undefined>
+  /** A choice is being pressed down, so a list can have its rows ready by the time `onChange` says it was chosen. A scroll starts the same way. */
+  onPressStart?: (key: string, facet: Facet | undefined) => void
   onChange: (key: string, facet: Facet | undefined) => void
   period?: { label: string; value: PeriodFilter; onChange: (next: PeriodFilter) => void }
   /** Empties the search, the filters and the period; anything else the list keeps, such as its sort, stays. */
@@ -226,7 +229,15 @@ export function FilterBar({
           label={`Search ${label.toLowerCase()}s`}
           maxLength={maxQueryLength}
         />
-        <FilterSheet dimensions={pinnable} value={value} onChange={onChange} period={period} inUse={inUse} onClear={onClear} />
+        <FilterSheet
+          dimensions={pinnable}
+          value={value}
+          onPressStart={onPressStart}
+          onChange={onChange}
+          period={period}
+          inUse={inUse}
+          onClear={onClear}
+        />
         <DropdownMenu>
           <DropdownMenuTrigger render={<Button variant="outline" className="max-sm:hidden" aria-label="Customise filters" />}>
             <SlidersHorizontal />
@@ -265,6 +276,7 @@ export function FilterBar({
             key={dimension.key}
             dimension={dimension}
             facet={value[dimension.key]}
+            onPressStart={(facet) => onPressStart?.(dimension.key, facet)}
             onChange={(facet) => onChange(dimension.key, facet)}
           />
         ))}
@@ -330,10 +342,12 @@ const pillClass = (on: boolean) =>
 function FacetPill({
   dimension,
   facet,
+  onPressStart,
   onChange,
 }: {
   dimension: FilterDimension
   facet: Facet | undefined
+  onPressStart: (facet: Facet | undefined) => void
   onChange: (facet: Facet | undefined) => void
 }) {
   const on = facetActive(facet)
@@ -363,7 +377,7 @@ function FacetPill({
           align="start"
           className="max-h-[min(26rem,var(--available-height))] w-max min-w-72 max-w-[min(32rem,calc(100vw-1.5rem))] gap-2 overflow-y-auto"
         >
-          <FacetChoices dimension={dimension} facet={facet} onChange={onChange} />
+          <FacetChoices dimension={dimension} facet={facet} onPressStart={onPressStart} onChange={onChange} />
         </PopoverContent>
       </Popover>
       {on ? (
@@ -387,6 +401,7 @@ function FacetPill({
 function FilterSheet({
   dimensions,
   value,
+  onPressStart,
   onChange,
   period,
   inUse,
@@ -394,6 +409,7 @@ function FilterSheet({
 }: {
   dimensions: FilterDimension[]
   value: Record<string, Facet | undefined>
+  onPressStart?: (key: string, facet: Facet | undefined) => void
   onChange: (key: string, facet: Facet | undefined) => void
   period?: { label: string; value: PeriodFilter; onChange: (next: PeriodFilter) => void }
   inUse: number
@@ -425,7 +441,12 @@ function FilterSheet({
                 label={dimension.label}
                 chosen={<FacetSummary dimension={dimension} facet={value[dimension.key]} />}
               >
-                <FacetChoices dimension={dimension} facet={value[dimension.key]} onChange={(facet) => onChange(dimension.key, facet)} />
+                <FacetChoices
+                  dimension={dimension}
+                  facet={value[dimension.key]}
+                  onPressStart={(facet) => onPressStart?.(dimension.key, facet)}
+                  onChange={(facet) => onChange(dimension.key, facet)}
+                />
               </SheetSection>
             ))}
             {period ? (
@@ -485,23 +506,25 @@ function MoreChosen({ facet, count }: { facet: Facet; count: number }) {
 function FacetChoices({
   dimension,
   facet,
+  onPressStart,
   onChange,
 }: {
   dimension: FilterDimension
   facet: Facet | undefined
+  onPressStart: (facet: Facet | undefined) => void
   onChange: (facet: Facet | undefined) => void
 }) {
   const [typed, setTyped] = useState('')
   const included = facet?.in ?? []
   const excluded = facet?.out ?? []
   const all = facet?.all === true
-  const write = (nextIn: string[], nextOut: string[], nextAll = all) =>
-    onChange(nextIn.length || nextOut.length || nextAll ? { in: nextIn, out: nextOut, ...(nextAll ? { all: true } : {}) } : undefined)
+  const facetOf = (nextIn: string[], nextOut: string[], nextAll = all): Facet | undefined =>
+    nextIn.length || nextOut.length || nextAll ? { in: nextIn, out: nextOut, ...(nextAll ? { all: true } : {}) } : undefined
   const without = (list: string[], value: string) => list.filter((entry) => entry !== value)
-  const toggleIn = (value: string) =>
-    write(included.includes(value) ? without(included, value) : [...included, value], without(excluded, value))
-  const toggleOut = (value: string) =>
-    write(without(included, value), excluded.includes(value) ? without(excluded, value) : [...excluded, value])
+  const toggledIn = (value: string) =>
+    facetOf(included.includes(value) ? without(included, value) : [...included, value], without(excluded, value))
+  const toggledOut = (value: string) =>
+    facetOf(without(included, value), excluded.includes(value) ? without(excluded, value) : [...excluded, value])
   const refusalOf = (value: string, nextAll = all) => (nextAll ? (dimension.refuse?.(value, without(included, value)) ?? null) : null)
   const allRefused = included.some((value) => refusalOf(value, true))
   // What was already chosen leads, read once as the choices open, so pressing a row never moves it out from under the pointer.
@@ -539,7 +562,7 @@ function FacetChoices({
         <ToggleGroup
           value={[all ? 'all' : 'any']}
           onValueChange={(value) => {
-            if (value[0]) write(included, excluded, value[0] === 'all')
+            if (value[0]) onChange(facetOf(included, excluded, value[0] === 'all'))
           }}
           variant="outline"
           size="sm"
@@ -569,8 +592,10 @@ function FacetChoices({
                 included={included.includes(option.value)}
                 excluded={excluded.includes(option.value)}
                 refusal={included.includes(option.value) ? null : (dimension.unavailable?.(option.value) ?? refusalOf(option.value))}
-                onInclude={() => toggleIn(option.value)}
-                onExclude={() => toggleOut(option.value)}
+                onIncludeStart={() => onPressStart(toggledIn(option.value))}
+                onInclude={() => onChange(toggledIn(option.value))}
+                onExcludeStart={() => onPressStart(toggledOut(option.value))}
+                onExclude={() => onChange(toggledOut(option.value))}
                 edit={dimension.edit}
               />
             ))}
@@ -609,7 +634,9 @@ function FacetRow({
   included,
   excluded,
   refusal,
+  onIncludeStart,
   onInclude,
+  onExcludeStart,
   onExclude,
   edit,
 }: {
@@ -622,7 +649,9 @@ function FacetRow({
   excluded: boolean
   /** Why it cannot be chosen; it stays readable, with the reason a tap away. */
   refusal: string | null
+  onIncludeStart: () => void
   onInclude: () => void
+  onExcludeStart: () => void
   onExclude: () => void
   edit?: FilterDimension['edit']
 }) {
@@ -675,7 +704,7 @@ function FacetRow({
           </TooltipContent>
         </Tooltip>
       ) : (
-        <button type="button" aria-pressed={included} onClick={onInclude} className={rowClass}>
+        <button type="button" aria-pressed={included} onPointerDown={onIncludeStart} onClick={onInclude} className={rowClass}>
           {choice}
         </button>
       )}
@@ -694,6 +723,7 @@ function FacetRow({
         type="button"
         aria-pressed={excluded}
         aria-label={`Exclude ${option.label}`}
+        onPointerDown={onExcludeStart}
         onClick={onExclude}
         className={cn('flex w-9 shrink-0 items-start justify-center pt-2.5', excluded ? 'text-discarded' : 'text-faint hover:text-bone')}
       >
