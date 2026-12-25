@@ -18,8 +18,6 @@ import { stepOutput } from './lib/stepOutput.ts'
 /** Dependencies, the toolchain and CI itself, which every lane reads. */
 const everything = [/^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|mise\.toml|tsconfig\.json)$/, CI_FILES]
 const catalogueData = /^catalogue(?:\.json|\/)/
-/** The snapshot the app serves. Any spec can wait for a name or number it holds, so a moved pin runs them all. */
-const CATALOGUE_PIN = 'catalogue.json'
 // The browser stack reads these by path or through tools other than the bundler: route files, styles, the database module, migrations, bundled skills.
 const browserInputs = [/^(?:src|e2e|public|drizzle|plugin\/skills)\//, /^CHANGELOG\.md$/, catalogueData]
 
@@ -70,8 +68,8 @@ export function laneNeeded(lane: Lane, files: readonly string[], reached: Readon
   return files.some((file) => affects(lane, file, reached))
 }
 
-/** Specs to run for a change: those of the specs it edits, the client features it changes, or its catalogue sources and patches. */
-export type Selection = { anyFeature: string[]; catalogue: string[]; features: Record<string, string[] | 'all'> }
+/** Specs to run for a change: the specs it edits and those of the client features it changes. */
+export type Selection = { anyFeature: string[]; features: Record<string, string[] | 'all'> }
 
 const featureOf = (file: string) => /^src\/client\/features\/([^/]+)\//.exec(file)?.[1]
 
@@ -95,7 +93,7 @@ export function browserSpecs(
   const reached = new Set([...closures.values()].flat())
   const specs = new Set<string>()
   for (const file of files.filter((changed) => affects('e2e', changed, reached))) {
-    if (file === CATALOGUE_PIN || everything.some((pattern) => pattern.test(file))) return 'all'
+    if (everything.some((pattern) => pattern.test(file))) return 'all'
     const spec = /^e2e\/([^/]+\.spec\.ts)(?:-snapshots\/|$)/.exec(file)?.[1]
     if (spec) {
       // Playwright refuses to list a deleted spec or a docs screenshot spec, which only `DOCS_SCREENSHOTS` runs.
@@ -108,9 +106,8 @@ export function browserSpecs(
         if (listed === undefined || listed === 'all') return 'all'
         for (const name of [...listed, ...selection.anyFeature]) specs.add(name)
       }
-    } else if (catalogueData.test(file)) {
-      for (const name of selection.catalogue) specs.add(name)
     } else {
+      // Catalogue data too: any spec can wait for a name or number the snapshot holds.
       return 'all'
     }
   }

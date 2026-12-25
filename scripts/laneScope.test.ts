@@ -17,7 +17,6 @@ const closures = new Map([
 const reached = new Set([...closures.values()].flat())
 const selection: Selection = {
   anyFeature: ['navigation.spec.ts'],
-  catalogue: ['faction-rules.spec.ts'],
   features: { rosters: ['saved.spec.ts'], battle: ['battle.spec.ts'], shell: 'all' },
 }
 
@@ -114,13 +113,9 @@ it('runs every browser spec for a feature the selection does not list', () => {
   expect(browserSpecs(['src/client/features/newThing/Page.tsx'], closures, selection)).toBe('all')
 })
 
-it('runs the catalogue specs for a catalogue patch', () => {
-  expect(browserSpecs(['catalogue/patches/rules.json'], closures, selection)).toEqual(['faction-rules.spec.ts'])
-})
-
-// A pin that only recased a Stratagem's name passed on the catalogue specs and failed another one on main.
-it('runs every browser spec for a moved catalogue pin', () => {
-  expect(browserSpecs(['catalogue.json', 'catalogue/sources.json'], closures, selection)).toBe('all')
+// A pin that only recased a Stratagem's name passed on the specs then listed for catalogue data and failed another on main.
+it.each(['catalogue.json', 'catalogue/sources.json', 'catalogue/patches/rules.json'])('runs every browser spec for %s', (file) => {
+  expect(browserSpecs([file], closures, selection)).toBe('all')
 })
 
 it('runs every browser spec when a dependency changes', () => {
@@ -129,9 +124,7 @@ it('runs every browser spec when a dependency changes', () => {
 
 const repository = path.join(import.meta.dirname, '..')
 const committed = JSON.parse(fs.readFileSync(path.join(repository, 'e2e/selection.json'), 'utf8')) as Selection
-const listed = [committed.anyFeature, committed.catalogue, ...Object.values(committed.features)].flatMap((specs) =>
-  specs === 'all' ? [] : specs,
-)
+const listed = [committed.anyFeature, ...Object.values(committed.features)].flatMap((specs) => (specs === 'all' ? [] : specs))
 
 it.each(fs.readdirSync(path.join(repository, 'src/client/features')))('lists the %s feature in e2e/selection.json', (feature) => {
   expect(committed.features).toHaveProperty(feature)
