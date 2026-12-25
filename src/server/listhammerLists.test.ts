@@ -127,15 +127,17 @@ it('catches up once a day by Detachment, then its Force dispositions, only where
   expect(next.pages.lists).toHaveLength(52)
 })
 
-it('reads on past a Detachment page that fails, and catches up again the next day, not the next run', async () => {
+it('ends the run’s catch-up at a Detachment page that fails, and tries that faction again the next day', async () => {
   const full = Array.from({ length: 25 }, (_, index) => row(`newest-${index}`, '2026-12-19'))
   const names = { detachmentNames: ['Broken', 'Quiet'], dispositionNames: [] }
   const asked: (string | null)[] = []
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
     const { pathname, searchParams } = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)
-    if (pathname !== `/factions/${LISTHAMMER_FACTIONS[0]}`) return new Response(factionPage([]))
     const detachment = searchParams.get('detachment')
-    asked.push(detachment)
+    const next = pathname === `/factions/${LISTHAMMER_FACTIONS[1]}`
+    if (pathname !== `/factions/${LISTHAMMER_FACTIONS[0]}` && !next) return new Response(factionPage([]))
+    asked.push(next ? `next ${detachment}` : detachment)
+    if (next) return new Response(factionPage(detachment ? [] : full, names))
     if (detachment === 'Broken') return new Response(null, { status: 404 })
     return new Response(factionPage(detachment ? [row('quiet', '2026-12-05')] : full, names))
   })
@@ -143,9 +145,11 @@ it('reads on past a Detachment page that fails, and catches up again the next da
     listhammerLists(held, async () => undefined, { now: new Date(now), catchUp: true })
 
   const first = await run({ lists: [], readOn: {}, triedOn: {} }, '2026-12-25')
-  expect([first.pages.lists.length, first.failure instanceof Error]).toEqual([26, true])
+  expect([first.pages.lists.length, first.failure instanceof Error]).toEqual([25, true])
+  expect(asked.splice(0)).toEqual([null, 'Broken', 'next null'])
   const later = await run(first.pages, '2026-12-25T18:00:00Z')
-  expect(asked.splice(0)).toEqual([null, 'Broken', 'Quiet', null])
+  expect(asked.splice(0)).toEqual([null, 'next null', 'next Broken', 'next Quiet'])
+  expect(LISTHAMMER_FACTIONS.filter((faction) => !later.pages.readOn[faction])).toEqual([LISTHAMMER_FACTIONS[0]])
   await run(later.pages, '2026-12-26')
-  expect(asked).toEqual([null, 'Broken', 'Quiet'])
+  expect(asked.slice(0, 2)).toEqual([null, 'Broken'])
 })
