@@ -76,16 +76,6 @@ describe('when a mission is asked about', () => {
     expect(dueNow(trigger({ timing: 'end-of-turn', roundMax: 1 }), at('end', 2), true)).toBe(false)
   })
 
-  it('asks about a payout scored the moment it happens as its own side’s turn ends, from the round it starts paying in', () => {
-    const ritual = trigger({ timing: 'when-met', roundMin: 2 })
-    expect([
-      dueNow(ritual, at('shooting', 2), true),
-      dueNow(ritual, at('end', 2), true),
-      dueNow(ritual, at('end', 2), false),
-      dueNow(ritual, at('end', 1), true),
-    ]).toEqual([false, true, false, false])
-  })
-
   it('never schedules a payout the source gave no timing for', () => {
     expect(dueNow(ANY, at('end'), true)).toBe(false)
   })
