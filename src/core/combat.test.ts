@@ -153,6 +153,11 @@ describe('combat', () => {
       return calculateCombat(scenario).meanDamage
     }
     it('leaves out a weapon that cannot reach the target', () => expect(rapidFire({ distance: 25 })).toBe(0))
+    it('leaves out every weapon farther away than the target can be targeted from', () => {
+      expect(rapidFire({ distance: 19, targetableWithin: 18 })).toBe(0)
+      expect(rapidFire({ distance: 18, targetableWithin: 18 })).toBe(rapidFire({ distance: 18 }))
+      expect(rapidFire({ targetableWithin: 18 })).toBe(rapidFire({}))
+    })
     it("applies half-range abilities within half the weapon's own range", () =>
       expect(rapidFire({ distance: 12 })).toBe(rapidFire({ halfRange: true })))
     it("withholds half-range abilities beyond half the weapon's own range", () =>

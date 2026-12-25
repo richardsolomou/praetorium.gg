@@ -966,8 +966,9 @@ it('leaves out a rule that only issues Orders, gains or spends a resource, or gi
 })
 
 // What a rule does to enemy units outside attacks (vs-data#540) is no part of a fight. Attacks out of turn and limits on who
-// can target a unit are (vs-data#534), and the simulator calculates neither, so a rule with either stays listed.
-it('leaves out a rule that only changes enemy units outside attacks, and lists one with extra attacks or a targeting limit', () => {
+// can target a unit by its detection range are (vs-data#534), and the simulator calculates neither, so a rule with either
+// stays listed.
+it('leaves out a rule that only changes enemy units outside attacks, and lists one with extra attacks or a detection range', () => {
   const pinned = {
     units: 'hit',
     after: 'shooting',
@@ -1002,7 +1003,7 @@ it('leaves out a rule that only changes enemy units outside attacks, and lists o
     onlyTriggering: true,
     limit: 'turn',
   }
-  const targeting = [{ to: 'unit', attacks: ['ranged'], onlyWithinInches: 18, detectionRange: -3 }]
+  const hidden = [{ to: 'unit', attacks: ['ranged'], onlyWithinInches: 18, detectionRange: -3 }]
   const read = (blocks: object) => {
     const facts = textFactsOfVsData(blocks as Record<string, unknown>)
     return [actsOutsideCombat(facts), facts.uncalculated ?? false]
@@ -1012,7 +1013,12 @@ it('leaves out a rule that only changes enemy units outside attacks, and lists o
     [true, false],
   ])
   expect(
-    [{ extraAttacks: [stays, answers] }, { targeting }, { enemyChanges: changes, targeting }, { enemyChanges: revealed }].map(read),
+    [
+      { extraAttacks: [stays, answers] },
+      { targeting: hidden },
+      { enemyChanges: changes, targeting: hidden },
+      { enemyChanges: revealed },
+    ].map(read),
   ).toEqual([
     [false, true],
     [false, true],
@@ -1033,13 +1039,12 @@ it('leaves out a rule that only changes enemy units outside attacks, and lists o
   ])
 })
 
-// Mortal wounds outside the attacks, or for each unit around the target, and a changed Deadly Demise roll are typed but not
-// calculated: the reading is listed whole, even beside an effect the simulator applies.
-it('reads the new mortal wound recipients and Deadly Demise roll without calculating them', () => {
+// Mortal wounds outside the attacks and a changed Deadly Demise roll are typed but not calculated.
+it('reads mortal wounds to other units and a changed Deadly Demise roll without calculating them', () => {
   const outcomes = [{ min: 5, max: 6, damage: { dice: 1, sides: 3, bonus: 0 } }]
   const mortals = (wounds: object) => ({ mortalWounds: { timing: 'outside-attacks', rolls: 1, outcomes, ...wounds } })
-  const reading = (role: 'attacker' | 'defender', effect: object, ...others: object[]) => {
-    const effects = [effect, ...others].map((given) => ({ role, attacks: ['ranged'], ...given }))
+  const reading = (role: 'attacker' | 'defender', effect: object) => {
+    const effects = [{ role, attacks: ['ranged'], ...effect }]
     const read = textFactsOfVsData({
       combat: {
         contexts: { 'own.one.known': 0 },
@@ -1049,18 +1054,96 @@ it('reads the new mortal wound recipients and Deadly Demise roll without calcula
     })
     return read.combat?.leaves.map(({ compiled, roles }) => [compiled, roles])
   }
-  const around = mortals({ to: 'around-target', timing: 'after', withinInches: 3, enemyOnly: true })
   expect([
-    reading('attacker', around),
-    reading('attacker', around, { rolls: { hitModifier: 1 } }),
     reading('attacker', mortals({ to: 'each-enemy-within', withinInches: 6 })),
     reading('defender', mortals({ to: 'destroyer' })),
     reading('defender', { deadlyDemise: { min: 4 } }),
-  ]).toEqual([[[null, ['attacker']]], [[null, ['attacker']]], [[null, ['attacker']]], [[null, ['defender']]], [[null, ['defender']]]])
+  ]).toEqual([[[null, ['attacker']]], [[null, ['defender']]], [[null, ['defender']]]])
   // A recipient Praetorium does not know holds the block back, as does one VS Data measures a distance for that gives none.
   expect([reading('attacker', mortals({ to: 'bystanders' })), reading('attacker', mortals({ to: 'each-enemy-within' }))]).toEqual([
     [[null, ['attacker', 'defender']]],
     [[null, ['attacker', 'defender']]],
+  ])
+})
+
+// Rolled for the target and each unit near it on its own (vs-data#540), so the target suffers its own roll alone: once for
+// the attacking unit, however many of its members attack, and only where an attack reaches it.
+describe('mortal wounds rolled for each unit around the target', () => {
+  const outcomes = [{ min: 5, max: 6, damage: { dice: 1, sides: 3, bonus: 0 } }]
+  const mortalWounds = { timing: 'after', to: 'around-target', withinInches: 3, enemyOnly: true, rolls: 1, outcomes }
+  const facts = textFactsOfVsData({
+    combat: {
+      contexts: { 'own.many.known': 0 },
+      readings: [
+        {
+          choices: [{ conditions: [], effects: [{ role: 'attacker', attacks: ['ranged'], mortalWounds }] }],
+          default: 1,
+          roles: ['attacker'],
+        },
+      ],
+      trees: [[{ reading: 0 }]],
+    },
+  })
+  const { label, effects } = facts.combat!.leaves[0]!.compiled!.choices[0]!
+  const values = (stats: Record<string, string>) => Object.entries(stats).map(([name, value]) => ({ name, value }))
+  const member = (name: string, range: string): CombatantSnapshot => ({
+    sheet: datasheetFixture({
+      id: name,
+      name,
+      profiles: [
+        { id: `${name}:model`, name, type: 'Unit', values: values({ T: '4', Sv: '7+', W: '9' }) },
+        {
+          id: `${name}:gun`,
+          name: `${name} gun`,
+          type: 'Ranged Weapons',
+          count: 1,
+          values: values({ Range: range, A: '1', BS: '3+', S: '4', AP: '0', D: '1' }),
+        },
+      ],
+    }),
+    models: 1,
+    carriers: [{ name, models: 1, weapons: [{ name: `${name} gun`, count: 1, profileIds: [`${name}:gun`] }] }],
+    rules: [{ name: 'Harvester of Souls', source: 'Leader', effects }],
+  })
+  const attacker = { ...member('Unit', '12"'), companions: [member('Leader', '36"')] }
+  const mortals = (distance?: number) =>
+    resolveCombatRequest({
+      ...combatMatchup(attacker, member('Target', '12"'), { preferences: {}, excluded: noExclusions(), allocation: [] }).request(
+        distance ? { ranged: { distance } } : {},
+      ),
+      breakdown: true,
+    }).ranged?.result?.breakdown?.mortalWounds
+
+  it('says it is the target’s roll alone', () => expect(label).toBe('Target’s roll only'))
+  // A 5+ for D3 is two thirds of a wound.
+  it('rolls once for the attached unit', () => expect(mortals()).toBeCloseTo(2 / 3, 9))
+  it('rolls while the farthest weapon reaches, and not past it', () => {
+    expect(mortals(36)).toBeCloseTo(2 / 3, 9)
+    expect(mortals(37)).toBe(0)
+  })
+})
+
+// A unit only models close by can target (vs-data#534): the reading holds for the unit the rule says, on where nothing else
+// decides it.
+it('reads a limit on how far away a unit can be targeted from for the units it protects', () => {
+  const read = (entry: object) => {
+    const facts = textFactsOfVsData({ targeting: [{ attacks: ['ranged'], onlyWithinInches: 18, ...entry }] })
+    const scopes = new Set(Object.keys(facts.combat?.readings ?? {}).map((placement) => placement.split(':')[0]))
+    const compiled = facts.combat?.leaves[0]!.compiled
+    return [[...scopes], compiled?.defaultChoice, compiled?.choices[0]!.label, compiled?.choices[0]!.effects]
+  }
+  const label = 'Targetable only within 18"'
+  const effects = [{ role: 'defender', phases: ['ranged'], options: { targetableWithin: 18 } }]
+  expect([
+    read({ to: 'unit' }),
+    read({ to: 'led-unit', attacks: ['ranged', 'melee'] }),
+    read({ to: 'friendly', withinInches: 6, recipientKeywords: ['SHADOW LEGION'], conditional: true }),
+    read({ to: 'unit', attacks: ['melee'] }),
+  ]).toEqual([
+    [['unit', 'attached'], 1, label, effects],
+    [['attached'], 1, label, effects],
+    [['unit', 'nearby'], 0, label, effects],
+    [[], undefined, undefined, undefined],
   ])
 })
 

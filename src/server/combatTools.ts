@@ -3,7 +3,7 @@ import { servedVsDataUnits } from './servedVsData'
 import { withVsDataSaves } from '../shared/vsDataSaves'
 import { deadlineWorkSlots } from './agentPoolWork'
 import { z } from 'zod'
-import { inRange, type CombatResult, type CombatPhase } from '../core/combat'
+import { inRange, reachesTarget, type CombatResult, type CombatPhase } from '../core/combat'
 import { withoutAttackOrder } from '../core/combatScenario'
 import { combatAdjustmentsSchema, type CombatAdjustments } from '../core/combatAdjustments'
 import { ignoredAdjustments } from '../core/combatAdjustmentEffects'
@@ -1317,8 +1317,7 @@ async function calculateMatchup(
     if (errors.length) return { status: 'refused' as const, reasons: errors, ...shown }
     if (!result) return { status: 'refused' as const, reasons: ['This phase could not be built.'], ...shown }
     if (result.error) return { status: 'refused' as const, reasons: [result.error], ...shown }
-    if (!request[key]!.weapons.some((weapon) => inRange(weapon, request[key]!.options)) && !request[key]!.mortalWounds?.length)
-      return { status: 'no attacks' as const, ...leftOut }
+    if (!reachesTarget(request[key]!)) return { status: 'no attacks' as const, ...leftOut }
     return { status: 'estimated' as const, ...outcome(result.result!), ...shown }
   }
   return { matchup, answer, phase, preferences }

@@ -47,6 +47,8 @@ The simulator applies a rule only once Praetorium has read what it does. A rule 
 
 Check **Calculation uses**. If a chip is dimmed, hover it for the reason.
 
+A rule that depends on range, such as one that lets only close units target its unit, does nothing until you set a **Range** for shooting. Its line under **Rules & buffs** says what it does at that range.
+
 ### The roster comparison stopped partway
 
 It has a five-minute limit and can be cancelled. Completed pairings are kept. Press **Retry** to finish.

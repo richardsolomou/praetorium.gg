@@ -650,6 +650,7 @@ export function CombatSimulatorMatchup({
     target?.scrollIntoView({ block: 'nearest' })
   }, [joined])
   const joining = joined.flatMap(({ report, phases }) => (report?.joining ? [{ ...report.joining, phases }] : []))
+  const distance = matchup.adjustments?.ranged?.distance ?? matchup.adjustments?.all?.distance
   const linkedOthers = joined.length ? { others: joined.map((slot) => ({ side: otherSide(slot), phases: slot.phases })) } : {}
   const state = JSON.stringify({ v: 1, sides: [first.shared, second.shared], swapped: reversed, matchup, ...linkedOthers })
   const attackerPoints = combatantPoints(attacker)
@@ -832,10 +833,13 @@ export function CombatSimulatorMatchup({
           side={joined.length ? 'Attacker 1' : 'Attacker'}
           combatant={attacker}
           opponent={defender}
+          distance={distance}
           headed={!joined.length}
         />
       }
-      defenderBuffs={<CombatBuffControls side="Defender" combatant={defender} opponent={attacker} headed={!joined.length} />}
+      defenderBuffs={
+        <CombatBuffControls side="Defender" combatant={defender} opponent={attacker} distance={distance} headed={!joined.length} />
+      }
     />
   )
 }

@@ -146,7 +146,8 @@ type MortalAbility = ReturnType<typeof combatRuleMortalSources>[number]['ability
 
 /**
  * An attached unit rolls a per-model mortal wound effect its members share once, for every model in it, so a cap such
- * as "to a maximum of 6" bounds the whole unit's rolls rather than each member's.
+ * as "to a maximum of 6" bounds the whole unit's rolls rather than each member's. One rolled for attacking the target is
+ * rolled once however many members make the attacks, and reaches as far as the farthest of them.
  */
 function pooledMortals(members: readonly ReturnType<typeof combatRuleMortalSources>[]) {
   const pooled = new Map<string, MortalAbility>()
@@ -160,7 +161,8 @@ function pooledMortals(members: readonly ReturnType<typeof combatRuleMortalSourc
       const key = `${pool}\0${occurrence}`
       const held = pooled.get(key)
       if (held) {
-        held.rolls += ability.rolls
+        if (ability.withAttacks) held.range = held.range && ability.range && Math.max(held.range, ability.range)
+        else held.rolls += ability.rolls
         return []
       }
       const own = { ...ability }

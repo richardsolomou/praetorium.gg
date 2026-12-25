@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { WeaponProfiles } from '../../components/DatasheetProfiles'
 import type { Datasheet } from '../../../contracts/catalogue'
-import { diceExpression, inRange, type CombatOptions, type CombatPhase } from '../../../core/combat'
+import { beyondTargeting, diceExpression, inRange, type CombatOptions, type CombatPhase } from '../../../core/combat'
 import type { CombatantSnapshot } from '../../../core/combatMatchup'
 import type { WeaponAdjustment } from '../../../core/combatAdjustments'
 import { adjustedCharacteristic } from '../../../core/combatRules'
@@ -180,7 +180,13 @@ export const PhaseWeapons = memo(function PhaseWeapons({
                   {group.some((profile) => penalisedRoll(profile.id)?.overwatch) ? (
                     <p className="px-3 pb-2 text-xs text-dim">{OVERWATCH_ROLL}</p>
                   ) : null}
-                  {unreached ? <p className="px-3 pb-2 text-xs text-dim">Out of range at {options?.distance}"</p> : null}
+                  {unreached ? (
+                    <p className="px-3 pb-2 text-xs text-dim">
+                      {options && beyondTargeting(options)
+                        ? `The target can only be targeted within ${options.targetableWithin}"`
+                        : `Out of range at ${options?.distance}"`}
+                    </p>
+                  ) : null}
                 </div>
               </div>
             )
