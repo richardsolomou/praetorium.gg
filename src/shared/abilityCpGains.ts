@@ -26,7 +26,8 @@ import { vsOnlyArmyRules } from './vsOnlySheet'
 type GainRoster = { catalogueId: string; detachmentIds: readonly string[]; picks: readonly RosterPick[] }
 
 /**
- * What one pick freezes of the CP its abilities gain, those whose gain a roll, an event or a choice decides (`claims`), and the alert keys of the army rules among them only a Warlord gains by.
+ * What one pick freezes of the CP its abilities gain, those whose gain a roll, an event or a choice decides (`claims`),
+ * and the alert keys of the army rules among them only a Warlord gains by.
  */
 export type PickCpGains = { gains: FrozenCpGain[]; claims: FrozenClaimCpGain[]; warlordArmyRules: string[]; warlord: boolean }
 

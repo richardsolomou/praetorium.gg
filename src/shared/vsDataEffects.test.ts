@@ -1323,7 +1323,6 @@ it('gives a Stratagem its target’s units where all it does is done by or to th
     units([move], scouts, { combat: { unresolved: 'Not read.' } }),
     units([move], scouts, { targeting: { unresolved: 'Not read.' } }),
     units([move], { unresolved: 'Not typed.' }),
-    units([move], { oneOf: [{ unresolved: 'Not typed.' }, scouts] }),
   ]).toEqual([
     { allowed: [['phobos']], excluded: ['monster'] },
     { allowed: [['phobos'], ['wyches']], excluded: [] },
@@ -1333,6 +1332,12 @@ it('gives a Stratagem its target’s units where all it does is done by or to th
     undefined,
     undefined,
     undefined,
-    undefined,
   ])
+  const heals = { entries: [{ kind: 'model', wounds: 1, to: 'friendly', when: { phase: 'command', turn: 'own' } }] }
+  expect(units([move], scouts, { heals })).toBeUndefined()
+  // A target the reader can't read is never one that names no keyword, which any unit answers.
+  const unread = [{ oneOf: [{ unresolved: 'Not typed.' }, scouts] }, { oneOf: [{ oneOf: [scouts] }, scouts] }, { anyOf: [] }]
+  const enemies = [{ side: 'enemy', ...scouts }, { oneOf: [scouts, { side: 'enemy', keywords: ['WYCHES'] }] }]
+  const read = [...unread, ...enemies].filter((target) => units([move], target))
+  expect(read).toEqual([])
 })

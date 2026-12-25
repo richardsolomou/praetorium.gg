@@ -227,7 +227,8 @@ export type TextFacts = {
   noCombat?: true
   /**
    * The blocks beside `noCombat` that can still act in a fight, as a Detachment rule's grants of Fights First, an
-   * invulnerable save, or a Stratagem's destroyed models that fight, of any shape. They keep the rule listed rather than left out (`actsOutsideCombat`).
+   * invulnerable save, or a Stratagem's destroyed models that fight, of any shape. They keep the rule listed rather than
+   * left out (`actsOutsideCombat`).
    */
   fightBlocks?: ('grants' | 'invulnerableSave' | 'extraAttacks')[]
   /** Set where VS Data states an effect Praetorium cannot read, an unresolved block or a field it does not know. */

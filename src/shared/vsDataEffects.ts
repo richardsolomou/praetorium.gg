@@ -1988,17 +1988,21 @@ const detailConditionsSchema = z.object({
     .optional()
     .catch(undefined),
 })
+/** The player's own units one target names. One it can't read is refused, never taken as a target naming no keyword. */
 const targetUnitsSchema = z.object({
-  // One VS Data holds back is no target at all, never any unit.
   unresolved: z.undefined().optional(),
+  oneOf: z.undefined().optional(),
+  side: z.literal('friendly').optional(),
   keywords: selectors.optional(),
-  anyOf: z.array(z.object({ keywords: selectors })).optional(),
+  anyOf: z
+    .array(z.object({ keywords: selectors }))
+    .min(1)
+    .optional(),
   excludedKeywords: selectors.optional(),
 })
 const stratagemTargetSchema = z.union([
   z.object({ oneOf: z.array(targetUnitsSchema).min(1) }),
-  // A choice of targets one of which can't be read is refused, never taken as a target naming no keyword.
-  targetUnitsSchema.extend({ oneOf: z.undefined().optional() }).transform(({ oneOf: _none, ...target }) => ({ oneOf: [target] })),
+  targetUnitsSchema.transform((target) => ({ oneOf: [target] })),
 ])
 /**
  * The units a Stratagem can be used on, as compaction carries its typed target beside its effects: every keyword of one
@@ -2031,6 +2035,7 @@ function actsOnItsTarget(blocks: Readonly<Record<string, unknown>>) {
     ...movement,
     ...(blockOf(blocks, 'extraAttacks') ?? []),
     ...(blockOf(blocks, 'targeting') ?? []),
+    ...(blockOf(blocks, 'heals')?.entries ?? []),
     ...(blockOf(blocks, 'restores')?.entries ?? []),
     ...tests,
     ...modifiers,
