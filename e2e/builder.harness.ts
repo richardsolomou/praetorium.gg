@@ -2,8 +2,6 @@ import { expect, type Locator, type Page } from '@playwright/test'
 import { fitsBesideBleed, seededRoster, signUp, waitForRosterSave, type Army, spelled } from './account'
 import { screenshot } from './screenshots'
 
-/** The narrowest window that opens a unit beside the roster rather than over it: `roster-split` in styles.css. */
-export const ROSTER_SPLIT = 860
 /** The narrowest window that shows the roster builder's picker as a third column: `roster-wide` in styles.css. */
 export const ROSTER_WIDE = 1172
 

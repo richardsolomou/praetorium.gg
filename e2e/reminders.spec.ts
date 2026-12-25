@@ -39,6 +39,19 @@ async function turnOffActionReminders(page: Page) {
   await page.keyboard.press('Escape')
 }
 
+/** Adds a Warlord Plasmancer to the open roster, leading Immortals, and leaves its loadout open. */
+async function addPlasmancer(page: Page) {
+  await addUnit(page, 'Plasmancer')
+  await page
+    .getByRole('button', { name: /^Plasmancer/ })
+    .first()
+    .click()
+  await makeWarlord(page, 'Plasmancer')
+  // A Support unit must join a Bodyguard unit for the list to be legal to field.
+  await addUnit(page, 'Immortals')
+  await waitForRosterSave(page, () => attach(page, 'Plasmancer', 'Immortals'))
+}
+
 async function startReminderBattle(page: Page, roster: string, firstSide?: string) {
   await practiceBattle(page, roster)
   await chooseBattlefield(page)
@@ -60,15 +73,7 @@ test('roster reminders cover selected rules and advances from another device', a
   await signUp(page, uniqueName('Reminder player'))
   const roster = await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Reminder test' })
 
-  await addUnit(page, 'Plasmancer')
-  await page
-    .getByRole('button', { name: /^Plasmancer/ })
-    .first()
-    .click()
-  await makeWarlord(page, 'Plasmancer')
-  // A Support unit must join a Bodyguard unit for the list to be legal to field.
-  await addUnit(page, 'Immortals')
-  await waitForRosterSave(page, () => attach(page, 'Plasmancer', 'Immortals'))
+  await addPlasmancer(page)
   const plasmancer = page.locator('[data-unit="Plasmancer"]')
 
   const enhancements = page.getByRole('group', { name: 'Plasmancer Enhancements' })
@@ -303,14 +308,7 @@ test('round alerts fire once at both boundaries when your opponent takes the fir
 test('a start-of-phase alert shows again after undoing back into its phase', async ({ page }) => {
   await signUp(page, uniqueName('Undo alerts'))
   const roster = await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Undo alerts' })
-  await addUnit(page, 'Plasmancer')
-  await page
-    .getByRole('button', { name: /^Plasmancer/ })
-    .first()
-    .click()
-  await makeWarlord(page, 'Plasmancer')
-  await addUnit(page, 'Immortals')
-  await waitForRosterSave(page, () => attach(page, 'Plasmancer', 'Immortals'))
+  await addPlasmancer(page)
   await page.getByLabel('Set alert for Living Lightning').click()
   await saveAlert(page.getByRole('dialog', { name: 'Living Lightning' }), 'Living Lightning')
 
@@ -413,14 +411,7 @@ test('an alert for the end of the opponent’s Fight phase shows before the turn
   const opponentRoster = await seededRoster(opponent, { faction: 'Death Guard', detachment: 'Shamblerot Vectorium' })
   await signUp(page, uniqueName('Fight end player'))
   const roster = await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Fight end alerts' })
-  await addUnit(page, 'Plasmancer')
-  await page
-    .getByRole('button', { name: /^Plasmancer/ })
-    .first()
-    .click()
-  await makeWarlord(page, 'Plasmancer')
-  await addUnit(page, 'Immortals')
-  await waitForRosterSave(page, () => attach(page, 'Plasmancer', 'Immortals'))
+  await addPlasmancer(page)
   await page.getByLabel('Set alert for Living Lightning').click()
   const editor = page.getByRole('dialog', { name: 'Living Lightning' })
   await editor.getByRole('combobox', { name: 'When' }).first().click()

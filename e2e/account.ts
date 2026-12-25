@@ -268,12 +268,10 @@ export async function chooseUnit(page: Page, side: string, faction: string, name
 }
 
 export async function befriend(requester: Page, recipient: Page) {
-  const accountMenu = (page: Page) => page.locator('[data-web-app-chrome] button[aria-label^="Account menu for "]')
   await recipient.goto('/friends')
-  const recipientName = (await accountMenu(recipient).getAttribute('aria-label'))?.replace('Account menu for ', '')
+  const recipientName = await accountName(recipient)
   await requester.goto('/friends')
-  const requesterName = (await accountMenu(requester).getAttribute('aria-label'))?.replace('Account menu for ', '')
-  if (!requesterName || !recipientName) throw new Error('Both players must be signed in before becoming friends.')
+  const requesterName = await accountName(requester)
   const sent = requester.locator('section').filter({ hasText: 'Sent requests' }).filter({ hasText: recipientName })
   await retryUntilVisible(sent, async () => {
     await requester.getByPlaceholder('Search by account name').fill('')
@@ -617,7 +615,7 @@ export async function openArmy(page: Page, side: 0 | 1 = 0, name?: string) {
 }
 
 /** Plays the battle without a mission pack, so the table scores it by hand. */
-export async function playWithoutPack(page: Page) {
+async function playWithoutPack(page: Page) {
   if ((await setupRow(page, 'pack').textContent())?.includes('Scored by hand')) return
   const dialog = await openSetup(page, 'pack')
   await dialog.getByRole('button', { name: /^None/ }).click()
@@ -934,15 +932,10 @@ export async function selectOrdinaryMissions(prompt: Locator) {
 }
 
 /**
- * Clears whatever a turn opens with: what their turn owed, and the hand this one deals.
- * Compact prompts leave the board accessible; journeys expecting a particular
- * settlement must wait for that prompt before calling this helper.
- */
-/**
  * Skips the optional mission choices a random hand or a marker primary can open, which a test about something else
  * meets by chance; tests about a choice answer it themselves before calling a turn helper.
  */
-export async function skipMissionChoices(page: Page) {
+async function skipMissionChoices(page: Page) {
   const choice = page.getByRole('dialog', { name: / · choices$/ })
   for (let guard = 0; guard < 5 && (await choice.isVisible()); guard += 1) {
     const name = await choice.getAttribute('aria-labelledby')
@@ -970,6 +963,11 @@ async function skipCpGains(page: Page) {
   }
 }
 
+/**
+ * Clears whatever a turn opens with: what their turn owed, and the hand this one deals.
+ * Compact prompts leave the board accessible; journeys expecting a particular
+ * settlement must wait for that prompt before calling this helper.
+ */
 export async function takeTheTurn(page: Page, { keepChoices = false }: { keepChoices?: boolean } = {}) {
   for (let guard = 0; guard < 3; guard += 1) {
     const seen = await Promise.race([
