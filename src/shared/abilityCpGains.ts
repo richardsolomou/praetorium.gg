@@ -20,7 +20,7 @@ import type { LoadedCatalogue } from './catalogueIndex'
 import { rosterDatasheetSelections } from './rosterDatasheetContext'
 import { boughtDetachmentIds } from './rosterDetachments'
 import { vsDefinitionsOf } from './vsDataBuild'
-import { inBook } from './vsDataPoints'
+import { inBook, pickBookOf } from './vsDataPoints'
 import { vsOnlyArmyRules } from './vsOnlySheet'
 
 type GainRoster = { catalogueId: string; detachmentIds: readonly string[]; picks: readonly RosterPick[] }
@@ -63,7 +63,7 @@ export function heldRecordsOf(loaded: LoadedCatalogue, roster: GainRoster) {
     const pick = data.picks[unit.pickIndex]
     if (!pick) continue
     const records: HeldRecord[] = []
-    const vsUnit = unit.vs?.unit.unit ?? inBook(loaded.vsRoster?.units, pick.catalogueId ?? data.catalogueId, pick.entryId)
+    const vsUnit = unit.vs?.unit.unit ?? inBook(loaded.vsRoster?.units, pickBookOf(data.catalogueId, pick.catalogueId), pick.entryId)
     const shared = ((vsUnit && links.shared?.[vsUnit]) || []).filter((id) => !unit.vs?.unit.without?.includes(id))
     // A pick holds what its VS build gives it, and the army rules its sheet lists (`vsOnlyArmyRules`), as Transhuman Strategist.
     // An ability its player took away gives nothing, and still stands for the army rule of its name the sheet prints.

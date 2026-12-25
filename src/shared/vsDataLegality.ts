@@ -18,7 +18,7 @@ import { completeSteps, type Steps } from './steps'
 import { migratedDatasheetIds } from '../core/retiredCatalogueIds'
 import type { VsAttachment } from '../core/attach'
 import { vsAttachmentHosts, vsAttachmentsIndex } from './vsDataAttachments'
-import { datasheetOf, idsIn, inBook, retiredUnitKeys, VS_ONLY_ENTRY, type VsDataIds } from './vsDataPoints'
+import { bookKey, bookOfKey, datasheetOf, idsIn, inBook, retiredUnitKeys, VS_ONLY_ENTRY, type VsDataIds } from './vsDataPoints'
 
 /**
  * A rules version's VS Data roster definitions, and the IDs its saved lists hold read as VS Data's: each
@@ -180,6 +180,11 @@ export function* vsRosterDataSteps(
     const entryId = `${VS_ONLY_ENTRY}${unit.id}`
     if (!mapped.has(unit.id) || migratedDatasheetIds.has(entryId)) units[entryId] = unit.id
   }
+  // A unit only some books' own keys stand a datasheet for keeps its ID in those books, where a list may hold it from before
+  // they did, as Damned Legionnaires [Legends]; their pickers offer it by the datasheet alone.
+  const plain = new Set(Object.entries(units).flatMap(([key, id]) => (key.includes('/') ? [] : [id])))
+  for (const [key, id] of Object.entries(units))
+    if (id && key.includes('/') && !plain.has(id)) units[bookKey(bookOfKey(key)!, `${VS_ONLY_ENTRY}${id}`)] = id
   const books = Object.fromEntries(idsIn(ids.books, edition))
   alliedUnits(definitions, units, books)
   // A datasheet only another rules version's keys map, which no name of this one stands for, as a codex replaced.

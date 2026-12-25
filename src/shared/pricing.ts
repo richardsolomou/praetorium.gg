@@ -302,11 +302,13 @@ function unbuiltPointsOf(
   const detachments = rosterDetachments(loaded, data.catalogueId, data.detachmentIds).chosen.flatMap(
     (option) => vsMfmDetachment(loaded.vsPoints, option.id) ?? [],
   )
+  // An ally filed under another book is the unit this list's book reads its ID as, as everywhere a list reads it.
+  const bookOf = (saved: PriceInput['units'][number]) => pickBookOf(data.catalogueId, saved.catalogueId)
   // A datasheet is the VS Data unit its saved ID stands for, as VS Data numbers copies by unit (`priceVsRoster`), so two
   // saved IDs of one unit, as an older catalogue file and a newer one name it, count as copies of it; else the
   // catalogue's datasheet the entry links to, else the ID itself.
   const sheetOf = (saved: PriceInput['units'][number]) => {
-    const vsUnit = inBook(loaded.vsRoster?.units, saved.catalogueId ?? data.catalogueId, saved.entryId)
+    const vsUnit = inBook(loaded.vsRoster?.units, bookOf(saved), saved.entryId)
     return vsUnit ? `vs:${vsUnit}` : saved.entryId
   }
   // Copies are counted by datasheet in list order across every saved pick, built or not, as VS Data's price of the list
@@ -321,7 +323,7 @@ function unbuiltPointsOf(
     const priceAt = (models: number) =>
       vsDataUnitPoints(loaded, data.catalogueId, saved.entryId, data.detachmentIds, detachments, { choices: [], size: { models } }, copy)
     // Uncached: a saved entry ID is the caller's, and `mfmUnitFor` would keep every unknown one with the catalogue.
-    const table = vsMfmUnit(loaded.vsPoints, saved.catalogueId ?? data.catalogueId, saved.entryId, data.detachmentIds)
+    const table = vsMfmUnit(loaded.vsPoints, bookOf(saved), saved.entryId, data.detachmentIds)
     const sizes = [...new Set(table?.pricing.flatMap((tier) => tier.costs.flatMap((cost) => (cost.addon ? [] : [cost.models]))))].toSorted(
       (left, right) => left - right,
     )

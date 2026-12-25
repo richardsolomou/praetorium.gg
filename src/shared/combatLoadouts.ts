@@ -15,7 +15,7 @@ import type { LoadedRules } from './rules'
 import { nextTask } from './nextTask'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { vsCarriersFiring, vsDataFiring } from './vsCarrierProfiles'
-import { VS_ONLY_ENTRY } from './vsDataPoints'
+import { pickBookOf, VS_ONLY_ENTRY } from './vsDataPoints'
 import { withCustomLines } from './customLines'
 
 type LoadoutRequest = {
@@ -68,7 +68,7 @@ export function withFreeWargear(
 ): RosterPick {
   const edit = { choice, counts: { [option.id]: option.max } }
   const definitions = vsDefinitionsOf(loaded)
-  const vsUnit = pick.vs && definitions ? vsUnitIdOf(loaded, pick.catalogueId ?? catalogueId, pick.entryId) : undefined
+  const vsUnit = pick.vs && definitions ? vsUnitIdOf(loaded, pickBookOf(catalogueId, pick.catalogueId), pick.entryId) : undefined
   return pick.vs && vsUnit && definitions
     ? withVsEdit(definitions, vsUnit, { ...pick, vs: pick.vs }, edit)
     : withCatalogueEdit(pick, edit, models)

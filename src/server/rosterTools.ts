@@ -3,6 +3,7 @@ import type { RosterPick, VsPick } from '../core/roster'
 import { isUnitCompositionChoice, VS_ALLEGIANCE, VS_ENHANCEMENT, VS_MODELS, VS_UPGRADE } from '../core/unitChoices'
 import { vsPickStrays } from '../core/vsPickUpgrade'
 import { vsDefinitionsOf, vsUnitIdOf } from '../shared/vsDataBuild'
+import { pickBookOf } from '../shared/vsDataPoints'
 import { isOfferedToLists, vsOfferedPickOf } from '../shared/vsDataPicks'
 import { blockingErrors, rosterProblems } from '../core/rosterLegality'
 import { fieldedUnits, startingEmbarks } from '../core/battle'
@@ -59,7 +60,7 @@ type Priced = NonNullable<ReturnType<typeof calculateRosterPrice>>
 function strayIds(loaded: LoadedCatalogue, catalogueId: string, pick: RosterPick) {
   const definitions = vsDefinitionsOf(loaded)
   // A pick kept from another rules version is that release's to read, as pricing reads it.
-  const unit = pick.vs && !pick.rulesVersion && definitions && vsUnitIdOf(loaded, pick.catalogueId ?? catalogueId, pick.entryId)
+  const unit = pick.vs && !pick.rulesVersion && definitions && vsUnitIdOf(loaded, pickBookOf(catalogueId, pick.catalogueId), pick.entryId)
   if (!pick.vs || !definitions || !unit) return []
   return vsPickStrays(definitions, unit, pick.vs).map(({ field, kind, id, offered }) =>
     offered.length
