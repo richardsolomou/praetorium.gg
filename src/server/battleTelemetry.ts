@@ -2,6 +2,7 @@ import type { BattleEndReason, Command, SubmitResult } from '../core/battle'
 import type { BattleView } from '../core/battleView'
 import { isGuestSeat } from '../core/newBattle'
 import { isCustomPick } from '../core/customUnits'
+import { isPatrolList } from '../core/combatPatrol'
 import { captureWrite } from './mutationTelemetry'
 import { armyVariantCounts, rosterVariantProperties } from './rosterTelemetry'
 
@@ -89,7 +90,12 @@ export async function captureBattleCommand(
       ...kind,
       ...(await variantProperties(command, screen?.view)),
       // Read from the fielded picks, so a pasted list, which has none, counts as having no custom unit.
-      ...(command.kind === 'attach-roster' ? { has_custom_units: (command.roster.built?.picks ?? []).some(isCustomPick) } : {}),
+      ...(command.kind === 'attach-roster'
+        ? {
+            has_custom_units: (command.roster.built?.picks ?? []).some(isCustomPick),
+            has_combat_patrol: isPatrolList(command.roster.built),
+          }
+        : {}),
     })
   if (finished) captureWrite(userId, 'battle_finished', delivery, { battle_id: battleId, reason: finished, ...kind })
 }

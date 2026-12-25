@@ -117,6 +117,8 @@ export {
   DETACHMENTS_MAX,
   DEFAULT_GAME_LIMIT,
   GAME_SIZES,
+  listSizeChoices,
+  listSizeLabel,
   isGameSize,
   type BattleSize,
   battleSizeOf,
@@ -279,6 +281,8 @@ export type BuiltRoster = {
   detachment: string | null
   /** Ordered detachment purchases. */
   detachments?: { name: string; points: number | null }[]
+  /** The Enhancement a Combat Patrol plays, which belongs to the whole patrol; absent from every other list. */
+  patrolEnhancement?: string
   /** The 11th-edition detachment-point allowance for this battle size. */
   detachmentPointBudget?: number | null
   /** The chosen force disposition; the pair decides the mission. */

@@ -14,19 +14,21 @@ import { detachmentIdSchema, idSchema as id, rosterLimitSchema, rosterPickSchema
 import { sentRosterIds } from './retiredCatalogueIds'
 import type { RosterPick } from './roster'
 import { withoutUnitNotes } from './unitNotes'
+import { isPatrolList } from './combatPatrol'
 import { changesWeaponRows, isCustomPick, removesAbilities } from './customUnits'
 
 /**
  * Format 2 adds a custom points budget and format 3 custom units, so a code with neither stays format 1 and older apps
  * still read it, and an older app refuses a custom unit's code rather than dropping the customisation. Format 4 is one
- * whose weapons have a custom range or abilities, which an app that reads format 3 would drop.
- * Format 6 is one whose units lost printed abilities, which an app that reads format 4 would give back. Format 5 is taken
- * by Combat Patrol lists, so an app that doesn't read those refuses it though it reads 6.
+ * whose weapons have a custom range or abilities, which an app that reads format 3 would drop. Format 5 is a Combat
+ * Patrol, which an app that reads format 4 would take for a list of one unavailable unit. Format 6 is one whose units lost
+ * printed abilities, which an app that reads format 4 would give back. An app may read 6 and not 5.
  */
-const ROSTER_EXCHANGE_VERSIONS: ReadonlySet<number> = new Set([1, 2, 3, 4, 6])
+const ROSTER_EXCHANGE_VERSIONS: ReadonlySet<number> = new Set([1, 2, 3, 4, 5, 6])
 const ROSTER_EXCHANGE_BUDGET_VERSION = 2
 const ROSTER_EXCHANGE_CUSTOM_VERSION = 3
 const ROSTER_EXCHANGE_WEAPON_ROWS_VERSION = 4
+const ROSTER_EXCHANGE_PATROL_VERSION = 5
 const ROSTER_EXCHANGE_REMOVED_VERSION = 6
 /** Longer codes are refused before decompression; QR codes hold far less. */
 export const ROSTER_EXCHANGE_MAX_CODE_LENGTH = 12_000
@@ -112,15 +114,17 @@ export async function encodeRosterExchange(roster: {
     picks: withoutUnitNotes(roster.picks),
   })
   const compressed = await transform(new TextEncoder().encode(JSON.stringify(payload)), new CompressionStream('deflate-raw'))
-  const version = payload.picks.some(removesAbilities)
-    ? ROSTER_EXCHANGE_REMOVED_VERSION
-    : payload.picks.some(changesWeaponRows)
-      ? ROSTER_EXCHANGE_WEAPON_ROWS_VERSION
-      : payload.picks.some(isCustomPick)
-        ? ROSTER_EXCHANGE_CUSTOM_VERSION
-        : pointsBudget === null
-          ? 1
-          : ROSTER_EXCHANGE_BUDGET_VERSION
+  const version = isPatrolList(payload)
+    ? ROSTER_EXCHANGE_PATROL_VERSION
+    : payload.picks.some(removesAbilities)
+      ? ROSTER_EXCHANGE_REMOVED_VERSION
+      : payload.picks.some(changesWeaponRows)
+        ? ROSTER_EXCHANGE_WEAPON_ROWS_VERSION
+        : payload.picks.some(isCustomPick)
+          ? ROSTER_EXCHANGE_CUSTOM_VERSION
+          : pointsBudget === null
+            ? 1
+            : ROSTER_EXCHANGE_BUDGET_VERSION
   return `${PREFIX}${version}.${toBase64Url(compressed)}`
 }
 

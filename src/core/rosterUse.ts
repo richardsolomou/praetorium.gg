@@ -7,6 +7,13 @@
  */
 export const ROSTER_NOT_USABLE = 'fix roster errors before using it'
 
+/** Why an event won't seal a Combat Patrol: its size, points and Warlord checks have nothing to read in one. */
+export const PATROL_EVENTS = 'Events don’t take Combat Patrol lists yet.'
+export const PATROL_EVENT_REFUSAL = `${PATROL_EVENTS} Choose another list.`
+
+/** Why the simulator takes no Combat Patrol: its units have no datasheet to calculate from. */
+export const PATROL_SIMULATOR_REFUSAL = 'The simulator can’t calculate Combat Patrol units yet. Choose another list.'
+
 /**
  * Whether a rejection is the server refusing a roster that is over its limit or not legal.
  *

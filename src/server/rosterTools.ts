@@ -22,7 +22,18 @@ import { currentRosterIds } from '../core/retiredCatalogueIds'
 import { withHeldVs, withoutTranslation } from '../core/savedPicks'
 import { calculateRosterPrice, SAVED_DATASHEET_UNAVAILABLE, savedRosterPriceInput, unavailablePriceSelections } from '../shared/pricing'
 import { pricedDispositionNames, readableRoster } from '../shared/rosterFiles'
-import { datasheetName, vsDatasheetName, vsUnitName } from '../shared/vsDataNames'
+import { datasheetName, vsDatasheetName, vsFactionName, vsUnitName } from '../shared/vsDataNames'
+import {
+  COMBAT_PATROL,
+  type CombatPatrol,
+  type PatrolUnit,
+  isPatrolList,
+  patrolEnhancement,
+  patrolModels,
+  patrolVsId,
+  patrolWargear,
+} from '../core/combatPatrol'
+import { listPatrol } from '../shared/combatPatrols'
 import { READ_ONLY_TOOL, structured, toolError, type AgentTools } from './agentTools'
 import { app } from './app'
 import { CombatRefusal, detachmentId, namedUnit } from './combatTools'
@@ -63,7 +74,14 @@ function strayIds(loaded: LoadedCatalogue, catalogueId: string, pick: RosterPick
  * each ID the unit doesn't offer instead, with those it does, as the caller wrote the ID and can correct it. A list playing
  * without the list rules has the rules it breaks in `waivedProblems`, so no agent takes it for a legal one.
  */
-function listProblems(roster: SummarisedRoster, priced: Priced, loaded: LoadedCatalogue, written: readonly number[]) {
+function listProblems(
+  roster: SummarisedRoster,
+  priced: Priced,
+  loaded: LoadedCatalogue,
+  written: readonly number[],
+): { problems: string[]; waivedProblems?: string[] } {
+  // A patrol its book no longer offers has said so, and names no unit to count as missing.
+  if (isPatrolList(roster)) return { problems: rosterProblems(priced, roster).map((problem) => problem.message) }
   const strays = new Map(
     written.flatMap((at) => {
       const named = strayIds(loaded, roster.catalogueId, roster.picks[at]!)
@@ -206,6 +224,8 @@ export async function rosterSummary(roster: SummarisedRoster, written: readonly 
   const input = savedRosterPriceInput(roster)
   const priced = calculateRosterPrice(input, loaded, rules)
   if (!priced) return null
+  const patrol = listPatrol(loaded, roster)
+  if (patrol) return patrolSummary(roster, patrol, loaded)
   const records = vsRecordsOf(loaded, priced.detachments)
   return {
     ...readableRoster(
@@ -220,6 +240,52 @@ export async function rosterSummary(roster: SummarisedRoster, written: readonly 
     // What the builder warns under "Could not check every rule": not proven illegal, so not a problem.
     unchecked: priced.unhandled,
     ...wargearLeftOff(roster, loaded, rules, priced.units),
+  }
+}
+
+/**
+ * What a patrol unit's own datasheet prints, in the shape `get_datasheet` answers any other unit's, which holds none of
+ * these: a patrol's units are fielded only there.
+ */
+const patrolStats = ({ profiles, keywords, modelKeywords, abilities, attachments }: NonNullable<PatrolUnit['sheet']>) => ({
+  profiles: profiles.map(({ name, type, count, values }) => ({ name, type, ...(count === undefined ? {} : { count }), values })),
+  keywords,
+  ...(modelKeywords ? { modelKeywords } : {}),
+  abilities: abilities.map(({ name }) => name),
+  ...(attachments.length ? { leads: attachments.map(({ name }) => name) } : {}),
+})
+
+/** A Combat Patrol as `rosterSummary` gives any other list: its units come with the patrol, so none is a pick to change. */
+function patrolSummary(roster: SummarisedRoster, patrol: CombatPatrol, loaded: LoadedCatalogue) {
+  const enhancement = patrolEnhancement(patrol, roster.picks)
+  const told: ReturnType<typeof listProblems> & ReturnType<typeof wargearLeftOff> = {
+    problems: [],
+    freeWargearLeftOut: [],
+    wargearTradeOffs: [],
+  }
+  return {
+    name: roster.name,
+    faction: vsFactionName(loaded, roster.catalogueId),
+    combatPatrol: {
+      name: patrol.name,
+      enhancement: enhancement?.name ?? null,
+      enhancementChoices: patrol.enhancements.map(({ id, name }) => ({ id, name })),
+    },
+    size: COMBAT_PATROL,
+    limit: null,
+    points: 0,
+    detachments: [{ name: patrol.name, points: null }],
+    dispositions: [],
+    units: patrol.units.map((unit) => ({
+      name: unit.name,
+      models: patrolModels(unit),
+      warlord: unit.warlord === true,
+      wargear: patrolWargear(unit),
+      ...(unit.sheet ? patrolStats(unit.sheet) : {}),
+    })),
+    records: [{ kind: 'combat-patrol', id: patrolVsId(patrol.id) }],
+    unchecked: [],
+    ...told,
   }
 }
 

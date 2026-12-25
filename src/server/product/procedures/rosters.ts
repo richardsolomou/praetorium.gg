@@ -14,10 +14,11 @@ import {
 import { ROSTER_BATCH_ACTIONS, ROSTER_BATCH_CHANGES, ROSTER_BATCH_MAX, ROSTER_LIBRARY_BATCH_SIZE } from '../../../core/rosterLibrary'
 import { ARMY_SUMMARIES_MAX, armySummaryLookupSchema, type StoredArmySummary, storedArmySummarySchema } from '../../../core/armySummaries'
 import { lockedRosterRefusal, storedRosterContent } from '../../../core/rosterLock'
-import { ROSTER_VISIBILITIES } from '../../../core/savedRoster'
+import { detachmentIds, ROSTER_VISIBILITIES } from '../../../core/savedRoster'
 import { migrateStoredRoster } from '../../../core/savedRosterMigrations'
 import { picksHoldingRecords } from '../../../core/frozenPicks'
 import { picksKeepingCustom, picksKeepingRemoved } from '../../../core/customUnits'
+import { isPatrolList } from '../../../core/combatPatrol'
 import { orderVariantGroup } from '../../../core/rosterVariants'
 import { picksSchema } from '../../../contracts/schemas'
 import type * as schema from '../../../db/schema'
@@ -83,6 +84,9 @@ export const rostersByUser = readProcedure(
   },
 )
 
+/** A Combat Patrol is nobody's own list, so whatever reads the lists anyone can discover leaves it out. */
+const takesPatrol = (row: { detachmentId?: string | null }) => isPatrolList({ detachmentIds: detachmentIds(row.detachmentId) })
+
 /** The longest discovery query parsed; one with every filter and the price revisions stays far below it. */
 const ROSTER_DISCOVERY_MAX_PAYLOAD = 200_000
 
@@ -92,9 +96,10 @@ export const discoverRosters = readProcedure({ payload: t.string() }, async (tx,
   const { audience, viewerId, inPointsRangeUnder } = query
   if (audience === 'friends' && !viewerId) throw new SenderError('Invalid roster discovery')
   const outside = inPointsRangeUnder ? await outsidePointsRange(tx, inPointsRangeUnder) : null
-  // A list with a custom unit stays on its owner's profile and link but is never discovered, counted or trending.
+  // A list with a custom unit stays on its owner's profile and link but is never discovered, counted or trending. Friends
+  // still see each other's Combat Patrols.
   const rows = (await tx.db.rosterHeaders.visibility.filter('public'))
-    .filter((row) => !row.hasCustomUnits && !outside?.has(row.id))
+    .filter((row) => !row.hasCustomUnits && !outside?.has(row.id) && !(audience === 'public' && takesPatrol(row)))
     .map((row) => ({ ...row, createdAt: safeNumber(row.createdAt), updatedAt: safeNumber(row.updatedAt) }))
   const page = discoveryPage(rows, query, audience === 'friends' ? await acceptedFriendIds(tx, viewerId!) : undefined)
   const full = await rostersInOrder(
@@ -110,19 +115,20 @@ export const discoverRosters = readProcedure({ payload: t.string() }, async (tx,
  * roster's columns to find its own. `version` is the transaction that last wrote the row, so a reader that kept what it
  * read at one version has it still: `updatedAt` stays when a roster's translations rewrite its picks.
  */
-export const discoverableRosterVersions = readProcedure({}, async (tx) =>
-  tx.sql
-    .select({ id: rosters.id, version: sql<string>`xmin::text` })
+export const discoverableRosterVersions = readProcedure({}, async (tx) => {
+  const rows = await tx.sql
+    .select({ id: rosters.id, version: sql<string>`xmin::text`, detachmentId: rosters.detachmentId })
     .from(rosters)
     .where(and(eq(rosters.visibility, 'public'), sql`${rosters.hasCustomUnits} is not true`))
-    .orderBy(desc(rosters.updatedAt), rosters.id),
-)
+    .orderBy(desc(rosters.updatedAt), rosters.id)
+  return rows.flatMap((row) => (takesPatrol(row) ? [] : [{ id: row.id, version: row.version }]))
+})
 
 /** Those of these rosters `discoverRosters` would still list, in the order given: one made private or deleted since is left out. */
 export const discoverableRostersByIds = readProcedure({ ids: t.array(t.string()) }, async (tx, { ids }) => {
   if (!ids.length || ids.length > ROSTER_DISCOVERY_MAX_PAGE_SIZE || ids.some((id) => !validId(id)))
     throw new SenderError('Invalid roster query')
-  return (await rostersInOrder(tx, ids)).filter((row) => row.visibility === 'public' && !row.hasCustomUnits)
+  return (await rostersInOrder(tx, ids)).filter((row) => row.visibility === 'public' && !row.hasCustomUnits && !takesPatrol(row))
 })
 
 /** A stored price's revision is the one its catalogue prices under now, read from `revisions` by its catalogue's ID. */
@@ -431,6 +437,27 @@ export async function variantGroupOf(tx: Context, userId: string, baseRosterId: 
 }
 
 /**
+ * A save from an app that can't read Combat Patrols, which shows one as a list with a single unavailable unit and no
+ * points: removing that unit, changing the setup or adding units there would destroy the list, so only the name and what
+ * else says nothing of the force are taken.
+ */
+const withStoredPatrol = (current: StoredRoster, input: ReturnType<typeof parseRoster>) => ({
+  ...input,
+  catalogueId: current.catalogueId,
+  detachmentId: current.detachmentId ?? '[]',
+  disposition: current.disposition ?? null,
+  borrowedDetachmentId: current.borrowedDetachmentId ?? null,
+  limit: current.limit,
+  pointsBudget: null,
+  picks: current.picks,
+  picksMoved: false,
+  waivedRules: current.waivedRules,
+  optionalRules: current.optionalRules,
+  automaticName: input.automaticName && current.automaticName === true,
+  name: input.automaticName ? current.name : input.name,
+})
+
+/**
  * A save of a stored roster with each pick's record as the roster stores it in this transaction (`picksHoldingRecords`),
  * so a record the capture wrote after the server read the roster is kept, and a locked list saved unchanged still is.
  * A save from a client that can't read customisations keeps each unit's stored one (`picksKeepingCustom`), and one from a
@@ -439,6 +466,7 @@ export async function variantGroupOf(tx: Context, userId: string, baseRosterId: 
  */
 function withStoredRecords(current: StoredRoster | null, input: ReturnType<typeof parseRoster>) {
   if (!current) return input
+  if (!input.combatPatrols && isPatrolList({ detachmentIds: detachmentIds(current.detachmentId) })) return withStoredPatrol(current, input)
   const picks = picksHoldingRecords(input.picks, current.picks)
   if (!input.customUnits) return { ...input, picks: picksKeepingCustom(picks, current.picks, input.catalogueId) }
   return { ...input, picks: input.removedAbilities ? picks : picksKeepingRemoved(picks, current.picks, input.catalogueId) }

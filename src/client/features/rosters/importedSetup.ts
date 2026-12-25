@@ -1,3 +1,4 @@
+import { isPatrolList, PATROL_LIMIT } from '../../../core/combatPatrol'
 import type { importRoster } from '../../functions'
 
 type Imported = Awaited<ReturnType<typeof importRoster>>
@@ -10,13 +11,14 @@ export const isMatchedImport = (imported: Imported): imported is MatchedImport =
 
 /** The roster setup an import carries; text exports leave out rule waivers and allied detachments. */
 export function importedSetup(imported: MatchedImport, defaultLimit: number) {
-  const stated = 'limit' in imported && imported.limit ? imported.limit : null
+  const patrol = isPatrolList(imported)
+  const stated = !patrol && 'limit' in imported && imported.limit ? imported.limit : null
   return {
     name: imported.name,
     catalogueId: imported.catalogueId,
     detachmentIds: imported.detachmentIds,
     disposition: 'disposition' in imported ? (imported.disposition ?? null) : null,
-    limit: stated ?? defaultLimit,
+    limit: patrol ? PATROL_LIMIT : (stated ?? defaultLimit),
     pointsBudget: stated !== null && 'pointsBudget' in imported ? imported.pointsBudget : null,
     waivedRules: 'waivedRules' in imported ? imported.waivedRules : [],
     optionalRules: 'optionalRules' in imported ? imported.optionalRules : [],

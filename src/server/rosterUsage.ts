@@ -7,7 +7,7 @@ import type { AbilityReminder } from '../core/reminders'
 import { fieldingReminders } from '../shared/reminderAbilities'
 import { heldRecordsOf, withFrozenCpGains } from '../shared/abilityCpGains'
 import { withFrozenChoiceLimits } from '../shared/choiceLimits'
-import { ROSTER_NOT_USABLE } from '../core/rosterUse'
+import { PATROL_EVENT_REFUSAL, ROSTER_NOT_USABLE } from '../core/rosterUse'
 import { app } from './app'
 import { requireCatalogue } from './requireCatalogue'
 import { unitBattleDetailsIn } from '../shared/unitBattleDetails'
@@ -32,6 +32,8 @@ import { sealedTextFacts, sealedWithoutBooks, withAlliedBooks } from '../shared/
 import { factionDisplayName } from '../shared/factionNames'
 import { vsDataDetachmentErrors } from '../shared/vsDataLegality'
 
+import { isPatrolList } from '../core/combatPatrol'
+import { fieldedPatrol } from '../shared/combatPatrols'
 import { rosterProblems } from '../core/rosterLegality'
 
 /**
@@ -45,6 +47,7 @@ export async function rosterForUse(userId: string, rosterId: string, options: { 
     throw new Response(options.lent ? 'this roster is not yours or lent to you' : 'you do not own this roster', { status: 403 })
   }
   const { roster: saved, lentBy } = usable
+  if (options.sealing && isPatrolList(saved)) throw new Response(PATROL_EVENT_REFUSAL, { status: 409 })
   // The player fielding a list brings their own alerts, a borrowed list included.
   const settings = options.sealing ? [] : await app().repository.abilityRemindersByUser(options.for ?? userId)
   const frozen = await frozenRoster(saved, settings, options)
@@ -98,6 +101,8 @@ async function frozenRoster(
   const checked = options.factionOnly ? { ...priced, errors: vsDataDetachmentErrors(catalogue.vsRoster, saved) ?? [] } : priced
   const problem = rosterProblems(checked, saved).find(({ kind }) => !options.sealing || kind !== 'over-limit')
   if (problem) throw new Response(`${ROSTER_NOT_USABLE}: ${problem.message}`, { status: 409 })
+  const patrol = fieldedPatrol(catalogue, saved)
+  if (patrol) return patrol
   const details = unitBattleDetailsIn(
     catalogue,
     saved.catalogueId,

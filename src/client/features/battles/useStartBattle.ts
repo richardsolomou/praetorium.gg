@@ -7,6 +7,9 @@ export function useStartBattle() {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   return {
+    /** The pack whose primaries go by Detachment, which a Combat Patrol list is played with. */
+    patrolPackId: async () =>
+      (await queryClient.query({ ...gameReferencesQuery(), staleTime: 'static' }))?.detachmentPacks?.[0]?.id ?? null,
     defaultMissionPackId: async () => (await queryClient.query({ ...gameReferencesQuery(), staleTime: 'static' }))?.packs[0]?.id ?? null,
     openBattle: async (token: string) => {
       // The new battle's page does not show the list, so it opens without waiting for the refetch.

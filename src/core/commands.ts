@@ -472,6 +472,7 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
             .array(z.object({ name: z.string().max(ROSTER_NAME_MAX_LENGTH), points: z.number().int().min(1).max(3).nullable() }))
             .max(DETACHMENTS_MAX)
             .optional(),
+          patrolEnhancement: z.string().max(ROSTER_NAME_MAX_LENGTH).optional(),
           detachmentPointBudget: z.number().int().min(0).max(3).nullable().optional(),
           disposition: z.string().max(64).nullable(),
           dispositions: z.array(z.string().max(64)).max(16).optional(),

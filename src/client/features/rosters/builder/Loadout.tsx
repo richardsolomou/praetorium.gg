@@ -50,6 +50,7 @@ import {
   type OptionNote,
   SpecialChoice,
   SpreadChoice,
+  standingMark,
   type StandingWargear,
   WargearRow,
 } from './LoadoutControls'
@@ -365,12 +366,7 @@ export function Loadout({
           ],
         }
       : read
-  const mark: WeaponMark | undefined = standing
-    ? (profiles) => {
-        const carries = (piece: string) => profilesCarry(profiles, piece)
-        return { fallen: standing.fallen(carries), sought: standing.sought(carries), left: standing.left(carries) }
-      }
-    : undefined
+  const mark = standing && standingMark(standing)
   const { models, loose } = divide(unit)
   const cards = controlsOnly ? unit.models.filter((model) => model.rows.length || models.has(model)) : unit.models
   const pick = pickIndex === null ? undefined : picks[pickIndex]

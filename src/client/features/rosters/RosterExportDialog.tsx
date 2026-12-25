@@ -14,6 +14,7 @@ import { datasheetAbilitySummary, unitsInBook } from '../../../shared/vsDataAbil
 import type { RosterFileDescription } from '../../../shared/battleScribeXml'
 import type { RuleSummary } from '../../../contracts/rules'
 import type { VsDataUnits } from '../../../shared/vsData'
+import { isPatrolList } from '../../../core/combatPatrol'
 import { catalogueEditionId } from '../../../core/catalogueEdition'
 import { ruleAbilitySummariesQuery, ruleUnitsQuery } from '../../queries/references'
 import { useCopyText } from '../../useCopyText'
@@ -37,7 +38,9 @@ export function RosterExportDialog({ exported, onClose }: { exported: RosterText
         <DialogHeader>
           <DialogTitle className="text-2xl">Export roster</DialogTitle>
           <DialogDescription>
-            Share your roster as text, bring it back into Praetorium, or export a file for Tabletop Simulator.
+            {isPatrolList(exported?.input)
+              ? 'Share your roster as text, or bring it back into Praetorium.'
+              : 'Share your roster as text, bring it back into Praetorium, or export a file for Tabletop Simulator.'}
           </DialogDescription>
         </DialogHeader>
         {exported ? <ExportBody exported={exported} /> : null}
@@ -59,9 +62,11 @@ function ExportBody({ exported }: { exported: RosterTextExport }) {
     retry: false,
   })
   const omitted = exported.omittedUnitCount + exported.omittedSelectionCount
+  // A Tabletop Simulator file is built from datasheets, which a Combat Patrol's units have none of.
+  const patrol = isPatrolList(exported.input)
   // Tabletop Simulator runs on a computer, and the app has nowhere to save the file a computer would read.
   const formatChoice =
-    nativeBridgeVersion() === undefined ? (
+    nativeBridgeVersion() === undefined && !patrol ? (
       <Choice
         label="Export as"
         value={format}

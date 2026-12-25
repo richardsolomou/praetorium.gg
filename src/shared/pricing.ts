@@ -106,6 +106,8 @@ import { savedEnhancementIds } from './savedAlertKeys'
 import type { NonMatchedPlayKind } from '../core/name'
 import type { Datasheet } from '../contracts/catalogue'
 import type { PriceInput } from '../contracts/schemas'
+import { COMBAT_PATROL, isPatrolList } from '../core/combatPatrol'
+import { listPatrol } from './combatPatrols'
 import { type FrozenPick, servedFrozenPick } from '../core/frozenPicks'
 
 /** A priced unit's Legends or Crucible mark; a matched-play one carries none. */
@@ -628,6 +630,7 @@ function costsOf(loaded: LoadedCatalogue, list: PriceInput): PriceInput {
 }
 
 export function unavailablePriceSelections(data: PriceInput, loaded: LoadedCatalogue | null) {
+  if (isPatrolList(data)) return []
   if (!loaded) return unavailableRosterSelections(data.units, [])
   const { selections } = rosterDetachments(loaded, data.catalogueId, data.detachmentIds)
   return selectionProblems(data, rosterForces(loaded, data, selections).picked, loaded)
@@ -652,6 +655,10 @@ export function calculateRosterTotals(
   storedName = '',
 ) {
   if (!loaded) return null
+  if (isPatrolList(data)) {
+    const patrol = listPatrol(loaded, data)
+    return patrol && { points: 0, label: storedName || patrol.name }
+  }
   const costs = costsOf(loaded, data)
   const { chosen: stored, selections: detachmentSelection } = rosterDetachments(loaded, data.catalogueId, data.detachmentIds)
   const chosen = stored.filter((option) => costs.detachmentIds.includes(option.id))
@@ -717,7 +724,7 @@ function specialKind(choice: UnitChoice, upgradeOption: (option: SpecialOption) 
       : null
 }
 
-function calculateRoster(
+function calculatePointsRoster(
   data: PriceInput,
   loaded: LoadedCatalogue | null,
   rules: LoadedRules | null,
@@ -1386,6 +1393,56 @@ function calculateRoster(
       }
     }),
   }
+}
+
+type CalculatedRoster = ReturnType<typeof calculatePointsRoster>
+
+/**
+ * A Combat Patrol is taken whole, so it costs nothing, breaks no building rule, and is legal while its book offers it. Its
+ * units are no priced picks: whoever shows or fields them reads the patrol (`listPatrol`).
+ */
+function patrolPrice(data: PriceInput, loaded: LoadedCatalogue, mode: 'full' | 'assessment' | 'export'): CalculatedRoster {
+  const patrol = listPatrol(loaded, data)
+  const detachments = patrol ? [{ id: patrol.id, name: patrol.name, points: null }] : []
+  const errors = patrol
+    ? []
+    : [
+        {
+          entryId: data.units[0]?.entryId ?? '',
+          entryName: COMBAT_PATROL,
+          message: 'this Combat Patrol is no longer available; choose another in the roster setup',
+        },
+      ]
+  if (mode === 'assessment') return { kind: 'assessment', points: 0, detachments, detachmentError: null, errors, units: [] }
+  return {
+    kind: 'full',
+    unitLimits: undefined,
+    revision: loaded.revision,
+    edition: loaded.edition ? { id: loaded.edition.id, name: loaded.edition.name, status: loaded.edition.status } : undefined,
+    label: patrol?.name ?? COMBAT_PATROL,
+    detachment: patrol?.name ?? null,
+    detachments,
+    detachmentPointBudget: null,
+    detachmentPointsSpent: 0,
+    detachmentPointsOver: false,
+    detachmentError: null,
+    disposition: null,
+    dispositions: [],
+    borrowedDetachment: null,
+    borrowedError: null,
+    builtAsSaved: true,
+    attachmentErrors: [],
+    strategicReserveFactsComplete: false,
+    points: 0,
+    errors,
+    unhandled: [],
+    selections: [],
+    units: [],
+  }
+}
+
+function calculateRoster(...[data, loaded, rules, mode, unitCache]: Parameters<typeof calculatePointsRoster>): CalculatedRoster {
+  return loaded && isPatrolList(data) ? patrolPrice(data, loaded, mode) : calculatePointsRoster(data, loaded, rules, mode, unitCache)
 }
 
 type PricedPick = ReturnType<typeof rosterForces>['picked'][number]

@@ -78,6 +78,7 @@ export const offeredPicks = construction('offeredPicks')
 export const unitBattleDetails = construction('unitBattleDetails')
 export const reminderAbilities = construction('reminderAbilities')
 export const detachmentRules = construction('detachmentRules')
+export const combatPatrol = construction('combatPatrol')
 export const exportRoster = construction('exportRoster')
 export const importRoster = construction('importRoster')
 

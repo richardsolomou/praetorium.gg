@@ -304,6 +304,15 @@ export type EnhancementData = {
   }
 }
 
+type PlainBase =
+  | 'hull'
+  | 'unique'
+  | { flyingBase: 'large' | 'small'; diameter?: number }
+  | { diameter: number; approximate?: true; flying?: true }
+  | { length: number; width: number; approximate?: true; flying?: true }
+/** The base a kind of model stands on, or the sizes the sources leave to the player. */
+export type ModelBase = PlainBase | { alternatives: PlainBase[] }
+
 /**
  * A Combat Patrol: a fixed force a player takes whole, under the ID of its Detachment. Its units are no `unit` definitions,
  * so no army is offered them, and VS Data keeps no unit's ID, so nothing may save one.
@@ -314,10 +323,26 @@ export type CombatPatrolData = {
     name: string
     /** On the one unit that holds the Warlord. */
     warlord?: true
-    models: { name: string; count: number; wargear: { name: string; count: number }[] }[]
+    models: {
+      name: string
+      count: number
+      wargear: { name: string; count: number }[]
+      /** Those the model has beyond its unit's. */
+      keywords?: string[]
+      /** Its stat line. Absent, as every field of the unit's datasheet is, from a release before VS Data recorded them. */
+      profile?: Omit<UnitProfileData, 'unit' | 'models'>
+    }[]
+    keywords?: string[]
+    /** Those of `keywords` the datasheet prints as faction keywords. */
+    factionKeywords?: string[]
+    coreAbilities?: CoreAbility[]
+    /** The patrol's units it can join as a Leader, by ID. */
+    leads?: string[]
+    /** Each weapon of its models by the name their `wargear` gives it, with a profile for each mode and each phase it is used in. */
+    weapons?: { name: string; profiles: (Omit<WeaponProfileData, 'unit' | 'wargear'> & { name?: string })[] }[]
   }[]
   /** The Enhancements a player picks one of; `default` marks the one selected until they do. */
-  enhancements: { name: string; default?: true }[]
+  enhancements: { id?: string; name: string; default?: true }[]
   stratagems: string[]
 }
 

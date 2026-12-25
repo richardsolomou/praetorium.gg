@@ -2,6 +2,7 @@ import { ChevronRight, Crown, Link2, QrCode, Smartphone, UserRound, UserRoundPlu
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
+import { isPatrolList } from '../../../../core/combatPatrol'
 import { armyPointsFor, type Command, pointsBudgetOf, sharedSidePoints } from '../../../../core/battle'
 import { attachedUnitList } from '../../../../core/attachedUnits'
 import { rosterWaivers, WaiverNote } from '../../../components/FormatWaivers'
@@ -103,6 +104,8 @@ function armyCost({ view }: BattleSetup, side: Side, army: Army) {
   const built = army.roster!.built
   if (!built) return 'Imported army'
   if (unitless(army)) return NO_UNITS
+  // A Combat Patrol has no points to set against a limit, and its Enhancement belongs to no one unit's card.
+  if (isPatrolList(built)) return [countLabel(army.unitCount, 'unit'), built.patrolEnhancement].filter(Boolean).join(' · ')
   const limit =
     sharedSidePoints(view, side.index) !== null ? null : view.settings.teamBattle ? armyPointsFor(view, side.index) : pointsBudgetOf(built)
   return `${points(army.points ?? 0)}${limit === null ? '' : ` of ${points(limit)}`} pts · ${countLabel(army.unitCount, 'unit')}${view.sealedEventToken ? ' · sealed' : ''}`

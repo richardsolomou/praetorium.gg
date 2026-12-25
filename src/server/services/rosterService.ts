@@ -3,6 +3,7 @@ import { ROSTER_LIBRARY_BATCH_SIZE, type RosterBatchAction } from '../../core/ro
 import { randomUUID } from 'node:crypto'
 import { listUnitCount } from '../../core/attachedUnits'
 import { isCustomPick } from '../../core/customUnits'
+import { isPatrolList } from '../../core/combatPatrol'
 import type { FormatRuleId, OptionalRuleId, Secondary, Stratagem } from '../../core/battle'
 import type { CollectionImportRow, CollectionProgress } from '../../core/collection'
 import type { RosterPick } from '../../core/roster'
@@ -176,6 +177,8 @@ export class RosterService {
       removedAbilities?: true
       /** Sent by code that reads a unit's customisation; without it the product database keeps each unit's stored one. */
       customUnits?: true
+      /** Sent by code that reads Combat Patrol lists; without it the product database keeps what a stored one fields. */
+      combatPatrols?: true
       /** The updatedAt of the read this save was written against; a roster saved since is refused and left as it is. */
       expectedUpdatedAt?: number
     },
@@ -262,8 +265,8 @@ export class RosterService {
     const row = await this.repository.roster(id)
     if (!row || row.visibility !== 'public' || row.userId === viewerId) return null
     const priceable = rosterFromRow(row)
-    // As `discoverRosters` leaves out a list with a custom unit, so trending never shows one.
-    if (priceable.picks.some(isCustomPick)) return null
+    // As `discoverRosters` leaves out a list with a custom unit and a Combat Patrol, so trending never shows one.
+    if (priceable.picks.some(isCustomPick) || isPatrolList(priceable)) return null
     const owner = (await this.repository.profilesByIds([row.userId])).get(row.userId)
     return owner ? { owner, summary: readerSummaries([row])[0]!, priceable } : null
   }

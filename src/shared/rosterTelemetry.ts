@@ -1,4 +1,5 @@
 import { routeSlug } from '../core/slug'
+import { isPatrolList } from '../core/combatPatrol'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { detachmentNamed } from './factionReferences'
 import { bookNameIn, factionDisplayName, frozenBookName } from './factionNames'
@@ -12,7 +13,8 @@ type RosterTelemetryInput = {
 }
 
 export function rosterTelemetryProperties(data: RosterTelemetryInput, loaded: LoadedCatalogue | null, rules: LoadedRules | null) {
-  if (!loaded) return { limit: data.limit }
+  const has_combat_patrol = isPatrolList(data)
+  if (!loaded) return { limit: data.limit, has_combat_patrol }
 
   // The book list leaves out books with no datasheets, yet a saved list can still name one by its frozen name.
   const catalogueName = bookNameIn(loaded, data.catalogueId) ?? frozenBookName(data.catalogueId)
@@ -36,6 +38,7 @@ export function rosterTelemetryProperties(data: RosterTelemetryInput, loaded: Lo
         }
       : {}),
     limit: data.limit,
+    has_combat_patrol,
   }
 }
 

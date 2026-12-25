@@ -6,7 +6,8 @@ import type { ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { inviteToBattle, startDraft, submit } from '../../functions'
-import { battleQuery, myDraftsQuery } from '../../queries'
+import { isPatrolList } from '../../../core/combatPatrol'
+import { battleQuery, myDraftsQuery, savedRosterSummariesQuery } from '../../queries'
 import { errorMessage } from '../../queryClient'
 import { asSentence } from '../../text'
 import { advanceOnboarding } from '../onboarding/onboarding'
@@ -22,12 +23,15 @@ type Start = { rosterId?: string; friendId?: string; source?: string }
 export function useNewBattle() {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
-  const { defaultMissionPackId } = useStartBattle()
+  const { defaultMissionPackId, patrolPackId } = useStartBattle()
   return useMutation({
     onMutate: ({ rosterId, friendId, source = rosterId ? 'roster' : friendId ? 'friend' : undefined }: Start) =>
       posthog.capture('battle_creation_started', source ? { source } : {}),
     mutationFn: async ({ rosterId, friendId }: Start) => {
-      const draft = await startDraft({ data: { missionPackId: await defaultMissionPackId() } })
+      // Unread lists only cost a patrol its pack, which setup still offers.
+      const saved = rosterId ? await queryClient.query({ ...savedRosterSummariesQuery(), staleTime: 'static' }).catch(() => null) : null
+      const patrol = saved?.some((roster) => roster.id === rosterId && isPatrolList(roster))
+      const draft = await startDraft({ data: { missionPackId: (patrol ? await patrolPackId() : null) ?? (await defaultMissionPackId()) } })
       // Setup still offers both, so either failing here is only a step left to do there.
       let problem: string | null = null
       if (rosterId) {

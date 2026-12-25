@@ -1042,6 +1042,54 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     ])
   })
 
+  // An app from before Combat Patrols shows one as a list of a single unavailable unit at 0 points.
+  it('keeps what a Combat Patrol fields through a save from an app that can’t read one, and takes its new name', async () => {
+    const store = new ProductOperator(fresh.database)
+    const id = 'combat-patrol:necrons.amonhotekhs-guard'
+    const patrol = {
+      ...lockedInput(randomUUID()),
+      combatPatrols: true,
+      detachmentId: JSON.stringify([id]),
+      limit: 0,
+      picks: JSON.stringify([{ entryId: id, vs: { models: {}, options: {}, enhancement: 'necrons.amonhotekhs-guard.metalline-might' } }]),
+    }
+    await store.saveRoster(patrol)
+    const { combatPatrols: _reads, ...older } = patrol
+    const taken = { ...older, name: 'Renamed', detachmentId: '["awakened-dynasty"]', limit: 2_000, picks: '[{"entryId":"warriors"}]' }
+    expect(await store.saveRoster({ ...taken, now: patrol.now + 1 })).toBe('updated')
+    const stored = (await store.roster(patrol.id))!
+    expect([stored.name, stored.detachmentId, stored.limit, stored.picks]).toEqual(['Renamed', patrol.detachmentId, 0, patrol.picks])
+    // This app's own save changes the Enhancement.
+    const picks = patrol.picks.replace('metalline-might', 'unblemished-legions')
+    expect(await store.saveRoster({ ...patrol, picks, now: patrol.now + 2 })).toBe('updated')
+    expect((await store.roster(patrol.id))!.picks).toBe(picks)
+  })
+
+  it('keeps a public Combat Patrol out of Discover and shows it to its owner’s friends', async () => {
+    const store = new ProductOperator(fresh.database)
+    const [userId, friendId] = [randomUUID(), randomUUID()]
+    await store.requestFriend(userId, friendId, Date.now())
+    await store.acceptFriend(userId, friendId, Date.now())
+    const input = { ...lockedInput(userId), combatPatrols: true, detachmentId: '["combat-patrol:necrons.amonhotekhs-guard"]', limit: 0 }
+    await store.saveRoster({ ...input, visibility: 'public' })
+    const found = async (audience: 'public' | 'friends') =>
+      (
+        await store.discoverRosters({
+          audience,
+          viewerId: friendId,
+          sort: 'updated-desc',
+          catalogueIds: [input.catalogueId],
+          detachmentIds: null,
+          before: null,
+          limit: 10,
+        })
+      ).rows.some((row) => row.id === input.id)
+    expect([await found('public'), await found('friends')]).toEqual([false, true])
+    // What Discover's counts read.
+    const listed = (await store.discoverableRosterVersions()).some((row) => row.id === input.id)
+    expect([listed, await store.discoverableRostersByIds([input.id])]).toEqual([false, []])
+  })
+
   it('keeps the abilities a customisation takes away through saves from an app that reads the rest of it', async () => {
     const store = new ProductOperator(fresh.database)
     const removed = [{ id: 'core-ability:deep-strike', name: 'Deep Strike' }]

@@ -4,6 +4,7 @@ import { projectBattles } from './battleFunctions'
 import { accountChanged, accountGuard, cachedRead, isOffline } from './reads'
 import { hasLocalChanges, localOwner, syncLocalWork } from './localRuntime'
 import { byId } from '../../core/collections'
+import { isPatrolList } from '../../core/combatPatrol'
 import { lockedRosterRefusal } from '../../core/rosterLock'
 import { ROSTER_BATCH_CHANGES } from '../../core/rosterLibrary'
 import { rosterDifferences } from '../../core/rosterDifferences'
@@ -129,7 +130,7 @@ function pricedRoster(roster: LocalRoster) {
  * it says so (`saveRoster`). A copy an older app saved has no mark, since it lacks the customisations the server kept.
  */
 const downloaded = (roster: LocalRoster | undefined) =>
-  roster ? { ...roster, customUnits: true as const, removedAbilities: true as const } : null
+  roster ? { ...roster, customUnits: true as const, removedAbilities: true as const, combatPatrols: true as const } : null
 
 /** A read answered from this device says beside its roster whether an older app left that copy (`accessFor`). */
 type DeviceRead<T> = T extends object ? T & { olderCopy?: OlderCopy } : T
@@ -260,7 +261,10 @@ export async function saveRoster(
   // customisations.
   const customUnits = fromOlderCopy === true ? undefined : (true as const)
   const removedAbilities = fromOlderCopy ? undefined : (true as const)
-  const args = { ...save, data: { ...save.data, printedDefaults: true as const, customUnits, removedAbilities } }
+  const args = {
+    ...save,
+    data: { ...save.data, printedDefaults: true as const, customUnits, removedAbilities, combatPatrols: true as const },
+  }
   const owner = localOwner()?.id
   if (reviewedOwner !== undefined && (owner ?? null) !== reviewedOwner) throw new Error(ACCOUNT_CHANGED_AFTER_REVIEW)
   if (!localEngine()) {
@@ -307,6 +311,8 @@ export async function saveRoster(
   if (previous && (previous as { customUnits?: true }).customUnits !== true) delete input.customUnits
   // The same for one saved by an app that read customisations but not the abilities they take away.
   if (previous && (previous as { removedAbilities?: true }).removedAbilities !== true) delete input.removedAbilities
+  // An app from before Combat Patrols can only have taken one apart, so a copy it left here that is still one is whole.
+  if (previous && (previous as { combatPatrols?: true }).combatPatrols !== true && !isPatrolList(previous)) delete input.combatPatrols
   const now = Math.max(Date.now(), (previous?.updatedAt ?? 0) + 1)
   const roster: LocalRoster = {
     ...input,

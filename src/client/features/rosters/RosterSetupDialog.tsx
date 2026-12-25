@@ -33,7 +33,7 @@ import {
 } from '../../../core/battle'
 import { rosterLabel } from '../../../core/rosterLabel'
 import { ROSTER_VISIBILITIES, type RosterVisibility } from '../../../core/savedRoster'
-import { VISIBILITY_DETAIL, VISIBILITY_NAME, VISIBILITY_REACH } from './visibility'
+import { VISIBILITY_NAME, visibilityDetail, visibilityReach } from './visibility'
 import { factionQuery } from '../../queries'
 import { advanceOnboarding } from '../onboarding/onboarding'
 import { SearchableSelect, type SearchableGroup } from '../../components/SearchableSelect'
@@ -43,6 +43,8 @@ import { dispositionsFor, dispositionTag } from '../../components/rosterSetup'
 import { type CatalogueEdition, rulesVersionLabel } from '../../../core/catalogueEdition'
 import { currentCatalogueFamilyId } from '../../../core/retiredCatalogueIds'
 import { Problem } from '../../components/Problem'
+import { COMBAT_PATROL, isPatrolList, type OfferedPatrol, PATROL_LIMIT, PATROL_SIZE_KEY } from '../../../core/combatPatrol'
+import { PatrolField } from './PatrolField'
 import { ChoiceMark, DetachmentsField, detachmentChoice, FactionField } from './ArmyChoiceFields'
 
 type Detachment = {
@@ -66,6 +68,8 @@ export type RosterSetupFaction = {
   withoutDetachments?: { dispositions: readonly { id: string; name: string }[] }
   /** The battle sizes its rules version records; absent from faction data cached before they were served. */
   battleSizes?: readonly BattleSize[]
+  /** The Combat Patrols it can take; absent where it has none, or from faction data cached before they were served. */
+  patrols?: readonly OfferedPatrol[]
   edition?: CatalogueEdition | null
   rulesName?: string
   isDefault?: boolean
@@ -115,14 +119,16 @@ type Props = {
   saveError?: string
   /** A visitor's list, which stays private until an account saves it, so its access is shown but not chosen. */
   guest?: boolean
+  /** The list is started to take a unit, which a Combat Patrol never does. */
+  forUnit?: boolean
 }
 
-const BATTLE_SIZE_GROUPS: SearchableGroup[] = [
-  {
-    label: '',
-    items: GAME_SIZES.map((size) => ({ label: battleSizeOptionLabel(size), value: String(size.limit) })),
-  },
-]
+const PATROL_CHOICE = { label: COMBAT_PATROL, value: PATROL_SIZE_KEY }
+const POINTS_CHOICES = GAME_SIZES.map((size) => ({ label: battleSizeOptionLabel(size), value: String(size.limit) }))
+const POINTS_SIZES: SearchableGroup[] = [{ label: '', items: POINTS_CHOICES }]
+const ALL_SIZES: SearchableGroup[] = [{ label: '', items: [PATROL_CHOICE, ...POINTS_CHOICES] }]
+/** A saved patrol stays one: its units are its own, so another size would have none of them to keep. */
+const PATROL_SIZE: SearchableGroup[] = [{ label: '', items: [PATROL_CHOICE] }]
 
 export function RosterSetupDialog({
   open,
@@ -141,6 +147,7 @@ export function RosterSetupDialog({
   saveError,
   guest = false,
   canKeepOriginal = false,
+  forUnit = false,
 }: Props) {
   const [draft, setDraft] = useState(value)
   const [budgetText, setBudgetText] = useState(value.pointsBudget == null ? '' : String(value.pointsBudget))
@@ -174,6 +181,14 @@ export function RosterSetupDialog({
   }
 
   const loadingFaction = Boolean(draft.catalogueId && !faction)
+  const [patrolSize, setPatrolSize] = useState(isPatrolList(value))
+  // The size shows only where the army data has patrols to take at it.
+  const patrolsOffered = factionOptions.some((option) => option.patrols?.length)
+  // A faction's only patrol is its choice already, as a list's only Force Disposition is.
+  const patrol = patrolSize
+    ? (faction?.patrols?.find((candidate) => candidate.id === draft.detachmentIds[0]) ??
+      (faction?.patrols?.length === 1 ? faction.patrols[0] : undefined))
+    : undefined
   const { selected, unavailableIds: unavailableDetachmentIds, spent, pointsError, toggled } = detachmentChoice(faction, draft)
   // The King of the Colosseum optional rule. Nothing offers it unasked: a roster only sees it
   // at a size that plays it, and it borrows a disposition alone — never the detachment's
@@ -241,7 +256,9 @@ export function RosterSetupDialog({
   }
   const changeSize = (next: string) => {
     advanceOnboarding('roster', 'roster-size', 'roster-detachment')
-    const limit = Number(next)
+    const toPatrol = next === PATROL_SIZE_KEY
+    setPatrolSize(toPatrol)
+    const limit = toPatrol ? PATROL_LIMIT : Number(next)
     // A points limit the player typed survives a change of size, unless the new size takes none or it was the old size's total.
     const typed = typedBudget(budgetText)
     const text = allowsPointsBudget(limit) && typed !== draft.limit ? budgetText : ''
@@ -250,7 +267,7 @@ export function RosterSetupDialog({
       ...draft,
       limit,
       pointsBudget: savedBudget(limit, text),
-      detachmentIds: draft.detachmentIds.slice(0, detachmentLimit(limit, draft.waivedRules)),
+      detachmentIds: toPatrol || patrolSize ? [] : draft.detachmentIds.slice(0, detachmentLimit(limit, draft.waivedRules)),
       disposition: limit === draft.limit ? draft.disposition : null,
     })
   }
@@ -262,13 +279,13 @@ export function RosterSetupDialog({
     loadingFaction ||
     (mode === 'convert' && draft.catalogueId === (sourceCatalogueId ?? value.catalogueId)) ||
     Boolean(budgetError) ||
-    (!draft.detachmentIds.length && !takesNone) ||
-    unavailableDetachmentIds.length > 0 ||
-    Boolean(pointsError)
+    (patrolSize ? !patrol : (!draft.detachmentIds.length && !takesNone) || unavailableDetachmentIds.length > 0 || Boolean(pointsError))
   const description = (
     <>
       {mode === 'create'
-        ? 'Choose the army and its rules before adding units.'
+        ? patrolSize
+          ? 'Choose the army and its Combat Patrol.'
+          : 'Choose the army and its rules before adding units.'
         : mode === 'convert'
           ? 'Convert this roster to another rules version. Your units and choices are kept and checked against its rules.'
           : 'Set the roster identity and the rules that shape its available units.'}
@@ -348,8 +365,8 @@ export function RosterSetupDialog({
                 id="setup-size"
                 disabled={mode === 'convert'}
                 ariaLabel="Battle size"
-                value={String(draft.limit)}
-                groups={BATTLE_SIZE_GROUPS}
+                value={patrolSize ? PATROL_SIZE_KEY : String(draft.limit)}
+                groups={mode === 'create' && patrolsOffered && !forUnit ? ALL_SIZES : patrolSize ? PATROL_SIZE : POINTS_SIZES}
                 onValueChange={changeSize}
                 placeholder="Battle size"
                 popupClassName="min-w-[min(22rem,var(--available-width))]"
@@ -377,20 +394,29 @@ export function RosterSetupDialog({
         </div>
       </div>
 
-      <DetachmentsField
-        key={draft.catalogueId}
-        open={open}
-        faction={faction}
-        setup={draft}
-        onToggle={toggleDetachment}
-        onRemoveUnavailable={() =>
-          changeDraft({
-            ...draft,
-            detachmentIds: selected.map((detachment) => detachment.id),
-            disposition: null,
-          })
-        }
-      />
+      {patrolSize ? (
+        <PatrolField
+          factionName={faction?.displayName}
+          patrols={faction?.patrols}
+          chosenId={patrol?.id}
+          onChoose={({ id }) => changeDraft({ ...draft, detachmentIds: [id], disposition: null })}
+        />
+      ) : (
+        <DetachmentsField
+          key={draft.catalogueId}
+          open={open}
+          faction={faction}
+          setup={draft}
+          onToggle={toggleDetachment}
+          onRemoveUnavailable={() =>
+            changeDraft({
+              ...draft,
+              detachmentIds: selected.map((detachment) => detachment.id),
+              disposition: null,
+            })
+          }
+        />
+      )}
 
       {offeredOptionalRules.length ? (
         <div data-onboarding="setup-optional-rules">
@@ -414,7 +440,7 @@ export function RosterSetupDialog({
         </div>
       ) : null}
 
-      {dispositions.length ? (
+      {dispositions.length && !patrolSize ? (
         <fieldset>
           <legend className="rubric">Force disposition</legend>
           <p className="mt-1 text-xs text-dim">
@@ -482,13 +508,13 @@ export function RosterSetupDialog({
             <SelectContent>
               {ROSTER_VISIBILITIES.map((visibility) => (
                 <SelectItem key={visibility} value={visibility}>
-                  {VISIBILITY_DETAIL[visibility]}
+                  {visibilityDetail(visibility, patrolSize)}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
           <p id="setup-visibility-reach" className="mt-1.5 text-xs text-dim">
-            {VISIBILITY_REACH[draft.visibility]}
+            {visibilityReach(draft.visibility, patrolSize)}
           </p>
         </div>
       )}
@@ -524,7 +550,12 @@ export function RosterSetupDialog({
         onClick={() => {
           if (review) confirming.mutate()
           else {
-            const setup = { ...draft, name: draft.name.trim(), disposition: selectedDisposition }
+            const setup = {
+              ...draft,
+              name: draft.name.trim(),
+              disposition: patrolSize ? null : selectedDisposition,
+              ...(patrol ? { detachmentIds: [patrol.id] } : {}),
+            }
             if (reviewSource) reviewing.mutate(setup)
             else void onSave(setup)
           }
