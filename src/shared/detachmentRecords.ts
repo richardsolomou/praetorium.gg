@@ -9,6 +9,7 @@ import type { LoadedRules } from './rules'
 import { vsDefinitionsOf } from './vsDataBuild'
 import { sameRuleName } from './catalogueDescriptions'
 import { vsRecordFactsOf } from './vsDataLegality'
+import { catalogueEditionId } from '../core/catalogueEdition'
 import { armyFactionKey, vsArmyFactionKeywords } from './vsDataOffers'
 import { remember } from '../core/collections'
 
@@ -89,10 +90,12 @@ export function enhancementBearerOf(loaded: Loaded, vsDataId: string | undefined
  * version; as they are where it is another's, whose records may differ.
  */
 export function withEnhancementBearers<Detachment extends { catalogueId: string; enhancements: readonly { vsDataId?: string }[] }>(
-  loaded: Loaded & Pick<LoadedCatalogue, 'factions'>,
+  loaded: Loaded & Pick<LoadedCatalogue, 'factions' | 'servedEdition'>,
   detachment: Detachment,
 ): Detachment {
-  if (!loaded.factions.some((book) => book.id === detachment.catalogueId)) return detachment
+  // The current rules serve some books, as Space Marines, under their rules version's IDs, where `loaded` holds plain ones.
+  const served = loaded.servedEdition && catalogueEditionId(detachment.catalogueId) === loaded.servedEdition.id
+  if (!served && !loaded.factions.some((book) => book.id === detachment.catalogueId)) return detachment
   const enhancements = detachment.enhancements.map((enhancement) => ({
     ...enhancement,
     ...enhancementBearerOf(loaded, enhancement.vsDataId),
