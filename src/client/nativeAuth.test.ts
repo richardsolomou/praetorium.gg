@@ -87,6 +87,7 @@ describe('native auth web bridge', () => {
 
   it('tells the page a verified shell cannot sign in now when the server does not verify it at the tap, asking the shell for nothing', async () => {
     const postMessage = vi.fn()
+    const capture = vi.spyOn(posthog, 'capture').mockReturnValue(undefined)
     vi.stubGlobal('window', {
       PraetoriumNative: { bridgeVersion: 3, capabilities: ['verified-auth'] },
       ReactNativeWebView: { postMessage },
@@ -96,6 +97,8 @@ describe('native auth web bridge', () => {
       'Provider sign-in isn’t available in this app right now.',
     )
     expect(postMessage).not.toHaveBeenCalled()
+    // The shell never hears of this tap, so only the page can record that it went nowhere.
+    expect(capture.mock.calls).toMatchObject([['account_authentication_failed', { method: 'google', reason: 'app_check_unavailable' }]])
   })
 
   it('asks a verified shell for nothing when it cannot read whether the server verifies it, so the page offers a retry', async () => {

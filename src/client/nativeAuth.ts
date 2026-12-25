@@ -2,7 +2,7 @@ import { useClientValue } from './useClientValue'
 import type { SocialAuthProvider } from '../authConfig'
 import { nativeBridgeVersion } from './nativeBridge'
 import { posthog } from 'posthog-js'
-import { NATIVE_AUTH_ENDINGS } from '../contracts/nativeAuth'
+import { NATIVE_AUTH_ENDINGS, type NativeAuthEnding } from '../contracts/nativeAuth'
 import { nativeAppVersion, nativePlatform, NATIVE_EVENTS } from '../contracts/nativeBridge'
 
 export type NativeAuthAction = 'link' | 'sign-in'
@@ -49,26 +49,32 @@ export function hasNativeAuthBridge() {
   return typeof window !== 'undefined' && (version === 2 || version === 3) && Boolean(window.ReactNativeWebView)
 }
 
+type Asked = Pick<NativeAuthRequest, 'action' | 'provider'>
+
+function captureEnding({ action, provider }: Asked, reason: NativeAuthEnding, code?: unknown) {
+  posthog.capture('account_authentication_failed', {
+    action,
+    method: provider,
+    native: true,
+    verified: true,
+    platform: nativePlatform(navigator.userAgent),
+    app_version: nativeAppVersion(navigator.userAgent),
+    reason,
+    ...(typeof code === 'string' && /^[a-z_]{1,60}$/.test(code) ? { device_code: code } : {}),
+  })
+}
+
 let stopListening: (() => void) | undefined
 
 /** Records why a verified sign-in ended in the shell, once per request; a shell that never says so records nothing. */
-function recordEnding({ action, provider }: Pick<NativeAuthRequest, 'action' | 'provider'>) {
+function recordEnding(asked: Asked) {
   stopListening?.()
   const listen = (incoming: Event) => {
     const { reason, code } = ((incoming as CustomEvent<unknown>).detail ?? {}) as { reason?: unknown; code?: unknown }
     const ending = NATIVE_AUTH_ENDINGS.find((known) => known === reason)
     if (!ending) return
     stopListening?.()
-    posthog.capture('account_authentication_failed', {
-      action,
-      method: provider,
-      native: true,
-      verified: true,
-      platform: nativePlatform(navigator.userAgent),
-      app_version: nativeAppVersion(navigator.userAgent),
-      reason: ending,
-      ...(typeof code === 'string' && /^[a-z_]{1,60}$/.test(code) ? { device_code: code } : {}),
-    })
+    captureEnding(asked, ending, code)
   }
   window.addEventListener(NATIVE_EVENTS.authEnded, listen)
   stopListening = () => {
@@ -95,7 +101,10 @@ export async function requestNativeAuth(
   if (nativeAuthRoute() !== 'verified') return true
   const verifiedOnServer = await readVerifiedOnServer()
   if (signal?.aborted) return true
-  if (!verifiedOnServer) throw new NativeAuthUnavailable()
+  if (!verifiedOnServer) {
+    captureEnding(request, 'app_check_unavailable')
+    throw new NativeAuthUnavailable()
+  }
   recordEnding(request)
   // The shell makes and keeps its own PKCE pair, and proves the start itself.
   window.ReactNativeWebView.postMessage(JSON.stringify({ version: 3, type: 'native-auth', protocol: 'verified', ...request }))
