@@ -170,16 +170,26 @@ test('the old discovery address keeps its filters in Discover', async ({ page })
   ])
 })
 
-test('Discover names what a faction takes with no source chosen, and the public list does not', async ({ page }) => {
-  // The seeded battles field this Detachment.
-  await page.goto('/rosters?view=discover&faction=necrons')
-  const taken = page.getByRole('group', { name: 'Most taken Detachments' }).getByRole('button', { name: /^Cursed Legion/ })
+test('Discover names what a faction takes from the sources chosen, and the public list does not', async ({ page }) => {
+  // The seeded battles field this Detachment, and no test publishes an Orks list.
+  await page.goto('/rosters?view=discover&faction=orks')
+  const taken = page.getByRole('group', { name: 'Most taken Detachments' }).getByRole('button', { name: /^Taktikal Brigade/ })
   await expect(taken).toHaveAccessibleName(/, taken by \d+(%| lists?)/, { timeout: 60_000 })
+  // Ruled out rather than another source chosen: a filter refuses one with no lists, and a list published here would take
+  // up to a minute to count. The lines keep the last answer until the next one, so they leave only once it holds nothing.
+  await page.locator('[data-filter="source"]').getByRole('button', { name: 'Source', exact: true }).click()
+  await page.getByRole('button', { name: 'Exclude Battle', exact: true }).click()
+  await expect(page.locator('[data-most-taken]')).toHaveCount(0)
+  await page.getByRole('button', { name: /^Battle( \d+)?$/ }).click()
+  await expect(taken).toHaveAccessibleName(/, taken by \d+(%| lists?)/)
+  await page.keyboard.press('Escape')
   await taken.click()
   await expect(page).toHaveURL(/detachment=/)
   await expect(taken).toHaveAttribute('aria-pressed', 'true')
-  await page.goto('/rosters?view=public&faction=necrons')
+  await page.goto('/rosters?view=public&faction=orks')
   await expect(page.getByRole('heading', { name: 'Public rosters' })).toBeVisible()
+  // Lines would come with an answer of their own, later than the page.
+  await page.waitForLoadState('networkidle')
   await expect(page.locator('[data-most-taken]')).toHaveCount(0)
 })
 
