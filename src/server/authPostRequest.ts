@@ -6,7 +6,7 @@ import { clientAddress } from './crawlerRequests'
 import type { NativeSignInEvent, NativeSignInRefusal } from './nativeSignInProgress'
 import { fixedWindowLimit } from './rateLimit'
 
-/** The longest Play Integrity token a verified start takes. Google documents no size; its documented format makes about 2 KB. */
+/** The longest Play Integrity token a verified start takes. Google documents no size; a Classic request's makes about 2 KB. */
 export const INTEGRITY_TOKEN_MAX = 16 * 1024
 const NATIVE_AUTH_PATH = '/api/auth/native-auth-token/'
 const NATIVE_AUTH_BYTES = 8 * 1024

@@ -19,8 +19,8 @@ const android = {
   PLAY_INTEGRITY_SERVICE_ACCOUNT_BASE64: account,
   ANDROID_APP_CERTIFICATE_SHA256_FINGERPRINTS: fingerprint,
 }
-/** A token in the shape every integrity token has: a compact JWE. */
-const integrityToken = 'eyJhbGciOiJBMjU2S1cifQ.a2V5.aXY.Y2lwaGVy.dGFn'
+/** A token as a Standard request, the kind the app makes, can give it: base64url with no dots. Its bytes are made up. */
+const integrityToken = Buffer.alloc(900, 'standard token').toString('base64url')
 
 /** Keys nothing reads: these settings tests never reach App Attest's store. */
 const noKeys: AppAttestKeys = { find: async () => null, save: async () => {}, advance: async () => false }
@@ -131,21 +131,44 @@ describe('verified start proofs', () => {
     { error: new PlayDecodeFailed('credential_refused', 403), outcome: 'credential_refused', status: 403 },
     { error: new PlayDecodeFailed('unreadable_token', 400), outcome: 'unreadable_token', status: 400 },
     { error: new Error('unexpected answer quoting the-token'), outcome: 'decode_error', status: undefined },
-  ])("refuses a start Google gave no verdict on as $outcome, logging no error's text", async ({ error, outcome, status }) => {
+  ])("refuses a start Google gave no verdict on as $outcome, logging the token's shape and no text", async ({ error, outcome, status }) => {
     const logged: unknown[] = []
     const attestation = nativeAttestation(android, noKeys, {
       log: (event, details) => logged.push({ event, ...details }),
       decodePlayToken: () => Promise.reject(error),
     })
     expect(await attestation.verifyStart('android', { integrityToken }, 'the start')).toBe(outcome)
-    expect(logged).toEqual([{ event: 'native_play_integrity_failed', reason: outcome, status }])
+    expect(logged).toEqual([{ event: 'native_play_integrity_failed', reason: outcome, status, dots: 0, kilobytes: 2 }])
   })
 
-  it.each(['token', 'a.b.c', 'a.b.c.d.e.f', 'a.b.c.d.e f', ''])(
-    'refuses %j, which is no integrity token, before asking Play',
-    async (token) => {
-      const attestation = nativeAttestation(android, noKeys, { decodePlayToken: async () => verdict('the start') })
-      expect(await attestation.verifyStart('android', { integrityToken: token }, 'the start')).toBe('malformed_proof')
-    },
-  )
+  it.each([
+    ['a Standard request, without dots', integrityToken],
+    ["a Classic request, in a compact JWE's five parts", 'eyJhbGciOiJBMjU2S1cifQ.a2V5.aXY.Y2lwaGVy.dGFn'],
+    ['padded base64', 'c3RhbmRhcmQgdG9r+/=='],
+  ])('lets Google judge a token of %s', async (_case, token) => {
+    const asked: string[] = []
+    const attestation = nativeAttestation(android, noKeys, {
+      decodePlayToken: async (sent) => {
+        asked.push(sent)
+        return verdict('the start')
+      },
+    })
+    expect([await attestation.verifyStart('android', { integrityToken: token }, 'the start'), asked]).toEqual(['verified', [token]])
+  })
+
+  it.each([
+    { what: 'a space', token: 'a.secret token', shape: { dots: 1, kilobytes: 1 } },
+    { what: 'a line break at its end', token: 'secret\n', shape: { dots: 0, kilobytes: 1 } },
+    { what: 'JSON', token: '{"secret":1}', shape: { dots: 0, kilobytes: 1 } },
+  ])("refuses a token with $what before asking Play, logging only the token's shape", async ({ token, shape }) => {
+    const logged: unknown[] = []
+    const decodePlayToken = vi.fn(async () => verdict('the start'))
+    const attestation = nativeAttestation(android, noKeys, {
+      log: (event, details) => logged.push({ event, ...details }),
+      decodePlayToken,
+    })
+    expect(await attestation.verifyStart('android', { integrityToken: token }, 'the start')).toBe('malformed_proof')
+    expect(decodePlayToken).not.toHaveBeenCalled()
+    expect(logged).toEqual([{ event: 'native_play_integrity_failed', reason: 'malformed_proof', ...shape }])
+  })
 })
