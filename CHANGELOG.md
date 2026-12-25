@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.370.3 (2026-12-25)
+
+### Patch Changes
+
+- ac92e1b: [rosters] Duplicating a tournament list opens your copy straight away, without the import review.
+- ac92e1b: [rosters] The bookmark on a list you saved is gold instead of green.
+
 ## 0.370.2 (2026-12-25)
 
 ### Patch Changes
