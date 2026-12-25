@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.374.0 (2026-12-25)
+
+### Minor Changes
+
+- a41ff96: [app] Your home page shows your last four results in their own list, with four games from friends and other players under it.
+
 ## 0.373.3 (2026-12-25)
 
 ### Patch Changes
