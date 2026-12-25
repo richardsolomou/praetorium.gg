@@ -6,7 +6,12 @@ import { expect, it, vi } from 'vitest'
 import type { Roster } from '../../../core/battle'
 import { BattleRosterSnapshot } from './BattleRosterSnapshot'
 
-const seen = vi.hoisted(() => ({ ready: [] as boolean[], answer: (_patrol: object | null) => {}, answerRules: (_part: object) => {} }))
+const seen = vi.hoisted(() => ({
+  ready: [] as boolean[],
+  answer: (_patrol: object | null) => {},
+  asked: [] as string[],
+  answerRules: (_part: object) => {},
+}))
 
 vi.mock('../../queries', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../queries')>()),
@@ -25,6 +30,7 @@ vi.mock('../../queries/references', async (importOriginal) => ({
     queryKey: ['rule-units', part],
     queryFn: () =>
       new Promise((resolve) => {
+        seen.asked.push(part)
         seen.answerRules = resolve
       }),
   }),
@@ -79,12 +85,8 @@ it.each([{ units: [], enhancements: [] }, null])('prints a fielded Combat Patrol
 it('prints it only once what its rules do is read too', async () => {
   const unmount = await printed()
   const id = 'patrol-rule:host.strike.advance'
-  seen.answerRules = () => {
-    throw new Error('its rules were not asked for')
-  }
   await act(async () => seen.answer({ units: [], enhancements: [], armyRules: [{ id, name: 'Advance' }] }))
-  // The rules are asked for once the patrol names them.
-  await act(async () => {})
+  await vi.waitFor(() => expect(seen.asked).toEqual(['patrol-rule:host.strike']))
   expect(seen.ready.at(-1)).toBe(false)
   await act(async () => seen.answerRules({ units: {}, aliases: {}, abilities: { [id]: { blocks: [], questions: [] } } }))
   await vi.waitFor(() => expect(seen.ready.at(-1)).toBe(true))

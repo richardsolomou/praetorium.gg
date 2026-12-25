@@ -235,6 +235,7 @@ it('serves a Combat Patrol’s own rules apart from the rules every list reads',
   const rule = {
     kind: 'patrol-rule',
     id: 'necrons.guard.advance',
+    aliases: [],
     category: 'combat-patrols',
     summary: 'Advance as one.',
     data: { ruleType: 'army-rule' },
