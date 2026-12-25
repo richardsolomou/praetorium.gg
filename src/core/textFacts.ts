@@ -1,3 +1,4 @@
+import type { EnemyEffect } from './enemyEffects'
 import type { AttachmentClaim } from './attach'
 import type { ChoiceExtraUse, ChoiceOverride, ChoicePick, ChoiceRestriction, ChoiceSelection, StatedAllowance } from './battleChoices'
 import type { CombatFacts } from './combatReading'
@@ -203,10 +204,10 @@ export type TextFacts = {
    */
   armyState?: true
   /**
-   * Set where VS Data's `enemyChanges`, or a `movement` entry on enemy units that Fall Back, says what the rule does to
-   * enemy units outside attacks: their moves, rolls, tests, Leadership, Objective Control or detection range.
+   * What the rule does to enemy units outside attacks, by VS Data's `enemyChanges` and its `movement` entries on enemy
+   * units that Fall Back: their moves, rolls, tests, Leadership, Objective Control or detection range.
    */
-  enemyChanges?: true
+  enemyEffects?: EnemyEffect[]
   /**
    * Set where VS Data gives the rule's unit attacks out of its turn (`extraAttacks`), or changes who can be targeted
    * (`targeting`, an enemy unit's detection range): a fight can turn on either, and the simulator calculates neither, so

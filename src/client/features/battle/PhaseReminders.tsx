@@ -87,11 +87,12 @@ function ArmyReminders({ view, side, army }: { view: BattleView; side: Side; arm
                   {unit.name}
                   {unit.count > 1 ? ` ×${unit.count}` : ''}
                 </p>
-                {unit.reminders.map(({ line, conditions }) => (
+                {unit.reminders.map(({ line, conditions, note }) => (
                   <Line
                     key={`${line.role}:${line.text}:${line.bearer}:${line.ability.name}`}
                     line={line}
                     conditions={conditions}
+                    note={note}
                     onOpen={open}
                   />
                 ))}
@@ -143,10 +144,20 @@ function ArmyReminders({ view, side, army }: { view: BattleView; side: Side; arm
 
 const reactionsTitle = (side: Side) => (side.isActive ? (side.isViewer ? 'In their turn' : 'In your turn') : 'Later this turn')
 
-/** One thing to remember, which opens its rule: marked as a mission's name is, its condition quiet beside it. */
-function Line({ line, conditions, onOpen }: { line: PhaseLine; conditions: readonly string[]; onOpen: (line: PhaseLine) => void }) {
+/** One thing to remember, which opens its rule: marked as a mission's name is, its condition and what it does to enemies quiet beside it. */
+function Line({
+  line,
+  conditions,
+  note,
+  onOpen,
+}: {
+  line: PhaseLine
+  conditions: readonly string[]
+  note?: string
+  onOpen: (line: PhaseLine) => void
+}) {
   const Icon = ICON[line.role]
-  const notes = [line.bearer, conditions.join(', or ')].filter(Boolean).join(', ')
+  const notes = [line.bearer, note, conditions.join(', or ')].filter(Boolean).join(', ')
   return (
     <button
       type="button"
