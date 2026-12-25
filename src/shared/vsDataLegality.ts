@@ -173,7 +173,9 @@ export function* vsRosterDataSteps(
     else if (entryId.includes('/')) units[entryId] = null
   }
   // A unit no catalogue datasheet stands for is held under its own ID, which is how a saved pick names it.
-  const mapped = new Set(Object.values(units))
+  // One that only some books' own keys stand a datasheet for keeps its ID everywhere, since a list of any book may hold it,
+  // as Damned Legionnaires [Legends], which a Space Marines list takes beside the Space Marines unit of its name.
+  const mapped = new Set(Object.entries(units).flatMap(([key, id]) => (key.includes('/') ? [] : [id])))
   // One lists added by that ID before a datasheet stood for it keeps it, which a roster migration reads as the datasheet:
   // BSData can hide that datasheet, as Captain on Bike [Legends]'s, so the ID is the one the picker can offer.
   for (const unit of definitions.all('unit')) {

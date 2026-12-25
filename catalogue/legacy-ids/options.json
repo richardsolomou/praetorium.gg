@@ -4552,6 +4552,90 @@
       "unit": "astra-militarum.scout-sentinels",
       "unmatched": []
     },
+    "1f19-6509-d906-ca10/de04-7058-de9d-d8b8": {
+      "choices": {
+        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|2341-fd2-154d-6572": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaire-sergeant-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.plasma-pistol-and-astartes-chainsword": 1
+            }
+          }
+        },
+        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|2705-4fa7-f47b-63bf": {
+          "options": {}
+        },
+        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|a072-e586-9c5a-21f7": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaire-sergeant-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.bolt-pistol-and-astartes-chainsword": 1
+            }
+          }
+        },
+        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|b10e-bba6-649b-bcc": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaire-sergeant-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.plasma-pistol-and-power-weapon": 1
+            }
+          }
+        },
+        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|c9d1-f41-1405-84cc": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaire-sergeant-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.bolt-pistol-and-power-weapon": 1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb/2149-1376-5cea-acbd/73ef-2ceb-76e3-aca3|33b5-fc90-f3e7-25fc": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaires-boltgun-2": {
+              "imperial-agents.damned-legionnaires-legends.meltagun": 1,
+              "imperial-agents.damned-legionnaires-legends.plasma-gun": -1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb/2149-1376-5cea-acbd/73ef-2ceb-76e3-aca3|cfa1-e18a-98f3-40e8": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaires-boltgun-2": {
+              "imperial-agents.damned-legionnaires-legends.flamer": 1,
+              "imperial-agents.damned-legionnaires-legends.plasma-gun": -1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb/2149-1376-5cea-acbd/73ef-2ceb-76e3-aca3|ff52-c5d-6739-f1e1": {
+          "options": {}
+        },
+        "971e-e52f-255e-4cb/2d15-f4e1-3d0f-d226/5a54-8674-7991-b0e3|0325-ea4d-6f67-d7e0": {
+          "options": {}
+        },
+        "971e-e52f-255e-4cb/2d15-f4e1-3d0f-d226/5a54-8674-7991-b0e3|9dc7-4a25-5da9-02fc": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaires-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.heavy-flamer": 1,
+              "imperial-agents.damned-legionnaires-legends.multi-melta": -1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb|2149-1376-5cea-acbd": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaires-boltgun-2": {
+              "imperial-agents.damned-legionnaires-legends.plasma-gun": 1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb|2d15-f4e1-3d0f-d226": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaires-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.multi-melta": 1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb|5379-f3f-7815-f6e": {
+          "options": {}
+        }
+      },
+      "unit": "imperial-agents.damned-legionnaires-legends",
+      "unmatched": []
+    },
     "1f33-61d2-bb9b-86a7": {
       "choices": {},
       "unit": "astra-militarum.commissar-yarrick",
@@ -6104,6 +6188,90 @@
       },
       "unit": "thousand-sons.rubric-marines",
       "unmatched": ["ef2c-2f98-cd97-54e0|ef2c-2f98-cd97-54e0"]
+    },
+    "25dd-7aa0-6bf4-f2d5/de04-7058-de9d-d8b8": {
+      "choices": {
+        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|2341-fd2-154d-6572": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaire-sergeant-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.plasma-pistol-and-astartes-chainsword": 1
+            }
+          }
+        },
+        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|2705-4fa7-f47b-63bf": {
+          "options": {}
+        },
+        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|a072-e586-9c5a-21f7": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaire-sergeant-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.bolt-pistol-and-astartes-chainsword": 1
+            }
+          }
+        },
+        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|b10e-bba6-649b-bcc": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaire-sergeant-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.plasma-pistol-and-power-weapon": 1
+            }
+          }
+        },
+        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|c9d1-f41-1405-84cc": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaire-sergeant-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.bolt-pistol-and-power-weapon": 1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb/2149-1376-5cea-acbd/73ef-2ceb-76e3-aca3|33b5-fc90-f3e7-25fc": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaires-boltgun-2": {
+              "imperial-agents.damned-legionnaires-legends.meltagun": 1,
+              "imperial-agents.damned-legionnaires-legends.plasma-gun": -1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb/2149-1376-5cea-acbd/73ef-2ceb-76e3-aca3|cfa1-e18a-98f3-40e8": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaires-boltgun-2": {
+              "imperial-agents.damned-legionnaires-legends.flamer": 1,
+              "imperial-agents.damned-legionnaires-legends.plasma-gun": -1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb/2149-1376-5cea-acbd/73ef-2ceb-76e3-aca3|ff52-c5d-6739-f1e1": {
+          "options": {}
+        },
+        "971e-e52f-255e-4cb/2d15-f4e1-3d0f-d226/5a54-8674-7991-b0e3|0325-ea4d-6f67-d7e0": {
+          "options": {}
+        },
+        "971e-e52f-255e-4cb/2d15-f4e1-3d0f-d226/5a54-8674-7991-b0e3|9dc7-4a25-5da9-02fc": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaires-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.heavy-flamer": 1,
+              "imperial-agents.damned-legionnaires-legends.multi-melta": -1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb|2149-1376-5cea-acbd": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaires-boltgun-2": {
+              "imperial-agents.damned-legionnaires-legends.plasma-gun": 1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb|2d15-f4e1-3d0f-d226": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaires-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.multi-melta": 1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb|5379-f3f-7815-f6e": {
+          "options": {}
+        }
+      },
+      "unit": "imperial-agents.damned-legionnaires-legends",
+      "unmatched": []
     },
     "25e-d95c-bda5-3f4f": {
       "choices": {
@@ -16470,6 +16638,90 @@
       "unit": "tyranids.trygon",
       "unmatched": []
     },
+    "50c4-3e83-fe54-97c4/de04-7058-de9d-d8b8": {
+      "choices": {
+        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|2341-fd2-154d-6572": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaire-sergeant-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.plasma-pistol-and-astartes-chainsword": 1
+            }
+          }
+        },
+        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|2705-4fa7-f47b-63bf": {
+          "options": {}
+        },
+        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|a072-e586-9c5a-21f7": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaire-sergeant-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.bolt-pistol-and-astartes-chainsword": 1
+            }
+          }
+        },
+        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|b10e-bba6-649b-bcc": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaire-sergeant-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.plasma-pistol-and-power-weapon": 1
+            }
+          }
+        },
+        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|c9d1-f41-1405-84cc": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaire-sergeant-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.bolt-pistol-and-power-weapon": 1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb/2149-1376-5cea-acbd/73ef-2ceb-76e3-aca3|33b5-fc90-f3e7-25fc": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaires-boltgun-2": {
+              "imperial-agents.damned-legionnaires-legends.meltagun": 1,
+              "imperial-agents.damned-legionnaires-legends.plasma-gun": -1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb/2149-1376-5cea-acbd/73ef-2ceb-76e3-aca3|cfa1-e18a-98f3-40e8": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaires-boltgun-2": {
+              "imperial-agents.damned-legionnaires-legends.flamer": 1,
+              "imperial-agents.damned-legionnaires-legends.plasma-gun": -1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb/2149-1376-5cea-acbd/73ef-2ceb-76e3-aca3|ff52-c5d-6739-f1e1": {
+          "options": {}
+        },
+        "971e-e52f-255e-4cb/2d15-f4e1-3d0f-d226/5a54-8674-7991-b0e3|0325-ea4d-6f67-d7e0": {
+          "options": {}
+        },
+        "971e-e52f-255e-4cb/2d15-f4e1-3d0f-d226/5a54-8674-7991-b0e3|9dc7-4a25-5da9-02fc": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaires-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.heavy-flamer": 1,
+              "imperial-agents.damned-legionnaires-legends.multi-melta": -1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb|2149-1376-5cea-acbd": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaires-boltgun-2": {
+              "imperial-agents.damned-legionnaires-legends.plasma-gun": 1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb|2d15-f4e1-3d0f-d226": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaires-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.multi-melta": 1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb|5379-f3f-7815-f6e": {
+          "options": {}
+        }
+      },
+      "unit": "imperial-agents.damned-legionnaires-legends",
+      "unmatched": []
+    },
     "50e6-c58f-f4b1-bbae": {
       "choices": {},
       "unit": "thousand-sons.screamers",
@@ -25894,6 +26146,90 @@
         "e29-840d-814b-fe7c|3095-279e-8a92-446c",
         "e29-840d-814b-fe7c|8c2-3607-9b28-8c43"
       ]
+    },
+    "77b9-2f66-3f9b-5cf3/de04-7058-de9d-d8b8": {
+      "choices": {
+        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|2341-fd2-154d-6572": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaire-sergeant-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.plasma-pistol-and-astartes-chainsword": 1
+            }
+          }
+        },
+        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|2705-4fa7-f47b-63bf": {
+          "options": {}
+        },
+        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|a072-e586-9c5a-21f7": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaire-sergeant-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.bolt-pistol-and-astartes-chainsword": 1
+            }
+          }
+        },
+        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|b10e-bba6-649b-bcc": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaire-sergeant-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.plasma-pistol-and-power-weapon": 1
+            }
+          }
+        },
+        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|c9d1-f41-1405-84cc": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaire-sergeant-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.bolt-pistol-and-power-weapon": 1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb/2149-1376-5cea-acbd/73ef-2ceb-76e3-aca3|33b5-fc90-f3e7-25fc": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaires-boltgun-2": {
+              "imperial-agents.damned-legionnaires-legends.meltagun": 1,
+              "imperial-agents.damned-legionnaires-legends.plasma-gun": -1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb/2149-1376-5cea-acbd/73ef-2ceb-76e3-aca3|cfa1-e18a-98f3-40e8": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaires-boltgun-2": {
+              "imperial-agents.damned-legionnaires-legends.flamer": 1,
+              "imperial-agents.damned-legionnaires-legends.plasma-gun": -1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb/2149-1376-5cea-acbd/73ef-2ceb-76e3-aca3|ff52-c5d-6739-f1e1": {
+          "options": {}
+        },
+        "971e-e52f-255e-4cb/2d15-f4e1-3d0f-d226/5a54-8674-7991-b0e3|0325-ea4d-6f67-d7e0": {
+          "options": {}
+        },
+        "971e-e52f-255e-4cb/2d15-f4e1-3d0f-d226/5a54-8674-7991-b0e3|9dc7-4a25-5da9-02fc": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaires-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.heavy-flamer": 1,
+              "imperial-agents.damned-legionnaires-legends.multi-melta": -1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb|2149-1376-5cea-acbd": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaires-boltgun-2": {
+              "imperial-agents.damned-legionnaires-legends.plasma-gun": 1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb|2d15-f4e1-3d0f-d226": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaires-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.multi-melta": 1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb|5379-f3f-7815-f6e": {
+          "options": {}
+        }
+      },
+      "unit": "imperial-agents.damned-legionnaires-legends",
+      "unmatched": []
     },
     "77bd-ada2-f0c9-5aaf": {
       "choices": {
@@ -37836,6 +38172,90 @@
       "unit": "chaos-space-marines.cultist-mob",
       "unmatched": []
     },
+    "b00-cd86-4b4c-97ba/de04-7058-de9d-d8b8": {
+      "choices": {
+        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|2341-fd2-154d-6572": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaire-sergeant-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.plasma-pistol-and-astartes-chainsword": 1
+            }
+          }
+        },
+        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|2705-4fa7-f47b-63bf": {
+          "options": {}
+        },
+        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|a072-e586-9c5a-21f7": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaire-sergeant-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.bolt-pistol-and-astartes-chainsword": 1
+            }
+          }
+        },
+        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|b10e-bba6-649b-bcc": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaire-sergeant-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.plasma-pistol-and-power-weapon": 1
+            }
+          }
+        },
+        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|c9d1-f41-1405-84cc": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaire-sergeant-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.bolt-pistol-and-power-weapon": 1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb/2149-1376-5cea-acbd/73ef-2ceb-76e3-aca3|33b5-fc90-f3e7-25fc": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaires-boltgun-2": {
+              "imperial-agents.damned-legionnaires-legends.meltagun": 1,
+              "imperial-agents.damned-legionnaires-legends.plasma-gun": -1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb/2149-1376-5cea-acbd/73ef-2ceb-76e3-aca3|cfa1-e18a-98f3-40e8": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaires-boltgun-2": {
+              "imperial-agents.damned-legionnaires-legends.flamer": 1,
+              "imperial-agents.damned-legionnaires-legends.plasma-gun": -1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb/2149-1376-5cea-acbd/73ef-2ceb-76e3-aca3|ff52-c5d-6739-f1e1": {
+          "options": {}
+        },
+        "971e-e52f-255e-4cb/2d15-f4e1-3d0f-d226/5a54-8674-7991-b0e3|0325-ea4d-6f67-d7e0": {
+          "options": {}
+        },
+        "971e-e52f-255e-4cb/2d15-f4e1-3d0f-d226/5a54-8674-7991-b0e3|9dc7-4a25-5da9-02fc": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaires-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.heavy-flamer": 1,
+              "imperial-agents.damned-legionnaires-legends.multi-melta": -1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb|2149-1376-5cea-acbd": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaires-boltgun-2": {
+              "imperial-agents.damned-legionnaires-legends.plasma-gun": 1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb|2d15-f4e1-3d0f-d226": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaires-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.multi-melta": 1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb|5379-f3f-7815-f6e": {
+          "options": {}
+        }
+      },
+      "unit": "imperial-agents.damned-legionnaires-legends",
+      "unmatched": []
+    },
     "b027-cb31-1000-7231": {
       "choices": {},
       "unit": "tyranids.parasite-of-mortrex",
@@ -37922,6 +38342,90 @@
         }
       },
       "unit": "astra-militarum.ministorum-priest",
+      "unmatched": []
+    },
+    "b0ae-12a5-c84-ea45/de04-7058-de9d-d8b8": {
+      "choices": {
+        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|2341-fd2-154d-6572": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaire-sergeant-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.plasma-pistol-and-astartes-chainsword": 1
+            }
+          }
+        },
+        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|2705-4fa7-f47b-63bf": {
+          "options": {}
+        },
+        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|a072-e586-9c5a-21f7": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaire-sergeant-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.bolt-pistol-and-astartes-chainsword": 1
+            }
+          }
+        },
+        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|b10e-bba6-649b-bcc": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaire-sergeant-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.plasma-pistol-and-power-weapon": 1
+            }
+          }
+        },
+        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|c9d1-f41-1405-84cc": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaire-sergeant-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.bolt-pistol-and-power-weapon": 1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb/2149-1376-5cea-acbd/73ef-2ceb-76e3-aca3|33b5-fc90-f3e7-25fc": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaires-boltgun-2": {
+              "imperial-agents.damned-legionnaires-legends.meltagun": 1,
+              "imperial-agents.damned-legionnaires-legends.plasma-gun": -1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb/2149-1376-5cea-acbd/73ef-2ceb-76e3-aca3|cfa1-e18a-98f3-40e8": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaires-boltgun-2": {
+              "imperial-agents.damned-legionnaires-legends.flamer": 1,
+              "imperial-agents.damned-legionnaires-legends.plasma-gun": -1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb/2149-1376-5cea-acbd/73ef-2ceb-76e3-aca3|ff52-c5d-6739-f1e1": {
+          "options": {}
+        },
+        "971e-e52f-255e-4cb/2d15-f4e1-3d0f-d226/5a54-8674-7991-b0e3|0325-ea4d-6f67-d7e0": {
+          "options": {}
+        },
+        "971e-e52f-255e-4cb/2d15-f4e1-3d0f-d226/5a54-8674-7991-b0e3|9dc7-4a25-5da9-02fc": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaires-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.heavy-flamer": 1,
+              "imperial-agents.damned-legionnaires-legends.multi-melta": -1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb|2149-1376-5cea-acbd": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaires-boltgun-2": {
+              "imperial-agents.damned-legionnaires-legends.plasma-gun": 1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb|2d15-f4e1-3d0f-d226": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaires-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.multi-melta": 1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb|5379-f3f-7815-f6e": {
+          "options": {}
+        }
+      },
+      "unit": "imperial-agents.damned-legionnaires-legends",
       "unmatched": []
     },
     "b0b0-e68a-cf7a-20f8": {
@@ -38493,6 +38997,90 @@
         }
       },
       "unit": "adepta-sororitas.ministorum-priest",
+      "unmatched": []
+    },
+    "b39e-4401-8f3e-fdf7/de04-7058-de9d-d8b8": {
+      "choices": {
+        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|2341-fd2-154d-6572": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaire-sergeant-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.plasma-pistol-and-astartes-chainsword": 1
+            }
+          }
+        },
+        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|2705-4fa7-f47b-63bf": {
+          "options": {}
+        },
+        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|a072-e586-9c5a-21f7": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaire-sergeant-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.bolt-pistol-and-astartes-chainsword": 1
+            }
+          }
+        },
+        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|b10e-bba6-649b-bcc": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaire-sergeant-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.plasma-pistol-and-power-weapon": 1
+            }
+          }
+        },
+        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|c9d1-f41-1405-84cc": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaire-sergeant-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.bolt-pistol-and-power-weapon": 1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb/2149-1376-5cea-acbd/73ef-2ceb-76e3-aca3|33b5-fc90-f3e7-25fc": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaires-boltgun-2": {
+              "imperial-agents.damned-legionnaires-legends.meltagun": 1,
+              "imperial-agents.damned-legionnaires-legends.plasma-gun": -1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb/2149-1376-5cea-acbd/73ef-2ceb-76e3-aca3|cfa1-e18a-98f3-40e8": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaires-boltgun-2": {
+              "imperial-agents.damned-legionnaires-legends.flamer": 1,
+              "imperial-agents.damned-legionnaires-legends.plasma-gun": -1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb/2149-1376-5cea-acbd/73ef-2ceb-76e3-aca3|ff52-c5d-6739-f1e1": {
+          "options": {}
+        },
+        "971e-e52f-255e-4cb/2d15-f4e1-3d0f-d226/5a54-8674-7991-b0e3|0325-ea4d-6f67-d7e0": {
+          "options": {}
+        },
+        "971e-e52f-255e-4cb/2d15-f4e1-3d0f-d226/5a54-8674-7991-b0e3|9dc7-4a25-5da9-02fc": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaires-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.heavy-flamer": 1,
+              "imperial-agents.damned-legionnaires-legends.multi-melta": -1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb|2149-1376-5cea-acbd": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaires-boltgun-2": {
+              "imperial-agents.damned-legionnaires-legends.plasma-gun": 1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb|2d15-f4e1-3d0f-d226": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaires-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.multi-melta": 1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb|5379-f3f-7815-f6e": {
+          "options": {}
+        }
+      },
+      "unit": "imperial-agents.damned-legionnaires-legends",
       "unmatched": []
     },
     "b3a8-4106-40fb-3b68": {
@@ -40266,6 +40854,90 @@
         }
       },
       "unit": "space-marines.fellblade",
+      "unmatched": []
+    },
+    "bdc0-c0d-72d7-87e2/de04-7058-de9d-d8b8": {
+      "choices": {
+        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|2341-fd2-154d-6572": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaire-sergeant-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.plasma-pistol-and-astartes-chainsword": 1
+            }
+          }
+        },
+        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|2705-4fa7-f47b-63bf": {
+          "options": {}
+        },
+        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|a072-e586-9c5a-21f7": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaire-sergeant-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.bolt-pistol-and-astartes-chainsword": 1
+            }
+          }
+        },
+        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|b10e-bba6-649b-bcc": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaire-sergeant-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.plasma-pistol-and-power-weapon": 1
+            }
+          }
+        },
+        "79cc-dfc7-8b18-da12/47d-28d5-d5d0-8b60|c9d1-f41-1405-84cc": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaire-sergeant-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.bolt-pistol-and-power-weapon": 1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb/2149-1376-5cea-acbd/73ef-2ceb-76e3-aca3|33b5-fc90-f3e7-25fc": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaires-boltgun-2": {
+              "imperial-agents.damned-legionnaires-legends.meltagun": 1,
+              "imperial-agents.damned-legionnaires-legends.plasma-gun": -1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb/2149-1376-5cea-acbd/73ef-2ceb-76e3-aca3|cfa1-e18a-98f3-40e8": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaires-boltgun-2": {
+              "imperial-agents.damned-legionnaires-legends.flamer": 1,
+              "imperial-agents.damned-legionnaires-legends.plasma-gun": -1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb/2149-1376-5cea-acbd/73ef-2ceb-76e3-aca3|ff52-c5d-6739-f1e1": {
+          "options": {}
+        },
+        "971e-e52f-255e-4cb/2d15-f4e1-3d0f-d226/5a54-8674-7991-b0e3|0325-ea4d-6f67-d7e0": {
+          "options": {}
+        },
+        "971e-e52f-255e-4cb/2d15-f4e1-3d0f-d226/5a54-8674-7991-b0e3|9dc7-4a25-5da9-02fc": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaires-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.heavy-flamer": 1,
+              "imperial-agents.damned-legionnaires-legends.multi-melta": -1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb|2149-1376-5cea-acbd": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaires-boltgun-2": {
+              "imperial-agents.damned-legionnaires-legends.plasma-gun": 1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb|2d15-f4e1-3d0f-d226": {
+          "options": {
+            "imperial-agents.damned-legionnaires-legends.legionnaires-boltgun": {
+              "imperial-agents.damned-legionnaires-legends.multi-melta": 1
+            }
+          }
+        },
+        "971e-e52f-255e-4cb|5379-f3f-7815-f6e": {
+          "options": {}
+        }
+      },
+      "unit": "imperial-agents.damned-legionnaires-legends",
       "unmatched": []
     },
     "bde7-6727-bb4b-b56f": {

@@ -321,7 +321,9 @@ function vsOnlyOf(loaded: LoadedCatalogue, catalogueId: string): VsOnlyUnit[] {
   return Object.entries(data.units).flatMap(([key, id]) => {
     const entryId = key.startsWith(scoped) ? key.slice(scoped.length) : key
     const unit = isVsOnlyEntry(entryId) && id ? definitions.get('unit', id) : undefined
-    const offered = unit && (key === entryId ? own.has(unit.data.faction) : allied.has(unit.id)) && isPriced(definitions, unit)
+    // The faction's own unit a datasheet of the book reads as is offered by that datasheet too, though a list may hold its ID.
+    const offered =
+      unit && (key === entryId ? own.has(unit.data.faction) && !read.has(unit.id) : allied.has(unit.id)) && isPriced(definitions, unit)
     return offered ? [{ entryId, unit }] : []
   })
 }

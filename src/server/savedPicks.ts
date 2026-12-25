@@ -22,6 +22,7 @@ import {
   withVsPicks,
 } from '../core/savedPicks'
 import { canonicalJson } from '../core/text'
+import { movedUnitVs, withMovedUnits } from './movedUnitPicks'
 import { rosterFromRow } from './rosterPersistence'
 import { objectsIn, privateR2Client } from './r2Client'
 
@@ -149,8 +150,18 @@ const withTranslationsFrom = <T extends RosterPick>(picks: readonly T[], transla
  * list held it. A battle's armies take their own translations (`servedBattleLog`).
  */
 
-/** A saved roster, as `rosterFromRow` reads it, with its picks' frozen translations. */
+/**
+ * A saved roster, as `rosterFromRow` reads it, with its picks' translations: the frozen ones, and those the public maps
+ * alone read (`withMovedUnits`), which reveal nothing of any list, so they need no date.
+ */
 export function servedRoster<T extends Parameters<typeof withVsPicks>[0] & { updatedAt: number }>(roster: T): T {
+  const translated = withFrozenTranslations(roster)
+  const picks = withMovedUnits(translated.catalogueId, translated.picks)
+  return picks === translated.picks ? translated : { ...translated, picks }
+}
+
+/** A saved roster with its picks' frozen translations alone, the ones a write must keep (`storedWithTranslations`). */
+function withFrozenTranslations<T extends Parameters<typeof withVsPicks>[0] & { updatedAt: number }>(roster: T): T {
   const translations = savedPicksFor(roster.updatedAt)
   const rulesVersion = translations && rulesVersionOf(roster.catalogueId)
   if (!translations || !rulesVersion) return roster
@@ -165,7 +176,7 @@ export function servedRoster<T extends Parameters<typeof withVsPicks>[0] & { upd
 export async function storedWithTranslations(row: Parameters<typeof rosterFromRow>[0], waitMs = 3_000) {
   if (!(await savedPicksForWrite(row.updatedAt, waitMs))) return null
   const roster = rosterFromRow(row)
-  const served = servedRoster(roster)
+  const served = withFrozenTranslations(roster)
   if (served === roster) return null
   const stored = JSON.parse(row.picks) as RosterPick[]
   const translated: readonly RosterPick[] = served.picks
@@ -185,16 +196,17 @@ export function servedLoadout<T extends { catalogueId: string; pick: RosterPick;
   loadout: T,
 ): T {
   const translations = savedPicksFor(loadout.createdAt)
-  if (!translations) return loadout
   // Loadouts keep the maps: `scripts/rewriteRosterIds.ts` rewrites rosters only, so a loadout saved before a map change
   // still holds the IDs it moved.
   const stored = [loadout.pick, ...(loadout.joined ?? [])]
   const read = currentRosterIds({ catalogueId: loadout.catalogueId, detachmentIds: [], picks: stored, updatedAt: loadout.createdAt })
   const rulesVersion = rulesVersionOf(read.catalogueId)
-  if (!rulesVersion) return loadout
   const [pick, ...joined] = read.picks
-  const kept = withVsLoadout({ catalogueId: read.catalogueId, pick: pick!, joined }, rulesVersion, translations)
-  const [own, ...rest] = withTranslationsFrom(stored, [kept.pick, ...(kept.joined ?? [])])
+  const current = { catalogueId: read.catalogueId, pick: pick!, joined }
+  const kept = translations && rulesVersion ? withVsLoadout(current, rulesVersion, translations) : current
+  const translated = [kept.pick, ...kept.joined].map((held) => (held.vs ? held : { ...held, vs: movedUnitVs(read.catalogueId, held) }))
+  if (!translated.some((held, at) => held.vs && !stored[at]!.vs)) return loadout
+  const [own, ...rest] = withTranslationsFrom(stored, translated)
   return { ...loadout, pick: own!, ...(loadout.joined ? { joined: rest } : {}) }
 }
 
