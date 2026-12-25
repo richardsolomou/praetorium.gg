@@ -3,13 +3,11 @@ import type { PreviewFaction, PreviewScreen } from '../contracts/linkPreview'
 import { COLOR, FactionIcon, LOGO, clip, column, heading, row, visible } from './previewParts'
 
 /**
- * The phone a general or page card shows, with a made-up app screen as the App Store screenshots show the app.
- *
- * Every name and number on the battle, list and datasheet screens is invented; a faction's screen shows only that
+ * Every name and number on the battle, list and datasheet screens is invented, and a faction's screen shows only that
  * faction's own name and icon, so a page about one army never shows another army's unit.
  */
 
-/** The screens' own width, the width of the iPhone screenshots they copy. */
+/** The width of the iPhone screenshots these screens copy. */
 const SCREEN_WIDTH = 360
 const BEZEL = 12
 
@@ -73,7 +71,6 @@ const ROUNDS = [
 ] as const
 const CURRENT_ROUND = 1
 
-/** A battle in its second round, as the first store screenshot shows one. */
 function Scoreboard() {
   return (
     <div style={{ ...column }}>
@@ -171,7 +168,6 @@ const UNITS = [
   ['Infantry squad ×10', '10x Bolt rifle', '90'],
 ] as const
 
-/** An army list nearly at its limit, with made-up unit names, so the screen belongs to no real army. */
 function ArmyList() {
   return (
     <div style={{ ...column }}>
@@ -248,7 +244,6 @@ const WEAPONS = [
   },
 ] as const
 
-/** A made-up character's datasheet, its stat line and weapon tables laid out as the reference pages draw them. */
 function Datasheet() {
   return (
     <div style={{ ...column }}>
@@ -302,7 +297,6 @@ function Datasheet() {
 
 const FACTION_ROWS = ['Army rules', 'Detachments', 'Datasheets', 'Points', 'Data updates'] as const
 
-/** A faction's home screen in its own name, icon and colour, with the parts of it every faction page offers. */
 function Faction({ name, mark }: { name: string; mark: PreviewFaction | null }) {
   const accent = mark ? visible(mark.colour) : COLOR.fieldGreen
   return (

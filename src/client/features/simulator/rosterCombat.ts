@@ -56,8 +56,8 @@ export function sealedCombatRoster(roster: { built?: Omit<BuiltRoster, 'units'> 
 type LiveUnit = NonNullable<CombatRoster['battle']>['units'][number]
 
 /**
- * A unit at the battle's health, its survivors read off the model lines the battle records them by, as the simulator
- * opened on one of its matchups reads them; else the casualties it can tell from the unit alone.
+ * Survivors are read off the model lines the battle records them by, as the simulator reads them; else the
+ * casualties it can tell from the unit alone.
  */
 function atBattleHealth<T extends CombatMember>(unit: T, live: LiveUnit) {
   return combatAtHealth(unit, live, live.lines && lineSurvivors(unit.carriers, live.wargear ?? [], live.lines))

@@ -2,10 +2,7 @@ import type { RosterPick, VsPick } from './roster'
 
 type OfferedChoice = { key: string; room?: number; chosen?: string; options?: readonly { id: string }[] }
 
-/**
- * Whether a saved selection sits under an either-or option the player switched away from.
- * The builder keeps it so that switching back restores it; building the unit never reaches it.
- */
+/** The builder keeps these so that switching back restores them; building the unit never reaches them. */
 function rememberedUnderAnotherOption(key: string, offered: readonly OfferedChoice[]) {
   return offered.some(
     (choice) =>
@@ -22,8 +19,8 @@ export function unavailableRosterSelections(
   }[],
   resolveOption?: (pickIndex: number, key: string, optionId: string) => { key: string; optionId: string } | null,
   /**
-   * Whether the unit fields a saved choice's option where the choice put it, though it no longer offers the choice: a
-   * group left with one option it must take, as the Thunderhawk's Hellstrike missile battery, is no choice to make.
+   * True for a group left with one option it must take, as the Thunderhawk's Hellstrike missile battery, which is no choice
+   * to make.
    */
   fielded?: (pickIndex: number, key: string, optionId: string) => boolean,
 ): UnavailableSelection[] {
@@ -59,8 +56,8 @@ export function unavailableRosterSelections(
 }
 
 /**
- * A saved selection the build no longer offers: a datasheet, a choice, a spread or a toggle, or a VS pick whose VS Data
- * loadout no longer reads, with the loadout resetting it takes, or none where its datasheet is now a catalogue pick.
+ * A datasheet, choice, spread or toggle, or a VS pick whose loadout no longer reads, with the loadout resetting it takes,
+ * or none where its datasheet is now a catalogue pick.
  */
 export type UnavailableSelection = {
   pickIndex: number
@@ -71,11 +68,7 @@ export type UnavailableSelection = {
   vs?: VsPick
 }
 
-/**
- * A pick without the selections reported unavailable at its position, leaving every
- * other remembered choice alone. A report for another datasheet changes nothing, so a
- * list reordered since the report cannot lose the wrong unit's choices.
- */
+/** A report for another datasheet changes nothing, so a list reordered since cannot lose the wrong unit's choices. */
 export function withoutUnavailableSelections<T extends Pick<RosterPick, 'entryId' | 'choices' | 'spreads' | 'toggles' | 'vs'>>(
   pick: T,
   pickIndex: number,
@@ -113,12 +106,8 @@ export function withoutUnavailableSelections<T extends Pick<RosterPick, 'entryId
 type BuiltChoice = { key: string; chosen: string; room: number; options: readonly { id: string; count: number }[] }
 
 /**
- * A saved pick's selections rewritten to what the app builds from it.
- *
- * Only a group the build offers under the same key is compared, so selections
- * remembered under an either-or option the player switched away from stay for when
- * they switch back. A group saved both as a choice and as counts keeps the counts,
- * which the build applies last. A pick that already agrees is returned unchanged.
+ * Compares only groups the build offers under the same key, keeping selections remembered under an option switched away
+ * from; a group saved both ways keeps the counts, which the build applies last.
  */
 export function builtPickSelections<T extends Pick<RosterPick, 'choices' | 'spreads'>>(
   pick: T,

@@ -19,11 +19,8 @@ type Rule = 'infiltrators' | 'scouts'
 type Standing = AttachedUnit<Army['units'][number]>
 
 /**
- * Every unit on the table with Scouts, side by side: a move made after both armies are down.
- *
- * An attached unit is one unit and is listed once, carrying only what every part of
- * it carries, because Scouts asks that every model in the unit has it.
- * Nothing is recorded: where a model stands is the board's business.
+ * An attached unit is listed only for what every part of it carries, because Scouts asks that every model
+ * in the unit has it.
  */
 export function PrebattleUnits({ sides, shown }: { sides: Side[]; shown?: number }) {
   return (
@@ -55,7 +52,6 @@ export function PrebattleUnits({ sides, shown }: { sides: Side[]; shown?: number
   )
 }
 
-/** The units that move once the first turn is settled, by side, asked with who takes it; nothing where no unit does. */
 export function PrebattleMoves({ sides }: { sides: Side[] }) {
   const moving = sides.map((side) => ({ side, units: unitsWith([side], 'scouts') })).filter(({ units }) => units.length)
   if (!moving.length) return null
@@ -86,11 +82,8 @@ export function PrebattleMoves({ sides }: { sides: Side[] }) {
 type Shown = 'all' | 'waiting' | 'placed'
 
 /**
- * Every unit starting on the table, ticked off as it is set up so the table can see what is
- * down and what is left while the sides alternate.
- *
- * The ticks stay on this device: setting up changes nothing the battle keeps, and the
- * models on the board are the record either side trusts.
+ * The ticks stay on this device: the models on the board are the record either side trusts, so the battle
+ * keeps none of it.
  */
 export function DeployUnits({
   sides,
@@ -99,10 +92,8 @@ export function DeployUnits({
   shown: shownSide,
 }: {
   sides: Side[]
-  /** The side a phone shows, where a wide screen shows both. */
   shown?: number
   storageKey: string
-  /** Told as a unit is ticked off, or its tick taken back. */
   onPlaced: (down: boolean) => void
 }) {
   const placed = new Set(parseStored(placedSchema, useStoredValue(storageKey)))
@@ -170,7 +161,6 @@ export function DeployUnits({
 function ArmyUnits({ army, chip, multiple, children }: { army: Army; chip: string; multiple: boolean; children: ReactNode }) {
   return (
     <article className="space-y-2">
-      {/* Inside a `phone-bleed` side its rules, and its units' below, run to the screen's edges, their text on the gutter. */}
       <div className="phone-bleed flex items-baseline justify-between gap-2 border-b border-edge bleed-px-0 pb-1">
         <span className="min-w-0">
           <span className="block break-words text-sm font-semibold">{army.roster?.name ?? 'No army chosen'}</span>

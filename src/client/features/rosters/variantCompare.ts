@@ -21,10 +21,7 @@ export type Member = Comparison['members'][number]
 /** What a list is called in its group: the base, or a variant by its place. */
 export const memberLabel = (index: number) => (index ? `Variant ${index + 1}` : 'Base')
 
-/**
- * A name two lists share also gives each one's place, again until no two read alike, since a list may itself be named like
- * another's label with its place, so the picker never offers two lists alike.
- */
+/** Repeated until no two read alike, since a list may itself be named like another's label with its place. */
 export function distinctLabels(names: readonly string[]) {
   let labels = [...names]
   for (let pass = 0; pass < names.length; pass++) {
@@ -38,10 +35,7 @@ export function distinctLabels(names: readonly string[]) {
 
 const labelled = new WeakMap<readonly RosterVariant[], string[]>()
 
-/**
- * What the editor calls each list of its group: its own name once renamed, or else its place, as the library names its rows.
- * Each reads every name before it, so a group's names are worked out once and shared by the Variants panel and the picker.
- */
+/** Each label reads every name before it, so a group's names are worked out once and shared by the Variants panel and the picker. */
 export function variantLabels(group: readonly RosterVariant[]) {
   let labels = labelled.get(group)
   if (!labels) {
@@ -70,7 +64,6 @@ export function unitLine(unit: ComparedUnit) {
 
 export type ChangedPart = { was: string; now: string }
 
-/** Each part of a changed loadout as it was and as it is now; an empty side reads as "none". */
 export function changedParts(from: ComparedUnit, to: ComparedUnit, change: LoadoutChange): ChangedPart[] {
   const count = (unit: ComparedUnit, name: string) => unit.wargear.find((piece) => piece.name === name)?.count ?? 0
   const piece = (unit: ComparedUnit, name: string) => (count(unit, name) ? wargearText({ name, count: count(unit, name) }) : '')
@@ -108,7 +101,6 @@ export function withLiveList(
   }
 }
 
-/** How a unit on the open list reads against the comparison list; a unit with no mark is the same there. */
 export type UnitMarkView = { mark: 'added' } | { mark: 'changed'; parts: ChangedPart[] }
 
 /** A unit only the comparison list has, drawn struck through on the shelf it sat on. */
@@ -117,10 +109,7 @@ export type RemovedUnitView = { key: string; group: UnitGroup; name: string; lin
 /** Marks by the editor's own key for each unit, so a mark stays with its unit while an earlier one is removed. */
 export type RosterMarks = { byKey: ReadonlyMap<number, UnitMarkView>; removed: readonly RemovedUnitView[] }
 
-/**
- * The open list's units marked against the comparison list, datasheet by datasheet, and the units it lacks. `keys` holds the
- * editor's key for the unit at each position of the open list as it was compared.
- */
+/** `keys` holds the editor's key for the unit at each position of the open list as it was compared. */
 export function rosterMarks(
   datasheets: Comparison['datasheets'],
   open: NonNullable<Member['units']>,
@@ -151,8 +140,7 @@ export const SETUP_WORDS = {
 
 /** The setup a list changes from the base's, in a few words each. */
 function setupParts(member: Member, base: Member) {
-  // The detachments it takes or borrows more often than the base, and the base's it holds less often, so a dropped borrow
-  // or a copy gained is named too.
+  // Counted, so a dropped borrow or a copy gained is named too.
   const gained = extraOf(member.detachments, base.detachments).map((name) => `+ ${name}`)
   const dropped = extraOf(base.detachments, member.detachments).map((name) => `− ${name}`)
   const said = {
@@ -177,8 +165,7 @@ export function summaryOf(comparison: Comparison, member: Member, base: Member):
         units: removed.length,
         datasheet: name,
       })
-    // Several changed units of one datasheet are one part, as the library names them, so a row of them never crowds the line;
-    // each unit's change is still said in full.
+    // Several changed units of one datasheet are one part, so they never crowd the line, and each unit's change is still said in full.
     const changed = units.flatMap((marked) => {
       if (marked.mark !== 'changed') return []
       const { models } = marked.change

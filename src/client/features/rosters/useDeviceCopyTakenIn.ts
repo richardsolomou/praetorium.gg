@@ -3,11 +3,9 @@ import { useEffect, useState } from 'react'
 import { localWorkQuery } from '../../offline/reads'
 
 /**
- * Whether the builder has caught up with this device's copy of the list it opened. A page the server drew opens on the
- * server's copy, and an edit still waiting to sync arrives once it has hydrated. Until then nothing may print the list or
- * change it by itself: the change would keep that edit out, and the autosave would write the older list over it.
- *
- * Call it after `useRosterAutosave`, whose effect takes the copy in, so both land in one render.
+ * Until the device's copy is in, nothing may print the list or change it by itself, or the autosave would write the
+ * server's older list over an unsynced edit; call it after `useRosterAutosave`, whose effect takes the copy in, so both
+ * land in one render.
  */
 export function useDeviceCopyTakenIn(id: string | undefined, updatedAt: number | undefined) {
   const [takenIn, setTakenIn] = useState(!id)

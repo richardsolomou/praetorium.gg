@@ -16,7 +16,7 @@ import { vsDefinitionsOf } from './vsDataBuild'
 import { vsArmyRules, vsDetachmentRecord } from './detachmentRecords'
 import { abilityRecordFacts, vsRecordFactsOf, type VsRuleKey } from './vsDataLegality'
 
-/** The names, as `cardName`s, of the unit upgrades a faction's detachments offer, as their VS Data records type them. */
+/** As `cardName`s. */
 export function detachmentUpgradeNames(loaded: LoadedCatalogue, catalogueId: string, loadedRules: LoadedRules | null | undefined) {
   // A pick can name any book, so only one the army data holds is kept.
   if (!loaded.detachments.has(catalogueId)) return upgradeNamesOf(loaded, catalogueId, loadedRules)
@@ -38,8 +38,8 @@ function upgradeNamesOf(loaded: LoadedCatalogue, catalogueId: string, loadedRule
 }
 
 /**
- * When an alert for a rule suggests the rule acts: as its VS Data record's facts say, an empty list included, else, for
- * words the app states itself, as those words read. Undefined where neither suggests anything. The alert editor reads only this, never a rule's words.
+ * From its record's facts, an empty list included, else from words the app states itself; the alert
+ * editor reads only this, never a rule's words.
  */
 export function reminderSuggestionOf(description: string | null, vsFacts?: TextFacts): ReminderSuggestion | undefined {
   if (vsFacts?.reminder) return vsFacts.reminder
@@ -54,8 +54,8 @@ function ownWordsReminder(words: string): ReminderSuggestion | undefined {
 }
 
 /**
- * The VS Data record of the army rule named `name` that a datasheet of `catalogueId` prints: its own faction's, else the one
- * faction's whose army rules list it, as a Shadow Legion Be'lakor is granted the Chaos Space Marines' Dark Pacts.
+ * Its own faction's, else the one faction's whose army rules list it, as a Shadow Legion Be'lakor
+ * is granted Dark Pacts.
  */
 function armyRuleRecordOf(loaded: LoadedCatalogue, catalogueId: string, name: string): string | undefined {
   const names = (id: string, ruleName: string) =>
@@ -72,9 +72,8 @@ function armyRuleRecordOf(loaded: LoadedCatalogue, catalogueId: string, name: st
 }
 
 /**
- * Whether VS Data lists `name` among the army rules of the sheet's book (`vsArmyRules`), as the Space Marines list Oath of
- * Moment and the Chaos Daemons no Warp Rifts: a unit another book offers plays that book's army rules, not its own. True
- * for a book VS Data lists none for, which keeps what the catalogue prints.
+ * A unit another book offers plays the sheet's book's army rules, not its own; true for a book VS
+ * Data lists none for, which keeps what the catalogue prints.
  */
 function listsArmyRule(loaded: LoadedCatalogue, catalogueId: string, name: string) {
   const listed = vsArmyRules(loaded, catalogueId)
@@ -86,8 +85,8 @@ function listsArmyRule(loaded: LoadedCatalogue, catalogueId: string, name: strin
 }
 
 /**
- * The army rule's record an ability another rule grants by name stands for, as Disciples of Be'lakor grants Dark Pacts:
- * VS Data links no record to the grant, whose summary a roster's copy reads by this one.
+ * As Disciples of Be'lakor grants Dark Pacts: VS Data links no record to such a grant, so a
+ * roster's copy reads this one's summary.
  */
 export const grantedArmyRuleOf = (loaded: LoadedCatalogue, catalogueId: string, ability: { id: string; name: string }) =>
   ability.id.startsWith('granted:') ? armyRuleRecordOf(loaded, catalogueId, ability.name) : undefined
@@ -105,9 +104,8 @@ export function describeDatasheetAbilities(
   if (!sheet) return null
   const upgradeNames = detachmentUpgradeNames(loaded, catalogueId, loadedRules)
   const sourceAbilities = sheet.abilities
-  // A faction ability shows where VS Data lists it for the book, once: one VS Data gives the unit by its record
-  // (`vsReleasedAbilities`), as Strategic Commander, is its own, and one the sheet also prints as a rule of that name, as
-  // a Traitor Enforcer's Dark Pacts, is that rule.
+  // A faction ability shows once, where VS Data lists it for the book: one the unit is given by
+  // record is its own, and one the sheet also prints as a rule of that name is that rule.
   const visibleAbilities = sourceAbilities.filter(
     (ability) =>
       ability.kind !== 'faction' ||
@@ -121,10 +119,10 @@ export function describeDatasheetAbilities(
       (ability.kind === 'core' && ability.source
         ? rulesNamed(loaded, [ability.name]).toSorted((left, right) => right.name.length - left.name.length)[0]?.description || null
         : null)
-    // A VS Data ability the catalogue prints no text for is its record; a catalogue one is the record VS Data links on this sheet.
     const vsFacts = abilityRecordFacts(loaded, ability, sheet.id)
-    // Where that record says nothing of when the rule acts, a granted chip reads its own record, a core row its core
-    // ability's, as Deadly Demise's, and then a chip the record that states it, as Mortal Sorcery's Cabal of Sorcerers.
+    // Where that record says nothing of when the rule acts, the granted record, the core ability's,
+    // as Deadly Demise's, and then the record that states it, as Mortal Sorcery's, are asked in
+    // turn.
     const recorded =
       [vsFacts, grantedRecordFacts(loaded, ability.grantRecord), coreRuleFacts(loaded, ability), statedFacts(loaded, ability)].find(
         (facts) => facts?.reminder,
@@ -151,9 +149,8 @@ export function describeDatasheetAbilities(
             ? [{ name: ability.name, description: ability.description }]
             : [],
         ),
-        // An ability with no words names the rules its VS Data record references: its own, else the army rule of its name
-        // for a faction ability, else the core or weapon keyword its name is. One with words also names those its own record
-        // references, as a text many sheets share joins no one record: each Fortification ability's names Pistol.
+        // An ability with words also names the rules its own record references, as a text many
+        // sheets share joins no one record.
         ...rulesReferencedIn(
           loaded,
           abilities.map((ability) => ability.description),
@@ -167,8 +164,8 @@ export function describeDatasheetAbilities(
           loaded,
           abilities.filter((ability) => ability.source).map((ability) => ability.name),
         ),
-        // A row with no words that is a core or weapon keyword, as a Damaged row, names that keyword's rule,
-        // whether or not its VS Data record references it.
+        // A wordless row that is a keyword, as a Damaged row, names that keyword's rule, whether or
+        // not its VS Data record references it.
         ...keywordRulesNamed(
           loaded,
           abilities.filter((ability) => !ability.description).map((ability) => ability.name),
@@ -181,16 +178,15 @@ export function describeDatasheetAbilities(
 }
 
 /**
- * Every keyword the weapons on this sheet carry, printed or added: a modifier appends
- * to the characteristic rather than announcing what it added, so the whole line is read.
+ * A modifier appends to the characteristic rather than announcing what it added, so the whole line
+ * is read.
  */
 const weaponKeywords = (profiles: Datasheet['profiles']) =>
   profiles.flatMap((profile) => profile.values.flatMap((value) => (value.name === 'Keywords' ? splitWeaponKeywords(value.value) : [])))
 
 /**
- * The facts of the VS Data record an ability row with no words is: its own (`abilityRecordFacts`), else for a faction
- * ability the army rule of its name, as a Dark Pacts row, else the core or weapon keyword its name is
- * (`keywordRecordKey`), as a `Feel No Pain 5+` row.
+ * Its own record, else a faction ability's army rule of its name, else the keyword its name is, as
+ * `Feel No Pain 5+`.
  */
 function wordlessAbilityFacts(
   loaded: LoadedCatalogue,
@@ -210,15 +206,15 @@ const grantedRecordFacts = (loaded: LoadedCatalogue, record: string | undefined)
   record ? vsRecordFactsOf(loaded, `ability:${record}`) : undefined
 
 /**
- * The facts of the VS Data record a granted chip's every grant names as stating it (`grantStatedIn`), where that record
- * grants nothing: one that does is the granting rule's, whose reminder is when that rule acts, not the chip.
+ * Only where every grant names one record that grants nothing: one that does is the granting
+ * rule's, whose reminder is when that rule acts, not the chip.
  */
 function statedFacts(loaded: LoadedCatalogue, ability: { grantStatedIn?: string }) {
   const facts = grantedRecordFacts(loaded, ability.grantStatedIn)
   return facts?.abilityGrants?.grants.length ? undefined : facts
 }
 
-/** The facts of the VS Data core ability a core row is by its name (`keywordRecordKey`), as `Deadly Demise D6` is `core-ability:deadly-demise`. */
+/** As `Deadly Demise D6` is `core-ability:deadly-demise`. */
 function coreRuleFacts(loaded: LoadedCatalogue, ability: { kind: string; name: string }) {
   if (ability.kind !== 'core') return undefined
   const has = (key: string) => key.startsWith('core-ability:') && Boolean(vsRecordFactsOf(loaded, key as VsRuleKey))
@@ -231,8 +227,8 @@ function mergeKeywordRules<T extends { name: string }>(preferred: readonly T[], 
 }
 
 /**
- * Whether `rule` is the rule an ability's name leads with: the whole name, or the rule before a colon or a space and a
- * qualifier, as `Damaged: 1-9 wounds remaining` and `Deadly Demise D3` are. Blast only starts `Blastmaster`.
+ * The whole name, or the rule before a colon or a space and a qualifier, as `Deadly Demise D3`;
+ * Blast only starts `Blastmaster`.
  */
 function leadsName(name: string, rule: string) {
   const lower = name.toLowerCase()
@@ -241,8 +237,8 @@ function leadsName(name: string, rule: string) {
 }
 
 /**
- * The rules an ability row's own VS Data record references (`abilityRecordFacts`), except the one its name leads with
- * (`leadsName`), as a `Damaged: 1-9 wounds remaining` row's Damaged, which the row itself states.
+ * The rule its name leads with is left out, as a `Damaged: 1-9 wounds remaining` row states Damaged
+ * itself.
  */
 function ownRecordReferences(loaded: LoadedCatalogue, ability: { id: string; name: string; vsDataId?: string }, sheet: string) {
   const references = abilityRecordFacts(loaded, ability, sheet)?.references?.filter((rule) => !leadsName(ability.name, rule))

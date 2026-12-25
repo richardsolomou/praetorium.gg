@@ -3,24 +3,18 @@ import type { Point, TerrainGeometry } from '../../../../contracts/terrain'
 import { deploymentSight, type SightInput } from '../../../../core/deploymentSight'
 import { denseWalls, sightAreas } from './deploymentPlanModel'
 
-/** One model to work sight out for: its place in the selection's models, and its base. */
+/** `slot` is its place in the selection's models. */
 export type SightViewer = { slot: number; viewer: SightInput['viewer'] }
-/**
- * The layout to work sight out on, sent once, then each set of models to work it out for. A newer set replaces what is
- * left of the one before it.
- */
+/** The layout is sent once, then each set of models; a newer set replaces what is left of the one before it. */
 export type SightRequest = { geometry: TerrainGeometry } | { ask: number; viewers: SightViewer[]; board: SightInput['board'] }
-/**
- * Word that a model is taken up, then its sight polygons once done, or null where working them out failed. A model taken
- * up is always finished, whatever newer request comes in meanwhile.
- */
+/** The bare form says a model is taken up, which is then always finished; null polygons mean working them out failed. */
 export type SightAnswer = { ask: number; slot: number } | { ask: number; slot: number; polygons: Point[][] | null }
 
 let layout: { areasFor: ReturnType<typeof sightAreas>; walls: Point[][] } | null = null
 let queue: { ask: number; viewers: SightViewer[]; board: SightInput['board'] } | null = null
 
-// One model's sight takes a while on a slow device, so the worker works out one model, then lets in any newer request
-// before the next. A message through this channel queues behind requests already posted to the worker.
+// A message through this channel queues behind requests already posted to the worker, so a newer request gets in between two
+// models.
 const tick = new MessageChannel()
 let ticking = false
 tick.port1.onmessage = () => {

@@ -8,7 +8,7 @@ import { readPart } from './referenceStore'
 export type ReferenceWorkerRequest = { id: number; asset: string; key: string; network: boolean; part?: string }
 export type ReferenceWorkerAnswer = { id: number; value?: unknown; error?: string }
 
-/** Parts decoded last; pages read a handful at a time. */
+/** Pages read a handful of parts at a time. */
 const parts = new RecentlyUsed<string, Promise<Map<string, unknown>>>(6)
 
 function part(asset: string, network: boolean) {

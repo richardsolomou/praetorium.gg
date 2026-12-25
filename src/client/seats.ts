@@ -1,9 +1,8 @@
 import type { TableShape } from '../core/tableShape'
 
-/** Which side of a 2v1 the player being seated is on. Only the seating differs. */
 export type SoloPairRole = 'solo' | 'pair'
 
-/** A seat a shape asks to be filled, in the order the table reads them. */
+/** In the order the table reads them. */
 export type Seat = { id: string; label: string; placeholder: string; side: 'yours' | 'theirs'; at: number }
 
 const SEATS: Record<'1v1' | SoloPairRole | '2v2', readonly Seat[]> = {
@@ -23,7 +22,7 @@ const SEATS: Record<'1v1' | SoloPairRole | '2v2', readonly Seat[]> = {
   ],
 }
 
-/** The players a referee seats for each shape, none of them the referee; `yours` is the side that opens the battle. */
+/** None of these is the referee; `yours` is the side that opens the battle. */
 const REFEREED: Record<TableShape, readonly Seat[]> = {
   '1v1': [
     { id: 'first', label: 'First player', placeholder: 'Choose a player', side: 'yours', at: 0 },
@@ -44,7 +43,7 @@ const REFEREED: Record<TableShape, readonly Seat[]> = {
 
 export const refereedSeats = (shape: TableShape): readonly Seat[] => REFEREED[shape]
 
-/** Each side's players a referee seated, in seating order, or null while a seat is empty. */
+/** In seating order; null while a seat is empty. */
 export function refereedSides(seats: readonly Seat[], seatedIn: (seat: Seat) => string | null): [string[], string[]] | null {
   const ids = seats.map(seatedIn)
   if (ids.some((id) => !id)) return null
@@ -52,17 +51,12 @@ export function refereedSides(seats: readonly Seat[], seatedIn: (seat: Seat) => 
   return [side('yours'), side('theirs')]
 }
 
-/**
- * Which seats a shape asks the player being seated to fill.
- *
- * `role` only matters to a 2v1, where whoever is opening the battle may be either the
- * solo player or one of the pair.
- */
+/** `role` only matters to a 2v1, where whoever opens the battle may be the solo player or one of the pair. */
 export function seatsFor(shape: TableShape, role: SoloPairRole = 'solo'): readonly Seat[] {
   return SEATS[shape === '2v1' ? role : shape]
 }
 
-/** The players a request needs, read off the filled seats: the opposing side in order, and an ally if the shape seats one. */
+/** The opposing side in order, and an ally if the shape seats one. */
 export function seatedPlayers(seats: readonly Seat[], seatedIn: (seat: Seat) => string | null) {
   const opponentIds = seats
     .filter((seat) => seat.side === 'theirs')

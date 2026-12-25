@@ -190,7 +190,7 @@ export function RosterDiscoveryPage({
     }),
   )
   // A list at any battle size the filter allows could take a combination, so it is refused only when every one refuses
-  // it, with the reason the largest gives. A list is one faction's, so only that faction's choices limit it.
+  // it, with the largest's reason, and only within its own faction.
   const sizeLimits = facets.size?.in.length ? facets.size.in.map(Number) : GAME_SIZES.map(({ limit }) => limit)
   const refuseDetachment = (value: string, others: readonly string[]) => {
     const detachment = offeredDetachments.get(value)
@@ -231,8 +231,8 @@ export function RosterDiscoveryPage({
     (facets.detachment?.in ?? []).filter((id) =>
       chosenFactions.find((faction) => faction.id === catalogueId)?.detachments.some((detachment) => detachment.id === id),
     )
-  // The empty list's limits say what a unit VS Data fields starts as, as the builder adds it: a datasheet no catalogue tree
-  // builds, as every one of a rules version VS Data alone holds, prices only from that first pick.
+  // A datasheet no catalogue tree builds, as in a rules version VS Data alone holds, prices only from the pick the empty
+  // list's limits say it starts as.
   const emptyLists = useQueries({
     queries: chosenFactions.map((faction) => priceQuery(faction.id, detachmentsOf(faction.id), null, 2_000, [], [], null, [], true)),
   })
@@ -346,9 +346,8 @@ export function RosterDiscoveryPage({
   // Faction choices are slugs, and a tab counts the family, whichever rules version each list used.
   const bySlug = (tally: Readonly<Record<string, number>>) =>
     Object.fromEntries(families.map((faction) => [faction.slug, tallyOf(tally, faction.family)]))
-  // Every choice says how many lists it finds, nought included, and one that finds none cannot be chosen. A filter the
-  // tally leaves uncounted, while a list it could count is not priced yet, says no number and refuses nothing.
-  // In the filters, published lists alone also say what share takes each choice; the most taken lines do for any source.
+  // A choice that finds no lists cannot be chosen, while one the tally leaves uncounted says no number and refuses
+  // nothing; only published lists say shares.
   const countedUnder = (
     tallies: Partial<Record<string, Record<string, number>>> | null | undefined,
     totals: Partial<Record<string, number>> | undefined,
@@ -778,8 +777,8 @@ function DiscoverResults({
   ]
   const rankedRows = trending ? (ranked.data?.pages.flatMap((page) => page.rows) ?? []) : []
   const rankFirst = trending && (ranked.isPending || ranked.hasNextPage)
-  // Finish reading the ranked pages before appending unranked rows, so new pages cannot insert ahead of them.
-  // Wait for any pages that could still insert rows at or above the newest unread time.
+  // Pages of ranked rows are read out before unranked ones are appended, and pages that could insert at or above the
+  // newest unread time are waited for.
   const visible = rankFirst
     ? rankedRows
     : [...rankedRows, ...rows.filter((row) => row.at > before).sort((left, right) => right.at - left.at)]
@@ -794,8 +793,8 @@ function DiscoverResults({
   const fetching = rankFirst
     ? ranked.isFetching
     : (sources.community && community.isFetching) || (sources.played && battles.isFetching) || (sources.tournament && tournament.isFetching)
-  // Rows still showing the last filters' results hold their place until the new ones arrive, so they load no more. A feed
-  // these filters leave out never fetches again and keeps its last results as a placeholder, so only the feeds read count.
+  // Rows still showing the last filters' results load no more; a feed these filters leave out keeps its last results as
+  // a placeholder forever, so only feeds read count.
   const updating = [sources.community && community, sources.played && battles, sources.tournament && tournament, trending && ranked].some(
     (query) => query && query.isPlaceholderData,
   )
@@ -803,8 +802,8 @@ function DiscoverResults({
   // Continue the source with the newest unread activity. A sparse page still advances its cursor.
   const next = rankFirst ? ranked : before === communityBefore ? community : before === battleBefore ? battles : tournament
   const loadMore = () => void next.fetchNextPage({ cancelRefetch: false })
-  // The feeds merge by date, so a new answer can show only its newest few rows until each feed reads further. The rows on
-  // screen stay until the new ones fill a screen, or are all there are, so the list never shrinks to a row and regrows.
+  // The feeds merge by date, so rows on screen stay until the new ones fill a screen or are all there are, or the list
+  // would shrink to a row and regrow.
   const filled = !pending && !updating && (merged.length >= SCREEN_ROWS || !canFetch)
   const mergedKey = merged.map((row) => row.key).join(' ')
   const [held, setHeld] = useState({ key: '', rows: [] as DiscoverRow[] })
@@ -929,12 +928,8 @@ const SAVED_SOURCE: Record<DiscoverList['source'], { label: string; gone: string
 }
 
 /**
- * Keeps keyboard focus in Saved when the row that held it goes, as a removed list's does: on the row that took its
- * place, else the one above, else the section's heading. A removal disables its button first, which drops focus to the
- * page, so the row is remembered from the last focus inside the list.
- *
- * The row is remembered by its key, not by how many rows there were: with more lists than one page holds, the refetch
- * after a removal fills the page back up, so the count stays the same while the row is gone.
+ * Keeps keyboard focus in Saved when a removed list's row goes, remembering the row by key: its button is disabled
+ * first, dropping focus, and a refetch can refill the page to the same count.
  */
 function useFocusAfterRemoval(section: RefObject<HTMLElement | null>, list: RefObject<HTMLDivElement | null>, keys: readonly string[]) {
   const last = useRef<{ key: string; index: number } | null>(null)
@@ -978,10 +973,7 @@ function useFocusAfterRemoval(section: RefObject<HTMLElement | null>, list: RefO
   }, [keys, section, list])
 }
 
-/**
- * The lists a player saved from Discover, newest save first, each drawn as Discover draws its source and read as that
- * source shows it now. One its source no longer shows them stays as a row they can remove, so they can see it went.
- */
+/** A list its source no longer shows stays as a row the player can remove. */
 function SavedLists({
   signedIn,
   path,
@@ -1026,8 +1018,7 @@ function SavedLists({
     rows.map((row) => row.key),
   )
   return (
-    // Saved can list unlisted rosters' links, which grant read access, so replay and autocapture leave it out; opens
-    // still send their own event.
+    // Unlisted rosters' links grant read access, so replay and autocapture leave this section out.
     <section ref={sectionRef} className="ph-no-capture space-y-3">
       <div>
         <SectionHeading title="Saved" className="mb-1" />
@@ -1164,12 +1155,7 @@ function SavedLists({
   )
 }
 
-/**
- * Armies as their finished battles fielded them, under the rules version recorded then.
- *
- * A card opens the frozen army in its battle, which copying never changes; the points and
- * legality beside it are today's answer for that rules version, which a copy starts from.
- */
+/** The card opens the army frozen in its battle, while the points and legality beside it are today's answer for that rules version. */
 function PlayedArmies({
   result,
   factions,
@@ -1330,8 +1316,10 @@ function PlayedOutcome({
         {showSource ? 'Fielded by' : 'By'} <OwnerLink owner={owner} />
       </span>
       <span className={ROSTER_ROW_ACTIONS}>
-        {/* Kept together, so Open battle stays beside Duplicate when a phone wraps the line. A phone shows only its icon,
-            so the three buttons fit beside the counts, as a community card's two do. */}
+        {/*
+         * Kept together, so Open battle stays beside Duplicate when a phone wraps the line, and shown there as icons so
+         * all three fit beside the counts.
+         */}
         <span className="flex items-center gap-1">
           <Link
             to="/battles/$token"

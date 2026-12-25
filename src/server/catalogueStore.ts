@@ -2,15 +2,14 @@ import { type FetchRetryOptions, fetchWithRetry } from './fetch'
 import { catalogueR2Client } from './r2Client'
 
 /**
- * Where catalogue snapshots live: a private bucket of their own, since a snapshot carries its
- * source files and their rules text. Contributors without its credentials build the
- * catalogue from its pinned sources instead, without the retired editions only the store holds.
+ * Private because a snapshot carries its source files and their rules text; contributors without its credentials build
+ * from the pinned sources instead, without the retired editions only this store holds.
  */
 export const PRIVATE_CATALOGUE_BASE = 'r2://praetorium-catalogue/catalogue'
 
 const PRIVATE_OBJECT = /^r2:\/\/praetorium-catalogue\/(.+)$/
 
-/** A catalogue artifact from the catalogue bucket, signed, or from a plain HTTP store such as the local development server. */
+/** Signed for the catalogue bucket, plain for an HTTP store such as the local development server. */
 export async function fetchCatalogueObject(url: string, init: RequestInit = {}, options?: FetchRetryOptions): Promise<Response> {
   if (!url.startsWith('r2://')) return fetchWithRetry(url, init, options)
   const key = PRIVATE_OBJECT.exec(url)?.[1]

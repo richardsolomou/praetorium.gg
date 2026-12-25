@@ -10,8 +10,8 @@ import { vsDefinitionsOf } from './vsDataBuild'
 import type { VsLoaded } from './vsLoaded'
 
 /**
- * The Combat Patrols a book's lists can take: its own faction's, or its parent's for a chapter that has none. One whose
- * Enhancements VS Data gives no IDs is not offered, since a list saves the chosen Enhancement by its ID alone.
+ * Its own faction's, or its parent's for a chapter that has none; one whose Enhancements VS Data
+ * gives no IDs is not offered, since a list saves the chosen Enhancement by its ID alone.
  */
 export function combatPatrolsFor(loaded: VsLoaded, catalogueId: string): CombatPatrol[] {
   const definitions = vsDefinitionsOf(loaded)
@@ -29,7 +29,7 @@ export function combatPatrolsFor(loaded: VsLoaded, catalogueId: string): CombatP
   return own.length ? own : of(definitions.get('faction', faction)?.data.parent)
 }
 
-/** A patrol's Enhancements with the rule each is, and its other rules, each part only where the release has any. */
+/** Each part only where the release has any. */
 function patrolRulesOf(rules: NonNullable<CombatPatrolData['rules']>, enhancements: CombatPatrol['enhancements']) {
   const typed = (ruleType: string) =>
     rules.flatMap((rule) => (rule.name && rule.ruleType === ruleType ? [{ id: patrolRuleId(rule), vsId: rule.id, name: rule.name }] : []))
@@ -53,15 +53,15 @@ function patrolRulesOf(rules: NonNullable<CombatPatrolData['rules']>, enhancemen
 }
 const patrolUnits = new WeakMap<VsLoaded, Map<string, PatrolUnit[]>>()
 
-/** The patrol a Combat Patrol list takes, or null where its book no longer offers it. */
+/** Null where its book no longer offers it. */
 export function listPatrol(loaded: VsLoaded, list: { catalogueId: string; detachmentIds: readonly string[] }): CombatPatrol | null {
   const id = patrolIdOf(list)
   return (id && combatPatrolsFor(loaded, list.catalogueId).find((patrol) => patrol.id === id)) || null
 }
 
 /**
- * A Combat Patrol list as a battle fields it, for the service and a device alike; null for any other list, which prices
- * and freezes its own units. Its price has already said whether its book still offers the patrol.
+ * For the service and a device alike; null for any other list, which prices and freezes its own
+ * units, and its price has already said whether its book still offers the patrol.
  */
 export function fieldedPatrol(
   loaded: LoadedCatalogue,

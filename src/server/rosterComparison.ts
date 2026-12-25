@@ -47,7 +47,7 @@ import {
 const COMPARISON_TIMEOUT_MS = 30_000
 // A 3,000-point list fields about 25 units; past that the answer grows beyond what an agent can read.
 const MAX_PAIRINGS = 625
-/** Workers one table is shared between; `agentPoolWork` lets two tables run at once. */
+/** `agentPoolWork` lets two tables run at once. */
 const TABLE_WORKERS = 2
 
 const PHASES = { shooting: 'ranged', melee: 'melee', shootingThenMelee: 'combined' } as const
@@ -67,9 +67,9 @@ const measureNames = Object.keys(MEASURES) as [Measure, ...Measure[]]
 const rankNames = [...measureNames, ...SHARES] as [Rank, ...Rank[]]
 
 /**
- * A side's rule choices by rule id: a number as simulate_combat takes it, or an option's label, or several labels, as
- * simulate_combat's rules list them, which each unit holding the rule takes the first of it lists. A label settles a rule
- * whose options differ with each unit's keywords, as Cold Fervour reads Active on Destroyers and its condition elsewhere.
+ * A number as simulate_combat takes it, or labels as its rules list them, of which each unit takes the first it lists;
+ * a label settles a rule whose options differ with each unit's keywords, as Cold Fervour reads Active on Destroyers and
+ * its condition elsewhere.
  */
 const sideRuleChoicesSchema = z
   .record(
@@ -118,11 +118,10 @@ type Input = Omit<z.output<typeof inputSchema>, 'attacker' | 'attackerPatch' | '
 
 type Role = CombatRuleEffect['role']
 type RuleChoices = Readonly<Record<string, number>>
-/** A side's rule choices as the agent gives them: by number, or by the labels of the options to take. */
 type SideRuleChoices = Readonly<Record<string, number | string | readonly string[]>>
 /**
- * A unit as the table fields it. `rules` holds every rule it and its attached units bring, each once, and `field`
- * fields it again with its passive rules and `choices` by rule id.
+ * `rules` holds every rule the unit and its attached units bring, each once; `field` fields it again with its passive
+ * rules and `choices` by rule id.
  */
 type TableUnit = {
   name: string
@@ -140,8 +139,8 @@ type TableUnit = {
 const isCharacter = (sheet: { keywords: readonly string[] }) => sheet.keywords.some((keyword) => keyword.toLowerCase() === 'character')
 
 /**
- * Each model's share of its own unit's points, in the order attacks destroy an attached unit's models: its Characters
- * last, as the matchup allocates attacks to them (`phaseMatchup`); null when any member is unpriced.
+ * In the order attacks destroy an attached unit's models, its Characters last (`phaseMatchup`); null when any member is
+ * unpriced.
  */
 function modelPointsOf(
   members: readonly { models: number; selected: { keywords: readonly string[] } }[],
@@ -155,9 +154,8 @@ function modelPointsOf(
 }
 
 /**
- * Each unit the roster fields with its attached units, as the simulator's whole-roster table fields it at full strength
- * with its passive rules; `unknown` when the loaded army data has no such catalogue and null when there is no army data
- * to read.
+ * At full strength with its passive rules, as the simulator's whole-roster table fields it; `unknown` when the loaded
+ * army data has no such catalogue, null when there is no army data to read.
  */
 async function tableUnits(roster: Roster): Promise<TableUnit[] | 'unknown' | null> {
   const instance = app()
@@ -210,15 +208,9 @@ async function tableUnits(roster: Roster): Promise<TableUnit[] | 'unknown' | nul
 }
 
 /**
- * The side's units with `chosen` rules switched on wherever they hold them, and which units each rule reached, so an
- * agent never reads a rule as applied where it was not: `units` where the choice took effect, `notCalculated` where the
- * simulator recognises the rule but cannot apply it, and `noEffect` where the unit holds it but the choice changes
- * nothing for this side, such as a defensive Stratagem on an attacking unit, an option for units of other keywords or a
- * rule its profile already counts. A rule no unit holds is `notOffered`. A choice past a rule's last option is refused,
- * since it would otherwise switch nothing on unnoticed, and so is a number two units with as many options read as
- * different options, which no one numbering settles, and a label no unit lists. The choice replaces the default of each
- * holder that lists it, as on a unit that starts in one state, so such a unit never keeps an option the side did not
- * choose; a holder without that option keeps the default it fields, such as a Detachment rule that is simply active.
+ * Answers which units each rule reached, so an agent never reads a rule as applied where it was not; a choice past a
+ * rule's last option, a label no unit lists, and a number two units read as different options are refused, and a holder
+ * without the chosen option keeps the default it fields.
  */
 function withChosenRules(units: readonly TableUnit[], chosen: SideRuleChoices, role: Role) {
   const choices = units.map((): Record<string, number> => ({}))
@@ -228,8 +220,8 @@ function withChosenRules(units: readonly TableUnit[], chosen: SideRuleChoices, r
       unit.rules.filter((rule) => rule.id === id).map((rule) => ({ index, rule, options: rule.included ? [] : combatRuleChoices(rule) })),
     )
     if (!holders.length) return { id, choice, units: [], notOffered: true as const }
-    // A custom ability is its own unit's (`customAbilityRules`): a duplicated squad's copy, or another squad's ability of
-    // the same datasheet, holds the same id, and one choice can't say which the agent means.
+    // A duplicated squad's custom ability (`customAbilityRules`), or another squad's of the same datasheet, holds the
+    // same id, and one choice can't say which the agent means.
     const owners = [...new Set(holders.flatMap(({ index, rule }) => (rule.customAbility ? [index] : [])))]
     if (owners.length > 1) {
       refusals.push(
@@ -237,8 +229,8 @@ function withChosenRules(units: readonly TableUnit[], chosen: SideRuleChoices, r
       )
       return { id, choice, units: [] }
     }
-    // A unit's keywords leave out the options meant for others (`forUnit`), so one number can name another option on
-    // another unit: the choice is the option the unit with the most options numbers so, found on each by its label.
+    // A unit's keywords leave out the options meant for others (`forUnit`), so a number is read on the unit with the
+    // most options and found on each other by its label.
     const widest = holders.reduce((most, holder) => (holder.options.length > most.options.length ? holder : most))
     const number = typeof choice === 'number' ? choice : null
     const labels = typeof choice === 'number' ? [] : typeof choice === 'string' ? [choice] : choice
@@ -312,8 +304,8 @@ function withChosenRules(units: readonly TableUnit[], chosen: SideRuleChoices, r
 }
 
 /**
- * The option each holder takes of the labels an agent names, the first of them it lists: by its own label, or as
- * simulate_combat prints it (`unquotedLabel`), by holder; and each holder on which a label reads as several options.
+ * The first named label each holder lists, by its own label or as simulate_combat prints it (`unquotedLabel`), and each
+ * holder on which a label reads as several options.
  */
 function chosenOptions(
   holders: readonly { index: number; rule: TableUnit['rules'][number]; options: ReturnType<typeof combatRuleChoices> }[],
@@ -334,7 +326,7 @@ function chosenOptions(
   return { taken, ambiguous }
 }
 
-/** Every pairing of the two sides' units under `adjustments` it could finish before `signal` aborts, keyed by `row:column`. */
+/** Holds only the pairings finished before `signal` aborts, keyed by `row:column`. */
 async function calculateTable(attackers: TableUnit[], defenders: TableUnit[], adjustments: CombatAdjustments, signal: AbortSignal) {
   // Repeated units, such as two identical squads, share one calculation per opponent.
   const [rows, columns] = [distinctUnits(attackers), distinctUnits(defenders)]
@@ -364,7 +356,7 @@ async function calculateTable(attackers: TableUnit[], defenders: TableUnit[], ad
   return { results, stoppedBy: signal.aborted ? 'The table reached its time limit.' : undefined }
 }
 
-/** A side's units as a worker reads them, each once, and which of those each unit of the side is. */
+/** Each distinct unit once, and which of those each unit of the side is. */
 function distinctUnits(side: readonly TableUnit[]) {
   const places = new Map<string, number>()
   const units: PairingUnit[] = []
@@ -376,9 +368,8 @@ function distinctUnits(side: readonly TableUnit[]) {
 }
 
 /**
- * Has one worker of its own answer a share of the table: choosing each pairing's weapons is most of the work, and on the
- * server's one thread it would hold every other request. Ends once every pairing is answered or `signal` aborts; those of a
- * worker that stops by itself are answered with that.
+ * Choosing each pairing's weapons is most of the work and would hold every other request on the server's one thread;
+ * the pairings of a worker that stops by itself are answered with that.
  */
 function workThrough(table: RosterTableMessage, signal: AbortSignal, found: (cell: [number, number], pairing: RosterPairing) => void) {
   return new Promise<void>((resolve) => {
@@ -403,10 +394,7 @@ function workThrough(table: RosterTableMessage, signal: AbortSignal, found: (cel
   })
 }
 
-/**
- * A calculated pairing's number for `rank`: a measure as cells hold it, or the share of the defender it removes, which is
- * undefined where the defender's wounds or points are unknown.
- */
+/** Undefined where the defender's wounds or points are unknown. */
 function rankScore(
   rank: Rank,
   result: Pick<CombatResult, CombatMetric>,
@@ -480,7 +468,7 @@ export async function compareRosters(input: Input, signal: AbortSignal) {
   const table = (phase: Phase) => {
     const key = PHASES[phase]
     const cell = (row: number, column: number) => results.get(`${row}:${column}`)?.summary[key]
-    // A pairing's rank score, an error where it was not calculated, or undefined while it is unfinished.
+    // Undefined while the pairing is unfinished.
     const scored = (row: number, column: number) => {
       const answer = cell(row, column)
       if (!answer) return undefined
@@ -573,7 +561,7 @@ export async function compareRosters(input: Input, signal: AbortSignal) {
   })
 }
 
-/** A side's refusal, saying which side it is, so the agent knows which roster or patch to fix. */
+/** Names the side, so the agent knows which roster or patch to fix. */
 const refusedSide = (side: string, refusal: ReturnType<typeof toolError>) => ({
   ...refusal,
   content: refusal.content.map((item) => ({ ...item, text: `${side} roster: ${item.text}` })),
@@ -600,7 +588,7 @@ export function registerRosterComparisonTools(tools: AgentTools, reader: Private
       const compared = await agentPoolWork(() => compareRosters(rosters, AbortSignal.timeout(COMPARISON_TIMEOUT_MS)))
       if (!compared) return toolError('unavailable', 'The simulator is busy with other roster comparisons just now. Try again shortly.')
       if ('isError' in compared) return compared
-      // Each saved side's version, a patch's baseUpdatedAt, and the entries its patch removed or replaced, as check_roster gives them.
+      // As check_roster gives them.
       const [attackerFacts, defenderFacts] = await Promise.all([rosterReadFacts(attacking), rosterReadFacts(defending)])
       const bySide = <T>(attackerValue: T | undefined, defenderValue: T | undefined) =>
         attackerValue === undefined && defenderValue === undefined

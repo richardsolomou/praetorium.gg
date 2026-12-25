@@ -1,12 +1,7 @@
 /**
- * Why a name in an imported list did not reach the roster the player wrote it into.
- *
- * The import already knows what it could not place. This module is the one place that
- * says why, because a warning that names only what went missing leaves the player to
- * guess between three different mistakes: a name their exporter spells differently, a
- * datasheet that never offered the thing, and an enhancement that belongs to a
- * detachment they did not take. Each of those is fixed somewhere else, so each is
- * worth a sentence of its own.
+ * The one place that says why a name in an imported list did not reach the roster, since a
+ * misspelling, a datasheet that never offered the thing and an enhancement of a Detachment not
+ * taken are each fixed somewhere else.
  */
 
 import { countLabel, plainQuotes, plainDashes } from '../core/text'
@@ -21,10 +16,8 @@ import { frozenBookNames, frozenNames, NO_IMPORT_NAMES, storedNames, type Import
 import { inBook } from './vsDataPoints'
 
 /**
- * What import reasons and faction inference read of a rules version. The stored IDs each book reaches, its datasheets and
- * every entry beneath them, and its Detachment options are list building's; every name is VS Data's or the frozen names
- * BSData gave an ID. `catalogueName` names an ID where the rules carry no frozen names, as a list read without rules
- * is: an entry by its catalogue definition, a book as its rules version's books name it.
+ * `catalogueName` names an ID where the rules carry no frozen names, as a list read without rules
+ * is.
  */
 export type ImportReach<Option extends { id: string; name: string } = { id: string; name: string }> = {
   edition?: { id: string }
@@ -36,13 +29,12 @@ export type ImportReach<Option extends { id: string; name: string } = { id: stri
   catalogueName: (id: string) => string | undefined
 }
 
-/** The catalogue's own name of an ID as a list of names, none where it has no name. */
 const catalogueNames = (reach: ImportReach, id: string): readonly string[] => {
   const name = reach.catalogueName(id)
   return name === undefined ? [] : [name]
 }
 
-/** What each faction's data updates removed and never brought back, by name: an older list can still name it. */
+/** Only what never came back, by name: an older list can still name it. */
 export type RemovedNames = ReadonlyMap<string, ReadonlyMap<string, { kind: 'datasheet' | 'detachment' | 'enhancement'; at: number }>>
 
 export const NO_REMOVALS: RemovedNames = new Map()
@@ -64,17 +56,14 @@ export function removedNamesOf(history: readonly Pick<CatalogueHistoryEntry, 're
 
 const updateDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 
-/** Why a name a list states is gone, where a data update removed something of that kind by that name. */
 function removedReason(stated: string, kind: 'datasheet' | 'detachment' | 'enhancement', catalogueId: string, removed: RemovedNames) {
   // A rules version names its books `<version>~<book>`, and the history records the book.
   const found = removed.get(editionFamilyId(catalogueId))?.get(normalized(stated))
   return found?.kind === kind ? `removed in the ${updateDate.format(found.at)} data update` : null
 }
 
-/** A name an import could not resolve at all, and what was wrong with it. */
 export type UnmatchedName = { name: string; reason: string }
 
-/** A choice a list states that its unit could not be given, and what stopped it. */
 export type UnplacedChoice = { name: string; reason: string }
 
 export const normalized = (value: string) =>
@@ -94,12 +83,7 @@ export function unmatchedFactionReason(stated: string, availableNames: readonly 
   return near ? `no faction is called that; the closest is "${near}"` : 'no faction in the catalogue is called that'
 }
 
-/**
- * A unit a list names that its faction has no datasheet for.
- *
- * A name another faction holds is the common half of it — a list pasted against the
- * wrong book, or an exporter that writes the subfaction a unit was bought from.
- */
+/** A name another faction holds is the common half, as a list pasted against the wrong book. */
 export function unmatchedDatasheetReason(
   stated: string,
   catalogueId: string,
@@ -137,10 +121,8 @@ export function unmatchedDetachmentReason(
 }
 
 /**
- * A name the list states against a unit that the built unit has nowhere to put.
- *
- * The catalogue knowing the name at all is what separates a list this instance reads
- * differently from a list asking for something the datasheet does not offer.
+ * Whether the catalogue knows the name at all separates a list read differently from one asking for
+ * something the datasheet does not offer.
  */
 export function unplacedChoiceReason(
   stated: string,
@@ -169,15 +151,12 @@ export function squadSizeReason(size: UnitSize): string {
 export const attachmentReason = (target: string, imported: boolean) =>
   imported ? `every ${target} in this list is already led` : `this list has no ${target}`
 
-/** A book's name in a reason: its newest frozen name, or the catalogue's where the rules carry none. */
 const factionOf = (reach: ImportReach, catalogueId: string, names: ImportNames) =>
   factionDisplayName(frozenBookNames(names.bookNames, catalogueId, () => catalogueNames(reach, catalogueId)).at(-1) ?? catalogueId)
 
 /**
- * The factions whose datasheets hold this name, when they are not the one being
- * imported into. Two are named where two have it, because a Plague Marine bought from
- * the wrong book is as likely to belong to either. Books holding it under a name BSData gave it answer first, since a
- * VS Data name can also reach the Legends copy a book holds of another faction's unit.
+ * Two are named where two have it; books holding it under a name BSData gave it answer first, since
+ * a VS Data name can also reach the Legends copy a book holds of another faction's unit.
  */
 function otherFaction(stated: string, catalogueId: string, reach: ImportReach, names: ImportNames): string | null {
   const holding = (spellings: ImportNames) =>
@@ -189,7 +168,7 @@ function otherFaction(stated: string, catalogueId: string, reach: ImportReach, n
 
 const enhancementNameCache = new WeakMap<VsRosterData, Map<string, ReadonlyMap<string, string>>>()
 
-/** The official app's name for each Enhancement a stored Detachment has in VS Data, by the catalogue option standing for it. */
+/** By the catalogue option standing for each. */
 function vsEnhancementNames(reach: ImportReach, detachmentId: string): ReadonlyMap<string, string> {
   const data = reach.vsRoster
   const detachment = data?.detachments[detachmentId]
@@ -205,7 +184,7 @@ function vsEnhancementNames(reach: ImportReach, detachmentId: string): ReadonlyM
   })
 }
 
-/** Which detachment of this faction has an enhancement by that name, as the official app or BSData spells it, if any does. */
+/** As the official app or BSData spells it. */
 export function enhancementDetachment<Option extends { id: string; name: string }>(
   stated: string,
   reach: ImportReach<Option>,
@@ -224,7 +203,9 @@ export function enhancementDetachment<Option extends { id: string; name: string 
   )
 }
 
-/** BSData's names for an entry, the catalogue's own where the frozen names lack it, as for one an upstream refresh added. */
+/**
+ * The catalogue's own name where the frozen names lack it, as for one an upstream refresh added.
+ */
 function entryNames(reach: ImportReach, names: ImportNames, id: string): readonly string[] {
   return storedNames(names.datasheetNames, reach, id) ?? storedNames(names.entryNames, reach, id) ?? catalogueNames(reach, id)
 }
@@ -232,9 +213,8 @@ function entryNames(reach: ImportReach, names: ImportNames, id: string): readonl
 const factionNameCache = new WeakMap<ImportNames['entryNames'], WeakMap<ImportReach, Map<string, Set<string>>>>()
 
 /**
- * Every name reachable from the datasheets a faction offers, wargear and enhancements
- * included. Reading the catalogue a definition was declared in would miss both, since
- * a book reaches most of its range through a library it imports.
+ * Reachable from the datasheets the faction offers, since a book reaches most of its range through
+ * a library it imports.
  */
 function factionNames(reach: ImportReach, catalogueId: string, names: ImportNames): ReadonlySet<string> {
   return cachedIn(
@@ -250,10 +230,7 @@ const datasheetFactionCache = new WeakMap<
   WeakMap<ImportNames['datasheetNames'], WeakMap<ImportNames['datasheets'], Map<string, string[]>>>
 >()
 
-/**
- * Which factions offer a datasheet under each name a list can give it, the names BSData gave it as frozen and VS Data's,
- * for a name this one does not hold.
- */
+/** By every name a list can give a datasheet, BSData's frozen ones and VS Data's. */
 function datasheetFactions(reach: ImportReach, names: ImportNames): ReadonlyMap<string, readonly string[]> {
   const byFrozen = remember(datasheetFactionCache, reach, () => new WeakMap())
   const byPrinted = remember(byFrozen, names.datasheetNames, () => new WeakMap())
@@ -273,18 +250,13 @@ function datasheetFactions(reach: ImportReach, names: ImportNames): ReadonlyMap<
   })
 }
 
-/** Each faction offering a unit under any of its candidate names, once. */
 const unitFactions = (candidates: readonly string[], byName: ReadonlyMap<string, readonly string[]>) => [
   ...new Set(candidates.flatMap((name) => byName.get(normalized(name)) ?? [])),
 ]
 
 /**
- * The one faction offering more of these datasheets than any other, and more than half of them.
- *
- * The official app translates the faction's name but prints datasheets in English, so a
- * list whose faction is named in another language still says which army it is. A list typed
- * in that language names its datasheets as the app translates them, so each unit comes with
- * its candidate names, as written and in English; it still counts once for a faction.
+ * It must offer more than half, and counts each unit once by its candidate names, as the official
+ * app translates the faction's name but prints datasheets in English.
  */
 export function factionOfDatasheets(units: readonly (readonly string[])[], reach: ImportReach, spellings: ImportNames): string | null {
   const factions = new Set(reach.factions.map((faction) => faction.id))
@@ -298,9 +270,8 @@ export function factionOfDatasheets(units: readonly (readonly string[])[], reach
 }
 
 /**
- * The one other faction offering every one of these datasheets some faction offers, where the stated one offers some but
- * not all, as the Ultramarines for a list stated as Space Marines that fields Marneus Calgar. A list sharing no datasheet
- * with the faction it states is pasted against the wrong one, not a chapter of it. Each unit comes with its candidate names.
+ * Only where the stated faction offers some of them, as the Ultramarines for a list stated as Space
+ * Marines that fields Marneus Calgar; one sharing none is pasted against the wrong faction.
  */
 export function chapterOfDatasheets(
   units: readonly (readonly string[])[],
@@ -321,10 +292,8 @@ function datasheetNames(reach: ImportReach, catalogueId: string, names: ImportNa
 }
 
 /**
- * The nearest candidate, named only when it is near enough to be worth reading.
- *
- * Words rather than letters, because the differences that send an import wrong are
- * whole words: a plural, a "Squad" one exporter prints and another does not.
+ * Compares words rather than letters, because the differences that send an import wrong are whole
+ * words, as a plural or a "Squad".
  */
 function closestName(stated: string, candidates: Iterable<string>): string | null {
   let best: { name: string; score: number } | null = null
@@ -335,7 +304,7 @@ function closestName(stated: string, candidates: Iterable<string>): string | nul
   return best && best.score >= 0.5 ? best.name : null
 }
 
-/** The share of two names' words they hold in common, singular and plural read alike. */
+/** Singular and plural read alike. */
 export function nameOverlap(left: string, right: string) {
   const wanted = words(left)
   const other = words(right)

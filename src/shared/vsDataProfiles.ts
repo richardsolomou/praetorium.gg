@@ -7,16 +7,19 @@ import { datasheetOf, idsIn, inBook, isVsOnlyEntry, retiredUnitKeys, VS_ONLY_ENT
 import { unitCostRows } from '../core/vsDataPoints'
 import type { PrintedTransport } from '../core/transport'
 
-/** A stat line's values as a datasheet prints them, by characteristic; a characteristic VS Data leaves out is absent. */
+/** As a datasheet prints them; a characteristic VS Data leaves out is absent. */
 export type VsStatValues = Partial<Record<DatasheetCharacteristicKind, string>>
-/** `id` is the VS Data unit profile's record, `modelIds` the models it stands for, and `saves` its invulnerable saves. */
+/** `id` is the VS Data unit profile's record, and `modelIds` the models it stands for. */
 type UnitLine = { id: string; name: string; models?: string[]; modelIds?: string[]; values: VsStatValues; saves: InvulnerableSave[] }
 /**
- * `id`, `name` and `wargear` are the VS Data weapon profile's record, its name as the catalogue prints one and the wargear
- * it is a profile of; `onlyAgainst` the target keywords it is limited to.
+ * `id` is the VS Data weapon profile's record, `wargear` the piece it is a profile of, and
+ * `onlyAgainst` the target keywords it is limited to.
  */
 export type WeaponLine = {
-  /** The names a datasheet may print it by (`weaponKeys`), which released apps match the profiles of the index they download by. */
+  /**
+   * The names a datasheet may print it by (`weaponKeys`), which released apps match the profiles of
+   * the index they download by.
+   */
   keys: string[]
   melee: boolean
   values: VsStatValues
@@ -24,29 +27,26 @@ export type WeaponLine = {
   name: string
   wargear?: string
   onlyAgainst?: string[]
-  /** The weapon ability record each keyword reads where it is a variant, as `WeaponProfileData.keywordRules`. */
+  /** Only for a keyword that is a variant, as `WeaponProfileData.keywordRules`. */
   keywordRecords?: Record<string, string>
 }
-/**
- * One rules version's VS Data stat lines, by the BSData entry IDs saved lists hold: each datasheet's VS Data unit, and
- * each unit's model names and stat lines, a weapon's under every name a datasheet may print it by.
- */
+/** By the BSData entry IDs saved lists hold. */
 export type VsProfilesIndex = {
-  /** Each datasheet's VS Data unit, keyed as `idsIn` keys units; a book key VS Data prints no lines for is null. */
+  /** Keyed as `idsIn` keys units; a book key VS Data prints no lines for is null. */
   units: Record<string, string | null>
   /**
-   * The datasheets, keyed as `units` is, that `vsUnitOf` gives no unit for in a download saved before
-   * `battleFromDatasheet`, the one place that holds them.
+   * Held only by a download saved before `battleFromDatasheet`: the datasheets `vsUnitOf` gives no
+   * unit for.
    */
   agreeing?: Record<string, true>
   /**
-   * The datasheets, keyed as `units` is, whose lines battles and the simulator read only through the printed datasheet
-   * (`vsUnitOf`): Crucible datasheets, whose VS Data records can hold lines the datasheet does not print, as a
-   * specialism's. It is apart from `agreeing` so a datasheet can print VS Data's lines while battles keep to its own.
+   * Datasheets whose lines battles and the simulator read only through the printed datasheet
+   * (`vsUnitOf`), as VS Data's Crucible records can hold lines it does not print; kept apart from
+   * `agreeing` so its page can still print VS Data's lines.
    */
   battleFromDatasheet?: Record<string, true>
   lines: Record<string, { models: string[]; unit: UnitLine[]; weapons: WeaponLine[] }>
-  /** What each transport carries, from VS Data's records, by the BSData entry IDs saved lists hold. */
+  /** By the BSData entry IDs saved lists hold. */
   transports?: Record<string, PrintedTransport>
 }
 
@@ -81,7 +81,6 @@ function unitValue(field: (typeof UNIT_FIELDS)[keyof typeof UNIT_FIELDS], data: 
   return field === 'save' || field === 'leadership' ? roll(value) : String(value)
 }
 
-/** A VS Data unit profile's characteristics as a datasheet prints them. */
 export function vsUnitValues(data: UnitProfileData): VsStatValues {
   const values: VsStatValues = {}
   for (const [kind, field] of Object.entries(UNIT_FIELDS) as [keyof typeof UNIT_FIELDS, (typeof UNIT_FIELDS)[keyof typeof UNIT_FIELDS]][]) {
@@ -91,12 +90,12 @@ export function vsUnitValues(data: UnitProfileData): VsStatValues {
   return values
 }
 
-/** A keyword VS Data prints with rules words in it, as some printed `[ONE SHOT]: …` sentences are, which no datasheet shows. */
+/** Some printed keywords hold rules words, as `[ONE SHOT]: …`, which no datasheet shows. */
 export const unreadableKeyword = (keyword: string) => /[.[\]]/.test(keyword)
 
 /**
- * A weapon keyword spelled as the rules version's keyword glossary names its ability, its parameter as printed, so
- * `RAPID FIRE 1` reads as the glossary's `Rapid Fire 1`; one the glossary does not name keeps VS Data's spelling.
+ * `RAPID FIRE 1` reads as the glossary's `Rapid Fire 1`; one the glossary does not name keeps VS
+ * Data's spelling.
  */
 function spelledKeyword(keyword: string, glossary: readonly string[]) {
   const lower = keyword.toLowerCase()
@@ -123,12 +122,13 @@ function weaponValue(
   const value = data[field]
   if (value === undefined) return undefined
   if (field === 'range') return value === 'melee' ? 'Melee' : inches(value as number)
-  // A skill no roll can make, as the 7 some flamers carry in place of none, reads as no value VS Data prints.
+  // A skill no roll can make, as the 7 some flamers carry in place of none, reads as no value VS
+  // Data prints.
   if (field === 'skill') return value === null ? 'N/A' : (value as number) > 6 ? undefined : roll(value as number)
   return String(value)
 }
 
-/** A VS Data weapon profile's characteristics as a datasheet prints them, its keywords spelled as `glossary` names them. */
+/** Its keywords are spelled as `glossary` names them. */
 export function vsWeaponValues(data: Omit<WeaponProfileData, 'unit'>, glossary: readonly string[]): VsStatValues {
   const values: VsStatValues = {}
   for (const kind of Object.keys(WEAPON_FIELDS) as (keyof typeof WEAPON_FIELDS)[]) {
@@ -138,18 +138,18 @@ export function vsWeaponValues(data: Omit<WeaponProfileData, 'unit'>, glossary: 
   return values
 }
 
-/** BSData's spellings of each VS Data wargear name, by `same`, for a datasheet that prints the weapon BSData's way. */
+/** For a datasheet that prints the weapon BSData's way. */
 const bsdataSpellings = new Map<string, string[]>()
 for (const [bsdata, vsData] of Object.entries(SPELLINGS))
   for (const spelling of [vsData].flat())
     bsdataSpellings.set(same(spelling), [...(bsdataSpellings.get(same(spelling)) ?? []), same(bsdata)])
 
-/** One of a weapon's several modes in a phase by its weapon's name, as the catalogue prints one. */
+/** As the catalogue prints one of a weapon's several modes. */
 export const weaponModeName = (weapon: string, mode: string) => (same(mode).startsWith(same(weapon)) ? mode : `➤ ${weapon} - ${mode}`)
 
 /**
- * Every name a datasheet may print a weapon's profile by: its wargear's, its mode's and the two together, each also with
- * its phase, as a Stikka (melee) beside a Stikka (ranged).
+ * Its wargear's, its mode's and the two together, each also with its phase, as a Stikka (melee)
+ * beside a Stikka (ranged).
  */
 function weaponKeys(wargear: string | undefined, mode: string, modes: number, melee: boolean) {
   const names = wargear ? [wargear, ...(bsdataSpellings.get(wargear) ?? [])] : []
@@ -159,18 +159,16 @@ function weaponKeys(wargear: string | undefined, mode: string, modes: number, me
 }
 
 /**
- * Whether a datasheet of this name may read a VS Data unit's records: a Legends datasheet only its own Legends unit's,
- * never a current unit VS Data names alike, as the current Captain on Bike's for its Legends namesake.
+ * A Legends datasheet reads only its own Legends unit's records, never a current unit VS Data names
+ * alike, as Captain on Bike.
  */
 export const readsVsUnit = (datasheetName: string, unit: { data: { legends?: boolean } } | undefined) =>
   nonMatchedPlayKind(datasheetName) !== 'legends' || Boolean(unit?.data.legends)
 
 /**
- * The rules version's VS Data stat lines for every datasheet the frozen units map joins to a unit VS Data has, and for
- * every unit VS Data defines and prices by its own `vs:` entry ID, with weapon keywords spelled by `glossary`
- * (`spelledKeyword`). A unit VS Data marks unavailable has none; battles read a
- * Legends or Crucible datasheet's only through it (`battleFromDatasheet`). A datasheet only another rules version's keys
- * map is held for each of `books` its unit's faction is (`retiredUnitKeys`).
+ * Holds every datasheet the frozen units map joins to a VS Data unit and every priced unit by its
+ * own `vs:` ID, but none VS Data marks unavailable; a datasheet only another version's keys map is
+ * held for each of `books` of its faction (`retiredUnitKeys`).
  */
 export function vsProfilesIndex(
   definitions: VsDataDefinitions,
@@ -193,7 +191,8 @@ export function vsProfilesIndex(
     })
     const weapons = definitions.weaponProfilesOf(unit)
     const modes = new Map<string, number>()
-    // A weapon's modes are counted in each phase, so one with a ranged and a melee profile prints its own name in both.
+    // A weapon's modes are counted in each phase, so one with a ranged and a melee profile prints
+    // its own name in both.
     const phased = (data: WeaponProfileData) => `${data.wargear}|${data.range === 'melee'}`
     const profiles = new Map<string, number>()
     for (const { data } of weapons)
@@ -210,9 +209,9 @@ export function vsProfilesIndex(
         melee: data.range === 'melee',
         values,
         id,
-        // VS Data names a mode alone, and a weapon's one profile in each phase by the phase, so they take the weapon's name
-        // as the catalogue prints them, a mode's as the marked `➤ Weapon - mode` that mode grouping and rules naming the
-        // weapon read.
+        // VS Data names a mode alone, and a weapon's one profile in each phase by the phase, so
+        // they take the weapon's name, a mode's as the marked `➤ Weapon - mode` that mode grouping
+        // and rules naming the weapon read.
         name: !wargear ? name : count > 1 ? weaponModeName(wargear, name) : (profiles.get(data.wargear!) ?? 1) > 1 ? wargear : name,
         ...(data.wargear ? { wargear: data.wargear } : {}),
         ...(data.onlyAgainst?.length ? { onlyAgainst: data.onlyAgainst } : {}),
@@ -236,19 +235,20 @@ export function vsProfilesIndex(
     if (found && (found.unit.length || found.weapons.length)) {
       joined[entryId] = unit
       lines[unit] = found
-      // A Legends or Crucible datasheet's battles read the lines it prints, which keep the catalogue's for a profile no
-      // line stands for, as a Legends variant VS Data prints as one.
+      // A Legends or Crucible datasheet's battles read the lines it prints, which keep the
+      // catalogue's for a profile no line stands for, as a Legends variant VS Data prints as one.
       if (kind || definition?.data.legends) battleFromDatasheet[entryId] = true
     } else if (entryId.includes('/')) joined[entryId] = null
   }
-  // A datasheet no name of this rules version stands for reads as the unit its own version's key maps it to.
+  // A datasheet no name of this rules version stands for reads as the unit its own version's key
+  // maps it to.
   for (const [key, saved] of retiredUnitKeys(definitions, units, edition, books)) {
     const unit = definitions.current(saved)
     const found = lines[unit] ?? linesOf(unit)
     if (found.unit.length || found.weapons.length) [joined[key], lines[unit]] = [unit, found]
   }
-  // A unit no datasheet stands for is fielded by its own ID (`VS_ONLY_ENTRY`), whose lines `vsUnitOf` reads as VS Data
-  // prints them, a Legends unit's too, since no printed datasheet stands for it.
+  // A unit no datasheet stands for is fielded by its own ID (`VS_ONLY_ENTRY`), and its lines read
+  // as VS Data prints them, a Legends unit's too.
   for (const { id, data } of definitions.all('unit')) {
     if (Object.hasOwn(lines, id) || definitions.unavailable.has(id) || !definitions.modelsOf(id).length) continue
     if (!unitCostRows(definitions.points, data.faction, id)?.length) continue
@@ -259,9 +259,8 @@ export function vsProfilesIndex(
 }
 
 /**
- * The VS Data unit a datasheet's stat lines may be read from without its printed profiles: none for one battles read only
- * through those (`battleFromDatasheet`, or `agreeing` in a download saved before it).
- * A unit only VS Data defines, held as `vs:<unit>`, is that unit where the index holds its lines.
+ * None for a datasheet battles read only through its printed profiles (`battleFromDatasheet`, or
+ * `agreeing` in an older download).
  */
 export function vsUnitOf(index: VsProfilesIndex | undefined, catalogueId: string, entryId: string) {
   if (isVsOnlyEntry(entryId)) {

@@ -7,10 +7,7 @@ import { useOptimisticList } from './optimisticList'
 import { favouriteDatasheetsQuery } from './queries'
 import { useHydrated } from './useClientValue'
 
-/**
- * A unit's favourite, held under any of the entry IDs its book names it by (`listedAs`): taking it off clears each, and a new
- * one is held under the entry given.
- */
+/** Held under any of the entry IDs its book names it by (`listedAs`), so taking it off clears each. */
 export function unitFavourite(
   { favourites, toggleFavourite }: Pick<ReturnType<typeof useFavouriteDatasheets>, 'favourites' | 'toggleFavourite'>,
   entryId: string,
@@ -26,10 +23,8 @@ export function unitFavourite(
 }
 
 /**
- * Stable between favourite changes, so memoized picker rows only redraw when a heart actually changes.
- *
- * No server render loads favourite datasheets, and the offline cache can restore them before a screen hydrates,
- * so they read as still loading while hydrating: drawing them then would mismatch and redraw the whole screen.
+ * Stable between changes so memoized picker rows redraw only when a heart does, and loading while hydrating because the
+ * offline cache can restore them before then and mismatch the server's screen.
  */
 export function useFavouriteDatasheets(enabled = true) {
   const query = favouriteDatasheetsQuery()

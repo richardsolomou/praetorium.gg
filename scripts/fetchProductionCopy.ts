@@ -5,16 +5,11 @@ import { keptTables, listCopyQuery, seatedTables, writeListCopy } from './lib/pr
 import { overProductionSsh } from './productionCopy'
 
 /**
- * Keeps a private copy of every list players hold, gzipped, for local reports such as `scripts/listVerdicts.ts`, read in one
- * read-only snapshot of production's database (`writeListCopy` gives its format).
+ * Keeps a private copy of every list players hold, in one read-only snapshot. `--rows` reads a restored backup's `psql -qAt -v
+ * ON_ERROR_STOP=1` output instead of SSH, and leaves out who sits where in each battle.
  *
- *   pnpm exec tsx scripts/fetchProductionCopy.ts [file]                   reads production over SSH
- *   pnpm exec tsx scripts/fetchProductionCopy.ts --tables                 prints the tables it reads, one per line
- *   pnpm exec tsx scripts/fetchProductionCopy.ts --query                  prints the query, for a local psql
- *   pnpm exec tsx scripts/fetchProductionCopy.ts [file] --rows <file>     writes the copy from that psql's output
- *
- * The last three read a restored backup instead, as CI does: `psql -qAt -v ON_ERROR_STOP=1` runs the query.
- * They leave out who sits where in each battle, which only `scripts/savedBattlefields.ts` reads.
+ *   pnpm exec tsx scripts/fetchProductionCopy.ts [file] [--rows <psql output>]
+ *   pnpm exec tsx scripts/fetchProductionCopy.ts --tables | --query
  */
 const { values, positionals } = parseArgs({
   options: { tables: { type: 'boolean', default: false }, query: { type: 'boolean', default: false }, rows: { type: 'string' } },

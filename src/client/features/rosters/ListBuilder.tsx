@@ -120,21 +120,15 @@ type Props = {
   initialFaction?: RosterSetupFaction | null
   snapshotEdition?: Pick<CatalogueEdition, 'id' | 'name' | 'status'> | null
   /**
-   * A list as a battle froze it.
-   *
-   * The cards, the total and the detachments are the ones that were fielded rather
-   * than whatever the catalogue says today, and the price is only asked for when a
-   * unit is opened — a frozen list may be read on an instance that cannot price it
-   * at all.
+   * A list as a battle froze it: cards, total and detachments are the fielded ones, and the price is asked for only when
+   * a unit is opened, since this instance may not price it at all.
    */
   frozen?: FrozenRoster
   /**
-   * The faction a battle froze with an army whose rules version has since retired. The header names it, unlinked, since
-   * its reference pages left with the version; the catalogue now serves the army's IDs on the current rules, so an opened
-   * unit is read there, and the pane says so.
+   * The faction of an army whose rules version has retired: named unlinked, as its reference pages left with the
+   * version, while an opened unit is read on the current rules.
    */
   retiredFaction?: PresentedFaction
-  /** The owner's variant group this list belongs to, the base first. */
   variants?: readonly RosterVariant[]
   /** How this variant's saved row differs from its base's. */
   differences?: NamedRosterDifferences | null
@@ -150,12 +144,7 @@ type Props = {
   simulatorSource?: SimulatorRosterSource
   /** Resolve read-only details by saved id; false when the supplied picks are themselves the snapshot. */
   resolvePersistedRoster?: boolean
-  /**
-   * A visitor's list, which no account holds yet.
-   *
-   * Every draft goes to `onDraftChange` instead of the server, and saving it is
-   * `onSave`'s: the one thing a visitor cannot do here is keep the list.
-   */
+  /** A visitor's list: drafts go to `onDraftChange` instead of the server, and saving is `onSave`'s. */
   guest?: {
     onDraftChange: (draft: RosterDraft) => boolean
     onReviewedChange: (draft: RosterDraft, source: RosterDraft) => boolean
@@ -188,17 +177,7 @@ function announceSwitchToEdit(unitName: string) {
   toast(`Switched to Edit to add ${unitName}`, { id: 'switched-to-edit', duration: 3000 })
 }
 
-/**
- * Building a list from the catalogue rather than pasting one.
- *
- * Three panes: the book on the left, the roster in the middle, the selected unit's
- * loadout on the right. On a phone the roster is the whole screen and the other two
- * arrive as sheets, because the roster is the thing being read and the other two are
- * things being done to it.
- *
- * The price and the legality both come from the server, because the catalogue is
- * 90MB and the browser has no business holding it.
- */
+/** Prices and legality come from the server, because the catalogue is 90MB. */
 /** A Combat Patrol is a fixed force, read on a screen of its own; every other list is built here. */
 export function ListBuilder(props: Props) {
   return isPatrolList(props.initial) && !props.frozen ? <PatrolRoster {...props} /> : <PointsListBuilder {...props} />
@@ -274,7 +253,7 @@ function PointsListBuilder({
     updateLoadoutHistory,
   } = useRosterPanes({ path, workspacePath, picks })
   // A phone's pane covers the roster's header, where the roster guide ends on the actions menu, so the guide reaching it
-  // puts the pane away, as the battle screen turns to the side its guide points at.
+  // puts the pane away.
   useEffect(() => {
     if (wideWorkspace || showing === null) return
     const reveal = (event: Event) => {
@@ -299,8 +278,6 @@ function PointsListBuilder({
   const detachmentRules = useDetachmentRules(catalogueId, faction?.detachments, detachmentIds)
   const ruleOwners = useMemo(() => detachmentRuleOwners(catalogueId, faction), [catalogueId, faction])
   const currentRules = currentRulesFor(catalogueId, factionIndex?.factions ?? [])
-  // Read simplifies the owner's roster cards and loadouts without taking away
-  // their unit picker. Other readers still get the roster without builder controls.
   // Storage holds the only copy of the choice, so a roster opens in the mode last chosen.
   const viewPreferred = useStoredValue(READ_ONLY_PREFERENCE) === 'true'
   const building = editable && !viewPreferred
@@ -312,7 +289,6 @@ function PointsListBuilder({
   const pickerEnabled = workspaceMeasured && pickerOpen
 
   const savedId = initial.id
-  // Plans are saved to the signed-in player's account against a saved roster; a draft or a guest plans in memory only.
   const { plans: deploymentPlans, ownSave: keepPlansThroughSave } = useDeploymentPlans(
     savedId && me && !guest ? savedId : undefined,
     planning,
@@ -324,7 +300,6 @@ function PointsListBuilder({
 
   const setReadOnlyMode = (next: boolean) => {
     writeStoredValue(READ_ONLY_PREFERENCE, String(next))
-    // Viewing is reading the list as anybody else would, and the picker is not part of that.
     if (next && showing === 'picker') closePane()
   }
   const toggleWaivedRule = useCallback(
@@ -353,8 +328,8 @@ function PointsListBuilder({
     discoverySource,
     remindersPending: abilityAlerts.pending,
     reload: () => {
-      // The roster's own setup save, written to this device, can arrive here before the save returns: its units are still
-      // the ones the planner placed. Any other row, such as another tab's save in the meantime, starts the plans over.
+      // The roster's own setup save can arrive here before the save returns, with the units the planner placed; any
+      // other row starts the plans over.
       if (pendingSetupKey === draftKey(savedDraft(initial, prep))) keepPlansThroughSave()
       resetPicks(initial.picks)
       adoptSetup(rosterSetupOf(initial))
@@ -457,12 +432,10 @@ function PointsListBuilder({
     printDisabled: !frozenReference && (!priced || pricePending || priceLoading),
   }
   const rosterLoading = !frozen && priceLoading && picks.length > 0
-  // Read shows a unit's size and loadout without the controls that change them, so the pencils beside them switch to
-  // Edit, and so does adding a unit: a player adding to the list is building it, and gets the stepper and choices.
+  // The pencils beside a unit's size and loadout switch to Edit, and so does adding a unit.
   const reading = editable && !building
-  // A datasheet a reference page asked to add switches too, as it is added; the notice names the unit once the new
-  // pick has read its datasheet, since the request carries only its entry. It reads the stored preference rather than
-  // `reading`, because a page opened on the request can add before hydration hands the stored Read to the render.
+  // Reads the stored preference rather than `reading`, because a page opened on an add request can add before hydration
+  // hands the stored Read to the render.
   const switchedToAdd = useRef<string | null>(null)
   const onRequestedAdd = useCallback(
     (entryId: string) => {
@@ -529,8 +502,7 @@ function PointsListBuilder({
     [setPreview, setSelected, setShowing],
   )
   const previewUnit = useCallback((entryId: string, unitName: string) => inspect(catalogueId, entryId, unitName), [catalogueId, inspect])
-  // A preview reads as the list's next pick, so it shows what the detachment and the list would give it.
-  // A full list has no room for one more, so its preview goes without.
+  // A preview reads as the list's next pick, to show what the detachment and list would give it; a full list has no room for one.
   const previewPicks = useMemo(
     () =>
       preview && positioned.length < 100
@@ -577,9 +549,7 @@ function PointsListBuilder({
     [setPreview, setSelected, setShowing],
   )
   /**
-   * The unit's menu turns customise mode on and opens its pane, at its top. The mode is the open pane's, never the
-   * unit's: turning it on writes nothing, and a customised unit opens again as its readers see it. Read, a frozen list or
-   * a list taken in afresh ends it too. Further controls for the customisation hang on `customising`, never on
+   * Customise mode is the open pane's, never the unit's, so anything drawn for it hangs on `customising` and not on
    * `pick.custom`, which a customised unit keeps outside the mode.
    */
   const {
@@ -590,12 +560,9 @@ function PointsListBuilder({
     building && !frozen && showing === 'loadout' && preview === null && selected !== null ? picks[selected]?.key : undefined,
     takenIn,
   )
-  // The pane keeps its scroll from unit to unit, so the browser holds a section in place as the next unit's datasheet
-  // replaces the last. The menu's Customise on a unit the pane isn't showing draws the pane afresh instead, at its top,
-  // where the statline it changes first sits.
+  // The pane keeps its scroll from unit to unit, so Customise on a unit it isn't showing draws it afresh, at the statline it changes first.
   const [paneDrawn, setPaneDrawn] = useState(0)
-  // Read from a ref so the menu's handlers keep one identity as the selection moves, and the unit cards they reach
-  // aren't drawn again on every selection.
+  // Read from a ref so the menu's handlers keep one identity as the selection moves, and the unit cards aren't redrawn.
   const pane = useRef({ selected, showing, preview, takenIn })
   useLayoutEffect(() => {
     pane.current = { selected, showing, preview, takenIn }
@@ -611,8 +578,7 @@ function PointsListBuilder({
     },
     [selectUnit, startCustomising],
   )
-  // The unit's menu asks before removing a customisation. Asked while that unit is open in customise mode, the mode and
-  // the pane stay, showing it as printed, and focus goes back to the menu's button.
+  // Asked while that unit is open in customise mode, the mode and the pane stay, showing it as printed.
   const [removingCustom, setRemovingCustom] = useState<{ key: number; takenIn: number } | null>(null)
   // A list taken in afresh numbers its units anew, so the key asked about may since name another unit.
   const removingAt = removingCustom && removingCustom.takenIn === takenIn ? picks.findIndex((pick) => pick.key === removingCustom.key) : -1
@@ -695,8 +661,7 @@ function PointsListBuilder({
     onFactionChanged: () => setSelected(null),
   })
 
-  // A frozen list carries everything its cards print, which is what lets an opponent
-  // read it on an instance that has never loaded this catalogue.
+  // A frozen list carries everything its cards print, so it reads on an instance that never loaded this catalogue.
   const army = frozen
     ? 'ready'
     : armyAvailability(
@@ -777,19 +742,16 @@ function PointsListBuilder({
   const over = enforces(waivedRules, 'points-limit') && (frozen ? frozen.points > budget : Boolean(priced && priced.points > budget))
   const illegal = !frozen && Boolean(priced && (blockingErrors(priced.errors, waivedRules).length || priced.detachmentError))
 
-  // The shelves draw a card per datasheet; the header says how many units the list
-  // brings, which is the same fold the library and the battle count it by.
+  // The shelves draw a card per datasheet; the header counts units by the same fold as the library and the battle.
   const fieldedUnitCount = frozen ? attachedUnitCount(frozen.units) : attachedUnitCount(picks)
   const frozenSelected = frozen && selected !== null ? (frozen.units[selected] ?? null) : null
-  // Frozen selections are what a datasheet is applied to; a log written without them
-  // leaves cards that say what was fielded and nothing to open behind them.
+  // A log written without selections leaves nothing to apply a datasheet to, so its cards open nothing.
   const loadoutAvailable = !frozen || picks.length > 0
   // The units the selected transport starts with whose Scouts move it makes, by the embarks its card shows.
   const selectedScoutsFor =
     selected === null ? undefined : (frozen ? frozenEmbarks?.get(selected) : embarks?.get(selectedPick?.key ?? -1))?.scoutsFor
   // A frozen unit its rules version can no longer build reads as the battle recorded it.
   const fieldedFallback = frozenSelected && (priceFailed || (!priceLoading && !pricePending && !selectedUnit)) ? frozenSelected : null
-  // A unit no price answered for draws nothing more until one does, rather than loading for good.
   const selectedUnitUnpriced = selected !== null && !selectedUnit && !fieldedFallback && !frozen && priceUnanswered
   const selectedUnitLoading = selected !== null && !selectedUnit && !fieldedFallback && !selectedUnitUnpriced
   const waivers = waivedFormatRules(limit, waivedRules, pointsBudget)
@@ -1253,8 +1215,7 @@ function PointsListBuilder({
                               { custom: selectedPick?.custom }
                             : {
                                 custom: selectedPick?.custom,
-                                // A price kept from before a failed one may cost the unit at other models or wargear, so its
-                                // points take no typed total until the list is priced again.
+                                // After a failed price the kept one may be for other models or wargear, so its points take no typed total.
                                 onChange: customising && !priceOutOfDate ? (custom) => edit.customise(selected, custom) : undefined,
                                 settled: !pricePending,
                               }
@@ -1349,8 +1310,7 @@ function PointsListBuilder({
           saveFailed={save.isError}
           saving={save.isPending}
           onRetrySave={() => save.mutate()}
-          // Saving is only ever asked for here: the draft already follows every edit, and
-          // this hands over the one the screen shows rather than the last settled one.
+          // The draft follows every edit, so this hands over the one on screen rather than the last settled one.
           onSave={
             guest
               ? () => {
@@ -1420,8 +1380,8 @@ function PointsListBuilder({
         {combatRoster ? <RosterSimulator roster={combatRoster} startWithRosters={compareTargets} onClose={closeCombat} /> : null}
         {planning ? (
           <PlanDeploymentDialog
-            // A placeholder price stands for picks by datasheet alone, so a squad can wear a deleted squad's bases until the
-            // list is repriced: the planner waits for the real price rather than prune a placement against them.
+            // A placeholder price stands for picks by datasheet alone, so the planner waits for the real one rather than
+            // prune placements against a deleted squad's bases.
             roster={{ catalogueId, detachmentIds, picks: positioned, units: priced && !pricePending ? units : undefined }}
             priceFailed={priceFailed}
             disposition={priced?.disposition ?? disposition}

@@ -1,12 +1,10 @@
 /**
- * `tsx scripts/prepareLiveCatalogue.ts <target> [--publish]` follows upstream from the target's published live
- * catalogue, as a replica's refresh does, and prepares the result for this checkout's compiler, so the release's new
- * replica downloads its catalogue instead of compiling it. With `--publish`, which only releases pass, it publishes
- * the refreshed catalogue for the replica to start from. RELEASE_JOB names this run's release job when it runs beside
- * this one: publishing waits for it, since a failed release would leave the running version without an archive it can use.
+ * Prepares a target's live catalogue for this checkout's compiler, so a release's new replica downloads it instead of compiling.
+ * `--publish`, for releases only, waits for the release job RELEASE_JOB names, since a failed release would leave the running
+ * version without an archive it can use.
  *
- * `tsx scripts/prepareLiveCatalogue.ts --pinned` prepares the pinned snapshot, which a replica starts from when the
- * live catalogue is unavailable.
+ *   tsx scripts/prepareLiveCatalogue.ts <target> [--publish]
+ *   tsx scripts/prepareLiveCatalogue.ts --pinned    the pinned snapshot, which a replica starts from without a live catalogue
  */
 import fs from 'node:fs'
 import os from 'node:os'

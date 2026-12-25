@@ -13,8 +13,8 @@ export const terrainMatchupIds = (dispositions: readonly string[]) => {
 }
 
 /**
- * The matchups whose layouts a battle may be played on: the Colosseum's and Combat Patrol's at King of the Colosseum, the
- * Combat Patrol pack's own on that pack, and otherwise the layouts printed for its two Force Dispositions.
+ * The Colosseum's and Combat Patrol's at King of the Colosseum, the Combat Patrol pack's own on
+ * that pack, and otherwise the layouts printed for its two Force Dispositions.
  */
 export function battlefieldMatchupIds(battle: { kotc: boolean; missionPackId: string | null }, dispositions: readonly string[]) {
   if (battle.kotc) return KOTC_BATTLEFIELD_MATCHUP_IDS

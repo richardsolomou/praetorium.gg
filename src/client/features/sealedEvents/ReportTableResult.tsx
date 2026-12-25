@@ -12,7 +12,6 @@ import { useSealedEventRefresh } from './sealedEvent'
 
 const validScore = (text: string) => /^\d{1,3}$/.test(text)
 
-/** Records a game's final score when it wasn't tracked here, as at a venue without a phone at every table. */
 export function EnterScore({
   title,
   label,
@@ -70,7 +69,6 @@ export function EnterScore({
   )
 }
 
-/** A tournament table's score, for a game that wasn't tracked here. */
 export function ReportTableResult({
   token,
   eventToken,

@@ -22,9 +22,8 @@ export const MISSION_SELECTION_KINDS = [
 export type MissionSelectionKind = (typeof MISSION_SELECTION_KINDS)[number]
 
 /**
- * Actions that place one of your operation markers, with the first battle round each can be performed and which
- * earlier places the card rules out: any it ever marked ("not decoyed", "not yet trapped"), only those where its
- * marker still stands ("does not have any of your operation markers"), or none.
+ * The first battle round each can be performed, and which earlier places the card rules out: any it ever marked ("not decoyed"), only
+ * those where its marker still stands, or none.
  */
 export const MARKER_PLACEMENTS = {
   decoy: { fromRound: 1, excludes: 'ever' },
@@ -35,7 +34,7 @@ export const MARKER_PLACEMENTS = {
 } as const satisfies Record<string, { fromRound: number; excludes: 'ever' | 'standing' | 'none' }>
 export type MarkerPlacementKind = keyof typeof MARKER_PLACEMENTS
 export const isMarkerPlacement = (kind: MissionSelectionKind): kind is MarkerPlacementKind => kind in MARKER_PLACEMENTS
-/** An action the player may take, so the board offers it on its card without asking. */
+/** Offered on its card without asking. */
 export const isOptionalSelection = (kind: MissionSelectionKind) => kind === 'sensor-sweep'
 export type MissionUnitRef = { playerId: string; unitKey: string; rosterSeq: number }
 export type MissionObjectiveRef = { key: string; name: string }
@@ -57,7 +56,7 @@ export type MissionSelection =
   | { kind: MarkerPlacementKind; targets: MissionObjectiveRef[]; confirmed: boolean }
   | { kind: 'surveil'; markers: MissionMarkerRef[] }
 
-/** `joined` names the leaders and support attached to the unit called `name`, which the game counts as one unit with it. */
+/** `joined` names the leaders and support attached to it, which the game counts as one unit with it. */
 export type SavedMissionUnit = MissionUnitRef & { name: string; joined: string[]; memberKeys: string[] }
 export type SavedMissionSelection = {
   cardKey: string
@@ -68,7 +67,7 @@ export type SavedMissionSelection = {
   turnSeq: number
   expired: boolean
   beaconDestroyed?: true
-  /** Marker keys of this record removed by a Sensor Sweep or Surveil the Foe, with the round of removal. */
+  /** Markers a Sensor Sweep or Surveil the Foe removed, with the round of removal. */
   removedMarkers?: Record<string, number>
   selection: MissionSelection
   units: SavedMissionUnit[]
@@ -136,7 +135,7 @@ function missionSelectionPrompts(state: BattleState, player: PlayerState, card: 
   }
 }
 
-/** Choices a side can record now. Each is optional table tracking, so none holds up the turn. */
+/** Each is optional table tracking, so none holds up the turn. */
 export function openMissionSelections(state: BattleState, player: PlayerState): MissionSelectionPrompt[] {
   if (state.pendingSettlement) return []
   const cards = [...(player.primaryCard ? [player.primaryCard] : []), ...player.secondaries]
@@ -175,7 +174,7 @@ export function operationMarkers(state: BattleState): OperationMarker[] {
   )
 }
 
-/** The record that placed a marker; an older Locate and Deny reference without `seq` names its area alone. */
+/** An older Locate and Deny reference without `seq` names its area alone. */
 const placedBy = (saved: SavedMissionSelection, marker: MissionMarkerRef) =>
   (marker.seq === undefined ? saved.selection.kind === 'locate-and-deny' : saved.seq === marker.seq) &&
   placedAt(saved.selection).some((place) => place.key === marker.key)
@@ -188,7 +187,7 @@ const sameMarker = (marker: OperationMarker, ref: MissionMarkerRef) =>
 
 export const remainingOperationMarkers = (state: BattleState) => operationMarkers(state).filter((marker) => marker.removedRound === null)
 
-/** Places a card cannot choose again: consecrated objectives, and those its marker action rules out. */
+/** Consecrated objectives, and those the card's marker action rules out. */
 export function markedObjectives(player: PlayerState, cardKey: string, kind: MissionSelectionKind): MissionObjectiveRef[] {
   const excludes = kind === 'consecrate' ? 'ever' : isMarkerPlacement(kind) ? MARKER_PLACEMENTS[kind].excludes : 'none'
   if (excludes === 'none') return []

@@ -6,10 +6,7 @@ import type { RosterPick } from '../../../../core/roster'
 /** Legends and Crucible datasheets stay out of every new-unit offer until the picker's chip for them is on. */
 export const shownKind = (kind: NonMatchedPlayKind | undefined, active: ReadonlySet<string>) => !kind || active.has(kind)
 
-/**
- * A saved loadout as this roster would take it, its own unit first and any attached units after;
- * `points` is undefined while it is being priced.
- */
+/** Its own unit first and any attached units after; `points` is undefined while it is being priced. */
 export type PickerLoadout = { id: string; name: string; picks: readonly [RosterPick, ...RosterPick[]]; points?: number | null }
 
 export const isAttachedUnit = (loadout: Pick<PickerLoadout, 'picks'>) => loadout.picks.length > 1
@@ -17,10 +14,7 @@ export const isAttachedUnit = (loadout: Pick<PickerLoadout, 'picks'>) => loadout
 export const loadoutNoun = (loadout: Pick<PickerLoadout, 'picks'> | null) =>
   loadout && isAttachedUnit(loadout) ? 'attached unit' : 'loadout'
 
-/**
- * A book's units as the picker lists them, one row each, and the row each of a unit's entry IDs reads as (`listedAs`): a
- * favourite, a collection and a saved loadout can hold any of them.
- */
+/** A favourite, a collection and a saved loadout can hold any of a unit's entry IDs, so each reads as its one row (`listedAs`). */
 export function unitRows<U extends { id: string; listedAs?: string }>(units: readonly U[]) {
   const ids = groupBy(units, (unit) => unit.listedAs ?? unit.id)
   const listed = new Map([...ids].flatMap(([row, group]) => group.map((unit) => [unit.id, row] as const)))
@@ -47,11 +41,8 @@ type Options<U> = {
 }
 
 /**
- * What the picker lists: datasheets, each with the saved loadouts it holds.
- *
- * A loadout stands in for its datasheet, so a search or filter that keeps the datasheet keeps it
- * too, and a search for its own name brings its datasheet along. Loadouts with a datasheet the book
- * does not offer are returned apart, so the picker can say why rather than drop them.
+ * A search or filter that keeps a datasheet keeps its loadouts, and one that finds a loadout brings its datasheet;
+ * loadouts the book has no datasheet for are returned apart, so the picker can say why.
  */
 export function pickerRows<U extends { id: string; points: number | null }>({
   units,
@@ -84,9 +75,8 @@ export function pickerRows<U extends { id: string; points: number | null }>({
 const listed = (rows: ReturnType<typeof pickerRows>) => rows.units.length + rows.unavailable.length
 
 /**
- * What turning each filter that is off on would do to the picker's list, as `pickerRows` would list it beside the filters
- * already on, so a datasheet a loadout keeps counts too. A filter that hides counts what it leaves; one that shows more,
- * such as Legends, counts only what it brings.
+ * Counted as `pickerRows` would list it beside the filters already on; a filter that hides counts what it leaves, one
+ * that shows more, such as Legends, only what it brings.
  */
 export function pickerFilterCounts<U extends { id: string; points: number | null }, F extends string>({
   filters,

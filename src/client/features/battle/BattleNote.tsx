@@ -4,9 +4,6 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { type Command, NOTE_MAX_LENGTH } from '../../../core/battle'
 
-/**
- * A line of the table's own record, added to the battle events every reader of the battle sees.
- */
 export function BattleNote({
   focusRequest,
   onClose,
@@ -20,7 +17,7 @@ export function BattleNote({
 }) {
   const [text, setText] = useState('')
   const box = useRef<HTMLTextAreaElement>(null)
-  // The draft stays mounted when the table switches tabs. Focus it whenever the pencil reveals it.
+  // The draft stays mounted while hidden, so it is focused whenever the pencil reveals it.
   useEffect(() => {
     if (focusRequest > 0) box.current?.focus()
   }, [focusRequest])

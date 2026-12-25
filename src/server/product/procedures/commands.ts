@@ -202,8 +202,8 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
         value,
       )
       if (league) {
-        // A league plays its fixtures one on one, and a group runs one league at a time.
-        // Its chess clock and dates are the league's own.
+        // A league plays its fixtures one on one, a group runs one league at a time, and the league sets its own chess clock and
+        // dates.
         if (
           (input.format ?? '1v1') !== '1v1' ||
           input.ownerPlays ||
@@ -506,8 +506,8 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
     if (input.round !== latest + 1 || input.round > event.rounds) return 'stale'
     for (const pairing of pairings) if (pairing.round === latest && !(await pairingFinished(tx, pairing))) return 'not-ready'
     if (event.teamSize !== undefined && !(await squadRoundPaired(tx, { ...event, teamSize: event.teamSize }, latest))) return 'not-ready'
-    // Every entrant who sealed a list and hasn't dropped sits at exactly one table, and at most one sits the round out; at
-    // a team tournament every team does.
+    // Every entrant who sealed a list and hasn't dropped, or at a team tournament every team, sits at one table, and at most one
+    // sits the round out.
     const players =
       event.teamSize === undefined
         ? (await sealedEventEntriesFor(tx, event.id))
@@ -1293,9 +1293,8 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
       (state, command) => {
         if (command.kind === 'set-battle-group' && command !== counts) return 'a group is chosen during setup'
         const refusal = commandRefusal(state, input.userId, command, command.kind === 'fix-battlefield' || command.kind === 'fix-clock')
-        // Sealing strips a list's saved ID, so a sealed list with no units reads as faction-only, and each
-        // attach-roster runs before lock-sealed-event-rosters marks the table sealed. The server built these
-        // lists from accepted entries, so that refusal never applies here.
+        // Sealing strips a list's saved ID, so one with no units reads as faction-only, but the server built these lists from
+        // accepted entries, so that refusal never applies.
         if (command.kind === 'attach-roster' && refusal?.code === 'faction-only-army') return null
         return refusal?.message ?? null
       },

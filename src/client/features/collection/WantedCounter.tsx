@@ -2,7 +2,6 @@ import { MAX_COLLECTION_MODELS } from '../../../core/collection'
 import { ModelCounter } from '../../components/ModelCounter'
 import { useCollectionWantedMutation } from '../../useCollection'
 
-/** How many models of a datasheet the player wants, saved as it changes. */
 export function WantedCounter({
   entryId,
   wanted,

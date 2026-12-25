@@ -9,10 +9,8 @@ import { BattleShelf } from '../battles/BattleShelf'
 import { BattleLines } from '../battles/BattleLines'
 import { eventFullName, eventLink } from '../sealedEvents/sealedEvent'
 
-/** An event that has accepted the player and is still waiting for their list. */
 export type RosterDue = Parameters<typeof eventFullName>[0] & Parameters<typeof eventLink>[0]
 
-/** A league game in one of the player's groups that nobody has started yet. */
 export type LeagueGameDue = {
   groupToken: string
   groupName: string
@@ -22,12 +20,11 @@ export type LeagueGameDue = {
   overdue: boolean
 }
 
-/** How many games in progress the section shows, the first as a plate and the rest as rows, before its link to the rest. */
 const GAMES_SHOWN = 2
 
 /**
- * Everything waiting on the player, most pressing first: games they are in the middle of, the latest as a plate, then league
- * games past their deadline, lists an event needs, league games still to play, games left untouched, and friend requests.
+ * Most pressing first: games under way, league games past their deadline, lists an event needs, league games still to play,
+ * untouched games, then friend requests.
  */
 export function HomeInProgress({
   games,
@@ -47,7 +44,6 @@ export function HomeInProgress({
   rostersDue: readonly RosterDue[]
   leagueGames: readonly LeagueGameDue[]
   friendRequests: number
-  /** A control at the heading's right. */
   action?: ReactNode
 }) {
   const moment = useMoment()
@@ -79,10 +75,7 @@ export function HomeInProgress({
   return (
     <section data-home-in-progress>
       <SectionHeading title="In progress" count={games.length + errands} action={action} />
-      {/*
-       * The plate, the games after it as cards, then the tasks as hairline rows, all one ruled list: each part lies over
-       * the rule above it, so the cards' coloured rules meet the tasks' plain ones without doubling.
-       */}
+      {/* Each part lies over the rule above it, so the cards' coloured rules meet the tasks' plain ones without doubling. */}
       <div className="phone-bleed card-stack">
         {lead ? <BattleShelf name="Your games" lead battles={[lead]} viewerId={viewerId} onDelete={onDelete} /> : null}
         {others.length ? (

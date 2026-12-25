@@ -6,7 +6,6 @@ import { BattleFeedList } from '../battles/BattleFeedList'
 import { BattleFilters } from '../battles/BattleFilters'
 import { battleFilterOf, type BattleListSearch } from '../battles/battleSearch'
 
-/** Every battle a profile's reader may watch its player in, narrowed from the player's seat the way the battles page narrows a reader's own. */
 export function PlayerBattles({
   userId,
   search,
@@ -20,7 +19,6 @@ export function PlayerBattles({
   search: BattleListSearch
   order?: BattleOrder
   onChange: (next: BattleListSearch, order: BattleOrder | undefined) => void
-  /** Who the player has played, as the record offers them. */
   opponents: readonly Facet[]
   signedIn: boolean
   empty: string

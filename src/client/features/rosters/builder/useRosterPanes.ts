@@ -15,10 +15,7 @@ type RosterLocationState = { rosterPane?: RosterPaneHistory }
 
 type PaneUnit = { selectedKey: number; mount?: string; position?: number }
 
-/**
- * The position in `picks` of the unit a loadout entry names, or -1. Each mount of a roster numbers its units afresh, so
- * an entry an earlier mount wrote, such as one gone back to from a datasheet, names its unit by position instead.
- */
+/** Each mount of a roster numbers its units afresh, so an entry an earlier mount wrote names its unit by position instead. */
 export function paneUnitIndex(pane: PaneUnit, picks: readonly { key: number }[], mount: string) {
   if (pane.mount === undefined || pane.mount === mount) return picks.findIndex((pick) => pick.key === pane.selectedKey)
   return pane.position !== undefined && pane.position >= 0 && pane.position < picks.length ? pane.position : -1
@@ -35,8 +32,8 @@ export function useRosterPanes({ path, workspacePath, picks }: { path: string; w
   const [selected, setSelected] = useState<number | null>(null)
   const [preview, setPreview] = useState<{ catalogueId: string; entryId: string; name: string } | null>(null)
   const [showing, setShowing] = useState<'picker' | 'loadout' | null>(null)
-  // The server draws the desktop workspace; the browser corrects it before the first paint.
-  // `roster-wide` in styles.css, from which the picker joins as a third column.
+  // The server draws the desktop workspace, corrected before the first paint; this width is `roster-wide` in styles.css,
+  // from which the picker joins as a third column.
   const wideWorkspace = useMediaQuery('(min-width: 1172px)', true)
   const loadoutInline = useMediaQuery(LOADOUT_INLINE, true)
   const workspaceMeasured = useHydrated()
@@ -54,12 +51,8 @@ export function useRosterPanes({ path, workspacePath, picks }: { path: string; w
   /** The history entry this workspace opened on, which nothing here may step behind. */
   const openedAt = useRef(router.history.location.state.__TSR_index)
   /*
-   * Leave the pane entry, keeping `next` open behind it.
-   *
-   * Stepping back is only safe over an entry stacked on top of the one this workspace
-   * opened on. A restored tab, a reload or a shared link mounts straight onto an open
-   * pane, and what sits behind that belongs to whatever opened the roster — the same
-   * step would leave the roster altogether. That entry is replaced in place instead.
+   * Stepping back is only safe over an entry stacked on the one this workspace opened on; a restored tab, a reload or a
+   * shared link mounts straight onto an open pane, so that entry is replaced in place instead.
    */
   const backFromPane = useCallback(
     (next: RosterPaneHistory | null = null) => {
@@ -134,8 +127,8 @@ export function useRosterPanes({ path, workspacePath, picks }: { path: string; w
     if (selectedIndex !== -1) {
       setPreview(null)
       setSelected(selectedIndex)
-      // From here on the entry names the unit by this mount's key, which follows it while units are removed or moved, and
-      // by where the unit now sits, which the next mount reads; an entry reached by Forward can predate a deletion.
+      // The entry then names the unit by this mount's key and by where it now sits, which the next mount reads; one
+      // reached by Forward can predate a deletion.
       if (paneHistory.mount !== mount || paneHistory.position !== selectedIndex) {
         pushPaneHistory({ ...paneHistory, selectedKey: picks[selectedIndex]!.key })
       }
@@ -156,10 +149,7 @@ export function useRosterPanes({ path, workspacePath, picks }: { path: string; w
     }
   }, [backFromPane, paneHistory])
 
-  /**
-   * Leave every pane, including a preview stacked over the picker on a narrow screen, so the roster shows beneath; one
-   * step back would land on the picker that opened the preview.
-   */
+  /** Includes a preview stacked over the picker on a narrow screen, where one step back would land on the picker. */
   const closeAllPanes = useCallback(() => {
     const stacked =
       paneHistory?.pane === 'loadout' &&
@@ -188,9 +178,7 @@ export function useRosterPanes({ path, workspacePath, picks }: { path: string; w
     [backFromPane, loadoutInline, paneHistory, pushPaneHistory],
   )
 
-  // A pane the workspace is wide enough to draw in place no longer needs a history
-  // entry of its own. The widths are the desktop defaults until the workspace is
-  // measured, so a mount that lands on an open pane has to wait for that.
+  // The widths are the desktop defaults until the workspace is measured, so a mount that lands on an open pane has to wait for that.
   useEffect(() => {
     if (!paneHistory || !workspaceMeasured) return
     const becameInline = paneHistory.pane === 'picker' ? wideWorkspace : loadoutInline

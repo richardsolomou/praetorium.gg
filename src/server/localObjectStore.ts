@@ -58,7 +58,7 @@ export function localObjectStore(root: string) {
   }
 }
 
-/** The on-disk store a local development stack uses in place of R2, shaped like `r2Objects`; null outside one. */
+/** Null outside a local development stack. */
 export function localDevelopmentObjects(environment: NodeJS.ProcessEnv) {
   if (environment.PRAETORIUM_LOCAL_DEV !== 'true') return null
   const root = environment.LOCAL_OBJECT_DIR

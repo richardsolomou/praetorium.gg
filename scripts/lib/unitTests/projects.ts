@@ -13,9 +13,8 @@ const changesItsWorker = /\bvi\.(?!fn\b|mocked\b|waitFor\b)|\bprocess\.(?:env|ch
 const setup = (name: string) => path.join(import.meta.dirname, `${name}.ts`)
 
 /**
- * The unit tests, grouped by what their source says they change, so that files can share worker processes: loading its
- * modules again costs a file far more than its tests do. A `plain` file reuses every module the last one loaded. A file
- * that mocks, stubs or needs a DOM loads our modules again, and keeps only the packages.
+ * Files share worker processes because loading modules costs far more than the tests; one that mocks, stubs or needs a DOM loads
+ * ours again and keeps only the packages.
  */
 export function unitProjects(root: string): TestProjectInlineConfiguration[] {
   const groups = new Map<string, string[]>()

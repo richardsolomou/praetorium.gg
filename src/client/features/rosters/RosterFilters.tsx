@@ -66,7 +66,6 @@ export function DiscoverSortMenu({ trending, onChange }: { trending: boolean; on
   )
 }
 
-/** The order a roster list is shown in, for the library and the friends' and public rosters alike. */
 export function RosterSortMenu({ value, onChange }: { value: RosterSort; onChange: (sort: RosterSort) => void }) {
   const label = SORT_GROUPS.flatMap((group) => group.items).find((item) => item.value === value)?.label ?? ''
   return (
@@ -101,7 +100,6 @@ const GROUPINGS: { label: string; value: RosterGrouping }[] = [
   { label: 'By play', value: 'play' },
 ]
 
-/** What a roster list is gathered under, each group keeping the chosen sort. */
 export function RosterGroupMenu({ value, onChange }: { value: RosterGrouping; onChange: (grouping: RosterGrouping) => void }) {
   const label = GROUPINGS.find((item) => item.value === value)?.label ?? ''
   return (
@@ -149,10 +147,7 @@ type FilterableFaction = Parameters<typeof factionSelectGroups>[0][number] & {
   detachments: readonly { id: string; name: string }[]
 }
 
-/**
- * The faction and detachment filters of `rosters`, each list under the faction it is filed under now (`factionOf`), so one
- * saved on an older book still finds its faction.
- */
+/** Lists are filed under the faction `factionOf` gives now, so one saved on an older book still finds its faction. */
 export function rosterArmyDimensions<R extends { catalogueId: string; detachmentIds: readonly string[] }>(
   rosters: readonly R[],
   factionOf: (roster: R) => { id: string } | undefined,
@@ -191,10 +186,7 @@ function rosterFactionDimension(
   }
 }
 
-/**
- * The detachments `rosters` use, each saying how many, under the faction heading Discover shows them under. Chapters
- * share their base book's detachment IDs, so a detachment goes under the faction most of the lists using it are for.
- */
+/** Chapters share their base book's detachment IDs, so a detachment goes under the faction most of the lists using it are for. */
 function rosterDetachmentDimension(
   rosters: readonly { catalogueId: string; detachmentIds: readonly string[] }[],
   factions: readonly FilterableFaction[],
@@ -238,5 +230,4 @@ function rosterDetachmentDimension(
 /** The heading, after every faction's, for detachments that no faction offers any more. */
 const OTHER_DETACHMENTS = 'Other'
 
-/** Why a filter value or tag chip that counts its lists beside the other filters cannot be chosen. */
 export const NO_MATCHES_BESIDE_FILTERS = 'No lists match this beside your other filters.'

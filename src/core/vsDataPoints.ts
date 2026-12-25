@@ -1,7 +1,7 @@
 import { lookupPoints, type PointsLookup, type PointsRef, type PointsSnapshot as WholeSnapshot, sameMix } from 'vs-data/points'
 import type { PointsCost, PointsSnapshot } from './vsDataConstruction'
 
-/** The first snapshot that prices the reference: the update's own, then its Legends companion. */
+/** The update's own snapshot first, then its Legends companion. */
 export function pointsAt(snapshots: readonly PointsSnapshot[], ref: PointsRef): PointsLookup {
   let first: PointsLookup = { ok: false, reason: 'unknown-faction' }
   for (const [at, snapshot] of snapshots.entries()) {
@@ -14,7 +14,7 @@ export function pointsAt(snapshots: readonly PointsSnapshot[], ref: PointsRef): 
   return first
 }
 
-/** Every cost row of the unit's tier for that copy, so a caller can tell compositions apart. */
+/** All of the copy's tier, so a caller can tell compositions apart. */
 export function unitCostRows(snapshots: readonly PointsSnapshot[], faction: string, unit: string, copy = 1): PointsCost[] | null {
   for (const snapshot of snapshots) {
     const found = snapshot.factions.find((candidate) => candidate.id === faction)?.units.find((candidate) => candidate.id === unit)
@@ -23,19 +23,17 @@ export function unitCostRows(snapshots: readonly PointsSnapshot[], faction: stri
   return null
 }
 
-/** Whether a cost row names the army, Detachment or other army it is for, rather than nothing or the models it holds. */
+/** Rather than nothing, or the models it holds. */
 export const circumstance = (composition: string | undefined) =>
   composition !== undefined &&
   (composition.startsWith('in an army of ') || /^in the .+ Detachment$/.test(composition) || composition.startsWith('as '))
-/** Whether two names are the same once case, spacing and punctuation are set aside. */
+/** Case, spacing and punctuation set aside. */
 export const sameName = (left: string, right: string) =>
   left.toLowerCase().replace(/[^a-z0-9]/g, '') === right.toLowerCase().replace(/[^a-z0-9]/g, '')
 
 /**
- * Which of a unit's cost rows at one size applies in a list with `detachments`, of an army that `armies` names: the row
- * naming one of those Detachments, else the one naming that army, else the one for another army (`as …`), else the one
- * whose `mix` the unit's model counts are, or, in a release without mixes, the one naming the unit's `models`, else the
- * one row naming none of these. Rows that leave it open, such as two model mixes at a size priced differently, give none.
+ * In order: a row naming one of the list's Detachments, its army, another army (`as …`), the unit's `mix` (or `models` in a
+ * release without mixes), then the one row naming none of these; rows that leave it open give none.
  */
 export function costRowFor(
   rows: readonly PointsCost[],

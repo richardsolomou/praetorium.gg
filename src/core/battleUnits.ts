@@ -9,16 +9,13 @@ export const UNIT_FORMATIONS = ['battlefield', 'strategic-reserves', 'deep-strik
 export type UnitFormation = (typeof UNIT_FORMATIONS)[number]
 
 /**
- * Half the points limit, rounded down: an odd custom budget would otherwise freeze a fractional limit, which the
- * attach-roster schema refuses. Unit points are whole, so reserves fit under half exactly when they fit under the floor.
+ * Floored because the attach-roster schema refuses a fraction; unit points are whole, so reserves fit under half exactly when they fit
+ * under the floor.
  */
 export const strategicReserveLimit = (pointsLimit: number) => Math.floor(pointsLimit / 2)
 const startsInStrategicReserves = (formation: UnitFormation) => formation === 'strategic-reserves' || formation === 'deep-strike'
 
-/**
- * Whether the battle reads a unit as on the table. A unit set up in Deep Strike counts as there: players set it down on
- * the table without telling the app, so it stays in every unit choice, the simulator and the CP its abilities gain.
- */
+/** A unit in Deep Strike counts as on the table, since players set it down without telling the app. */
 export const onTheTable = (unit: Pick<UnitState, 'formation'>) => unit.formation === 'battlefield' || unit.formation === 'deep-strike'
 
 type ReserveUnit = Pick<
@@ -50,10 +47,7 @@ export function transportLabel(units: readonly Pick<UnitState, 'key' | 'name' | 
 
 type Carrier = Pick<UnitState, 'transportRule' | 'transportCapacity' | 'wargear'> & Partial<Pick<UnitState, 'modelLines' | 'lines'>>
 
-/**
- * What a transport carries that a load can hang on: its wargear and its standing models, as a Tidewall Shieldline's
- * load grows while its Tidewall Defence Platform stands.
- */
+/** Its wargear and standing models, as a Tidewall Shieldline's load grows while its Tidewall Defence Platform stands. */
 function equipmentOf(transport: Carrier) {
   if (!transport.wargear && !transport.modelLines) return undefined
   const models = (transport.modelLines ?? []).map((line, at) => ({ name: line.name, count: transport.lines?.[at]?.alive ?? line.models }))
@@ -61,24 +55,18 @@ function equipmentOf(transport: Carrier) {
 }
 
 type Split = Pick<UnitState, 'key' | 'splitFrom'>
-/** The half of a split unit that starts in the transport that split it, which keeps the unit's key and place. */
+/** The half that keeps the unit's key and place, and starts in the transport that split it. */
 export const isFirstHalf = (unit: Split) => unit.splitFrom?.key === unit.key
 export const isSecondHalf = (unit: Split) => unit.splitFrom !== undefined && unit.splitFrom.key !== unit.key
 
-/**
- * The key of the fielded unit a battle unit comes from: its own, or for either half of a split unit the one it was fielded
- * as. Every reader finds a unit's place in the list through it, as a second half stands after the list's units.
- */
+/** Every reader finds a unit's place in the list through this, as a second half stands after the list's units. */
 export const splitOriginKey = (unit: Split) => unit.splitFrom?.key ?? unit.key
 
-/** The place in its army a battle unit was fielded at, which a split unit's first half keeps, or -1 where the army holds no such unit. */
+/** -1 where the army holds no such unit. */
 export const fieldedPlace = (units: readonly Pick<UnitState, 'key'>[], unit: Split) =>
   units.findIndex((candidate) => candidate.key === splitOriginKey(unit))
 
-/**
- * Why a split unit's half cannot make this move in setup: its first half stays in the transport that split it until the unit
- * is rejoined, and its second starts anywhere but there, as the rule says the other half starts in another one.
- */
+/** The first half stays in the transport that split it until the unit is rejoined, and the second starts anywhere but there. */
 export function splitMoveRefusal(
   units: readonly UnitState[],
   attached: readonly UnitState[],
@@ -95,7 +83,6 @@ export function splitMoveRefusal(
   return null
 }
 
-/** What a transport holds if these passengers ride in it, or why they cannot. */
 export function transportLoadOf(
   transport: Carrier | undefined,
   passengers: readonly (Passenger & Partial<Pick<UnitState, 'key' | 'attachedTo' | 'embarksWithBodyguard' | 'embarkedSpace'>>)[],
@@ -112,7 +99,7 @@ export function transportLoadOf(
   )
 }
 
-/** How full a transport is with these passengers, as a player reads it, or null when its capacity is unknown. */
+/** Null when the transport's capacity is unknown. */
 export function transportAboard(transport: Carrier | undefined, passengers: readonly Passenger[]): string | null {
   const load = transportLoadOf(transport, passengers)
   if (!Array.isArray(load)) return null
@@ -124,7 +111,7 @@ export function transportAboard(transport: Carrier | undefined, passengers: read
 
 const loadRefusal = (load: TransportLoad | Refusal): Refusal | null => (Array.isArray(load) ? null : load)
 
-/** Why the transport a unit rides in has no room for it standing as `next`, with models back that it had lost. */
+/** Why its transport has no room for it standing as `next`, with models back that it had lost. */
 export function embarkedCapacityError(
   units: readonly UnitState[],
   unit: UnitState,
@@ -154,17 +141,11 @@ export function strategicReserveSideTotals(
   }
 }
 
-/** The fields of an army that its formations are judged against, shared by the battle state and its view. */
 type FormationArmy = { side: number; units: readonly UnitState[]; roster: ReserveRoster }
 type ReserveRoster = { built?: { strategicReserveLimit?: number } | null } | null
 type FormationTable = Pick<BattleState, 'status' | 'firstPlayerId'> & { players: readonly FormationArmy[] }
 
-/**
- * Why one of the army's units cannot move to a formation, or null when it can.
- *
- * `validate` refuses `set-unit-formation` with this, and the setup screen asks it of
- * the battle view to disable what the server would refuse.
- */
+/** `validate` refuses `set-unit-formation` with this, and the setup screen disables with it. */
 export function unitFormationRefusal(
   state: FormationTable,
   player: FormationArmy,
@@ -188,9 +169,7 @@ export function unitFormationRefusal(
   } else if (command.transportKey) {
     return refuse('invalid-transport', 'only an embarked unit can name a transport')
   }
-  // Asked of the whole attached unit, because a deployment ability needs every
-  // model in it: a character who can deep strike cannot take a bodyguard unit
-  // that cannot with him.
+  // Asked of the whole attached unit, because a deployment ability needs every model in it.
   if (
     !['battlefield', 'strategic-reserves', 'embarked'].includes(command.formation) &&
     !attached.every((unit) => unit.formationOptions?.includes(command.formation))
@@ -208,7 +187,7 @@ export function unitFormationRefusal(
   )
 }
 
-/** Whether units deployed at the roll-off are being sent to reserves, which the rules count as redeploying them. */
+/** The rules count sending units deployed at the roll-off to reserves as redeploying them. */
 export function redeploysToReserves(
   state: Pick<BattleState, 'status' | 'firstPlayerId'>,
   attached: readonly UnitState[],
@@ -222,7 +201,6 @@ export function redeploysToReserves(
   )
 }
 
-/** The side's reserve refusal once these units move to a formation. */
 export function movedReserveError(
   state: FormationTable,
   player: FormationArmy,
@@ -241,8 +219,7 @@ export function strategicReserveSideError(state: FormationTable, player: Formati
   const totals = strategicReserveSideTotals(armies)
   if (!totals) return null
   const points = changed ? totals.points - strategicReservePoints(player.units) + strategicReservePoints(changed) : totals.points
-  // Old logs may already be over the limit. A change that reduces their total must
-  // stay legal so the table can repair the setup one unit at a time.
+  // Old logs may already be over the limit, so a change that reduces their total must stay legal.
   if (changed && points <= totals.points) return null
   return points > totals.limit
     ? refuse(
@@ -264,7 +241,6 @@ export function changedFormation(unit: UnitState, formation: UnitFormation, rede
   }
 }
 
-/** A frozen list's units as they stand when it is attached: on the battlefield, unhurt. */
 export const fieldedUnits = (submitted: readonly SubmittedUnit[]): UnitState[] =>
   submitted.map((unit) =>
     Object.assign(
@@ -281,16 +257,11 @@ export const fieldedUnits = (submitted: readonly SubmittedUnit[]): UnitState[] =
   )
 
 /**
- * The army with every unit its list starts embarked put in its transport, in list order.
- * A unit `unitFormationRefusal` would not let in stays where it was, with the reason.
- *
- * Judged against the frozen army rather than trusted from the builder: the rules
- * version, a transport's wargear or an attached character can change what fits.
- * The builder names the units an edit just changed in `edited`; their attached units
- * are judged last, so the unit that grew is the one left out rather than another passenger.
+ * Seats units in list order and judges them again, since the rules version, a transport's wargear or an attached character can change
+ * what fits; `edited` units go last, so the one that grew is left out rather than another passenger.
  */
 export function startingEmbarks(fielded: readonly UnitState[], edited: readonly string[] = []): UnitState[] {
-  // Most lists start nobody embarked, and every fold of a battle asks this of each army it fields, so theirs stay as they are.
+  // Most lists start nobody embarked, and every fold asks this of each army it fields.
   if (!fielded.some((unit) => unit.startsEmbarkedIn)) return [...fielded]
   const units = fielded.map((unit) => ({ ...unit }))
   const table = settingUp(units)
@@ -308,10 +279,7 @@ export function startingEmbarks(fielded: readonly UnitState[], edited: readonly 
   return units
 }
 
-/**
- * Why this unit cannot start in a transport alongside what the rest of the list starts in it.
- * The rest of the list is seated once, so judging every transport for one unit costs one seating rather than one each.
- */
+/** The rest of the list is seated once, so judging every transport for one unit costs one seating. */
 export function startingEmbarkRefusals(fielded: readonly UnitState[], unitKey: string): (transportKey: string) => Refusal | null {
   const moving = new Set(attachedUnits(fielded, unitKey).map((unit) => unit.key))
   const units = startingEmbarks(fielded.map((unit) => (moving.has(unit.key) ? { ...unit, startsEmbarkedIn: undefined } : unit)))
@@ -319,7 +287,7 @@ export function startingEmbarkRefusals(fielded: readonly UnitState[], unitKey: s
   return (transportKey) => unitFormationRefusal(table, table.players[0], { unitKey, formation: 'embarked', transportKey })
 }
 
-/** One army alone at a table being set, with no reserve limit to judge since embarking in a deployed transport adds none. */
+/** Embarking in a deployed transport adds no reserves, so no limit is judged. */
 const settingUp = (units: readonly UnitState[]) =>
   ({ status: 'setup', firstPlayerId: null, players: [{ side: 0, units, roster: null }] }) as const satisfies FormationTable
 
@@ -334,15 +302,8 @@ type CasualtyCommand = Extract<Command, { kind: 'set-unit' | 'wound-unit' | 'dam
 type Standing = { alive: number; damage: number }
 
 /**
- * What is left of one count of models after a casualty command: the whole unit, or
- * one of its model lines.
- *
- * The model that was carrying the damage is the one that just left, and a model
- * returning arrives whole, so either way nothing is still wounded. Damage lands on
- * one model until that model is gone and then moves to the next, so what is left is
- * a single number of wounds and where the model line falls inside it is division.
- * Keeping the two as separate counters to be nudged in step is how they end up
- * disagreeing.
+ * Damage lands on one model until it is gone, so what is left is one number of wounds; when a model leaves or returns, nothing is still
+ * wounded.
  */
 function standingAfter(standing: Standing, command: Extract<CasualtyCommand, { delta: number }>, wounds: number | undefined): Standing {
   if (command.kind === 'wound-unit') return { alive: standing.alive + command.delta, damage: 0 }
@@ -354,10 +315,9 @@ function standingAfter(standing: Standing, command: Extract<CasualtyCommand, { d
 
 const lineWounds = (unit: Pick<UnitState, 'modelLines' | 'wounds'>, line: number) => unit.modelLines?.[line]?.wounds ?? unit.wounds
 
-/** What is left of a unit after one casualty command, which the fold and the roster's pending presses both read. */
+/** Read by both the fold and the roster's pending presses. */
 export function casualtyOutcome(unit: UnitState, command: CasualtyCommand): Pick<UnitState, 'alive' | 'damage' | 'destroyed' | 'lines'> {
-  // The counts stay in step in both directions: a unit brought back is whole again,
-  // and a unit that is gone has nothing left standing to be carrying a wound.
+  // A unit brought back is whole again, and one that is gone has nothing left to carry a wound.
   if (command.kind === 'set-unit')
     return {
       destroyed: command.destroyed,
@@ -367,7 +327,7 @@ export function casualtyOutcome(unit: UnitState, command: CasualtyCommand): Pick
     }
   const at = command.line
   if (at === undefined || !unit.lines) {
-    // Losing the last model is losing the unit: one event, not two states that could contradict each other.
+    // Losing the last model is losing the unit.
     const { alive, damage } = standingAfter(unit, command, unit.wounds)
     return { alive, damage, destroyed: alive === 0 }
   }
@@ -376,7 +336,7 @@ export function casualtyOutcome(unit: UnitState, command: CasualtyCommand): Pick
   return { lines, alive, damage: lines.reduce((total, line) => total + line.damage, 0), destroyed: alive === 0 }
 }
 
-/** Why a model or wound count cannot change as asked; a unit split into model lines names the line every time. */
+/** A unit split into model lines names the line every time. */
 export function casualtyRefusal(units: readonly UnitState[], command: Extract<CasualtyCommand, { delta: number }>): Refusal | null {
   const unit = units.find((candidate) => candidate.key === command.unitKey)
   if (!unit) return refuse('unknown-unit', 'that is not one of your units')
@@ -391,9 +351,7 @@ export function casualtyRefusal(units: readonly UnitState[], command: Extract<Ca
     if (standing.alive + command.delta < 0) return refuse('out-of-range', 'there are not that many models left')
     if (standing.alive + command.delta > models) return refuse('out-of-range', 'that is more models than the unit has')
   } else {
-    // Refused rather than guessed at: a unit whose models do not share a wounds
-    // characteristic has no single number to count against, and inventing one
-    // would put a squad's sergeant and his veterans on the same track.
+    // A unit whose models do not share a wounds characteristic has no single number to count against.
     const wounds = command.line === undefined ? unit.wounds : lineWounds(unit, command.line)
     if (!wounds) return refuse('wounds-unknown', 'the datasheet does not give this unit a single wounds characteristic')
     const left = standing.alive * wounds - standing.damage
@@ -406,14 +364,13 @@ export function casualtyRefusal(units: readonly UnitState[], command: Extract<Ca
 const holdsDeployment = (unit: UnitState, ability: GrantPick['ability']) =>
   ability === 'deep-strike' ? Boolean(unit.formationOptions?.includes(ability)) : Boolean(unit.prebattleRules?.includes(ability))
 
-/** Gives a unit a deployment ability a pick brings, or takes it away, without touching the arrays its roster froze. */
+/** Never touches the arrays its roster froze. */
 export function giveDeployment(unit: UnitState, ability: GrantPick['ability'], on: boolean) {
   if (ability === 'deep-strike')
     unit.formationOptions = on ? [...(unit.formationOptions ?? []), ability] : unit.formationOptions?.filter((option) => option !== ability)
   else unit.prebattleRules = on ? [...(unit.prebattleRules ?? []), ability] : unit.prebattleRules?.filter((rule) => rule !== ability)
 }
 
-/** Records a rule's pick of a unit, and gives it the ability the pick brings where it lacks it. */
 export function grantDeployment(unit: UnitState, rule: string, ability: GrantPick['ability']) {
   const added = !holdsDeployment(unit, ability)
   if (added) giveDeployment(unit, ability, true)

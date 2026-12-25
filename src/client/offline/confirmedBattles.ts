@@ -15,14 +15,13 @@ import type * as Server from '../../server/functions'
 
 type Copy = Omit<BattleWorkspace, 'log'>
 type Answered<Answer> = Answer extends { view: unknown } ? Omit<Answer, 'marks' | 'workspace'> : never
-/** A battle's screen as pages show it, without what the service sends beside it for the answers after it. */
+/** Without what the service sends beside it for the answers after it. */
 export type BattleScreen = Answered<NonNullable<Awaited<ReturnType<typeof Server.openBattle>>>>
 type Held = HeldBattle<BattleScreen, Copy>
-/** What the service answers about a battle: its screen, for a seat the history the device keeps, and what the next answer can start from. */
+/** `workspace` is the history a seat's device keeps, and `held` what the next answer can start from. */
 export type BattleAnswer = { screen: BattleScreen; workspace?: BattleWorkspace; held?: Held | null }
-/** A request that will bring a battle's screen, whether it sends a command or only reads, and the answer it starts from. */
+/** `base` is the answer the request starts from. */
 export type BattleRequest = { token: string; owner: string | null; order: number; base: Held | null }
-/** The service's answer in either form: a whole screen, or only what changed since the one the request started from. */
 export type AnsweredBattle =
   | { screen: BattleScreen; marks?: BattleMarks; workspace?: BattleWorkspace; changes?: undefined }
   | { changes: BattleChanges<Copy> }
@@ -35,9 +34,8 @@ const watched = new Map<string, number>()
 const confirmed = new Map<string, BattleAnswer & Pick<BattleRequest, 'owner' | 'order'>>()
 
 /**
- * Keeps the service's newest answer for a battle while a page shows it, apart from the query cache, which can hold a
- * screen worked out on this device, and from the saved copy, which can hold presses still to sync. A battle only
- * downloaded for offline use keeps none.
+ * Kept apart from the query cache, which can hold a predicted screen, and from the saved copy, which can hold presses
+ * still to sync.
  */
 export function watchBattleAnswers(token: string) {
   watched.set(token, (watched.get(token) ?? 0) + 1)
@@ -49,16 +47,15 @@ export function watchBattleAnswers(token: string) {
   }
 }
 
-/** Numbers a request as it starts, which decides between two answers at the same sequence, and notes the answer it starts from. */
+/** `order` decides between two answers at the same sequence. */
 export function battleRequest(token: string, owner: string | null): BattleRequest {
   const held = confirmed.get(token)
   return { token, owner, order: ++requests, base: (held?.owner === owner && held.held) || null }
 }
 
 /**
- * What to ask the service to answer from: only what changed since the confirmed answer the request starts from, or the
- * whole battle with its history, in one read. Undefined asks for the answer as it was before changes were sent, wherever
- * the `small-battle-answers` flag is off. A page PostHog hasn't reached asks for changes.
+ * Undefined asks for the answer as it was before changes were sent, wherever the `small-battle-answers` flag is off; a
+ * page PostHog hasn't reached asks for changes.
  */
 export function battleSince({ base }: BattleRequest, log: boolean): BattleSince | undefined {
   if (failures >= FAILURES_MAX || (bundledPostHog && posthog.isFeatureEnabled('small-battle-answers') === false)) return undefined
@@ -66,9 +63,8 @@ export function battleSince({ base }: BattleRequest, log: boolean): BattleSince 
 }
 
 /**
- * The whole answer `answer` stands for: changes are joined onto the confirmed answer the request was sent with, never onto
- * a prediction or whatever has landed since. Null when they don't add up to what the service compared, which shows
- * nothing, forgets the battle's answers, and is counted under `asked`, the command or read that was answered.
+ * Changes join only the confirmed answer the request was sent with; null when they don't add up to what the service
+ * compared, which forgets the battle's answers and is counted under `asked`.
  */
 export function wholeAnswer({ token, base }: BattleRequest, answer: AnsweredBattle, asked: string): BattleAnswer | null {
   if (!answer.changes) {
@@ -83,14 +79,13 @@ export function wholeAnswer({ token, base }: BattleRequest, answer: AnsweredBatt
   return null
 }
 
-/** Whether `answer` is a seat's own, for `owner`: one for anyone else holds what this account may not see. */
+/** An answer for anyone else holds what this account may not see. */
 export const answersFor = ({ screen }: Pick<BattleAnswer, 'screen'>, owner: string | null) =>
   screen.kind === 'battle' && screen.view.viewerId === owner
 
 /**
- * The newer of `answer` and the newest one before it. The command queue and a refetch can both be asking, and either can
- * land first. A lower sequence is older; at the same one, as when a player joins or an army is rewritten in place, so is
- * the answer whose request started first. A seat's answer for another account than the one that asked is never kept.
+ * A lower sequence is older, and at the same one the answer whose request started first is; an answer for another
+ * account than the one that asked is never kept.
  */
 export function newestAnswer({ token, owner, order }: BattleRequest, answer: BattleAnswer): BattleAnswer {
   if (answer.screen.kind === 'battle' && !answersFor(answer, owner)) {
@@ -106,7 +101,6 @@ export function newestAnswer({ token, owner, order }: BattleRequest, answer: Bat
   return answer
 }
 
-/** Forgets a battle's answers, as when it can no longer be read, or every battle's as the account goes. */
 export function forgetBattleAnswers(token?: string) {
   if (token === undefined) confirmed.clear()
   else confirmed.delete(token)

@@ -45,7 +45,6 @@ function McpAddress() {
   )
 }
 
-/** Where to find Praetorium outside the browser; the steps for each live in the docs, so this page only points. */
 export function AppsPage() {
   return (
     <main className="w-full">

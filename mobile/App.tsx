@@ -128,8 +128,7 @@ async function systemCanOpen(url: string) {
 
 WebBrowser.maybeCompleteAuthSession()
 
-// A notice arriving while the application is open still shows, quietly: it is
-// usually about somewhere other than the screen the player is on.
+// A notice arriving while the app is open is usually about another screen, so it shows quietly.
 Notifications.setNotificationHandler({
   handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }),
 })
@@ -149,7 +148,7 @@ function LoadingView() {
   }, [sweep])
   const translateX = sweep.interpolate({ inputRange: [0, 1], outputRange: [-PROGRESS_WIDTH / 3, PROGRESS_WIDTH] })
 
-  // Centre the mark on the whole screen, not the safe area, so it holds still as the splash screen hands over.
+  // Centred on the whole screen, not the safe area, so it holds still as the splash screen hands over.
   return (
     <View
       accessibilityLabel="Opening Praetorium"
@@ -159,7 +158,6 @@ function LoadingView() {
       <View>
         <Image source={require('./assets/splash-icon.png')} style={styles.mark} />
         <View style={styles.progressBlock}>
-          {/* The web's line form: a full green segment travelling along a hairline. */}
           <View style={styles.progressTrack}>
             <View style={styles.progressRunner} />
             <Animated.View style={[styles.progressBar, { transform: [{ translateX }] }]} />
@@ -537,8 +535,7 @@ function AppShell() {
 
   useEffect(() => {
     let active = true
-    // A notification the player tapped to launch the application is its first page,
-    // unless a link opened it. The listener hears the same tap again, so each is handled once.
+    // The listener hears a launching tap again, so each notification is handled once.
     const handledNotifications = new Set<string>()
     const launchedBy = Notifications.getLastNotificationResponse()
     if (launchedBy) {
@@ -652,8 +649,8 @@ function AppShell() {
     commitShell(rendererTerminated(state))
   }
 
-  // react-native-webview reinstalls a live page's scripts and message handler whenever its start script changes, after
-  // which that page's bridge requests go unanswered, so each web view keeps the restore script it was created with.
+  // react-native-webview reinstalls a live page's scripts when its start script changes, after which that page's bridge
+  // requests go unanswered, so each web view keeps the restore script it was created with.
   const webViewKey = offlineView ? `saved-${offlineRenderKey}` : String(renderedShell.renderKey)
   const [mountedSnapshot, setMountedSnapshot] = useState(() => ({ key: webViewKey, script: appSnapshotScript() }))
   if (mountedSnapshot.key !== webViewKey) setMountedSnapshot({ key: webViewKey, script: appSnapshotScript() })
@@ -684,7 +681,7 @@ function AppShell() {
               if (message.type === 'offline-retry' && typeof message.path === 'string') retryOnline(message.path)
               if (!handleNativeActionMessage(nativeEvent.data)) void openNativeAuth(nativeEvent.data)
             } catch {
-              // Ignore malformed bridge messages.
+              // Malformed bridge messages are ignored.
             }
           }}
           onShouldStartLoadWithRequest={({ url, navigationType }) => {

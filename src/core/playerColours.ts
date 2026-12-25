@@ -1,14 +1,7 @@
 /**
- * Every player's own colour: the one they chose, or one picked from their id, so it
- * reads the same on every device.
- *
- * Each colour has a text form, light enough to read at 4.5:1 or better on Panel, and
- * a fill for the controls that act for a side. Colours too dark to read as text keep a
- * deep fill under Bone ink, which is what lets greens in without their buttons passing
- * for Field Green; the rest fill with their text form under Void ink. Neighbours differ
- * in lightness or chroma as well as hue, and stay clear of Amber, Supporter Gold and Bone.
- * Colours that read alike as text share a family; a shared family, or two colours a
- * colour-blind player would see as one, is a clash.
+ * Each colour's text form reads at 4.5:1 or better on Panel; one too dark for that fills deep under Bone ink, which keeps greens from
+ * passing for Field Green, and all stay clear of Amber, Supporter Gold and Bone. A shared `family`, or two colours a colour-blind player
+ * would see as one, is a clash.
  */
 export const PLAYER_COLOURS = [
   { key: 'crimson', name: 'Crimson', family: 'red', text: [0.7, 0.19, 22], fill: [0.53, 0.2, 25] },
@@ -35,12 +28,11 @@ export const PLAYER_COLOURS = [
 
 export type PlayerColour = (typeof PLAYER_COLOURS)[number]
 
-/** How a side draws in its colour: text and lines, the fill of its controls, and the ink on that fill. */
 export type SideColour = { text: string; fill: string; ink: string }
 
 export const isPlayerColour = (key: unknown): key is PlayerColour['key'] => PLAYER_COLOURS.some((colour) => colour.key === key)
 
-/** FNV-1a: tiny, stable across engines, and spreads similar ids apart. */
+/** FNV-1a: stable across engines, and spreads similar ids apart. */
 function hash(text: string) {
   let value = 0x811c9dc5
   for (let at = 0; at < text.length; at++) {
@@ -130,7 +122,7 @@ const seen = (colour: PlayerColour) =>
 
 const SEEN = new Map(PLAYER_COLOURS.map((colour) => [colour.key, seen(colour)]))
 
-/** How far apart two text forms look in OKLab to the eye that can least tell them apart, normal or colour-blind. */
+/** In OKLab, to the eye that can least tell them apart, normal or colour-blind. */
 export function apart(one: PlayerColour, other: PlayerColour) {
   const [a, b] = [SEEN.get(one.key)!, SEEN.get(other.key)!]
   return Math.min(...a.map((view, index) => Math.hypot(...view.map((value, axis) => value - b[index]![axis]!))))
@@ -144,14 +136,8 @@ const clash = (one: PlayerColour, other: PlayerColour) => one.family === other.f
 type Seated = Coloured & { side: number }
 
 /**
- * Every seated player's colour for one battle, and the side tokens that draw it, or
- * null to keep the stock red and blue while a side is still empty.
- *
- * Players keep their own colour unless an earlier seat already holds one of its family,
- * such as two blues, or one that a colour-blind player could not tell from it; then they
- * take the free colour that stays furthest from every one already held to every eye. Side 0 is seated first and each side in its seat order, so every device agrees
- * on who is which. A side's single colour, for its controls and dialogs, is its first
- * player's; its blend runs through all of its players' colours.
+ * Null keeps the stock red and blue while a side is empty. Seats are read in order, so every device agrees: a player whose colour clashes
+ * with an earlier seat's takes the free one furthest from every colour held, and a side's controls take its first player's.
  */
 export function battleColours(players: readonly Seated[]): { players: Map<string, SideColour>; variables: Record<string, string> } | null {
   const seated = [0, 1].map((side) => players.filter((player) => player.side === side && player.id))
@@ -174,7 +160,6 @@ export function battleColours(players: readonly Seated[]): { players: Map<string
   return { players: colours, variables: Object.assign({}, ...sides.map((side, index) => sideVariables(index ? 'b' : 'a', side))) }
 }
 
-/** The tokens one side sets, so every tint under it draws in its players' colours. */
 function sideVariables(name: 'a' | 'b', [first, ...rest]: readonly SideColour[]): Record<string, string> {
   const stops = [first!, ...rest].map((colour) => colour.text)
   return {

@@ -10,7 +10,6 @@ import { battlefieldObjectives } from '../reference/missions/terrainGeometry'
 import { TerrainLayoutDialogContent } from '../reference/missions/TerrainLayoutDialogContent'
 import { battleMatchupIds, battlefieldLayout, savedMatchupIds } from './battlefieldLayout'
 
-/** The battlefield the battle is played on, drawn small once it is known; a press opens it with its measurements. */
 export function MapCard({ view }: { view: BattleView }) {
   const [open, setOpen] = useState(false)
   const { data: deployments } = useQuery(deploymentsQuery())

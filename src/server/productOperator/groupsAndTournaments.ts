@@ -67,7 +67,7 @@ const sealedEvent = z.object({
     .nullish()
     .transform((value) => value ?? 'games'),
 })
-/** Who hosts an event: a tournament, or the group whose game it is, which `token` addresses either way. */
+/** `token` addresses the host: the tournament, or the group whose game it is. */
 const eventHost = {
   kind: z.enum(['tournament', 'group']),
   token: z.string(),
@@ -201,7 +201,7 @@ const hiddenListGame = z.object({
   playing: z.array(z.string()),
   played: z.array(z.tuple([z.string(), z.string()])),
 })
-/** A league's sealed lists, absent for a league that seals none. */
+/** Absent for a league that seals no lists. */
 const leagueGame = z
   .object({
     token: z.string(),

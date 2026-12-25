@@ -87,9 +87,8 @@ export function BattleFilters({
   people: listed,
 }: {
   /**
-   * Which list the bar narrows and counts: one of the battles page's feeds, or the battles of one player, group or
-   * tournament. The battles page's own and a profile's are read from a seat, so they offer a result and name the other
-   * side the opponent.
+   * The battles page's own feeds and a profile's are read from a seat, so they offer a result and name the
+   * other side the opponent.
    */
   feed: BattleCountFeed
   search: BattleListSearch
@@ -119,13 +118,12 @@ export function BattleFilters({
     ...battleCountsQuery(feed, battleFilterOf(search)),
     enabled: online && (signedIn || (view !== 'mine' && view !== 'friends')),
   })
-  // The previous filter's counts stay while this one's load, but they could refuse a choice this filter finds: no numbers
-  // meanwhile. Offline, or with a battle change still to sync, the list holds battles the service's count has not seen.
+  // The previous filter's counts could refuse a choice this filter finds, and offline or unsynced battles
+  // are ones the service's count has not seen, so there are no numbers meanwhile.
   const counts = !online || holdsBattleWork(localWork) || counted.isPlaceholderData ? undefined : (counted.data ?? undefined)
 
   const factions = index?.factions ?? []
   const factionGroups = factionSlugGroups(factionFamilies(factions), favourites)
-  /** The detachments of the armies chosen, by the name a battle records. */
   const detachmentsOf = (chosen: readonly string[] | undefined): SearchableGroup[] => {
     const names = new Set(
       factions

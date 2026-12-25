@@ -5,14 +5,9 @@ import { routeSlug } from '../../../core/slug'
 import { facetText, parseFacet, type Facet, type FacetAddress } from '../../../core/listFilter'
 
 /**
- * The address spells a unit by its datasheet's slug and a loadout's parts in words joined by `.`, which no slug holds
- * and an address leaves unescaped: `scarab-swarms.size-3.units-2`. The filters read datasheet IDs.
- * A value naming no unit's current slug is read as a datasheet page address is (`datasheetPageBySlug`), so one saved by
- * entry ID, by a retired one, or while its name gained or lost an ID suffix still names its unit, as does one saved by
- * its entry ID as a slug; one naming none of them is read as it is. A unit offered under several entry IDs is read as the
- * one its row shows (`listedAs`), so an address naming another still chooses that row, unless the armies chosen show it by
- * different ones, as Adepta Sororitas and Astra Militarum do a Ministorum Priest they share: it then stays as named, which
- * every list still reads as its own army's.
+ * A unit is its datasheet's slug with loadout parts joined by `.`, which no slug holds, as
+ * `scarab-swarms.size-3.units-2`; other names, such as an entry ID or an old slug, resolve as a datasheet page address
+ * does, to the row listing the unit (`listedAs`) unless the chosen armies list it by different ones.
  */
 export function unitAddressing(units: readonly { id: string; slug: string; listedAs?: string }[]) {
   const rowsById = groupBy(units, (unit) => unit.id)

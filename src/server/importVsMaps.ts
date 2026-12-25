@@ -6,7 +6,7 @@ import { legacyModels } from './legacyNames'
 
 let maps: ImportVsMaps | undefined
 
-/** The frozen maps an import reads BSData picks into VS picks through; only the server holds them, so a device imports catalogue picks. */
+/** Only the server holds these maps, so a device imports catalogue picks. */
 export const importVsMaps = () =>
   (maps ??= {
     options: legacyOptionsSchema.parse(rawOptions).units,

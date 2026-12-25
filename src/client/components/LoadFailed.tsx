@@ -1,7 +1,6 @@
 import { Button } from '@/components/ui/button'
 import { PageState } from './PageState'
 
-/** A section whose read failed, with a button that reads it again. */
 export function LoadFailed({
   title,
   explanation,

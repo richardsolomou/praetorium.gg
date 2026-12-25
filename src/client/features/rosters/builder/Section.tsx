@@ -16,27 +16,19 @@ type Props = {
   /** Ruled lines under a small heading, for a roster read as a list. */
   list?: boolean
   /**
-   * On a phone the heading's rule, and a list's rules, run to the edges of the page, pane or dialog that names its
-   * padding as `--gutter`, with the text kept on that padding. A list's rows take `--phone-bleed` into their padding to
-   * stay where they were; a shelf of cards is left to its caller, whose rows may bleed on their own.
+   * On a phone the rules run to the edges of whatever names its padding as `--gutter`: a list's rows take
+   * `--phone-bleed` into their padding to stay put, while a shelf of cards is left to its caller.
    */
   bleed?: boolean
   /** Leaves the panel unmeasured until the reader first toggles it, for a long list of shelves that start open. */
   measureOnToggle?: boolean
 }
 
-// Without its element, Base UI skips the style and size reads it makes for an open panel as it mounts, which across a
-// roster's shelves cost a phone tens of milliseconds while the page hydrates. It reads them again on every toggle, so
-// handing the element over with the first one leaves opening and closing as they were.
+// Without its element, Base UI skips the style and size reads of an open panel as it mounts, which across a roster's
+// shelves cost a phone tens of milliseconds; it reads them again on every toggle, so handing the element over with the
+// first is enough.
 const unmeasured = ({ ref: _ref, ...props }: ComponentProps<'div'>) => <div {...props} />
 
-/**
- * A titled shelf with its count beside the title, collapsible.
- *
- * The count is the point of the heading: a roster is read by whether it has the
- * right number of units in each category, not by scrolling to the bottom to find
- * out.
- */
 export function Section({
   title,
   count,

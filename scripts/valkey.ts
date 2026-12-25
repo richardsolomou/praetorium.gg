@@ -32,10 +32,7 @@ type Valkey = {
 // Above Valkey's own 256 MB limit, which counts only its data.
 export const valkeyMemoryLimit = String(384 * 1024 ** 2)
 
-/**
- * Keeps the Valkey service on the pinned image and settings, and returns the address the web server reads it at. It
- * restarts only when either changed, so a web deploy keeps the shared answers.
- */
+/** Restarts only when the image or settings changed, so a web deploy keeps the shared answers. */
 export async function ensureValkey(api: DokployApi, redisId: string, environmentId: string) {
   const read = () => api<Valkey>('redis.one', { query: { redisId } })
   const current = await read()

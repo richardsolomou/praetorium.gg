@@ -4,15 +4,8 @@ import { parseArgs } from 'node:util'
 import { listNoticeRun } from './lib/listNoticeRun'
 
 /**
- * Tells each owner, once, which of their lists hold units that read from their kept record (`FrozenPick`), because
- * the data no longer builds them (`src/server/frozenPickNotices.ts`): one notice an owner, kept in their
- * notifications and pushed through the app's own senders where the environment configures them. It prices each list
- * from a catalogue directory as `scripts/pointsNoticesDryRun.ts` does, so it finds none while the catalogue still builds
- * every kept pick. Without `--send` it only reads, and prints counts. `--limit <n>` sends to at most n owners; the stop
- * file `data-dev/stop-frozen-pick-notices` stops it before the next batch; an owner who already holds the notice is
- * skipped, so a rerun sends nobody a second one. It prints no player's name or list. It serves each list as
- * `scripts/lib/listNoticeRun.ts` says, and stops where the published translations don't load rather than tell someone
- * of a unit VS Data still builds.
+ * Tells each owner, once, which of their lists hold units the data no longer builds (`FrozenPick`). Without `--send` it only
+ * prints counts; `data-dev/stop-frozen-pick-notices` stops it before the next batch, and a rerun skips owners already told.
  *
  *   DATABASE_URL=… pnpm exec tsx scripts/frozenPickNotices.ts [catalogue directory] [--send [--limit <n>]]
  */

@@ -31,8 +31,8 @@ type Construction = { catalogue: LoadedCatalogue; rules: LoadedRules }
 type Data<F extends (...args: never[]) => unknown> = Parameters<F>[0] extends { data: infer D } ? D : never
 
 /**
- * Reads answered from downloaded construction data, by name so the construction worker and the page run the same
- * function. Each takes only data that survives `postMessage`.
+ * By name so the construction worker and the page run the same function; each takes only data that survives
+ * `postMessage`.
  */
 export const constructionReads = {
   priceRoster: ({ catalogue, rules }: Construction, data: Data<typeof server.priceRoster>) =>
@@ -98,14 +98,14 @@ export const constructionReads = {
 }
 
 /**
- * Reads the server records as product events (`roster_exported`, `roster_imported`). They are one-off actions, so
- * they stay on the server while it answers; the device answers them only when it cannot.
+ * The server records these as product events (`roster_exported`, `roster_imported`), so the device answers them only
+ * when it cannot.
  */
 export const SERVER_READS = new Set<ConstructionReadName>(['exportRoster', 'importExchange', 'importFile'])
 
 type ReadEvent = { name: string; properties: Record<string, unknown>; sampleRate?: number }
 
-/** The event the server records for a read, which the device records instead when it answers. */
+/** The device records these instead of the server when it answers. */
 export const constructionReadEvents: {
   [K in ConstructionReadName]?: (construction: Construction, data: ConstructionReadData<K>, result: ConstructionReadResult<K>) => ReadEvent
 } = {
@@ -127,7 +127,7 @@ export type ConstructionReadName = keyof ConstructionReads
 export type ConstructionReadData<K extends ConstructionReadName> = Parameters<ConstructionReads[K]>[1]
 export type ConstructionReadResult<K extends ConstructionReadName> = ReturnType<ConstructionReads[K]>
 
-/** What each read's server function answers; the device must answer the same so a page cannot tell them apart. */
+/** The device must answer the same as the server function, so a page cannot tell them apart. */
 type ServerAnswers = {
   priceRoster: Awaited<ReturnType<typeof server.priceRoster>>
   units: Awaited<ReturnType<typeof server.units>>

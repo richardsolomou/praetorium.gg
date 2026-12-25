@@ -2,9 +2,8 @@ import { decodeReferencePart, isOfflineReferenceData, referenceAssets, type Offl
 import { withTimeout } from '../abortSignals'
 import { DownloadRefused } from './downloadFailure'
 
-/** Where the device keeps the saved offline application, its record, and each downloaded part as it was published. */
 const REFERENCE_CACHE = 'praetorium-reference-v3'
-/** The single-file download earlier releases saved, deleted once a download replaces it. */
+/** The single-file download of earlier releases, deleted once a download replaces it. */
 const LEGACY_REFERENCE_CACHE = 'praetorium-reference-v2'
 const SAVED_APPLICATION = '/offline-reference.html'
 const SAVED_RECORD = '/offline-reference.json'
@@ -27,8 +26,8 @@ async function gunzippedText(response: Response, limit: number) {
 }
 
 /**
- * Decodes one downloaded part, at most `limit` characters of JSON. A part the device has not stored, such as one
- * another tab has since replaced, is read from the service when `network` allows; parts never change at an address.
+ * A part missing here, such as one another tab has replaced, is read from the service when `network` allows; parts
+ * never change at an address, and `limit` is in characters of JSON.
  */
 export async function readPart(asset: string, limit: number, network: boolean): Promise<unknown> {
   const store = await openStore()
@@ -46,7 +45,7 @@ export async function readPart(asset: string, limit: number, network: boolean): 
   return decodeReferencePart(await gunzippedText(response, limit))
 }
 
-/** Stores a published part as its compressed response, without decoding it, unless the device already holds it. */
+/** Stored as its compressed response, without decoding it. */
 export async function storePart(asset: string, signal: AbortSignal) {
   const store = await openStore()
   // `keys` rather than `match`: WebKit copies a matched response's whole body into the page's process.
@@ -67,18 +66,14 @@ const savedAssets = (data: OfflineReferenceData) => [
   ...data.editions.map((id) => data.download.construction.editions[id]!),
 ]
 
-/** Whether the device still stores every part `data` names, which a damaged part or another tab's save can undo. */
+/** A damaged part or another tab's save can undo a complete download. */
 export async function storesEvery(data: OfflineReferenceData) {
   // `keys` rather than `match`, which would copy every body into the page in WebKit.
   const stored = new Set((await (await openStore()).keys()).map((request) => request.url))
   return savedAssets(data).every((path) => stored.has(new URL(path, location.href).href))
 }
 
-/**
- * Records a complete download, with the offline application the service worker opens when given one, then deletes
- * the parts neither it nor the download it replaces names, which another open tab may still be reading, and the
- * single-file download of earlier releases.
- */
+/** Keeps the parts of the download it replaces, which another open tab may still be reading, and deletes the rest. */
 export async function saveReference(data: OfflineReferenceData, application: string | null) {
   const store = await openStore()
   const replaced = await savedReference()

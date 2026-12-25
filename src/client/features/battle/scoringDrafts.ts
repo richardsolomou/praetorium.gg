@@ -35,18 +35,15 @@ const viewScoringMoment = (view: BattleView) =>
   })
 
 /**
- * The answers pressed so far on each side's scoring prompt, shared by every seated phone: whichever pressed last wins.
- *
- * A press here is kept in browser storage at once and sent a moment later, so it survives leaving the battle and a lost
- * connection, and it shows here until a later press from another phone reaches this one. Everything is dropped as soon
- * as the battle leaves the moment it was pressed for.
+ * Shared by every seated phone, the last press winning; a press is kept in browser storage at once and
+ * sent a moment later, so it survives leaving the battle and a lost connection, and everything is dropped
+ * as soon as the battle leaves the moment it was pressed for.
  */
 export function useScoringDrafts(view: BattleView) {
   const viewerId = takesPart(view) ? view.viewerId : null
   const moment = viewScoringMoment(view)
   const key = viewerId ? storageKey(viewerId, view.token) : null
-  // Only while a scoring prompt can be open, so the commands of the rest of the game fetch nothing. The sample battle
-  // has no other phone to share presses with, and the service holds nothing for it.
+  // The sample battle has no other phone to share presses with, and the service holds nothing for it.
   const held = Boolean(storedBattleToken(view.token))
   const prompting = moment !== null && (view.advanceRequested || view.settlementPlayerId !== null)
   const synced = useQuery(scoringDraftsQuery(view.token, held && Boolean(viewerId) && prompting))
@@ -94,7 +91,7 @@ export function useScoringDrafts(view: BattleView) {
       } finally {
         sending.current = false
       }
-      // A press while this was on its way is still to send, even when this one failed: the flush its own timer or a
+      // A press made meanwhile is still to send, even when this send failed: the flush its own timer or a
       // resume started gave way to this one.
       if (mounted.current && readStoredValue(key) !== settled) {
         window.clearTimeout(timer.current)

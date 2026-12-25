@@ -9,36 +9,35 @@ export type LoadedRules = {
   /** Every name a faction answers to, against the one its rules are filed under. */
   factionKeys: Map<string, string>
   /** Each child faction against the parent whose shared construction cards it may use. */
-  /** Faction slug then detachment slug, so a chosen detachment maps straight to its six. */
+  /** By faction slug, then Detachment slug. */
   byDetachment: Map<string, Map<string, Stratagem[]>>
   /**
-   * The Detachment Stratagems the rules version's VS Data releases type that `byDetachment` files under no Detachment, by
-   * VS Data ID, as its own release types each, then the base's: a Detachment's record can list one, and a battle plays it.
+   * The Detachment Stratagems `byDetachment` files under no Detachment, by VS Data ID, as its own
+   * release types each, then the base's: a Detachment's record can list one, and a battle plays it.
    */
   unfiledStratagems?: ReadonlyMap<string, Stratagem>
-  /** Display metadata for each detachment, with construction numbers from Game Datacards. */
+  /** With construction numbers from Game Datacards. */
   detachmentReferences: Map<string, Map<string, DetachmentReference>>
   detachmentDetails: Map<string, Map<string, DetachmentRulesDetail>>
-  /** Player-facing faction names, separate from BSData's technical catalogue labels. */
+  /** Player-facing, separate from BSData's technical catalogue labels. */
   factionNames: Map<string, string>
   factionIcons: Map<string, string>
-  /** Stratagems every army has, offered alongside whatever the detachment brings. */
+  /** Offered to every army alongside whatever the Detachment brings. */
   core: Stratagem[]
-  /** The rules documents the datacards source writes out, for the pages that read them. */
   ruleDocuments: RuleDocument[]
-  /** Each core Stratagem's type label, by its key. Its words are its VS Data summary. */
+  /** `type` is its label; its words are its VS Data summary. */
   coreDetails: { id: string; type: string | null }[]
   secondaries: MissionCard[]
   primaries: MissionCard[]
-  /** Which mission a pair of force dispositions plays, with pack-qualified keys and an unqualified legacy fallback. */
+  /** Pack-qualified keys, with an unqualified legacy fallback. */
   missions: Map<string, Mission>
-  /** The optional twists each pack offers, by the slug of the pack that prints them. */
+  /** By the slug of the pack that prints them. */
   missionTwists: ReadonlyMap<string, MissionTwist[]>
   /** The most one Fixed Secondary Mission card may score all battle, by pack. */
   fixedSecondaryCaps: ReadonlyMap<string, number>
-  /** The packs whose primaries go by Detachment, which the reference lists by Detachment and a battle has each side pick from. */
+  /** The packs whose primaries go by Detachment, which a battle has each side pick from. */
   detachmentPacks?: DetachmentPack[]
-  /** The five dispositions a detachment can have, by slug. */
+  /** By slug. */
   dispositions: Map<string, string>
   dispositionDetails: { id: string; name: string; text: string | null }[]
   deployments: Deployment[]
@@ -46,12 +45,18 @@ export type LoadedRules = {
   terrainTemplates: TerrainTemplate[]
   /** Whatever the dataset says about how settled these numbers are. */
   dataslate: string | null
-  /** Every spelling the official app gives the names a list holds, which imports read lists written in its languages by. */
+  /**
+   * Every spelling the official app gives the names a list holds, so imports read its other
+   * languages.
+   */
   importNames?: ImportNames
-  /** The official app's data build these rules come from, which an import names when a list was exported from older data. */
+  /**
+   * The official app's data build these rules come from, which an import names when a list was
+   * exported from older data.
+   */
   appDataBuild?: number
 }
-/** A battle's missions, and the twists and primaries that change which primary a side plays where a caller has them. */
+/** The twists and primaries change which primary a side plays, where a caller has them. */
 export type BattleMissionRules = Pick<LoadedRules, 'missions' | 'fixedSecondaryCaps'> &
   Partial<Pick<LoadedRules, 'missionTwists' | 'primaries' | 'detachmentPacks'>>
 export type BattleReadRules = Pick<
@@ -67,14 +72,12 @@ export type BattleReadRules = Pick<
   | 'detachmentPacks'
 >
 /**
- * Which faction directory a player-facing slug's rules are filed under.
- *
- * One place decides it, because the rules maps are keyed by the dataset's own name for
- * a book and the rest of the app knows a faction by the name it shows a player.
+ * The one place a player-facing slug becomes the dataset's own name for a book, which keys the
+ * rules maps.
  */
 export const rulesFaction = (rules: Pick<LoadedRules, 'factionKeys'> | null | undefined, factionSlug: string) =>
   rules?.factionKeys?.get(factionSlug) ?? factionSlug
-/** The primary an army plays, derived from its disposition and the one opposing it. */
+/** Derived from its disposition and the opposing one. */
 export function missionFor(
   rules: BattleMissionRules,
   one: string | null,
@@ -82,7 +85,7 @@ export function missionFor(
   missionPackId: string | null,
 ): Mission | null {
   const mission = missionForIn(rules.missions, one, two, missionPackId)
-  // The per-card ceiling belongs to the pack rather than to the matchup, and it is
-  // joined on here so that everything asking what a mission allows asks one object.
+  // The per-card ceiling belongs to the pack rather than the matchup, joined on here so everything
+  // asking what a mission allows asks one object.
   return mission ? { ...mission, fixedSecondaryCap: rules.fixedSecondaryCaps?.get(mission.packId ?? '') ?? null } : null
 }

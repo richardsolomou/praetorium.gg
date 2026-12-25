@@ -20,20 +20,16 @@ export type Suggestion =
   | { sheet: Datasheet; from: 'yours'; rosters: number; of: number }
   | { sheet: Datasheet; from: 'players'; rosters: number; of: number }
 
-/** A datasheet the player wants more of, with how many are on their shelf already, or null while that is loading. */
+/** `onShelf` is null while loading. */
 export type Wish = { sheet: Datasheet; wanted: number; onShelf: number | null }
 
 const FOLDS_KEY = 'praetorium:collection-suggestion-folds'
 const foldsSchema = z.record(z.string(), z.boolean())
 const readFolds = (raw: string | null) => parseStored(foldsSchema, raw) ?? {}
 
-/** The most suggestions an army lists before the player asks for the rest, as the old page's shelves did. */
 const SUGGESTIONS_SHOWN = 6
 
-/**
- * An army's wishlist and suggestions fold into one line under its shelf, so the shelf shows only what is on it. Whether the
- * line is open is kept on the device, per army; until the player chooses, it opens only where it is all the army shows.
- */
+/** Whether it is open is kept on the device, per army; until the player chooses, it opens only where it is all the army shows. */
 export function ArmyFold({
   army,
   wishes,
@@ -61,7 +57,6 @@ export function ArmyFold({
     .join(' · ')
   return (
     <Collapsible open={open} onOpenChange={setOpen} render={<div data-army-fold />} className="border-t border-edge">
-      {/* The whole line opens the list, as the roster's own collection line does; its summary is read with the title. */}
       <h3 className="text-sm font-semibold">
         <CollapsibleTrigger className="group flex w-full flex-wrap items-center gap-x-1 py-2 text-left text-bone">
           <Lead>
@@ -123,15 +118,11 @@ export function ArmyFold({
   )
 }
 
-/**
- * The fold's leading column: the line's chevron, each group's icon and each wish's chevron sit in it, and a suggestion leaves it
- * empty, so every heading, name and meter in the fold starts at the same left edge.
- */
+/** A suggestion leaves this column empty, so every heading, name and meter in the fold starts at the same left edge. */
 function Lead({ children }: { children?: ReactNode }) {
   return <span className="-ml-1.5 flex size-6 shrink-0 items-center justify-center">{children}</span>
 }
 
-/** A group of rows within the fold: a section heading's small form, the title with its count in Faint. */
 function GroupHeading({ title, count, icon }: { title: string; count: number; icon: ReactNode }) {
   return (
     <h4 className="flex items-center gap-x-1 text-sm font-semibold text-bone">
@@ -142,7 +133,6 @@ function GroupHeading({ title, count, icon }: { title: string; count: number; ic
   )
 }
 
-/** One wanted datasheet: its count at a glance, its counter and the move to the shelf a tap away. */
 function WishRow({ wish: { sheet, wanted, onShelf } }: { wish: Wish }) {
   return (
     <Collapsible render={<li data-wish={sheet.name} />} className="border-b border-edge">
@@ -161,7 +151,6 @@ function WishRow({ wish: { sheet, wanted, onShelf } }: { wish: Wish }) {
       </CollapsibleTrigger>
       <CollapsibleContent>
         <div className="flex items-center bg-panel bleed-px-0 py-2.5">
-          {/* The counter starts at the fold's left edge too, under the name it counts. */}
           <Lead />
           <div className="ml-1 flex flex-1 flex-wrap items-center gap-2 pr-3">
             <WantedCounter entryId={sheet.id} wanted={wanted} label={`wanted ${sheet.name}`} inputLabel={`${sheet.name} models wanted`} />
@@ -180,20 +169,17 @@ function WishRow({ wish: { sheet, wanted, onShelf } }: { wish: Wish }) {
   )
 }
 
-/** Where suggestions come from, in the order the army lists them; each source heads its own group of rows. */
+/** In the order the army lists them. */
 const SOURCES = [
   { from: 'battles', title: 'From your battles', icon: Swords },
   { from: 'yours', title: 'From your rosters', icon: ScrollText },
   { from: 'players', title: 'From public rosters', icon: Users },
 ] as const
 
-/** Up to this many rosters get a tick each; beyond it the line is split by share instead, as the shelf line does. */
+/** Beyond this the line is split by share instead of ticked. */
 const TICKED_ROSTERS = 12
 
-/**
- * How many of the rosters counted field a datasheet, as a line of ticks in Chart Blue: secondary information, never an action.
- * The figures beside it say the same in words, so the line is hidden from screen readers.
- */
+/** The figures beside it say the same in words, so the line is hidden from screen readers. */
 function ShareLine({ rosters, of }: { rosters: number; of: number }) {
   const style = { '--line-colour': 'var(--color-info)' } as CSSProperties
   if (of > TICKED_ROSTERS)
@@ -217,7 +203,6 @@ function ShareLine({ rosters, of }: { rosters: number; of: number }) {
   )
 }
 
-/** One suggested datasheet, how strongly its source names it, and the two things the player can do with it, named in words. */
 function SuggestionRow({
   suggestion,
   onAdd,
@@ -261,7 +246,6 @@ function SuggestionRow({
   )
 }
 
-/** Why a row is here, short enough to sit beside its name: its group's heading names the source. */
 function reason(suggestion: Suggestion) {
   if (suggestion.from === 'battles') return `Fielded in ${countLabel(suggestion.battles, 'battle')}`
   if (suggestion.from === 'yours') return suggestion.of === 1 ? 'In your roster' : `In ${suggestion.rosters} of ${suggestion.of}`

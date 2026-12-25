@@ -39,7 +39,6 @@ export const CombatDefences = memo(function CombatDefences({
       </div>
     )
   return (
-    // On the page the table runs to a phone's edges, its outer columns' text on the gutter.
     <div className="phone-bleed pb-3">
       <table className="w-full table-fixed border-y border-edge text-center">
         <thead>
@@ -61,7 +60,6 @@ export const CombatDefences = memo(function CombatDefences({
                   <div className="flex min-w-0 items-center gap-1">
                     <span className="min-w-0 break-words">
                       {onAllocateEarlier ? `${index + 1}. ` : ''}
-                      {/* A kind of model named after its unit says the unit once. */}
                       {label?.replace(/^(.+) · (?=\1)/, '')} ×{group.models}
                     </span>
                     {onAllocateEarlier &&

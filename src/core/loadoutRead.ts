@@ -2,10 +2,9 @@ import { attachedUnit } from './attachedUnits'
 import type { RosterPick } from './roster'
 
 /**
- * What a unit's loadout answer (`rosterLoadoutDatasheets`) reads of its list, so an edit to any other unit keeps the
- * answers already held: the unit itself with those it is attached with, as each gives the others rules, the models that
- * hold the Warlord, which a unit's conditional keywords may ask for wherever they stand, and, for an attached unit, which
- * datasheets the army holds, which decide who may lead whom. The list's own setup is keyed beside it.
+ * Keys a loadout answer by only what it depends on, so editing another unit keeps it: the unit and those attached, the
+ * Warlord's models (conditional keywords ask for them anywhere) and, for an attached unit, the datasheets the army holds,
+ * which decide who may lead whom.
  */
 export function loadoutListRead(picks: readonly RosterPick[], pickIndex: number | null) {
   if (pickIndex === null) return null

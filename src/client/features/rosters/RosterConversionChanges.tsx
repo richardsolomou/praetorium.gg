@@ -6,9 +6,7 @@ import { countLabel } from '../../text'
 import { RETIRED_DATASHEET_NAME } from '../../../shared/pricing'
 
 const NAMED = 5
-/** What the line calls a unit nothing names any more. */
 const RETIRED_UNIT = 'a retired unit'
-/** What the line calls a unit the list still holds but nothing names. */
 const UNNAMED_UNIT = 'an unnamed unit'
 
 type Conversion = RosterConversionRecord & { convertedAt: number }
@@ -18,17 +16,13 @@ type Part = { text: string; pick?: number }
 /** A unit's name as its owner: a plural name such as Custodian Wardens takes the apostrophe alone. */
 const possessive = (name: string) => (name.endsWith('s') ? `${name}’` : `${name}’s`)
 
-/**
- * The line speaks only for the row the move wrote, which it saved at `convertedAt` exactly: an older row predates the
- * move, and a newer one has been saved since.
- */
+/** An older row predates the move, and a newer one has been saved since. */
 export const conversionShown = (conversion: Pick<Conversion, 'convertedAt'>, savedAt: number | undefined) =>
   savedAt === conversion.convertedAt
 
 /**
- * Where a pick the record names is now. The record counts picks as the move left them, which is the list as it opened, so
- * each is the session key its pick was given then and follows it through edits; once a list is taken in whole
- * (`takenIn`), keys number another list and nothing is found.
+ * The record counts picks as the list opened, so each is found by the session key its pick was given then, and nothing
+ * is once a list is taken in whole (`takenIn`).
  */
 export function conversionPick(picks: readonly { key: number }[], key: number, takenIn: number) {
   if (takenIn) return undefined
@@ -37,9 +31,8 @@ export function conversionPick(picks: readonly { key: number }[], key: number, t
 }
 
 /**
- * The save date of the row the builder adopted when the list opened, while it still holds that row. The session's own
- * saves keep it; taking in a row it did not save (`takenIn`: a background refresh after a cached open, or another device's
- * save) ends it, as nothing then says the list is as the move left it.
+ * The session's own saves keep the adopted row's date; taking in a row it did not save (`takenIn`) ends it, as nothing
+ * then says the list is as the move left it.
  */
 export function useConversionRow(updatedAt: number | undefined, takenIn: number) {
   const [adopted] = useState(updatedAt)
@@ -49,7 +42,6 @@ export function useConversionRow(updatedAt: number | undefined, takenIn: number)
 /** What the line reads from the list as it is now. */
 export type LineContext = {
   rulesVersion: string
-  /** The name of the unit at a recorded pick, while the list still holds it. */
   unitName: (pick: number) => string | undefined
   /** Whether a recorded pick still has a priced card to open. */
   hasCard: (pick: number) => boolean
@@ -62,25 +54,23 @@ export type LineContext = {
 }
 
 /**
- * What the move changed: things to choose again, a cleared force disposition, then each kept unit whose points changed.
- * A unit no longer available is named only, as it has no card to open; an Enhancement, wargear or the Warlord opens the
- * card of the unit holding it. Units that kept the loadout they were built with (`carried`) are left out.
+ * Things to choose again come first, then a cleared force disposition, then each kept unit whose points changed; units
+ * that kept their loadout (`carried`) are left out.
  */
 export function conversionLine(
   conversion: Conversion,
   { rulesVersion, unitName, hasCard, dispositionName, retiredName, playing }: LineContext,
 ): Part[] {
   const { units, enhancements, wargear, detachments, warlord } = conversion.repick
-  // A stored name shows as it is. The writer stores none where the retired rules could not name a datasheet, so the line
-  // asks the list's price, which may only echo the ID back, and otherwise says what it was.
+  // The writer stores no name where the retired rules could not name a datasheet, so the list's price is asked, which
+  // may only echo the ID back.
   const unit = ({ name, entryId }: { name?: string; entryId?: string }) => {
     if (name) return name
     const priced = entryId && retiredName(entryId)
     // Pricing's own placeholder starts an error; mid-line the unit is said in the line's words.
     return priced && priced !== entryId && priced !== RETIRED_DATASHEET_NAME ? priced : RETIRED_UNIT
   }
-  // A force disposition the faction holds no name for comes back as its own ID, which is never printed: the old side was
-  // retired, while the one the list plays now is current but unnamed.
+  // A force disposition the faction no longer names comes back as its own ID, which is never printed.
   const dispositionNamed = (id: string) => {
     const shown = dispositionName(id)
     return shown && shown !== id ? shown : undefined
@@ -113,8 +103,7 @@ export function conversionLine(
     namedRepick.forEach((part, at) => line.push(...(at ? [{ text: ', ' }] : []), part))
     line.push({ text: more > 0 && !namedPoints.length ? `, and ${more} more.` : '.' })
   }
-  // Only a change the record holds is told, so two stored blanks say nothing whatever either version played by default.
-  // What the list plays now is the header's alone: the one it plays, or none chosen from several.
+  // Two stored blanks say nothing, whatever either version played by default, so only a change the record holds is told.
   const { dispositionBefore, dispositionAfter } = conversion
   if (playing && dispositionBefore !== dispositionAfter && playing.disposition !== dispositionBefore) {
     const now = playing.disposition

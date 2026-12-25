@@ -13,7 +13,7 @@ import {
 const INTEGRITY_CODE = /^ERR_APP_INTEGRITY_([A-Z_]{1,60})$/
 const UNAVAILABLE_CODES = new Set(['google_server_unavailable', 'server_unavailable', 'client_transient_error', 'too_many_requests'])
 
-/** How a sign-in ended, and the integrity module's own code when it had one: a fixed word, never an error's message. */
+/** `code` is the integrity module's own fixed word, never an error's message. */
 type Ending = { reason: NativeAuthEnding; code?: string }
 
 function startFailure(error: unknown): Ending {
@@ -24,7 +24,7 @@ function startFailure(error: unknown): Ending {
   return { reason: UNAVAILABLE_CODES.has(code) ? 'app_check_unavailable' : 'app_check_failed', code }
 }
 
-/** What the player reads: a refusal never reads as a lost connection, nor the reverse. A sign-in they closed says nothing. */
+/** A refusal never reads as a lost connection, nor the reverse, and a sign-in they closed says nothing. */
 function endingAlert(reason: NativeAuthEnding, action: VerifiedAuthRequest['action']): [title: string, message: string] | null {
   const linking = action === 'link'
   const otherwise = linking ? 'or link it from praetorium.gg in your browser.' : 'or sign in with your email and password on this page.'
@@ -54,7 +54,7 @@ function endingAlert(reason: NativeAuthEnding, action: VerifiedAuthRequest['acti
 
 export type VerifiedSignInShell = {
   device: VerifiedAuthDevice
-  /** Opens the provider and answers the address it returned on, or null when the player closed it. */
+  /** Null when the player closed it. */
   open(url: string): Promise<string | null>
   collect(callback: Extract<NativeAuthCallback, { kind: 'success' }>): void
   /** The page records how it ended, since it knows what the player asked for. */
@@ -63,10 +63,6 @@ export type VerifiedSignInShell = {
   captureException(error: unknown): void
 }
 
-/**
- * Proves the start, opens the provider, and on the verified https return collects the session through the same exchange as
- * the custom-scheme flow. Any other ending reaches the page, and the player when they did not choose it.
- */
 export async function runVerifiedSignIn(request: VerifiedAuthRequest, shell: VerifiedSignInShell) {
   const end = (ending: Ending) => {
     // The player still hears how it ended when the page can't be told.

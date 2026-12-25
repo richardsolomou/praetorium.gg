@@ -59,7 +59,6 @@ import { DisclosureChevron } from '../../components/DisclosureChevron'
 type League = NonNullable<Awaited<ReturnType<typeof groupLeague>>>
 type Fixture = League['fixtures'][number]
 
-/** A group's round robin: an organizer's prompt to start one, the draft everyone can join, or the published fixtures and table. */
 export function GroupLeague({ group, viewerId, member }: { group: Group; viewerId: string | null; member: boolean }) {
   const { data: league } = useQuery(groupLeagueQuery(group.token))
   if (league === undefined) return null
@@ -79,7 +78,6 @@ export function GroupLeague({ group, viewerId, member }: { group: Group; viewerI
   )
 }
 
-/** Ended leagues stay readable, so a group can run one after another and look back on them. */
 function PastLeagues({ group }: { group: Group }) {
   const [opened, setOpened] = useState<string | null>(null)
   const { data: leagues } = useQuery(groupPastLeaguesQuery(group.token))
@@ -125,7 +123,6 @@ function PastLeagues({ group }: { group: Group }) {
   )
 }
 
-/** A league's table, each player's sealed list under their name, so who plays what reads beside how they are doing. */
 function LeagueTable({
   group,
   league,
@@ -161,7 +158,6 @@ function LeagueTable({
   )
 }
 
-/** A folded section's heading row, opened with the same chevron as every other disclosure. */
 const FOLD = 'flex min-h-12 cursor-pointer items-center gap-2 bleed-px-2 py-2 hover:bg-raised'
 
 function NoLeague({ group }: { group: Group }) {
@@ -260,7 +256,6 @@ function DraftLeague({ group, league, viewerId, member }: { group: Group; league
             ? `${formatList(league.players.map((player) => player.name))} ${count === 1 ? 'has joined' : 'have joined'}.`
             : 'Nobody has joined yet.'}
       </p>
-      {/* Laid out as a hidden-list game is: its players as ruled rows, then what the reader can do and what it waits on. */}
       <div className="phone-bleed border-y border-edge">
         {league.game && count ? (
           <LeagueSealing group={group} league={league} game={league.game} viewerId={viewerId} />
@@ -430,10 +425,7 @@ function PublishedLeague({ group, league, viewerId }: { group: Group; league: Le
   )
 }
 
-/**
- * A league with nothing left to play: who won, and for organizers the next league, which opens as a draft with the same
- * players so nobody has to join again.
- */
+/** The next league opens as a draft with the same players, so nobody has to join again. */
 function LeagueComplete({ group, league }: { group: Group; league: League }) {
   const refresh = useGroupRefresh(group.token)
   const [confirming, setConfirming] = useState(false)
@@ -479,10 +471,7 @@ function LeagueComplete({ group, league }: { group: Group; league: League }) {
   )
 }
 
-/**
- * Every round's fixtures with its deadline; a draft's are the organizer's preview. The current round and any round with
- * a game of the reader's still to play are open; the rest fold to their heading.
- */
+/** A draft's rounds are the organizer's preview. */
 function Rounds({ group, league, viewerId, now }: { group: Group; league: League; viewerId: string | null; now: number }) {
   const play = usePlayGroupGame(group.token, league.game?.token)
   const refresh = useGroupRefresh(group.token)
@@ -563,17 +552,12 @@ function Rounds({ group, league, viewerId, now }: { group: Group; league: League
   )
 }
 
-/**
- * An organizer's edit of a published league's round order, laid out as the draft's review is: every round and its
- * pairings, rearranged here and saved as one change. A round with a game started or scored stays where it is, and no
- * round moves past it, so nothing already played changes round.
- */
+/** A round with a game started or scored stays put, and no round moves past it, so nothing already played changes round. */
 function ReorderRounds({ group, league, onClose }: { group: Group; league: League; onClose: () => void }) {
   const refresh = useGroupRefresh(group.token)
   const rounds = [...new Set(league.fixtures.map((fixture) => fixture.round))].toSorted((a, b) => a - b)
   const [order, setOrder] = useState(rounds)
-  // What the page read when the edit opened, kept with the order it edits even if the league refreshes meanwhile, so the
-  // server refuses a save that another organizer's reorder has overtaken.
+  // Kept from when the edit opened, so the server refuses a save that another organizer's reorder has overtaken.
   const [seen] = useState(() => rounds.map((round) => league.fixtures.find((fixture) => fixture.round === round)?.key ?? ''))
   const save = useMutation({
     mutationFn: () => reorderGroupLeagueRounds({ data: { token: group.token, order, seen } }),
@@ -723,7 +707,7 @@ function FixtureRow({
   overdue: boolean
   pending: boolean
   onPlay: (opponentId: string) => void
-  /** How an organizer records a game played without tracking it here, or null for anyone else. */
+  /** Null for anyone but an organizer. */
   onScore: ((vp: [number, number], missionPackId: string | null) => Promise<unknown>) | null
 }) {
   const own = fixture.aId === viewerId || fixture.bId === viewerId
@@ -782,7 +766,7 @@ function FixtureRow({
   )
 }
 
-/** The chess clock every fixture plays to, which only organizers set; a league without one leaves it to each table. */
+/** Only organizers set it; a league without one leaves it to each table. */
 function LeagueClock({ group, league, editable = true }: { group: Group; league: League; editable?: boolean }) {
   const [editing, setEditing] = useState(false)
   const minutes = league.clockLimitMinutes

@@ -228,7 +228,6 @@ function ProfileForm({
           <output className="block border border-achieved/40 bg-achieved/10 p-3 text-sm text-achieved">Email address verified.</output>
         ) : null}
 
-        {/* One column of sections, so each one's top rule separates it from the one above. */}
         <div className="grid gap-6">
           {profileForm}
           <AccountSecurity me={me} preferences={preferences} />

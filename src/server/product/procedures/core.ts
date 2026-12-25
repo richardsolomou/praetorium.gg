@@ -53,10 +53,8 @@ export function validId(value: string) {
   return idInput.safeParse(value).success
 }
 
-/** The last row of the page before, newest first. */
 export const pageCursorInput = z.strictObject({ at: z.number().int().nonnegative(), id: z.string().max(MAX_ID_LENGTH) }).nullable()
 
-/** Parses caller JSON against `inputSchema`, refusing malformed or invalid input with `message`. */
 export function decodePayload<S extends z.ZodType>(inputSchema: S, text: string, message: string): z.output<S> {
   let value: unknown
   try {
@@ -71,7 +69,7 @@ export function decodePayload<S extends z.ZodType>(inputSchema: S, text: string,
 
 export const ROSTER_LOANS_PER_ROSTER = 100
 
-/** Scopes whose writes can change a player's medals. Battles move them through their stored results instead. */
+/** Scopes whose writes can change a player's medals; battles move them through their stored results instead. */
 export const ACHIEVEMENT_SCOPES = new Set<ProductScope>([
   'rosters',
   'collection',
@@ -99,7 +97,6 @@ export async function touchPublic(ctx: Context, scope: PublicScope) {
   await bumpRevision(ctx, scope)
 }
 
-/** Counts one more change to `scope`, which only ever goes up. */
 export async function bumpRevision(ctx: Context, scope: string) {
   const current = await ctx.db.publicRevisions.scope.find(scope)
   if (current) await ctx.db.publicRevisions.scope.update({ ...current, revision: current.revision + 1n })
@@ -107,15 +104,12 @@ export async function bumpRevision(ctx: Context, scope: string) {
 }
 
 /**
- * The revision that counts every time the account on another tracker under `key`, an
- * `externalPlayerKey`, is linked or unlinked; kept apart from the public scopes by its prefix.
+ * Counts each link and unlink of the account under `key`, an `externalPlayerKey`; its prefix keeps it apart from the public
+ * scopes.
  */
 export const externalRevisionScope = (key: string) => `external-account:${key}`
 
-/**
- * The revision that counts every time the account `userId` holds on `source` changes, linked,
- * replaced or taken by someone else, so a proof shown before then never links in its place.
- */
+/** Counts each change to the account `userId` holds on `source`, so a proof shown before one never links in its place. */
 export const externalUserRevisionScope = (source: ImportSource, userId: string) => `external-user:${JSON.stringify([source, userId])}`
 
 export const engagementKey = z.string().regex(/^[0-9a-f]{64}$/)
@@ -140,7 +134,6 @@ export const deleteRosterEngagement = procedure({ reader: t.string() }, async (c
   if (await ctx.db.rosterEngagement.reader.delete(reader)) await touchPublic(ctx, 'discover-activity')
 })
 
-/** Deletes engagement older than the window; the web server calls it hourly. */
 export const expireRosterEngagement = procedure({}, async (ctx) => {
   const cutoff = ctx.now - engagementWindow
   const expired = (await ctx.db.rosterEngagement.iter()).filter((row) => row.at <= cutoff)
@@ -180,8 +173,8 @@ export const rankedRosterActivity = readProcedure({ before: t.string() }, async 
 })
 
 /**
- * Tells a battle's open screens what changed. `seq` is the command an append ends the log on, so a screen already holding
- * it skips the refetch; a change without one (a deleted command or battle) always refetches.
+ * `seq` is the command an append ends the log on, so a screen already holding it skips the refetch; a change without one always
+ * refetches.
  */
 export function signalBattle(ctx: Context, battleId: string, change: 'log' | 'drafts' | 'rules', seq?: number) {
   ctx.signals.battles.set(battleId, (ctx.signals.battles.get(battleId) ?? new Set()).add(change))
@@ -237,7 +230,6 @@ export type TournamentRow = RowOf<typeof schema.tournaments>
 export type HiddenListGameRow = RowOf<typeof schema.hiddenListGames>
 export type GroupRow = RowOf<typeof schema.groups>
 
-/** Who runs a sealed event and on what terms: a tournament, or the group whose game it is. */
 export type EventHost =
   | { kind: 'tournament'; tournament: TournamentRow; event: SealedEventRow }
   | { kind: 'group'; game: HiddenListGameRow; group: GroupRow; event: SealedEventRow }
@@ -246,7 +238,7 @@ export async function hostOfEvent(ctx: Context, event: SealedEventRow) {
   return (await hostsOf(ctx, [event])).get(event.id)
 }
 
-/** Who hosts each of these events, by event; one whose host is gone is left out. */
+/** An event whose host is gone is left out. */
 export async function hostsOf(ctx: Context, events: readonly SealedEventRow[]) {
   const tournaments = new Map(
     (await ctx.db.tournaments.eventId.filterAny(events.map((event) => event.id))).map((row) => [row.eventId, row]),
@@ -266,12 +258,12 @@ export async function hostsOf(ctx: Context, events: readonly SealedEventRow[]) {
   return hosts
 }
 
-/** The event a tournament's token or an event's own token names; a hidden-list game's address is its event's token. */
+/** `token` is a tournament's or an event's own; a hidden-list game's address is its event's token. */
 export async function eventHost(ctx: Context, token: string) {
   return (await eventHosts(ctx, [token])).get(token)
 }
 
-/** `eventHost` of each of these tokens, by token; one that names nothing is left out. */
+/** A token that names nothing is left out. */
 export async function eventHosts(ctx: Context, tokens: readonly string[]) {
   const wanted = [...new Set(tokens)]
   const tournaments = new Map((await ctx.db.tournaments.token.filterAny(wanted)).map((row) => [row.token, row.eventId]))
@@ -289,10 +281,7 @@ export async function eventHosts(ctx: Context, tokens: readonly string[]) {
   )
 }
 
-/**
- * The event a command or read names. One queued before each event had its own host may name its old league, now its
- * group, beside the event's own token.
- */
+/** A command queued before each event had its own host may name its old league, now its group, beside the event's own token. */
 export async function namedHost(ctx: Context, token: string, eventToken: string) {
   if (!eventToken) return eventHost(ctx, token)
   const event = await ctx.db.sealedEvents.token.find(eventToken)
@@ -307,7 +296,6 @@ export async function tournamentAdminIds(ctx: Context, tournamentId: string) {
   return (await ctx.db.tournamentAdmins.tournamentId.filter(tournamentId)).map((row) => row.userId)
 }
 
-/** Everyone who runs an event: a tournament's owner and admins, or the organizers of the group whose game it is. */
 export async function hostOrganizerIds(ctx: Context, host: EventHost) {
   if (host.kind === 'tournament') return [host.tournament.ownerId, ...(await tournamentAdminIds(ctx, host.tournament.id))]
   return groupOrganizerIds(ctx, host.group)
@@ -318,14 +306,13 @@ export async function groupOrganizerIds(ctx: Context, group: GroupRow) {
   return members.filter((member) => isGroupOrganizer(group, members, member.userId)).map((member) => member.userId)
 }
 
-/** A tournament's own entry rules; a hidden-list game lets its group's members in outright, with no limit beyond the group's. */
+/** A hidden-list game lets its group's members in outright, with no limit beyond the group's. */
 export function hostEntryRules(host: EventHost) {
   return host.kind === 'tournament'
     ? { admission: host.tournament.admission as SealedEventAdmission, playerLimit: host.tournament.playerLimit ?? null }
     : { admission: 'automatic' as const, playerLimit: null }
 }
 
-/** What an event is called wherever it is named on its own, as `sealedEventTitle` reads it. */
 export function eventTitle(host: EventHost) {
   return sealedEventTitle({
     tournament: host.kind === 'tournament' ? host.tournament : null,
@@ -349,10 +336,7 @@ export async function touchEventById(ctx: Context, eventId: string) {
   if (host) await touchEvent(ctx, host)
 }
 
-/**
- * Drops the army summaries a battle's seats keep (every seat's, or one player's), when the battle or seat goes or stops
- * being one anyone may watch, so a summary never outlives what it was read from.
- */
+/** Runs when the battle or seat goes or stops being one anyone may watch, so a summary never outlives what it was read from. */
 export async function dropBattleSummaries(ctx: Context, battleId: string, userId?: string) {
   for (const row of await ctx.db.armySummaries.battleId.filter(battleId))
     if (userId === undefined || row.userId === userId) await ctx.db.armySummaries.key.delete(row.key)
@@ -388,7 +372,7 @@ export async function deleteBattle(ctx: Context, battleId: string) {
   await ctx.db.battles.id.delete(battleId)
 }
 
-/** Removes an event and its host with everything sealed, chosen and paired in it; its battles stay. */
+/** The event's battles stay. */
 export async function deleteHost(ctx: Context, host: EventHost) {
   await touchEvent(ctx, host)
   const eventId = host.event.id
@@ -418,7 +402,6 @@ export async function touchGroup(ctx: Context, groupId: string) {
 export const GROUP_MEMBERS_ONLY = 'every player must be a member of the group'
 export const SWISS_RESULT_LOCKED = 'a later round is paired on this result, so only the organizer can reopen it'
 
-/** A Swiss table's round, the latest round paired in its event, and who runs that event, or null for any other battle. */
 export async function swissTable(ctx: Context, battleId: string) {
   const link = await ctx.db.eventBattles.battleId.find(battleId)
   if (!link) return null
@@ -442,7 +425,7 @@ export async function isGroupMember(ctx: Context, groupId: string, userId: strin
   return (await ctx.db.groupMembers.key.find(JSON.stringify([groupId, userId])))?.status === 'accepted'
 }
 
-/** A group's hidden-list games, newest first; a league's sealed lists are its own, never one of these. */
+/** Newest first; a league's sealed lists are its own, never one of these. */
 export async function hiddenListGameHosts(ctx: Context, group: GroupRow) {
   const games = (await ctx.db.hiddenListGames.groupId.filter(group.id)).filter((game) => game.leagueId === undefined)
   const events = new Map((await ctx.db.sealedEvents.id.filterAny(games.map((game) => game.eventId))).map((event) => [event.id, event]))
@@ -456,7 +439,6 @@ export async function hiddenListGameHosts(ctx: Context, group: GroupRow) {
   )
 }
 
-/** The game holding a league's sealed lists, if the league seals them. */
 export async function leagueGameHost(ctx: Context, group: GroupRow, leagueId: string) {
   const game = (await ctx.db.hiddenListGames.groupId.filter(group.id)).find((row) => row.leagueId === leagueId)
   const event = game && (await ctx.db.sealedEvents.id.find(game.eventId))
@@ -472,7 +454,6 @@ export async function gamePastAt(ctx: Context, host: GameHost) {
   return (await gamesPastAt(ctx, [host])).get(host.event.id) ?? null
 }
 
-/** When each of these games moved or moves to Past, by event, null for one with no such time. */
 export async function gamesPastAt(ctx: Context, hosts: readonly GameHost[]) {
   const leagueIds = hosts.flatMap(({ game }) => game.leagueId ?? [])
   const running = new Set((await ctx.db.groupLeagues.id.filterAny(leagueIds)).map((league) => league.id))
@@ -500,7 +481,7 @@ export async function pastHiddenListGame(ctx: Context, host: EventHost) {
   return host.kind === 'group' && !hiddenListGameOpen({ pastAt: await gamePastAt(ctx, host) }, safeNumber(ctx.now))
 }
 
-/** How many battles each of these groups has, counted as `groupBattleIds` lists them, and when the latest began; one without any is left out. */
+/** Counts battles as `groupBattleIds` lists them; a group without any is left out. */
 export async function groupActivities(ctx: Context, groupIds: readonly string[]) {
   const played = ctx.sql
     .select({ groupId: groupBattles.groupId, battleId: groupBattles.battleId })
@@ -527,7 +508,6 @@ export async function groupBattleIds(ctx: Context, groupId: string) {
   return (await battleIdsByGroup(ctx, [groupId])).get(groupId)!
 }
 
-/** `groupBattleIds` of each of these groups. */
 export async function battleIdsByGroup(ctx: Context, groupIds: readonly string[]) {
   const [tagged, games] = await Promise.all([
     ctx.db.groupBattles.groupId.filterAny(groupIds),
@@ -552,7 +532,7 @@ export async function groupBattlesRevision(ctx: Context, groupId: string) {
   return `${ids.size}:${latest}`
 }
 
-/** Groups every seat belongs to, none of them a guest or practice opponent: the groups this battle may count for. */
+/** The groups this battle may count for: those every seat belongs to, so none with a guest or practice opponent. */
 export async function battleGroupIds(ctx: Context, seats: readonly { id: string; automated: boolean }[]) {
   if (seats.some((seat) => seat.automated || isGuestSeat(seat.id))) return []
   const [first, ...rest] = seats
@@ -571,7 +551,7 @@ export async function battleGroupIds(ctx: Context, seats: readonly { id: string;
   return groupIds
 }
 
-/** The group a league fixture's battle counts for, its league's whether that still runs or has ended; null for any other battle. */
+/** An ended league's fixture still counts for its group. */
 export async function fixtureGroupId(ctx: Context, battleId: string) {
   const link = await ctx.db.eventBattles.battleId.find(battleId)
   if (!link) return null
@@ -579,10 +559,7 @@ export async function fixtureGroupId(ctx: Context, battleId: string) {
   return league?.groupId ?? null
 }
 
-/**
- * Whether a command would take a league fixture out of its league's group, by choosing another, none, or undoing the choice
- * that put it there. A fixture moved out before this was refused plays on, and can only go back.
- */
+/** Covers undoing the choice that put the fixture there; one moved out before this was refused plays on, and can only go back. */
 export async function movesFixture(ctx: Context, battleId: string, state: BattleState, command: Command) {
   const undone = command.kind === 'undo' && state.undoable?.kind === 'set-battle-group'
   if (command.kind !== 'set-battle-group' && !undone) return false
@@ -656,8 +633,8 @@ export async function deleteLeague(ctx: Context, league: LeagueRow) {
 }
 
 /**
- * Takes a player out of their group's league: out of a draft altogether, or withdrawn from a published one, whose
- * unfinished fixtures become void. A battle still being played leaves its fixture and counts for the group alone.
+ * Deletes a draft's player but marks a published league's withdrawn, voiding their unfinished fixtures, whose battles then count
+ * for the group alone.
  */
 export async function leaveLeague(ctx: Context, groupId: string, userId: string) {
   const league = await ctx.db.groupLeagues.groupId.find(groupId)
@@ -698,7 +675,6 @@ export async function leaveHiddenListGames(ctx: Context, group: GroupRow, userId
 
 export const NOT_A_FIXTURE = 'this battle is not an open fixture of the league'
 
-/** The open fixture a new battle plays: its two players only, both still in the league, counted for its group. */
 export async function openFixture(
   ctx: Context,
   key: string,
@@ -744,7 +720,7 @@ export async function leagueGameView(ctx: Context, group: GroupRow, leagueId: st
 export const leagueRounds = (json: string | undefined) => (json === undefined ? [] : (JSON.parse(json) as (number | null)[]))
 export const leagueDeadlines = (league: LeagueRow) => leagueRounds(league.deadlines)
 
-/** A group's league as every reader sees it; a draft's fixtures are drawn from its seed by whoever reads it. */
+/** A draft's fixtures are drawn from its seed by whoever reads it. */
 export async function leagueRecord(ctx: Context, group: GroupRow) {
   const league = await ctx.db.groupLeagues.groupId.find(group.id)
   if (!league) return null

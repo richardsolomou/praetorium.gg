@@ -1,17 +1,9 @@
 /**
- * Records what every corpus list imports to, and compares two records, so a change to how imports read names can show
- * that no list imports to different units, wargear or points.
- *
- * Units are recorded as VS Data reads them, so a list reads the same whether a unit came in as a catalogue pick or a VS
- * pick: its VS Data unit through `catalogue/legacy-ids/units.json` (else `bsdata:<entry>`), its Enhancement and
- * allegiance by VS Data ID, and its wargear in VS Data's spellings through the reviewed ones, its allegiance left out. A VS pick's own
- * selections are recorded beside it, and only counted by `compare`.
+ * Records what every corpus list imports to, in VS Data's terms so a catalogue pick and a VS pick of one unit read the same.
+ * `compare` fails when a list that imported cleanly imports any differently.
  *
  *   pnpm exec tsx scripts/importParity.ts record <out.json> [directory ...]
  *   pnpm exec tsx scripts/importParity.ts compare <before.json> <after.json>
- *
- * `record` reads every source's cache (see `importCorpus.ts fetch`) unless given directories, against CATALOGUE_DIR.
- * `compare` lists each list whose import changed, and fails when a list that imported cleanly imports any differently.
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -33,7 +25,7 @@ type UnitRecord = {
   enhancements: string[]
   allegiance: string | null
   wargear: string[]
-  /** What a VS pick holds, left out of the comparison. */
+  /** Left out of the comparison. */
   vs?: Pick<VsPick, 'models' | 'options'>
 }
 type ListRecord = {
@@ -131,11 +123,9 @@ if (command === 'record') {
   const read = (file: string) => new Map((JSON.parse(fs.readFileSync(file, 'utf8')) as ListRecord[]).map((record) => [record.list, record]))
   const before = read(beforeFile)
   const after = read(afterFile)
-  // A list that imported cleanly must import the same; one that did not can only be reviewed, since reading more of it
-  // shows lines of the units it now reads that it could not read before.
+  // A list that did not import cleanly can only be reviewed, since reading more of it shows lines it could not read before.
   const clean = (record: ListRecord) => record.units.length > 0 && !record.unread.length
   const changed: { list: string; wasClean: boolean; lines: string[] }[] = []
-  // A unit that comes in as a VS pick, or stops being one, is no change of itself: its record reads the same either way.
   const toVs: string[] = []
   const toCatalogue: string[] = []
   for (const [list, was] of before) {

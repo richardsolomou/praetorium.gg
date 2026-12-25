@@ -1,7 +1,7 @@
 import type { WatchBattle } from '../../src/contracts/watchBattle'
 import { APP_URL } from './navigation'
 
-/** What the Lock Screen shows of a battle the player is seated in, the Live Activity's content state on iOS. */
+/** The Live Activity's content state on iOS. */
 export type BattleActivity = {
   battleId: string
   url: string
@@ -22,7 +22,7 @@ export type BattleActivity = {
 /** ActivityKit refuses content over 4 KB, and the Lock Screen has room for a short name only. */
 const NAME_LENGTH = 40
 
-/** The Lock Screen's battle, or null when it should show none: no battle, or one only watched from the stands. */
+/** Null for no battle, or one only watched from the stands. */
 export function battleActivity(snapshot: WatchBattle | null): BattleActivity | null {
   if (!snapshot?.sides.some((side) => side.yours)) return null
   return {
@@ -49,7 +49,6 @@ export function battleActivity(snapshot: WatchBattle | null): BattleActivity | n
   }
 }
 
-/** The ongoing Android notification's two lines, which say what the iOS Live Activity draws. */
 export function battleNotificationText({ state }: BattleActivity) {
   const active = state.sides.find((side) => side.index === state.activeSide)
   const phase = state.phase === 'end' ? 'End of turn' : `${state.phase[0]?.toUpperCase()}${state.phase.slice(1)}`

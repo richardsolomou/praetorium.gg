@@ -5,7 +5,7 @@ type ReachMember = { sheet: Pick<Datasheet, 'profiles'>; companions?: readonly {
 
 const members = (unit: ReachMember) => [unit, ...(unit.companions ?? [])]
 
-/** The distance every model can move together, including slower attachments. */
+/** The slowest member's, attachments included, as every model moves together. */
 export const unitMove = (unit: ReachMember) =>
   Math.min(
     ...members(unit).flatMap((member) => {
@@ -16,7 +16,7 @@ export const unitMove = (unit: ReachMember) =>
     }),
   )
 
-/** The longest range any ranged weapon in the unit or its attachments prints; null when none prints a number. */
+/** Null when no ranged weapon prints a number. */
 export function unitRange(unit: ReachMember): number | null {
   const ranges = members(unit).flatMap((member) =>
     datasheetProfilesByKind(member.sheet).ranged.flatMap((profile) => {
@@ -27,5 +27,5 @@ export function unitRange(unit: ReachMember): number | null {
   return ranges.length ? Math.max(...ranges) : null
 }
 
-/** The movement tool a standing rule letting a unit charge in a turn it Advanced reads as. */
+/** The movement tool a rule letting a unit charge in a turn it Advanced reads as. */
 export const ADVANCE_AND_CHARGE = 'Advance and charge'

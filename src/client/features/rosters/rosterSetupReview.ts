@@ -33,8 +33,8 @@ export async function reviewRosterSetup(source: RosterDraft | string, setup: Ros
   const id = typeof source === 'string' ? source : source.id
   const loaded = typeof source === 'string' || serverOnly ? (id ? await sharedRoster({ data: { id } }) : null) : null
   if (typeof source === 'string' && !loaded) throw new Error('This roster is no longer available.')
-  // The schema drops a pick's served translation, which the stored copy this review is saved against still holds; the
-  // pick reads as the VS pick the builder prices and the server keeps in its place on the first save after.
+  // The schema drops a pick's served translation, which the stored copy still holds and the server keeps in its place on
+  // the first save after.
   const original =
     typeof source === 'string'
       ? rosterContentSchema.parse({ ...loaded, name: loaded!.automaticName ? '' : loaded!.name, picks: loaded!.picks.map(withHeldVs) })
@@ -46,9 +46,8 @@ export async function reviewRosterSetup(source: RosterDraft | string, setup: Ros
     serverSave = { expectedVersion: loaded.updatedAt, operationId: crypto.randomUUID() }
   }
   const captured = structuredClone(original)
-  // A VS pick can still hold the catalogue choices it was saved with, which pricing reads beside it: a removed
-  // Detachment clears the Enhancement from both, and only a catalogue reading names the catalogue choice's key. An
-  // explicit empty selection holds none. The reading needs nothing the list's own pricing gives, so the two run together.
+  // A VS pick can still hold catalogue choices that pricing reads beside it: a removed Detachment clears the Enhancement
+  // from both, and only a catalogue reading names that choice's key.
   const holdsChoices = (pick: RosterDraft['picks'][number]) => Boolean(pick.vs && Object.values(pick.choices ?? {}).some(Boolean))
   const [before, catalogue] = await Promise.all([
     priceSetup(captured),

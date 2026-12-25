@@ -36,7 +36,6 @@ const deploymentPlanSummaryRow = z.object({
   unitsChanged: z.boolean(),
   layoutFingerprint: z.string().nullable(),
 })
-// A stored plan's placements read through the schema its save was checked by.
 const deploymentPlanRow = deploymentPlanSummaryRow.extend({
   rosterId: z.string(),
   layoutId: z.string(),
@@ -83,7 +82,6 @@ export function withPreferences<B extends ProductBase>(Base: B) {
       await this.call('remove_favourite_datasheet', [userId, entryId])
     }
 
-    /** Newest save first, each list as its stored `DiscoverList` JSON. */
     async savedListsByUser(userId: string) {
       return this.read('saved_lists_by_user', [userId], z.array(savedListRow))
     }
@@ -92,27 +90,22 @@ export function withPreferences<B extends ProductBase>(Base: B) {
       return this.read('save_list', [userId, JSON.stringify(list)], z.enum(['saved', 'already', 'full']))
     }
 
-    /** Whether the list was saved before. */
     async unsaveList(userId: string, listKey: string) {
       return this.read('unsave_list', [userId, listKey], z.boolean())
     }
 
-    /** The player's plans for a roster on a layout, newest save first. */
     async deploymentPlansByRoster(userId: string, rosterId: string, layoutId: string) {
       return this.read('deployment_plans_by_roster', [userId, rosterId, layoutId], z.array(deploymentPlanSummaryRow))
     }
 
-    /** The layout of the player's newest plan for a roster; null before their first. */
     async lastDeploymentPlanLayout(userId: string, rosterId: string) {
       return this.read('last_deployment_plan_layout', [userId, rosterId], z.string().nullable())
     }
 
-    /** One of the player's plans; null for one that isn't theirs. */
     async deploymentPlan(id: string, userId: string) {
       return this.read('deployment_plan_of', [id, userId], deploymentPlanRow.nullable())
     }
 
-    /** The fingerprint of a roster's units as stored now; null once it's gone. */
     async deploymentPlanUnits(rosterId: string) {
       return this.read('deployment_plan_units', [rosterId], z.string().nullable())
     }
@@ -130,7 +123,6 @@ export function withPreferences<B extends ProductBase>(Base: B) {
       )
     }
 
-    /** Whether the player had this plan. */
     async deleteDeploymentPlan(id: string, userId: string) {
       return this.read('delete_deployment_plan', [id, userId], z.boolean())
     }

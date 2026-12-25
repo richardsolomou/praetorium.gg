@@ -113,13 +113,12 @@ export async function squadMatchRows(ctx: Context, eventId: string) {
   return (await ctx.db.squadMatches.eventId.filter(eventId)).sort((a, b) => a.round - b.round || a.table - b.table)
 }
 
-/** The latest Swiss round paired, of teams at a team tournament or of players otherwise. */
 export async function latestSwissRound(ctx: Context, event: SealedEventRow) {
   const rows = event.teamSize === undefined ? await roundPairings(ctx, event.id) : await squadMatchRows(ctx, event.id)
   return Math.max(0, ...rows.map((row) => row.round))
 }
 
-/** Each team's players at a team tournament, in the order they joined; only an accepted entrant plays for one. */
+/** Players are in the order they joined; only an accepted entrant plays for a team. */
 export async function squadMembers(ctx: Context, eventId: string) {
   const entries = await sealedEventEntriesFor(ctx, eventId)
   return new Map((await ctx.db.eventSquads.eventId.filter(eventId)).map((squad) => [squad.id, squadPlayers(entries, squad.id)]))
@@ -137,14 +136,13 @@ export async function leaveSquad(ctx: Context, entry: SealedEventEntryRow) {
   return left
 }
 
-/** An event's picks, or only one meeting's when `at` names it. */
 export async function squadPickRows(ctx: Context, eventId: string, at?: { round: number; table: number }) {
   return (await ctx.db.squadPicks.eventId.filter(eventId))
     .filter((row) => !at || (row.round === at.round && row.table === at.table))
     .map((row) => ({ ...row, userIds: z.array(z.string()).parse(JSON.parse(row.userIds)) }))
 }
 
-/** Whether every team meeting of a round has its games paired; a bye has none to pair. */
+/** A bye has no games to pair. */
 export async function squadRoundPaired(ctx: Context, event: SealedEventRow & { teamSize: number }, round: number) {
   return meetingsPaired(await squadMatchRows(ctx, event.id), await roundPairings(ctx, event.id), event.teamSize, round)
 }
@@ -180,10 +178,7 @@ export async function pairingFinished(
   return (await finishedAt(ctx, pairing.battleId)) !== null
 }
 
-/**
- * When the last battle of each of these Swiss events ended, 0 with none played, leaving out an event that is not over: one is
- * once its final round is paired and every table has finished, as `pairingFinished` says.
- */
+/** Maps each finished Swiss event to when its last battle ended, 0 with none played; an unfinished one is left out. */
 export async function swissEnds(ctx: Context, events: readonly SealedEventRow[]) {
   const swiss = events.filter((event) => event.rounds !== undefined)
   const ids = swiss.map((event) => event.id)
@@ -223,8 +218,8 @@ export async function swissEnds(ctx: Context, events: readonly SealedEventRow[])
 }
 
 /**
- * Which of these events are still on: a hidden-list game while it is open or a battle it started is still going, as its group
- * page shows it, and a Swiss tournament until it is over. Other tournaments have no end, so they stay on.
+ * A hidden-list game is on while open or a battle it started is still going, a Swiss tournament until it is over, and other
+ * tournaments always.
  */
 export async function eventsOn(ctx: Context, hosts: readonly EventHost[]) {
   const ends = await swissEnds(
@@ -244,7 +239,6 @@ export async function eventsOn(ctx: Context, hosts: readonly EventHost[]) {
   return new Set(hosts.flatMap(({ event: { id } }) => (ends.has(id) || (past.has(id) && !playing.has(id)) ? [] : [id])))
 }
 
-/** Who hosts an event, as every read names it: a tournament with its admins, or the group whose game it is. */
 export function hostFields(host: EventHost, adminIds: string[]) {
   return {
     kind: host.kind,
@@ -302,7 +296,10 @@ async function eventRecord(ctx: Context, host: EventHost, lists: boolean) {
   }
 }
 
-/** The only readers of a private group's game, its accepted members, since a public battle names the game it was played in; null when anyone may read. */
+/**
+ * Only a private group's accepted members read its game, since a public battle names the game it was played in; null when anyone
+ * may read.
+ */
 export async function privateReaders(ctx: Context, host: EventHost) {
   if (host.kind !== 'group' || host.group.visibility !== 'private') return null
   return (await ctx.db.groupMembers.groupId.filter(host.group.id))
@@ -323,7 +320,7 @@ export async function pairingViews(ctx: Context, pairings: readonly RowOf<typeof
   }))
 }
 
-/** An event as its page reads it; without `lists`, every entry reads as if it had sealed none, for a reader of its tables alone. */
+/** Without `lists`, every entry reads as if it had sealed none, for a reader of the event's tables alone. */
 export const sealedEventByToken = readProcedure(
   { token: t.string(), eventToken: t.string(), lists: t.bool() },
   async (tx, { token, eventToken, lists }) => {
@@ -334,8 +331,8 @@ export const sealedEventByToken = readProcedure(
 )
 
 /**
- * Where an old link lands: the event its `?event=` names, a tournament, a group (once a league), or a hidden-list game by its
- * event's token, in that order.
+ * Where an old link lands, tried in this order: the event its `?event=` names, a tournament, a group (once a league), a
+ * hidden-list game.
  */
 export const sealedEventAddress = readProcedure({ token: t.string(), eventToken: t.string() }, async (tx, { token, eventToken }) => {
   if (token.length > MAX_ID_LENGTH || eventToken.length > MAX_ID_LENGTH) throw new SenderError('Invalid sealed event token')
@@ -379,25 +376,19 @@ export async function personalEventIds(ctx: Context, userId: string) {
   return ids
 }
 
-/** When a battle's last command was written, or null while it is still being played. */
 export async function finishedAt(ctx: Context, battleId: string) {
   const at = (await battleSummary(ctx, battleId)).finishedAt
   return at === undefined ? null : safeNumber(at)
 }
 
-/** Whether a battle has left setup. */
 export async function hasBegun(ctx: Context, battleId: string) {
   return (await battleSummary(ctx, battleId)).begun
 }
 
-/** When every one of these finished, or null while any has not. */
 export const allFinished = (finishes: readonly (number | null)[]) =>
   finishes.length && finishes.every((at) => at !== null) ? Math.max(...(finishes as number[])) : null
 
-/**
- * Everything but battle results that `src/core/achievements.ts` reads for one player, each as the time it happened. Each
- * kind of row is read for everything the player has at once, since a check reads it all and an active player has hundreds.
- */
+/** Reads each kind of row for everything the player has at once, since an active player has hundreds. */
 export const achievementFactsByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
   if (!validId(userId)) throw new SenderError('Invalid user ID')
   const { db } = tx
@@ -505,7 +496,6 @@ export const achievementFactsByUser = readProcedure({ userId: t.string() }, asyn
   }
 })
 
-/** The Swiss tournaments of a player's own that are over, with whether they ran each and played it through. */
 async function tournamentFacts(ctx: Context, userId: string) {
   const ids = [...(await personalEventIds(ctx, userId))]
   const [events, tournaments] = await Promise.all([ctx.db.sealedEvents.id.filterAny(ids), ctx.db.tournaments.eventId.filterAny(ids)])
@@ -534,7 +524,6 @@ async function tournamentFacts(ctx: Context, userId: string) {
   })
 }
 
-/** Each published league of a group the player is a member of: its fixtures, who withdrew, and whether they play in it or run it. */
 async function memberLeagues(ctx: Context, userId: string) {
   const memberships = (await ctx.db.groupMembers.userId.filter(userId)).filter((member) => member.status === 'accepted')
   const groupIds = memberships.map((member) => member.groupId)
@@ -560,10 +549,7 @@ async function memberLeagues(ctx: Context, userId: string) {
   })
 }
 
-/**
- * When the last of these league fixtures finished, or null while one is unplayed. A bye, or one a player withdrew from, has no
- * battle to wait for, and nothing but those is no league played.
- */
+/** Null while a fixture is unplayed or when all are byes or withdrawn from, since nothing but those is no league played. */
 function leagueEnd(
   pairings: readonly RowOf<typeof schema.roundPairings>[],
   withdrawn: ReadonlySet<string>,
@@ -575,7 +561,7 @@ function leagueEnd(
   return allFinished(ends) || null
 }
 
-/** Public tournaments and the events of a player's own that `listsEvent` lets them find, their own first, then newest. */
+/** The player's own events come first, then the newest. */
 export const sealedEventsVisibleTo = readProcedure({ userId: t.string(), limit: t.u32() }, async (tx, { userId, limit }) => {
   if (userId.length > MAX_ID_LENGTH || limit < 1 || limit > 100) throw new SenderError('Invalid sealed event list')
   const [personal, groupIds] = userId
@@ -630,7 +616,6 @@ export const sealedEventsVisibleTo = readProcedure({ userId: t.string(), limit: 
   })
 })
 
-/** The saved list behind each of a player's own sealed entries, by its event and by the host its battles name. */
 export const sealedEntrySources = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
   if (!validId(userId)) throw new SenderError('Invalid sealed entries')
   const sources = []
@@ -680,16 +665,12 @@ export const outdatedSealedEventEntriesForRoster = readProcedure(
   },
 )
 
-/**
- * Whether a reader may find an event in lists: a public tournament or one of their own, or the game of a public group or one
- * they are in. Entering a private group's game is not enough, since `privateReaders` closes it to a player who has left.
- */
+/** Entering a private group's game is not enough to list it, since `privateReaders` closes it to a player who has left. */
 function listsEvent(host: EventHost, personal: ReadonlySet<string>, groupIds: ReadonlySet<string>) {
   if (host.kind === 'group') return host.group.visibility === 'public' || groupIds.has(host.group.id)
   return host.tournament.visibility === 'public' || personal.has(host.event.id)
 }
 
-/** The groups a player is an accepted member of. */
 async function memberGroupIds(ctx: Context, userId: string) {
   const memberships = await ctx.db.groupMembers.userId.filter(userId)
   return new Set(memberships.flatMap((member) => (member.status === 'accepted' ? [member.groupId] : [])))
@@ -845,13 +826,9 @@ export async function admitWaiting(
   return admitted
 }
 
-/** The fields an entry's sealed list fills, all cleared. */
 export const UNSEALED = { rosterId: undefined, rosterName: undefined, rosterSnapshot: undefined, submittedAt: undefined }
 
-/**
- * Unseals the lists of the allies an organizer moves an entrant away from, and returns who has to seal again. The
- * entrant read them as an ally and may face them next, so a list stays sealed only among the allies who could read it.
- */
+/** The entrant read the allies' lists and may face them next, so a list stays sealed only among the allies who could read it. */
 export async function unsealAllies(ctx: Context, entry: SealedEventEntryRow, cleared: Partial<SealedEventEntryRow>) {
   if (entry.teamId === undefined) return []
   // The team's Force Disposition and Warlord were chosen for the line-up it had.
@@ -892,7 +869,7 @@ export const sealedEventTeamsInput = squadRuleSchema.nullable()
 export const sealedEventPointsBudgetInput = z.number().int().min(POINTS_BUDGET_MIN).max(POINTS_BUDGET_MAX).nullable()
 export const sealedEventScheduleInput = z.object({ playsAt: sealedEventTimeInput.nullable(), sealBy: sealedEventTimeInput.nullable() })
 
-/** A duel's own points total, or none when it matches the battle size or the format takes no override. */
+/** No budget when it matches the battle size or the format takes no override; null when it is refused. */
 export function sealedEventPointsBudget(format: string | null, rosterLimit: number | null, budget: number | null) {
   if (budget === null || rosterLimit === null || budget === rosterLimit) return { budget: undefined }
   if (format !== '1v1' || pointsBudgetError(rosterLimit, budget)) return null
@@ -912,7 +889,6 @@ export const sealedEventRuleInput = z.object({
   sharedPoints: z.boolean().optional(),
 })
 
-/** An event's format, size and points per army, as the sealed event rules read them. */
 export const eventPoints = (event: SealedEventRow) => ({
   format: (event.format ?? null) as TableShape | null,
   rosterLimit: event.rosterLimit ?? null,
@@ -923,7 +899,7 @@ export const eventPoints = (event: SealedEventRow) => ({
 
 export type SealedBuilt = NonNullable<Roster['built']>
 
-/** Why a sealed list cannot take its team seat; a pair that shares points reads it beside the partner's sealed list. */
+/** A pair that shares points is read beside the partner's sealed list. */
 export function teamSeatRefusal(event: SealedEventRow, entry: SealedEventEntryRow, built: SealedBuilt, partner: SealedBuilt | null) {
   const seat = { requiredLimit: entry.requiredLimit ?? null, teamId: entry.teamId ?? null }
   const points = sealedEventEntryPoints(eventPoints(event), seat)
@@ -934,7 +910,6 @@ export function teamSeatRefusal(event: SealedEventRow, entry: SealedEventEntryRo
   return { refusal, points: pair ? points * 2 - (partner ? pointsSpent(partner) : 0) : points }
 }
 
-/** The sealed list of an entrant's partner in a fixed pair, or null before it has one. */
 export function partnerBuilt(entries: readonly SealedEventEntryRow[], entry: SealedEventEntryRow) {
   if (entry.teamId === undefined) return null
   const partner = entries.find(
@@ -943,7 +918,6 @@ export function partnerBuilt(entries: readonly SealedEventEntryRow[], entry: Sea
   return rosterSnapshotOrNull(partner?.rosterSnapshot)?.built ?? null
 }
 
-/** Whether every sealed list still meets the event's allowances and, once seated at a team event, its points. */
 export function sealedListsFit(event: SealedEventRow, entries: readonly SealedEventEntryRow[]) {
   const allowances = sealedEventAllowances(event)
   return entries.every((entry) => {
@@ -960,7 +934,6 @@ export function sealedListsFit(event: SealedEventRow, entries: readonly SealedEv
 /** Null for an event created before allowances were recorded. */
 export const sealedEventAllowances = (event: SealedEventRow) =>
   event.allowances === undefined ? null : parseSealedEventAllowances(event.allowances)
-/** A tournament's own details; a hidden-list game has none. */
 export const sealedEventDetailsInput = z.object({
   name: z.string().max(100),
   description: z.string().max(2_000),
@@ -969,7 +942,7 @@ export const sealedEventDetailsInput = z.object({
   playerLimit: sealedEventMemberLimitInput.nullable(),
 })
 
-/** Opens every sealed list of an unrevealed event for `actorId`, or says why it cannot, checking the rosters themselves beyond the checklist. */
+/** Checks the rosters themselves beyond the checklist. */
 export async function revealSealedEvent(tx: Context, event: SealedEventRow, now: number, actorId: string) {
   const all = await sealedEventEntriesFor(tx, event.id)
   const sealBy = event.sealBy === undefined ? null : safeNumber(event.sealBy)
@@ -1016,8 +989,7 @@ export async function revealSealedEvent(tx: Context, event: SealedEventRow, now:
     return { outcome: 'not-ready' as const }
   for (const entry of all.filter((row) => row.status === 'pending'))
     await tx.db.sealedEventEntries.key.update({ ...entry, status: 'rejected' })
-  // The deadline left these out of play, so they leave their teams, and a team none of whose players sealed is never paired.
-  // They leave the event too: an entry still accepted could seal now, against every list the reveal shows.
+  // The deadline left these out of play, and an entry still accepted could seal now, against every list the reveal shows.
   for (const entry of all.filter((row) => row.status === 'accepted' && row.rosterSnapshot === undefined))
     await tx.db.sealedEventEntries.key.update({ ...(await leaveSquad(tx, entry)), status: 'rejected' })
   // Recorded outright, so the card a pair agreed on by default survives one of its lists being unsealed.
@@ -1045,7 +1017,6 @@ export async function sealedEventRevealEntries(ctx: Context, eventId: string, en
   }))
 }
 
-/** An event's fixed pairs with the card each plays, from their sealed lists and the picks recorded for them. */
 export async function eventTeams(ctx: Context, eventId: string, entries: SealedEventEntryRow[]) {
   const picks = new Map((await ctx.db.sealedEventTeams.eventId.filter(eventId)).map((row) => [row.teamId, row.disposition]))
   const warlords = new Map((await ctx.db.sealedEventTeamWarlords.eventId.filter(eventId)).map((row) => [row.teamId, row.userId]))
@@ -1175,10 +1146,7 @@ export async function insertGroupMember(ctx: Context, groupId: string, userId: s
   })
 }
 
-/**
- * Tells a player who came into a group or went out of it that the events they may find changed, which the group's own signal
- * does not: a private group's games are listed to its members alone.
- */
+/** A private group's games are listed to its members alone, which the group's own signal does not refresh. */
 const touchMembership = (ctx: Context, userId: string) => touchProduct(ctx, userId, 'groups', 'sealed-events')
 
 export const groupCommand = procedure({ payload: t.string() }, async (tx, { payload }) => {
@@ -1371,8 +1339,7 @@ export const groupCommand = procedure({ payload: t.string() }, async (tx, { payl
     // Checked against the fixtures as stored now, so a page that read them before a game started can't move its round.
     if (!leagueRoundOrderHolds(rounds, started, input.order)) return 'locked'
     const place = new Map(input.order.map((round, at) => [round, at + 1]))
-    // A fixture keeps the key publishing gave it, so a page that read it before the move still names the same two
-    // players, whether it starts their battle or enters their score.
+    // A fixture keeps the key publishing gave it, so a page that read it before the move still names the same two players.
     for (const pairing of pairings) {
       const round = place.get(pairing.round)!
       if (round !== pairing.round) await tx.db.roundPairings.key.update({ ...pairing, round })
@@ -1466,9 +1433,8 @@ export const groupCommand = procedure({ payload: t.string() }, async (tx, { payl
 })
 
 /**
- * Takes every league round whose deadline reminder is due and records it as sent in the same transaction, so a reminder
- * goes out once however many servers ask. Answers who to remind in each: both players of every game still open or being
- * played. A round with nobody left to remind is still recorded.
+ * Records each reminder in the transaction that picks its recipients, so it goes out once however many servers ask, even with
+ * nobody left to remind.
  */
 export const claimLeagueDeadlineReminders = procedure({}, async (tx, _input) => {
   const now = safeNumber(tx.now)
@@ -1500,11 +1466,7 @@ export const claimLeagueDeadlineReminders = procedure({}, async (tx, _input) => 
   return reminders
 })
 
-/**
- * Takes every league that has become complete since it was last seen unfinished and records it as announced in the same
- * transaction, so each is announced once however many servers ask. Answers who to tell in each: its players who didn't
- * withdraw.
- */
+/** Records each announcement in the transaction that picks its recipients, so it goes out once however many servers ask. */
 export const claimCompleteLeagues = procedure({}, async (tx, _input) => {
   const announcements: { groupToken: string; recipientIds: string[] }[] = []
   for (const league of await tx.db.groupLeagues.iter()) {
@@ -1608,8 +1570,8 @@ async function pastGroupLeagues(tx: Context, group: GroupRow) {
 }
 
 /**
- * The side a player of a group's team game is held to: one they left, or the one they sit on, while an ally there had
- * a sealed list. They could read that list, so they play on that side or not at all.
+ * The side a player left or sits on while an ally there had a sealed list, which they could read, so they play on that side or
+ * not at all.
  */
 export async function heldSide(ctx: Context, event: SealedEventRow, userId: string, entry: SealedEventEntryRow | undefined) {
   const left = z.record(z.string(), z.string()).parse(JSON.parse(event.sideLocks ?? '{}'))[userId]

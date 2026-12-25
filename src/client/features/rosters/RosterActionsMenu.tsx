@@ -39,10 +39,6 @@ import { keepCompactLoadout, keepRosterArrangement, keepRosterLayout, type Roste
 import type { RosterActions } from './useRosterActions'
 import { VisibilityTag } from './VisibilityTag'
 
-/**
- * The roster header's actions: starting a battle, the variant menu, the actions menu,
- * and, for a list the reader may edit, the switch between building and viewing it.
- */
 export function RosterActionsMenu({
   fixed = false,
   editable,

@@ -16,9 +16,8 @@ import { SideNames } from './PlayerName'
 import { dueSummary, isBefore, parseRoundMark, roundSummaryStorageKey, sameMark, settledMark, type RoundMark } from './roundMarks'
 
 /**
- * The summary this device owes for the battle as it stands, once per round and once for the end.
- * A summary counts as seen once it is closed, so one left open comes back after a reload, and it
- * closes by itself if an undo takes the battle back before the round it shows.
+ * A summary counts as seen once closed, so one left open comes back after a reload, and an undo past its
+ * round closes it.
  */
 export function useRoundSummary(view: Pick<BattleView, 'token' | 'status' | 'round' | 'settlementRound'>) {
   // Browser storage holds the furthest summary closed, so this waits for the browser's first render.
@@ -53,7 +52,6 @@ export function useRoundSummary(view: Pick<BattleView, 'token' | 'status' | 'rou
 }
 
 type Props = {
-  /** The summary to show, or null to close the one showing. */
   mark: RoundMark | null
   view: Pick<BattleView, 'rounds' | 'result' | 'players'>
   sides: Side[]
@@ -62,10 +60,6 @@ type Props = {
 
 const pad = (round: number) => String(round).padStart(2, '0')
 
-/**
- * The scores between rounds, the way a broadcast cuts to the table's totals: each side's victory
- * points, how they were made and what the round added. Pressing anywhere returns to the battle.
- */
 export function RoundSummary({ mark: next, view, sides, onClose }: Props) {
   // Held through the closing transition, so what fades out is what was shown rather than nothing.
   const [mark, setMark] = useState(next)
@@ -113,10 +107,8 @@ function SummaryScreen({ mark, view, sides: table, onClose }: Omit<Props, 'mark'
       <DialogPrimitive.Popup
         data-round-summary={finished ? 'final' : mark.round}
         onClick={onClose}
-        // Fades in as its contents lift into place and each side slides in from its own edge; leaves faster than it came, above the prompt it gives way to.
         className="group/summary fixed inset-0 z-[55] cursor-pointer overflow-x-hidden overflow-y-auto overscroll-contain bg-void text-bone outline-none transition-opacity duration-220 ease-(--ease-settle) data-ending-style:opacity-0 data-ending-style:duration-160 data-ending-style:ease-in data-starting-style:opacity-0 motion-reduce:transition-none"
       >
-        {/* Each side's colour rises from its own edge, so the half a number sits in already says whose it is. */}
         <div
           aria-hidden
           className="pointer-events-none fixed inset-0"
@@ -171,7 +163,6 @@ function SummaryScreen({ mark, view, sides: table, onClose }: Omit<Props, 'mark'
   )
 }
 
-/** `battleReady` when any side scores it, so both sides list the same parts on the same lines. */
 function SideTotals({ side, round, end, battleReady }: { side: Side; round: number; end: boolean; battleReady: boolean }) {
   const colours = tint(side.index)
   const team = side.armies.length > 1
@@ -194,7 +185,6 @@ function SideTotals({ side, round, end, battleReady }: { side: Side; round: numb
       )}
     >
       <FactionWatermark army={side.armies[0]} side={side.index} end={end} />
-      {/* Each army of an allied side on its own line, smaller; a long name wraps rather than losing its end. */}
       <ul className={cn('grid content-start', team && 'gap-1.5 sm:gap-2')}>
         {side.armies.map((army) => (
           <li key={army.playerId} className="min-w-0">
@@ -231,7 +221,6 @@ function SideTotals({ side, round, end, battleReady }: { side: Side; round: numb
   )
 }
 
-/** The army's faction, which takes one small read of its own. */
 function useFaction(army: Army | undefined) {
   return useArmyFaction(army?.roster)
 }
@@ -242,7 +231,6 @@ function FactionName({ army }: { army: Army }) {
   return <p className="text-xs text-dim [overflow-wrap:anywhere] sm:text-sm">{faction.displayName}</p>
 }
 
-/** The side's faction emblem behind its score, in the side's colour rather than the faction's, faint enough that the numbers stay the only thing read. */
 function FactionWatermark({ army, side, end }: { army: Army | undefined; side: number; end: boolean }) {
   const faction = useFaction(army)
   if (!faction?.icon) return null
@@ -263,7 +251,6 @@ function FactionWatermark({ army, side, end }: { army: Army | undefined; side: n
   )
 }
 
-/** Each round's points side by side: rounds played as full bars, the one just played in green, the rest as hairlines. */
 function RoundByRound({ sides: table, round, rounds }: { sides: Side[]; round: number; rounds: number }) {
   const columns = Array.from({ length: rounds }, (_, index) => index + 1)
   return (

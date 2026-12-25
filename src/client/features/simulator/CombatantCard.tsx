@@ -45,7 +45,6 @@ export function CombatantCard({
   side: string
   combatant: Combatant
   rosters?: RosterNavigation
-  /** What the card is headed, where that says more than its side. */
   heading?: string
   headingAction?: ReactNode
 }) {
@@ -565,7 +564,6 @@ export function CombatantCard({
   )
 }
 
-/** Where a roster side's unit comes from, and the way back to choosing any datasheet. */
 function RosterCaption({
   side,
   name,

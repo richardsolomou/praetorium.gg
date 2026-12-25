@@ -12,7 +12,6 @@ export async function savedApplicationDigest(page: Page) {
   }, REFERENCE_CACHE)
 }
 
-/** Starts each later page's offline download as soon as it settles, instead of ten seconds after, as a player's page does. */
 export const downloadOfflineAppAtOnce = (page: Page) =>
   page.addInitScript(() => {
     window.PraetoriumOfflineDownloadDelayMs = 0
@@ -33,7 +32,6 @@ export async function waitForOfflineApp(page: Page) {
     .toBe(true)
 }
 
-/** The queries a saved download's core part holds, as a page decodes them. */
 export function savedCore(page: Page) {
   return page.evaluate(async (name) => {
     const cache = await caches.open(name)
@@ -57,7 +55,6 @@ export function savedCore(page: Page) {
 
 export const OLDER_REVISION = '0'.repeat(64)
 
-/** Replaces the saved download with an older one whose Moving rule has `title`, as a device holds before the service publishes a newer one. */
 export async function saveOlderMovingRule(page: Page, title: string) {
   const queries = await savedCore(page)
   const moving = queries.find((entry) => entry.key.join('/') === `rule-section/${RULE_OUTLINE}/core-rules/moving`)!.data as {

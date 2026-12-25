@@ -82,7 +82,7 @@ export class SealedEventService {
     return { token, eventToken }
   }
 
-  /** Starts a hidden-list game in a group its creator helps run; its address is its event's token. */
+  /** Its address is its event's token. */
   async createHiddenListGame(
     ownerId: string,
     {
@@ -114,7 +114,6 @@ export class SealedEventService {
     return { token }
   }
 
-  /** Starts a group's league whose players each seal one list to join, revealed when the league is published. */
   async startSealedLeague(
     ownerId: string,
     { groupToken, ...input }: Pick<EventRuleInput, 'rosterLimit' | 'pointsBudget' | 'allowances'> & { groupToken: string },
@@ -132,7 +131,7 @@ export class SealedEventService {
       throw new Response('only the group’s organizers can start its league, and only one at a time', { status: 403 })
   }
 
-  /** Saves a tournament's details when given, and the event's rule, schedule and chess clock, together or not at all. */
+  /** Saves what is given, together or not at all. */
   async updateSealedEvent(
     token: string,
     ownerId: string,
@@ -165,7 +164,6 @@ export class SealedEventService {
     throw new Response('only the organizer can delete this event', { status: 403 })
   }
 
-  /** Replaces who runs a tournament beside its owner, from the owner's friends. */
   async setSealedEventAdmins(token: string, ownerId: string, userIds: readonly string[]) {
     const result = await this.repository.setSealedEventAdmins(token, ownerId, userIds, this.clock())
     if (typeof result === 'object') return result
@@ -184,9 +182,8 @@ export class SealedEventService {
   }
 
   /**
-   * A private group's token is its invite link, and a public battle names the game it was played in. So a reader who
-   * names only the game learns the group's address from it only as an accepted member; one who names the group already
-   * holds the link.
+   * A private group's token is its invite link and a public battle names its game, so a reader who names only the game learns the
+   * group's address only as an accepted member.
    */
   private async keepsGroupLink(groupToken: string, named: string, viewerId: string | null) {
     if (named === groupToken) return false
@@ -199,8 +196,8 @@ export class SealedEventService {
   }
 
   /**
-   * `factions` names each revealed army as battle summaries do, including catalogues the current index no longer lists.
-   * Without `lists`, what an entry reads from its sealed list, and whether it has one, is missing.
+   * `factions` also names catalogues the current index no longer lists; without `lists`, what an entry reads from its sealed
+   * list, and whether it has one, is missing.
    */
   async sealedEvent(token: string, viewerId: string | null, eventToken?: string, factions: readonly BattleFaction[] = [], lists = true) {
     const record = await this.repository.sealedEventByToken(token, viewerId, eventToken, lists)
@@ -234,7 +231,9 @@ export class SealedEventService {
     return result
   }
 
-  /** Enters players outright, as a battle seats friends without asking: a tournament's organizer's friends, or a group game's members. */
+  /**
+   * Enters players without asking them, as a battle seats friends: a tournament's organizer's friends, or a group game's members.
+   */
   async addSealedEventEntrants(token: string, ownerId: string, userIds: readonly string[], eventToken?: string) {
     const result = await this.repository.addSealedEventEntrants(token, ownerId, userIds, SEALED_EVENT_MEMBER_MAX, this.clock(), eventToken)
     if (typeof result === 'object') {
@@ -286,7 +285,6 @@ export class SealedEventService {
     throw new Response('no such event entrant', { status: 404 })
   }
 
-  /** Accepts the chosen waiting requests, oldest first, until the event's places run out. */
   async admitSealedEventEntries(token: string, ownerId: string, userIds: readonly string[], eventToken?: string) {
     const result = await this.repository.admitSealedEventEntries(token, ownerId, userIds, eventToken)
     if (typeof result === 'object') {
@@ -392,8 +390,8 @@ export class SealedEventService {
   }
 
   /**
-   * The list as it is sealed, with the card the entrant chose. An event fixes a lone list's card at sealing, so one that
-   * offers several must name it; a pair's lists may leave theirs to the pair.
+   * An event fixes a lone list's card at sealing, so one that offers several must name it; a pair's lists may leave theirs to the
+   * pair.
    */
   private async sealedDisposition(token: string, userId: string, snapshot: Roster, eventToken?: string, disposition?: string) {
     const built = snapshot.built
@@ -411,7 +409,6 @@ export class SealedEventService {
     return { ...snapshot, built: { ...built, disposition: chosen } }
   }
 
-  /** Records the one Force Disposition a fixed pair plays, before reveal shows them the other side. */
   async setSealedEventTeamDisposition(token: string, userId: string, disposition: string, eventToken?: string) {
     const result = await this.repository.setSealedEventTeamDisposition(token, userId, disposition, this.clock(), eventToken)
     if (result.outcome === 'chosen') return
@@ -422,7 +419,6 @@ export class SealedEventService {
     throw new Response('you are not on a team in this event', { status: 404 })
   }
 
-  /** Records whose Warlord leads a fixed pair, before reveal shows them the other side. */
   async setSealedEventTeamWarlord(token: string, userId: string, warlordId: string, eventToken?: string) {
     const result = await this.repository.setSealedEventTeamWarlord(token, userId, warlordId, this.clock(), eventToken)
     if (result.outcome === 'chosen') return
@@ -444,7 +440,6 @@ export class SealedEventService {
     throw new Response('wait for every accepted list and every pair’s Force Disposition and Warlord before reveal', { status: 409 })
   }
 
-  /** Nudges the accepted entrants still without a sealed list, at most once per cooldown; it reveals and changes nothing else. */
   async remindSealedEventEntrants(token: string, ownerId: string, eventToken?: string) {
     const result = await this.repository.remindSealedEvent(token, ownerId, this.clock(), eventToken)
     if (typeof result === 'object' && result.outcome === 'reminded') {
@@ -457,7 +452,6 @@ export class SealedEventService {
     throw new Response('nobody is waiting to seal a list', { status: 409 })
   }
 
-  /** Send one revealed list back to its owner so a mistake can be corrected in place. */
   async unsealSealedEventRoster(token: string, ownerId: string, userId: string, eventToken?: string) {
     const result = await this.repository.unsealSealedEventRoster(token, ownerId, userId, eventToken)
     if (result === 'unsealed') {
@@ -469,7 +463,6 @@ export class SealedEventService {
     throw new Response('no such revealed event roster', { status: 404 })
   }
 
-  /** Takes a revealed Swiss entrant out of every later round: themselves, or anyone when an organizer asks. */
   async dropSealedEventEntrant(token: string, eventToken: string, ownerId: string, userId: string) {
     const result = await this.repository.dropSealedEventEntrant({ token, eventToken, ownerId, userId, now: this.clock() })
     if (result === 'dropped') return
@@ -479,10 +472,8 @@ export class SealedEventService {
   }
 
   /**
-   * One entrant's sealed list, where this reader may read it.
-   *
-   * Reveal opens a snapshot to everyone who can open the event; before it, only its owner and
-   * an ally who will field a force beside it read it.
+   * Reveal opens a list to everyone who can open the event; before it, only its owner and an ally who fields a force beside it
+   * read it.
    */
   async sealedEventRoster(token: string, userId: string, eventToken?: string, readerId?: string | null) {
     const sealed = await this.repository.sealedEventRoster(token, userId, eventToken, readerId)
@@ -490,12 +481,11 @@ export class SealedEventService {
     return readableSealedRoster(servedSealedRoster(parseRosterSnapshot(sealed.snapshot), sealed.submittedAt))
   }
 
-  /** Every revealed list as `sealedEventRoster` gives one to any reader of the event; nothing before the reveal, whoever asks. */
   async revealedSealedEventRosters(token: string, eventToken?: string, viewerId: string | null = null) {
     const sealed = await this.repository.sealedRosters(token, eventToken, viewerId)
     if (!sealed || sealed.revealedAt === null) return []
-    // An unreadable list stays in as null, so the bundle says so rather than leaving its player out. Each is copied as
-    // readable text, which writes an allied unit under its book.
+    // An unreadable list stays in as null, so the bundle says so rather than leaving its player out; readable text writes an
+    // allied unit under its book.
     return Promise.all(
       sealed.rosters.map(async ({ userId, snapshot, submittedAt }) => {
         const roster = rosterSnapshotOrNull(snapshot)
@@ -563,7 +553,6 @@ export class SealedEventService {
     throw new Response('the tiebreak is fixed once round 1 is paired', { status: 409 })
   }
 
-  /** Starts, extends or stops the round's clock; the end time is what everyone counts down to. */
   async setRoundTimer(token: string, eventToken: string, ownerId: string, minutes: number | null, fromEnd: number | null) {
     const endsAt = minutes === null ? null : Math.max(this.clock(), fromEnd ?? 0) + minutes * 60_000
     const result = await this.repository.setSealedEventRoundTimer({ token, eventToken, ownerId, endsAt })
@@ -588,7 +577,7 @@ export class SealedEventService {
     throw new Response('those players aren’t at different tables this round', { status: 409 })
   }
 
-  /** Starts a team with the reader in it, joins them to one, or with null takes them off theirs, before the reveal. */
+  /** With null, takes the reader off their team. */
   async setSquad(token: string, eventToken: string, ownerId: string, squad: { name: string } | { squadId: string } | null) {
     const result = await this.repository.setSealedEventSquad({
       token,
@@ -605,7 +594,7 @@ export class SealedEventService {
     throw new Response('only a tournament’s players join its teams', { status: 403 })
   }
 
-  /** Records a team's secret choice at the next step of its meeting; it shows once the other team has chosen too. */
+  /** The choice shows once the other team has chosen too. */
   async pickSquad(input: Parameters<RepositoryPort['pickSquad']>[0]) {
     const result = await this.repository.pickSquad(input)
     if (typeof result === 'object') {
@@ -631,7 +620,6 @@ export class SealedEventService {
     throw new Response('the pairing moved on while you chose; check it and choose again', { status: 409 })
   }
 
-  /** The layouts one table can play on, once the rosters are out and its two sides are known. */
   async tableBattlefields(...args: Parameters<SealedEventService['seatedTable']>) {
     return (await this.seatedTable(...args)).battlefields
   }
@@ -754,7 +742,7 @@ export class SealedEventService {
             return { ...command, roster: await this.freezeFielded(await fieldList(command.roster, command.playerId ?? userId)) }
           }),
         )
-        // The armies' freezes together stay within what a battle's log may hold of them; one past it reads the catalogue.
+        // The freezes together stay within what a battle's log may hold; an army past it reads the catalogue.
         let frozenBytes = 0
         const initialCommands = fielded.map((command) => {
           if (command.kind !== 'attach-roster') return command
@@ -774,7 +762,6 @@ export class SealedEventService {
     return { ...result, battleId: id }
   }
 
-  /** Nobody to tell sends nothing. */
   private notifySealedEvent(
     kind: SealedEventNoticeKind,
     actorId: string,
@@ -849,7 +836,6 @@ function rosterSharingResult(result: Awaited<ReturnType<RepositoryPort['updateSe
   throw new Response('Only your own submitted roster can be shared after reveal.', { status: 409 })
 }
 
-/** A sealed list as anyone but its owner reads it: without the owner's reminders or unit notes. */
 function readableSealedRoster({ reminders: _reminders, remindersEnabled: _remindersEnabled, ...roster }: Roster) {
   return rosterWithoutUnitNotes(roster)
 }

@@ -1,16 +1,15 @@
 import type { CanonicalCatalogue, CanonicalDatasheet, CanonicalDetachment } from '../contracts/catalogue'
 
-/** What the combined reference keeps of an older rules version's datasheet: enough to count, name and route to it. */
+/** Enough of an older rules version's datasheet to count, name and route to it. */
 export type DatasheetLookup = Pick<CanonicalDatasheet, 'id' | 'catalogueId' | 'faction' | 'referenceRoute'> & { lookup: true }
-/** What the combined reference keeps of an older rules version's Detachment: enough to count, name and route to it. */
+/** Enough of an older rules version's Detachment to count, name and route to it. */
 export type DetachmentLookup = Pick<CanonicalDetachment, 'id' | 'catalogueId' | 'faction' | 'factionSlug' | 'slug' | 'name'> & {
   lookup: true
 }
 
 /**
- * The reference every rules version shares as the server keeps it: each default version's records in full and, of each
- * version that loads only on demand, a lookup per datasheet and Detachment, whose full records only that version's own
- * reference holds. A version's own reference is a `CanonicalCatalogue`, which has no lookups.
+ * Each default version's records in full, and a lookup per record of a version that loads only on demand, whose full
+ * records only its own reference holds.
  */
 export type ServingCatalogue = Omit<CanonicalCatalogue, 'datasheets' | 'detachments'> & {
   datasheets: (CanonicalDatasheet | DatasheetLookup)[]
@@ -37,7 +36,7 @@ export const detachmentLookup = ({ id, catalogueId, faction, factionSlug, slug, 
   lookup: true,
 })
 
-/** `reference` with the records of the catalogues in `catalogueIds` cut to lookups and their issues dropped. */
+/** Drops those catalogues' issues too. */
 export function withLookups(reference: CanonicalCatalogue, catalogueIds: ReadonlySet<string>): ServingCatalogue {
   return {
     ...reference,
@@ -50,9 +49,8 @@ export function withLookups(reference: CanonicalCatalogue, catalogueIds: Readonl
 }
 
 /**
- * The full records of `reference`, in its order, with the lookups of one rules version replaced by that version's own
- * records and every other lookup left out. A version's lookups were cut from its own records in their order, so they
- * pair one to one with those of its own records whose catalogue they name.
+ * Replaces one rules version's lookups with its own records and leaves out every other lookup; lookups were cut from
+ * those records in order, so they pair one to one.
  */
 export function withVersionRecords(
   reference: ServingCatalogue,

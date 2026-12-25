@@ -19,7 +19,7 @@ const tournamentListsSchema = z.object({
   after: z.string().max(64).nullable().default(null),
 })
 
-/** The Tournament lists tab, a page at a time. `winningLists` sends every list whole to pages opened before this. */
+/** `winningLists` sends every list whole to pages opened before this. */
 export const tournamentLists = createServerFn({ method: 'GET' })
   .validator(tournamentListsSchema)
   .handler(({ data }) =>

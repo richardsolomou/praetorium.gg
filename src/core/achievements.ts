@@ -1,4 +1,7 @@
-/** Achievements are derived from what a player has done; the server stores what each check finds, so a new medal can be announced once. */
+/**
+ * Achievements derive from what a player has done; the server stores each check's finds only so a new medal is announced
+ * once.
+ */
 
 import { isGuestSeat } from './newBattle'
 import { battleOutcome, counted, opponentScore, sideScore, type StandingBattle } from './standings'
@@ -6,7 +9,7 @@ import { battleOutcome, counted, opponentScore, sideScore, type StandingBattle }
 export const ACHIEVEMENT_TIERS = { bronze: 10, silver: 25, gold: 50, platinum: 100 } as const
 export type AchievementTier = keyof typeof ACHIEVEMENT_TIERS
 
-/** What an achievement counts. Each reads as a list of times: when the count first reached one, two, and so on. */
+/** Each metric reads as a list of times: when the count first reached one, two, and so on. */
 export type AchievementMetric =
   | 'battles'
   | 'wins'
@@ -55,7 +58,6 @@ type Definition = { id: string; name: string; tier: AchievementTier; metric: Ach
 const CLOSE_MARGIN = 3
 const ROUT_MARGIN = 50
 
-/** First steps across the app first, then each series in order from its first medal to its last. */
 export const ACHIEVEMENTS = [
   { id: 'first-list', name: 'First List', tier: 'bronze', metric: 'rosters', count: 1, goal: 'Build a roster.' },
   { id: 'armoury', name: 'Armoury', tier: 'silver', metric: 'rosters', count: 10, goal: 'Build 10 rosters.' },
@@ -467,7 +469,6 @@ export const ACHIEVEMENTS = [
 
 export type AchievementId = (typeof ACHIEVEMENTS)[number]['id']
 
-/** A finished Swiss tournament as one of its organizers or entrants sees it. */
 type TournamentFact = { entrants: number; finishedAt: number; organised: boolean; played: boolean; won: boolean }
 
 /** Every time is when the thing happened, which is when the achievement it completes was earned. */
@@ -477,9 +478,7 @@ export type AchievementFacts = {
   /** Each guest seat an account claimed in a battle the player started in, and when that account signed up. */
   recruits: readonly { userId: string; startedAt: number; at: number; signedUpAt: number }[]
   tournaments: readonly TournamentFact[]
-  /** Groups the player owns: when each member joined and when each group battle finished. */
   groups: readonly { members: readonly number[]; battles: readonly number[] }[]
-  /** The player's shown photos, with when each other player liked them. */
   photos: readonly { at: number; likes: readonly number[] }[]
   groupBattles: readonly number[]
   imports: readonly number[]
@@ -489,10 +488,9 @@ export type AchievementFacts = {
   seals: readonly number[]
   published: readonly number[]
   collected: readonly number[]
-  /** How many models the collection marks painted; nothing records when each was. */
   painted: number
   wishes: readonly number[]
-  /** Every roster the player built, private ones included. */
+  /** Private rosters included. */
   rosters: readonly number[]
   loans: readonly number[]
   friends: readonly number[]
@@ -504,12 +502,11 @@ export type AchievementFacts = {
   app: readonly number[]
 }
 
-/** When each was earned, or null when nothing records when. */
+/** Null when nothing records when it was earned. */
 export type EarnedAchievements = { earned: Partial<Record<AchievementId, number | null>>; points: number }
 
 const ascending = (times: readonly number[]) => times.toSorted((one, other) => one - other)
 
-/** When the `count`th of these happened. */
 const nth = (times: readonly number[], count: number) => ascending(times)[count - 1] ?? null
 
 /** When the most of anything first reached each count, from each thing's own times. */
@@ -545,7 +542,6 @@ type BattleMetric =
   | 'armies'
   | 'rivalry'
 
-/** Every milestone the player's leaderboard battles reach, read in the order they finished. */
 function battleMetrics(battles: readonly StandingBattle[], playerId: string): Record<BattleMetric, readonly number[]> {
   const times = {
     battles: [],
@@ -655,7 +651,7 @@ export function achievements(playerId: string, facts: AchievementFacts, exclude:
   return { earned, points: achievementPoints(earned) }
 }
 
-/** A player's newest dated medals. One battle can earn several at once, so among those the most valuable lead. */
+/** One battle can earn several at once, so among those the most valuable lead. */
 export function latestAchievements(earned: Partial<Record<AchievementId, number | null>>, limit: number) {
   return ACHIEVEMENTS.flatMap((achievement) => {
     const at = earned[achievement.id]

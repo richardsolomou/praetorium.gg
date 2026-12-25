@@ -13,7 +13,7 @@ const rows = <T extends z.ZodType>(row: T) =>
     .nullish()
     .transform((value) => value ?? [])
 
-/** The part of a BattleBase roster an import reads; every name in it is an id into BattleBase's own army data. */
+/** Only what an import reads; every name in it is an id into BattleBase's own army data. */
 export const battlebaseRosterSchema = z.object({
   title: z.string().max(500).nullish(),
   battleSizeId: ref.nullish(),
@@ -34,14 +34,14 @@ export const battlebaseRosterSchema = z.object({
 
 export type BattlebaseRoster = z.infer<typeof battlebaseRosterSchema>
 
-/** BattleBase's army data reduced to the names an import needs, each keyed by BattleBase's id for it. */
+/** Each keyed by BattleBase's id. */
 export type BattlebaseNames = {
   factions: Record<string, string>
   datasheets: Record<string, string>
   models: Record<string, string>
-  /** Keyed by the wargear choice a roster records, which names the item it picks. */
+  /** Keyed by the wargear choice a roster records. */
   wargear: Record<string, string>
-  /** How many of a wargear choice each model of a datasheet carries before any swap, keyed `datasheet/model/choice`. */
+  /** How many of a wargear choice each model carries before any swap, keyed `datasheet/model/choice`. */
   defaults: Record<string, number>
   enhancements: Record<string, string>
   detachments: Record<string, string>
@@ -49,7 +49,7 @@ export type BattlebaseNames = {
   stratagems: string[]
 }
 
-/** BattleBase's battle sizes, by the id its rosters and battles record. */
+/** By the id its rosters and battles record. */
 export const BATTLEBASE_SIZES: Record<string, number> = {
   'battle-size-king-of-the-colosseum': 600,
   'battle-size-incursion': 1000,
@@ -57,11 +57,7 @@ export const BATTLEBASE_SIZES: Record<string, number> = {
   'battle-size-onslaught': 3000,
 }
 
-/**
- * A BattleBase roster as the list importer reads army text, or null when any id in it has no
- * name in the data, since an import never drops or guesses what a list contained. The battle
- * size is the one given, or the roster's own.
- */
+/** Null when any id in it has no name in the data, since an import never drops or guesses what a list contained. */
 export function battlebaseTextRoster(
   roster: BattlebaseRoster,
   names: BattlebaseNames,
@@ -83,8 +79,8 @@ export function battlebaseTextRoster(
       const modelName = named(names.models, model.modelId)
       if (!modelName) return null
       for (const choice of roster.unitModelWargear.filter((wargear) => wargear.unitModelId === model.id && wargear.count > 0)) {
-        // Standard wargear is left for the datasheet to give, which fills whatever the swaps leave,
-        // since the catalogue can name it differently, as the "Close combat weapon" it calls "Knives and Fists".
+        // Standard wargear is left for the datasheet to fill in, since the catalogue can name it differently, as "Knives and Fists" for
+        // "Close combat weapon".
         const standard = names.defaults[`${unit.datasheetId}/${model.modelId}/${choice.wargearEditSetWargearItemId}`]
         if (standard !== undefined && standard * model.count >= choice.count) continue
         const item = named(names.wargear, choice.wargearEditSetWargearItemId)
@@ -128,7 +124,7 @@ export function battlebaseTextRoster(
   }
 }
 
-/** A list as a reader sees it when the catalogue cannot rebuild it: every unit and choice, by name. */
+/** For a list the catalogue cannot rebuild. */
 export function textRosterLines(roster: TextRoster): string[] {
   return [
     roster.faction,
@@ -141,10 +137,6 @@ export function textRosterLines(roster: TextRoster): string[] {
   ]
 }
 
-/**
- * What an import needs to know of a catalogue faction, as the battle list already names them, with the VS Data faction it
- * plays and each Detachment's VS Data ID where it has them.
- */
 export type ImportFaction = {
   id: string
   slug: string
@@ -153,17 +145,17 @@ export type ImportFaction = {
   detachments?: readonly { name: string; vsId?: string | null }[]
 }
 
-/** The ids BattleBase can file a faction under: its VS Data ID and its VS Data name's, else the catalogue's slugs. */
+/** Its VS Data ID and its VS Data name's, else the catalogue's slugs. */
 const factionKeys = (faction: ImportFaction) =>
   faction.vsFaction ? [faction.vsFaction.id, routeSlug(faction.vsFaction.name)] : [faction.slug, routeSlug(faction.displayName)]
 
-/** A Detachment's id within its faction, as BattleBase spells it: its VS Data ID's, else its name's. */
+/** Its VS Data ID's, else its name's. */
 const detachmentKey = (detachment: { name: string; vsId?: string | null }) =>
   detachment.vsId ? detachment.vsId.slice(detachment.vsId.indexOf('.') + 1) : routeSlug(detachment.name)
 
 const SMALL_WORDS = new Set(['a', 'an', 'and', 'at', 'for', 'in', 'of', 'on', 'or', 'the', 'to'])
 
-/** "dawn-of-war" read as "Dawn of War", for names BattleBase records only as an id. */
+/** For names BattleBase records only as an id, as "dawn-of-war". */
 export function titled(slug: string) {
   return slug
     .split('-')
@@ -172,7 +164,7 @@ export function titled(slug: string) {
     .join(' ')
 }
 
-/** The catalogue army BattleBase's `faction-…` id names, preferring the base catalogue since BattleBase names no rules version. */
+/** Prefers the base catalogue, since BattleBase names no rules version. */
 export function importFaction(id: string | null | undefined, factions: readonly ImportFaction[]) {
   const wanted = id?.replace(/^faction-/, '')
   if (!wanted) return { name: null, faction: null }
@@ -184,10 +176,8 @@ export function importFaction(id: string | null | undefined, factions: readonly 
 }
 
 /**
- * A detachment's name, found by the words of its id since BattleBase prefixes them with a
- * faction it sometimes misspells and suffixes promotional versions, as in
- * `detachment-necons-cursed-legion` or `detachment-deathwatch-black-spear-task-force-grotmas`.
- * One the catalogue does not list is named from its id after the faction it is filed under.
+ * Matched by the id's words, since BattleBase prefixes a faction it sometimes misspells and suffixes promotional versions, as
+ * `detachment-necons-cursed-legion`; one the catalogue does not list is named from its id.
  */
 export function importDetachment(id: string, faction: ImportFaction | null, factions: readonly ImportFaction[]) {
   const bare = `-${id.replace(/^detachment-/, '')}-`
@@ -202,10 +192,7 @@ export function importDetachment(id: string, faction: ImportFaction | null, fact
   return filedUnder ? titled(bare.slice(filedUnder.length, -1)) : null
 }
 
-/**
- * An army the catalogue cannot rebuild unit by unit: its faction and detachments, and the
- * whole list as BattleBase recorded it when there is one.
- */
+/** For an army the catalogue cannot rebuild unit by unit. */
 export function namedArmy(
   ids: { faction: string | null | undefined; detachments: readonly string[] },
   list: TextRoster | null,

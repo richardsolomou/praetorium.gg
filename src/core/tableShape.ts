@@ -1,12 +1,6 @@
 /**
- * The three shapes a table can take, named once.
- *
- * A battle seats named people into a shape now; a sealed event fixes one for entrants
- * who have not arrived yet. Both name the same three things, so the name and the count
- * live here rather than being retyped at each surface.
- *
- * The count reads the table from outside it. Which side the opener sits on in a 2v1 is
- * a separate question, asked once by whoever is being seated — not a fourth shape.
+ * The count reads the table from outside it: which side the opener sits on in a 2v1 is a separate question, not a fourth
+ * shape.
  */
 export const TABLE_SHAPES = ['1v1', '2v1', '2v2'] as const
 export type TableShape = (typeof TABLE_SHAPES)[number]

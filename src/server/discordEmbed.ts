@@ -8,14 +8,13 @@ const FOOTER_MAX = 500
 
 export type DiscordEmbed = { title: string; url?: string; description: string; footer?: { text: string } }
 
-/** Lines under one heading; each entry is shown whole or not at all. */
 export type Block = { heading?: string; entries: readonly string[] }
 
 type Page = { title: string; url: string; blocks: readonly Block[]; attribution?: readonly string[] }
 
 /**
- * An answer as one embed. An entry that does not fit is left out whole, never cut mid-rule, and the last line says how many
- * are only on the page.
+ * An entry that does not fit is left out whole, never cut mid-rule, and the last line says how many are only on the
+ * page.
  */
 export function pageEmbed({ title, url, blocks, attribution = [] }: Page): DiscordEmbed {
   const more = (count: number) => `\n\n*${countLabel(count, 'more entry', 'more entries')} on [praetorium.gg](${url})*`
@@ -43,5 +42,5 @@ export function pageEmbed({ title, url, blocks, attribution = [] }: Page): Disco
   }
 }
 
-/** A Markdown link, whose text may not hold the brackets that end it, as a Legends datasheet's name does. */
+/** The text may not hold the brackets that end it, as a Legends datasheet's name does. */
 export const link = (text: string, url: string) => `[${text.replaceAll('[', '(').replaceAll(']', ')')}](${url})`

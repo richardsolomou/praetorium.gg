@@ -30,10 +30,7 @@ export * from '../server/functions'
 export { browserAgentToolCatalog, callBrowserAgentTool, prepareBrowserAgentTool } from '../server/functions/agentTools'
 export { mcpConnections, revokeMcpConnection } from '../server/functions/mcpConnections'
 
-/**
- * The device fallbacks load on first use, or once the page is idle, so a page's first load carries none of the offline engine.
- * Once loaded, each call goes straight through, with the same timing as a static import.
- */
+/** Loaded on first use or once idle, so a page's first load carries none of the offline engine. */
 function lazily<M>(load: () => Promise<M>) {
   let loaded: M | undefined
   const module = () => load().then((found) => (loaded = found))
@@ -46,7 +43,7 @@ type DeferrableKeys<M> = { [K in keyof M]: M[K] extends Deferrable ? K : never }
 const call = <M>(found: M, name: keyof M, args: unknown[]) => (found[name] as Deferrable)(...args)
 const idleLoads: (() => Promise<unknown>)[] = []
 
-/** Loads the device fallbacks after the first screen, so a connection lost later still finds them in memory. */
+/** After the first screen, so a connection lost later still finds them in memory. */
 export function loadOfflineFallbacks() {
   return Promise.all(idleLoads.map((load) => load()))
 }
@@ -89,7 +86,7 @@ export const saveRoster = rosters('saveRoster')
 export const copyRoster = rosters('copyRoster')
 const projectRosterState = rosters('projectLocalState')
 let projectedWork = false
-/** The account answers last taken from this device's store, which each `epoch` names anew. */
+/** Each `epoch` names the documents anew. */
 let projectedQueries: { epoch: string; documents: Map<string, unknown> } | undefined
 
 export function projectLocalState(state: LocalState) {
@@ -111,8 +108,7 @@ export function projectLocalState(state: LocalState) {
     if (!decided && (!previous || held?.data === undefined || held.isInvalidated))
       void client.invalidateQueries({ queryKey, exact: true }, { cancelRefetch: false })
   }
-  // Online account reads restore independently of the engine. A previously projected queue
-  // still needs one final pass after it empties to remove its optimistic rows.
+  // A previously projected queue needs one final pass after it empties to remove its optimistic rows.
   const hasWork = isOffline() || state.operations.length > 0
   if (hasWork || projectedWork) projectRosterState(state)
   projectedWork = hasWork
@@ -212,8 +208,7 @@ export const me = (args?: Parameters<typeof server.me>[0]) => cachedRead(meKey()
 
 export const combatUnits = () => referenceRead(combatUnitsKey(), () => server.combatUnits())
 /**
- * The datasheets a collection can hold. A download saved before they had their own list holds the simulator's shelves,
- * which held every one of them while the service read a BSData tree, so it reads those.
+ * A download saved before collections had their own list holds the simulator's shelves, which held the same datasheets.
  */
 export const collectionUnits = () =>
   referenceRead(collectionUnitsKey(), () => server.collectionUnits(), undefined, undefined, combatUnitsKey())

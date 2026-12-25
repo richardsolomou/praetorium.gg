@@ -1,9 +1,6 @@
 import { createContext, useContext } from 'react'
 
-/**
- * Whether loadouts are drawn compact on this device: each weapon tagged Ranged or Melee in place of the headings that
- * sort them, and its profiles folded shut until opened. Kept by the roster's Display menu.
- */
+/** Each weapon is tagged Ranged or Melee in place of the headings that sort them, with its profiles folded shut until opened. */
 export const CompactLoadout = createContext(false)
 
 export const useCompactLoadout = () => useContext(CompactLoadout)

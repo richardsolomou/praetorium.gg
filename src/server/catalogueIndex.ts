@@ -30,7 +30,6 @@ export function catalogueDirectory(dataDirectory = process.env.DATA_DIR ?? '/dat
   return live ? path.join(live.directory, 'catalogue') : (process.env.CATALOGUE_DIR ?? path.join(path.resolve(dataDirectory), 'catalogue'))
 }
 
-/** Whether `directory` holds a snapshot, before anything of it is read. */
 export const catalogueInstalled = (directory: string) => fs.existsSync(path.join(directory, 'revision.json'))
 
 export function loadCatalogue(
@@ -42,18 +41,16 @@ export function loadCatalogue(
 }
 
 /**
- * A rules version read from its VS Data release alone (`treelessCatalogue`): its books, Detachments, roster definitions,
- * points, stat lines and what each rule record does, with the keywords and base sizes its compacted release keeps. Null
- * where the snapshot holds no release for it. A snapshot that still holds BSData's tree, as one published before the
- * catalogue went, is read the same way: nothing reads the tree any more.
+ * Null where the snapshot holds no VS Data release for the rules version; one that still holds BSData's tree is read
+ * the same way, since nothing reads the tree any more.
  */
 export function* loadCatalogueSteps(
   directory = catalogueDirectory(),
   edition?: CatalogueEdition,
   {
-    /** The snapshot holding every rules version's VS Data release, which a rules version's own folder does not. */
+    /** Holds every rules version's VS Data release, which a rules version's own folder does not. */
     snapshotDirectory = directory,
-    /** The base catalogue, for the rules version that is the base's own: it reads the same release, so it shares what was read. */
+    /** Passed for the rules version that is the base's own, which reads the same release. */
     base,
   }: { snapshotDirectory?: string; base?: LoadedCatalogue } = {},
 ): Steps<LoadedCatalogue | null> {
@@ -77,12 +74,11 @@ export function* loadCatalogueSteps(
   }
   const current = baseRulesVersionIn(snapshotDirectory)
   const names = frozenNameIn(edition?.id ?? current)
-  // One parse of the release's construction file, which each of these reads.
+  // Read once for everything below that reads it.
   const constructions = yield* constructionReaderSteps(directory, edition?.id)
   const vsRoster = yield* vsRosterDefinitionsSteps(directory, names, edition?.id, constructions)
   if (!vsRoster) return null
   yield
-  // What every rule record does, from VS Data's effect blocks where the snapshot keeps them.
   const rules = yield* vsRuleRecordsSteps(snapshotDirectory, edition?.id)
   if (rules) Object.assign(vsRoster, rules)
   yield
@@ -100,12 +96,11 @@ export function* loadCatalogueSteps(
       keywords,
       ...(vsPoints ? { vsPoints } : {}),
       ...(vsProfiles ? { vsProfiles } : {}),
-      // Each datasheet's base is its VS Data unit's, joined as its stat lines are, by the frozen units map too.
+      // Joined as the stat lines are, by the frozen units map too.
       ...(release?.units
         ? { baseSizes: baseSizesByEntry({ units: release.units, entries: release.entries }, idsIn(legacyUnitIds, edition?.id ?? null)) }
         : {}),
-      // The current rules, under their plain book IDs or their version's own, read a pick saved in an earlier rules
-      // version there, by that version's own release.
+      // The current rules read a pick saved in an earlier rules version there, by that version's own release.
       ...(!edition || edition.id === current ? { vsRosterIn: savedVersionsIn(snapshotDirectory) } : {}),
     },
     named,
@@ -117,8 +112,8 @@ type SavedVersions = NonNullable<LoadedCatalogue['vsRosterIn']>
 const savedVersionReads = new WeakMap<SavedVersions, (rulesVersion: string) => Stepwise<VsRosterData | null>>()
 
 /**
- * Each rules version's roster definitions and points from the snapshot's releases, read once when first asked for. Asking
- * always answers whole: it finishes at once what `savedVersionSteps` has begun.
+ * Each version is read once when first asked for; asking always answers whole, finishing at once what
+ * `savedVersionSteps` has begun.
  */
 function savedVersionsIn(directory: string): SavedVersions {
   const reads = new Map<string, Stepwise<VsRosterData | null>>()
@@ -131,7 +126,6 @@ function savedVersionsIn(directory: string): SavedVersions {
   return savedIn
 }
 
-/** Reads these earlier rules versions a step at a time, for `loaded` to read picks saved in them by. */
 export function* savedVersionSteps(loaded: LoadedCatalogue, rulesVersions: Iterable<string>): Steps<void> {
   const readOf = loaded.vsRosterIn && savedVersionReads.get(loaded.vsRosterIn)
   if (!readOf) return
@@ -140,7 +134,6 @@ export function* savedVersionSteps(loaded: LoadedCatalogue, rulesVersions: Itera
     if (read.step()) continue
     yield
     yield* stepThrough(read)
-    // What reads the version next starts a turn of its own.
     yield
   }
 }

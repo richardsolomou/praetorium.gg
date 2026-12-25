@@ -22,15 +22,14 @@ function action<S extends z.ZodType, R>(schema: S, work: (owner: string, data: z
   return (owner: string, input: unknown) => work(owner, schema.parse(input))
 }
 
-/** Runs a product action from a server function as the signed-in player. */
 export function signedInAction<R>(run: (owner: string, input: unknown) => Promise<R>, input: unknown) {
   return mutationRpc(async () => run(await requireUserId(), input))
 }
 
-/** The faction IDs served beside the default rules, so a favourite or pairing on one rules version leaves another's alone. */
+/** Served beside the default rules, so a favourite or pairing on one rules version leaves another's alone. */
 const previewFactions = async () => previewFactionIds((await app().factionsFor())?.factions ?? [])
 
-/** A roster as a seal compares it: alerts belong to the player, so a device's older copy of them never conflicts. */
+/** Alerts belong to the player, so a device's older copy of them never conflicts. */
 const sealedContent = (roster: z.infer<typeof saveRosterSchema>) =>
   JSON.stringify({ ...roster, prep: roster.prep && { ...roster.prep, reminders: undefined } })
 
@@ -131,8 +130,8 @@ export const productActions = {
     captureMutation(owner, 'ability_reminder_removed')
     return null
   }),
-  // Folders are tags now, so a folder change an app from before them sends or queued is refused, telling the player to
-  // update; the folders it changed stay as they were.
+  // An app from before tags can still send or have queued a folder change, which is refused, telling the player to
+  // update.
   changeRosterFolders: action(schemas.changeRosterFolders, async () => {
     throw new Response(FOLDERS_ARE_TAGS, { status: 409 })
   }),

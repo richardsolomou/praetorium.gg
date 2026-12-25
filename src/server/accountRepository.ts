@@ -75,7 +75,7 @@ export class AccountRepository {
     return row?.role === 'admin'
   }
 
-  /** Whether the player has opened the mobile app in the past month; `opening` says this request came from it. */
+  /** `opening` says this request came from the mobile app itself. */
   async usesApp(userId: string, opening: boolean, now = new Date()) {
     const [row] = await this.database.select({ at: user.lastNativeAppAt }).from(user).where(eq(user.id, userId)).limit(1)
     const elapsed = row?.at ? now.getTime() - row.at.getTime() : Infinity
@@ -83,13 +83,12 @@ export class AccountRepository {
     return opening || elapsed < APP_USE_WINDOW_MS
   }
 
-  /** When the newest data update the player cleared from their lists' notice was recorded, in milliseconds. */
   async rosterUpdatesSeenAt(userId: string) {
     const [row] = await this.database.select({ at: user.rosterUpdatesSeenAt }).from(user).where(eq(user.id, userId)).limit(1)
     return row?.at ? row.at.getTime() : null
   }
 
-  /** Clears the notice up to the update recorded `at`; never moves back, so a server holding older history clears nothing. */
+  /** Never moves back, so a server holding older history clears nothing. */
   async clearRosterUpdates(userId: string, at: number) {
     await this.database
       .update(user)
@@ -106,7 +105,6 @@ export class AccountRepository {
     return byId(rows)
   }
 
-  /** How the player's linked GitHub account sponsors the project, or null when it does not or none is linked. */
   async githubSponsorship(userId: string): Promise<'public' | 'private' | null> {
     const [row] = await this.database
       .select({ public: githubSponsor.public })
@@ -125,7 +123,6 @@ export class AccountRepository {
     })
   }
 
-  /** The player's unexpired Ko-fi support through their linked Discord account at `now`, or null when there is none. */
   async kofiSupport(userId: string, now: number): Promise<{ public: boolean; expiresAt: number } | null> {
     const [row] = await this.database
       .select({ public: kofiSupporter.public, expiresAt: kofiSupporter.expiresAt })
@@ -137,9 +134,8 @@ export class AccountRepository {
   }
 
   /**
-   * Records a Ko-fi payment. Visibility follows the latest payment by when it was
-   * made, and an earlier payment that still runs longer keeps its expiry, so a
-   * late or repeated delivery changes nothing.
+   * Visibility follows the latest payment by when it was made, and expiry never shortens, so a late or repeated delivery changes
+   * nothing.
    */
   async recordKofiSupporter(supporter: KofiSupporter) {
     await this.database
@@ -155,7 +151,7 @@ export class AccountRepository {
       })
   }
 
-  /** Discord user IDs of every public supporter at `now`: GitHub sponsors through their linked Discord account, and Ko-fi supporters. */
+  /** GitHub sponsors are found through their linked Discord account. */
   async publicSupporterDiscordIds(now: number): Promise<string[]> {
     const github = alias(account, 'githubAccount')
     const [sponsors, kofi] = await Promise.all([
@@ -184,7 +180,7 @@ export class AccountRepository {
       .onConflictDoUpdate({ target: discordSupporterGrant.discordId, set: { grantedAt: sql`excluded."grantedAt"` } })
   }
 
-  /** Forgets the grant only if no sync renewed it since it was read. */
+  /** Keeps a grant that a sync renewed since it was read. */
   async forgetDiscordSupporterGrant({ discordId, grantedAt }: DiscordRoleGrant) {
     await this.database
       .delete(discordSupporterGrant)
@@ -200,7 +196,6 @@ export class AccountRepository {
     return byId(rows)
   }
 
-  /** One page of players in an order the account database can sort by itself. */
   async adminUserRows(input: AdminUserQuery & { sort?: AccountSort; page?: number; pageSize?: number }, practiceIds: readonly string[]) {
     const pageSize = Math.min(Math.max(input.pageSize ?? 25, 1), 100)
     const ordered = { name: sql`lower(${user.name})`, email: user.email, joined: user.createdAt, seen: user.lastSeenAt }[
@@ -223,7 +218,6 @@ export class AccountRepository {
     return { users: await this.withSignInMethods(rows), total }
   }
 
-  /** Every matching player, newest first, for orders decided outside the account database. */
   async adminUserIds(input: AdminUserQuery, practiceIds: readonly string[]) {
     const rows = await this.database
       .select({ id: user.id })
@@ -233,7 +227,6 @@ export class AccountRepository {
     return rows.map((row) => row.id)
   }
 
-  /** How many players each role holds under the search, whichever roles are chosen. */
   async adminUserRoleCounts(input: AdminUserQuery, practiceIds: readonly string[]): Promise<Record<AdminUser['role'], number>> {
     const rows = await this.database
       .select({ role: user.role, players: count() })
@@ -246,7 +239,6 @@ export class AccountRepository {
     >
   }
 
-  /** The given players, in the given order. */
   async adminUsersByIds(ids: readonly string[]) {
     if (ids.length > 100) throw new Error('Too many players')
     const rows = ids.length

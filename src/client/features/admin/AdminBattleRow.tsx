@@ -16,7 +16,6 @@ import { Problem } from '../../components/Problem'
 
 const NO_HINTS: LeaderboardHint[] = []
 
-/** One battle as administration sees it: who sat where, how far it got and what the leaderboard check says of it, with what can be done to it. */
 export function AdminBattleRow({ battle, hints = NO_HINTS }: { battle: AdminBattle; hints?: LeaderboardHint[] }) {
   const queryClient = useQueryClient()
   const dates = useDateFormatting()
@@ -168,7 +167,6 @@ export function AdminBattleRow({ battle, hints = NO_HINTS }: { battle: AdminBatt
 const decisionText = (what: string, { by, at }: AdminDecision, date: (at: number) => string) =>
   `${what} by ${by ?? 'a former administrator'} on ${date(at)}`
 
-/** Who keeps something off the leaderboard and since when. */
 export const keptOffText = (keptOff: AdminDecision, date: (at: number) => string) => decisionText('Kept off the leaderboard', keptOff, date)
 
 function hintText(hint: LeaderboardHint, battle: AdminBattle) {

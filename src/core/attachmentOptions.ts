@@ -12,7 +12,6 @@ import {
 type AttachmentPick = { key: number; attachedTo?: number }
 type Units = readonly (AttachmentParty | undefined)[]
 
-/** The units attached to each pick, by the pick's key, which every attach judgement counts against its host's limits. */
 export function occupantsByHost(picks: readonly AttachmentPick[], units: Units) {
   const occupants = new Map<number, AttachmentParty[]>()
   picks.forEach((pick, position) => {
@@ -25,7 +24,7 @@ export function occupantsByHost(picks: readonly AttachmentPick[], units: Units) 
 
 const asJoiner = (unit: AttachmentParty | undefined) => (unit?.attachment ? { ...unit, attachment: unit.attachment } : null)
 
-/** Why `joiner` cannot join `host` now, null when it can, or undefined when it may never join it. */
+/** Null when it can join now, undefined when it may never join. */
 function joinReason(
   pick: AttachmentPick,
   joiner: NonNullable<ReturnType<typeof asJoiner>>,
@@ -33,7 +32,7 @@ function joinReason(
   occupants: readonly AttachmentParty[],
 ) {
   const role = roleOn(joiner.attachment, host)
-  // Most pairs end here, as a unit names few hosts: the other refusals are read only for a host it may join.
+  // Most pairs end here, as a unit names few hosts, so the costlier refusals are read last.
   if (role !== 'joins' && !admitsHost(joiner.attachment, host.name, host.keywords, host.vsUnit)) return undefined
   const refusals = attachmentRefusals(joiner, host, occupants)
   if (refusals.some((refusal) => refusal.rule === 'host')) return undefined
@@ -42,7 +41,7 @@ function joinReason(
     : optionReason(refusals[0], role, host.name)
 }
 
-/** Each unit the one at `index` could join, with why it cannot now; a unit it may never join is left out. */
+/** A unit it may never join is left out. */
 export function attachmentOptions(
   picks: readonly AttachmentPick[],
   units: Units,
@@ -93,7 +92,6 @@ const asParty = <T extends Candidate>(candidate: T): AttachmentParty => ({
 
 const NEW = { key: -1 }
 
-/** The roster units that may join the unit at `index` now. */
 export function rosterJoiners(picks: readonly AttachmentPick[], units: Units, index: number, occupants = occupantsByHost(picks, units)) {
   const host = picks[index]
   const hostUnit = units[index]
@@ -106,7 +104,6 @@ export function rosterJoiners(picks: readonly AttachmentPick[], units: Units, in
   })
 }
 
-/** Datasheets the unattached unit at `index` could join once one is added. */
 export function newHosts<T extends Candidate>(
   candidates: readonly T[],
   picks: readonly AttachmentPick[],
@@ -120,7 +117,6 @@ export function newHosts<T extends Candidate>(
   return candidates.filter((candidate) => joinReason(pick, joiner, asParty(candidate), []) === null)
 }
 
-/** Datasheets that could join the unit at `index` once added. */
 export function newJoiners<T extends Candidate>(
   candidates: readonly T[],
   picks: readonly AttachmentPick[],
@@ -138,7 +134,7 @@ export function newJoiners<T extends Candidate>(
   })
 }
 
-/** An attach menu's choices, or none when no choice is available now. */
+/** None when no choice is available now. */
 export function availableChoices<T extends object>(choices: T[]): T[] {
   return choices.some((choice) => !('reason' in choice) || !choice.reason) ? choices : []
 }

@@ -5,7 +5,6 @@ import { parseImageDataUrl, privateImageResponse, privateObjects } from './priva
 
 const PREFIX = 'feedback/'
 
-/** Stores a screenshot under a random id and returns that id. */
 export async function storeFeedbackScreenshot(dataUrl: string, objects = privateObjects()): Promise<string> {
   if (!objects) throw new Response('image uploads are not available', { status: 503 })
   const parsed = parseImageDataUrl(dataUrl)

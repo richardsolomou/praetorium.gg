@@ -9,20 +9,19 @@ const unique = <T>(values: readonly T[]) => [...new Set(values)]
 
 type MissionKind = 'mission-card' | 'mission-award' | 'mission-action' | 'mission-twist'
 
-/** The VS Data summary of a mission card, award, action or twist, by its kind and ID, and whether it is still loading. */
 export function useMissionSummary(kind: MissionKind, id: string | undefined) {
   const { data, isPending } = useQuery({ ...ruleSummariesQuery(MISSION_SUMMARIES), enabled: Boolean(id) })
   if (!id) return { summary: null, pending: false }
   return { summary: data?.records[`${kind}:${id}`] ?? null, pending: isPending }
 }
 
-/** The rule summaries this page was sent with, which stand in for the answer they are part of until it is read. */
+/** Stand in for the answer they are part of until it is read. */
 export const useSentRules = (edition: string | null) =>
   useQueryClient().getQueryData<Readonly<Record<string, RuleSummary>>>(sentRulesKey(edition))
 
 /**
- * The summaries of the rules documents' rules and clarifications, by VS Data id, and whether they have been answered, as
- * they lengthen the page they arrive on. A page sent with every one of `rules` has them from its first frame.
+ * Says whether they are answered, as they lengthen the page they arrive on; a page sent with every one of `rules` has
+ * them from its first frame.
  */
 export function useRuleEntrySummaries(rules: readonly string[]) {
   const { data, isFetched } = useQuery(ruleSummariesQuery(RULE_SUMMARIES))
@@ -32,8 +31,8 @@ export function useRuleEntrySummaries(rules: readonly string[]) {
 }
 
 /**
- * The summary of the weapon or core ability a keyword names, by its name read as one record (`keywordRecordKey`):
- * undefined while asked for, null where VS Data has no such ability. Kept for callers that hold only a name.
+ * For callers that hold only a name (`keywordRecordKey`); undefined while asked for, null where VS Data has no such
+ * ability.
  */
 export function useKeywordSummary(name: string): RuleSummary | null | undefined {
   const { data, isPending } = useQuery(ruleAbilitySummariesQuery())
@@ -42,19 +41,15 @@ export function useKeywordSummary(name: string): RuleSummary | null | undefined 
   return key ? (data[key] ?? null) : null
 }
 
-/**
- * Each keyword a weapon profile prints, with the VS Data ability it is by `kind:id` (`profileKeywords`), so its tooltip
- * reads that record exactly; every key is null until the abilities are answered, and stays null where VS Data has none.
- */
+/** Every key is null until the abilities are answered, and stays null where VS Data has none. */
 export function useProfileKeywords(value: string): ProfileKeyword[] {
   const { data } = useQuery(ruleAbilitySummariesQuery())
   return profileKeywords(value, (key) => Boolean(data?.[key]))
 }
 
 /**
- * The VS Data core keyword each unit keyword is, by `core-keyword:id` (`keywordRecordKey`), whose summary its chip reads,
- * granted or printed: null until the abilities are answered, and where VS Data has none.
- * Only a core keyword, as a unit's keyword can be its name, as Sicarian Infiltrators' INFILTRATORS, which no ability is.
+ * Only a core keyword, as a unit's keyword can be its name, such as Sicarian Infiltrators' INFILTRATORS; null until the
+ * abilities are answered.
  */
 export function useUnitKeywordRecord(): (keyword: string) => string | null {
   const { data } = useQuery(ruleAbilitySummariesQuery())
@@ -64,15 +59,14 @@ export function useUnitKeywordRecord(): (keyword: string) => string | null {
 type AbilityAsked = { key: string } | { name: string }
 
 /**
- * The summary of a weapon or core ability, by its `kind:id` or, for a keyword, by its name, and failing that of the whole
- * core rule of that name, as a granted Benefit of Cover is: undefined while it is asked for, null where VS Data has none.
+ * Falls back to the whole core rule of that name, as a granted Benefit of Cover is; undefined while asked for, null
+ * where VS Data has none.
  */
 export function useAbilitySummary(ability: AbilityAsked | null): RuleSummary | null | undefined {
   const summaryOf = useAbilitySummaries(ability ? [ability] : [])
   return ability ? summaryOf(ability) : null
 }
 
-/** `useAbilitySummary` for each of `abilities`, asked together. */
 export function useAbilitySummaries(abilities: readonly AbilityAsked[]) {
   const { data, isPending } = useQuery({ ...ruleAbilitySummariesQuery(), enabled: abilities.length > 0 })
   const keysOf = (ability: AbilityAsked) => ('name' in ability ? abilityKeysNamed(ability.name) : [])

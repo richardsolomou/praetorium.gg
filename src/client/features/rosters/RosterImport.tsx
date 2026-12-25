@@ -61,7 +61,6 @@ function refuseRosterFile(format: StructuredRosterFile, input: 'text' | 'file') 
 export const explain = (unknown: readonly { name: string; reason: string }[]) =>
   unknown.map(({ name, reason }) => `Could not match ${name}: ${reason}.`).join('\n')
 
-/** One reading of what the import could not do, so the two halves of it are read the same way. */
 function Shortfall({ title, rows }: { title: string; rows: readonly { key: string; name: string; lines: string[] }[] }) {
   if (!rows.length) return null
   return (
@@ -102,8 +101,8 @@ function ReviewRow({ label, name, warn, children }: { label: string; name: strin
 }
 
 /**
- * `onImport` keeps the list somewhere other than the account, such as a visitor's device; `blocked` replaces importing
- * for a visitor who already keeps their one list there, including an import a scanned code opened. `ref` lets another control on the page open it.
+ * `onImport` keeps the list somewhere other than the account, and `blocked` replaces importing for a visitor who already
+ * keeps their one list, a scanned code's import included.
  */
 export function RosterImport({
   onImport,
@@ -116,7 +115,6 @@ export function RosterImport({
 }) {
   const [open, setOpen] = useState(false)
   const [mode, setMode] = useState<'paste' | 'battlebase'>('paste')
-  /** A list selected from lookup results and opened for review. */
   const [picked, setPicked] = useState<MatchedImport | null>(null)
   const [text, setText] = useState('')
   const [refusal, setRefusal] = useState<Error | null>(null)
@@ -151,8 +149,8 @@ export function RosterImport({
           missing_count: imported.unknown.length,
           unplaced_count: imported.unplaced.length,
         })
-      // The service taking the list refreshed every page that shows it. One this device still holds back opens at once, and
-      // the pages read it from here; a device that keeps no lists reads them before it opens.
+      // A list this device holds back opens at once, as the pages read it from here; a device that keeps no lists reads
+      // them before it opens.
       if (!localEngine()) await invalidateSavedRosters(queryClient)
       else if (await hasLocalChanges(`roster:${id}`)) void invalidateSavedRosters(queryClient)
       setOpen(false)

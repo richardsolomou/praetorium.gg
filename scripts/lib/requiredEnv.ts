@@ -1,4 +1,4 @@
-/** A set, single-line environment value without surrounding whitespace, as secrets pasted into CI often carry. */
+/** Secrets pasted into CI often carry surrounding whitespace. */
 export function requiredEnv(name: string, environment: NodeJS.ProcessEnv = process.env) {
   const value = environment[name]?.trim()
   if (!value) throw new Error(`${name} is required`)

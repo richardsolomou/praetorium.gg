@@ -34,10 +34,9 @@ export const stratagemNote = ({ detachment, limit }: Stratagem) =>
 const ICON = { attack: Swords, defence: Shield, penalty: TrendingDown }
 const TURNS = { both: 'Both turns', 'your-turn': TURN_LABELS['your-turn'], 'opponent-turn': TURN_LABELS['opponent-turn'] } as const
 type Turns = keyof typeof TURNS
-/** The tab of everything, and of what no phase is recorded for, beside a tab for each phase. */
+/** `untimed` is what no phase is recorded for. */
 type SheetTab = 'all' | SheetPhase['phase'] | 'untimed'
 
-/** A whole list by phase, for reading or printing before a game. */
 export function PhaseSheetDialog({ roster, onPrint, onClose }: { roster: ReadRoster; onPrint: () => void; onClose: () => void }) {
   const { sheet, failed, retry, unread } = usePhaseSheet(roster)
   const [tab, setTab] = useState<SheetTab>('all')
@@ -180,7 +179,6 @@ function Untimed({ entries, roster, open }: { entries: readonly SheetEntry[]; ro
               <span className="font-display text-xl leading-tight font-bold text-bone">{UNTIMED_TITLE}</span>
               <span className="readout text-sm font-semibold text-faint">{entries.length}</span>
             </span>
-            {/* A player's own ability is named here too, and its name is theirs, so session replays leave the names out. */}
             <span
               className={`mt-1 block font-sans text-sm leading-snug font-normal text-dim group-data-panel-open:hidden ${entries.some(({ rule }) => rule.words !== undefined) ? 'ph-no-capture' : ''}`}
             >
@@ -217,7 +215,6 @@ function RuleRow({
   holders: string
   aside?: ReactNode
   children?: ReactNode
-  /** How the rule starts, until it is opened. */
   preview?: string
   rule: ReactNode
 }) {

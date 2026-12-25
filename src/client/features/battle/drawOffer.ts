@@ -7,11 +7,8 @@ const CHARACTERISTICS = { wounds: 'a **Wounds** characteristic', 'starting-stren
 type DrawOffer = { message: string; status: 'returned' | 'discarded'; label: string; required: boolean }
 
 /**
- * Why this card may go back, or null when it may not.
- *
- * Round and already-held conditions the battle can settle itself. A condition about
- * what is on the table it cannot, so the player judges that one from the card's summary —
- * the same reason objective control is never inferred anywhere else.
+ * A condition about what is on the table is left to the player, who judges it from the card's summary;
+ * round and already-held conditions the battle settles itself.
  */
 export function redrawOffer(rule: WhenDrawn | undefined, round: number, held: readonly { key: string }[]): DrawOffer | null {
   if (!rule) return null

@@ -5,20 +5,11 @@ import { z } from 'zod'
 import { listNoticeRun } from './lib/listNoticeRun'
 
 /**
- * Tells each owner, once, which of their lists that were legal are not legal now, at the same points and with nothing to
- * reselect: the lists no other notice speaks for, since the points notice reaches only app players and gives no reason
- * (`src/server/notLegalListNotices.ts`). It runs twice around the change, each time on the code and catalogue directory of
- * its side, and stores no verdict in the database:
- *
- * - `--record`, before the change, writes each active list that is legal to `data-dev/legal-lists-<time>.ndjson`, its ID,
- *   save time and points. The file names players' lists, so it stays in `data-dev`. A list saved between the record and
- *   the change is never told of, so record as close to the deploy as you can.
- * - `--since <that file>`, after it, compares each of those lists not saved since with the list now, and tells its owner
- *   of each one not legal now. Without `--send` it only reads, and prints counts. `--limit <n>` sends to at most n owners; the
- *   stop file `data-dev/stop-not-legal-list-notices` stops it before the next batch; an owner who already holds the notice
- *   is skipped, so a rerun sends nobody a second one.
- *
- * Both serve and price each list as `scripts/lib/listNoticeRun.ts` says, and print no player's name or list.
+ * Tells each owner, once, which of their legal lists stopped being legal at the same points with nothing to reselect, which no
+ * other notice covers. Run `--record` before the change, as close to the deploy as you can, since a list saved in between is
+ * never told of; its file names players' lists, so it stays in `data-dev`. Run `--since` after, on the new code and catalogue:
+ * without `--send` it only prints counts, `data-dev/stop-not-legal-list-notices` stops it before the next batch, and a rerun
+ * skips owners already told.
  *
  *   DATABASE_URL=… pnpm exec tsx scripts/notLegalListNotices.ts [catalogue directory] --record
  *   DATABASE_URL=… pnpm exec tsx scripts/notLegalListNotices.ts [catalogue directory] --since <file> [--send [--limit <n>]]

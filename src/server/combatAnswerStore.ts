@@ -7,11 +7,9 @@ import { replaceFile } from './replaceFile'
 type Saved = [CombatRequest, CombatAnswer]
 
 /**
- * Combat answers on disk, one JSON line each, in a file named by the hash of the engine bundle that computed them.
- *
- * An answer depends only on its request and the engine, so a restart on the same engine reuses every saved answer and a
- * new engine starts empty. Replicas overlapping during a deploy append to the same file; a line one of them left half
- * written is skipped. Saving starts once `load` has settled, because trimming replaces the file.
+ * One JSON line per answer in a file named by the engine bundle's hash, so a restart on the same engine reuses them;
+ * replicas overlapping during a deploy append to one file, a half-written line is skipped, and saving waits for `load`,
+ * whose trimming replaces the file.
  */
 export function combatAnswerStore(directory: string, engineFile: string, onError: (error: unknown) => void = () => undefined) {
   const engine = hash('sha256', fs.readFileSync(engineFile)).slice(0, 16)
@@ -50,7 +48,7 @@ export function combatAnswerStore(directory: string, engineFile: string, onError
   }
 
   return {
-    /** The newest saved answers that fit in `maxBytes`, oldest first, after deleting other engines' files. */
+    /** The newest that fit in `maxBytes`, oldest first; also deletes other engines' files. */
     async load(maxBytes: number): Promise<Saved[]> {
       try {
         return await read(maxBytes)

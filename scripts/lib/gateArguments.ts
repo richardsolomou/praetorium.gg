@@ -1,10 +1,6 @@
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 
-/**
- * What a gate over a local production copy (`scripts/fetchProductionCopy.ts`) is run with, as each gate's own usage line
- * says: the catalogue directory, the list copy, the `--out` file (`out` by default), the base run's file and `--gate`.
- */
 export function gateArguments(out: string) {
   const { values, positionals } = parseArgs({
     options: {

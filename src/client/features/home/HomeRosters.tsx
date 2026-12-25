@@ -16,7 +16,6 @@ import {
 import { SectionHeading } from '../../components/SectionHeading'
 import type { ReactNode } from 'react'
 
-/** One saved list as the home page shows it, already joined to its faction, totals and status. */
 export type HomeRoster = {
   roster: SavedRoster
   faction?: RosterSummaryFaction
@@ -25,16 +24,9 @@ export type HomeRoster = {
   problem: RosterProblem | null
 }
 
-/** How many of the latest lists the side column shows; the server sends a few more, and the library has the rest. */
+/** The server sends a few more, and the library has the rest. */
 const ROSTERS_SHOWN = 3
 
-/**
- * The lists the player touched last, because between games the list is what they came back for.
- *
- * Each is a small card in the library's frame, its faction's rim and emblem, with the name over the army and the
- * points, rather than the library's full summary: the library is where a list is read in full, printed, shared or
- * deleted, and this is only the way back into the one being worked on.
- */
 export function HomeRosters({ rosters, count, action }: { rosters: readonly HomeRoster[]; count: number; action?: ReactNode }) {
   return (
     <section data-home-rosters>
@@ -49,7 +41,6 @@ export function HomeRosters({ rosters, count, action }: { rosters: readonly Home
                 className={cn(ROSTER_CARD, 'relative flex min-h-14 min-w-0 items-center gap-3 overflow-hidden bleed-px-3 py-2.5')}
                 style={rosterCardStyle(faction)}
               >
-                {/* The faction's emblem, faint behind the total, as the library's cards carry it. */}
                 {faction ? (
                   <span
                     aria-hidden

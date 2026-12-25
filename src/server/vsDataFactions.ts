@@ -10,16 +10,11 @@ import type { VsStratagemCard } from '../shared/stratagemCard'
 import { SUPPLEMENTAL_FACTION_ICONS } from './factionIconSources'
 import type { DetachmentReference, DetachmentRulesDetail, LoadedFactions } from './rulesFactions'
 
-/**
- * Whether a rules version's build has a Detachment at all, its Stratagems by its name, and, where its release lists what
- * the Detachment's build prints, the Stratagems and Enhancements it does not publish, by name. `factions` are the route
- * slugs of the faction owning the Detachment, then its parent's.
- */
+/** `factions` are the route slugs of the faction owning the Detachment, then its parent's. */
 export type DetachmentCards = (
   detachment: string,
   factions: readonly string[],
 ) => {
-  /** The rules version's build has no such Detachment. */
   absent?: true
   stratagems: VsStratagemCard[]
   stratagemsUnlisted?: readonly string[]
@@ -33,13 +28,8 @@ export type DetachmentCards = (
 const FACTION_ALIASES: ReadonlySet<string> = new Set(['aeldari-2'])
 
 /**
- * Every faction, its parent, and its Detachments with their Enhancements, Upgrades and Stratagems, as the rules version's
- * VS Data records state them: each Detachment its record files under the faction, the Detachment points, Force
- * Dispositions and Enhancement points VS Data gives it, and the Enhancements its record lists, in its order. Maps are
- * keyed by the slug of VS Data's name for the faction, which is the Game Datacards cards', and of the Detachment's name.
- *
- * No card lends a word: an Enhancement or Upgrade reads as its record's summary by its `vsDataId`, and who may take it is
- * its record's eligibility (`enhancementAdmits`), so each carries no description or eligibility of its own.
+ * Maps are keyed by the slug of VS Data's name for the faction and of the Detachment's name; an Enhancement or Upgrade
+ * reads as its record's summary by its `vsDataId`, so it carries no description or eligibility of its own.
  */
 export function factionsFromVsData({
   definitions,
@@ -118,7 +108,6 @@ function detachmentOf(
   }
   const points = priced({ kind: 'detachment' })
   const dispositions = (detachment.data.dispositions ?? []).map((id) => id.slice(id.lastIndexOf('.') + 1))
-  // VS Data gives both or neither, as a Detachment's construction card printed them.
   const construction = points !== null && dispositions.length ? { points, dispositions } : { points: null, dispositions: [] }
   const records = (detachment.data.enhancements ?? []).flatMap((id) => definitions.get('enhancement', id) ?? [])
   const enhancements: DetachmentRulesDetail['enhancements'] = [
@@ -154,7 +143,6 @@ function detachmentOf(
       turn: card.turn ?? null,
       ...(card.windows ? { windows: card.windows } : {}),
     })),
-    // Printed in this build but not yet published, so shown by name like any card without a summary.
     ...(listed.stratagemsUnlisted ?? []).map((unlisted) => ({
       id: `${routeSlug(detachment.name)}.${routeSlug(unlisted)}`,
       name: unlisted,
@@ -169,8 +157,8 @@ function detachmentOf(
     detail: {
       name: detachment.name,
       ...construction,
-      // A Detachment's rules are its VS Data record's (`withVsDetachmentRecord`). The empty list stays in the offline
-      // download, which a tab still running the previous release reads.
+      // A Detachment's rules are its VS Data record's (`withVsDetachmentRecord`); the empty list stays for a tab still
+      // running the previous release, which reads it from the offline download.
       rules: [],
       enhancements,
       upgrades,

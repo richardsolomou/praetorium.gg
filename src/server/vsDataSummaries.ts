@@ -36,9 +36,8 @@ const isVsDataId = (alias: string) => !/^(bsdata|gdc)\./.test(alias)
 export const NO_RULE_SUMMARIES: RuleSummaries = { records: {}, texts: {}, entries: {} }
 
 /**
- * The ability each BSData profile is, by its id, or by `<datasheet>/<id>` where it is another on each datasheet; a
- * datasheet whose own record is no ability, as a core keyword, or which is frozen as having none, keeps an empty one, never
- * the id's, and one whose record the rules version lacks reads the id's, as a bare frozen key reaches every version.
+ * Keyed by profile id, or `<datasheet>/<id>` where the profile is another ability on each datasheet; an empty value
+ * marks a datasheet whose own record is no ability or is frozen as having none, never falling back to the id's.
  */
 export function abilityAliases(records: BsdataRecords, summarized: (key: string) => boolean): Record<string, string> {
   const ability = (key: string) => (key.startsWith('ability:') && summarized(key) ? key.slice('ability:'.length) : undefined)
@@ -53,72 +52,57 @@ export function abilityAliases(records: BsdataRecords, summarized: (key: string)
 }
 
 export type VsDataSummaries = {
-  /** The rules versions the pinned releases describe, the base first. */
+  /** The base first. */
   editions: string[]
-  /**
-   * For `MISSION_SUMMARIES` and `RULE_SUMMARIES`, the current rules' mission or rules-document records by `kind:id`; none
-   * for any other file, as no Game Datacards file is read.
-   */
+  /** Only `MISSION_SUMMARIES` and `RULE_SUMMARIES` read anything, both from the current rules version, by `kind:id`. */
   summariesIn: (file: string) => RuleSummaries
-  /** Drops what was read of one rules version, which reads again when next asked for. */
   forget: (edition: string) => void
   /**
-   * What everything read of one rules version (the current one where null) hangs off until it is forgotten, for a cache
-   * of its own to key by weakly; null for a version no release summarizes.
+   * A key for a caller's own weak cache, held until the version is forgotten; null for a version no release summarizes.
    */
   holderOf: (edition: string | null) => object | null
-  /** The rules version whose summaries `summariesIn` reads for a file. */
   editionOfFile: (file: string) => string | null
-  /**
-   * The current rules version's summaries of the weapon and core abilities, by `kind:id`, which a keyword's tooltip
-   * and a summary naming the ability show.
-   */
+  /** The current rules version's, by `kind:id`, which a keyword's tooltip and a summary naming the ability show. */
   abilities: () => Record<string, RuleSummary>
   /**
-   * The current rules version's summaries of the whole core rules, not their parts, by `kind:id`, one of which a granted
-   * ability's chip, such as Benefit of Cover, may name where no ability summary does.
+   * By `kind:id`, whole rules only, which a granted ability's chip, such as Benefit of Cover, may name where no ability
+   * summary does.
    */
   coreRules: () => Record<string, RuleSummary>
-  /** The upstream work the served summaries adapt, once each, which the Sources page credits. */
+  /** Once each, for the Sources page to credit. */
   attributions: () => VsDataAttribution[]
-  /** A rules version's summaries (the current one's where null) by record key, null for a key it holds no summary for. */
+  /** The current rules version where null; null for a key without a summary. */
   summariesByKey: (edition: string | null, keys: readonly string[]) => Record<string, RuleSummary | null>
-  /** What datasheets show from VS Data for a rules version (the current one where null); none for one it has no release of. */
+  /** The current rules version where null; none for one without a release. */
   unitsIn: (edition: string | null) => VsDataUnits
-  /** The summaries of the rules only Combat Patrols have, by `patrolRuleId`, which `unitsIn` leaves out as no other list reads one. */
+  /** By `patrolRuleId`, which `unitsIn` leaves out as no other list reads one. */
   patrolRulesIn: (edition: string | null) => Record<string, RuleSummary>
-  /** The same as `unitsIn`, with each ability as its record's `kind:id`; none for a rules version it has no release of. */
+  /** `unitsIn` with each ability as its record's `kind:id`. */
   recordsIn: (edition: string | null) => VsDataRecords | null
 }
 
 type Version = {
   edition: string
   summaries: Map<string, RuleSummary>
-  /** The record each retired key reads as (`redirects`), which summary lookups by key and BSData profile joins consult. */
+  /** The record each retired key reads as. */
   redirects: Readonly<Record<string, string>>
   units: VsDataUnits
   records: VsDataRecords
 }
 
-/** A release's units with each ability as the `kind:id` of the record whose summary datasheets show for it. */
 export type VsDataRecords = Omit<VsDataUnits, 'abilities'> & { abilities: Record<string, string> }
 
-/**
- * The pinned VS Data releases, one file each, every one read for the rules version it describes and only once a rule
- * of that version is asked for, as a server mostly serves the current one. Links to core rules land on their rules pages.
- */
+/** Each release is read only once a rule of its version is asked for, as a server mostly serves the current one. */
 export function* vsDataSummariesSteps(
   directory: string,
   documents: readonly RuleDocument[],
-  /** Called each time a rules version's summaries are read. */
   touched?: (edition: string) => void,
 ): Steps<VsDataSummaries | null> {
   const folder = path.join(directory, 'summaries')
   const order = (readCatalogueComposition(directory)?.editions ?? []).toSorted(
     (left, right) => Number(right.base ?? false) - Number(left.base ?? false),
   )
-  // Materializing names each file for the rules version its release describes; a snapshot published before releases
-  // were kept this way holds other files here, which name none.
+  // A snapshot published before each file was named for its rules version holds other files here, which name none.
   const releaseOf = (entry: (typeof order)[number]) => entry.summaries ?? entry.edition.id
   const held = order.filter((entry) => fs.existsSync(path.join(folder, `${releaseOf(entry)}.json`)))
   const baseOf = (edition: string) => held.find((candidate) => candidate.edition.id === edition)?.base
@@ -130,7 +114,7 @@ export function* vsDataSummariesSteps(
   }
   const links = ruleLinks(documents)
   yield
-  // The current release, which the first read of nearly anything asks for, is read ahead, apart from what is built from it.
+  // Read ahead, as the first read of nearly anything asks for the current release.
   let first: { edition: string; file: ReturnType<typeof release> } | undefined = {
     edition: held[0]!.edition.id,
     file: release(held[0]!.edition.id),
@@ -140,19 +124,18 @@ export function* vsDataSummariesSteps(
     touched?.(edition)
     return remember(versions, edition, () => {
       const file = first?.edition === edition ? first.file : release(edition)
-      // Kept only until the version is built from it.
       first = undefined
       if (!file) return null
       const index = vsDataIndex(file.entries)
-      // A weapon or core ability has no rules entry of its own, so it links to the core rule of its id that prints it.
+      // A weapon or core ability has no rules entry of its own, so it links to the core rule that prints it.
       const link = (target: { kind: string; id: string }) =>
         target.kind === 'core-rule' || ABILITY_KINDS.includes(target.kind) ? links.get(target.id) : undefined
       const abilities = new Set(file.records.flatMap((record) => (ABILITY_KINDS.includes(record.kind) ? [vsDataKey(record)] : [])))
       const summaries = new Map(file.records.map((record) => [vsDataKey(record), summaryOf(record, link, abilities)]))
       const abilitySummaries = [...summaries].filter(([key]) => key.startsWith('ability:'))
       const bsdata = bsdataRecordsIn(file, baseOf(edition) ? null : edition)
-      // Every ability by its VS Data id, which a unit's own abilities and its faction's start with, and by each former
-      // VS Data id it is aliased under, as Cogbound Alliance is by the Mechanicus Allies the detachment prints.
+      // By VS Data id, and by each former id an ability is aliased under, as Cogbound Alliance is by the Mechanicus
+      // Allies the detachment prints.
       const abilitiesBy = <T>(value: (ability: (typeof abilitySummaries)[number]) => T) =>
         Object.fromEntries([
           ...abilitySummaries.flatMap((ability) =>
@@ -173,8 +156,8 @@ export function* vsDataSummariesSteps(
             }
           : {}),
       })
-      // A unit's BSData aliases name its entry id with dots for dashes; a datasheet one book reads as another unit, as a
-      // chaos book's Library Titan, keeps that unit under `<book>/<datasheet>` (`unitsInBook`).
+      // BSData aliases name an entry id with dots for dashes; a datasheet one book reads as another unit, as a chaos
+      // book's Library Titan, keeps that unit under `<book>/<datasheet>` (`unitsInBook`).
       const keyed = [
         ...Object.entries(file.units).flatMap(([id, unit]) =>
           index
@@ -187,8 +170,8 @@ export function* vsDataSummariesSteps(
           return unit ? [[key, servedUnit(id, unit)] as const] : []
         }),
       ]
-      // A unit neither keys, as one only VS Data defines, is under the entry a VS pick holds it by (`vs:<id>`); the rest
-      // are found by their own id through the entries above (`unitById`), so the answer holds each unit's data once.
+      // One only VS Data defines is under the entry a VS pick holds it by (`vs:<id>`); the rest are found by their own
+      // id through the entries above (`unitById`), so the answer holds each unit's data once.
       const keyedIds = new Set(keyed.map(([, unit]) => unit.id))
       const units = {
         units: Object.fromEntries([
@@ -199,8 +182,8 @@ export function* vsDataSummariesSteps(
         ]),
         abilities: abilitiesBy(([, summary]) => summary),
         aliases: abilityAliases(bsdata, (key) => summaries.has(key)),
-        // A faction a catalogue names as VS Data does but under another id, as its Adeptus Titanicus is `titan-legions`;
-        // a name that is itself an id, as Aeldari is, stays that faction's.
+        // A catalogue can name a faction as VS Data does but under another id, as its Adeptus Titanicus is
+        // `titan-legions`; a name that is itself an id, as Aeldari is, stays that faction's.
         factions: Object.fromEntries(
           Object.entries(file.factions).flatMap(([name, id]) =>
             routeSlug(name) === id || Object.values(file.factions).includes(routeSlug(name)) ? [] : [[routeSlug(name), id] as const],
@@ -239,7 +222,6 @@ export function* vsDataSummariesSteps(
     summariesByKey: (edition, keys) => {
       const id = edition ?? held[0]!.edition.id
       const version = held.some((entry) => entry.edition.id === id) ? versionOf(id) : undefined
-      // An active record's key reads first; a retired one's reads the record replacing it.
       const summaryOfKey = (key: string) => version?.summaries.get(key) ?? version?.summaries.get(version.redirects[key] ?? '') ?? null
       return Object.fromEntries(keys.map((key) => [key, summaryOfKey(key)]))
     },
@@ -284,8 +266,8 @@ function summariesOfKinds(summaries: ReadonlyMap<string, RuleSummary>, kinds: re
 }
 
 /**
- * The compacted VS Data release a rules version reads, the base rules version's by default, or that of the rules
- * version VS Data folded it into, or null where the snapshot holds none for it.
+ * The base rules version's by default, or that of the rules version VS Data folded it into; null where the snapshot
+ * holds none for it.
  */
 export function readVsDataRelease(directory: string, edition?: string): VsDataSummariesFile | null {
   const entry = readCatalogueComposition(directory)?.editions.find((candidate) =>
@@ -298,7 +280,6 @@ export function readVsDataRelease(directory: string, edition?: string): VsDataSu
   return parsed.success ? parsed.data : null
 }
 
-/** The kinds of VS Data record a keyword chip names, whose summaries a tooltip shows. */
 const ABILITY_KINDS: readonly string[] = KEYWORD_RECORD_KINDS
 
 function summaryOf(
@@ -328,8 +309,8 @@ function summaryOf(
 }
 
 /**
- * A run as it is served: a link to the rule it names, or the ability whose summary its tooltip shows. A summary prints
- * a weapon ability in brackets, as the cards do, often without naming it, so a bracketed name in plain text is one too.
+ * A summary prints a weapon ability in brackets, as the cards do, often without naming it, so a bracketed name in plain
+ * text is served as one too.
  */
 function served(
   { text, bold, target }: SummaryInline,
@@ -339,7 +320,6 @@ function served(
   const emphasis = bold ? { bold: true as const } : {}
   if (target) {
     const to = link(target)
-    // A run naming a weapon or core ability, linked to that ability's core rule instead, still opens the ability.
     const ability = abilities.has(vsDataKey(target)) ? vsDataKey(target) : bracketedAbility(text.replace(/^\[|\]$/g, ''), abilities)
     return [{ text, ...emphasis, ...(to ? { link: to } : {}), ...(ability ? { ability } : {}) }]
   }
@@ -358,12 +338,12 @@ function served(
   return runs
 }
 
-/** The ability a bracketed name such as `ANTI-INFANTRY 3+` or `SUSTAINED HITS D3` is, by its key, where VS Data has it. */
+/** As `ANTI-INFANTRY 3+` or `SUSTAINED HITS D3`. */
 function bracketedAbility(printed: string, abilities: ReadonlySet<string>) {
   return keywordRecordKey(printed, (key) => abilities.has(key)) ?? undefined
 }
 
-/** Each rules-document rule's and clarification's page and anchor, by its VS Data id. */
+/** By VS Data id. */
 function ruleLinks(documents: readonly RuleDocument[]) {
   const links = new Map<string, RuleSummaryLink>()
   for (const document of documents)

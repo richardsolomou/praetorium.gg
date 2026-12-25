@@ -91,8 +91,7 @@ export function nodeEnvironment(environment: NodeJS.ProcessEnv, target: 'staging
     if (environment.INDEXNOW_KEY) entries.INDEXNOW_KEY = requiredEnv('INDEXNOW_KEY', environment)
     // Only real uploads are worth screening.
     if (environment.TYPESAFE_API_KEY) entries.TYPESAFE_API_KEY = requiredEnv('TYPESAFE_API_KEY', environment)
-    // Previews' seeded accounts must not prove themselves to the production Support inbox, email its players, or post
-    // as them.
+    // Previews' seeded accounts must not reach the production Support inbox, email its players, or post as them.
     for (const name of [
       'POSTHOG_SUPPORT_IDENTITY_SECRET',
       'POSTHOG_SUPPORT_API_KEY',
@@ -121,8 +120,8 @@ type Domain = {
 }
 
 export async function ensureWebHealthCheck(api: DokployApi, applicationId: string) {
-  // A replica busy with a burst of page renders misses probes while still serving, and with one replica a replacement
-  // is an outage until the new one warms its catalogue, so it is replaced only after about three minutes without an answer.
+  // A busy replica misses probes while still serving, and replacing the only one is an outage until its catalogue warms, so wait
+  // about three minutes.
   const healthCheckSwarm = {
     Test: ['CMD', 'node', '/app/scripts/healthcheck.ts'],
     Interval: 10_000_000_000,
@@ -222,10 +221,7 @@ type Centrifugo = {
   dockerImage: string | null
 }
 
-/**
- * Keeps the Centrifugo service on the pinned image with the web server's secret and origin, and returns the address the web
- * server publishes to. It restarts only when either changed, so a web deploy leaves live connections alone.
- */
+/** Restarts only when the image, secret or origin changed, so a web deploy leaves live connections alone. */
 export async function ensureCentrifugo(api: DokployApi, applicationId: string, environmentId: string, secret: string, host: string) {
   const read = () => api<Centrifugo>('application.one', { query: { applicationId } })
   const current = await read()
@@ -281,7 +277,7 @@ type Backup = {
   databaseType: string
 }
 
-/** Creates production's Dokploy Postgres backup to the private bucket, or refuses one that differs from it. */
+/** Refuses an existing backup that differs instead of changing it. */
 export async function ensureDatabaseBackup(api: DokployApi, postgresId: string, database: string) {
   const destinations = await api<{ destinationId: string; bucket: string }[]>('destination.all')
   const matching = Array.isArray(destinations) ? destinations.filter((destination) => destination.bucket === DATABASE_BACKUP.bucket) : []

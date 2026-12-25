@@ -84,7 +84,6 @@ export async function chooseCombatUnit(page: Page, side: string, faction: string
   await openCombatControls(page)
 }
 
-/** Opens a roster from a side's unit picker and fields one of its units, the first when none is named. */
 export async function chooseRosterUnit(page: Page, side: string, roster: string | RegExp, unit?: RegExp) {
   await openRosterList(page, side)
   await page.getByRole('option', { name: roster }).click()
@@ -95,14 +94,12 @@ export async function chooseRosterUnit(page: Page, side: string, roster: string 
   await (unit ? listed.filter({ hasText: unit }) : listed).first().click()
 }
 
-/** Puts a whole roster on a side of the standalone unit matchup, which turns it into a roster comparison. */
 export async function compareWholeRoster(page: Page, side: 'Attacker' | 'Defender', roster: string) {
   await openRosterList(page, side)
   await page.getByRole('option', { name: roster, exact: true }).click()
   await page.getByRole('option', { name: 'The whole roster', exact: true }).click()
 }
 
-/** Opens a side's unit picker at the list of rosters. */
 export async function openRosterList(page: Page, side: string) {
   const fromRoster = page.getByRole('button', { name: /^From a roster/ })
   await retryUntilVisible(fromRoster, () => page.getByRole('combobox', { name: `${side} unit`, exact: true }).click())
@@ -115,7 +112,6 @@ export async function combatEstimate(scope: Page | Locator, phase: 'Shooting' | 
   return scope.getByRole('region', { name: `${phase} estimate`, includeHidden: true })
 }
 
-/** The average damage a phase's estimate reads. */
 export async function combatDamage(scope: Page | Locator, phase: 'Shooting' | 'Melee') {
   return (await combatEstimate(scope, phase)).locator('.readout').first()
 }
@@ -128,7 +124,6 @@ export async function closeCombatBreakdown(scope: Page | Locator) {
 /** The simulator state the page's address carries, or undefined when it carries none that parses. */
 export const simulatorState = (page: Page) => decodeSimulatorState(new URL(page.url()).searchParams.get('s') ?? undefined)
 
-/** Every simulator result region on the page, or within `scope`, has finished calculating. */
 export async function combatSettled(scope: Page | Locator) {
   for (const name of ['Shooting results', 'Melee results', 'Combined estimate'])
     await expect(scope.getByRole('region', { name, exact: true })).toHaveAttribute('aria-busy', 'false')

@@ -6,10 +6,7 @@ export type MissionAward = z.infer<typeof missionAwardSchema>
 
 export type AwardTrigger = MissionAward['trigger']
 
-/**
- * A card's awards, each once with every moment it can be claimed at. A card records one award per moment, so an
- * award scored at the end of the Command phase in some rounds and the end of the turn in another appears twice.
- */
+/** A card records one award per moment, so an award scored at different moments in different rounds appears twice. */
 export function awardsOnce(awards: readonly MissionAward[]) {
   const found = new Map<string, { award: MissionAward; triggers: AwardTrigger[] }>()
   for (const award of awards) {

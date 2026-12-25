@@ -20,20 +20,19 @@ export { combatantSnapshot, defaultSnapshot, unitTotal }
 type DefenceTarget = NonNullable<ReturnType<typeof combatUnitTarget>['target']>
 const roll = (value: number | null | undefined) => (value ? `${value}+` : '–')
 
-/** A characteristic that changes, as "M 12\" → 8\"", and whether any model ends up worse off in it. */
+/** As "M 12\" → 8\"", `worse` where any model ends up worse off. */
 export type CharacteristicChange = { change: string; worse: boolean }
 
-/** Each model's value of a characteristic, best last, so two units compare model by model whichever models changed. */
+/** Best last, so two units compare model by model whichever models changed. */
 const perModel = (target: DefenceTarget, rank: (group: DefenceTarget['groups'][number], unit: DefenceTarget) => number) =>
   target.groups.flatMap((group) => Array.from({ length: group.models }, () => rank(group, target))).toSorted((left, right) => left - right)
 
-// A roll needed to save, where none at all is worse than any.
+// No save at all is worse than any roll.
 const saveRank = (value: number | null | undefined) => -(value || 7)
 
 /**
- * What changes between a unit as measured and as `after`, as "M 12\" → 8\"": its Move and objective control, then
- * its Toughness, save, invulnerable save, Wounds and Feel No Pain as the simulator defends it, which counts a save that
- * wargear gives as a rule, such as Shieldvanes'.
+ * Its defence is read as the simulator defends it, which counts a save that wargear gives as a
+ * rule, such as Shieldvanes'.
  */
 function characteristicChanges(before: CombatantSnapshot, after: CombatantSnapshot) {
   const changes: CharacteristicChange[] = []
@@ -43,8 +42,8 @@ function characteristicChanges(before: CombatantSnapshot, after: CombatantSnapsh
   if (held !== null && holding !== null && held !== holding) changes.push({ change: `OC ${held} → ${holding}`, worse: holding < held })
   const [was, now] = [combatUnitTarget(before, 'ranged').target, combatUnitTarget(after, 'ranged').target]
   if (!was || !now) return changes
-  // Wargear on some models splits them into a group of their own, so each characteristic counts the models at each
-  // value: a split alone changes nothing, a model moving from one value to another does. A single value prints bare.
+  // Wargear on some models splits them into a group of their own, so each characteristic counts the
+  // models at each value: a split alone changes nothing, while a model moving between values does.
   const values = (target: DefenceTarget, read: (group: DefenceTarget['groups'][number], unit: DefenceTarget) => string) => {
     const models = new Map<string, number>()
     for (const group of target.groups) models.set(read(group, target), (models.get(read(group, target)) ?? 0) + group.models)
@@ -95,7 +94,6 @@ function characteristicChanges(before: CombatantSnapshot, after: CombatantSnapsh
 
 type FieldedRoster = { catalogueId: string; detachmentIds: string[]; picks: RosterPick[] }
 
-/** Fields one unit of a list, with the leaders and support units attached to it, as the simulator does. */
 const fielding =
   (loaded: LoadedCatalogue, rules: LoadedRules | null, roster: FoughtList<FieldedRoster>) =>
   (
@@ -108,17 +106,14 @@ const fielding =
 
 type PricedUnit = NonNullable<ReturnType<typeof calculateRosterPrice>>['units'][number]
 
-/** A unit fielded with every member it holds: one whose datasheet is missing leaves a part no measurement covers. */
+/** One whose datasheet is missing leaves a part no measurement covers. */
 const whole = (projection: ReturnType<typeof rosterCombatant>): projection is CombatProjection =>
   Boolean(projection) && !projection!.attachmentErrors.some((error) => 'unloaded' in error)
 
-/**
- * What taking one free wargear option (`freeWargear`) on a pick would change on the unit the pick fields in, from that
- * unit fielded again with it taken, or null when the unit can't be fielded to tell. Each unit is fielded as the list has
- * it once. Every pick carries its catalogue.
- */
+/** Null when the unit can't be fielded to tell; each unit is fielded as the list has it once. */
 export function freeWargearChangesIn(loaded: LoadedCatalogue, rules: LoadedRules | null, stored: FieldedRoster) {
-  // Filtered to the Detachments the list buys once, so each unit's projection reuses the selections prepared from it.
+  // Filtered to the Detachments the list buys once, so each unit's projection reuses the selections
+  // prepared from it.
   const roster = foughtList(loaded, stored)
   const project = fielding(loaded, rules, roster)
   // Built on first use, so a list leaving no free wargear off fields nothing again.

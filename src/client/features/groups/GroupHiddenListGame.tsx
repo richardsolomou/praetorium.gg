@@ -46,8 +46,8 @@ type Player = Game['players'][number]
 type Side = { key: string; title: string; side: SealedEventSide | null; places: number; players: Player[] }
 
 /**
- * The sides of a team game: a solo seat against a pair, or two teams of two. Before the reveal every seat a player may
- * take shows, empty or not; a game carried over from a sealed event names its pairs by id instead.
+ * Before the reveal every seat a player may take shows, empty or not; a game carried over from a sealed event names its pairs
+ * by id instead.
  */
 function gameSides(game: Game): Side[] {
   const open = game.revealedAt === null
@@ -66,10 +66,7 @@ function gameSides(game: Game): Side[] {
   return [{ key: 'solo', title: 'Solo', side: 'solo', places: open ? 1 : solo.length, players: solo }, ...teams]
 }
 
-/**
- * A group's hidden-list game where the group plays it: who is in, sealing your own list, opening them together, then the
- * battles. A duel plays everyone else who sealed; a team game seats its players on sides and plays as one battle.
- */
+/** A duel plays everyone else who sealed; a team game seats its players on sides and plays as one battle. */
 export function GroupHiddenListGame({
   group,
   game,
@@ -339,9 +336,8 @@ export function GroupHiddenListGame({
       id={`game-${game.token}`}
       data-hidden-list-game={game.token}
       aria-label={`Hidden-list game: ${gameName}`}
-      // Each block below the title draws the rule above it, so the game closes with one beneath. On a phone its rules run
-      // to the screen's edges and each block trades its own inset for the gutter (`max-sm:px-(--phone-bleed)`), so its text
-      // lines up with the title's.
+      // On a phone its rules run to the screen's edges, so each block trades its own inset for the gutter
+      // (`max-sm:px-(--phone-bleed)`).
       className="phone-bleed border-b border-edge"
     >
       {embedded ? (
@@ -514,10 +510,7 @@ function playedIn(game: Game) {
   return (one: string, other: string) => played.has([one, other].toSorted().join('|'))
 }
 
-/**
- * Who the reader has sealed against and not yet played: everyone else in a duel, the other side in a team game. A
- * 2v1's solo player faces the paired players; two solo players or two pairs never meet.
- */
+/** A 2v1's solo player faces the paired players; two solo players or two pairs never meet. */
 export function unplayedOpponents(game: Game, viewerId: string | null) {
   const own = game.players.find((player) => player.userId === viewerId && player.sealed)
   if (!own) return []

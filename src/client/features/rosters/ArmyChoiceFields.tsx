@@ -1,7 +1,3 @@
-/**
- * The faction and Detachment controls of a list's setup, which the roster setup dialog and a battle's faction-only army
- * picker share.
- */
 import { BookOpen, Check } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -26,9 +22,8 @@ type Detachment = RosterSetupFaction['detachments'][number]
 type DetachmentSetup = Pick<RosterSetup, 'catalogueId' | 'detachmentIds' | 'limit' | 'waivedRules'>
 
 /**
- * What a faction's chosen Detachments come to at a list's size. The restrictions themselves are switched off from the
- * picker, over the book they act on, but what is waived still shapes the choice: a size that no longer caps Detachments
- * or their points offers a different set.
+ * A faction's chosen Detachments at a list's size, where a waived restriction still shapes the choice: a size with no
+ * cap on Detachments or their points offers a different set.
  */
 export function detachmentChoice(faction: RosterSetupFaction | null | undefined, setup: Omit<DetachmentSetup, 'catalogueId'>) {
   const singleDetachment = isKotcLimit(setup.limit) && enforces(setup.waivedRules, 'detachments')
@@ -43,7 +38,6 @@ export function detachmentChoice(faction: RosterSetupFaction | null | undefined,
     allowance,
     spent,
     pointsError: detachmentPointsError(selected, allowance, setup.waivedRules),
-    /** The Detachments held once `id` is pressed: given back, or taken, replacing a single-detachment list's only one. */
     toggled: (id: string) =>
       setup.detachmentIds.includes(id)
         ? setup.detachmentIds.filter((candidate) => candidate !== id)
@@ -53,7 +47,6 @@ export function detachmentChoice(faction: RosterSetupFaction | null | undefined,
   }
 }
 
-/** The faction a list plays, favourites first, read by its current rules version. */
 export function FactionField({
   id,
   open,
@@ -100,18 +93,12 @@ export function FactionField({
   )
 }
 
-/**
- * Whether a detachment answers what was typed, by its own name or a disposition it
- * offers — "reconnaissance" is a reason to pick one, and the chips already say so.
- */
+/** Matches a disposition too, since "reconnaissance" is a reason to pick a detachment. */
 function matchesQuery(detachment: Pick<Detachment, 'name' | 'dispositions'>, query: string) {
   return [detachment.name, ...detachment.dispositions.map((disposition) => disposition.name)].some((text) => matchesSearch(text, query))
 }
 
-/**
- * A faction's Detachments to choose from, with what each costs, why one is refused, and its reference. Rendered inside a
- * dialog, it opens the reference nested in it, so Escape closes the reference first and leaves the dialog open beneath.
- */
+/** Drawn inside a dialog, it nests the reference, so Escape closes the reference first and leaves the dialog open beneath. */
 export function DetachmentsField({
   open,
   faction,
@@ -151,9 +138,7 @@ export function DetachmentsField({
   )
   // A refused detachment keeps its place, greyed, so choosing or dropping one never moves the rest.
   const offeredDetachments = favouriteDetachmentsFirst(faction?.detachments ?? [], faction?.id ?? '', favouriteDetachments)
-  // A detachment already bought stays on the shelf whatever is typed: the shelf is
-  // the only place it can be given back, and a query that hid it would leave the
-  // points spent with no way to undo them.
+  // A bought detachment stays whatever is typed: the shelf is the only place to give it back.
   const availableDetachments = offeredDetachments.filter(
     (detachment) => setup.detachmentIds.includes(detachment.id) || matchesQuery(detachment, detachmentQuery),
   )
@@ -271,7 +256,6 @@ export function DetachmentsField({
   )
 }
 
-/** The round mark a chosen option fills, the same on detachments and dispositions. */
 export function ChoiceMark({ chosen }: { chosen: boolean }) {
   return (
     <span
@@ -298,10 +282,7 @@ function DetachmentSummary({ detachment, refused = false }: { detachment: Detach
   )
 }
 
-/**
- * Fades in place with its reason behind a tap, so choosing another detachment never moves a row; its DP turns
- * amber when the points are what refuse it. It stays focusable, and a screen reader hears the reason.
- */
+/** It stays focusable, and its DP turns amber when the points are what refuse it. */
 function UnavailableDetachment({ detachment, refusal }: { detachment: Detachment; refusal: DetachmentRefusal }) {
   const [open, setOpen] = useState(false)
   const reasonId = useId()

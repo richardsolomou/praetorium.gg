@@ -2,13 +2,11 @@ import { z } from 'zod'
 import { remember } from './collections'
 
 /**
- * A saved list's total as one prices revision of its rules version priced it, which is how a later
- * revision tells whether its own update changed that total. A mark only speaks for the list as it
- * was saved at `updatedAt`: after the player edits it, the old total says nothing about the update.
+ * Speaks only for the list as saved at `updatedAt` under `revision`, so a later revision can tell whether its own update
+ * changed the total.
  */
 export type RosterPointsMark = { rosterId: string; userId: string; revision: string; updatedAt: number; points: number }
 
-/** The most marks one transaction stores. */
 export const ROSTER_POINTS_MARKS_MAX = 5_000
 
 export const rosterPointsMarksSchema = z
@@ -25,10 +23,7 @@ export const rosterPointsMarksSchema = z
 
 export type RosterPointsChange = { id: string; name: string; from: number; to: number }
 
-/**
- * Each player's lists whose total changed with nothing but the army data: the list is unchanged
- * since a different prices revision priced it, and the price now differs.
- */
+/** Only lists unchanged since a different prices revision priced them, so nothing but the army data moved the total. */
 export function rosterPointsChanges(previous: readonly RosterPointsMark[], current: readonly (RosterPointsMark & { name: string })[]) {
   const before = new Map(previous.map((mark) => [mark.rosterId, mark]))
   const changes = new Map<string, RosterPointsChange[]>()

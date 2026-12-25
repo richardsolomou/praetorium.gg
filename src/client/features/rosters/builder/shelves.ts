@@ -3,7 +3,6 @@ import { ATTACHMENT_LABELS, joiningKind } from '../../../../core/attachmentRows'
 import type { UnitGroup } from '../../../../core/unitGroups'
 import { GROUPS } from '../../../unitGroups'
 
-/** How the roster list arranges its cards: one per datasheet, or one block per attached unit. */
 export type ShelfArrangement = 'role' | 'attached'
 
 type ShelfCard = {
@@ -16,13 +15,8 @@ type ShelfCard = {
 }
 
 /**
- * The roster's shelves, each entry the cards of one unit in the order they are drawn,
- * and each count the units on it.
- *
- * By role, every datasheet is its own entry on its role's shelf. Attached together, each
- * attached unit sits on the shelf of the unit its leaders and support joined, drawn as
- * that unit, then its leaders, then its support. The Warlord's unit leads its shelf;
- * the rest follow by name.
+ * Attached together, a unit sits on its bodyguard's shelf, drawn before its leaders, then its support; the Warlord's
+ * unit leads its shelf and the rest follow by name.
  */
 export function rosterShelves<C extends ShelfCard>(cards: readonly C[], arrangement: ShelfArrangement) {
   const units =
@@ -49,11 +43,7 @@ export function rosterShelves<C extends ShelfCard>(cards: readonly C[], arrangem
 export const frozenAttaches = (joined: readonly { label: string }[] | undefined) =>
   joined?.some((row) => joiningKind(row.label) === 'support') ? ('support' as const) : undefined
 
-/**
- * A card's attachment rows inside an attached unit's block: just the role each joined
- * datasheet plays, with its Remove. The unit it joined is drawn beside it, and the
- * bodyguard's own rows would repeat its leaders' Remove as Detach.
- */
+/** The unit it joined is drawn beside it, and the bodyguard's own rows would repeat its leaders' Remove as Detach. */
 export function unitRoleRows<R extends { label: string; name: string }>(rows: readonly R[]): R[] {
   return rows.flatMap((row) => {
     const kind = joiningKind(row.label)

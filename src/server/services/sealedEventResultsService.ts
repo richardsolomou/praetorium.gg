@@ -47,7 +47,6 @@ export class SealedEventResultsService {
     }
   }
 
-  /** How many of a sealed event's battles this reader may watch each filter value would show; null past one count's walk. */
   sealedEventBattleCounts(
     sealedEventToken: string,
     eventToken: string,
@@ -59,7 +58,6 @@ export class SealedEventResultsService {
     return this.battleFeedService.feedCounts(this.eventFeed(sealedEventToken, eventToken, viewerId), filter, viewerId, rules, factions)
   }
 
-  /** A page of a sealed event's battles, those this reader may watch. */
   private eventFeed(sealedEventToken: string, eventToken: string, viewerId: string | null) {
     return async (read: FeedPage) => {
       const found = await this.repository.battlesBySealedEvent(sealedEventToken, eventToken, { ...read, viewerId })
@@ -67,12 +65,11 @@ export class SealedEventResultsService {
     }
   }
 
-  /** An event's players, teams and pairings, without the lists they sealed, which no table reads and most of an event's rows hold. */
+  /** Without the lists the entrants sealed, which no table reads and most of an event's rows hold. */
   private tablesOf(token: string, viewerId: string | null, eventToken: string): Promise<SwissSnapshot | null> {
     return this.sealedEventService.sealedEvent(token, viewerId, eventToken, [], false)
   }
 
-  /** A revealed event's results table and who has met whom, from the battles this reader may watch. */
   async sealedEventResults(
     sealedEventToken: string,
     eventToken: string,
@@ -87,9 +84,8 @@ export class SealedEventResultsService {
       this.sealedEventBattles(sealedEventToken, eventToken, { limit: SEALED_EVENT_RESULTS_BATTLE_LIMIT }, rules, factions, viewerId)
     let sealedEvent = first
     let read = await readBattles()
-    // A withdrawal unlinks its player's battle, which can then finish: read between the event and its battles, that battle
-    // would still sit at the old table and hand the withdrawn player a win. So a Swiss event reads its pairings again after
-    // the battles, and trusts the battles only when nothing changed around them, retrying once before it gives no tables.
+    // A withdrawal unlinks its player's battle, which could finish between the two reads and hand that player a win, so a Swiss
+    // event trusts its battles only when its pairings read the same after them, retrying once.
     let torn = false
     if (sealedEvent.rounds !== null)
       for (let attempt = 1; ; attempt++) {
@@ -106,7 +102,6 @@ export class SealedEventResultsService {
     const { battles, nextCursor } = read
     const entrantIds = sealedEvent.entries.filter((entry) => entry.status === 'accepted').map((entry) => entry.userId)
     const { teams } = sealedEvent
-    // One read of every table serves the standings, the team meetings and the rounds export alike.
     const tables = swissMatches(sealedEvent.pairings, battles, nextCursor !== null)
     const meetings = teams ? squadSwissMatches(sealedEvent.squadMatches, tables, teams.size, teams.scoring) : []
     const swissRounds = sealedEvent.rounds !== null
@@ -126,8 +121,7 @@ export class SealedEventResultsService {
       meetings,
       swiss: swissRounds ? swissStandings(entrantIds, tables, droppedIds(sealedEvent.entries), sealedEvent.scheduleFirst) : null,
       tables: exportable ? tables : null,
-      // Who sits at those tables and which teams sat out, from the same read, so a rounds export names every seat as the
-      // tables stood: a second read could land either side of a withdrawal.
+      // From the same read as the tables, since a second one could land either side of a withdrawal.
       entrants: exportable
         ? sealedEvent.entries.map((entry) => ({
             userId: entry.userId,
@@ -146,7 +140,6 @@ export class SealedEventResultsService {
     }
   }
 
-  /** Pairs the next Swiss round from the results so far. */
   async pairSealedEventRound(sealedEventToken: string, eventToken: string | undefined, userId: string) {
     const sealedEvent = await this.sealedEventService.sealedEvent(sealedEventToken, userId, eventToken)
     if (!sealedEvent) throw new Response('no such tournament', { status: 404 })
@@ -163,7 +156,6 @@ export class SealedEventResultsService {
     if (nextCursor !== null) throw new Response('this tournament has too many battles to pair its next round', { status: 409 })
     const players = sealedEvent.entries.filter((entry) => entry.status === 'accepted' && entry.submitted).map((entry) => entry.userId)
     const { teams } = sealedEvent
-    // A team tournament pairs its teams, whose meetings then pair their own players.
     const pairs = teams
       ? swissPairings(
           sealedEvent.squads.map((squad) => squad.id),
@@ -198,10 +190,7 @@ export class SealedEventResultsService {
     throw new Response('the round changed while it was being paired; try again', { status: 409 })
   }
 
-  /**
-   * Reopens a finished Swiss table for one of its event's organizers, who need not have played it, so its players can
-   * correct the result. The standings follow the corrected result; no round is paired again.
-   */
+  /** The organizer need not have played the table; the standings follow the corrected result, and no round is paired again. */
   async reopenSwissTable(sealedEventToken: string, eventToken: string | undefined, battleToken: string, userId: string) {
     const sealedEvent = await this.sealedEventService.sealedEvent(sealedEventToken, userId, eventToken)
     if (!sealedEvent) throw new Response('no such tournament', { status: 404 })
@@ -221,7 +210,7 @@ export class SealedEventResultsService {
     return { battleId: history.battle.id, result }
   }
 
-  /** Records a table's final score. A table nobody has started gets its battle now, seated as the pairing is. */
+  /** A table nobody has started gets its battle now, seated as the pairing is. */
   async reportTableResult(
     sealedEventToken: string,
     eventToken: string | undefined,
@@ -277,11 +266,9 @@ type SwissSnapshot = Pick<
   entries: Pick<SealedEventRead['entries'][number], 'userId' | 'name' | 'status' | 'dropped' | 'squadId'>[]
 }
 
-/** Whether two lists hold the same rows, in order, by `keys`. */
 const sameRows = <Row>(one: readonly Row[], other: readonly Row[], keys: readonly (keyof Row)[]) =>
   one.length === other.length && one.every((row, index) => keys.every((key) => row[key] === other[index]?.[key]))
 
-/** Whether two reads of a Swiss event agree on everything its tables are built from: pairings, drops, teams and their byes. */
 function sameSwissSnapshot(before: SwissSnapshot, after: SwissSnapshot) {
   return (
     before.rounds === after.rounds &&
@@ -296,9 +283,8 @@ const droppedIds = (entries: readonly { userId: string; dropped: boolean }[]) =>
   new Set(entries.filter((entry) => entry.dropped).map((entry) => entry.userId))
 
 /**
- * Each paired table as a Swiss result, read from the battle it started, and how far that battle has got; a table still
- * playing has no outcome yet. When the read of `battles` was `capped`, a linked battle it left out is `unavailable` rather
- * than unplayed; an uncapped read holds every battle, so one missing from it was deleted and the table is not started.
+ * When the read of `battles` was `capped`, a linked battle it left out is `unavailable`; an uncapped read holds every battle, so
+ * one missing from it was deleted and its table is not started.
  */
 export function swissMatches(
   pairings: readonly { round: number; table: number; aId: string; bId: string | null; battleToken: string | null }[],

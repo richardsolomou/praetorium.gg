@@ -12,10 +12,7 @@ import type { SetupItem } from './setupItems'
 import { SideDispositionChoice } from './SideDispositionChoice'
 import type { BattleSetup } from './useBattleSetup'
 
-/**
- * Both armies are in while the battle is scored by hand, so its missions can be dealt. The table asks for it with one press
- * and never finds it done: an undo brings hand scoring back, and this with it. Keeping hand scoring leaves one quiet line.
- */
+/** An undo brings hand scoring back, and this offer with it; keeping hand scoring leaves one quiet line. */
 export function DealMissions({ setup, item }: { setup: BattleSetup; item: SetupItem }) {
   const [one, two] = setup.table
   if (!one || !two) return null
@@ -36,12 +33,10 @@ export function DealMissions({ setup, item }: { setup: BattleSetup; item: SetupI
 
 function Offer({ setup, item, sides }: { setup: BattleSetup; item: SetupItem; sides: [Side, Side] }) {
   const nameDisposition = useDispositionNames()
-  /** The primaries picked here on a pack that lets each side pick, held until the press that deals them. */
   const [picks, setPicks] = useState<Record<number, Secondary>>({})
   const preps = [useSidePrep(setup, sides[0]), useSidePrep(setup, sides[1])]
   const { standing, patrol, send } = setup
   const primaries = preps.map((prep, at) => (patrol ? (picks[sides[at]!.index] ?? prep.primary) : prep.primary))
-  // Force Dispositions and Warlords are settled right here; anything else owed is said, with the way to it.
   const undecided = sides.filter(
     (side) => standing.sides[side.index]!.disposition === 'missing' && standing.sides[side.index]!.maySetDisposition,
   )

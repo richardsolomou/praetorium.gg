@@ -2,7 +2,6 @@ import { posthog } from 'posthog-js'
 import { Button } from '@/components/ui/button'
 import { useNewBattle } from '../battles/NewBattle'
 
-/** Where a practice game ends, the step it was practice for. */
 export function PracticeNextGame() {
   const start = useNewBattle()
   return (

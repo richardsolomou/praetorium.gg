@@ -6,9 +6,8 @@ import { boundedBody } from './boundedBody'
 import { sameSecret } from './sameSecret'
 
 /**
- * Answering support replies by email runs only where both secrets are set: one signs each conversation's reply address,
- * the other is what the Email Worker proves itself with. Until then reply emails stay as they were, and the route answers
- * as if it did not exist.
+ * Runs only where both secrets are set, one signing each conversation's reply address and one proving the Email Worker;
+ * until then the route answers as if it did not exist.
  */
 export function supportEmailReplySettings(environment: NodeJS.ProcessEnv = process.env) {
   const addressSecret = environment.SUPPORT_EMAIL_REPLY_SECRET
@@ -30,12 +29,12 @@ const ADDRESS = /^reply\+([a-z0-9-]{1,36})\.([0-9a-f]{20})@(.+)$/
 const signature = (secret: string, ticketId: string) =>
   createHmac('sha256', secret).update(`support-email-reply:${ticketId}`).digest('hex').slice(0, SIGNATURE_LENGTH)
 
-/** The address that adds an emailed answer to one conversation, or undefined for a ticket id it can't carry. */
+/** Undefined for a ticket id an address can't carry. */
 export function supportReplyAddress(secret: string, domain: string, ticketId: string) {
   return TICKET_ID.test(ticketId) ? `reply+${ticketId}.${signature(secret, ticketId)}@${domain}` : undefined
 }
 
-/** The conversation a reply address names, when this server signed it. */
+/** Undefined unless this server signed the address. */
 export function ticketFromReplyAddress(secret: string, domain: string, address: string) {
   const parts = ADDRESS.exec(address.trim().toLowerCase())
   if (!parts || parts[3] !== domain.toLowerCase()) return null
@@ -43,18 +42,17 @@ export function ticketFromReplyAddress(secret: string, domain: string, address: 
   return timingSafeEqual(Buffer.from(given), Buffer.from(signature(secret, ticketId))) ? ticketId : null
 }
 
-// What a mail program puts below an answer. Gmail and Apple Mail quote the thread with `>` under a short attribution, in
-// the program's own language ("On … wrote:", "Am … schrieb …:"), sometimes wrapped onto two lines. English Outlook copies
-// it unquoted under a divider or a From and Sent block. A signature starts at "-- ".
+// Gmail and Apple Mail quote the thread with `>` under an attribution in the program's own language, sometimes wrapped
+// onto two lines; English Outlook copies it unquoted under a divider or a From and Sent block, and a signature starts
+// at "-- ".
 const OUTLOOK_DIVIDER = /^(?:-{2,}\s*original message\s*-{2,}|_{10,})$/i
 const OUTLOOK_HEADER = /^from:\s.+/i
 const SIGNATURE = /^-- $/
-// The footer of the email the player answers. Left in what remains, it means a quoted copy went unrecognized.
+// The footer of the email the player answers, which left in what remains means a quoted copy went unrecognized.
 const OWN_FOOTER = 'reply to this email to answer.'
 
 /**
- * What the player typed in an emailed answer, without the thread their mail program quoted with or below it; empty when
- * a copy of the email it answers remains that no rule recognized, such as a translated Outlook header block.
+ * Empty when a copy of the email it answers remains that no rule recognized, such as a translated Outlook header block.
  */
 export function withoutQuotedHistory(text: string) {
   const lines = text.replace(/\r\n?/g, '\n').split('\n')
@@ -69,8 +67,8 @@ export function withoutQuotedHistory(text: string) {
   // Only a real empty line ends a paragraph; the start of the text does not, so a typed line above an attribution stays.
   const blank = (at: number) => at >= 0 && !kept[at]!.trim()
 
-  // An attribution is the line ending in a colon just above a quote, or two lines when the first starts its paragraph
-  // and ends at the sender's address, which a mail program wrapped. It names a date or an address, which "This one:" doesn't.
+  // The line ending in a colon just above a quote, or two when the first ends at the sender's address, wrapped by a
+  // mail program; it names a date or an address, which "This one:" doesn't.
   const attribution = new Set<number>()
   kept.forEach((_, at) => {
     if (!quoted(at) || quoted(at - 1)) return
@@ -109,11 +107,9 @@ function sentAutomatically(email: Email) {
 }
 
 /**
- * Whether Cloudflare found that the message passes DMARC for its From domain, which ties that domain to the server that
- * sent it. Email Routing prepends its result, so only the first Authentication-Results field counts: a sender can write
- * their own below it. Cloudflare writes DMARC's result after DKIM's and before SPF's, whose comments echo the envelope
- * sender. Only that first result counts, and only when no quote or parenthesis comes before or in it, so nothing a
- * sender shaped can open a comment or string that moves where it starts.
+ * Only the first Authentication-Results field, which Email Routing prepends, and its first DMARC result count, and only
+ * when no quote or parenthesis comes before or in it, so nothing a sender wrote or shaped can stand in for Cloudflare's
+ * answer.
  */
 function passesDmarc(email: Email, from: string) {
   const segments = email.headers.find((line) => line.key === 'authentication-results')?.value.split(';') ?? []
@@ -127,7 +123,7 @@ function passesDmarc(email: Email, from: string) {
   )
 }
 
-/** The one address a message says it is from, or null for none or several. */
+/** Null for none or several. */
 function fromAddress(email: Email) {
   const from = email.headers.filter((line) => line.key === 'from')
   const addresses = from.length === 1 ? addressParser(from[0]!.value) : []
@@ -141,20 +137,18 @@ export type SupportEmailReplyDeps = {
   domain: string
   readTicket: (ticketId: string) => Promise<{ ticket: SupportTicket } | null>
   account: (id: string) => Promise<{ email: string } | null | undefined>
-  /** Adds the message to the conversation as the player, as the app's reply box does. */
   post: (userId: string, ticketId: string, message: string) => Promise<unknown>
 }
 
 /**
- * The same answer for every message that isn't added, whichever check refused it, so a sender learns nothing about which
- * part of an address or account was wrong. The Email Worker turns it into a bounce that sends the player to the app.
+ * The same answer whichever check refused the message, so a sender learns nothing about an address or account; the
+ * Email Worker turns it into a bounce that sends the player to the app.
  */
 const refused = () => new Response(null, { status: 403 })
 
 /**
- * Adds an emailed answer to the player's conversation. The Email Worker sends each message to a reply address here. It is
- * added only when this server signed the address, PostHog verified that the account opened the conversation, and the
- * message is from that account's email address, which Cloudflare's DMARC pass proves.
+ * Added only when this server signed the address, PostHog verified that the account opened the conversation, and
+ * Cloudflare's DMARC pass proves the message is from that account's email address.
  */
 export async function supportEmailReplyResponse(request: Request, deps: SupportEmailReplyDeps) {
   if (!sameSecret(request.headers.get('x-praetorium-email-secret') ?? '', deps.workerSecret)) return new Response(null, { status: 401 })

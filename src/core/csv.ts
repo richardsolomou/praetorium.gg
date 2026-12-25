@@ -6,12 +6,12 @@ function cell(value: string | number) {
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text
 }
 
-/** RFC 4180 text whose cells a spreadsheet shows rather than runs. */
+/** Cells that would run as a formula are escaped, so a spreadsheet shows them. */
 export function csv(records: readonly (readonly (string | number)[])[]) {
   return records.map((record) => record.map(cell).join(',')).join('\r\n') + '\r\n'
 }
 
-/** RFC 4180 records; a quote inside an unquoted field is kept as text. */
+/** RFC 4180, except that a quote inside an unquoted field is kept as text. */
 export function parseCsv(text: string) {
   const records: string[][] = []
   let record: string[] = []

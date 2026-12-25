@@ -31,13 +31,8 @@ import { SearchableSelect, ungrouped } from '../../components/SearchableSelect'
 import { percentLabel, countLabel } from '../../text'
 import { nameColour } from '../../playerName'
 
-/** Which dimension a control narrows, and how the address carries it. */
 type Dimension = { key: keyof PlayerProfileFilter; label: string; facet: keyof RecordFacets }
 
-/**
- * The order they read in: what the player brought, then what they faced, then the
- * game itself.
- */
 const DIMENSIONS: readonly Dimension[] = [
   { key: 'faction', label: 'Faction', facet: 'factions' },
   { key: 'detachment', label: 'Detachment', facet: 'detachments' },
@@ -50,13 +45,7 @@ const DIMENSIONS: readonly Dimension[] = [
 
 const ALL = 'all'
 
-/**
- * How a player plays, over the battles a reader of the profile may see.
- *
- * Every number is folded rather than stored, so narrowing the battles is the whole
- * of narrowing the record. The narrowing rides in the address for the same reason
- * the leaderboard's faction does: "how they do against Orks" is a link to send.
- */
+/** Every number is folded rather than stored, so narrowing the battles narrows the record. */
 export function ServiceRecordPanel({
   record,
   facets,
@@ -112,14 +101,7 @@ export function ServiceRecordPanel({
 
 const active = (filter: PlayerProfileFilter) => DIMENSIONS.filter((dimension) => filter[dimension.key] !== undefined).length
 
-/**
- * One Filter button at every width, the same as the roster library's.
- *
- * Seven side-by-side comboboxes do not fit a phone, and a second set of them for
- * narrow screens would be a second copy of every control and label. A dimension
- * with nothing to choose between is left out of the dialog, because a control that
- * can only be set to what it already says wastes a tap.
- */
+/** A dimension with nothing to choose between is left out of the dialog. */
 function RecordFilters({
   facets,
   filter,
@@ -187,12 +169,7 @@ function RecordFilters({
 
 type TallyItem = { label: string; value: number | string }
 
-/**
- * A labelled set of numbers.
- *
- * The cells grow to fill the row rather than sitting in fixed columns, because a
- * fixed grid leaves holes under a short last row.
- */
+/** The cells grow to fill the row, because a fixed grid leaves holes under a short last row. */
 function Tallies({ items }: { items: readonly TallyItem[] }) {
   return (
     <div>
@@ -213,10 +190,6 @@ function Tallies({ items }: { items: readonly TallyItem[] }) {
   )
 }
 
-/**
- * The record's headline: how the battles went, as numbers and as one bar, beside the
- * win rate split by turn order and the streak still running.
- */
 function Results({ record }: { record: ServiceRecord }) {
   const share = (count: number) => `${(count / record.battles) * 100}%`
   return (
@@ -266,7 +239,7 @@ function Results({ record }: { record: ServiceRecord }) {
   )
 }
 
-/** A turn-order rate as a thin bar, with how many battles it rests on; absent when none were played that way. */
+/** Absent when no battles were played that way. */
 function TurnSplit({ label, split }: { label: string; split: Split }) {
   if (!split.battles) return null
   return (
@@ -286,13 +259,7 @@ function TurnSplit({ label, split }: { label: string; split: Split }) {
 
 const NAME_LINK = 'break-words text-bone hover:text-info'
 
-/**
- * What the side did with its resources, and how it fared by mission and by army faced.
- *
- * Each table is ordered by columns it prints, so a reader can check the order
- * against the rows. The tables fit a phone rather than scrolling: the name column
- * wraps and the counts stay narrow.
- */
+/** Each table is ordered by columns it prints, so a reader can check the order against the rows. */
 function CareerTables({ record }: { record: ServiceRecord }) {
   const missing = [
     ...(record.stratagems.length ? [] : ['stratagems']),
@@ -423,10 +390,8 @@ const results: Column<{ battles: number; won: number; drawn: number; lost: numbe
   { label: 'L', cell: (row) => row.lost, tint: 'text-rust' },
 ]
 
-/** How many rows a table shows before the reader asks for the rest. */
 const TABLE_ROWS = 10
 
-/** A compact table: a name that wraps, then narrow right-aligned counts. */
 function RecordTable<T>({
   label,
   rows,
@@ -516,7 +481,7 @@ function StratagemName({ stratagem }: { stratagem: StratagemRecord }) {
   )
 }
 
-/** The best or worst card or stratagem, which only exist once enough of them have been seen often enough to compare. */
+/** Absent until enough cards or stratagems have been seen often enough to compare. */
 function Highlight({ label, name, detail }: { label: string; name: ReactNode; detail: string }) {
   return (
     <div className="min-w-40 flex-1 border-t border-edge pt-2">

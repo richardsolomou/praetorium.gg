@@ -5,7 +5,6 @@ import { Problem } from '../../components/Problem'
 import { invalidateSavedRosters, sealedEventRosterSharingQuery } from '../../queries'
 import { RosterSharingCard } from '../rosters/RosterSharingPrompt'
 
-/** Asks a player whose sealed list is revealed to make the saved roster behind it public. */
 export function SealedEventRosterSharing({
   token,
   eventToken,

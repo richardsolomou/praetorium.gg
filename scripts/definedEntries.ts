@@ -1,16 +1,7 @@
 /**
- * Writes or checks the base rules version's list in `catalogue/defined-entries.json`, the datasheets and Enhancement
- * options VS Data's loaders name (the keys of the frozen units and Enhancements maps) that the version defines, from its
- * VS Data release in the snapshot. A frozen name stands for an entry only in a version that lists it (`frozenNameIn`), so
- * a base without a list reads no datasheet as a VS Data unit, and a new MFM base needs its list in the release that makes
- * it the base.
- *
- * The release defines an entry the base reads, by its plain key in the frozen ID maps (`idsIn`), as a unit the release
- * defines or marks unavailable, as `vsRosterData` reads one, or as an Enhancement it defines; an entry no frozen name
- * stands for has no name to gate and is left out. A list keeps every entry it holds, and a base new to the file starts
- * from every other version's, since the base's names also read the picks saved on earlier versions (`savedVersionsIn`),
- * whose datasheets its release may no longer define. Other versions' lists stay as they are. `--check` fails where the
- * file differs from what `--write` would make it.
+ * Lists in `catalogue/defined-entries.json` the frozen names the base rules version's VS Data release defines, since a frozen
+ * name stands only in a version listing it (`frozenNameIn`). A new MFM base needs its list in the release that makes it the
+ * base; it starts from every other version's, whose picks it must still read (`savedVersionsIn`).
  *
  *   pnpm exec tsx scripts/definedEntries.ts --write|--check [--catalogue catalogue-data]
  */
@@ -44,8 +35,7 @@ const constructionFile = path.join(directory, 'summaries', `${base.summaries ?? 
 if (!fs.existsSync(constructionFile)) throw new Error(`${constructionFile} is missing; sync or materialize the catalogue first`)
 const definitions = vsDataDefinitions(vsDataConstructionSchema.parse(JSON.parse(fs.readFileSync(constructionFile, 'utf8'))))
 
-// The base reads the plain keys alone (`idsIn` with no edition), each a datasheet, or `<book>/<datasheet>`, to its unit,
-// and `<Detachment>/<option>` to its Enhancement.
+// With no edition the maps give plain keys: a datasheet or `<book>/<datasheet>`, and `<Detachment>/<option>`.
 const read = [
   ...[...idsIn(legacyIdsSchema.parse(rawUnits).ids, null)].flatMap(([key, saved]) => {
     const unit = definitions.current(saved)

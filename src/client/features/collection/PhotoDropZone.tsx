@@ -10,9 +10,8 @@ import { Problem } from '../../components/Problem'
 const ACCEPTED = ['image/jpeg', 'image/png', 'image/webp']
 
 /**
- * Drop photos of a datasheet's models here, or click to choose them; each uploads in turn until the collection row holds its most.
- *
- * A datasheet the player's models count as keeps its photos with that row, so the models are not added to the collection twice.
+ * A datasheet the player's models count as keeps its photos with that row, so the models are not added to the collection
+ * twice.
  */
 export function PhotoDropZone({ entryId, name }: { entryId: string; name: string }) {
   const { data: photos } = useQuery(collectionPhotosQuery())

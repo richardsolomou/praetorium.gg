@@ -25,35 +25,31 @@ import { sidePlayers } from './battlePrimitives'
 
 type Answer = 'in' | 'missing'
 
-/** One place at the table, held or still open, and what may be recorded for its army now. */
 export type SetupSeat = {
   side: number
   /** Null for a place nobody has joined. */
   playerId: PlayerId | null
   army: Answer
   mayTakeArmy: boolean
-  /** Whether the army may be its faction and Detachments alone, which only a duel tracked on one device fields. */
+  /** Only a duel tracked on one device fields an army that is its faction and Detachments alone. */
   mayTakeFactionOnly: boolean
   maySetPainted: boolean
 }
 
-/** The mission a side's matchup deals it, for the primary its cards record and the deployments it is played on. */
 export type SetupMission = { id: string; name: string; deploymentIds: string[] }
 
 export type SetupSide = {
   side: number
   /** The seat its cards are recorded for; null while nobody sits on the side. */
   captainId: PlayerId | null
-  /** Every place on the side is held. */
   filled: boolean
   armiesIn: boolean
   /** Its primary, and a deck to draw from or both fixed cards; always missing while the battle is scored by hand. */
   missions: Answer
-  /** Whether how it plays its secondaries can be recorded: in play without a primary, which only dealing the missions records. */
+  /** In play without a primary, which only dealing the missions records. */
   maySetSecondaries: boolean
   /** Known once both sides' Force Dispositions are; null too where no rules are loaded. */
   mission: SetupMission | null
-  /** How it plays its secondaries, and the keys of the fixed cards chosen so far. */
   secondaryMode: SecondaryMode
   fixed: string[]
   disposition: Answer
@@ -63,7 +59,6 @@ export type SetupSide = {
   maySetWarlord: boolean
 }
 
-/** What a battle has and still misses, before it begins and while it is played, and which of it the table may record now. */
 export type BattleSetupStanding = {
   /** Before the battle begins, how `begin-battle` would start it; then how it is scored. */
   scoring: 'by-hand' | 'dealt'
@@ -77,7 +72,7 @@ export type BattleSetupStanding = {
   maySetAttacker: boolean
   /** Why the battle can't deal missions although every army is in, and before it begins every side's cards too. */
   problem: Refusal | null
-  /** Whether a battle scored by hand can deal its missions now, with the `set-prep` that carries both sides' cards (`deals`). */
+  /** With the `set-prep` that carries both sides' cards (`deals`). */
   mayDeal: boolean
   dealtFrom: BattleMoment | null
 }
@@ -85,9 +80,8 @@ export type BattleSetupStanding = {
 const answer = (known: boolean): Answer => (known ? 'in' : 'missing')
 
 /**
- * What the battle's setup screen reads. Each `maySet` asks `commandRefusal`, so the screen never offers what the battle would
- * refuse. The rest is what only the rules can tell (`battleViewRules`): why they won't deal the
- * missions recorded so far, and each side's mission.
+ * Each `maySet` asks `commandRefusal`, so the screen never offers what the battle would refuse; `battleViewRules` supplies what only the
+ * rules can tell.
  */
 export function battleSetupStanding(
   state: BattleState,
@@ -145,7 +139,7 @@ export function battleSetupStanding(
         filled,
         armiesIn: filled && players.every((player) => player.roster !== null),
         missions: answer(captain !== null && sideMissionsIn(captain)),
-        // A manually tracked battle records no cards; what the cards may be is for the rules to judge.
+        // A manually tracked battle records no cards.
         maySetSecondaries: captain !== null && (settingUp ? !settings.manual : missionsOpen(state)),
         mission: mission ? { id: mission.id, name: mission.name, deploymentIds: mission.deploymentIds } : null,
         secondaryMode: captain?.secondaryMode ?? 'tactical',

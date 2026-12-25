@@ -31,7 +31,6 @@ export function ReminderDialog({
   summarySource: (reminder: RosterReminder) => ReminderSummarySource
   onDismiss: (reminders: readonly RosterReminder[], scope: ReminderDismissalScope) => void
   onDone: () => void
-  /** The viewer's army, whose use of an alert's army-wide pick, as this round's Combat Doctrine, is recorded under it. */
   choiceUses?: Omit<ComponentProps<typeof ReminderChoiceUses>, 'rule'>
 }) {
   const groups = groupedReminders(reminders)
@@ -65,7 +64,6 @@ export function ReminderDialog({
           </div>
         </DialogBody>
 
-        {/* One reminder's Hide for… sits beside the button that closes it, both under the thumb. */}
         <DialogFooter className="flex-row justify-end gap-2">
           {groups.length === 1 ? (
             <HideFor ability={groups[0]!.reminder.ability} onHide={(scope) => onDismiss(groups[0]!.members, scope)} footer />
@@ -77,7 +75,6 @@ export function ReminderDialog({
   )
 }
 
-/** An ability's alert, described by its rule's summary as the datasheet of the unit it alerts for shows it. */
 function ReminderRule({ reminder, source }: { reminder: RosterReminder; source: ReminderSummarySource }) {
   if (source.vsDataId) return <RecordedRule reminder={reminder} source={source} />
   return (
@@ -88,8 +85,8 @@ function ReminderRule({ reminder, source }: { reminder: RosterReminder; source: 
 }
 
 /**
- * An alert a battle froze with its VS Data record, described by that record's summary as the watch
- * describes it (`reminderRuleSummary`), its words blank or not; where none is found it shows by its name alone.
+ * Described by its frozen record's summary (`reminderRuleSummary`), its words blank or not; where none is
+ * found it shows by its name alone.
  */
 function RecordedRule({ reminder, source }: { reminder: RosterReminder; source: ReminderSummarySource }) {
   const [summary] = useReminderSummaries([{ reminder, source }])
@@ -97,7 +94,6 @@ function RecordedRule({ reminder, source }: { reminder: RosterReminder; source: 
   return summary ? <RuleSummaryText summary={summary} className="mt-2 text-xs" /> : null
 }
 
-/** A mission action's alert, described by its VS Data action ID: that action's summary, formatted. */
 function MissionActionText({ id }: { id: string }) {
   const { summary, pending } = useMissionSummary('mission-action', id)
   if (summary) return <RuleSummaryText summary={summary} className="mt-2 text-xs" />

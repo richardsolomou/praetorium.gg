@@ -2,9 +2,8 @@ import { z } from 'zod'
 import { RecentlyUsed, remember, sameSet } from './collections'
 
 export const MAX_COMBAT_MODELS = 100
-/** Units attacking one target in turn: each adds a weapon-choice search's matchups, so a sequence takes a handful. */
+/** Each unit adds a weapon-choice search's matchups, so a sequence takes a handful. */
 export const MAX_FOCUS_FIRE_ATTACKERS = 6
-/** Separate mortal wound abilities one phase takes. */
 export const MAX_MORTAL_ABILITIES = 20
 export const COMBAT_PHASES = ['ranged', 'melee'] as const
 export type CombatPhase = (typeof COMBAT_PHASES)[number]
@@ -13,9 +12,8 @@ const diceSchema = z.object({ dice: z.int().min(0).max(10), sides: z.union([z.li
 const amountSchema = z.union([z.int().min(0).max(100), diceSchema])
 const rollTarget = z.int().min(2).max(6)
 /**
- * Snap Shooting, as Fire Overwatch shoots: the unmodified Hit roll that hits, and how far away its target may be, in inches.
- * VS Data's `core-rule` record `snap-shooting` (15.09) states both (`hit.requiresNaturalRoll`, `selection.rangeInches`),
- * but a rules version compacts no core rule's detail, so they are held here. An ability that hits on more gives its own roll.
+ * VS Data's `snap-shooting` record (15.09) states both, but a rules version compacts no core rule's detail, so they are held here; an
+ * ability that hits on more gives its own roll.
  */
 export const SNAP_SHOOTING = { hitsOn: 6, range: 24 } as const
 const reroll = z.enum(['none', 'ones', 'failed'])
@@ -24,10 +22,10 @@ const mortalWoundsSchema = z
   .object({
     timing: z.enum(['before', 'after']),
     rolls: z.int().min(1).max(100),
-    /** The most mortal wounds all the rolls together can inflict. */
+    /** The most all the rolls together can inflict. */
     limit: z.int().min(1).max(100).optional(),
     psychic: z.boolean().optional(),
-    /** They come of attacking the target, whose attacks reach `range` inches: a target farther away suffers none. */
+    /** They come of attacking the target, so one beyond `range` inches suffers none. */
     withAttacks: z.literal(true).optional(),
     range: z.int().min(1).max(999).optional(),
     outcomes: z
@@ -68,7 +66,7 @@ const targetGroupSchema = z.object({
 
 export const combatSchema = z.object({
   target: z.object({
-    /** Allocation groups in the order attacks are allocated to them (05.03). */
+    /** In the order attacks are allocated to them (05.03). */
     groups: z
       .array(targetGroupSchema)
       .min(1)
@@ -87,7 +85,7 @@ export const combatSchema = z.object({
       z.object({
         count: z.int().min(1).max(100),
         attacks: diceSchema,
-        /** Up to one step past 2+ or 6+, where its modifiers take it there: Cover and Plunging Fire change it before that limit. */
+        /** Up to one step past 2+ or 6+, since Cover and Plunging Fire change it before that limit. */
         skill: z.int().min(1).max(7),
         strength: z.int().min(1).max(100),
         ap: z.int().min(-10).max(0),
@@ -104,7 +102,7 @@ export const combatSchema = z.object({
         allHitsCritical: z.boolean().optional(),
         /** The critical threshold that Conversion lowers to 4+ beyond half range. */
         conversion: z.enum(['criticalHit', 'successfulCriticalHit']).optional(),
-        /** The phase's one change of a failed Hit or Wound roll to an unmodified 6, which this weapon's attacks can take. */
+        /** The phase's one change of a failed roll to an unmodified 6, which this weapon's attacks can take. */
         unmodifiedSix: z.enum(['hit', 'wound']).optional(),
         criticalAp: z.int().min(-10).max(10).optional(),
         ignoreHitModifiers: z.boolean().optional(),
@@ -131,7 +129,7 @@ export const combatSchema = z.object({
         melta: amountSchema,
         heavy: z.boolean(),
         lance: z.boolean(),
-        /** The printed Range in inches, which `options.distance` measures against. */
+        /** In inches, which `options.distance` measures against. */
         range: z.int().min(1).max(999).optional(),
       }),
     )
@@ -141,20 +139,20 @@ export const combatSchema = z.object({
   options: z.object({
     phase: z.enum(COMBAT_PHASES),
     cover: z.boolean(),
-    /** The target has Stealth, against which [Ignores Cover] has no effect (Core Rules 24.18), so its cover holds. */
+    /** [Ignores Cover] has no effect against a target with Stealth (Core Rules 24.18), so its cover holds. */
     stealth: z.boolean().optional(),
     indirectFire: z.enum(['direct', 'unobserved', 'spotted']).optional(),
-    /** The attacker is placed for Plunging Fire (Core Rules 22.05), which improves BS by 1. */
+    /** Plunging Fire (Core Rules 22.05) improves BS by 1. */
     plungingFire: z.boolean().optional(),
     /**
-     * The attack is Snap Shooting: only an unmodified Hit roll of this or more hits, whatever the BS and modifiers. It is
-     * never re-rolled or a Critical Hit, and the target is within `SNAP_SHOOTING.range`.
+     * Only an unmodified Hit roll of this or more hits, never re-rolled nor a Critical Hit, against a target within
+     * `SNAP_SHOOTING.range`.
      */
     snapShooting: rollTarget.optional(),
-    /** The most inches a model can be from the target to make ranged attacks against it, by the target's own rule. */
+    /** The farthest in inches a model can make ranged attacks from, by the target's own rule. */
     targetableWithin: z.int().min(1).max(200).optional(),
     halfRange: z.boolean(),
-    /** Inches to the target: weapons that cannot reach it stay out, and each weapon is within half range on its own Range. */
+    /** In inches; weapons that cannot reach it stay out, and each reads half range from its own Range. */
     distance: z.int().min(1).max(200).optional(),
     heavy: z.boolean(),
     charged: z.boolean(),
@@ -166,7 +164,7 @@ export const combatSchema = z.object({
     woundReroll: reroll,
     lethal: z.boolean(),
     commandReroll: z.enum(['attacks', 'hit', 'wound', 'save', 'damage']).optional(),
-    /** One hit, wound, damage or save roll each that either unit's rules, or the defender's Command Re-roll, let it re-roll this phase. */
+    /** One die of each kind that either unit's rules, or the defender's Command Re-roll, re-rolls this phase. */
     singleRerolls: z
       .array(z.enum(['hit', 'wound', 'damage', 'save']))
       .max(12)
@@ -187,30 +185,27 @@ export type CombatResult = {
   wipe: number
   /** Mean models destroyed if a single-profile target had enough models to absorb every attack. */
   uncappedKills?: number
-  /** Mean damage on that same target: nothing is lost to its total wounds, but damage past a model's last wound still is. */
+  /** On that same target: nothing is lost to its total wounds, but damage past a model's last wound still is. */
   uncappedDamage?: number
-  /** What each weapon's attacks come to, for one phase alone when asked for (`calculateCombat`). */
+  /** For one phase alone, when asked for. */
   breakdown?: CombatBreakdown
 }
-/**
- * The exact mean of each step of one weapon's attacks. Attacks are made only while the target stands, so those of a
- * weapon whose target the weapons before it destroyed are left out; once it attacks, its whole pool is rolled.
- */
+/** Exact means; a weapon whose target was already destroyed is left out, but once it attacks its whole pool is rolled. */
 export type CombatWeaponSteps = {
   attacks: number
-  /** Hits scored, Sustained Hits included. */
+  /** Sustained Hits included. */
   hits: number
-  /** Successful wound rolls, and the hits that wound without one. */
+  /** Those that need no roll included. */
   wounds: number
-  /** Wounds no save stopped, those that allow none included; dice left once the target is destroyed meet its last model's save. */
+  /** Those that allow no save included; dice left once the target is destroyed meet its last model's save. */
   unsaved: number
-  /** Wounds the target loses, so damage past a model's last wound, or the target's, is not counted. */
+  /** Wounds the target loses, so damage past a model's or the target's last wound is not counted. */
   damage: number
 }
 export type CombatBreakdown = {
-  /** One entry for each weapon in range, in the order they attack; `weapon` is its place in the calculation's weapons. */
+  /** In the order they attack; `weapon` is its place in the calculation's weapons. */
   weapons: (CombatWeaponSteps & { weapon: number })[]
-  /** Mean wounds lost to mortal wounds inflicted apart from the weapons. With every weapon's damage it makes `meanDamage`. */
+  /** Those inflicted apart from the weapons, which with every weapon's damage make `meanDamage`. */
   mortalWounds: number
 }
 export const rerollRank = { none: 0, ones: 1, failed: 2 } as const
@@ -229,7 +224,7 @@ export const DEFAULT_COMBAT_OPTIONS: CombatOptions = {
   lethal: true,
 }
 
-/** A printed Armour Penetration as combat reads it: a dash, which a few cards print for none, is 0. */
+/** A few cards print a dash for none. */
 export const printedArmourPenetration = (value: string) => (value.trim() === '-' ? '0' : value)
 
 export function diceExpression(value: string): DiceExpression | null {
@@ -269,12 +264,12 @@ function hitRolls(weapon: CombatWeapon, options: CombatOptions) {
   if (ranged && options.snapShooting)
     return { skill: options.snapShooting, hitBonus: 0, hitMinimum: options.snapShooting, rerolls: false, criticals: false }
   const indirect = ranged && weapon.indirectFire === true && (options.indirectFire === 'unobserved' || options.indirectFire === 'spotted')
-  // [Ignores Cover] has no effect at all against a target with Stealth (Core Rules 24.18), whatever gives it cover.
+  // [Ignores Cover] has no effect against a target with Stealth (Core Rules 24.18), whatever gives it cover.
   const cover = ranged && (options.cover || indirect) && (!weapon.ignoresCover || options.stealth === true) && !weapon.psychic
   // Plunging Fire needs a target its attacker sees, which Indirect Fire does without.
   const plunging = Number(ranged && options.plungingFire === true && !indirect)
-  // BS is kept between 2+ and 6+ after a manual step, Cover and Plunging Fire, so a step past 2+ still offsets Cover. A rule's
-  // own change is kept there before it gets here (`adjustedCharacteristic`).
+  // Clamped once after every change, so a step past 2+ still offsets Cover; a rule's own change is clamped earlier
+  // (`adjustedCharacteristic`).
   const skill = Math.max(
     2,
     Math.min(
@@ -326,14 +321,14 @@ export function attackRolls(weapon: CombatWeapon, options: CombatOptions, toughn
 const criticalThreshold = (weapon: CombatWeapon, kind: 'hit' | 'wound') =>
   kind === 'hit' ? (weapon.criticalHit ?? 6) : weapon.criticalWound
 
-/** The lowest dice result that hits, or null for a weapon that never rolls to hit. */
+/** Null for a weapon that never rolls to hit. */
 export function hitRollNeeded(weapon: CombatWeapon, options: CombatOptions) {
   if (weapon.torrent) return null
   const { skill, hitBonus, hitMinimum } = hitRolls(weapon, options)
   return [2, 3, 4, 5, 6].find((value) => rollSucceeds(value, skill, hitBonus, criticalThreshold(weapon, 'hit'), hitMinimum)) ?? null
 }
 
-/** Whether changing a critical threshold changes any possible roll in the current matchup. */
+/** Whether changing a critical threshold changes any possible roll in this matchup. */
 export function criticalThresholdMatters(current: CombatInput, previous: CombatInput, kind: 'hit' | 'wound') {
   return current.weapons.some((weapon, index) => {
     const before = previous.weapons[index]
@@ -364,13 +359,12 @@ export function criticalThresholdMatters(current: CombatInput, previous: CombatI
   })
 }
 
-/** The modifiers Snap Shooting takes none of, since each changes a Hit roll or what one scores: the attack's, and the weapon's. */
+/** What changes a Hit roll or what one scores. */
 export const SNAP_SHOOTING_IGNORES = {
   options: ['hitModifier', 'psychicHitModifier', 'hitReroll', 'cover', 'stealth', 'plungingFire', 'heavy', 'indirectFire', 'lethal'],
   weapon: ['skill', 'criticalHit', 'sustained', 'lethal'],
 } as const
 
-/** Compare the effective re-roll after datasheet and situational rules combine. */
 export function rerollAdjustmentMatters(current: CombatInput, previous: CombatInput, kind: 'hit' | 'wound') {
   return current.weapons.some((weapon, index) => {
     if (kind === 'hit' && weapon.torrent) return false
@@ -385,7 +379,6 @@ export function rerollAdjustmentMatters(current: CombatInput, previous: CombatIn
   })
 }
 
-/** Compare the six possible roll outcomes after modifiers, limits, and weapon rules apply. */
 export function rollAdjustmentMatters(current: CombatInput, previous: CombatInput, kind: 'hit' | 'wound') {
   return current.weapons.some((weapon, index) => {
     const before = previous.weapons[index]
@@ -409,7 +402,6 @@ export function rollAdjustmentMatters(current: CombatInput, previous: CombatInpu
   })
 }
 
-/** A save or AP change matters only if some possible save result changes. */
 export function saveAdjustmentMatters(current: CombatInput, previous: CombatInput) {
   return current.weapons.some((weapon, index) => {
     const before = previous.weapons[index]
@@ -426,7 +418,7 @@ export function saveAdjustmentMatters(current: CombatInput, previous: CombatInpu
   })
 }
 
-/** Whether a weapon's half-range abilities apply: always beyond the Shooting phase's choices, by its own Range at a set distance. */
+/** By its own Range at a set distance, else by the Shooting phase's choice. */
 export function atHalfRange(weapon: CombatWeapon, options: CombatOptions) {
   if (options.phase !== 'ranged') return false
   if (options.halfRange) return true
@@ -439,11 +431,10 @@ export const inRange = (weapon: Pick<CombatWeapon, 'range'>, options: CombatOpti
   options.distance <=
     Math.min(weapon.range ?? Infinity, options.targetableWithin ?? Infinity, options.snapShooting ? SNAP_SHOOTING.range : Infinity)
 
-/** Whether anything in a phase's calculation reaches the target: a weapon, or mortal wounds that come with attacks or apart. */
+/** By a weapon, or by mortal wounds that come with attacks or apart. */
 export const reachesTarget = ({ weapons, mortalWounds = [], options }: CombatInput) =>
   weapons.some((weapon) => inRange(weapon, options)) || mortalWounds.some((ability) => !ability.range || inRange(ability, options))
 
-/** Whether the target's own rule stops every ranged attack at the distance set. */
 export const beyondTargeting = (options: Pick<CombatOptions, 'phase' | 'distance' | 'targetableWithin'>) =>
   options.phase === 'ranged' && (options.distance ?? 0) > (options.targetableWithin ?? Infinity)
 
@@ -457,10 +448,8 @@ export type Weights = number[]
 const MAX_COMBAT_WORK = 2_000_000_000
 
 /**
- * Work several calculations share, so one caller bounds them together. Each is still refused above `each`, as a number
- * bounds a calculation alone; one within that but above what is `left` is refused too and marks the budget `exhausted`,
- * so the caller can tell a calculation too large in itself from one the others left no room for. Calculations that share
- * a budget leave out the uncapped means, which would spend it on nothing they are compared by.
+ * Shared by several calculations: one above `each` is refused as too large in itself, and one above what is `left` is refused and marks
+ * the budget `exhausted`; they also leave out the uncapped means.
  */
 export type CombatWorkBudget = { each: number; left: number; exhausted?: boolean }
 
@@ -480,7 +469,7 @@ export function diceWeights(expression: DiceExpression | number): Weights {
   return [...Array.from({ length: expression.bonus }, () => 0), ...weights]
 }
 
-/** The final face of one D6, indexed 1–6, when `again` names the faces that are re-rolled once. */
+/** Indexed 1–6; `again` names the faces re-rolled once. */
 function rerolledFaces(again: (value: number) => boolean) {
   const faces: Weights = Array.from({ length: 7 }, () => 0)
   for (let value = 1; value <= 6; value++) {
@@ -491,7 +480,6 @@ function rerolledFaces(again: (value: number) => boolean) {
 }
 const singleFaces = rerolledFaces(() => false)
 
-/** Each face's weight summed by the outcome `kind` gives it. */
 function tally(faces: Weights, kind: (value: number) => number, kinds: number) {
   const totals = Array.from({ length: kinds }, () => 0)
   faces.forEach((weight, value) => {
@@ -500,17 +488,16 @@ function tally(faces: Weights, kind: (value: number) => number, kinds: number) {
   return totals
 }
 
-/** The outcome shares of a roll changed to an unmodified 6. */
 const sixFace = (kind: (value: number) => number, kinds: number) => tally([0, 0, 0, 0, 0, 0, 1], kind, kinds)
 
-/** The chance a die ends failed without having been re-rolled, so a Command Re-roll may still re-roll it. */
+/** A die that failed without having been re-rolled may still take a Command Re-roll. */
 const unrerolledFailures = (again: (value: number) => boolean, succeeds: (value: number) => boolean) =>
   [1, 2, 3, 4, 5, 6].filter((value) => !again(value) && !succeeds(value)).length / 6
 
 const REROLL_KINDS = ['attacks', 'hit', 'wound', 'save'] as const
 type RerollKind = (typeof REROLL_KINDS)[number]
 
-/** How many single-die re-rolls of each kind a phase holds: its Command Re-roll and those the attacker's rules grant. */
+/** The Command Re-roll and those the attacker's rules grant. */
 export function singleRerollCounts(options: CombatOptions) {
   const counts: Record<RerollKind | 'damage', number> = { attacks: 0, hit: 0, wound: 0, save: 0, damage: 0 }
   for (const kind of options.singleRerolls ?? []) counts[kind]++
@@ -518,10 +505,7 @@ export function singleRerollCounts(options: CombatOptions) {
   return counts
 }
 
-/**
- * Every combination of single-die re-rolls still unspent, numbered so that spending one only lowers the number;
- * `start` holds them all.
- */
+/** Numbered so that spending a re-roll only lowers the number; `start` holds them all. */
 function rerollSpace({ options, weapons }: Pick<CombatInput, 'options' | 'weapons'>) {
   const counts = singleRerollCounts(options)
   // A roll changed to an unmodified 6 is never held beside a re-roll, so it takes the slot one of its kind would.
@@ -538,7 +522,7 @@ function rerollSpace({ options, weapons }: Pick<CombatInput, 'options' | 'weapon
     counts,
     left: (state: number, kind: RerollKind) => Math.floor(state / strides[kind]) % (counts[kind] + 1),
     spend: (state: number, kind: RerollKind) => state - strides[kind],
-    /** How many pools a weapon resolves: one for each pair of a state it starts in and a state it can end in. */
+    /** One pool for each pair of a state it starts in and a state it can end in. */
     pairs: REROLL_KINDS.reduce((total, kind) => (total * (counts[kind] + 1) * (counts[kind] + 2)) / 2, 1),
   }
 }
@@ -559,7 +543,7 @@ function binomial(count: number, chance: number): Weights {
   )
 }
 
-/** Each wound lost with `chance`, as Feel No Pain rolls it for each point of damage. */
+/** Each wound is lost with `chance`, as Feel No Pain rolls for each point of damage. */
 function thinned(wounds: Weights, chance: number) {
   if (chance >= 1) return wounds
   const result: Weights = Array.from({ length: wounds.length }, () => 0)
@@ -572,10 +556,8 @@ function thinned(wounds: Weights, chance: number) {
 const keptBy = (prevention: number) => (prevention > 6 ? 1 : (prevention - 1) / 6)
 
 /**
- * Where each total of wounds lost leaves the target.
- *
- * Allocation order and the no-spill rule make that total enough to know which model is current,
- * how many wounds it has left, and which models are destroyed.
+ * Allocation order and the no-spill rule make the total wounds lost enough to know the current model, its wounds left and which models
+ * are destroyed.
  */
 export function allocation(target: CombatInput['target']) {
   const total = targetWounds(target)
@@ -620,15 +602,15 @@ function addInto(target: State, source: State, weight = 1) {
 const tailsOf = new WeakMap<Weights, Weights>()
 
 /**
- * Wounds one unsaved attack takes, for each target group and each number of wounds its current model has left; while
- * a single damage re-roll is unspent, `spending` splits them into the share that keeps it and the share that spends it.
+ * Wounds one unsaved attack takes, by target group and wounds left on its current model; `spending` splits them by whether a single
+ * damage re-roll is kept or spent.
  */
 type Losses = {
   readonly points: readonly (readonly Weights[])[]
   readonly spending?: readonly (readonly (readonly [kept: Weights, spent: Weights])[])[]
 }
 
-/** Adds `points` of damage to the model at `at`, discarding whatever exceeds its `room` wounds. */
+/** Discards whatever exceeds the model's `room` wounds. */
 function spread(result: State, at: number, weight: number, points: Weights, room: number) {
   const tails = remember(tailsOf, points, () => points.map((_, from) => points.slice(from).reduce((total, chance) => total + chance, 0)))
   for (let wounds = 0; wounds < Math.min(room, points.length); wounds++) result[at + wounds]! += weight * points[wounds]!
@@ -636,8 +618,8 @@ function spread(result: State, at: number, weight: number, points: Weights, room
 }
 
 /**
- * One unsaved attack's damage. A state holds one layer of `layout.total + 1` cells for each number of single damage
- * re-rolls still unspent, and spending one moves its share down a layer.
+ * A state holds one layer of `layout.total + 1` cells for each number of single damage re-rolls unspent, and spending one moves its share
+ * down a layer.
  */
 function inflict(state: State, lost: Losses, layout: Allocation, applies?: (at: number) => boolean) {
   const cells = layout.total + 1
@@ -663,7 +645,7 @@ function inflict(state: State, lost: Losses, layout: Allocation, applies?: (at: 
   return result
 }
 
-/** Mortal wounds from a separate ability, each of which spills onto the next model. */
+/** Unlike an attack's damage, mortal wounds spill onto the next model. */
 function spill(state: State, points: Weights, layout: Allocation, prevention?: readonly number[]) {
   const result = new Float64Array(state.length)
   let current: State = state
@@ -696,7 +678,7 @@ export function combatGroupProtection(target: CombatInput['target'], group: Comb
   }
 }
 
-/** Wounds one unsaved attack takes for each Damage roll, after Melta, damage reduction and Feel No Pain. */
+/** After Melta, damage reduction and Feel No Pain. */
 function lossesByRoll(weapon: CombatWeapon, target: CombatInput['target'], prevention: number, halfRange: boolean) {
   const melta = halfRange ? diceWeights(weapon.melta) : [1]
   return diceWeights(weapon.damage).map((chance, value) => {
@@ -720,11 +702,7 @@ function mixed(parts: readonly (readonly [Weights, number])[]) {
 const expectedWounds = (points: Weights, room: number) =>
   points.reduce((total, chance, wounds) => total + chance * Math.min(wounds, room), 0)
 
-/**
- * Whether a Damage roll of `value` is re-rolled against a model with `room` wounds left.
- *
- * A free re-roll of any Damage roll is taken when a fresh roll is expected to take more wounds off that model.
- */
+/** A free re-roll of any Damage roll is taken when a fresh roll is expected to take more wounds off that model. */
 export function rerollsDamage(
   weapon: CombatWeapon,
   target: CombatInput['target'],
@@ -749,10 +727,7 @@ function packetLosses(weapon: CombatWeapon, target: CombatInput['target'], preve
   return Array.from({ length: wounds + 1 }, () => points)
 }
 
-/**
- * `packetLosses` split by whether a single damage re-roll is spent: on the first roll the weapon's own re-rolls leave
- * that a free re-roll of any Damage roll would take.
- */
+/** `packetLosses` split by whether a single damage re-roll is spent, by the same judgement as a free one. */
 function packetSpending(weapon: CombatWeapon, target: CombatInput['target'], prevention: number, halfRange: boolean, wounds: number) {
   const rolled = diceWeights(weapon.damage)
   const byRoll = lossesByRoll(weapon, target, prevention, halfRange)
@@ -781,19 +756,19 @@ const sum = (...terms: [Polynomial, number][]) => {
   return result
 }
 
-/** Sustained Hits a weapon can score. Torrent hits automatically, so it rolls no critical hit to trigger them. */
+/** Torrent hits automatically, so it rolls no critical hit to trigger them. */
 const sustainedHits = (weapon: Pick<CombatWeapon, 'torrent' | 'sustained'>) => (weapon.torrent ? 0 : weapon.sustained)
 
 const extraAttacks = (weapon: Pick<CombatWeapon, 'blast' | 'cleave'>, models: number) =>
   (weapon.blast + (weapon.cleave ?? 0)) * Math.floor(models / 5)
 
-/** Whether a die is re-rolled: a 1 under "ones", any failure under "failed". */
+/** A 1 under "ones", any failure under "failed". */
 const rerollsDie = (kind: CombatOptions['hitReroll'] | undefined, succeeds: (value: number) => boolean) => (value: number) =>
   (kind === 'ones' && value === 1) || (kind === 'failed' && !succeeds(value))
 
 const attackCountCache = new RecentlyUsed<string, Weights>(1_000)
 
-/** How many attacks every carrier together makes; shared between calls, so callers only read it. */
+/** Shared between calls, so callers only read it. */
 function attackCounts(weapon: CombatWeapon, models: number, halfRange: boolean) {
   const extra = extraAttacks(weapon, models)
   const rapidFire = halfRange ? weapon.rapidFire : 0
@@ -805,7 +780,6 @@ function attackCounts(weapon: CombatWeapon, models: number, halfRange: boolean) 
   })
 }
 
-/** How one weapon resolves against one Toughness, before its pool is built. */
 function weaponPlan(weapon: CombatWeapon, input: CombatInput, toughness: number, models = targetModels(input.target)) {
   const { target, options } = input
   const halfRange = atHalfRange(weapon, options)
@@ -907,10 +881,7 @@ function weaponPlan(weapon: CombatWeapon, input: CombatInput, toughness: number,
   }
 }
 
-/**
- * One attack's outcomes from each combination of single-die re-rolls left unspent, indexed as `rerollSpace` numbers
- * them, keyed by the combination still unspent once the attack resolves.
- */
+/** Indexed by the re-rolls unspent before one attack, as `rerollSpace` numbers them, and keyed by those unspent after it. */
 type Branches = Map<number, Polynomial>[]
 
 function addBranch(into: Map<number, Polynomial>, state: number, polynomial: Polynomial, weight = 1) {
@@ -918,13 +889,12 @@ function addBranch(into: Map<number, Polynomial>, state: number, polynomial: Pol
   const existing = into.get(state)
   into.set(state, existing ? sum([existing, 1], [polynomial, weight]) : weight === 1 ? polynomial : sum([polynomial, weight]))
 }
-/** An outcome that spends no re-roll. */
 const fixed = (space: RerollSpace, polynomial: Polynomial): Branches =>
   Array.from({ length: space.size }, (_, state) => new Map([[state, polynomial]]))
-/** A failed roll that a re-roll of `kind`, while one is left, replaces with a fresh `retry`, or that stays `failure`. */
+/** A failed roll takes a fresh `retry` while a re-roll of `kind` is left, or stays `failure`. */
 const rerollable = (space: RerollSpace, kind: RerollKind, retry: Branches, failure: Branches): Branches =>
   failure.map((stays, state) => (space.left(state, kind) ? retry[space.spend(state, kind)]! : stays))
-/** `first` and then `second`, which starts with whatever re-rolls `first` left. */
+/** `second` starts with whatever re-rolls `first` left. */
 const both = (first: Branches, second: Branches): Branches =>
   first.map((ends) => {
     const result = new Map<number, Polynomial>()
@@ -939,8 +909,8 @@ const either = (...terms: [Branches, number][]): Branches =>
   })
 
 /**
- * One attack's joint count of devastating wounds and saves (or failed saves), split by the single-die re-rolls its hit,
- * wound, or save rolls spend. `marks` also counts its hits and successful wounds, each at its own stride.
+ * The joint count of devastating wounds and saves (or failed saves), split by the re-rolls spent; `marks` also counts hits and successful
+ * wounds, each at its own stride.
  */
 function attackOutcomes(
   weapon: CombatWeapon,
@@ -999,7 +969,6 @@ function attackOutcomes(
   )
 }
 
-/** The joint count the whole attack pool produces for each number of attacks in `counts`, by the re-rolls it leaves unspent. */
 function attackPool(plan: ReturnType<typeof weaponPlan>, counts: Weights, attack: Branches, start: number) {
   const size = plan.events ** plan.dimensions.length
   const pools = new Map<number, Float64Array>()
@@ -1032,7 +1001,7 @@ function attackPool(plan: ReturnType<typeof weaponPlan>, counts: Weights, attack
   return pools
 }
 
-/** Attack totals split by whether a Command Re-roll replaced the first Attacks roll below its average. */
+/** Split by whether a Command Re-roll replaced the first Attacks roll below its average. */
 function rerolledAttackCounts(weapon: CombatWeapon, models: number, halfRange: boolean) {
   const rolled = diceWeights(weapon.attacks)
   const low = rolled.map((weight, total) =>
@@ -1063,7 +1032,7 @@ function rerolledAttackCounts(weapon: CombatWeapon, models: number, halfRange: b
 const added = (left: Weights, right: Weights) =>
   Array.from({ length: Math.max(left.length, right.length) }, (_, at) => (left[at] ?? 0) + (right[at] ?? 0))
 
-/** How many attacks a weapon makes from the re-rolls left at `start`, split by the re-rolls left once their number is rolled. */
+/** Split by the re-rolls left once the number of attacks is rolled. */
 function attackStarts(
   weapon: CombatWeapon,
   plan: ReturnType<typeof weaponPlan>,
@@ -1079,7 +1048,7 @@ function attackStarts(
   ]
 }
 
-/** Each pool a weapon can roll against one Toughness from the re-rolls left at `start`, keyed by the re-rolls it leaves. */
+/** Keyed by the re-rolls each pool leaves. */
 function attackPools(
   weapon: CombatWeapon,
   plan: ReturnType<typeof weaponPlan>,
@@ -1093,10 +1062,8 @@ function attackPools(
 }
 
 /**
- * The mean of each step of a weapon's pool before damage. Means add over the attacks however their re-rolls link them,
- * so each attack counts once for every pool large enough to hold it, from the re-rolls the attacks before it left. The
- * outcomes are `attackOutcomes`' own, with hits and wounds marked, so a step never reads a rule the pool does not.
- * `saves` counts failed saves where the target's models share one, else wounds still to be saved (`allocateSaves`).
+ * Each attack counts once for every pool large enough to hold it, since means add however re-rolls link the attacks; `saves` counts
+ * failed saves where the target's models share one, else wounds still to be saved (`allocateSaves`).
  */
 function poolSteps(
   weapon: CombatWeapon,
@@ -1141,14 +1108,11 @@ function poolSteps(
   return total
 }
 
-/** How many of a pool's dice show one face, which few chances and counts ever ask for. */
 const diceShares = new RecentlyUsed<string, Weights>(1_000)
 
 /**
- * Saves resolved from the lowest roll to the highest against whichever group is current (05.04).
- *
- * `start` is keyed by the ordinary and critical saves still to roll. Each face takes its share of
- * them in turn, ordinary saves before critical ones, so a group change mid-pool uses the right save.
+ * Saves resolve from the lowest roll to the highest against whichever group is current (05.04), ordinary before critical at each face, so
+ * a group change mid-pool uses the right save; `start` is keyed by both counts still to roll.
  */
 function allocateSaves(
   start: Map<number, State>,
@@ -1310,8 +1274,8 @@ function workOf(input: CombatInput, layout: Allocation) {
 }
 
 /**
- * Whether a unit sharing its Feel No Pain can fall while a model it protects still stands. Attacks are allocated to the
- * groups in order, so one that falls last, as a Character leading the unit, protects the rest for as long as they stand.
+ * Whether a unit sharing its Feel No Pain can fall while a model it protects still stands; one allocated last, as a Character leading the
+ * unit, protects the rest for as long as they stand.
  */
 const sharedProtectionEnds = (groups: CombatInput['target']['groups']) =>
   groups.some((group, at) => group.feelNoPainSources?.some((source) => groups.findLastIndex((owner) => owner.unit === source.unit) < at))
@@ -1332,7 +1296,7 @@ function checkedCombat(scenario: CombatInput) {
     )
   )
     throw new Error('The source of a shared Feel No Pain ability is missing from the target.')
-  // Mortal wounds that come with attacks are worked out wherever the shared roll holds throughout; any other is refused.
+  // Mortal wounds that come with attacks are worked out only where the shared roll holds throughout.
   if (
     input.target.groups.some((group) => group.feelNoPainSources?.length) &&
     input.mortalWounds?.some((ability) => !ability.withAttacks || sharedProtectionEnds(input.target.groups))
@@ -1357,7 +1321,7 @@ function checkedCombat(scenario: CombatInput) {
   return input
 }
 
-/** Mean wounds lost over states that hold one or more layers of `cells`. */
+/** Each state holds one or more layers of `cells`. */
 const meanLost = (states: Iterable<State>, cells: number) => {
   let total = 0
   for (const state of states) for (let index = 0; index < state.length; index++) total += state[index]! * (index % cells)
@@ -1365,13 +1329,12 @@ const meanLost = (states: Iterable<State>, cells: number) => {
 }
 
 /**
- * Where a first phase's weapons leave the target after each of them, by everything resolved up to it, for a caller trying
- * many attacks on one target that begin alike.
+ * The target's state after each of a first phase's weapons, keyed by everything resolved up to it, for a caller trying many attacks that
+ * begin alike.
  */
 type CombatOpenings = RecentlyUsed<string, Map<number, State>>
 export const combatOpenings = (): CombatOpenings => new RecentlyUsed(2_000)
 
-/** `breakdown` collects what each weapon in range does, a place in the scenario's own weapons still to be given. */
 function resolveCombat(
   input: CombatInput,
   layout: Allocation,
@@ -1411,7 +1374,7 @@ function resolveCombat(
       // Mortal wounds spill one at a time, so spilling the capped total of every roll at once resolves the same.
       let total: Weights = [1]
       for (let i = 0; i < ability.rolls; i++) total = convolve(total, attempt)
-      // Rolls that cannot reach the cap need no capping; padding them to it would leave holes `spill` reads as certain.
+      // Padding rolls that cannot reach the cap would leave holes `spill` reads as certain.
       const capped =
         total.length > ability.limit + 1
           ? [...total.slice(0, ability.limit), total.slice(ability.limit).reduce((left, weight) => left + weight, 0)]
@@ -1420,7 +1383,7 @@ function resolveCombat(
     }
   }
   mortals('before')
-  // Outcomes by the single-die re-rolls still unspent; weapons resolve in order, so each goes to the first that can use it.
+  // Weapons resolve in order, so each single-die re-roll goes to the first that can use it.
   const space = rerollSpace(input)
   const cells = layout.total + 1
   const layered = new Float64Array(cells * (singleRerollCounts(input.options).damage + 1))
@@ -1438,7 +1401,7 @@ function resolveCombat(
     }
     return parts
   }
-  // The steps of a breakdown are counted as each weapon resolves, so one is never resumed.
+  // A breakdown counts its steps as each weapon resolves, so it is never resumed.
   const resumed = breakdown ? undefined : openings
   // The re-rolls still unspent number the states, and a weapon yet to resolve can add one (`unmodifiedSix`).
   let opening = resumed ? JSON.stringify([models, space.counts, { ...input, weapons: [] }]) : ''
@@ -1509,7 +1472,7 @@ function combatResult(state: State, layout: Allocation, target: CombatInput['tar
   }
 }
 
-/** The most models a phase could destroy: each attack and Sustained Hit destroys at most one, and each mortal wound one. */
+/** Each attack, Sustained Hit and mortal wound destroys at most one model. */
 function mostKills(input: CombatInput, models: number) {
   const attacks = input.weapons.reduce((total, weapon) => {
     const each =
@@ -1536,16 +1499,13 @@ function uncappedMeans(inputs: readonly CombatInput[], capped: CombatResult, max
   } catch {
     return undefined
   }
-  // Wiping the extended target hides any further damage; keep the means only while that cannot change their second decimal.
+  // Wiping the extended target hides any further damage, so the means are kept only while that cannot change their second decimal.
   return result.wipe * (reach - extended) * inputs[0]!.target.groups[0]!.wounds < 0.005
     ? { uncappedKills: result.meanKills, uncappedDamage: result.meanDamage }
     : undefined
 }
 
-/**
- * A phase's attacks as they resolve once the named units of an attached target are destroyed, which ends the abilities
- * they shared with the rest of the unit (19.04). While no entry names the units lost so far, the phase resolves unchanged.
- */
+/** The phase's attacks once the named units of an attached target are destroyed, which ends the abilities they shared (19.04). */
 export type CombatAfterLosses = { units: string[]; input: CombatInput }
 
 const sameStart = (left: CombatInput['target'], right: CombatInput['target']) =>
@@ -1560,8 +1520,8 @@ const sameStart = (left: CombatInput['target'], right: CombatInput['target']) =>
   )
 
 /**
- * Resolve successive phases against the surviving models and their remaining wounds. `afterLosses[phase]` holds that
- * phase's attacks for each set of units an earlier phase can destroy first.
+ * `afterLosses[phase]` holds that phase's attacks for each set of units an earlier phase can destroy first; losses no entry names leave
+ * the phase unchanged.
  */
 export function calculateCombatSequence(
   scenarios: readonly CombatInput[],
@@ -1583,7 +1543,7 @@ export function calculateCombatSequence(
     (input) => !sameStart(input.target, target),
   )
   if (differs) throw new Error(SAME_START)
-  // One phase starts at a single state, so it resolves in one part and its weapons are its input's.
+  // One phase starts at a single state, so its weapons are its input's.
   const steps = breakdown && inputs.length === 1 ? { weapons: [], mortalWounds: 0 } : undefined
   const result = combatResult(...resolveSequence(inputs, maxWork, targetModels(target), variants, undefined, steps, openings), target)
   if (steps) result.breakdown = placedBreakdown(steps, scenarios[0]!)
@@ -1591,7 +1551,7 @@ export function calculateCombatSequence(
   return uncapped && typeof maxWork === 'number' ? { ...result, ...uncappedMeans(inputs, result, maxWork) } : result
 }
 
-/** The breakdown with each weapon's place in the scenario, whose weapons out of range make no attacks and are left out. */
+/** Weapons out of range make no attacks and are left out. */
 function placedBreakdown(steps: { weapons: CombatWeaponSteps[]; mortalWounds: number }, scenario: CombatInput): CombatBreakdown {
   const reaching = scenario.weapons.flatMap((weapon, index) => (inRange(weapon, scenario.options) ? [index] : []))
   return { ...steps, weapons: steps.weapons.map((weapon, at) => ({ weapon: reaching[at]!, ...weapon })) }
@@ -1600,7 +1560,6 @@ function placedBreakdown(steps: { weapons: CombatWeaponSteps[]; mortalWounds: nu
 const SAME_START = 'Every phase must attack the same target with the same starting wounds.'
 const TOO_LARGE = 'This attack is too large to simulate. Select fewer weapons or models.'
 
-/** The scenarios checked, with each phase's `afterLosses` that change something for the survivors. */
 function sequenceInputs(scenarios: readonly CombatInput[], afterLosses: readonly (readonly CombatAfterLosses[] | undefined)[]) {
   if (!scenarios.length) throw new Error('Select an attack to simulate.')
   const inputs = scenarios.map(checkedCombat)
@@ -1616,11 +1575,7 @@ function sequenceInputs(scenarios: readonly CombatInput[], afterLosses: readonly
   return { inputs, variants }
 }
 
-/**
- * Successive phases as `calculateCombatSequence` resolves them, with the exact result once each phase has resolved, so
- * the last equals the whole sequence's. A phase that cannot be resolved, by its input, its target or the work it would
- * take, ends the sequence there: `failed` names it, and `results` holds the phases before it.
- */
+/** Each result covers the sequence up to its phase; a phase that cannot be resolved is named in `failed` and ends it there. */
 export function calculateCombatSteps(
   scenarios: readonly CombatInput[],
   maxWork: number | CombatWorkBudget = MAX_COMBAT_WORK,
@@ -1628,8 +1583,7 @@ export function calculateCombatSteps(
 ): { results: CombatResult[]; failed?: { phase: number; error: string } } {
   const results: CombatResult[] = []
   const message = (error: unknown) => (error instanceof Error ? error.message : 'The simulation failed.')
-  // Each phase is checked alone first, so a refusal names the phase at fault rather than the sequence, and the phases
-  // before it still resolve.
+  // Each phase is checked alone first, so a refusal names the phase at fault, and the phases before it still resolve.
   let failed: { phase: number; error: string } | undefined
   for (const [phase, scenario] of scenarios.entries()) {
     try {
@@ -1661,8 +1615,7 @@ export function calculateCombatSteps(
 }
 
 /**
- * `attackModels` is the target size Blast and Cleave count, before this sequence's losses; `resolved` is told the state
- * once each phase has resolved.
+ * `attackModels` is the target size Blast and Cleave count, before this sequence's losses; `resolved` is told the state after each phase.
  */
 function resolveSequence(
   inputs: readonly CombatInput[],
@@ -1721,7 +1674,7 @@ function resolveSequence(
     const cost = parts.reduce((total, part) => total + workOf(part.input, part.layout), 0)
     work += cost
     if (work > budget.each) throw new Error(TOO_LARGE)
-    // Refused before it is spent, so a phase the others left no room for leaves what is left to a smaller calculation.
+    // Refused before it is spent, so what is left can still go to a smaller calculation.
     if (cost > budget.left) {
       budget.exhausted = true
       throw new Error(TOO_LARGE)
@@ -1738,7 +1691,6 @@ function resolveSequence(
   return [state, layout] as const
 }
 
-/** The exact distribution of wounds lost and models destroyed after every attack resolves; `breakdown` adds each weapon's part in it. */
 export function calculateCombat(
   scenario: CombatInput,
   maxWork?: number | CombatWorkBudget,

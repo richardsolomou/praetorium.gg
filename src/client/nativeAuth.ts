@@ -21,10 +21,8 @@ type NativeAuthRequest = {
 }
 
 /**
- * How this page signs in with a provider: in the `browser` it starts the provider here, a `verified` shell proves itself
- * and receives the answer over https, and any other shell uses the `custom-scheme` hand-back through `/native-auth`.
- * Until the cutover, a shell that can prove itself still takes the custom scheme while the server can't verify its app,
- * and so does one on a device that can't prove itself, so a new build never loses provider sign-in.
+ * `custom-scheme` is the hand-back through `/native-auth`, kept until the cutover for shells or servers that can't do
+ * the verified flow so no build loses provider sign-in.
  */
 export type NativeAuthRoute = 'browser' | 'verified' | 'custom-scheme'
 
@@ -55,14 +53,14 @@ async function nativeAuthProof() {
 }
 
 /**
- * Every released shell drops a link request without a `sessionToken` of 16 or more characters and copies it into the
- * address it opens. Nothing reads it since a link carries the provider's proof instead, so it is never a secret.
+ * Released shells drop a link request without a `sessionToken` of 16 or more characters and copy it into the address
+ * they open, so this must never be a secret.
  */
 const LINK_SESSION_PLACEHOLDER = 'not-a-session-token'
 
 let stopListening: (() => void) | undefined
 
-/** Records why a verified sign-in ended in the shell, once per request; a shell that never says so records nothing. */
+/** Once per request; a shell that never says so records nothing. */
 function recordEnding({ action, provider }: Pick<NativeAuthRequest, 'action' | 'provider'>) {
   stopListening?.()
   const listen = (incoming: Event) => {
@@ -89,11 +87,9 @@ function recordEnding({ action, provider }: Pick<NativeAuthRequest, 'action' | '
 }
 
 /**
- * Asks the native shell to sign in with a provider. `readVerifiedOnServer` reads `signInOptions`' `verifiedNative` fresh
- * at the tap, so a shell that can prove itself takes the custom scheme only on the server's own answer that it can't
- * verify the app, never on one that is pending or stale. When that read fails, this rejects with its error and asks the
- * shell for nothing, so the page offers a retry. Once `signal` aborts, such as when the player turns to their password
- * while the read is pending, it also asks the shell for nothing, and still answers that the shell took the request.
+ * `readVerifiedOnServer` is read fresh at the tap, so a capable shell takes the custom scheme only on the server's own
+ * answer; a failed read rejects and an aborted `signal` asks nothing of the shell while still answering that it took
+ * the request.
  */
 export async function requestNativeAuth(
   request: Omit<NativeAuthRequest, 'challenge' | 'sessionToken' | 'type' | 'verifier' | 'version'>,
@@ -121,8 +117,7 @@ export async function requestNativeAuth(
 }
 
 /**
- * Where the provider takes what the native shell asked for. This browser is never signed in to Praetorium: the
- * provider's answer is kept for the shell, which alone holds the verifier that collects it.
+ * This browser is never signed in: the answer is kept for the shell, which alone holds the verifier that collects it.
  */
 export function startNativeAuth(request: {
   action: NativeAuthAction

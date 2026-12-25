@@ -4,9 +4,8 @@ import { useEffect, useEffectEvent, useState } from 'react'
 export const VARIANT_DRAG_TYPE = 'application/x-praetorium-variant'
 
 /**
- * While a variant is dragged, the whole page takes it except the card it came from: dropped anywhere outside that card,
- * it becomes a roster of its own. Returns the base of the variant in the air, so its card can say where outside
- * begins.
+ * Dropped anywhere outside the card it came from, a variant becomes a roster of its own; returns the base of the variant
+ * in the air, so its card can say where outside begins.
  */
 export function useVariantDetach(onDetach: (variantId: string) => void) {
   const [dragged, setDragged] = useState<{ id: string; baseId: string } | null>(null)

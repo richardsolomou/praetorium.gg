@@ -2,12 +2,10 @@ import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { pressedClass } from '../../components/pressedClass'
 
-/** How or when a pick was made, small beside its name on the chip. */
 export function PickMark({ children }: { children: ReactNode }) {
   return <span className="text-[0.6875rem] opacity-75">{children}</span>
 }
 
-/** A pick that stands, as a chip with nothing to press. */
 export function HeldPick({ name, over = false, mark, children }: { name: string; over?: boolean; mark?: string; children: ReactNode }) {
   return (
     <span
@@ -24,7 +22,6 @@ export function HeldPick({ name, over = false, mark, children }: { name: string;
   )
 }
 
-/** Whether this moment's pick is chosen or rolled, for a rule with dice. */
 export function ChooseOrRolled({
   choose,
   roll,

@@ -85,8 +85,8 @@ import type { LoadedRules } from '../shared/rules'
 import { calculateRosterPrice } from '../shared/pricing'
 
 /**
- * Estimates run synchronously on the shared server, so this is 400 times below the browser worker's bound, about
- * 150 ms of calculation; full-size infantry matchups need a tenth of it.
+ * Estimates run synchronously on the shared server, so this is 400 times below the browser worker's bound: about 150
+ * ms, of which full-size infantry matchups need a tenth.
  */
 const COMBAT_TOOL_MAX_WORK = 5_000_000
 const MAX_ATTACHED = 2
@@ -231,7 +231,6 @@ const simulateCombatToolSchema = simulateCombatInputSchema.extend({
 })
 type SideInput = z.infer<typeof sideSchema>
 
-/** Why the named sides cannot be built; each reason names the faction, unit, size, or attachment at fault. */
 export class CombatRefusal extends Error {
   constructor(
     readonly reasons: string[],
@@ -256,8 +255,8 @@ const only = <T>(items: readonly T[]) => (items.length === 1 ? items[0] : undefi
 
 const REFERENCE_UNAVAILABLE = 'Praetorium reference data is temporarily unavailable.'
 /**
- * Why a side's roster can't be read, the same for a private roster and a missing one. A side takes only an id or link, so
- * it never says to pass the roster get_my_roster returns, as the roster tools' answer does.
+ * The same for a private roster and a missing one; a side takes only an id or link, so unlike the roster tools' answer
+ * it never says to pass the roster itself.
  */
 const ROSTER_NOT_FOUND =
   "No roster you can read has this id or link. A side's roster takes a public or unlisted roster, or one of the player's own when connected over MCP with read access; otherwise name the unit by faction and unit, with its pick's vs from get_my_roster."
@@ -281,7 +280,6 @@ function outcome(result: CombatResult) {
   }
 }
 
-/** Where the simulator reads catalogues: the server's, or a snapshot a script loaded. */
 export type CombatCatalogues = Pick<App, 'catalogueFor' | 'rulesFor' | 'combatUnitsFor'> & {
   currentFactionIds: () => Promise<ReadonlySet<string>>
   vsDataUnits: typeof servedVsDataUnits
@@ -298,7 +296,7 @@ function serverCatalogues(): CombatCatalogues {
   }
 }
 
-/** The unit a faction's lists can take by the id, slug, reference id or name an agent gives, refusing one they cannot. */
+/** Refuses a unit the faction's lists cannot take. */
 export async function namedUnit(
   corpus: ReferenceCorpus,
   factionName: string,
@@ -327,7 +325,7 @@ export async function namedUnit(
       ) || joinKey(candidate.name) === key
     )
   })
-  // A unit offered by several entry IDs is one unit: its name means the one its lists show, and each ID still names its own.
+  // A unit offered by several entry IDs is one unit, so its name means the one its lists show.
   const matches = named.length > 1 ? named.filter((candidate) => !listedAs.has(candidate.id)) : named
   // A chapter's own character and its codex copy can share a name; the chapter's own entry wins.
   const unit = matches.length > 1 ? only(matches.filter((candidate) => sheets.get(candidate.id)?.catalogueId === faction.id)) : matches[0]
@@ -354,10 +352,7 @@ export async function namedUnit(
   return { faction, unit, sheet: sheets.get(unit.id), loaded, rules }
 }
 
-/**
- * A pick's name as `variantUnitName` reads it, from VS Data and the frozen names (the catalogue's own names only for rules
- * carrying none), in the book it was taken from: an ally's own.
- */
+/** As `variantUnitName` reads it, in the book the unit was taken from, an ally's own included. */
 const pickName = (
   loaded: LoadedCatalogue,
   rules: LoadedRules | null,
@@ -366,8 +361,8 @@ const pickName = (
 ) => variantUnitName(loaded, rules, pick.catalogueId ?? catalogueId, pick.entryId)
 
 /**
- * Each attached unit joins the main unit. No attached unit before it is read as able to take it, as a Loyal Protector a
- * Command Squad: that read the catalogue tree's attachments, which no VS pick has.
+ * Each attached unit joins the main unit, and none before it is read as able to take it, since no VS pick has the
+ * attachments that would say so.
  */
 function joinedPicks(picks: readonly RosterPick[]): RosterPick[] {
   return picks.map((pick, at) => (at && pick.attachedTo !== undefined ? { ...pick, attachedTo: 0 } : pick))
@@ -377,8 +372,8 @@ const sidePrice = (loaded: LoadedCatalogue, rules: LoadedRules | null, catalogue
   calculateRosterPrice({ catalogueId, detachmentIds, disposition: null, limit: 2_000, units }, loaded, rules)
 
 /**
- * Refuses wargear choices the catalogue would drop or that break their unit's limits. Each member's choices are priced
- * against every member at its default loadout, whose own errors belong to the short list, such as its missing Warlord.
+ * Each member's choices are priced against every member at its default loadout, whose own errors belong to the short
+ * list, such as its missing Warlord.
  */
 function refuseIllegalLoadouts(
   loaded: LoadedCatalogue,
@@ -387,7 +382,6 @@ function refuseIllegalLoadouts(
   detachmentIds: string[],
   picks: readonly RosterPick[],
 ) {
-  // A VS pick's loadout is VS Data's to check, unit by unit, each as the list's own book reads it, as `buildPick` does.
   const definitions = vsDefinitionsOf(loaded)
   const vsReasons = picks.flatMap((pick) => {
     const saved = pick.vs && definitions ? vsUnitIdOf(loaded, pickBookOf(catalogueId, pick.catalogueId), pick.entryId) : undefined
@@ -420,15 +414,11 @@ function refuseIllegalLoadouts(
   if (reasons.length) throw new CombatRefusal(reasons)
 }
 
-/**
- * An Enhancement a pick is given: by the name an agent gives it, or as compare_enhancements offers it, by its choice and
- * option, since two options can share a name.
- */
+/** By name, or as compare_enhancements offers it by its choice and option, since two options can share a name. */
 type WantedEnhancement = string | { key: string; id: string; name: string }
 const enhancementName = (wanted: WantedEnhancement) => (typeof wanted === 'string' ? wanted : wanted.name)
 
 type Priced = NonNullable<ReturnType<typeof sidePrice>>
-/** An Enhancement or Detachment upgrade a priced unit can take, by the choice and option a pick takes it as. */
 type EnhancementOffer = { key: string; option: Priced['units'][number]['choices'][number]['options'][number] }
 
 const enhancementOffers = (price: Priced | null | undefined, index: number, vs: boolean): EnhancementOffer[] =>
@@ -436,12 +426,12 @@ const enhancementOffers = (price: Priced | null | undefined, index: number, vs: 
     .filter((choice) => enhancementChoice(choice, vs))
     .flatMap((choice) => choice.options.map((option) => ({ key: choice.key, option })))
 
-/** A name with any trailing qualifier VS Data names carry, such as (Aura), left out, as the catalogue may print it without. */
+/** VS Data names carry a trailing qualifier such as (Aura) the catalogue may leave out. */
 const unqualifiedKey = (label: string) => joinKey(label.replace(/\s*\((?:aura|psychic|upgrade)\)\s*$/i, ''))
 
 /**
- * The names the catalogue prints for a VS Data Enhancement: those of the BSData options the frozen map joins to it, as
- * Autoclavic Denounciation for VS Data's Autoclavic Denunciation.
+ * The frozen map joins BSData spellings to a VS Data Enhancement, as Autoclavic Denounciation to its Autoclavic
+ * Denunciation.
  */
 function catalogueNamesOf(loaded: LoadedCatalogue, record: string) {
   return Object.entries(loaded.vsRoster?.enhancements ?? {}).flatMap(([key, id]) =>
@@ -450,8 +440,8 @@ function catalogueNamesOf(loaded: LoadedCatalogue, record: string) {
 }
 
 /**
- * The offer an agent names: by the option's name, its VS Data record's, or the catalogue's for that record, exactly or
- * without a qualifier such as (Aura), so a name any tool prints for it finds it on a catalogue or a VS pick.
+ * By the option's name, its VS Data record's, or the catalogue's for that record, with or without a qualifier such as
+ * (Aura), so a name any tool prints finds it.
  */
 function namedOffer(loaded: LoadedCatalogue, offers: readonly EnhancementOffer[], wanted: string) {
   const definitions = vsDefinitionsOf(loaded)
@@ -465,9 +455,8 @@ function namedOffer(loaded: LoadedCatalogue, offers: readonly EnhancementOffer[]
 }
 
 /**
- * Each pick with the enhancement named for it chosen, refusing one its unit cannot take in these detachments. A unit
- * fielded at its default loadout takes, by name, an Enhancement only its pick by VS Data IDs is offered, as
- * get_unit_options offers it, and is then fielded as that pick.
+ * Refuses an Enhancement a unit cannot take; one only the pick by VS Data IDs is offered fields a default-loadout unit
+ * as that pick, as get_unit_options offers it.
  */
 function withEnhancements(
   loaded: LoadedCatalogue,
@@ -509,10 +498,10 @@ function withEnhancements(
   })
 }
 
-/** Whether a pick fields its datasheet's default loadout, which its pick by VS Data IDs can stand in for. */
+/** A default-loadout pick can be stood in for by its pick by VS Data IDs. */
 const fieldedByDefault = (pick: RosterPick) => !pick.choices && !pick.spreads && !pick.vs
 
-/** The pick by VS Data IDs get_unit_options offers in place of a catalogue pick, keeping where it is attached. */
+/** Keeps where the pick is attached. */
 function offeredVsPick(loaded: LoadedCatalogue, catalogueId: string, detachmentIds: string[], pick: RosterPick): RosterPick | undefined {
   const vs = vsOfferedPickOf(loaded, { catalogueId: pick.catalogueId ?? catalogueId, detachmentIds }, pick.entryId, pick.models)
   const { models: _models, choices: _choices, spreads: _spreads, ...kept } = pick
@@ -520,8 +509,8 @@ function offeredVsPick(loaded: LoadedCatalogue, catalogueId: string, detachmentI
 }
 
 /**
- * The detachment a side names, by id, slug, or name among those its faction's lists can take (`boughtDetachmentIds`). One
- * its catalogue holds but its lists can't take, as a Titan army's Blood Legion, is refused, never simulated without.
+ * A detachment the catalogue holds but its lists can't take, as a Titan army's Blood Legion, is refused, never
+ * simulated without.
  */
 export function detachmentId(loaded: LoadedCatalogue, catalogueId: string, detachment: string) {
   const held = loaded.detachments.get(catalogueId)?.options ?? []
@@ -545,13 +534,10 @@ export function detachmentId(loaded: LoadedCatalogue, catalogueId: string, detac
 
 type MemberInput = Partial<Pick<SideInput, 'models' | 'modelsLost' | 'woundsLost' | 'choices' | 'spreads' | 'vs'>>
 type Roster = z.output<typeof saveRosterSchema>
-/** A saved roster a side fields a unit of, read through `rosterFromSource`, and the id the simulator link opens it by. */
+/** `id` is what the simulator link opens it by. */
 type SavedRoster = { id: string; roster: Roster }
 
-/**
- * A side's units as the simulator fields them: a list holding the unit at `pickIndex`, its attached units (`members`, the
- * unit first) and the `nearby` units beside it, with what the agent asked of each pick.
- */
+/** `members` starts with the unit at `pickIndex`. */
 type SideFielding = {
   catalogueId: string
   detachmentIds: string[]
@@ -560,22 +546,20 @@ type SideFielding = {
   members: number[]
   nearby: number[]
   sheets: ReadonlyMap<number, CanonicalDatasheet | undefined>
-  /** Enhancements the agent named, or compare_enhancements gives, by pick. */
+  /** By pick. */
   enhancements: ReadonlyMap<number, WantedEnhancement>
   requested: ReadonlyMap<number, MemberInput>
-  /** The saved roster a roster side's unit comes from, and its entry. */
   roster?: { id: string; entry: number }
   loaded: LoadedCatalogue
   rules: LoadedRules | null
 }
 
-/** The enhancement compare_enhancements gives a side in place of its own: none, or one for one member, by pick. */
+/** The enhancement compare_enhancements gives in place of a side's own: none, or one for one member, by pick. */
 type EnhancementSwap = { member: number | null; enhancement?: Exclude<WantedEnhancement, string> }
 
 const ROSTER_SET_FIELDS = ['faction', 'unit', 'models', 'choices', 'spreads', 'vs', 'enhancement', 'detachment', 'detachments'] as const
 const ROSTER_SET_MEMBER_FIELDS = ['faction', 'models', 'choices', 'spreads', 'vs', 'enhancement'] as const
 
-/** Why a side names its unit both ways, or neither: by faction and unit, or by roster and entry. */
 function sideShapeProblems(side: SideInput) {
   if (side.roster === undefined)
     return [
@@ -598,7 +582,6 @@ function sideShapeProblems(side: SideInput) {
   ]
 }
 
-/** The Detachments a named side fields, refusing a combination its faction's lists can't take. */
 function sideDetachmentIds(loaded: LoadedCatalogue, catalogueId: string, side: SideInput) {
   const ids = (side.detachments ?? (side.detachment ? [side.detachment] : [])).map((named) => detachmentId(loaded, catalogueId, named))
   if (new Set(ids).size < ids.length) throw new CombatRefusal(['detachments names the same Detachment twice.'], 'validation')
@@ -608,7 +591,6 @@ function sideDetachmentIds(loaded: LoadedCatalogue, catalogueId: string, side: S
   return ids
 }
 
-/** Refuses Detachments a list can take only one of, named or bought by a saved roster. */
 function refuseExclusiveDetachments(loaded: LoadedCatalogue, catalogueId: string, ids: readonly string[]) {
   const nameOf = (id: string) => detachmentOptionName(loaded, catalogueId, id) ?? id
   const exclusive = exclusiveDetachments(loaded, catalogueId)
@@ -624,7 +606,7 @@ function refuseExclusiveDetachments(loaded: LoadedCatalogue, catalogueId: string
 const detachmentOptionName = (loaded: LoadedCatalogue, catalogueId: string, id: string) =>
   loaded.detachments.get(catalogueId)?.options.find((option) => option.id === id)?.name
 
-/** Refuses Detachments that together cost more Detachment points than `allowance`, in check_roster's words. */
+/** In check_roster's words. */
 function refuseDetachmentPoints(
   loaded: LoadedCatalogue,
   detachmentIds: readonly string[],
@@ -636,7 +618,6 @@ function refuseDetachmentPoints(
   if (error) throw new CombatRefusal([error])
 }
 
-/** Resolves a unit a side names, refusing a faction the simulator does not offer. */
 function unitResolver(corpus: ReferenceCorpus, catalogues: CombatCatalogues) {
   // Read once a unit is found, so a side that resolves none never leaves the read's failure unawaited.
   let shelves: ReturnType<CombatCatalogues['combatUnitsFor']> | undefined
@@ -649,7 +630,7 @@ function unitResolver(corpus: ReferenceCorpus, catalogues: CombatCatalogues) {
   }
 }
 
-/** A side named by faction and unit: a short list of the unit, its attached units, then its nearby units. */
+/** A short list of the unit, its attached units, then its nearby units. */
 async function namedFielding(corpus: ReferenceCorpus, side: SideInput, catalogues: CombatCatalogues): Promise<SideFielding> {
   const resolve = unitResolver(corpus, catalogues)
   const host = await resolve(side.faction!, side.unit!)
@@ -675,8 +656,6 @@ async function namedFielding(corpus: ReferenceCorpus, side: SideInput, catalogue
   const [loaded, rules] = await Promise.all([catalogues.catalogueFor(catalogueId), catalogues.rulesFor(catalogueId)])
   if (!loaded) throw new CombatRefusal([REFERENCE_UNAVAILABLE], 'unavailable')
   const detachmentIds = sideDetachmentIds(loaded, catalogueId, side)
-  // A unit named at its default loadout is fielded by the pick by VS Data IDs get_unit_options offers for it
-  // (`offeredVsPick`), as the builder adds it.
   const named = picks.map((pick) => (fieldedByDefault(pick) ? (offeredVsPick(loaded, catalogueId, detachmentIds, pick) ?? pick) : pick))
   const joined = joinedPicks(named)
   refuseIllegalLoadouts(loaded, rules, catalogueId, detachmentIds, joined)
@@ -696,10 +675,7 @@ async function namedFielding(corpus: ReferenceCorpus, side: SideInput, catalogue
   }
 }
 
-/**
- * Refuses a saved unit and its attached units where the list no longer fields them as saved: wargear
- * `refuseIllegalLoadouts` refuses, checked among those units alone so a long list prices each of them once.
- */
+/** Checked among the fielded units alone, so a long list prices each of them once. */
 function refuseSavedLoadouts({ loaded, rules, catalogueId, detachmentIds, picks, members }: SideFielding) {
   // Renumbered among the fielded units, each still attached to its own host.
   const fielded = members.map((index) => {
@@ -711,8 +687,8 @@ function refuseSavedLoadouts({ loaded, rules, catalogueId, detachmentIds, picks,
 }
 
 /**
- * A side fielding one main unit of a saved roster, as the simulator page fields a roster side: the whole list, so the
- * unit takes its saved wargear, Enhancement, attached units and the Detachments the list buys, its nearby units after it.
+ * The whole list, as the simulator page fields a roster side, so the unit takes its saved wargear, Enhancement,
+ * attached units and the Detachments the list buys.
  */
 async function rosterFielding(
   corpus: ReferenceCorpus,
@@ -802,13 +778,12 @@ async function rosterFielding(
 }
 
 /**
- * Whether a priced choice holds Enhancements or Detachment upgrades, which a VS pick's `vs.enhancement` takes alike. An
- * upgrade counts as a unit's one Enhancement, so the two are given and taken away together.
+ * An upgrade counts as a unit's one Enhancement, and a VS pick's `vs.enhancement` takes either, so the two are given
+ * and taken away together.
  */
 const enhancementChoice = (choice: { kind?: string; key: string }, vs: boolean) =>
   choice.kind === 'enhancement' || choice.kind === 'upgrade' || (vs && (choice.key === VS_ENHANCEMENT || choice.key === VS_UPGRADE))
 
-/** The side with no member holding an Enhancement or Detachment upgrade, before compare_enhancements gives one. */
 function withoutEnhancements(fielding: SideFielding): RosterPick[] {
   const { loaded, rules, catalogueId, detachmentIds, picks, members } = fielding
   const price = sidePrice(loaded, rules, catalogueId, detachmentIds, picks)
@@ -828,10 +803,7 @@ function withoutEnhancements(fielding: SideFielding): RosterPick[] {
   })
 }
 
-/**
- * Refuses a VS pick's Enhancement or Detachment upgrade that the side's Detachments don't offer its unit, which pricing
- * would otherwise leave off without a word, so a result never reads as if it applied.
- */
+/** Pricing would otherwise leave it off without a word, and the result would read as if it applied. */
 function refuseUnboughtEnhancements(fielding: SideFielding) {
   const { loaded, rules, catalogueId, detachmentIds, picks, members } = fielding
   const wanted = members.filter((index) => picks[index]!.vs?.enhancement)
@@ -855,10 +827,7 @@ function refuseUnboughtEnhancements(fielding: SideFielding) {
   if (reasons.length) throw new CombatRefusal(reasons)
 }
 
-/**
- * A side's units as the simulator fields them, by faction and unit or from a saved roster, with the enhancements named
- * for them chosen, or `swap` in place of every member's own.
- */
+/** `swap` stands in place of every member's own Enhancement. */
 async function sideFielding(
   corpus: ReferenceCorpus,
   side: SideInput,
@@ -898,7 +867,7 @@ async function sideFielding(
   return fought
 }
 
-/** A member's losses by loadout, as the battle names its model lines, or why they can't be fielded. */
+/** By loadout, as the battle names its model lines. */
 function lossesByLoadout(
   unit: string,
   carriers: readonly CombatCarrier[],
@@ -933,7 +902,7 @@ function lossesByLoadout(
   return { lost: fallen.reduce((total, count) => total + count, 0), survivors }
 }
 
-/** Each model line's name, with its wargear where two lines share a name, as modelsLost names a loadout. */
+/** Adds the wargear where two lines share a name. */
 function loadoutLabels(lines: readonly { name: string; models: number; wargear: { name: string; count: number }[] }[]) {
   return lines.map((line) =>
     lines.filter((other) => other.name === line.name).length > 1
@@ -947,7 +916,6 @@ const loadoutList = (lines: readonly { name: string; models: number; wargear: { 
     .map((label, at) => `"${label}" (${lines[at]!.models} ${lines[at]!.models === 1 ? 'model' : 'models'})`)
     .join(', ')
 
-/** One side at the health named for it, with the rules it brings and the choices an agent can make about them. */
 async function combatant(
   corpus: ReferenceCorpus,
   side: SideInput,
@@ -1032,8 +1000,8 @@ async function combatant(
     if (!member) return []
     const { models, startingModels, damage } = health[at]!
     const priced = pricedUnit(index)
-    // A pick can hold its Enhancement in its own choices or VS Data selections rather than the side's `enhancement`; the
-    // name is the list's, however the agent spelled it, and an upgrade it named is reported as the upgrade alone.
+    // A pick can hold its Enhancement in its own choices or VS Data selections rather than the side's `enhancement`;
+    // the reported name is the list's, however the agent spelled it.
     const wanted = resolved.enhancements.get(index)
     const upgrade = priced?.upgrades[0]
     const enhancement = priced?.enhancements[0] ?? (wanted && !upgrade ? enhancementName(wanted) : undefined)
@@ -1062,14 +1030,13 @@ async function combatant(
       ...datasheetCitation(corpus, sheet),
     }
   })
-  // What the unit costs with its attached units, their Enhancements and upgrades, as the list prices them.
   const points = price ? resolved.members.reduce((total, index) => total + (pricedUnit(index)?.points ?? 0), 0) : undefined
   return { snapshot, units, nearby, points, rules: selection.rules, choices: selection.choices, resolved, role }
 }
 
 type Combatant = Awaited<ReturnType<typeof combatant>>
 
-/** Each unit a side fields, without the wargear and citations a full simulate_combat answer gives. */
+/** Without the wargear and citations a full simulate_combat answer gives. */
 const compactUnits = (side: Pick<Combatant, 'units'>) =>
   side.units.map(({ name: unitName, entry, models, startingModels, woundsLost, loadout, enhancement, upgrade }) => ({
     name: unitName,
@@ -1082,15 +1049,15 @@ const compactUnits = (side: Pick<Combatant, 'units'>) =>
     ...(upgrade === undefined ? {} : { upgrade }),
   }))
 
-/** A unit named without choices, spreads or vs fields its datasheet's default loadout, which a saved list rarely matches. */
+/** Worth flagging, as a saved list rarely matches its datasheet's default loadout. */
 const defaultLoadout = (member: Pick<MemberInput, 'choices' | 'spreads' | 'vs'> | undefined) =>
   !member?.choices && !member?.spreads && !member?.vs
 
 const COMMAND_REROLL = 'stratagem:core.command-re-roll'
 
 /**
- * Whether the adjustments spend the side's own Command Re-roll; a save is the defender's roll, so it is the defender's.
- * A phase's own choice replaces All's, so All counts only in a phase that sets none.
+ * A save is the defender's roll, so its re-roll is the defender's; a phase's own choice replaces All's, so All counts
+ * only in a phase that sets none.
  */
 function spendsCommandReroll(adjustments: CombatAdjustments, role: Role) {
   const attackers = [adjustments.ranged, adjustments.melee].map((phase) => phase?.commandReroll ?? adjustments.all?.commandReroll)
@@ -1100,10 +1067,8 @@ function spendsCommandReroll(adjustments: CombatAdjustments, role: Role) {
 }
 
 /**
- * The rules a side can change and the recognised rules the calculation cannot apply. Command Re-roll is calculated by the
- * commandReroll modifier rather than as a rule, so it is left out once spent and otherwise names that modifier. A rule that
- * only lets destroyed models answer is calculated where the answer holds what they do: `retaliations` names those that
- * could not be, and without it every one is left out.
+ * Command Re-roll is calculated by the commandReroll modifier, so it is left out once spent; `retaliations` names the
+ * rules letting destroyed models answer that could not be calculated, and without it every one is left out.
  */
 function ruleSummary(
   side: Pick<Combatant, 'rules' | 'choices' | 'role'>,
@@ -1141,7 +1106,6 @@ function ruleSummary(
         source: rule.source,
         scope: rule.scope,
         ...(rule.unrecorded ? { unrecorded: true } : {}),
-        // Why a rule that fights back can't be worked out, as the simulator page says it.
         ...(unanswered(rule) && refusal(rule) ? { why: refusal(rule) } : {}),
         ...(rule.id === COMMAND_REROLL
           ? { calculateWith: side.role === 'attacker' ? 'modifiers.all.commandReroll' : 'modifiers.target.commandReroll' }
@@ -1150,7 +1114,7 @@ function ruleSummary(
   }
 }
 
-/** The saved roster each side names, a roster several name read once; or the answer reading one gives, which never says whether a private roster exists. */
+/** A roster several sides name is read once, and a refusal never says whether a private roster exists. */
 type SideRosters = readonly [SavedRoster | undefined, SavedRoster | undefined]
 async function savedRosters(
   sides: readonly Pick<SideInput, 'roster'>[],
@@ -1158,7 +1122,7 @@ async function savedRosters(
 ): Promise<{ rosters: (SavedRoster | undefined)[]; error?: undefined } | { error: ReturnType<typeof toolError> }> {
   const sources = sides.map((side) => side.roster)
   const named = sources.filter((source) => source !== undefined)
-  // Held, so a pick saved before VS Data defined its unit fields the translation the builder prices and fields it by.
+  // Held, so a pick saved before VS Data defined its unit fields the translation the builder prices it by.
   const reads = await rostersOfSources(named, reader, { held: true })
   const refusal = reads.find((read) => 'refusal' in read)
   if (refusal && 'refusal' in refusal)
@@ -1183,7 +1147,7 @@ async function sideRosters(
   return read.error ? read : { rosters: [read.rosters[0], read.rosters[1]] }
 }
 
-/** Both sides built, or the tool error naming every reason either side cannot be. */
+/** The error names every reason either side cannot be built. */
 async function combatSides(
   corpora: readonly [ReferenceCorpus, ReferenceCorpus],
   input: Pick<SimulateCombatInput, 'attacker' | 'defender'>,
@@ -1221,8 +1185,8 @@ async function combatSides(
 }
 
 /**
- * The reference corpus each side reads: the rules version its saved roster stands on, else the current one, so a named
- * side finds its faction whatever version another side's roster stands on. Null while any is unavailable.
+ * Each side reads the rules version its saved roster stands on, else the current one, so a named side finds its faction
+ * whatever version the other side's roster stands on; null while any is unavailable.
  */
 async function rosterCorpora(rosters: readonly (SavedRoster | undefined)[]): Promise<ReferenceCorpus[] | null> {
   const reads = new Map<string, ReturnType<typeof activeReferenceCorpus>>()
@@ -1239,10 +1203,7 @@ async function sidesCorpora(rosters: SideRosters): Promise<readonly [ReferenceCo
   return corpora && [corpora[0]!, corpora[1]!]
 }
 
-/**
- * The attacker's weapons the agent leaves out, keyed by phase as the simulator page's weapon toggles key them, and their
- * names as the unit's datasheets print them; refuses a name none of the unit's models field.
- */
+/** Keyed by phase as the simulator page's weapon toggles key them; refuses a name none of the unit's models field. */
 function excludedWeapons(attacker: CombatantSnapshot, names: readonly string[] = []) {
   if (!names.length) return { excluded: noExclusions(), weapons: [] }
   const fielded = new Map<string, { name: string; phases: Set<CombatPhase> }>()
@@ -1339,7 +1300,6 @@ async function calculateMatchup(
   return { matchup, answer, phase, preferences }
 }
 
-/** A simulate_combat answer, or the tool error that stops it. */
 async function combatSimulation(input: SimulateCombatInput, rosters: SideRosters, swap?: EnhancementSwap) {
   const corpora = await sidesCorpora(rosters)
   if (!corpora) return { error: refused([REFERENCE_UNAVAILABLE], 'unavailable') }
@@ -1348,7 +1308,7 @@ async function combatSimulation(input: SimulateCombatInput, rosters: SideRosters
   return { result: await builtSimulation(corpora, built.sides, built.excluded, input) }
 }
 
-/** The simulate_combat answer for two sides already built, each citing the corpus it was built from. */
+/** Each side cites the corpus it was built from. */
 async function builtSimulation(
   corpora: readonly [ReferenceCorpus, ReferenceCorpus],
   [attacker, defender]: readonly [Combatant, Combatant],
@@ -1399,7 +1359,7 @@ async function builtSimulation(
       units: defender.units,
       ...(defender.nearby.length ? { nearby: defender.nearby } : {}),
       models: matchup.target?.target?.groups.reduce((total, group) => total + group.models, 0) ?? 0,
-      // A refused melee gives no figure for a rule that fights back, so none of them reads as calculated.
+      // A refused melee gives no figure for a rule that fights back.
       ...ruleSummary(defender, attacker, adjustments, fight.status === 'refused' ? undefined : { refused: refusedRetaliations }),
     },
     ...(ignoredModifiers.length ? { ignoredModifiers } : {}),
@@ -1416,10 +1376,10 @@ async function builtSimulation(
       v: 1,
       sides: [sharedSide(attacker, input.attacker.rules), sharedSide(defender, input.defender.rules)],
       swapped: false,
-      // The page orders the weapons itself, as the answer did; an order of many weapons would not fit a link's preference.
+      // The page orders the weapons itself, and an order of many weapons would not fit a link's preference.
       matchup: { adjustments, preferences: withoutAttackOrder(preferences), excluded, allocation: [] },
     })}`,
-    // The attacker's, which the answer is about; a defender's saved roster on another rules version cites its own documents.
+    // The attacker's, which the answer is about; a defender's roster on another rules version cites its own documents.
     revisions: publishedRevisions(corpora[0].catalogue.revisions),
     attribution: [...new Set(documents.flatMap((document) => document.attribution))],
   }
@@ -1434,33 +1394,33 @@ const optimizeLoadoutInputSchema = simulateCombatInputSchema.omit({ weaponModes:
 })
 type OptimizeLoadoutInput = z.infer<typeof optimizeLoadoutInputSchema>
 
-/** How long one search may run before it reports the best loadout found as unproven. */
+/** After this a search reports the best loadout found as unproven. */
 const OPTIMIZE_MS = 20_000
-/** Of a search's time, the share climbs from random starts may keep looking once the unit has too many loadouts to visit them all. */
+/** The share climbs from random starts may keep looking for once there are too many loadouts to visit them all. */
 const LOCAL_SEARCH_SHARE = 0.5
-/** Loadouts sent to the worker in one message, which share its cache of results for weapons they field alike. */
+/** One message's loadouts share the worker's cache of results for weapons they field alike. */
 const SCORED_TOGETHER = 32
 const RESTARTS = 20
 const STALE_RESTARTS = 4
 const WALK_STEPS = 8
 /**
- * How long after a call its search must end: inside the 30 seconds the site's browser assistant waits for a tool, with
- * time left to price, describe and send the result. A search that waits for a slot runs only until then.
+ * Inside the 30 seconds the site's browser assistant waits for a tool, with time left to price, describe and send the
+ * result.
  */
 const ANSWER_MS = 25_000
 /**
- * Searches the shared server runs at once; each holds a worker's worth of calculation on its event loop. A burst waits
- * its turn rather than being refused, and a search that could no longer run 5 seconds before its caller's deadline is.
+ * A burst waits its turn rather than being refused, unless a search could no longer run this long before its caller's
+ * deadline.
  */
 const SHORTEST_SEARCH_MS = 5_000
 export const optimizationSlots = deadlineWorkSlots({ running: 2, queued: 16, longestMs: OPTIMIZE_MS, shortestMs: SHORTEST_SEARCH_MS })
 
-/** Workers one search scores on at once, started as it needs them; two searches at most run together. */
+/** Started as the search needs them; two searches at most run together. */
 const SCORING_WORKERS = 3
 
 /**
- * Scores loadouts in workers of their own: one candidate can run thousands of exact calculations, which on the main
- * thread would hold every other request, and only terminating a worker stops one mid-way.
+ * One candidate can run thousands of exact calculations, which on the main thread would hold every other request, and
+ * only terminating a worker stops one mid-way.
  */
 function loadoutScorer(signal: AbortSignal) {
   const workers: Worker[] = []
@@ -1500,7 +1460,6 @@ function loadoutScorer(signal: AbortSignal) {
       worker.once('exit', cut)
       worker.postMessage(message)
     })
-  // A worker answers one message at a time, so each scores one chunk before it takes the next.
   const score = async (space: LoadoutCandidates, scoring: LoadoutScoring, mode: OptimizeLoadoutMessage['mode']) => {
     const worker = await take()
     try {
@@ -1518,9 +1477,8 @@ function loadoutScorer(signal: AbortSignal) {
 }
 
 /**
- * The attacking unit's legal wargear searched for the best result against the defender, as the simulator's Optimize
- * does: every loadout when there are few enough, otherwise climbs from the current loadout and random starts, which
- * never claim an optimum.
+ * Every loadout when there are few enough, otherwise climbs from the current loadout and random starts, which never
+ * claim an optimum.
  */
 export async function optimizeCombatLoadout(input: OptimizeLoadoutInput, reader: PrivateRosterReader = NO_PRIVATE_READER) {
   const answerBy = performance.now() + ANSWER_MS
@@ -1556,8 +1514,8 @@ export async function optimizeCombatLoadout(input: OptimizeLoadoutInput, reader:
   const granted = await optimizationSlots.acquire(answerBy)
   if (granted === null) return busy()
   const started = performance.now()
-  // A queued search resumes a moment after its slot frees, so it still stops by the caller's deadline, and one left
-  // with less than the shortest search answers busy as the queue would have.
+  // A queued search still stops by the caller's deadline, and one left with less than the shortest search answers busy
+  // as the queue would have.
   const searchMs = Math.min(granted, Math.floor(answerBy - started))
   if (searchMs < SHORTEST_SEARCH_MS) {
     optimizationSlots.release()
@@ -1574,12 +1532,12 @@ export async function optimizeCombatLoadout(input: OptimizeLoadoutInput, reader:
   let skipped = 0
   let reason: string | undefined
   let cutShort = false
-  /** Scores every loadout one search sends, one at a time. */
+  /** One loadout at a time. */
   const search = async (picks: RosterPick[], walk?: { seed: number; steps: number }) => {
     let top: OptimizedLoadout | undefined
     let local = false
     let done = false
-    // Chunks score on several workers at once and are taken in the order sent, so the result matches one worker's.
+    // Taken in the order sent, so the result matches one worker's.
     const inFlight: Promise<{ found: LoadoutOptimization; size: number; first: boolean }>[] = []
     const take = ({ found, size, first }: { found: LoadoutOptimization; size: number; first: boolean }) => {
       if (first) current = found.best
@@ -1629,7 +1587,7 @@ export async function optimizeCombatLoadout(input: OptimizeLoadoutInput, reader:
     if (!done) cutShort = true
     return { top, local }
   }
-  /** Moves to the best loadout near the start until none near it is better, and says whether the search was local. */
+  /** Answers whether the search was local. */
   const climb = async (walk?: { seed: number; steps: number }) => {
     let found = await search(resolved.picks, walk)
     let here: OptimizedLoadout | undefined
@@ -1659,8 +1617,7 @@ export async function optimizeCombatLoadout(input: OptimizeLoadoutInput, reader:
     } else if (cutShort) notes.push('The search could not finish in time, so a better loadout may exist.')
     // A loadout skipped for its rules or this server's work limit was never scored, so the best of the rest is not proven best.
     else exhaustive = skipped === 0
-    // Only time ending an unfinished search makes a longer one worth asking for; restarts that stopped finding better,
-    // or the work limit, do not.
+    // Restarts that stopped finding better, or the work limit, would not make a longer search worth asking for.
     const outOfTime = !exhaustive && (signal.aborted || (local && performance.now() - started >= searchMs * LOCAL_SEARCH_SHARE))
     if (outOfTime && searchMs < OPTIMIZE_MS)
       notes.push(
@@ -1735,10 +1692,7 @@ type PhaseOutcome = {
   destroyedChance?: number
   reasons?: string[]
 }
-/**
- * An enhancement or Detachment upgrade compared, by name and by the choice and option a roster pick takes it as (for a VS
- * pick, `vs.enhancement` takes the option), with the Detachment that offers it, since two can offer one name.
- */
+/** Named with the Detachment that offers it, since two can offer one name. */
 type EnhancementRow = {
   bearer: string
   enhancement: string
@@ -1750,7 +1704,6 @@ type EnhancementRow = {
   ruleSummary?: ServedRuleSummary | null
 } & ({ outcome: PhaseOutcome; notCalculated?: true } | { refused: string })
 type SimulatedMatchup = Awaited<ReturnType<typeof builtSimulation>>
-/** One phase of a simulate_combat answer, its odds or why it has none, without its weapons. */
 function phaseOutcome(result: SimulatedMatchup, phase: 'shootingThenMelee' | 'shooting' | 'melee'): PhaseOutcome {
   const { status, ...rest } = result[phase]
   return 'reasons' in rest
@@ -1765,7 +1718,7 @@ function phaseOutcome(result: SimulatedMatchup, phase: 'shootingThenMelee' | 'sh
       : { status }
 }
 
-/** A simulate_combat answer's odds, with every warning about what they leave out but none of the choices a side can change. */
+/** Keeps every warning about what the odds leave out, but none of the choices a side can change. */
 function briefSimulation(result: SimulatedMatchup) {
   const side = ({ rules, notCalculated, ...fielded }: SimulatedMatchup['attacker'] | SimulatedMatchup['defender']) => {
     const chosen = rules.filter((rule) => rule.selected > 0).map((rule) => rule.name)
@@ -1803,8 +1756,8 @@ function briefSimulation(result: SimulatedMatchup) {
   }
 }
 /**
- * Better first: the likelier kill, then more models, then more wounds; an outcome the simulator could not fully
- * estimate, or none, last.
+ * The likelier kill first, then more models, then more wounds; an outcome the simulator could not fully estimate, or
+ * none, last.
  */
 const outcomeRank = (phase: PhaseOutcome | undefined) =>
   phase ? [phase.destroyedChance ?? -1, phase.expectedModelsDestroyed ?? -1, phase.expectedWoundsLost ?? -1] : [-2, -2, -2]
@@ -1812,7 +1765,6 @@ const byOutcomeRank = (left: readonly number[], right: readonly number[]) =>
   right[0]! - left[0]! || right[1]! - left[1]! || right[2]! - left[2]!
 const rowRank = (row: EnhancementRow) => outcomeRank('outcome' in row && !row.notCalculated ? row.outcome : undefined)
 
-/** Each enhancement the attacking unit's characters can take in its detachment, simulated in turn against the defender. */
 export async function compareEnhancements(input: CompareEnhancementsInput, reader: PrivateRosterReader = NO_PRIVATE_READER) {
   const read = await sideRosters(input, reader)
   if (read.error) return read.error
@@ -1822,8 +1774,8 @@ export async function compareEnhancements(input: CompareEnhancementsInput, reade
   let offered: ({ member: number; wanted: Exclude<WantedEnhancement, string> } & Omit<EnhancementRow, 'outcome' | 'refused'>)[]
   let detachments: number
   try {
-    // Every member's own Enhancement and Detachment upgrade comes off first (`withoutEnhancements`), and each of those it
-    // can take is compared in turn, so no row fields a unit holding two.
+    // Every member's own Enhancement and upgrade comes off first (`withoutEnhancements`), so no row fields a unit
+    // holding two.
     const fielding = await sideFielding(corpora[0], input.attacker, serverCatalogues(), rosters[0], { member: null })
     const { loaded, rules, catalogueId, detachmentIds, picks } = fielding
     detachments = detachmentIds.length
@@ -1837,10 +1789,9 @@ export async function compareEnhancements(input: CompareEnhancementsInput, reade
         .flatMap((choice) => choice.options.map((option) => ({ choice, option })))
         .filter(({ option }) => input.points === undefined || option.points <= input.points)
         .map(({ choice, option }) => {
-          // Pricing files an Enhancement or upgrade option under the Detachment that offers it.
           const filed = 'detachment' in option && typeof option.detachment === 'string' ? option.detachment : undefined
           const detachment = filed && detachmentOptionName(loaded, catalogueId, filed)
-          // An option is an upgrade by its own record, as one catalogue choice can hold an Enhancement and an upgrade.
+          // One catalogue choice can hold an Enhancement and an upgrade, so the option's own record says which it is.
           const record = 'vsDataId' in option && typeof option.vsDataId === 'string' ? option.vsDataId : undefined
           const recordType = record && definitions?.get('enhancement', record)?.data.type
           const upgrade = recordType ? recordType === 'upgrade' : vs ? choice.key === VS_UPGRADE : choice.kind === 'upgrade'
@@ -1855,7 +1806,6 @@ export async function compareEnhancements(input: CompareEnhancementsInput, reade
             ...(detachment ? { detachment } : {}),
             ...(upgrade ? { upgrade: true as const } : {}),
           }
-          // What it does, as its Detachment's page says it; a VS pick's option is its VS Data record.
           return withRecordSummary(corpora[0].summaries, catalogueId, row, record ?? (vs ? option.id : undefined))
         })
     })
@@ -1891,7 +1841,7 @@ export async function compareEnhancements(input: CompareEnhancementsInput, reade
 
 function sharedSide({ resolved }: Combatant, rules: SideInput['rules']) {
   const [pick, ...attached] = resolved.members.map((index) => resolved.picks[index]!)
-  // A saved pick's note is its owner's alone, and the link is shared, as the simulator page's roster picker leaves it out.
+  // A saved pick's note is its owner's alone, and the link is shared.
   const { attachedTo: _host, note: _note, ...host } = pick!
   // A roster side opens its roster, as the simulator page's roster picker does, so the page reads the list as saved.
   if (resolved.roster)
@@ -1912,8 +1862,7 @@ function sharedSide({ resolved }: Combatant, rules: SideInput['rules']) {
   }
 }
 
-// What simulate_focus_fire (`focusFireTools.ts`) and compare_units (`compareUnitsTools.ts`) share with simulate_combat,
-// so they build and report sides alike.
+// Shared with simulate_focus_fire and compare_units, so all three build and report sides alike.
 export {
   COMBAT_TOOL_MAX_WORK,
   REFERENCE_UNAVAILABLE,

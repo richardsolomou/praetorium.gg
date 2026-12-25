@@ -7,9 +7,8 @@ const bullet = /^[•*]\s*/
 const cost = /\s*\[\d[\d,]*\s*pts?\]/gi
 
 /**
- * New Recruit's Markdown export: a "# ++ Army Roster ++" heading over a "## Configuration" block, then units as
- * "Name [80 pts]: wargear" with any models on "• 6x Model: wargear" lines beneath. Its units read as the compact
- * layout's, which states each unit's models in its header rather than leaving them to its model lines.
+ * Units read as the compact layout's, as "Name [80 pts]: wargear" over "• 6x Model: wargear" lines, whose header rather
+ * than model lines states the models.
  */
 export function fromNewRecruitMarkdown(input: string): TextRoster | null {
   const lines = input

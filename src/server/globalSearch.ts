@@ -38,9 +38,8 @@ type Sources = {
   catalogue: LoadedCatalogue | null
   catalogueIndex?: GlobalSearchIndex
   rules: LoadedRules | null
-  /** The VS Data summaries what abilities and cards do is searched by, where `catalogue` is indexed here. */
   summaries?: VsDataSummaries | null
-  /** The signed-in player's own data, or nothing when the request carries no session. */
+  /** Null when the request carries no session. */
   own: () => Promise<OwnSearchData | null>
 }
 
@@ -49,12 +48,10 @@ const globalSearchIndexes = new WeakMap<
   { rules: LoadedRules | null; summaries: VsDataSummaries | null; index: GlobalSearchIndex }
 >()
 
-/** What a summary says, as searched text; a rule with no summary says nothing, whatever its source prints. */
 const effectOf = (summary: RuleSummary | null) => (summary ? summaryPlainText(summary) : null)
 
 /**
- * The name a datasheet prints a core ability VS Data types for its unit (`coreAbilities`) under where it prints it among
- * its own abilities rather than as a core rule's chip, as Leader; null for one it prints as a chip.
+ * Null for a core ability printed as a core rule's chip rather than among the datasheet's own abilities, as Leader is.
  */
 function ownCoreAbilityName(typed: CoreAbility) {
   switch (typed.ability) {
@@ -71,7 +68,6 @@ function ownCoreAbilityName(typed: CoreAbility) {
 
 type Faction = ReturnType<typeof factionsFor>['factions'][number]
 
-/** A datasheet's search result: its page in `faction`'s reference, by the slug that page is found by. */
 const datasheetResult = (faction: Faction, entryId: string, name: string, slug: string): GlobalSearchResult => ({
   id: `datasheet:${faction.id}:${entryId}`,
   group: 'Datasheets',
@@ -82,10 +78,8 @@ const datasheetResult = (faction: Faction, entryId: string, name: string, slug: 
 })
 
 /**
- * A book's reference datasheets read from VS Data alone, for a catalogue that holds no BSData books: each unit whose page
- * the book prints (`vsReferenceUnitsIn`), linked at that page's address (`vsReferenceSlugsIn`), as the compiled catalogue
- * routes them, once for a unit it prints under several entry IDs (`listedAsIn`). Each is found by its VS Data name, keywords, abilities, weapons and wargear
- * (`vsOnlySearchFields`), and by what each ability its records link does, by its VS Data summary.
+ * For a catalogue that holds no BSData books: each unit whose page the book prints, linked at the address the compiled
+ * catalogue routes it to, once however many entry IDs print it (`listedAsIn`).
  */
 function vsDatasheets(
   loaded: LoadedCatalogue,
@@ -117,17 +111,16 @@ function vsDatasheets(
 }
 
 /**
- * The shared rules and army rules a VS Data unit's datasheet prints among its faction abilities (`vsOnlySheet`), as
- * Strategic Commander or Combat Doctrines, which `vsOnlySearchFields` leaves out. Search reads them by name only, never
- * by effect: what an army rule does would match every unit of its army.
+ * Shared and army rules such as Combat Doctrines, which `vsOnlySearchFields` leaves out, are searched by name only,
+ * since what an army rule does would match every unit of its army.
  */
 const vsSharedRules = (loaded: LoadedCatalogue, unit: Definition<'unit'>) => [
   ...new Set([...(loaded.vsRoster?.abilities?.unitRules?.[unit.id] ?? []), ...(unit.data.armyRules ?? [])]),
 ]
 
 /**
- * What each ability of a VS Data unit does: the abilities its records link, its
- * own and those the wargear it can take brings (`vsOnlySearchFields`), each by its VS Data id's summary and English name, and the summary of each core ability VS Data types for it that a datasheet prints as its own, as Leader.
+ * By VS Data id: its own abilities, those its wargear brings, and each typed core ability a datasheet prints as its
+ * own, as Leader.
  */
 function vsAbilityEffects(
   loaded: LoadedCatalogue,
@@ -161,7 +154,6 @@ function globalSearchIndexFor(
   const cached = globalSearchIndexes.get(loaded)
   if (!catalogueIds && cached?.rules === rules && cached.summaries === summaries) return cached.index
 
-  // Search reads what a rule does from the VS Data summary its id keys, never from a source's words.
   const finder = ruleSummaryFinder(summaries)
   const coreSummaries = summaries?.abilities() ?? {}
   const factions: IndexedResult[] = []
@@ -182,7 +174,7 @@ function globalSearchIndexFor(
       if (!faction.referenceDetachmentIds.includes(detachment.id)) continue
       // The rows its page lists (`detachmentReference`), so search finds no row the page it links to does not show.
       const detail = rules ? detachmentReference(loaded, rules, faction.id, detachment.slug) : null
-      // A row's summary by the VS Data id its Detachment's record lists it under; never by its words or name.
+      // By VS Data id, never by its words or name.
       const card = (part: { vsDataId?: string }) => effectOf(part.vsDataId ? finder.byId(faction.id, part.vsDataId) : null)
       detachments.push({
         search: detachment.name.toLowerCase(),
@@ -217,7 +209,6 @@ function globalSearchIndexFor(
   return index
 }
 
-/** Every faction, detachment and datasheet of `loaded` (those of `catalogueIds` where given), with what their rules do by `summaries`. */
 export function compiledGlobalSearchIndex(
   loaded: LoadedCatalogue,
   rules: LoadedRules | null,
@@ -227,7 +218,7 @@ export function compiledGlobalSearchIndex(
   return globalSearchIndexFor(loaded, rules, summaries, catalogueIds)
 }
 
-/** The index without what abilities and cards say, which only the server searches: what a device downloads. */
+/** Without what abilities and cards say, which only the server searches, since a device downloads this. */
 export const publishedSearchIndex = (index: GlobalSearchIndex): GlobalSearchIndex => ({
   ...index,
   datasheets: index.datasheets.map((datasheet) => {
@@ -337,10 +328,7 @@ function indexedMissions(rules: LoadedRules | null): IndexedResult[] {
 }
 
 /**
- * Any rule in any of the documents, by its name or by the number it is printed under, and by what its summary says.
- *
- * The number is searched as well as the name because that is how one rule quotes
- * another, so a player reading `(10.05)` on a card can type it straight in.
+ * Searched by number too, because one rule quotes another by it, so a player can type a card's `(10.05)` straight in.
  */
 function indexedRules(rules: LoadedRules | null, finder: RuleSummaryFinder): IndexedRule[] {
   if (!rules) return []

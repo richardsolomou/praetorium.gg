@@ -77,7 +77,6 @@ export const deleteBattleForOperator = procedure({ battleId: t.string() }, async
   return true
 })
 
-/** What a battle's freeze cache holds of stored frozen armies, serialized as the log's are counted, less the row keyed `except`. */
 async function cachedFrozenBytes(ctx: Context, battleId: string, except?: string) {
   const encoder = new TextEncoder()
   let total = 0
@@ -87,9 +86,8 @@ async function cachedFrozenBytes(ctx: Context, battleId: string, except?: string
 }
 
 /**
- * Marks a fielding command the append stored without a freeze for the background freeze (`battle_combat_freezes`, as
- * `pending`), in the transaction that appends it, so the sweep finds it by its status alone. True when it marked one. An
- * army with no units, as one fielded from its faction alone, has nothing to freeze.
+ * The background freeze finds the command by its `pending` status alone; an army with no units, fielded from its faction alone,
+ * has nothing to freeze.
  */
 export async function markFreezePending(ctx: Context, battleId: string, seq: number, command: Command) {
   if (command.kind !== 'attach-roster' || !command.roster.built?.units.length || command.roster.frozenCombat) return false
@@ -98,10 +96,8 @@ export async function markFreezePending(ctx: Context, battleId: string, seq: num
 }
 
 /**
- * Stores what the simulator reads of an army its fielding command holds no freeze of, for the server's background freeze
- * alone (`combatFreezeQueue`). It writes only to a `pending` row, so a command's own freeze, which never takes one, always
- * wins, and only within an army's budget and the battle's, counting what the log and the cache already hold; past either,
- * the row is refused for good.
+ * Writes only to a `pending` row, so a command's own freeze always wins; past the army's or the battle's budget the row is
+ * refused for good.
  */
 export const storeCombatFreeze = procedure({ battleId: t.string(), rosterSeq: t.u32(), body: t.string() }, async (tx, input) => {
   if (input.body.length > 1_000_000) throw new SenderError('Frozen army is too large')
@@ -120,25 +116,22 @@ export const storeCombatFreeze = procedure({ battleId: t.string(), rosterSeq: t.
   return 'stored'
 })
 
-/** Refuses a `pending` freeze for good, for a list the background freeze can't freeze (`freezeFieldedLater`). */
+/** For a list the background freeze can't freeze. */
 export const refuseCombatFreeze = procedure({ battleId: t.string(), rosterSeq: t.u32() }, async (tx, { battleId, rosterSeq }) => {
   const row = await tx.db.battleCombatFreezes.key.find(JSON.stringify([battleId, rosterSeq]))
   if (row?.status === 'pending') await tx.db.battleCombatFreezes.key.update({ ...row, status: 'refused' })
 })
 
-/** The freeze cache's row for an army, its status and, once stored, its freeze serialized; null for an army with none. */
 export const combatFreeze = readProcedure({ battleId: t.string(), rosterSeq: t.u32() }, async (tx, { battleId, rosterSeq }) => {
   const row = await tx.db.battleCombatFreezes.key.find(JSON.stringify([battleId, rosterSeq]))
   return row ? { status: row.status, body: row.status === 'stored' ? (row.body ?? null) : null } : null
 })
 
-/** How long a worker puts off a freeze whose fielded catalogue it doesn't serve before refusing it for good. */
 const FREEZE_DEFERRAL_MS = 24 * 60 * 60 * 1000
 
 /**
- * Puts off a `pending` freeze a worker can't do on the catalogue it serves, as one on another revision during a rolling
- * deploy, or one a refresh replaced mid-freeze, could: counts the attempt and, once the first was a day ago, refuses it
- * for good. `refused` when it did, `deferred` when the row stays pending, `skipped` for a row that isn't pending.
+ * Another catalogue revision, as during a rolling deploy, could still do the freeze, so it is refused only once the first attempt
+ * was a day ago.
  */
 export const deferCombatFreeze = procedure(
   { battleId: t.string(), rosterSeq: t.u32(), now: t.u64() },
@@ -157,10 +150,7 @@ export const deferCombatFreeze = procedure(
   },
 )
 
-/**
- * The `pending` freezes after the key `after` in key order, at most `limit` of them, or one battle's: the sweep's next page,
- * filtered, ordered and cut in the database over the `(status, key)` index, so a refused or stored row is never read again.
- */
+/** Filtered, ordered and cut over the `(status, key)` index, so a refused or stored row is never read again. */
 export const pendingCombatFreezes = readProcedure(
   { after: t.string(), limit: t.u32(), battleId: t.string() },
   async (tx, { after, limit, battleId }) =>
@@ -193,17 +183,15 @@ export const submitBattle = procedure(
         const stored = (await tx.db.commands.key.find(JSON.stringify([input.battleId, previous.seq])))!
         const metadata = (JSON.parse(stored.body) as { $sync: BattleSync }).$sync
         const replayed = metadata.fingerprint === sync.fingerprint
-        // A connected command the device queued again after losing its answer replays under its own fingerprint, so it
-        // matches the connected one by the sequence it was sent at and its kind.
+        // A device that lost a connected command's answer queues it again under its own fingerprint, so it matches by the
+        // sequence it was sent at and its kind.
         const connected = metadata.fingerprint === connectedOperationFingerprint(input.expectedSeq, parsed.data.kind)
-        // Both read through this server's schema, so a retry a rolled-back server fingerprints without an optional field
-        // the newer one stored, as `claim`, is still the command the log holds. Stored fingerprints keep their old hashes.
+        // Both read through this server's schema, so a retry a rolled-back server fingerprints without an optional field the
+        // newer one stored still matches.
         const same = sameLoggedCommand(previous.command, parsed.data)
         if (previous.by !== input.userId || !(replayed || connected || same))
           throw new SenderError('Operation ID reused for a different action')
-        // The device resolves its copy itself, so it is the command the log holds only when both came out alike, beside
-        // what the service froze into a list it fielded. Cards it drew on its own differ from the ones the service drew,
-        // and that replay goes stale below for the player's review.
+        // Cards the device drew offline differ from the service's draw, so that replay goes stale below for the player's review.
         if (replayed || same) return { result: { outcome: 'appended', seq: previous.seq }, log, ...appliedReport }
       }
     }
@@ -228,8 +216,6 @@ export const submitBattle = procedure(
       if (input.externalRefusal.length > 1_000) throw new SenderError('Invalid battle refusal')
       return { result: { outcome: 'refused', reason: input.externalRefusal }, log, ...appliedReport }
     }
-    // A list's freeze is weighed against every freeze the log and the battle's freeze cache already hold here, where the
-    // sequence is settled.
     const appended =
       parsed.data.kind === 'attach-roster' && parsed.data.roster.frozenCombat
         ? {
@@ -261,8 +247,8 @@ export const submitBattle = procedure(
     if (parsed.data.kind === 'set-battle-group' || parsed.data.kind === 'undo') await indexGroupBattle(tx, input.battleId)
     if (await hasScoringDrafts(tx, input.battleId)) {
       const folded = wasFinished || parsed.data.kind === 'undo' ? (await battleState(tx, input.battleId)).state : state
-      // Scoring that lands, even at the same moment, answers the prompt the drafts were for; a missed score recorded
-      // for an earlier moment does not.
+      // Scoring that lands, even at the same moment, answers the prompt the drafts were for; a missed score for an earlier moment
+      // does not.
       const command = parsed.data
       const answered =
         command.kind === 'acknowledge-scoring' ||
@@ -290,14 +276,13 @@ export const submitBattle = procedure(
   },
 )
 
-/** The battle an old guest seat link was made for. */
 export const guestSeatByInvite = readProcedure({ invite: t.string() }, async (tx, { invite }) => {
   const row = await tx.db.guestSeats.invite.find(invite)
   const battle = row && (await tx.db.battles.id.find(row.battleId))
   return battle ? { token: battle.token } : null
 })
 
-/** Puts an account on a guest seat for good: the log keeps the seat, which every read names as the account. */
+/** The log keeps the seat's old id, which every read names as the account. */
 export async function claimSeat(ctx: Context, seat: RowOf<typeof schema.battleUsers>, userId: string, seats: readonly { id: string }[]) {
   await ctx.db.battleUsers.key.delete(seat.key)
   await dropBattleSummaries(ctx, seat.battleId, seat.userId)
@@ -383,8 +368,8 @@ export const linkExternalInput = z.strictObject({
   userId: idInput,
   name: z.string().trim().min(1).max(PROFILE_NAME_MAX_LENGTH),
   /**
-   * The link state `externalAccountLinkState` read when the player was shown the code they proved
-   * the account with. Given, the link goes ahead only while all of it still holds.
+   * `externalAccountLinkState` as read when the player was shown the code they proved the account with; the link needs all of it
+   * to still hold.
    */
   expectedLink: z
     .strictObject({
@@ -396,18 +381,13 @@ export const linkExternalInput = z.strictObject({
     .optional(),
 })
 
-/** Why a link refuses once the account or the player's own link changed since the code that proves it was shown. */
 export const EXTERNAL_LINK_CHANGED = 'External account link changed; prove ownership again.'
 
-/** The account that holds a player on another tracker, or null when nobody linked it. */
 async function externalOwner(ctx: Context, source: ImportSource, playerId: string) {
   return (await ctx.db.externalAccounts.key.find(externalPlayerKey(source, playerId)))?.userId ?? null
 }
 
-/**
- * Seats an account in every copied battle its player sat in as a guest. A seat it cannot take is
- * left as it is: a battle it already sits in, or one still being played. Returns the battles it took a seat in.
- */
+/** Leaves a seat it cannot take as it is: in a battle the account already sits in, or one still being played. */
 export async function seatExternalPlayer(ctx: Context, player: string, userId: string, battleId?: string) {
   const seated: string[] = []
   for (const row of await ctx.db.importedSeats.player.filter(player)) {
@@ -430,16 +410,10 @@ export async function seatExternalPlayer(ctx: Context, player: string, userId: s
   return seated
 }
 
-/**
- * Seats an account in a battle another of its players already copied, on the seat its source
- * player sat in: `absent` when nobody has copied it, `seated` when the account already sits there,
- * `unavailable` when that seat is taken, and `claimed` once the account sits there.
- */
 export const claimImportedBattle = procedure({ payload: t.string() }, (tx, { payload }) =>
   claimImportedIn(tx, decodePayload(claimImportedInput, payload, 'Invalid imported battle')),
 )
 
-/** `claimImportedBattle` inside a transaction already open, which `importBattle` shares. */
 export async function claimImportedIn(ctx: Context, input: z.infer<typeof claimImportedInput>) {
   if (isGuestSeat(input.userId)) throw new SenderError('Invalid user ID')
   // Only whoever holds the source account now takes its seats, read in the same transaction as the seat.
@@ -451,29 +425,18 @@ export async function claimImportedIn(ctx: Context, input: z.infer<typeof claimI
   return seated.length ? 'claimed' : 'unavailable'
 }
 
-/**
- * Records that an account on another tracker is this player's, once they proved it, and seats them
- * in every battle already copied from it where they sat as a guest. A later proof moves the
- * account to whoever gave it; battles the earlier owner was already seated in stay theirs. A
- * player links one Best Coast Pairings account, so proving another replaces the one linked before.
- * Returns the ids on the tracker of the battles it seated them in, so an import that links the
- * account can tell those from battles already theirs.
- */
+/** A later proof moves the account to whoever gave it, but battles the earlier owner was already seated in stay theirs. */
 export const linkExternalAccount = procedure({ payload: t.string() }, async (tx, { payload }) => {
   const input = decodePayload(linkExternalInput, payload, 'Invalid external account')
   if (isGuestSeat(input.userId)) throw new SenderError('Invalid user ID')
-  // An account deleted, or whose data deletion has begun, links nothing: a run that proved the
-  // account before then would otherwise leave a link and a revision behind for nobody. Deleting the
-  // data records the deletion in its own transaction, so a link racing it conflicts and reads it on retry.
+  // Deleting an account's data records the deletion in its own transaction, so a link racing it conflicts and reads it on retry,
+  // leaving nothing behind for nobody.
   const [account] = await tx.sql.select({ id: user.id }).from(user).where(eq(user.id, input.userId)).limit(1)
   const [deleted] = await tx.sql.select({ id: deletedUser.id }).from(deletedUser).where(eq(deletedUser.id, input.userId)).limit(1)
   if (!account || deleted) throw new SenderError('Invalid user ID')
   const key = externalPlayerKey(input.source, input.playerId)
-  // A proof shown before the account or this player's own link changed since, say on a replica
-  // draining in a deploy, never moves it. The account's revision refuses an account that went and
-  // came back; its holder, one a replica that never bumps the revision unlinked; the player's own
-  // account, one they linked in place of it elsewhere meanwhile, which this link would otherwise
-  // drop; and the player's own revision, one they switched away from and back to since.
+  // Each field catches a change since the proof was shown that the others miss, such as an account that went and came back, or a
+  // replica that never bumps the revision.
   if (input.expectedLink !== undefined) {
     const current = await externalLinkState(tx, input.source, input.playerId, input.userId)
     if (
@@ -491,7 +454,7 @@ export const linkExternalAccount = procedure({ payload: t.string() }, async (tx,
         await tx.db.externalAccounts.key.delete(row.key)
         await bumpRevision(tx, externalRevisionScope(row.key))
       }
-  // Whoever held the account before loses it, so a proof they were shown since counts no more either.
+  // A proof the previous holder was shown before losing the account no longer counts.
   const previousOwner = await externalOwner(tx, input.source, input.playerId)
   if (previousOwner !== null && previousOwner !== input.userId)
     await bumpRevision(tx, externalUserRevisionScope(input.source, previousOwner))
@@ -507,21 +470,14 @@ export const linkExternalAccount = procedure({ payload: t.string() }, async (tx,
   return sourceIds
 })
 
-/** How many times the account under `key` was linked or unlinked, as a non-negative integer string. */
 async function externalRevision(ctx: Context, key: string) {
   return ((await ctx.db.publicRevisions.scope.find(externalRevisionScope(key)))?.revision ?? 0n).toString()
 }
 
-/** How many times the account `userId` holds on `source` changed, as a non-negative integer string. */
 async function externalUserRevision(ctx: Context, source: ImportSource, userId: string) {
   return ((await ctx.db.publicRevisions.scope.find(externalUserRevisionScope(source, userId)))?.revision ?? 0n).toString()
 }
 
-/**
- * What a link of `playerId` by `userId` checks still holds: how many times the account was linked
- * or unlinked, who holds it, which account on the same tracker `userId` holds, each null for none,
- * and how many times that changed.
- */
 async function externalLinkState(ctx: Context, source: ImportSource, playerId: string, userId: string) {
   const key = externalPlayerKey(source, playerId)
   const own = (await ctx.db.externalAccounts.userId.filter(userId))
@@ -537,7 +493,6 @@ async function externalLinkState(ctx: Context, source: ImportSource, playerId: s
   }
 }
 
-/** `externalLinkState`, read when a player is shown the code that proves an account on another tracker. */
 export const externalAccountLinkState = readProcedure(
   { source: t.string(), playerId: t.string(), userId: t.string() },
   (tx, { source, playerId, userId }) => {
@@ -547,7 +502,6 @@ export const externalAccountLinkState = readProcedure(
   },
 )
 
-/** The accounts on other trackers a player proved are theirs. */
 export const externalAccountsByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) =>
   (await tx.db.externalAccounts.userId.filter(userId)).map((row) => {
     const [source, playerId] = JSON.parse(row.key) as [string, string]
@@ -619,11 +573,7 @@ export const removeCalendarFeed = procedure({ userId: t.string() }, async (tx, {
   return current ? tx.db.calendarFeeds.token.delete(current.token) : false
 })
 
-/**
- * The dates a calendar feed lists for its player: each round deadline of a published league they still play in, and the
- * play day and roster deadline of each tournament they run or entered and still play in. Only these dates and the names
- * the player already sees leave the server, never another player's entry or availability.
- */
+/** Only these dates and names the player already sees leave the server, never another player's entry or availability. */
 export const calendarFeed = readProcedure({ token: t.string() }, async (tx, { token }) => {
   if (token.length > MAX_ID_LENGTH) throw new SenderError('Invalid calendar feed')
   const feed = await tx.db.calendarFeeds.token.find(token)
@@ -734,20 +684,14 @@ export function productJson(value: unknown) {
   })
 }
 
-/**
- * Whether the owner answered an event's sharing prompt for this roster before answers moved onto the roster. Either
- * answer counts: a list published there and since made private again was taken back on purpose.
- */
+/** Either answer counts, since a list published there and since made private again was taken back on purpose. */
 export async function answeredInSealedEvent(tx: Context, roster: StoredRoster) {
   for (const answer of await tx.db.sealedEventRosterSharing.userId.filter(roster.userId))
     if ((await tx.db.sealedEventEntries.key.find(answer.key))?.rosterId === roster.id) return true
   return false
 }
 
-/**
- * Keeps on an army fielded on a retiring rules version what its battle reads of that version, before its catalogue
- * goes. Only `freezeBattleRules.ts` sends it, once per army, and an army already frozen keeps what it has.
- */
+/** Only `freezeBattleRules.ts` sends it, once per army, before the retiring rules version's catalogue goes. */
 export const freezeArmyRules = procedure({ battleId: t.string(), seq: t.u32(), frozenRules: t.string() }, async (tx, input) => {
   const row = await tx.db.commands.key.find(JSON.stringify([input.battleId, input.seq]))
   if (!row) throw new SenderError('No such battle command')
@@ -805,7 +749,6 @@ export const rosterInput = z
     customUnits: z.literal(true).optional(),
     // Sent by clients that read Combat Patrol lists; a save from an older one keeps what a stored one fields.
     combatPatrols: z.literal(true).optional(),
-    /** The version a save was written against; `saveRoster` refuses it over a roster saved since. */
     expectedUpdatedAt: z.number().int().nonnegative().optional(),
     now: z.number().int().nonnegative(),
   })
@@ -818,8 +761,7 @@ export function parseRoster(payload: string) {
     /** Undefined when the client predates custom budgets, so its save keeps the stored one. */
     pointsBudget: row.pointsBudget === undefined ? undefined : customPointsBudget(row.limit, row.pointsBudget),
   })
-  // An older device can still send IDs the maps move, a folded rules version's among them (`sentRosterIds` leaves that
-  // ID alone), so a save stores the IDs they give: every stored roster then holds current IDs and reads as stored.
+  // An older device can still send IDs the maps move, so a save stores the current ones and every stored roster reads as stored.
   const picks = JSON.parse(parsed.picks) as RosterPick[]
   const read = currentRosterIds({
     catalogueId: parsed.catalogueId,

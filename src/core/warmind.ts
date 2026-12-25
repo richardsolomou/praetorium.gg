@@ -7,12 +7,8 @@ const unitLine = /^(?:└\s*(?:Leads|Supports):\s*)?(.+?)(?:\s+×(\d+))?(?:\s+(?
 const codex = /\s*\(Codex\)(?=,|$)/gi
 
 /**
- * Warmind's own text export, in English.
- *
- * The setup sits between the list name and a rule line; each unit names its model count as
- * "×5", and its wargear on one "·" line. An attached unit's leaders come first, followed by
- * its bodyguard on an indented "└ Leads:" line. Newer versions leave out the blank lines and the closing
- * "Built with Warmind" line, and price a unit as "— 90 pts".
+ * In English: an attached unit's leaders come before its bodyguard's indented "└ Leads:" line, and newer versions leave out
+ * the blank lines and the closing "Built with Warmind" line, and price a unit as "— 90 pts".
  */
 export function fromWarmindText(input: string): TextRoster | null {
   // A paste can lose the footer, and Warmind ends the total there when it has nothing to add.

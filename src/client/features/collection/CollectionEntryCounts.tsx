@@ -4,10 +4,7 @@ import { CollectionCount } from './CollectionCount'
 
 type Counts = { models: number | null; built: number | null; painted: number | null }
 
-/**
- * Built models are some of those owned, and painted models some of those built, so each counter is bounded by the one before.
- * The three stack as rows of one grid, so their buttons line up; too narrow for that, as with large text, each row wraps.
- */
+/** Built models are some of those owned and painted some of those built, so each counter is bounded by the one before. */
 export function CollectionEntryCounts({ entryId, name, models, built, painted }: { entryId: string; name: string } & Counts) {
   const mutation = useCollectionProgressMutation()
   return (
@@ -43,7 +40,7 @@ export function CollectionEntryCounts({ entryId, name, models, built, painted }:
   )
 }
 
-/** The same three counts in words as one text, a line for each of the rows their counters take once the entry draws them. */
+/** A line for each of the rows the counters take once the entry draws them. */
 export function EntryCountsText({ models, built, painted }: Counts) {
   return (
     <p className="-my-0.75 text-xs leading-7.5 @max-[13.5rem]/card:pb-7 whitespace-pre-line text-dim">

@@ -12,7 +12,6 @@ import { withStandings } from './repository/standings'
 export type { BattleCard, BattleHistory, BattleSeats } from './repository/battles'
 export type { SealedEventSchedule } from './repository/sealedEvents'
 
-/** Each data area lives in `./repository/`; this class composes them over one pair of databases. */
 export class ProductRepository extends withStandings(
   withBattles(withCollection(withRosters(withGroups(withSealedEvents(withPreferences(withFriends(withAccounts(RepositoryArea)))))))),
 ) {}

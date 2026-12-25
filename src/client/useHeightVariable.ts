@@ -1,6 +1,6 @@
 import { type RefObject, useLayoutEffect } from 'react'
 
-/** Publishes an element's height as a CSS variable on the page's root while it is mounted, for what stands on top of it. */
+/** On the page's root, for what stands on top of the element. */
 export function useHeightVariable(ref: RefObject<HTMLElement | null>, variable: `--${string}`) {
   useLayoutEffect(() => {
     const element = ref.current

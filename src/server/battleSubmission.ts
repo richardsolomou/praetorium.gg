@@ -6,7 +6,7 @@ import type { PraetoriumService } from './service'
 import { captureBattleCommand } from './battleTelemetry'
 import { factionOnlyArmy, rosterForUse } from './rosterUsage'
 
-/** A battle command from a page or an agent, with the capture both share; durable sync has its own entry point. */
+/** Durable sync has its own entry point. */
 export async function submitBattleCommand(
   actorId: string,
   data: z.infer<typeof submitSchema> & { workspace?: boolean; operationId?: string },
@@ -45,8 +45,8 @@ export async function submittedBattleCommand(
       ...(submitted.playerId ? { playerId: submitted.playerId } : {}),
     }
   }
-  // Fielded as any list is, so the log holds only `attach-roster`; who may send one is checked before it is built, against
-  // the history the sender saw, where the append then lands or answers stale.
+  // Fielded as any list is, so the log holds only `attach-roster`; who may send one is checked before it is built,
+  // against the history the sender saw.
   if (submitted.kind === 'attach-army-only') {
     const { playerId, catalogueId, detachmentIds, limit } = submitted
     const format = await app().service.factionOnlyArmyFormat(token, userId, playerId, expectedSeq, limit)
@@ -66,9 +66,8 @@ export async function submittedBattleCommand(
 }
 
 /**
- * The list a sender fields: their own or a friend's loan, or as the battle's referee the public list of the player they
- * field it for. Whatever a referee fields for a player, named or the seat they act from, carries that player's alerts, as
- * if the player had chosen it, and no notes but the player's own, since only the player reads the seat's owner-only data.
+ * Whatever a referee fields for a player carries that player's alerts and no notes but the player's own, since only the
+ * player reads the seat's owner-only data.
  */
 async function fieldedRoster(userId: string, token: string, rosterId: string, playerId?: string) {
   const player = playerId === userId ? null : await app().service.refereeFieldsFor(token, userId, playerId)

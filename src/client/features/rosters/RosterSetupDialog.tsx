@@ -83,13 +83,10 @@ export type RosterSetup = {
   detachmentIds: string[]
   disposition: string | null
   limit: number
-  /** Points agreed in place of the battle size's total; the battle size still sets every other limit. */
   pointsBudget: number | null
-  /** The battle size's restrictions this roster is playing without. */
   waivedRules: FormatRuleId[]
   /** The homebrew this roster picked, none of it played unless it is named here. */
   optionalRules: OptionalRuleId[]
-  /** The detachment whose Force Disposition this roster borrows under the KOTC optional rule. */
   borrowedDetachmentId: string | null
   visibility: RosterVisibility
 }
@@ -104,12 +101,7 @@ type Props = {
   value: RosterSetup
   onDraftChange?: (value: RosterSetup) => void
   hasUnits: boolean
-  /**
-   * What an unnamed list would be called, when the caller already knows.
-   *
-   * The units are the half of a label this dialog cannot see, so the builder hands
-   * over the one it priced and the library falls back to the setup alone.
-   */
+  /** The units are the half of a label this dialog cannot see, so the builder hands over the name it priced. */
   namePlaceholder?: string
   reviewSource?: RosterDraft | string
   onSave: (value: RosterSetup, review?: SetupReview, options?: { keepOriginal: boolean }) => void | Promise<void>
@@ -190,9 +182,8 @@ export function RosterSetupDialog({
       (faction?.patrols?.length === 1 ? faction.patrols[0] : undefined))
     : undefined
   const { selected, unavailableIds: unavailableDetachmentIds, spent, pointsError, toggled } = detachmentChoice(faction, draft)
-  // The King of the Colosseum optional rule. Nothing offers it unasked: a roster only sees it
-  // at a size that plays it, and it borrows a disposition alone — never the detachment's
-  // rules, enhancements or stratagems.
+  // King of the Colosseum: shown only at a size that plays it, and it borrows a disposition alone, never the
+  // detachment's rules, enhancements or stratagems.
   const ownPoints = selected.some((detachment) => detachment.points == null) ? null : spent
   const offeredOptionalRules = optionalRules(draft.limit)
   const pickedRules = pickedOptionalRules(draft.limit, draft.optionalRules)
@@ -593,8 +584,6 @@ export function RosterSetupDialog({
           changeDraft({
             ...draft,
             optionalRules: on ? draft.optionalRules.filter((id) => id !== rule.id) : [...draft.optionalRules, rule.id],
-            // Dropping a rule drops what it bought, so a list cannot keep playing a
-            // disposition it is no longer paying for.
             ...(on && rule.id === 'kotc-borrowed-disposition' ? { borrowedDetachmentId: null, disposition: null } : {}),
           })
         }}

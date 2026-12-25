@@ -13,7 +13,7 @@ import { frozenNameIn } from './vsDataPoints'
 import { vsReferenceSlugsIn } from './vsReferencePages'
 import rawCollectionDatasheets from '../../catalogue/legacy-ids/collection-datasheets.json' with { type: 'json' }
 
-/** The datasheets a collection files under each book, by book ID in its shelf's order, frozen from the BSData tree and only added to. */
+/** By book ID in its shelf's order, frozen from the BSData tree and only added to. */
 export const collectionDatasheetsSchema = z.object({
   format: z.literal('praetorium.collection-datasheets.v1'),
   books: z.record(z.string(), z.array(z.string())),
@@ -21,30 +21,26 @@ export const collectionDatasheetsSchema = z.object({
 
 const filed = collectionDatasheetsSchema.parse(rawCollectionDatasheets).books
 
-/** The simulator's shelves, each unit as the collection reads it. */
 type Shelves = ReturnType<typeof combatUnitsFor>
 
 /**
- * The datasheets a collection and a wishlist can hold, by book, as `collectionDatasheets` reads them: each under the entry
- * ID players saved it by. Each book's are the ones the BSData tree filed under it, frozen before the tree was retired,
- * as VS Data still reads them there, named as the tree named them and linked to the page the book prints for their unit,
- * then each other unit VS Data prints a page for in the book. A saved entry keeps its book, name and counts, and one VS
- * Data no longer reads is a datasheet from earlier rules.
+ * Each datasheet stays under the entry ID players saved it by: a book's frozen BSData entries as VS Data still reads
+ * them, then each other unit VS Data prints a page for in the book; one VS Data no longer reads is a datasheet from
+ * earlier rules.
  */
 export function collectionUnitsFor(loaded: LoadedCatalogue, rules: LoadedRules | null, catalogueIds?: ReadonlySet<string>): Shelves {
   const frozenName = frozenNameIn(loaded.edition?.id ?? loaded.servedEdition?.id)
   const { factions } = factionIndexFor(loaded, rules, catalogueIds)
   return factions.map((book) => {
     const slugs = vsReferenceSlugsIn(loaded, book.id)
-    // An entry the book prints its own page for opens that page, as Black Templars' two Emperor's Champions open theirs;
-    // any other entry ID the book files a unit under opens the first page it prints for the unit, its own entry's.
+    // An entry the book prints its own page for opens that page, as Black Templars' two Emperor's Champions do; any
+    // other opens the first page the book prints for the unit.
     const pages = new Map<string, string | undefined>()
     const referenced = vsReferenceUnitsIn(loaded, book.id)
     for (const { entryId, unit } of referenced) if (!pages.has(unit.id)) pages.set(unit.id, slugs.get(entryId))
     const frozen = filed[book.id.slice(book.id.indexOf('~') + 1)] ?? []
-    // A unit VS Data offers the book that no frozen entry reads as, as one a release adds after the tree was retired,
-    // follows the frozen entries under the entry ID its page prints by, a `vs:` one for a unit only VS Data defines, so
-    // the frozen entries keep their IDs and order.
+    // A unit no frozen entry reads as, such as one a release added since, follows the frozen entries under the ID its
+    // page prints by, so they keep their IDs and order.
     const held = new Set(frozen.flatMap((entryId) => loaded.vs?.saved.unit(book.id, entryId) ?? []))
     const added = uniqueBy(
       referenced.filter(({ unit }) => !held.has(unit.id)),
@@ -73,14 +69,13 @@ export function collectionUnitsFor(loaded: LoadedCatalogue, rules: LoadedRules |
   })
 }
 
-/** The simulator's shelves without the units only VS Data defines (`vs`), which no collection holds. */
+/** No collection holds a unit only VS Data defines (`vs`). */
 export const collectionShelvesOf = (shelves: Shelves): Shelves =>
   shelves.map((shelf) => ({ ...shelf, units: shelf.units.filter((unit) => !unit.vs) }))
 
 /**
- * Each datasheet's name by entry ID, as a collection names it. With a BSData tree, a unit only VS Data defines groups under
- * earlier rules, but list_units gives its ID and an MCP write saves it, so a wish or counts-as link to it keeps the
- * simulator's name.
+ * With a BSData tree, a unit only VS Data defines groups under earlier rules, but list_units gives its ID and an MCP
+ * write saves it, so a wish or counts-as link to it keeps the simulator's name.
  */
 export const collectionNamesOf = (collection: Shelves, simulator: Shelves) =>
   new Map([...simulator, ...collection].flatMap(({ units }) => units.map(({ id, name }) => [id, name] as const)))

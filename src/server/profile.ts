@@ -4,7 +4,7 @@ import { isStoredProfileImageUrl, storeProfileImage } from './avatarStorage'
 
 type ProfileUpdate = Record<string, unknown>
 
-/** `uploaded` is the picture a player just chose, as sent, when this update stored a new one. */
+/** `uploaded` is the picture as sent, only when this update stored a new one. */
 type ProfileUpdateResult = { ok: true; data: ProfileUpdate; uploaded?: string } | { ok: false; error: string }
 
 export async function profileUpdate(input: ProfileUpdate): Promise<ProfileUpdateResult> {
@@ -26,8 +26,8 @@ export async function profileUpdate(input: ProfileUpdate): Promise<ProfileUpdate
 
   if (data.image !== undefined && data.image !== null) {
     if (typeof data.image !== 'string') return { ok: false, error: 'Choose a JPEG, PNG or WebP profile picture.' }
-    // An unmodified save resends the same URL this module handed back last time; only a fresh
-    // choice from the file picker arrives as a data URL and needs storing.
+    // An unmodified save resends the URL this module handed back last time; only a fresh choice arrives as a data URL
+    // and needs storing.
     if (!isStoredProfileImageUrl(data.image)) {
       try {
         uploaded = data.image

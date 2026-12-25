@@ -1,6 +1,5 @@
 import { forwarding } from './area'
 
-/** A player's model collection and its photos. */
 export const withCollection = forwarding([
   'collectionProfile',
   'collectionByUser',

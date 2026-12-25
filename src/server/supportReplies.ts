@@ -17,27 +17,18 @@ export type SupportReplyDeps = {
   account: (id: string) => Promise<Recipient | null | undefined>
   send: (email: EmailMessage) => Promise<unknown>
   appUrl: string
-  /**
-   * The address that adds an emailed answer to this conversation, where answering by email is set up. Without one, the
-   * email only says a reply is waiting.
-   */
+  /** Without an address that adds an emailed answer to the conversation, the email only says a reply is waiting. */
   replyAddress?: (ticketId: string) => string | undefined
 }
 
-/**
- * Whether this reply is the first we sent since the player last wrote, so a run of replies is one email and their next
- * message starts another.
- */
+/** So a run of replies is one email, and the player's next message starts another. */
 export function firstReplySincePlayer(messages: readonly SupportTicketMessage[]) {
   const ordered = [...messages].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))
   const lastFromPlayer = ordered.findLastIndex((message) => message.author_type === 'customer')
   return ordered.slice(lastFromPlayer + 1).filter((message) => message.author_type !== 'customer' && !message.is_private).length === 1
 }
 
-/**
- * The player an email reaches: their account when the conversation is theirs, or the address a guest left. Only an
- * account can answer by email, since a guest's conversation has no identity to post as.
- */
+/** Only an account can answer by email, since a guest's conversation has no identity to post as. */
 async function recipientFor(ticket: SupportTicket, account: SupportReplyDeps['account']): Promise<(Recipient & { account?: true }) | null> {
   const owner = ticket.distinct_id ? await account(ticket.distinct_id) : null
   if (owner) return { ...owner, account: true }
@@ -48,13 +39,11 @@ async function recipientFor(ticket: SupportTicket, account: SupportReplyDeps['ac
 type ReplyEmail = {
   name: string
   url: string
-  /** The first line of what the player wrote, so they know which conversation this is. */
   subject?: string
-  /** The first name the reply is signed with. */
   replier?: string
 }
 
-/** Shows the player's own words and who replied, never the reply itself, so the conversation stays in the app. */
+/** Never holds the reply itself, so the conversation stays in the app. */
 export function supportReplyEmail({ name, url, subject, replier }: ReplyEmail) {
   return {
     template: 'supportReply' as const,
@@ -68,20 +57,15 @@ export function supportReplyEmail({ name, url, subject, replier }: ReplyEmail) {
 const APPLE_RELAY = /@privaterelay\.appleid\.com$/i
 
 type ConversationEmail = ReplyEmail & {
-  /** The team's replies since the player last wrote, oldest first. */
+  /** Oldest first. */
   replies: readonly string[]
-  /** What the player last wrote, which the replies answer. */
   answered?: string
   replyTo: string
 }
 
-// The player writes plain text, which shows as written.
 const plain = (text: string) => escapeHtml(text.trim()).replaceAll('\n', '<br>')
 
-/**
- * Carries the replies themselves and the message they answer, for a player who can answer by replying to it. Answers
- * reach the conversation, so the footer says so instead of telling the player to open the app.
- */
+/** Answers reach the conversation, so the footer says so instead of telling the player to open the app. */
 export function supportReplyConversationEmail({ name, url, subject, replier, replies, answered, replyTo }: ConversationEmail) {
   const greeting = name ? `Hi ${name},` : 'Hi,'
   const lead = `${replier ?? 'Praetorium Support'} replied${subject ? ` to “${subject}”` : ''}:`
@@ -114,7 +98,6 @@ export function supportReplyConversationEmail({ name, url, subject, replier, rep
   return { key: 'support-reply-conversation', subject: subject ? `Re: ${subject}` : 'Praetorium Support replied', html, text, replyTo }
 }
 
-/** The conversation's subject, who signed the reply that prompted this email, and what the player and team last wrote. */
 function aboutReply(messages: readonly SupportTicketMessage[]) {
   const opening = messages.find((message) => message.author_type === 'customer')?.content
   const reply = messages.findLast((message) => message.author_type !== 'customer' && !message.is_private)
@@ -132,7 +115,7 @@ function aboutReply(messages: readonly SupportTicketMessage[]) {
   }
 }
 
-/** Emails the player when we reply to their message, at most once per run of replies. */
+/** At most one email per run of replies. */
 export async function supportReplyResponse(request: Request, deps: SupportReplyDeps) {
   if (!sameSecret(request.headers.get('x-praetorium-webhook-secret') ?? '', deps.secret)) return new Response(null, { status: 401 })
   const reply = replySchema.safeParse(await request.json().catch(() => null))
@@ -166,7 +149,7 @@ export async function supportReplyResponse(request: Request, deps: SupportReplyD
       : {
           ...envelope,
           ...supportReplyEmail({ name: recipient.name, url: url.href, ...about }),
-          // A redelivered webhook for the same reply then sends nothing more.
+          // A redelivered webhook sends nothing more.
           idempotencyKey: `supportReply:${reply.data.ticket_id}:${replyAt}`,
         },
   )

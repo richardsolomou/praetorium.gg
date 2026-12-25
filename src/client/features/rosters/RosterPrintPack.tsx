@@ -75,8 +75,8 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
       const picks = normalisePicks(input.picks)
       const faction = await client.query({ ...factionQuery(input.catalogueId), staleTime: 0 })
       if (!faction) throw new Error('The army reference is unavailable.')
-      // An ability only BSData prints finds its summary through its unit, so the pack waits for the units as for summaries,
-      // in the rules version of each book the list takes units from, as an allied unit's are read in its own.
+      // An ability only BSData prints finds its summary through its unit, so the pack also waits for the units of each
+      // book the list takes any from.
       const books = new Set([input.catalogueId, ...input.picks.flatMap((pick) => (pick.catalogueId ? [pick.catalogueId] : []))])
       for (const edition of new Set([...books].map(catalogueEditionId))) await client.query(ruleUnitsQuery(edition))
       const selected = input.detachmentIds.map((id) => faction.detachments.find((detachment) => detachment.id === id))
@@ -105,7 +105,6 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
       })
       if (!cards) throw new Error('The stratagem reference is unavailable.')
       const units = []
-      // A full army's contextual reads are expensive; keep at most three in flight.
       for (const chunk of chunks(input.price.units, 3)) {
         signal.throwIfAborted()
         const batch = await Promise.all(
@@ -181,8 +180,7 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
   const abilities = useQuery(ruleAbilitySummariesQuery())
   const has = (key: string) => Boolean(abilities.data?.[key])
   const appendix = data ? appendixRules(data, input.catalogueId, has) : []
-  // The rules the pack prints by their own text, read here as `RuleText` reads them, so what prints and when printing may
-  // start come from the same answers: an army rule as the faction's page reads it, under its faction.
+  // Read as `RuleText` reads them, so what prints and when printing may start come from the same answers.
   const armyRulesOwner = data ? factionRulesOwner(input.catalogueId, routeSlug(data.faction.displayName)) : null
   const shown = usePrintedSummaries([
     ...(data?.faction.armyRules ?? []).map((rule) => ({ text: rule.description, owner: armyRulesOwner, name: rule.name })),
@@ -192,8 +190,8 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
   const appendixSummaries = new Map(
     appendix.filter((rule) => 'text' in rule).map((rule, at) => [rule.key, shown.summaries[armyRuleSummaries.length + at]]),
   )
-  // Every other rule the pack draws by its text, under the owner it is read in. Each renders the summary read here
-  // (`drawn.summaryOf`), not one asked for on its own, so the pack prints only once the very answers it shows are in.
+  // Each renders the summary read here (`drawn.summaryOf`), not one asked for on its own, so the pack prints only once
+  // the very answers it shows are in.
   const drawnRules = (pack: Pack): SourcedRule[] => [
     ...pack.groups.flatMap(({ host, joined }) =>
       [host, ...joined].flatMap(({ catalogueId, sheets, specials }) => [
@@ -386,8 +384,7 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
               data.faction.armyRules.map((rule, at) => (
                 <section className="pack-rule" key={rule.name}>
                   <h3>{rule.name}</h3>
-                  {/* An army rule is its VS Data record where it has one, as the faction's page reads it, and its words only
-                      where the rules version publishes no such record. */}
+                  {/* An army rule prints its own words only where the rules version publishes no VS Data record of it. */}
                   {rule.vsDataId ? (
                     <SummaryById
                       catalogueId={input.catalogueId}
@@ -472,17 +469,13 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
             ))}
           </section>
         </div>
-        {/* A printed pack leaves the app and its sources page, so it names where its words and prices came from. */}
         <p>Rules summaries and prices from VS Data. Data sources: praetorium.gg/sources</p>
       </div>
     </div>
   )
 }
 
-/**
- * Each Enhancement and upgrade the unit takes with the option it took, which holds its VS Data record. The priced names
- * drop an upgrade's mark, so an option is joined by its own name, then by its slug, and each option to one name only.
- */
+/** The priced names drop an upgrade's mark, so an option is joined by its own name, then by its slug, and each option to one name only. */
 function printSpecials(unit: Price['units'][number]) {
   const choices: readonly LoadoutChoice[] = unit.choices
   const selected = (kind: 'enhancement' | 'upgrade', label: string, names: readonly string[]) => {
@@ -505,11 +498,7 @@ const NO_DESCRIPTION = <p>No description is available.</p>
 /** Whether `RuleText` reads a rule's summary, rather than showing only its fallback: its words are tokens, or it has none but a name. */
 const summarised = (rule: SourcedRule) => hasTextTokens(rule.text) || (!rule.text && Boolean(rule.name))
 
-/**
- * The summary of each rule as `RuleText` prints it (`useSourcedRuleSummaries`), through to the whole core rule a name
- * falls back to, and whether every one is answered, so the pack starts printing only once each has arrived. Undefined
- * while asked for; null where there is none or `RuleText` would read none.
- */
+/** Undefined while asked for and null where `RuleText` would read none, so the pack prints only once every summary has arrived. */
 export function usePrintedSummaries(rules: readonly SourcedRule[]) {
   const asked = rules.filter(summarised)
   const found = useSourcedRuleSummaries(asked)
@@ -520,7 +509,6 @@ export function usePrintedSummaries(rules: readonly SourcedRule[]) {
   return { summaries, summaryOf, settled: found.every((summary) => summary !== undefined) }
 }
 
-/** A detachment special as the pack reads it by its text: under the detachment that offers it, as `RuleText` reads it. */
 function specialRule(
   pack: { detachments: readonly { id: string; owner: string }[] },
   name: string,
@@ -530,7 +518,6 @@ function specialRule(
   return { text, owner: pack.detachments.find((each) => each.id === detachment)?.owner ?? null, name }
 }
 
-/** A detachment rule as the pack reads it by its text, under its detachment and by its BSData id. */
 const detachmentRule = (detachment: { owner: string }, rule: { name: string; bsdataId?: string }, text: string): SourcedRule => ({
   text,
   owner: detachment.owner,
@@ -539,11 +526,8 @@ const detachmentRule = (detachment: { owner: string }, rule: { name: string; bsd
 })
 
 /**
- * A rule the appendix prints once, by the record it is: a VS Data weapon or core ability by `kind:id` in a rules version,
- * a VS Data ability by its id in the rules version of the book it is read in, else the catalogue's rule by its name and
- * text. A rule the catalogue prints text for reads that text, so a rules version's own wording stands over the current
- * release's record of the rule. `names` are the names it is printed under, as Anti-INFANTRY 4+ and Anti-VEHICLE 2+ are
- * one Anti record.
+ * `names` are what the rule is printed under, as Anti-INFANTRY 4+ and Anti-VEHICLE 2+ are one Anti record; a rule the
+ * catalogue prints text for reads that text, so a rules version's wording stands over the current record.
  */
 type AppendixRule = { key: string; names: string[] } & AppendixSource
 type AppendixSource = { record: string } | { vsDataId: string; catalogueId: string } | { text: string }
@@ -551,10 +535,8 @@ type AppendixSource = { record: string } | { vsDataId: string; catalogueId: stri
 type PackUnit = { catalogueId: string; sheets: { selected?: Datasheet | null } }
 
 /**
- * Every shared rule the pack's units and cards name, each once by its record: the units' keyword rules, the weapon
- * keywords and core abilities VS Data has a record of, and their faction abilities, then the cards' and detachments'
- * keyword rules, which are the roster's book's (`catalogueId`). A core or faction ability with neither text nor record is
- * left to its name on the datasheet.
+ * Each shared rule once by its record: the units' in their own books, the cards' and detachments' in the roster's
+ * (`catalogueId`); a core or faction ability with neither text nor record keeps only its name on the datasheet.
  */
 function appendixRules(
   pack: {
@@ -605,8 +587,7 @@ function appendixRules(
         const record = abilityRecordKey(ability) ?? (ability.kind === 'core' ? keywordRecordKey(ability.name, has) : null)
         // A granted chip reads the record its grant links, as Cursed Legion's Strategic Commander.
         const vsDataId = ability.vsDataId ?? ability.grantRecord ?? ability.grantStatedIn
-        // An ability VS Data gives the unit by its record, as a Canis Rex's Super-heavy Walker, reads that record before
-        // its words, which name it only by a Game Datacards token, as the datasheet's chip does.
+        // An ability VS Data gives by record is read by it before its words, which name it only by a Game Datacards token.
         if (!record && vsDataId) add(ability.name, `vs:${catalogueEditionId(book) ?? ''}:${vsDataId}`, { vsDataId, catalogueId: book })
         else if (ability.description) {
           const key = record ? recordKey(book, record) : `text:${ability.name}\0${ability.description}`
@@ -619,10 +600,7 @@ function appendixRules(
   return [...rules.values()]
 }
 
-/**
- * Whether VS Data has answered for each rule printed by id: in the rules version of its book, and in the current one
- * where its own release does not publish it, as `SummaryById` reads it.
- */
+/** In the rules version of its book, or the current one where its own release does not publish it, as `SummaryById` reads it. */
 export function useVsRecordsSettled(records: readonly { catalogueId: string; id: string }[]) {
   const editions = [...new Set(records.map((record) => catalogueEditionId(record.catalogueId)))]
   const answers = useQueries({ queries: editions.map((edition) => ruleUnitsQuery(edition)) })
@@ -635,7 +613,6 @@ export function useVsRecordsSettled(records: readonly { catalogueId: string; id:
   return !asked && !(unpublished && current.isPending)
 }
 
-/** A unit's printed datasheet, its abilities finding their summaries through the unit where their text alone does not. */
 function UnitPrintDatasheet(props: Parameters<typeof RosterPrintDatasheet>[0]) {
   const unitKey = datasheetUnit(props.catalogueId, props.sheet.id)
   return (

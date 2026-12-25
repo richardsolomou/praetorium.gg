@@ -14,18 +14,14 @@ import { hiddenBattle, pageMeta, previewImage } from '../client/linkPreview'
 export const Route = createFileRoute('/battles/$token')({
   loader: async ({ context, params }) => {
     /*
-     * What the instance itself holds does not depend on which battle this is, so
-     * it is asked for alongside the battle rather than in a round after it. It is
-     * started but not awaited here: a battle nobody may open needs none of it and
-     * is not made to wait, and a seated player joins these promises below. Rejections are
-     * swallowed because whatever actually reads one of these will observe its own
-     * failure — a page that never looks must not bring down the loader.
+     * Started but not awaited, so a battle nobody may open is not made to wait; rejections are swallowed because
+     * whatever reads one of these observes its own failure.
      */
     const instanceData = [
       context.queryClient.query({ ...gameReferencesQuery(), staleTime: 'static' }),
       context.queryClient.query({ ...deploymentsQuery(), staleTime: 'static' }),
     ].map((pending) => pending.catch(() => undefined))
-    // Imported here rather than above, alongside the battle, so the battle rules they read load with this page instead of with every page.
+    // Imported here so the battle rules load with this page instead of with every page.
     const helpers = import('../client/battleRouteHelpers')
     helpers.catch(() => {})
     // Only a loader may throw this: from a render it lands in the error boundary.
@@ -33,13 +29,12 @@ export const Route = createFileRoute('/battles/$token')({
     if (!screen) throw notFound()
     if (screen.kind === 'unavailable') return { preview: null }
     const { armyRulesRequest, battleMatchupIds, battlePreview, savedMatchupIds } = await helpers
-    // Only a seated player's setup and tracker draw terrain on arrival; a watched or finished battle reads it when its map opens.
+    // Only a seated player's setup and tracker draw terrain on arrival.
     const offered = screen.kind === 'battle' && screen.view.status !== 'finished' ? battleMatchupIds(screen.view) : null
     // Setup draws the layouts on offer beside the saved one, and reads them once where those are the same.
     const terrain = offered
       ? [savedMatchupIds(screen.view.settings.terrainLayoutId, offered), ...(screen.view.status === 'setup' ? [offered] : [])]
       : []
-    // The battle decides which independent reads are needed; start them together once it is known.
     await Promise.all([
       ...instanceData,
       ...terrain.flatMap((matchupIds) =>
@@ -52,7 +47,6 @@ export const Route = createFileRoute('/battles/$token')({
           ? [context.queryClient.query({ ...detachmentRulesQuery(catalogueId, detachmentNames, detachmentIds), staleTime: 'static' })]
           : []
       }),
-      // Each army's own faction, instead of every faction the instance knows.
       ...[
         ...new Set(
           screen.view.players.flatMap((player) =>

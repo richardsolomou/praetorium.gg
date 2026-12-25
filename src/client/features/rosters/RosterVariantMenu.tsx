@@ -14,13 +14,8 @@ import { type CompareStatus, compareFor as compareWith } from './useVariantCompa
 import { type Comparison, variantLabels } from './variantCompare'
 import { Points, Summary } from './VariantsPanel'
 
-/** A list of the group, and whether its name is one the app gave it rather than the player's own. */
 export type RosterVariant = { id: string; name: string; automaticName?: boolean | null }
 
-/**
- * An owned list's variant group, as one labelled menu beside the header's actions: every list of the group with its points
- * and what it changes from the base, to open it, then a way to start or stop comparing the open list with the others.
- */
 export function RosterVariantMenu({
   open,
   variants,
@@ -34,7 +29,6 @@ export function RosterVariantMenu({
   onOpenOther,
 }: {
   open: string
-  /** The group, base first; a list with no variants has only itself. */
   variants: readonly RosterVariant[]
   /** The group with the open list as the player is editing it; null until it is read, or when it cannot be. */
   comparison: Comparison | null
@@ -47,7 +41,6 @@ export function RosterVariantMenu({
   /** The group is read while the menu is open, for each list's points and changes. */
   onOpenChange: (open: boolean) => void
   onToggle: () => void
-  /** As another list opens while comparing, so the editor can carry its comparison across. */
   onOpenOther: (id: string, against: string) => void
 }) {
   if (variants.length < 2) return null

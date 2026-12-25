@@ -17,7 +17,6 @@ const DISMISSED_KEY = 'praetorium.guest-draft-prompt-dismissed'
 
 export type GuestDraftSurface = 'home' | 'faction' | 'datasheet' | 'detachment'
 
-/** A visitor's way back to the list this browser keeps for them, which otherwise only the rosters page shows. */
 export function ContinueGuestDraft({ surface, className }: { surface: GuestDraftSurface; className?: string }) {
   const { data: me, isPending } = useQuery(meQuery())
   const guest = useClientValue(peekGuestDraft, null)

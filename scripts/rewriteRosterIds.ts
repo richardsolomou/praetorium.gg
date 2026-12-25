@@ -11,19 +11,10 @@ import { type RosterRead, rosterIdCandidateOf, rosterIdRewriteOf } from './lib/r
 import { copyRosters, rewriteBatches, sendRewrites, sourceKey } from './lib/rosterRewrites'
 
 /**
- * Rewrites every stored roster, variant and archived list holding an ID the edition folds, the retired-ID map or the
- * roster migrations move to the IDs they give it (`rosterIdRewriteOf`, through `currentRosterIds`). A stored roster reads
- * as stored, so this is what gives it the read the maps give: only the book, the Detachments, the borrowed Detachment and
- * each pick's mapped fields change, and the rest of each stored pick stays as stored, unknown fields and key order included.
- *
- * `--copy` reads a local production copy (`scripts/fetchProductionCopy.ts`) and prints counts only, never a list, player
- * or ID: each rewritten list must read, price, check and build exactly as the maps read it, and a second rewrite must change
- * nothing; any failure exits nonzero. A list an unrevealed sealed entry was submitted from is skipped, since its owner
- * would be asked to replace an unchanged sealed list: the copy's sealed events say which are revealed, and
- * `rewrite_roster_ids` checks the reveal again when sending. `--send` then writes the rewrites to
- * `DATABASE_URL` through `rewrite_roster_ids`, 20 lists a transaction, once every batch is built and the gate passes; a
- * list saved since the copy is skipped and keeps its IDs, and the run exits nonzero so it runs again on a fresh copy. A failed batch stops the run and prints
- * counts and the error's class and code alone, since a database error can carry the rows it bound.
+ * Rewrites every stored roster holding an ID the maps move (`rosterIdRewriteOf`), keeping the rest of each stored pick as it is.
+ * `--copy` checks a local production copy and prints counts only, exiting non-zero on any failure; `--send` writes once the
+ * whole gate passes. It skips lists saved since the copy, then exits non-zero so it runs again on a fresh one, and lists
+ * submitted to an unrevealed sealed event, whose owner would be asked to replace an unchanged list.
  *
  *   pnpm exec tsx scripts/rewriteRosterIds.ts [catalogue directory] --copy data-dev/production-lists.ndjson.gz
  *   DATABASE_URL=… pnpm exec tsx scripts/rewriteRosterIds.ts [catalogue directory] --copy … --send

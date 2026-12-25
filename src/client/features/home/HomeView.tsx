@@ -21,18 +21,17 @@ import { type HomeRoster, HomeRosters } from './HomeRosters'
 import { RosterUpdatesNotice } from '../rosters/RosterUpdatesNotice'
 import { HomeInProgress, type LeagueGameDue, type RosterDue } from './HomeInProgress'
 
-/** What the page draws, with nothing left to fetch. */
 export type HomeData = {
   me: { id: string; name: string } | null
   mine: readonly Battle[]
   friends: readonly Battle[]
   open: readonly Battle[]
-  /** The player's saved lists, most recently changed first. */
+  /** Most recently changed first. */
   rosters: readonly HomeRoster[]
   rosterCount: number
   rostersDue: readonly RosterDue[]
   friendRequests: number
-  /** The saved lists a data update changed since they were saved, leaving out the updates the player cleared. */
+  /** Leaves out the updates the player cleared. */
   changedRosters: readonly string[]
   /** Absent until it has been folded, which happens after the page is drawn; null when it could not be. */
   record?: HomeRecordData | null
@@ -41,29 +40,23 @@ export type HomeData = {
   leagueGames: readonly LeagueGameDue[]
   tournaments: readonly HomeTournament[]
   onboarding?: OnboardingProgress
-  /** The head of the leaderboard, which only a visitor is shown. */
+  /** Only a visitor is shown it. */
   leaders: { rows: readonly Standing[] } | null
   /** The control that opens a battle, supplied rather than imported: see `Home`. */
   newBattle?: ReactNode
-  /** Get started's way into setup, with the player's latest legal list already chosen, supplied for the same reason. */
   firstGame?: ReactNode
   notifications?: ReactNode
-  /** The way back to the list a visitor left on this device, supplied for the same reason as `newBattle`. */
   guestDraft?: ReactNode
-  /** Asking to delete one of the reader's own games, answered by `Home` and not here. */
   onDelete?: (battle: Battle) => void
 }
 
-/** A visitor's public shelf, longer because it is the evidence that games are played here. */
 const VISITOR_GAMES = 3
 
 /** An unfinished game untouched this long is left to the battles page rather than headlining the home page. */
 export const ABANDONED_AFTER = 14 * 24 * 60 * 60 * 1_000
 
-/** A game the player is in the middle of, rather than one they left long enough ago to count as abandoned. */
 export const underWay = (battle: Battle, since: number) => battle.status !== 'finished' && battle.lastActivity > since
 
-/** Keep one page width and show the player’s own pending games before friends’ and public games; visitors share the layout but see the public entry points. */
 export function HomeView({
   me,
   mine,
@@ -102,8 +95,7 @@ export function HomeView({
     const latest = latestBattles(finished, friends, open)
     // Setup asks for an army first, so a player with neither a list nor a game is offered the list, by Get started.
     const startable = rosterCount > 0 || mine.length > 0 ? newBattle : null
-    // Each way to start something sits on the heading of what it adds to: New battle on the first battles section the
-    // page shows, or beside Build a roster when it shows neither.
+    // New battle sits on the first battles section the page shows, or beside Build a roster when it shows neither.
     const newBattleOn = inProgress ? 'in-progress' : latest.length ? 'latest' : 'rosters'
     const buildRoster = (
       <Link to="/rosters/new" className={buttonClass({ variant: 'outline', size: 'sm' })}>
@@ -124,7 +116,6 @@ export function HomeView({
           </section>
         ) : null}
         <div className="mx-auto w-full max-w-6xl space-y-8 px-5 py-6 sm:px-6 sm:py-8">
-          {/* The player's standing sits in the band above; their games in progress lead the column here. */}
           <Columns
             lead={
               inProgress || !battled ? (
@@ -188,8 +179,7 @@ export function HomeView({
       <div className="mx-auto w-full max-w-6xl space-y-12 px-5 py-10 sm:px-6 md:space-y-16 md:py-16">
         <HomeSteps />
         <Columns
-          // A hero holding the only public battle is the shelf; an empty one under it would contradict it.
-          // A visitor is shown that games are played here, not the archive of them.
+          // An empty shelf under a hero holding the only public battle would contradict it.
           lead={rest.length || !hero ? <PublicTables battles={rest.slice(0, VISITOR_GAMES)} /> : null}
           aside={leaders ? <HomeLeaders rows={leaders.rows} /> : null}
         />
@@ -203,12 +193,10 @@ export function HomeView({
   )
 }
 
-/** How many results the form guide reads. */
 const FORM_SHOWN = 5
 /** How many rated games the rating trend sums, so it says which way the player is going now rather than overall. */
 const RATING_TREND_GAMES = 10
 
-/** The player's latest results, newest first, the army they brought to most of them, and how their rating moved. */
 function homeForm(finished: readonly Battle[], playerId: string): HomeForm {
   const recent = finished.flatMap((battle) => {
     const seat = battle.playerIds.indexOf(playerId)
@@ -230,10 +218,7 @@ function homeForm(finished: readonly Battle[], playerId: string): HomeForm {
   }
 }
 
-/**
- * The player's standing on the masthead band. The page's heading is for assistive technology only: the band and the
- * sections under it say whose page this is, and the ways to start something sit on the headings of what they add to.
- */
+/** The heading is for assistive technology only, as the band and the sections under it say whose page this is. */
 function RecordBand({ name, returning, stats }: { name: string; returning: boolean; stats?: ReactNode }) {
   const firstName = name.trim().split(/\s+/)[0]
   const greeting = returning ? 'Welcome back' : 'Welcome'
@@ -248,14 +233,7 @@ function RecordBand({ name, returning, stats }: { name: string; returning: boole
   )
 }
 
-/**
- * The page's two columns on a wide screen, and one in reading order on a narrow one.
- *
- * `lead` and `rest` are the wide column, the games to watch or play; `aside` is the
- * narrow one, the short lists a player acts on. Source order is lead, aside, rest,
- * so a phone reads the short lists straight after the games waiting on the player
- * instead of after every feed below them.
- */
+/** Source order is lead, aside, rest, so a phone reads the short lists before the feeds. */
 function Columns({ lead, aside, rest }: { lead: ReactNode; aside?: ReactNode; rest?: ReactNode }) {
   if (!lead && !rest) return aside
   return (

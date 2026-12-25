@@ -19,14 +19,7 @@ import { savedRosterCounts } from '../rosters/savedRosterCounts'
 
 type IndexedFaction = NonNullable<QueryData<typeof factionIndexQuery>>['factions'][number]
 
-/**
- * The lists this player has published, narrowed in the browser since all of them are already here.
- *
- * The same summary the owner's own library draws, in a row without the controls
- * that belong to an owner: a reader of somebody else's profile can open a list and
- * nothing else. Private and unlisted lists are not here — an unlisted one is a link
- * its owner handed somebody, and a list of those would be handing it to everybody.
- */
+/** Private and unlisted lists are not here: an unlisted one is a link its owner handed somebody. */
 export function PlayerRosters({
   rosters,
   totals,
@@ -68,8 +61,7 @@ export function PlayerRosters({
     }),
     search.sort ?? 'updated-desc',
   )
-  // The choices are what this player has published, each saying how many lists it would leave beside the search and
-  // the other filters. The totals arrive with the lists, so a list they leave unpriced counts under no points band.
+  // The totals arrive with the lists, so a list they leave unpriced counts under no points band.
   const counts = savedRosterCounts(
     searched.map((roster) => ({
       faction: factionsLoading ? undefined : (factionOf(roster)?.slug ?? null),
@@ -111,8 +103,7 @@ export function PlayerRosters({
         />
       ) : null}
       {shown.length ? (
-        // On a phone the stack runs to the screen's edges, each card's text on the gutter. With no filter bar above it, the
-        // tab rail's rule tops the stack there, so the first card drops its own rather than doubling it.
+        // With no filter bar above it, the tab rail's rule tops the stack on a phone, so the first card drops its own.
         <div className={`phone-bleed ${ROSTER_ROWS} ${rosters.length > 1 ? '' : 'max-sm:[&>:first-child]:border-t-0'}`}>
           {shown.map((roster) => (
             <article key={roster.id} data-roster={roster.name} className={ROSTER_ROW} style={rosterCardStyle(factionOf(roster))}>

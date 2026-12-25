@@ -1030,36 +1030,25 @@ export function focusAfterOnboardingNavigation(focus: OnboardingFocus | undefine
   return { task: focus.task, step: step.next } satisfies OnboardingFocus
 }
 
-/** Optional controls can be absent without the guide losing its place. */
 export function onboardingStepPastAbsentTarget(step: OnboardingStepId): OnboardingStepId | undefined {
   const current = ONBOARDING_UI[step]
   return current.optional ? current.next : undefined
 }
 
 /**
- * Whether the compact prompt would rather sit at the top of the screen.
- *
- * A phone puts the card at the foot of the window, which is exactly where the roster
- * keeps its points and its Add units button — so a card describing one of those would
- * cover it. It moves out of the way rather than the control moving.
+ * A phone's card at the foot of the window would cover the roster's points and its Add units button, so the card moves out of
+ * the way.
  */
 export function onboardingPromptAtTop(targetBottom: number | undefined, viewportHeight: number) {
   return targetBottom !== undefined && targetBottom > viewportHeight * 0.6
 }
 
-/** A stretch of the screen from top to bottom, in pixels from the top of the window. */
+/** In pixels from the top of the window. */
 export type OnboardingSpan = { top: number; bottom: number }
 
 /**
- * Where a prompt goes so it stays on screen without covering the control it describes,
- * and how far that control first scrolls (negative moves it down the screen).
- *
- * `screen` is where the prompt may sit, below the header. An `attached` prompt sits `gap`
- * above or below its control, as a popover does; a card sits at the top or the foot of `screen`.
- * A side the prompt would leave the screen or cover the control on gives way to the other. A control
- * too tall for either, such as a list longer than the screen, scrolls as far as `slack` lets it (the
- * distance its page can still scroll up and down) and the prompt takes the side that covers the least of it,
- * above first: a list that moves down until the prompt fits above it is read from its start.
+ * A side that would leave `screen` or cover the control gives way to the other, and a control too tall for either scrolls
+ * within `slack` (negative moves it down) to the side that covers the least of it, above first.
  */
 export function onboardingPromptRoom({
   target,
@@ -1096,7 +1085,7 @@ export function onboardingPromptRoom({
   return coveredAbove <= coveredBelow ? { above: true, scroll: lift ? -lift : 0 } : { above: false, scroll: down }
 }
 
-/** The address a step needs, which is nothing at all when the player is already reading its page. */
+/** Nothing when the player is already reading the step's page. */
 export function onboardingHrefFor(step: OnboardingStepId, page: OnboardingPage | undefined): string | undefined {
   return ONBOARDING_UI[step].page === page ? undefined : ONBOARDING_UI[step].href
 }

@@ -30,7 +30,6 @@ type PricedUnit = Price['units'][number]
 
 export type StoredList = Parameters<typeof savedRosterPriceInput>[0]
 
-/** A stored Enhancement option, by rules version and option ID, to the VS Data Enhancement it is. */
 const vsEnhancementOf = new Map(
   Object.entries(legacyIdsSchema.parse(rawEnhancements).ids).map(([key, vsId]) => {
     const [detachment = '', option = ''] = key.split('/')
@@ -39,19 +38,18 @@ const vsEnhancementOf = new Map(
 )
 
 const vsDetachmentIds = Object.entries(legacyIdsSchema.parse(rawDetachments).ids)
-/** Each VS Data Detachment's IDs on the current rules version; a chapter's copy of one shares its ID. */
+/** A chapter's copy of a Detachment shares its ID. */
 const currentDetachmentsOf = new Map<string, string[]>()
 for (const [id, vsId] of vsDetachmentIds)
   if (!catalogueEditionId(id)) currentDetachmentsOf.set(vsId, [...(currentDetachmentsOf.get(vsId) ?? []), id])
 
-/** The VS Data Detachment a current Detachment ID is, for the gate to show which chapter's copy a list moved to. */
+/** Shows the gate which chapter's copy a list moved to. */
 export const vsDetachmentOf = (id: string) => vsDetachmentIds.find(([key]) => key === id)?.[1]
 
 /**
- * A stored Detachment on a retired rules version, read as the one the current book offers that is the same VS Data
- * Detachment; one the map cannot place keeps its stored ID, for pricing to report. The map keys a retired ID under its own
- * rules version, another retired one, or bare, and may name a chapter's Detachment as the Space Marines one there, so every
- * key counts when its own version's places none the book offers.
+ * The map keys a retired ID under its own version, another retired one, or bare, and may name a chapter's Detachment as the
+ * Space Marines one, so every key counts when its own version's places none the book offers; an unplaced ID stays for pricing to
+ * report.
  */
 function currentDetachmentOn(edition: string, id: string, offered: ReadonlySet<string>) {
   const offeredOf = (vsIds: readonly string[]) =>
@@ -64,10 +62,7 @@ function currentDetachmentOn(edition: string, id: string, offered: ReadonlySet<s
   return current.size === 1 ? [...current][0]! : id
 }
 
-/**
- * A stored Enhancement whose option ID changed between rules versions, moved to the option the converted unit offers for
- * the same VS Data Enhancement; the rest stay as stored, for pricing to report.
- */
+/** Moves an Enhancement whose option ID changed; the rest stay as stored, for pricing to report. */
 function bridgedEnhancements(pick: RosterPick, edition: string, unit: PricedUnit | undefined): RosterPick {
   if (!pick.choices || !unit) return pick
   const offered = new Map(
@@ -92,7 +87,6 @@ function bridgedEnhancements(pick: RosterPick, edition: string, unit: PricedUnit
   return changed ? { ...pick, choices } : pick
 }
 
-/** Each pick the current rules cannot field as converted, and whether its unit is gone or only a saved choice on it. */
 function unavailablePicks(price: Price, picks: readonly RosterPick[]) {
   const built = new Set(price.units.map((unit) => unit.key))
   const changed = new Set(
@@ -107,10 +101,7 @@ function unavailablePicks(price: Price, picks: readonly RosterPick[]) {
   )
 }
 
-/**
- * The wargear a VS Data unit carries by wargear ID: a release may rename an item it keeps the ID of (Close combat weapon
- * to Ceramite Fists), which is no change to what the unit holds.
- */
+/** By ID, since a release may rename an item (Close combat weapon to Ceramite Fists) without changing what the unit holds. */
 function wargearIds(definitions: VsDataDefinitions, unit: string, models: Counts, selections: Selections) {
   const held = new Map<string, number>()
   const add = (id: string, n: number) => held.set(id, (held.get(id) ?? 0) + n)
@@ -125,7 +116,7 @@ function wargearIds(definitions: VsDataDefinitions, unit: string, models: Counts
   return JSON.stringify([...held].filter(([, n]) => n !== 0).toSorted(([a], [b]) => a.localeCompare(b)))
 }
 
-/** Each rules version's VS Data definitions in a catalogue directory, or null where it holds no release for one. */
+/** Null where the directory holds no release for a version. */
 export function vsDefinitionsIn(directory: string) {
   const definitionsByEdition = new Map<string, VsDataDefinitions | null>()
   return (edition: string) => {
@@ -141,17 +132,13 @@ export function vsDefinitionsIn(directory: string) {
 }
 
 export type DefaultCarry = {
-  /** Each rules version's VS Data definitions. */
   definitionsOf: (edition: string) => VsDataDefinitions | null
-  /** The current rules version. */
   baseEdition: string
 }
 
 /**
- * A pick that stored no choice fields its rules version's default loadout, which the current rules may have changed. Where
- * the VS Data loadout it holds gives other wargear on the current rules, its index is in `changed`, for the player to choose
- * again; with no catalogue tree to rebuild the wargear it was built with, none is carried. `underChoices` are picks that stored a choice on such a unit. A pick with no VS Data
- * loadout has nothing to compare.
+ * A pick that stored no choice fields its version's default loadout, so where the current rules give other wargear its index is
+ * in `changed`, for the player to choose again. `underChoices` are picks that stored a choice on such a unit.
  */
 export function carriedDefaults(stored: StoredList, before: Price, { definitionsOf, baseEdition }: DefaultCarry) {
   const edition = catalogueEditionId(stored.catalogueId)!
@@ -178,10 +165,7 @@ export function carriedDefaults(stored: StoredList, before: Price, { definitions
 
 const warlordOf = (price: Price) => price.units.find((unit) => hasWarlordToggle(unit.toggles))
 
-/**
- * Whether a record's per-unit point changes, with the movement of the picks kept as stored (which have no entry, and whose
- * units drop out of the total when retired), add up to the list's total change.
- */
+/** Picks kept as stored have no entry, and a retired unit drops out of the total, so their movement is counted here. */
 export function unitPointsAddUp(record: RosterConversionRecord, before: Price, after: Price, unavailable: readonly number[]) {
   const pointsOf = (price: Price, index: number) => price.units.find((unit) => unit.key === index)?.points ?? 0
   const change =
@@ -190,23 +174,18 @@ export function unitPointsAddUp(record: RosterConversionRecord, before: Price, a
   return change === record.pointsAfter - record.pointsBefore
 }
 
-/**
- * The Enhancements a unit held before the move and lost, each by the name the price gave it. An option with no name of its
- * own is priced under its ID, which is stored as no name: catalogue IDs are hex, so no real name equals one.
- */
+/** A nameless option is priced under its ID, which is stored as no name: catalogue IDs are hex, so no real name equals one. */
 export function lostEnhancementsOf(pick: number, before: PricedUnit | undefined, after: PricedUnit | undefined) {
   const kept = new Set(after?.enhancements ?? [])
   const optionIds = new Set(before?.choices.flatMap((choice) => choice.options.map((option) => option.id)) ?? [])
   return (before?.enhancements ?? []).filter((name) => !kept.has(name)).map((name) => ({ pick, ...(optionIds.has(name) ? {} : { name }) }))
 }
 
-/** A Detachment the list has to choose again, named as priced unless the price could name it only by one of its IDs. */
 export const detachmentToRepick = (id: string, storedId: string, name: string | undefined) => ({
   id,
   ...(name && name !== id && name !== storedId ? { name } : {}),
 })
 
-/** The stored Warlord moved onto the current rules' own Warlord toggle when its key changed. */
 function withWarlord(pick: RosterPick, before: PricedUnit | undefined, unit: PricedUnit | undefined): RosterPick {
   const stored = before?.toggles.find((candidate) => candidate.name === 'Warlord' && candidate.selected)
   const toggle = unit?.toggles.find((candidate) => candidate.name === 'Warlord')
@@ -216,11 +195,8 @@ function withWarlord(pick: RosterPick, before: PricedUnit | undefined, unit: Pri
 }
 
 /**
- * One stored list on a retired rules version moved to the current one. It keeps its faction, Detachments, Warlord and
- * force disposition where the current rules still offer them, and any pick that ends unavailable keeps exactly what was
- * stored, so the player can see and choose again what the move could not carry. `price` prices a list on whichever rules
- * version its book ID names. `defaults` are `carriedDefaults`' for this list. The record keeps its `carried` field, empty
- * now nothing rebuilds a default loadout to carry.
+ * A pick that ends unavailable keeps exactly what was stored, so the player can choose again what could not move. The record
+ * keeps its `carried` field, always empty, for its schema.
  */
 export function convertRetiredList<T extends StoredList>(
   stored: T,
@@ -261,10 +237,8 @@ export function convertRetiredList<T extends StoredList>(
   const lostEnhancements = stored.picks.flatMap((_pick, index) => lostEnhancementsOf(index, beforeUnits[index], unitAfter(index)))
   const purchased = new Set(final.detachments.map((detachment) => detachment.id))
   const warlord = warlordOf(before)
-  // A name the retired rules cannot give is left out rather than stood in for by an ID, which the notice would print;
-  // the notice names such a unit from the list's current price instead.
+  // The notice would print an ID standing in for a name, so it names such a unit from the list's current price instead.
   const named = (name: string | undefined) => (name ? { name } : {})
-  // A unit the price could only name by its entry ID has no name to store.
   const unitNamed = (unit: PricedUnit | undefined) => named(unit && !unit.unnamed ? unit.name : undefined)
   const atPicks = (indices: readonly number[]) =>
     indices.flatMap((index) => (unavailable.has(index) ? [] : [{ pick: index, ...unitNamed(beforeUnits[index]) }]))
@@ -314,7 +288,7 @@ export type RosterConversions = z.input<typeof rosterConversionsSchema>
 
 const sentSchema = z.object({ converted: z.number().int().min(0), skipped: z.number().int().min(0) })
 
-/** Writes converted lists as the operator, 20 a transaction; a list saved since it was read is skipped and stays as it is. */
+/** Commits 20 a transaction and skips a list saved since it was read. */
 export async function sendRosterConversions(database: AppDatabase, conversions: RosterConversions) {
   const totals = { converted: 0, skipped: 0 }
   for (let offset = 0; offset < conversions.length; offset += ROSTER_CONVERSIONS_MAX) {
@@ -331,11 +305,8 @@ type MovedLoadout = Pick<UnitLoadout, 'catalogueId' | 'pick' | 'joined'>
 const movedLoadoutSchema = unitLoadoutSchema.pick({ catalogueId: true, pick: true, joined: true }).strict()
 
 /**
- * A saved unit loadout on a retired rules version moved to the current one as a list it is added to moves it
- * (`loadoutPicks`), so what it adds does not change: its book becomes its family's current one, its IDs move through the
- * maps, and a unit with VS Data wargear keeps the version it was chosen on. `translationOf`, for a loadout saved before the
- * copy the translations read, gives each unit the translation its owner is served as its own `vs`, as a converted list's
- * picks take theirs.
+ * Moves as a list it is added to does (`loadoutPicks`), so what it adds does not change; `translationOf` covers a loadout saved
+ * before the copy the translations read.
  */
 export function convertedLoadout(loadout: MovedLoadout, translationOf?: SavedPickTranslations): MovedLoadout {
   const rulesVersion = catalogueEditionId(loadout.catalogueId)
@@ -346,7 +317,7 @@ export function convertedLoadout(loadout: MovedLoadout, translationOf?: SavedPic
   return movedLoadoutSchema.parse({ catalogueId, pick, ...(loadout.joined ? { joined } : {}) })
 }
 
-/** Writes moved loadouts as the operator, 20 a transaction; a loadout changed since it was read is skipped and stays as it is. */
+/** Commits 20 a transaction and skips a loadout changed since it was read. */
 export async function sendLoadoutConversions(database: AppDatabase, conversions: LoadoutConversions) {
   const totals = { converted: 0, skipped: 0 }
   for (let offset = 0; offset < conversions.length; offset += ROSTER_CONVERSIONS_MAX) {

@@ -56,11 +56,7 @@ export const catalogueSourcesSchema = z.object({
   summaries: releaseSourceSchema.optional(),
 })
 
-/**
- * The sources a published snapshot's composition records (`baseSources`): those configured now, and the BSData
- * `definitions` and Battlemaster pins a snapshot from before the catalogue was built from VS Data alone carries, read
- * as history.
- */
+/** Also takes the BSData `definitions` and Battlemaster pins that older snapshots carry, read as history. */
 export const publishedSourcesSchema = catalogueSourcesSchema.extend({
   definitions: repositorySourceSchema.optional(),
   battlemaster: battlemasterSourceSchema.optional(),
@@ -68,9 +64,8 @@ export const publishedSourcesSchema = catalogueSourcesSchema.extend({
 
 export const SNAPSHOT_SOURCE_NAMES = ['icons', 'translations', 'summaries'] as const
 /**
- * Sources earlier published snapshots carry; they are read as history and never materialized again. `definitions` is
- * the BSData catalogue tree, which the rollback pin and every snapshot before it still hold; `battlemaster` the terrain
- * layouts snapshots held before VS Data drew the battlefields.
+ * Earlier published snapshots, the rollback pin included, still carry these; they are read as history and never
+ * materialized again.
  */
 export const RETIRED_SOURCE_NAMES = ['definitions', 'rules', 'marineCodex', 'points', 'datacards', 'battlemaster'] as const
 export type SnapshotSourceName = (typeof SNAPSHOT_SOURCE_NAMES)[number] | (typeof RETIRED_SOURCE_NAMES)[number]
@@ -78,7 +73,7 @@ export type SnapshotSourceName = (typeof SNAPSHOT_SOURCE_NAMES)[number] | (typeo
 export function isSnapshotSourceName(value: string): value is SnapshotSourceName {
   return [...RETIRED_SOURCE_NAMES, ...SNAPSHOT_SOURCE_NAMES].some((name) => name === value)
 }
-/** `historical` reads a published snapshot as history, passing over a source this code no longer has. */
+/** `historical` passes over a source this code no longer has. */
 export function revisionsOf(value: unknown, historical = false): Record<string, string> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('catalogue revisions are invalid')
   const revisions: Record<string, string> = {}
@@ -93,7 +88,6 @@ export function revisionsOf(value: unknown, historical = false): Record<string, 
   return revisions
 }
 
-/** A snapshot directory's `revision.json`, validated like every other revision record. */
 export const readRevisions = (directory: string, historical = false) =>
   revisionsOf(JSON.parse(fs.readFileSync(path.join(directory, 'revision.json'), 'utf8')), historical)
 

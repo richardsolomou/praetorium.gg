@@ -28,8 +28,7 @@ import { inSearchOrder, SEARCH_MIN_LENGTH } from '../../../core/referenceSearch'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '../../components/Dialog'
 import { ModuleLoadBoundary } from '../../components/ModuleLoadBoundary'
 
-// Shown only once search opens, so their datasheet and rules previews load then rather than with every page. New ones
-// ask for the code again after a failed download, which a `lazy` component never does.
+// Loaded once search opens; new ones ask for the code again after a failed download, which a `lazy` component never does.
 const searchParts = () => ({
   RecentSearches: lazy(() => import('./RecentSearches').then((module) => ({ default: module.RecentSearches }))),
   SearchResults: lazy(() => import('./SearchResults').then((module) => ({ default: module.SearchResults }))),
@@ -151,10 +150,8 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
     <GlobalSearchContext value={context}>
       {children}
       <Dialog open={open} onOpenChange={(next) => changeOpen(next)}>
-        {/*
-         * Fitted so a phone keeps the page in view, and pinned near the top so the keyboard leaves the results showing.
-         * From `sm` the results area keeps one height, so the field never moves as results come and go.
-         */}
+        {/* Pinned near the top so the keyboard leaves the results showing; from `sm` the results area keeps one height, so
+            the field never moves. */}
         <DialogContent
           fit
           showCloseButton={false}

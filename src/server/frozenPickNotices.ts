@@ -10,20 +10,18 @@ import { rosterFromRow } from './rosterPersistence'
 
 export type StoredRoster = ReturnType<typeof rosterFromRow>
 
-/** What a run reads beside the database, and what it sends through; without `send` it is a dry run. */
+/** Without `send` it is a dry run. */
 export type FrozenPickNoticeRun = {
   /**
-   * The list as its owner is served it (`servedRoster`): a pick served a published translation builds from VS Data and
-   * reads no record, though the capture kept one for it.
+   * A pick served a published translation builds from VS Data and reads no record, though the capture kept one for it.
    */
   serve: (roster: StoredRoster) => Promise<StoredRoster>
-  /** The list priced as the app prices it; null where its rules version doesn't load. */
+  /** Null where the list's rules version doesn't load. */
   price: (roster: StoredRoster) => { units: readonly { key: number }[] } | null
-  /** Keeps and pushes notices, answering how many were kept (`storeThenPush`). */
+  /** Answers how many notices were kept. */
   send?: (sent: readonly Notice[]) => Promise<number>
-  /** At most this many owners are sent a notice. */
   limit?: number
-  /** Why to stop before the next batch, if the run should. */
+  /** A reason to stop before the next batch. */
   stop?: () => string | undefined
 }
 
@@ -31,7 +29,7 @@ const ROSTERS_PER_PAGE = 500
 const OWNERS_PER_BATCH = 100
 const KIND = 'roster-units-to-reselect'
 
-/** A list's units that read from their kept record: kept for their own build, which the data no longer builds. */
+/** Units kept for their own build, which the data no longer builds. */
 export function keptUnitsOf(roster: StoredRoster, built: ReadonlySet<number>) {
   return roster.picks.flatMap((pick, key) => {
     const kept = built.has(key) ? undefined : servedFrozenPick(pick)
@@ -39,7 +37,7 @@ export function keptUnitsOf(roster: StoredRoster, built: ReadonlySet<number>) {
   })
 }
 
-/** One owner's notice: their lists most kept first, each with its units by name in list order, copies counted. */
+/** Lists most kept first, each with its units by name in list order, copies counted. */
 function noticeOf(userId: string, lists: readonly { id: string; name: string; units: readonly string[] }[]): Notice {
   const named = lists
     .toSorted((a, b) => b.units.length - a.units.length || a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
@@ -55,7 +53,7 @@ function noticeOf(userId: string, lists: readonly { id: string; name: string; un
   return { ...subject, actorId: '', recipientIds: [userId] }
 }
 
-/** Each active list, after `after` by ID, with `picksLike` only those whose picks match it. */
+/** `after` is a list ID, and `picksLike` keeps only lists whose picks match it. */
 async function rosterPage(database: AppDatabase, after: string, picksLike?: string) {
   const rows = await database
     .select()
@@ -76,7 +74,7 @@ async function rosterPage(database: AppDatabase, after: string, picksLike?: stri
   }))
 }
 
-/** Every active list in pages, with `picksLike` only those whose picks match it; archived lists send no notice. */
+/** Archived lists send no notice; `picksLike` keeps only lists whose picks match it. */
 export async function* activeRosters(database: AppDatabase, picksLike?: string) {
   let after: string | null = ''
   while (after !== null) {
@@ -86,7 +84,7 @@ export async function* activeRosters(database: AppDatabase, picksLike?: string) 
   }
 }
 
-/** The owners who already hold a notice of this kind, read or not, so a rerun tells nobody twice. */
+/** Read or not, so a rerun tells nobody twice. */
 async function alreadyTold(database: AppDatabase, userIds: readonly string[], kind: Notice['kind']) {
   const told = new Set<string>()
   for (const part of chunks(userIds, 1_000)) {
@@ -100,8 +98,8 @@ async function alreadyTold(database: AppDatabase, userIds: readonly string[], ki
 }
 
 /**
- * Tells each owner of `held` lists who doesn't hold a `kind` notice yet, one notice an owner in ID order, at most
- * `run.limit` of them. Without `run.send` it only counts; it sends in batches and checks `run.stop` before each.
+ * In owner ID order, at most `run.limit` owners; without `run.send` it only counts, and it checks `run.stop` before
+ * each batch.
  */
 export async function tellOwnersOnce<List extends { userId: string }>(
   database: AppDatabase,
@@ -128,15 +126,13 @@ export async function tellOwnersOnce<List extends { userId: string }>(
 }
 
 /**
- * Tells each owner, once, which of their active lists hold units that read from their kept record
- * (`FrozenPick`), because the data no longer builds them: one `roster-units-to-reselect` notice an owner. An owner who already
- * holds one is skipped, so a rerun sends none; Praetorium keeps a notice up to 90 days and 50 newer ones, so a rerun after
- * that could tell them again. Without `send` it only counts. It sends in batches and checks `stop` before each.
+ * One notice an owner for lists holding units the data no longer builds (`FrozenPick`); an owner who already holds one
+ * is skipped, so a rerun sends none unless the kept notice has aged out (90 days, or 50 newer ones).
  */
 export async function frozenPickNotices(database: AppDatabase, run: FrozenPickNoticeRun) {
   const counts = { lists: 0, units: 0, unpriced: 0 }
   const held: { userId: string; id: string; name: string; units: string[] }[] = []
-  // A text match finds the lists holding a kept record, as nothing else marks them.
+  // Nothing but the picks' text marks a list holding a kept record.
   for await (const { userId, roster: stored } of activeRosters(database, '%"frozen"%')) {
     const roster = await run.serve(stored)
     if (!roster.picks.some((pick) => servedFrozenPick(pick))) continue

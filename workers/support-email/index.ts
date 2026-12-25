@@ -1,10 +1,8 @@
 /**
- * Cloudflare Email Routing hands this Worker each message sent to a conversation's reply address on praetorium.gg. It
- * passes the message, untouched, to the server, which decides whether to add it to the conversation. The production
- * setup is in `docs/deployment.md`.
+ * Passes each Cloudflare Email Routing message, untouched, to the server, which decides whether it joins a conversation; the
+ * production setup is in `docs/deployment.md`.
  */
 
-/** The part of Cloudflare's `ForwardableEmailMessage` this Worker reads. */
 type IncomingEmail = {
   readonly to: string
   readonly raw: ReadableStream<Uint8Array>
@@ -37,11 +35,10 @@ export default {
       body: await new Response(message.raw).arrayBuffer(),
     })
     if (response.ok) return
-    // A refused message bounces at once (a permanent 5xx); a throw, such as while the server restarts, makes Email
-    // Routing answer with a temporary 4xx, so the sender's mail server tries again later.
+    // A refusal bounces at once (a permanent 5xx); a throw makes Email Routing answer a temporary 4xx, so the sender's mail
+    // server tries again.
     if (response.status === 403 || response.status === 404) return message.setReject(REFUSAL)
-    // Invocation logs are off (see wrangler.jsonc), so this console line, which names no address, is what Workers Logs
-    // keep of the failure.
+    // Invocation logs are off (see wrangler.jsonc), so this line, which names no address, is all Workers Logs keep.
     console.error(`Praetorium answered ${response.status}`)
     throw new Error(`Praetorium answered ${response.status}`)
   },

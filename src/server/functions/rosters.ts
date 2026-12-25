@@ -114,7 +114,8 @@ export const homeRosters = createServerFn({ method: 'GET' }).handler(() =>
         priceable.map(async (roster) => (factions.has(roster.catalogueId) ? null : instance.factionFor(roster.catalogueId))),
       )
       const rosters = priceable.map((roster, index) => {
-        // A list on a book the index leaves out, such as a base edition's bare book ID, is named as its own page names it.
+        // A list on a book the index leaves out, such as a base edition's bare book ID, is named as its own page names
+        // it.
         const faction = listFaction(factions, roster.catalogueId, found[index]) ?? found[index] ?? undefined
         return {
           roster: summaries[index]!,
@@ -128,10 +129,7 @@ export const homeRosters = createServerFn({ method: 'GET' }).handler(() =>
   ),
 )
 
-/**
- * Each list's total and label, by position: its price's total, or the catalogue's where pricing could not judge it, and
- * its name, or for an unnamed one saved before names were required, the label its units give it.
- */
+/** By position; an unnamed list saved before names were required takes the label its units give it. */
 async function shownTotals(rosters: readonly Parameters<typeof cachedRosterTotalsFor>[0][number][], prices: readonly RosterPrice[]) {
   const needing = rosters.filter((roster, index) => !roster.name || prices[index]!.points === null)
   const totals = await cachedRosterTotalsFor(needing)
@@ -148,10 +146,7 @@ const fieldedEntryIds = (roster: { catalogueId: string; picks: readonly RosterPi
   entryIds: roster.picks.map((pick) => currentEntryId(pick.entryId, pick.catalogueId ?? roster.catalogueId)),
 })
 
-/**
- * Datasheets the player's own unarchived rosters field, for their wishlist. Asked apart from `wishlistSuggestions`, so they
- * show without waiting on Discover's read of every public list.
- */
+/** Apart from `wishlistSuggestions`, so they show without waiting on Discover's read of every public list. */
 export const ownRosterSuggestions = createServerFn({ method: 'GET' }).handler(() =>
   rpc(() =>
     forSignedIn([], async (viewerId) => {
@@ -166,9 +161,9 @@ export const ownRosterSuggestions = createServerFn({ method: 'GET' }).handler(()
 )
 
 /**
- * Datasheets the lists Discover shows in the player's most-built armies, counting only unarchived rosters, field that none
- * of the player's rosters use, ranked by the share of those lists that field them. Discover's lists are taken even while it
- * cannot read them all, as some are enough to suggest from.
+ * Ranked by the share of Discover's lists in the player's most-built armies that field each datasheet and counting only
+ * unarchived rosters as the player's; Discover's lists are taken even while it cannot read them all, as some are enough
+ * to suggest from.
  */
 export const wishlistSuggestions = createServerFn({ method: 'GET' }).handler(() =>
   rpc(() =>
@@ -205,18 +200,14 @@ export const wishlistSuggestions = createServerFn({ method: 'GET' }).handler(() 
 )
 
 /**
- * The lists a player has published, for anybody reading their profile.
- *
- * Totalled here rather than in the service, because a total needs the catalogue and
- * a listing does not. The picks never leave the server: the summaries the library
- * row draws carry a unit count, and the points and label come back beside them.
+ * Totalled here rather than in the service, because a total needs the catalogue and a listing does not; the picks never
+ * leave the server.
  */
 export const playerRosters = createServerFn({ method: 'GET' })
   .validator(userSchema)
   .handler(({ data }) =>
     rpc(async () => {
       const { summaries, priceable } = await app().service.rosterService.publicRosters(data.userId)
-      // Every list here is public, so its price is read as anybody's.
       const prices = await rosterPricesFor(
         priceable.map((roster) => ({ ...roster, userId: data.userId })),
         null,
@@ -227,9 +218,8 @@ export const playerRosters = createServerFn({ method: 'GET' })
   )
 
 /**
- * How many lists a discovery tab holds under each value of its filters, over the whole tab, so a choice can say it finds
- * none before it is chosen. Null when the tab is too large to count whole. Only a page from before `rosterViewCounts`
- * still asks, while a deploy rolls out or back.
+ * Only a page from before `rosterViewCounts` asks this, while a deploy rolls out or back; null when the tab is too
+ * large to count whole.
  */
 export const rosterDiscoveryCounts = createServerFn({ method: 'GET' })
   .validator(discoveryCountsSchema)
@@ -258,24 +248,19 @@ export const rosterDiscoveryCounts = createServerFn({ method: 'GET' })
     }),
   )
 
-/**
- * How many lists the Friends, Public or Played tab holds under each value of its filters beside the others in use, or null
- * while it cannot count them all.
- */
+/** Counted beside the other filters in use; null while the tab cannot count them all. */
 export const rosterViewCounts = createServerFn({ method: 'GET' })
   .validator(rosterViewCountsSchema)
   .handler(({ data }) => rpc(async () => rosterViewCountsFor(data, await currentUserId())))
 
-/** How many lists Discover holds under each value of its filters beside the others in use, or null while it is too large to count. */
+/** Counted beside the other filters in use; null while Discover is too large to count. */
 export const discoverCounts = createServerFn({ method: 'GET' })
   .validator(discoverCountsSchema)
   .handler(({ data }) => rpc(async () => discoverCountsFor(data, await currentUserId())))
 
 /**
- * Public rosters, most recently saved first, with their owner's name and whether the current
- * data can field them: other players' for anyone, or a signed-in player's friends'. A rare page
- * can come back short, when a saved ID read against current data falls outside the filter; its
- * cursor still continues.
+ * Most recently saved first; a rare page can come back short, when a saved ID read against current data falls outside
+ * the filter, and its cursor still continues.
  */
 export const discoverRosters = createServerFn({ method: 'GET' })
   .validator(rosterDiscoverySchema)
@@ -285,7 +270,6 @@ export const sharedRoster = createServerFn({ method: 'GET' })
   .validator(rosterIdSchema)
   .handler(({ data }) => rpc(async () => app().service.rosterService.sharedRoster(data.id, await currentUserId())))
 
-/** A reader's access to a roster, with the variant group its owner can switch between. */
 async function rosterAccessDetails(access: NonNullable<Awaited<ReturnType<RosterService['rosterAccess']>>>, userId: string | null) {
   const owned = access.editable && userId
   const [variants, differences] = await Promise.all([
@@ -307,19 +291,15 @@ export const rosterAccess = createServerFn({ method: 'GET' })
   .validator(rosterIdSchema)
   .handler(({ data }) => rpc(() => accessibleRoster(data)))
 
-/** Every list in the reader's own variant group of a roster, priced, with one row per datasheet across them; null for anyone else's. */
+/** Null for a roster that is not the reader's own. */
 export const rosterVariantComparison = createServerFn({ method: 'GET' })
   .validator(rosterComparisonSchema)
   .handler(({ data }) => rpc(() => forSignedIn(null, (userId) => variantGroupComparison(userId, data.id, data.against))))
 
-/**
- * How many recorded data updates a saved list is compared against, newest first. A list
- * untouched for longer than this many updates is only told about the most recent.
- */
+/** A list untouched for longer than this many updates is only told about the most recent. */
 const CHANGE_SETS_READ = 50
 const CHANGED_COUNT_BATCH_SIZE = 2
 
-/** Points, legality and changes for the bounded set of library rows currently shown. */
 export const savedRosterPage = createServerFn({ method: 'GET' })
   .validator(rosterIdsSchema)
   .handler(({ data }) =>
@@ -349,7 +329,6 @@ export const savedRosterPage = createServerFn({ method: 'GET' })
     ),
   )
 
-/** How often each of the player's lists has been played to the end, and how those battles went. */
 export const savedRosterPlays = createServerFn({ method: 'GET' }).handler(() =>
   rpc(() =>
     forSignedIn([], async (id): Promise<RosterPlayHistory[]> => {
@@ -372,16 +351,14 @@ export const savedRosterPlays = createServerFn({ method: 'GET' }).handler(() =>
   ),
 )
 
-/** The player's lists a data update changed since their last save, leaving out the updates the player cleared from the notice. */
+/** Leaves out the updates the player cleared from the notice. */
 export const savedRosterChangedIds = createServerFn({ method: 'GET' }).handler(() =>
   rpc(() => forSignedIn([], async (id): Promise<string[]> => (await changedRosterIds(id)).ids)),
 )
 
 /**
- * Clears the data update notice for every one of the player's lists at once, without touching a list; the player's other
- * devices are told to read the count again. It comes back only when a later update changes one of them. `ids` are the
- * lists the notice showed: an update recorded since the count was read can change others, so the notice is cleared only
- * when it would point at no list the player has not been shown, and otherwise answers the lists to show instead.
+ * `ids` are the lists the notice showed: an update recorded since can change others, so the notice is cleared only when
+ * it would point at no list the player has not been shown, and otherwise answers the lists to show instead.
  */
 export const clearRosterUpdates = createServerFn({ method: 'POST' })
   .validator(clearRosterUpdatesSchema)
@@ -397,7 +374,7 @@ export const clearRosterUpdates = createServerFn({ method: 'POST' })
     }),
   )
 
-/** The player's changed lists, with when the newest update they were counted from was recorded. */
+/** With when the newest update they were counted from was recorded. */
 async function changedRosterIds(userId: string): Promise<{ ids: string[]; newest?: number }> {
   const instance = app()
   const history = (await instance.catalogueHistoryFor()) ?? []
@@ -436,7 +413,7 @@ async function changedRosterIds(userId: string): Promise<{ ids: string[]; newest
   return { ids: changed, newest }
 }
 
-/** The recorded data updates since a list was saved that reached something it holds. */
+/** Only updates that reached something the list holds. */
 async function changesSinceSaved(
   roster: Parameters<typeof cachedRosterPrice>[0] & { updatedAt: number },
   priced: Awaited<ReturnType<typeof cachedRosterPrice>>,
@@ -471,7 +448,7 @@ export const rosterChanges = createServerFn({ method: 'GET' })
     }),
   )
 
-/** What moving this list from a retired rules version changed, for its owner; nothing for anyone else or a list never moved. */
+/** For its owner; nothing for anyone else or a list never moved. */
 export const rosterConversion = createServerFn({ method: 'GET' })
   .validator(rosterIdSchema)
   .handler(({ data }) => rpc(() => forSignedIn(null, (userId) => app().repository.rosterConversion(data.id, userId))))
@@ -488,15 +465,12 @@ export const saveRoster = createServerFn({ method: 'POST' })
     }),
   )
 
-/**
- * Armies from finished battles anyone may watch, newest first, with their player and whether the
- * rules version they were fielded under fields them with today's data. Picks stay on the server.
- */
+/** Finished battles anyone may watch, newest first; picks stay on the server. */
 export const discoverPlayedArmies = createServerFn({ method: 'GET' })
   .validator(playedArmiesSchema)
   .handler(({ data }) => rpc(async () => playedArmiesPage(await currentUserId(), data)))
 
-/** An army from a finished battle, as a roster that would copy it; nothing is saved. */
+/** Nothing is saved. */
 async function playedArmyCopy(data: { token: string; playerId: string }) {
   const army = await app().service.battleFeedService.playedArmy(data.token, data.playerId)
   if (!army) throw new Response('That army is no longer available to copy.', { status: 404 })
@@ -516,7 +490,6 @@ async function playedArmyCopy(data: { token: string; playerId: string }) {
   })
 }
 
-/** A new roster holding an army from a finished battle the player may watch. The battle is not changed. */
 export const copyPlayedArmy = createServerFn({ method: 'POST' })
   .validator(playedArmySchema)
   .handler(({ data }) =>
@@ -532,7 +505,7 @@ export const copyPlayedArmy = createServerFn({ method: 'POST' })
     }),
   )
 
-/** A played army as a visitor's copy would hold it, which their device keeps rather than an account. */
+/** A visitor's copy, which their device keeps rather than an account. */
 export const playedArmyDraft = createServerFn({ method: 'GET' })
   .validator(playedArmySchema)
   .handler(({ data }) => rpc(async () => playedArmyCopy(data)))
@@ -599,7 +572,6 @@ export const rosterLoans = createServerFn({ method: 'GET' })
     }),
   )
 
-/** Rosters friends have lent this player, with the points and legality their cards show. */
 export const rostersLentToMe = createServerFn({ method: 'GET' }).handler(() =>
   rpc(() =>
     forSignedIn([], async (id) => {
@@ -655,7 +627,7 @@ export const splitRosterVariant = createServerFn({ method: 'POST' })
     }),
   )
 
-/** Applies one library action to several of the player's rosters together, or to none of them. */
+/** Applies to all of the rosters or to none. */
 export const changeRosters = createServerFn({ method: 'POST' })
   .validator(rosterBatchSchema)
   .handler(({ data }) =>
@@ -667,11 +639,7 @@ export const changeRosters = createServerFn({ method: 'POST' })
     }),
   )
 
-/**
- * Reads a Praetorium, BattleBase or New Recruit text export into picks this instance
- * can price. Anything that cannot be placed is named in the answer rather than dropped
- * quietly.
- */
+/** Anything that cannot be placed is named in the answer rather than dropped quietly. */
 export const importRoster = createServerFn({ method: 'POST' })
   .validator(importRosterSchema)
   .handler(({ data }) =>
@@ -728,7 +696,7 @@ export const exportRoster = createServerFn({ method: 'POST' })
     }),
   )
 
-/** The signed-in player's saved unit loadouts; a visitor has none. */
+/** A visitor has none. */
 export const unitLoadouts = createServerFn({ method: 'GET' }).handler(() =>
   rpc(() => forSignedIn([], (id) => app().service.rosterService.unitLoadouts(id))),
 )

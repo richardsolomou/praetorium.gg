@@ -1,14 +1,9 @@
 /**
- * Runs the conformance suite each pinned VS Data release ships against what Praetorium computes itself, as its two readers
- * of a release answer it. A list prices and names its units from the release's construction file (`priceVsUnit`,
- * `pointsAt`), on every pinned release. The catalogue of a rules version still offered reads the field manual's tables
- * (`vsPointsIn`) and the redirects its compaction keeps (`compactVsDataRelease`). A suite's roster fixtures run in VS
- * Data's own CI, since the checker that answers them is VS Data's.
+ * Runs the conformance suite each pinned VS Data release ships against Praetorium's two readers of it: a list's construction
+ * file (`priceVsUnit`, `pointsAt`) and the catalogue's compacted tables (`vsPointsIn`, `compactVsDataRelease`). It downloads the
+ * releases, so it needs no snapshot; VS Data's own CI runs the roster fixtures.
  *
- *   pnpm tsx scripts/vsDataConformance.ts [--suites <directory>]
- *
- * It downloads the pinned releases and builds from them with this checkout's code, so it needs no catalogue snapshot.
- * `--suites` reads the suites from a directory instead of from the releases, to try one no release ships yet.
+ *   pnpm tsx scripts/vsDataConformance.ts [--suites <directory>]    the suites to try instead of the releases' own
  */
 import { hash } from 'node:crypto'
 import fs from 'node:fs'
@@ -32,15 +27,15 @@ import { mfmPrice } from '../src/shared/mfm'
 import { type VsDataSummariesFile, vsDataKey } from '../src/shared/vsData'
 import { bookOfKey, datasheetOf, idsIn, vsMfmUnit } from '../src/shared/vsDataPoints'
 
-/** The kinds each reader answers, of each of which it has to pass at least one on every release it reads. */
+/** Each reader has to pass at least one of each of its kinds on every release it reads. */
 const COVERED = ['points', 'redirect']
 
 type PointsRef = Parameters<NonNullable<Implementation['points']>>[0]['ref']
 type UnitRef = Extract<PointsRef, { kind: 'unit' }>
 
 /**
- * The faction whose army a unit fixture is priced in: its own, or for a price it has only as an ally, an army that takes
- * Imperial Agents. Undefined for a price a Detachment gives it, which no reader here asks for.
+ * A price a unit has only as an ally needs an army that takes Imperial Agents; undefined for a price a Detachment gives it,
+ * which no reader asks for.
  */
 function armyOf({ faction, composition }: UnitRef) {
   if (composition?.startsWith('as ')) return 'astra-militarum'
@@ -50,7 +45,6 @@ function armyOf({ faction, composition }: UnitRef) {
 const { values } = parseArgs({ options: { suites: { type: 'string' } } })
 const readJson = <T>(file: string) => JSON.parse(fs.readFileSync(file, 'utf8')) as T
 
-/** The suite `release` ships, checked against its `SHA256SUMS`. */
 async function suiteOf(release: ReleaseArchive, line: string, version: string): Promise<Suite> {
   const asset = conformanceAsset(line, version)
   if (values.suites) return readJson(path.join(values.suites, `${line}.json`))
@@ -66,7 +60,6 @@ async function suiteOf(release: ReleaseArchive, line: string, version: string): 
   return JSON.parse(text) as Suite
 }
 
-/** What a list reads of the release whose construction file is `file`: a pick's price, and the unit a saved ID stands for. */
 function lists(file: string): Implementation {
   const definitions = vsDataDefinitions(readJson<VsDataConstruction>(file))
   return {
@@ -100,7 +93,6 @@ function lists(file: string): Implementation {
   }
 }
 
-/** What the catalogue of the rules version `line` shows: its price tables, and the record a retired one reads as. */
 function catalogue(directory: string, line: string): Implementation {
   const base = baseRulesVersionIn(directory)
   const edition = line === base ? undefined : line
@@ -129,8 +121,7 @@ function catalogue(directory: string, line: string): Implementation {
       return { points: (table && mfmPrice(table, ref.models, ref.copy ?? 1)) ?? undefined }
     },
     redirect({ ref, expect }) {
-      // Compaction keeps units and rule summaries. It keeps an ID split into several only by the unit that reads it, which
-      // a fixture doesn't name.
+      // Compaction keeps an ID split into several only by the unit that reads it, which a fixture doesn't name.
       if ((ref.kind !== 'unit' && ref.kind !== 'ability') || expect.ids.length > 1) return undefined
       const key = vsDataKey(ref)
       const found =
@@ -145,7 +136,6 @@ function catalogue(directory: string, line: string): Implementation {
 const counts = (outcomes: readonly Outcome[]) =>
   [...countBy(outcomes, ({ kind }) => kind)].map(([kind, count]) => `${count} ${kind}`).join(', ') || 'none'
 
-/** Prints how a reader answers a release's suite, and returns whether it answers every fixture it covers right. */
 function passes(title: string, suite: Suite, reader: Implementation) {
   const report = runConformance(suite, reader)
   console.log(`${title}: passed ${counts(report.passed)}; skipped ${counts(report.skipped)}; failed ${counts(report.failed)}`)

@@ -10,7 +10,6 @@ export type ConstructionDetachment = {
   dispositions: string[]
   globallyValid: boolean
 }
-/** A card names its detachment and itself. */
 export const descriptionKey = (detachment: string, name: string) => `${routeSlug(canonicalDetachmentName(detachment))}|${cardName(name)}`
 /** The source's own faction name and the catalogue name already declared for it. */
 export const datacardsFactionKeys = (name: string) => new Set([routeSlug(name), routeSlug(catalogueFactionName(name))])

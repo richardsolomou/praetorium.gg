@@ -57,7 +57,6 @@ import {
   type SimulatorContext,
 } from './simulatorSession'
 
-/** A side's roster with that roster's current contents; null when the roster or its unit is gone. */
 function savedRosterSide(side: SessionSide, roster: CombatRoster | null, name: string): CombatRoster | null {
   if (!roster || roster.catalogueId !== side.catalogueId) return null
   const { pickIndex, unitIndex, ...source } = side.roster!
@@ -68,13 +67,12 @@ function savedRosterSide(side: SessionSide, roster: CombatRoster | null, name: s
   if (index < 0) return null
   if (unitIndex !== undefined && roster.battle?.units[unitIndex]?.available && unitPick(roster, unitIndex) === index)
     return { ...roster, pickIndex: unitIndex, saved: { source, name } }
-  // A live battle army keeps its own surviving unit as the fallback, so a unit destroyed while the simulator is open
-  // hands the side to a unit still standing.
+  // A live battle army keeps its own surviving unit as the fallback, so a unit destroyed while the
+  // simulator is open hands the side to one still standing.
   if (roster.battle?.units[index]?.available === false) return { ...roster, saved: { source, name } }
   return { ...roster, pickIndex: index, saved: { source, name } }
 }
 
-/** The standalone page keeps its matchup in the URL, so a link reopens the same calculation. */
 /** `shared` is the setup it opens with; each change after is reported through `onShare`. */
 export const CombatSimulator = memo(function CombatSimulator({
   shared,
@@ -83,7 +81,6 @@ export const CombatSimulator = memo(function CombatSimulator({
 }: {
   shared?: string
   onShare: (shared: string | undefined) => void
-  /** The reference page that opened the simulator, if one did. */
   reference?: 'datasheet'
 }) {
   // A restored matchup opens as a new simulation, as a link would.
@@ -144,11 +141,6 @@ export const CombatSimulator = memo(function CombatSimulator({
   )
 })
 
-/**
- * The simulator wherever it opens: a unit matchup whose sides can field any datasheet or any unit of any roster the
- * player can open, or a comparison of whole rosters. The page keeps it in its address; a dialog keeps it in memory and
- * lists the rosters of the place it opened from first.
- */
 export function SimulatorBody({
   entryPoint = 'standalone',
   initial,
@@ -165,15 +157,11 @@ export function SimulatorBody({
   onComparingChange,
   footer,
 }: {
-  /** Where the simulator opened, for its telemetry. */
   entryPoint?: 'standalone' | 'roster' | 'battle'
-  /** The unit matchup it opens with. */
   initial?: SessionState | null
-  /** The rosters each side of the comparison starts with, until the player chooses their own. */
   initialRosters?: { attacker: readonly string[]; defender: readonly string[] }
   startWithRosters?: boolean
   context?: SimulatorContext
-  /** Where the comparison remembers its last rosters. */
   sessionKey?: string
   /** Changes as a battle's armies take losses, so the comparison follows them. */
   liveKey?: string
@@ -193,7 +181,6 @@ export function SimulatorBody({
     onComparingChange?.(comparing)
   }
   const [session, setSession] = useState(() => ({ key: 0, state: initial ?? null }))
-  // By the side's place among the two sides, then the units attacking after them.
   const rosterRequests = useRef<number[]>([])
   const newRequest = (index: number) => (rosterRequests.current[index] = (rosterRequests.current[index] ?? 0) + 1)
   const [problem, setProblem] = useState<string | null>(null)
@@ -326,7 +313,6 @@ export function SimulatorBody({
     else setProblem('That roster could not be opened.')
   }
   const swapped = linked?.swapped ?? false
-  /** What a side fields in the unit matchup, as the side pickers name it. */
   const unitChoice = (index: 0 | 1) => {
     const side = linked?.sides[index]
     if (!side) return SINGLE_UNIT
@@ -438,15 +424,14 @@ export function SimulatorBody({
           field: (attacker, defender) => void fieldUnits(attacker, defender),
         },
         matchup: (
-          // The rule above the simulator already sits over the matchup, so its own first rule is left off.
           <div className="space-y-6 [&>[aria-label='Combat_matchup']>:first-child]:border-t-0">
             {problem ? <output className="block text-sm text-dim">{problem}</output> : null}
             {loadingRoster || offered.pending ? (
               <p className="part p-4 text-sm text-dim">{loadingRoster ? 'Loading roster…' : 'Loading units…'}</p>
             ) : (
               <CombatSimulatorMatchup
-                // A side whose roster is gone, such as a battle army with nothing left standing, mounts empty rather
-                // than keeping its last unit as a lone unit.
+                // A side whose roster is gone mounts empty rather than keeping its last unit as a lone
+                // unit.
                 key={`${session.key}:${emptied}`}
                 source={entryPoint}
                 roster={sides?.[0]?.roster}
@@ -479,7 +464,6 @@ export function SimulatorBody({
   )
 }
 
-/** A unit attacking after the first: what it opened with, and what its card last reported. */
 type OtherSlot = OtherAttacker & { key: number; roster?: CombatRoster; report?: OtherAttackerReport }
 const otherSide = ({ side, report }: OtherSlot) => (report ? report.shared : side)
 
@@ -501,13 +485,11 @@ export function CombatSimulatorMatchup({
   source?: 'standalone' | 'roster' | 'battle'
   roster?: CombatRoster
   opponentRoster?: CombatRoster
-  /** Each side's way into the rosters the player can open. */
   firstRosters?: RosterNavigation
   secondRosters?: RosterNavigation
   otherRosters?: (index: number) => RosterNavigation
   /** Units after the first changed places, so a roster still opening for any of them no longer has one. */
   onOthersReordered?: () => void
-  /** The roster a side names, with its current contents. */
   fieldedRoster?: (side: SessionSide | null) => CombatRoster | undefined
   inDialog?: boolean
   initial?: SessionState | null

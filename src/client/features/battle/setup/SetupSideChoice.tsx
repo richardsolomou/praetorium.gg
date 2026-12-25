@@ -6,17 +6,7 @@ import { CHOOSABLE, CHOSEN } from './chrome'
 
 const NONE_EMPTY: { index: number; name: string }[] = []
 
-/**
- * Pick a side, for the two questions setup asks about one.
- *
- * The legend is the name this is found by and nothing more: the dialog around it has
- * already asked the question, so printing it again over the two cards would say
- * everything on the screen twice.
- *
- * Each card carries who is on the side and what they brought, because these are
- * questions about the armies facing each other and a side name alone is not enough
- * to answer one at a table where nobody has memorised the seating.
- */
+/** The legend is only the name this is found by: the dialog around it has already asked the question. */
 export function SetupSideChoice({
   label,
   sides,
@@ -28,10 +18,8 @@ export function SetupSideChoice({
 }: {
   label: string
   sides: Side[]
-  /** Sides nobody sits on yet, by the name the page gives them, which the table may still answer for. */
   empty?: { index: number; name: string }[]
   chosen: number | null
-  /** What each side becomes once one is picked: the one picked, then the other. */
   roles: { chosen: string; other: string }
   disabled: boolean
   onChoose: (index: number) => void
@@ -55,7 +43,6 @@ export function SetupSideChoice({
               }`}
               onClick={() => onChoose(side.index)}
             >
-              {/* Unlinked throughout: the card itself is the control. */}
               {'name' in side ? (
                 <span className="text-sm font-semibold text-dim">{side.name}</span>
               ) : (

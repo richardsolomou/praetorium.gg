@@ -3,7 +3,7 @@ import { currentReference, referenceData, referenceRead, savedQuery } from '../o
 
 export const SSR_STALE_TIME = 30_000
 
-/** Rejects a missing page so TanStack Query reports a failed read and keeps the last good pages instead of caching it. */
+/** Rejects a missing page, so TanStack Query keeps the last good pages instead of caching it. */
 export function requirePage<T>(feed: string) {
   return (page: T | null | undefined): T => {
     if (page == null) throw new Error(`The ${feed} returned no page.`)
@@ -11,7 +11,7 @@ export function requirePage<T>(feed: string) {
   }
 }
 
-/** Downloaded reference data stays fresh for as long as the service still publishes its revision. */
+/** A download's data stays fresh for as long as the service still publishes its revision. */
 export const referenceStaleTime = () => (currentReference() ? Infinity : SSR_STALE_TIME)
 
 export function referenceQuery<T>(key: readonly unknown[], online: () => Promise<T>, previousKey?: readonly unknown[]) {

@@ -19,16 +19,13 @@ export function canonicalDetachmentName(name: string) {
   return ALIASES.find(([alias]) => routeSlug(alias) === slug)?.[1] ?? name
 }
 
-/** Every name a detachment goes by, so a list exported under another spelling still finds it. */
+/** So a list exported under another spelling still finds it. */
 export function detachmentNameVariants(name: string) {
   const canonical = canonicalDetachmentName(name)
   const aliases = ALIASES.filter(([, target]) => routeSlug(target) === routeSlug(canonical)).map(([alias]) => alias)
   return [...new Set([name, canonical, ...aliases])]
 }
 
-/**
- * Whether a Detachment page's slug answers to `requested`: its own, or one an alias of its name gives, so an address under
- * another source's spelling, as `brood-brother-auxilia` for VS Data's Brood Brothers Auxilia, still finds it.
- */
+/** An alias answers too, so an address under another source's spelling, as `brood-brother-auxilia`, still finds the page. */
 export const answersToDetachmentSlug = (slug: string, requested: string) =>
   slug === requested || routeSlug(canonicalDetachmentName(slug)) === routeSlug(canonicalDetachmentName(requested))

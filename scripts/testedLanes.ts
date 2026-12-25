@@ -1,13 +1,9 @@
 /**
- * Which CI lanes a merge to main can skip, because the merged pull request's own run already passed them in full on the
- * same files. `ci-scope.yml` runs both commands on a push to main, and any failure or missing answer runs every lane.
+ * Which CI lanes a push to main can skip because the merged pull request's run passed them in full on the same files; any
+ * failure or missing answer runs every lane.
  *
- * `node scripts/testedLanes.ts find` sets `id` to that run. GitHub, not the run, says what the run tested: it records the
- * merge commit a run took its workflow files from, and that commit has to hold HEAD's tree on HEAD's own parents. A pull
- * request that edits CI, or the code that decides here, finds none, since its edit could leave a lane out of both runs.
- *
- * `node scripts/testedLanes.ts lanes <run>` sets `lanes` to those it passed in full. A pull request narrows some lanes to
- * its change, so this asks each lane's own selection again, on the same two commits, and leaves out a narrowed lane.
+ *   node scripts/testedLanes.ts find           sets `id` to that run, by GitHub's record of the merge commit it tested; an edit to CI or this script finds none
+ *   node scripts/testedLanes.ts lanes <run>    sets `lanes`, asking each lane's own selection again so a narrowed one is left out
  */
 import { execFile } from 'node:child_process'
 import { appendFileSync } from 'node:fs'
@@ -42,7 +38,7 @@ async function github<T>(path: string) {
   return (await response.json()) as T
 }
 
-/** The merge commit a pull request's run tested, or null when the run is no evidence for main. */
+/** Null when the run is no evidence for main. */
 function testedCommit(run: Run, head: string, repository: string) {
   if (run.path !== '.github/workflows/ci.yml' || run.event !== 'pull_request' || run.conclusion !== 'success') return null
   if (run.head_sha !== head || run.head_repository?.full_name !== repository) return null
@@ -55,8 +51,8 @@ function testedCommit(run: Run, head: string, repository: string) {
 }
 
 /**
- * This script, the selections it runs and what they import. What a selection reads, such as `e2e/selection.json`, gives
- * the pull request's run and this script the same answer, so it isn't listed.
+ * This script, the selections it runs and what they import; what a selection reads gives the pull request's run the same answer,
+ * so it isn't listed.
  */
 export const DECIDING_FILES = [
   'scripts/ciScope.ts',
@@ -77,7 +73,6 @@ export const DECIDING_FILES = [
 
 const editsCi = (file: string) => DECIDING_FILES.includes(file) || CI_FILES.test(file)
 
-/** The passed run that tested `tree` as the merge of `parents`, or null. */
 async function findRun(tree: string, parents: readonly string[]) {
   const repository = requiredEnv('GITHUB_REPOSITORY')
   const head = parents[1]
@@ -95,7 +90,6 @@ async function findRun(tree: string, parents: readonly string[]) {
   return null
 }
 
-/** What the lanes' own selections answer for the change: whether each ran in full on the pull request. */
 export type Selected = { runtime: boolean; points: boolean; e2e: string; integration: { changed: string[]; all: string[] } }
 
 export function lanesPassedInFull(jobs: readonly Job[], { runtime, points, e2e, integration }: Selected): Lane[] {
@@ -123,7 +117,6 @@ async function select(command: string, args: string[]) {
     BASE_SHA: git('.', 'rev-parse', 'HEAD^1').trim(),
     HEAD_SHA: git('.', 'rev-parse', 'HEAD').trim(),
     GITHUB_OUTPUT: '',
-    // They read the repository alone.
     GH_TOKEN: '',
   }
   return (await execute(command, args, { env, maxBuffer: 64 * 1024 * 1024 })).stdout
@@ -131,7 +124,7 @@ async function select(command: string, args: string[]) {
 
 const value = (output: string, key: string) => new RegExp(`^${key}=(.*)$`, 'm').exec(output)?.[1] ?? ''
 
-/** The integration suites Vitest would run, as `<project> <file>`. */
+/** As `<project> <file>`. */
 async function suites(...args: string[]) {
   const list = ['exec', 'vitest', 'list', '--config', 'vitest.integration.config.ts', '--filesOnly', '--json', ...args]
   const listed = JSON.parse(await select('pnpm', list)) as { file: string; projectName: string }[]
@@ -146,7 +139,6 @@ async function selections(): Promise<Selected> {
     select('node', ['scripts/ciScope.ts']),
     select('node', ['scripts/laneScope.ts', 'points']),
     select('node', ['scripts/laneScope.ts', 'e2e']),
-    // As CHANGED in ci-integration.yml.
     suites('--changed', 'HEAD^1'),
     suites(),
   ])

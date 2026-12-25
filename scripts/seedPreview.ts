@@ -66,7 +66,6 @@ type PreviewRoster = {
   picks: readonly RosterPick[]
 }
 
-/** Four distinct factions split between Strike Force and Incursion rosters. */
 const PREVIEW_PLAYER_ROSTERS: readonly PreviewRoster[] = [
   {
     id: 'preview-necrons-cursed-skyshroud',
@@ -161,7 +160,6 @@ const PREVIEW_PLAYER_ROSTERS: readonly PreviewRoster[] = [
   },
 ]
 
-/** Four more factions for the second interactive login. */
 const PREVIEW_OPPONENT_ROSTERS: readonly PreviewRoster[] = [
   {
     id: 'preview-opponent-orks',
@@ -251,8 +249,8 @@ const PREVIEW_OPPONENT_ROSTERS: readonly PreviewRoster[] = [
 ]
 
 /**
- * A seeded roster as the builder fields it today: each datasheet it adds as a VS Data pick is one, at the seeded size and
- * keeping the seeded Warlord, so the seeded lists draw what a new list draws.
+ * Fields each datasheet the builder adds as a VS Data pick as one, at the seeded size and Warlord, so the seeded lists draw what
+ * a new list draws.
  */
 function fieldedAsVs(roster: PreviewRoster, catalogue: LoadedCatalogue): PreviewRoster {
   const definitions = vsDefinitionsOf(catalogue)
@@ -273,7 +271,7 @@ function fieldedAsVs(roster: PreviewRoster, catalogue: LoadedCatalogue): Preview
     const { unit: _unit, models = {}, options = {}, ...held } = sized
     return { ...rest, vs: { ...held, models, options, ...(warlord ? { warlord } : {}) } }
   })
-  // A VS Data list names its Warlord, as the builder does for the first character added, where the seed names none.
+  // The builder names the first character added as Warlord where the seed names none.
   if (picks.some((pick) => pick.vs?.warlord || Object.values(pick.toggles ?? {}).some(Boolean))) return { ...roster, picks }
   const first = picks.findIndex((pick) => {
     const unit = pick.vs && vsUnitIdOf(catalogue, roster.catalogueId, pick.entryId)
@@ -294,14 +292,10 @@ const PREVIEW_ROSTERS: readonly PreviewRoster[] = [
   ...PREVIEW_OPPONENT_ROSTERS.map((roster) => rosterCopy(roster, roster.id.replace('preview-opponent-', 'preview-'))),
 ]
 
-/**
- * A top tournament list from each faction, as the winning lists import them, so the preview player has real lists to
- * try changes against. Each keeps its units, sizes and wargear; the player's own title for it is left out. Browser tests
- * leave them out: loading every faction's catalogue for them stalls the shared test server.
- */
+/** Browser tests leave them out: loading every faction's catalogue for them stalls the shared test server. */
 const PREVIEW_TOURNAMENT_ROSTERS: readonly PreviewRoster[] =
-  // Through `unknown`: TypeScript gives each pick's `vs.models` the other picks' model keys as `undefined`, which a
-  // `Record<string, number>` refuses.
+  // TypeScript gives each pick's `vs.models` the other picks' model keys as `undefined`, which a `Record<string, number>`
+  // refuses.
   process.env.LOCAL_TEST_MODE === 'true' ? [] : (tournamentLists as unknown as readonly PreviewRoster[])
 
 const PREVIEW_ALLY_ROSTERS: readonly PreviewRoster[] = [
@@ -316,7 +310,7 @@ const PREVIEW_RIVAL_ROSTERS: readonly PreviewRoster[] = [
   rosterCopy(PREVIEW_OPPONENT_ROSTERS[0]!, 'preview-rival-orks'),
 ]
 
-/** Two players who know each other but not the preview login, so its public feed has strangers in it. */
+/** They know each other but not the preview login, so its public feed has strangers in it. */
 const PREVIEW_STRANGER_ROSTERS: readonly PreviewRoster[] = [
   rosterCopy(PREVIEW_OPPONENT_ROSTERS[2]!, 'preview-stranger-aeldari'),
   rosterCopy(PREVIEW_PLAYER_ROSTERS[0]!, 'preview-stranger-necrons'),
@@ -327,7 +321,6 @@ const PREVIEW_WANDERER_ROSTERS: readonly PreviewRoster[] = [
   rosterCopy(PREVIEW_PLAYER_ROSTERS[2]!, 'preview-wanderer-astra-militarum'),
 ]
 
-/** Each crowd player brings two Strike Force lists, so their games spread across the factions. */
 const STRIKE_FORCE_ROSTERS = [...PREVIEW_PLAYER_ROSTERS, ...PREVIEW_OPPONENT_ROSTERS].filter((roster) => roster.limit === 2_000)
 const PREVIEW_CROWD_ACCOUNTS = PREVIEW_CROWD.map((player, index) => ({
   ...player,
@@ -392,7 +385,7 @@ export async function seedPreview(providedSnapshots?: PreviewSnapshots) {
   }
 }
 
-/** Reads everything the seeded data feeds, as each account, so a read the seeded data breaks fails the seed. */
+/** A read the seeded data breaks fails the seed. */
 async function readBack(repository: ProductRepository, product: ProductOperator, userIds: readonly string[]) {
   const page = { limit: 100 }
   const service = new PraetoriumService(repository, Date.now, () => 0)
@@ -458,7 +451,6 @@ async function readBack(repository: ProductRepository, product: ProductOperator,
     await repository.friendSealedEventRosters(userId)
     const rosters = await repository.rosterSummariesByUser(userId)
     await repository.rostersByUser(userId)
-    // Read as the library reads them, a batch at a time.
     for (let at = 0; at < rosters.length; at += ROSTER_LIBRARY_BATCH_SIZE)
       await repository.rostersByIds(
         userId,
@@ -508,7 +500,6 @@ async function previewCatalogue() {
     () => base.catalogue,
     () => base.rules,
   )
-  // A list reads its rules version's catalogue and rules, whether it names the base by its bare or its qualified book ID.
   return (catalogueId: string) => {
     const catalogue = editions.catalogueFor(catalogueId)
     const rules = editions.rulesFor(catalogueId)
@@ -600,8 +591,8 @@ async function seedInto(
     await repository.addToCollection({ userId: previewUserId, entryId, now: now() })
   }
 
-  // Created first, so they are the oldest public games and leave the newest to the preview login's own.
-  // Each crowd player meets the next three round the circle, six games apiece, enough to be ranked.
+  // Created first, so they are the oldest public games; each player meets the next three round the circle, six games apiece,
+  // enough to be ranked.
   for (const [index, player] of SEEDED_CROWD.entries()) {
     for (const step of [1, 2, 3]) {
       const opponent = SEEDED_CROWD[(index + step) % SEEDED_CROWD.length]!
@@ -622,7 +613,6 @@ async function seedInto(
       })
     }
   }
-  // A run of finished games so the strangers' profiles and records have a history to read.
   const history: [number, number, number, number][] = [
     [62, 48, 41, 55],
     [70, 66, 38, 30],
@@ -658,9 +648,8 @@ async function seedInto(
       ],
     })
   }
-  // Kieran's service record: secondaries past the table's ten rows, cards and stratagems
-  // seen often enough to rank, and core stratagems under both the slug keys older
-  // catalogues used and the source ids newer ones use.
+  // Enough cards to fill more than the table's ten rows and rank, with core stratagems under both older catalogues' slug keys
+  // and newer source ids.
   const card = (name: string) => ({ key: routeSlug(name), name })
   const core = (name: string, renamed: boolean) => ({
     key: renamed ? `core-${routeSlug(name)}` : routeSlug(name),
@@ -952,10 +941,7 @@ async function seedInto(
   await createCrowdEvents()
   return [...ids.values()]
 
-  /**
-   * A Swiss tournament two rounds in: round 1 played out around a bye, and in round 2 one table finished, the login's
-   * battle under way and another bye, so its rounds, results, battles and status card read as they do mid-event.
-   */
+  /** Round 1 is played out around a bye; round 2 has a finished table, the login's battle under way and another bye. */
   async function createSwissTournament() {
     const token = 'preview-tournament-swiss'
     const eventToken = 'preview-event-swiss'
@@ -1017,10 +1003,7 @@ async function seedInto(
     }
   }
 
-  /**
-   * A team tournament in its first round: two teams of three have revealed their defenders, and the login's team is
-   * choosing its attackers.
-   */
+  /** Both teams have revealed their defenders, and the login's team is choosing its attackers. */
   async function createTeamTournament() {
     const token = 'preview-tournament-teams'
     const eventToken = 'preview-event-teams'
@@ -1067,7 +1050,6 @@ async function seedInto(
     }
   }
 
-  /** A busy public group and Swiss tournament among the crowd, beside the hand-built events the tests rely on. */
   async function createCrowdEvents() {
     if (!SEEDED_CROWD.length) return
     const crowd = SEEDED_CROWD.map((player) => ({ id: accountId(player.email), rosterId: player.rosters[0]!.id }))
@@ -1091,7 +1073,6 @@ async function seedInto(
       for (const id of leaguePlayers) await repository.joinGroupLeague(group, id, now())
       await repository.publishGroupLeague(group, owner, { seed: 4, playerIds: leaguePlayers, now: now() })
       const fixtures = (await repository.groupByToken(group))!.league!.fixtures.filter((fixture) => fixture.bId !== null)
-      // The first half played, so the table has standings and fixtures still to play.
       for (const [index, fixture] of fixtures.slice(0, Math.floor(fixtures.length / 2)).entries()) {
         const { winnerId, loserId, scores } = generatedResult(fixture.aId, fixture.bId!)
         const token = `${group}-league-battle-${index + 1}`
@@ -1141,7 +1122,6 @@ async function seedInto(
         if (paired !== 'paired') throw new Error(`${PREVIEW_CROWD_TOURNAMENT.name} round ${round} could not be paired: ${paired}`)
       }
       for (const [table, [aId, bId]] of pairs.entries()) {
-        // The last round is under way: its first half of tables finished, the rest still playing.
         const playing = round === 3 && table >= pairs.length / 2
         const { winnerId, loserId, scores } = generatedResult(aId, bId)
         if (!playing) matchPoints.set(winnerId, matchPoints.get(winnerId)! + 3)
@@ -1178,9 +1158,8 @@ async function seedInto(
   }
 
   /**
-   * A published league in the login's group, part played: finished games, one under way, an overdue round, a round still
-   * due and rounds with no deadline; a draft in Sam's open group, for its owner to review and the login to join; and a
-   * complete one in a small group the login runs, every game played, for it to start the next.
+   * The login's league is part played, with an overdue round, one still due and rounds with no deadline; Sam's open group holds
+   * a draft; the login's small group has finished one, ready to start the next.
    */
   async function createGroupLeagues() {
     const day = 86_400_000
@@ -1200,8 +1179,8 @@ async function seedInto(
       await repository.setGroupLeagueDeadline(token, previewUserId, 1, now() - day)
       await repository.setGroupLeagueDeadline(token, previewUserId, 2, now() + 7 * day)
       const fixtures = (await repository.groupByToken(token))!.league!.fixtures.filter((fixture) => fixture.bId !== null)
-      // The login's own fixtures stay to play, one of them overdue, and the battle under way leaves out the opponent and
-      // the ally, so their cards show a league game and a list to seal.
+      // The login's own fixtures stay to play, one overdue, and the battle under way leaves out the opponent and the ally, so
+      // their cards show a league game and a list to seal.
       const others = fixtures.filter((fixture) => fixture.aId !== previewUserId && fixture.bId !== previewUserId)
       const finishedResults: [number, number][] = [
         [64, 51],
@@ -1288,10 +1267,8 @@ async function seedInto(
   }
 
   /**
-   * A group the preview login runs, with every state its page shows: a join request, an admin, finished, live and
-   * unstarted group battles, more past hidden-list games than the page lists at first, a doubles game being played, a
-   * solo-vs-pair game still taking seats, and a duel waiting on the login's list. An empty group it has just started and
-   * one with revealed lists for it to play show the other ends of the page; two groups it is not in show the joining side.
+   * Every state a group's page shows: a join request, an admin, finished, live and unstarted battles, more past hidden-list
+   * games than it lists at first, and games still taking seats or lists.
    */
   async function createGroups() {
     const token = 'preview-group'
@@ -1484,7 +1461,6 @@ async function seedInto(
       battles: [],
     })
 
-    // A group the login has just started, with nothing in it yet, and one where revealed lists wait for it to play them.
     if (!(await repository.groupByToken('preview-group-new'))) {
       await repository.createGroup({
         id: 'preview-group-new',
@@ -1561,7 +1537,6 @@ async function seedInto(
 
     async function createHiddenListGame(game: {
       key: string
-      /** The login's own group unless named. */
       group?: { token: string; ownerId: string }
       format: '1v1' | '2v1' | '2v2'
       schedule: { playsAt: number | null; sealBy: number | null }
@@ -1734,7 +1709,7 @@ async function seedInto(
     })
   }
 
-  /** Allies each bring a Warlord, so a seeded side of allies names its first seat's to lead it. */
+  /** Allies each bring a Warlord, so a side of them names whose leads it. */
   function sideWarlords(sides: readonly (readonly string[])[]): Command[] {
     return sides.flatMap((playerIds, side) =>
       playerIds.length > 1 ? [{ kind: 'set-side-warlord' as const, side, playerId: playerIds[0]! }] : [],
@@ -1753,9 +1728,9 @@ async function seedInto(
     format: '1v1' | '2v1' | '2v2'
     rounds?: number
     teams?: SquadRule
-    /** `squad` names the team tournament team the entrant joins, which its first named entrant starts. */
+    /** `squad` names a team tournament team, which its first named entrant starts. */
     entries: { userId: string; rosterId: string; requiredLimit?: number; teamId?: string; squad?: string }[]
-    /** A battle to start once the rosters are out; a Swiss event's come from its pairings instead. */
+    /** A Swiss event's battles come from its pairings instead. */
     battle?: {
       id: string
       token: string

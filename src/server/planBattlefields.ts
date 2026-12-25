@@ -7,9 +7,8 @@ import type { LoadedRules } from '../shared/rules'
 const digests = new WeakMap<LoadedRules, WeakMap<TerrainLayout, Promise<string>>>()
 
 /**
- * The fingerprint of the battlefield a saved plan's key names, drawn as the planner draws it from these rules: the
- * layout the key's pairing finds by its ID (`terrainReferences`) and that layout's deployment (`gameReferences`). Null
- * when the rules don't hold that layout for that pairing, which never counts as the board a device drew.
+ * Drawn as the planner draws it from these rules, by the layout's ID; null when the rules don't hold that layout for
+ * that pairing, which never counts as the board a device drew.
  */
 export function planBattlefieldDigest(rules: LoadedRules | null, layoutKey: string): Promise<string | null> {
   const planned = plannedLayoutOf(layoutKey)

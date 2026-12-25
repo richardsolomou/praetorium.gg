@@ -23,7 +23,7 @@ const KINDS: { kind: FeedbackKind; label: string; placeholder: string }[] = [
   { kind: 'Other', label: 'Something else', placeholder: 'Anything at all: praise, a question, a rule you miss…' },
 ]
 
-/** A new conversation, sent from the page the player is on so its session replay shows what they were looking at. */
+/** Sent from the page the player is on, so its session replay shows what they were looking at. */
 export function FeedbackForm({
   draft,
   messageRef,
@@ -32,7 +32,6 @@ export function FeedbackForm({
   shown,
 }: {
   draft?: FeedbackDraft
-  /** The message box, which the panel focuses as it opens. */
   messageRef?: Ref<HTMLTextAreaElement>
   onSent: (sent: { ticketId: string; screenshotLost: boolean; signedOutEmail: boolean }) => void
   onCancel: () => void

@@ -2,7 +2,7 @@ import { groupBy } from './collections'
 import type { CombatCarrier } from './combatLoadout'
 import { wargearKey } from './wargearNames'
 
-/** A battle's line of models, with the carriers whose models it holds, so the simulator can field what still stands. */
+/** Keeps the carriers whose models it holds, so the simulator can field what still stands. */
 export type ModelLineDraft = {
   name: string
   models: number
@@ -19,12 +19,9 @@ const perModel = (carrier: CombatCarrier) =>
   )
 
 /**
- * A unit's models by what they are and carry: one line per kind a player would point at on the table.
- *
- * Carriers with the same name and the same wargear each are one line, since nobody can tell them apart. A
- * squad of one kind with a single piece of wargear the weapons leave out, held by fewer than all of them
- * (a Chaos icon, a Vexilla), splits its bearers off, as the data does itself for a vox-caster. Two such pieces
- * stay unsplit: nothing says whether one model carries both.
+ * Carriers with the same name and wargear are one line, since nobody can tell them apart; the bearers of a single unit
+ * piece held by only some models (a Chaos icon) split off, but two such pieces stay unsplit, as nothing says whether one
+ * model carries both.
  */
 export function modelLineDrafts(
   carriers: readonly CombatCarrier[],
@@ -37,10 +34,8 @@ export function modelLineDrafts(
 }
 
 /**
- * A unit's models as a list writes them down: one line per kind of model the data names and what each line carries, never
- * named for its wargear, so a list read back finds each model by name. A bearer the data marks, as a "Shock Trooper w/
- * Plasma Gun", carries the piece it is marked for; one the data doesn't, as a Chaos icon's, is a line of its own kind.
- * Each piece a model takes counts, so a hull and a sponson heavy bolter are two heavy bolters on one line.
+ * Lines are never named for their wargear, so a list read back finds each model by name; a "w/" bearer carries its marked
+ * piece, and every piece counts, so a hull and a sponson heavy bolter are two on one line.
  */
 export function modelKindLines(
   carriers: readonly CombatCarrier[],
@@ -78,7 +73,6 @@ export function modelKindLines(
   })
 }
 
-/** Carriers with the same name and the same wargear each, as one line. */
 function sameCarriers(carriers: readonly CombatCarrier[]): ModelLineDraft[] {
   const drafts: (ModelLineDraft & { key: string })[] = []
   carriers.forEach((carrier, at) => {
@@ -136,16 +130,15 @@ function bearersApart(
 const kindOf = (line: ModelLineDraft) => line.name.split(' w/ ')[0]!
 const markOf = (line: ModelLineDraft) => line.name.split(' w/ ')[1]
 
-/** The unit's piece a data's "w/" mark names, which can shorten it: "w/ data-tether" for an Enhanced data-tether. */
+/** The mark can shorten the piece's name: "w/ data-tether" for an Enhanced data-tether. */
 function markedPiece(mark: string, wargear: readonly { name: string; count: number }[]) {
   const shortened = wargear.filter((piece) => wargearKey(piece.name).endsWith(`-${wargearKey(mark)}`))
   return wargear.find((piece) => wargearKey(piece.name) === wargearKey(mark)) ?? (shortened.length === 1 ? shortened[0] : undefined)
 }
 
 /**
- * A line is named by its kind of model, and where the unit holds other lines of that kind, by what it carries
- * that they don't: "Plasma gun" beside "Shock Trooper", as a player says which one fell. The data's own
- * "Shock Trooper w/ Plasma Gun" names that piece; lines it doesn't tell apart name the wargear only they hold.
+ * Lines of one kind are told apart by what they carry that the others don't, as "Plasma gun" beside "Shock Trooper", so a
+ * player can say which one fell.
  */
 function named(lines: ModelLineDraft[], wargear: readonly { name: string; count: number }[]): ModelLineDraft[] {
   return lines.map((line) => {
@@ -157,7 +150,6 @@ function named(lines: ModelLineDraft[], wargear: readonly { name: string; count:
       const held = line.wargear.find((piece) => wargearKey(piece.name) === wargearKey(mark))
       if (held) return { ...line, name: shown(held.name) }
       const listed = markedPiece(mark, wargear)
-      // A piece the weapons leave out, such as a vox-caster, is still what this model carries.
       return listed
         ? { ...line, name: shown(listed.name), wargear: [...line.wargear, { name: listed.name, count: line.models }] }
         : { ...line, name: shown(mark) }
@@ -170,7 +162,7 @@ function named(lines: ModelLineDraft[], wargear: readonly { name: string; count:
   })
 }
 
-/** A name to read as a row's heading: no source marker, and a capital however the data writes it. */
+/** No source marker, and a capital however the data writes it. */
 const shown = (name: string) => {
   const unmarked = name.trim().replace(/^[^\p{L}\p{N}]+/u, '')
   return unmarked.charAt(0).toUpperCase() + unmarked.slice(1)

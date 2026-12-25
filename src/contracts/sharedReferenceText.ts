@@ -7,9 +7,9 @@ function isReferenceTexts(texts: unknown): texts is string[] {
 }
 
 /**
- * Stores each long string a value repeats once, in `texts`, and puts its index where it was. Only strings of 120 characters
- * or more are shared, which a reference that holds VS Data's words repeats. A download saved earlier also shared
- * repeated source tokens of any length, and `restoreReferenceText` restores those as it restores any other shared text.
+ * Stores each string of 120 characters or more a value repeats once, in `texts`, and puts its index
+ * where it was; a saved download may also share source tokens of any length, which
+ * `restoreReferenceText` restores alike.
  */
 export function shareReferenceText(value: unknown) {
   const counts = new Map<string, number>()
@@ -36,13 +36,14 @@ export function shareReferenceText(value: unknown) {
 }
 
 /**
- * Puts each shared text back where it was taken from, rewriting `value` in place: it is the freshly parsed part, and
- * copying every object of a whole faction costs a phone more than the parse itself. `size` is the length of the JSON
- * `value` and `texts` were parsed from, which a caller holding that JSON passes rather than having it encoded again.
+ * Rewrites `value` in place, as it is freshly parsed and copying a whole faction costs a phone more
+ * than the parse; `size` is the length of the JSON both were parsed from, passed by a caller
+ * holding it to save encoding it again.
  */
 export function restoreReferenceText(value: unknown, texts: unknown, size = JSON.stringify({ value, texts }).length) {
   if (!isReferenceTexts(texts)) throw new Error('Invalid reference texts')
-  // Bounds what the shared texts expand to, in string length, which is what they occupy once restored.
+  // Bounds what the shared texts expand to, in string length, which is what they occupy once
+  // restored.
   let remaining = MAX_LENGTH - size
   const restore = (item: unknown, depth: number): unknown => {
     if (depth > 64) throw new Error('Reference data is too deeply nested')

@@ -46,9 +46,7 @@ type Army = {
   catalogueId: string
   faction: string
   presentation?: Datasheet['presentation']
-  /** On the shelf. */
   entries: Datasheet[]
-  /** Wanted with none on the shelf. */
   wishes: Wish[]
   suggestions: Suggestion[]
 }
@@ -277,10 +275,8 @@ export function CollectionPage() {
                     totals={{ ...(ownedHere.length ? totals(ownedHere) : {}), ...(wantedHere ? { wanted: wantedHere } : {}) }}
                     pending={countsPending}
                   />
-                  {/* Each datasheet sits beside a square of the player's photo. A column needs room for the photo, a caption
-                      and a counter side by side, so columns start at a wider shelf than a card alone would need; three fit only
-                      the page at its widest. Where a card is too narrow for both, as on the smallest phones or with large
-                      text, its details wrap under the photo. */}
+                  {/* Columns start wide enough for a photo, a caption and a counter side by side; a card too narrow for that
+                      wraps its details under the photo. */}
                   {army.entries.length ? (
                     <ul className="phone-bleed grid grid-cols-1 gap-x-6 @2xl/army:grid-cols-2 @[61rem]/army:grid-cols-3">
                       {army.entries.map((sheet) => (
@@ -382,16 +378,14 @@ export function CollectionPage() {
 }
 
 /**
- * The books a picker offers, without what the player has. A unit only VS Data defines (`vs`) is the simulator's alone; a
- * collection holds datasheets. A download saved before the collection had its own list still reads the simulator's shelves,
- * which hold them (`collectionUnits`).
+ * A unit only VS Data defines (`vs`) is the simulator's alone, and a download saved before the collection had its own list
+ * still reads the simulator's shelves (`collectionUnits`).
  */
 const pickable = (books: Awaited<ReturnType<typeof collectionUnits>> = [], leaveOut: (entryId: string) => boolean) =>
   books.map((book) => ({ ...book, units: book.units.filter((unit) => !unit.vs && !leaveOut(unit.id)) }))
 
 const share = (part: number, whole: number) => (whole ? percentLabel(part / whole) : null)
 
-/** One stage of the shelf, from sprue to painted, with its figure rising into place as it changes. */
 function Stage({ label, value, detail, tally }: { label: string; value: number | null; detail: string | null; tally?: string }) {
   return (
     <div className="min-w-0 px-3 pt-3 first:pl-1 max-sm:first:pl-(--phone-bleed) max-sm:last:pr-(--phone-bleed)">

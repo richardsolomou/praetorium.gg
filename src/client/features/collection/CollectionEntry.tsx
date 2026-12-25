@@ -23,7 +23,7 @@ export type Datasheet = SourceTaggedDatasheet & {
   presentation?: FactionPresentation
 }
 
-/** What the player holds of one datasheet; a count is null while it is loading. */
+/** A count is null while it is loading. */
 type Holding = {
   models: number | null
   built: number | null
@@ -34,11 +34,8 @@ type Holding = {
 }
 
 /**
- * One datasheet on the player's shelf, beside a square of their photo. More of it the player wants is a word at the end of
- * its shelf line, its counter a tap away, so wanting more never changes the card's height.
- *
- * A row past the `first` ones starts without its controls: the same name, link, counts and height, at a fraction of the page.
- * It takes what it shows as props and is memoized, so a change to one datasheet redraws that row alone.
+ * Memoized on plain props, so a change to one datasheet redraws that row alone; a row past the `first` ones starts without
+ * its controls, at the same height.
  */
 export const CollectionEntry = memo(function CollectionEntry({
   sheet,
@@ -136,10 +133,6 @@ function EntryMenu({ name, onCountsAs, onRemove }: { name: string; onCountsAs: (
   )
 }
 
-/**
- * More of a datasheet the player already has, wanted apart from those on the shelf: "Want more" until they want some, then
- * how many. The counter and the move to the shelf open from it, as the same rows the army's wishlist shows.
- */
 function WantMore({ entryId, name, wanted, onShelf }: { entryId: string; name: string; wanted: number | null; onShelf: number | null }) {
   return (
     <Popover>

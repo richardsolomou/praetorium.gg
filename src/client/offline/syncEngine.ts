@@ -21,13 +21,11 @@ export interface LocalStateStorage {
   read(): Promise<LocalState>
   change(update: LocalChange): Promise<LocalState>
   /**
-   * Makes a change every read here shows at once, saved with the next `change`, or within moments on its own. Only for
-   * what losing to a closed window costs nothing: the copy of a battle the service holds, and taking back a press it took,
-   * which the next launch acknowledges under the same operation ID (`SyncEngine.adopt`). It can run again on work another
-   * window has saved since, so it must read what it needs from the state it is given.
+   * Shown at once but saved with the next `change`, so only for what a closed window may lose; it can run again on work
+   * another window has saved since, so it must read what it needs from the state it is given.
    */
   defer(update: LocalChange): Promise<LocalState>
-  /** Saves what `defer` left waiting now, before the page or the account goes. */
+  /** Called before the page or the account goes. */
   flush(): void
 }
 
@@ -62,11 +60,11 @@ export function discardLocalResource(state: LocalState, resource: string): Local
   return { ...state, documents, operations }
 }
 
-/** Whether an operation changed this document on the device: its own resource, or one it updated beside it. */
+/** Its own resource, or a document it updated beside it. */
 export const changes = (operation: LocalOperation, resource: string) =>
   operation.resource === resource || changedBeside(operation).includes(resource)
 
-/** Saved work for a resource that can still sync; a conflict awaiting review holds back everything queued after it. */
+/** A conflict awaiting review holds back everything queued after it. */
 export function hasSyncableWork(state: LocalState, resource: string) {
   return state.operations.find((operation) => changes(operation, resource))?.status === 'pending'
 }
@@ -80,10 +78,9 @@ async function leaseAbandoned(holder: string) {
   return !held.some((lock) => lock.name === holderLock(holder))
 }
 
-/** A send left this long by a browser without locks, which can't tell a closed window from a slow answer, was lost. */
+/** A browser without locks can't tell a closed window from a slow answer, so a send this old counts as lost. */
 const UNLOCKED_SEND_MS = 60_000
 
-/** Whether the window that saved `send` has closed or stopped before the service answered it. */
 async function sendAbandoned(send: LocalSend) {
   if (!globalThis.navigator?.locks) return send.operation.createdAt < Date.now() - UNLOCKED_SEND_MS
   return leaseAbandoned(send.holder)
@@ -96,14 +93,14 @@ const withSends = (state: LocalState, sending: LocalSend[]): LocalState => {
 
 const lastSeq = (data: unknown) => (data as { log?: { seq: number }[] } | undefined)?.log?.at(-1)?.seq ?? 0
 
-/** A battle command saved against a history this copy no longer ends at, as another window's command made it. */
+/** Another window's command moved the copy past the history this one was saved against. */
 function advancedElsewhere(documents: LocalState['documents'], operation: LocalOperation) {
   if (operation.kind !== 'battleCommand') return false
   const expected = (operation.input as { expectedSeq?: number }).expectedSeq
   return expected !== undefined && expected !== lastSeq(documents[operation.resource]?.data)
 }
 
-/** A battle command saved against the history a send of the same window leaves, as a press made behind that one is. */
+/** A press made behind a send is saved against the history that send leaves. */
 function behindSend(sending: readonly LocalSend[], holder: string, operation: LocalOperation) {
   const ahead = sending.findLast((send) => send.holder === holder && send.operation.resource === operation.resource)
   const expected = (operation.input as { expectedSeq?: number }).expectedSeq
@@ -111,11 +108,8 @@ function behindSend(sending: readonly LocalSend[], holder: string, operation: Lo
 }
 
 /**
- * When an unsent roster save stops waiting for the edits after it, or 0 when it waits for none.
- *
- * The builder saves every edit here at once, so a closed tab keeps it, and each merges into the save before it with a
- * new `createdAt` (`enqueue`). Holding a stepper is one change, so the list goes to the service once edits pause, as one
- * request; as the wait reads only what storage keeps, every window and the next page load wait for the same pause.
+ * Edits merge into the unsent save with a new `createdAt` (`enqueue`), so the list goes once they pause; reading only
+ * what storage keeps makes every window wait for the same pause. 0 when it waits for none.
  */
 function settlesAt(operation: LocalOperation, now: number) {
   if (operation.kind !== 'saveRoster' || operation.attempted) return 0
@@ -125,8 +119,8 @@ function settlesAt(operation: LocalOperation, now: number) {
 }
 
 /**
- * When a list's roster save may go: once the newest save queued for the list is a pause old. A save the service failed
- * waits too, so a run of edits during an outage resends it once the edits pause, not at every press.
+ * Once the newest save queued for the list is a pause old, failed ones included, so edits during an outage resend once
+ * rather than at every press.
  */
 function listSettlesAt(operation: LocalOperation, operations: readonly LocalOperation[], now: number) {
   if (operation.kind !== 'saveRoster') return 0
@@ -137,8 +131,8 @@ function listSettlesAt(operation: LocalOperation, operations: readonly LocalOper
 }
 
 /**
- * The operations of `before` the service has taken since: gone from `after`, and not an unsent roster save that a newer
- * one of the same list took the place of (`SyncEngine.enqueue`), which the service has not seen.
+ * Leaves out an unsent roster save that a newer one of the same list replaced (`SyncEngine.enqueue`), which the service
+ * has not seen.
  */
 export function acknowledgedSince(before: readonly LocalOperation[], after: readonly LocalOperation[]) {
   const queued = new Set(after.map(({ id }) => id))
@@ -153,11 +147,10 @@ export function acknowledgedSince(before: readonly LocalOperation[], after: read
   )
 }
 
-/** Whether a send's saved history holds the press `id`, as one made behind that press does. */
 const savedAfter = (send: LocalSend, id: string) =>
   !!(send.data as { log?: { operationId?: string }[] } | undefined)?.log?.some((entry) => entry.operationId === id)
 
-/** Whether a battle history this device downloaded already holds the command, so the service took it. */
+/** A downloaded history that holds the command means the service took it. */
 const logged = (documents: LocalState['documents'], operation: LocalOperation) =>
   operation.kind === 'battleCommand' &&
   !!(documents[operation.resource]?.data as { log?: { operationId?: string }[] } | undefined)?.log?.some(
@@ -165,11 +158,8 @@ const logged = (documents: LocalState['documents'], operation: LocalOperation) =
   )
 
 /**
- * Queues each send whose window closed before its answer as the work it would have saved had the connection failed,
- * so the service takes it under the ID it may already hold it by. A send a downloaded history already holds landed and
- * is dropped. Its document replaces the saved copy only when that copy is still the one it was made from: a resource
- * with other saved work, or a battle another window has moved on since, keeps its copy, and the send goes after that
- * work or to review.
+ * A closed window's send is queued under the ID the service may already hold it by, or dropped if a downloaded history
+ * holds it; its document replaces the saved copy only when that copy is still the one it was made from.
  */
 function adoptSends(state: LocalState, abandoned: ReadonlySet<LocalSend>): LocalState {
   const operations = [...state.operations]
@@ -197,9 +187,7 @@ function adoptSends(state: LocalState, abandoned: ReadonlySet<LocalSend>): Local
 
 export class SyncEngine {
   private running: Promise<void> | undefined
-  /** Whether the drain under way leaves a roster save still waiting for its pause (`settlesAt`). */
   private runningPaused = false
-  /** Syncs again once the roster saves a drain passed over stop waiting. */
   private settled: ReturnType<typeof setTimeout> | undefined
   private stopped = false
   lastError: unknown = null
@@ -263,11 +251,8 @@ export class SyncEngine {
   }
 
   /**
-   * Saves an operation this window is about to send straight to the service, with the document it leaves, so closing
-   * the window before the answer leaves it to `adopt`. A battle command may follow the history this window's last send
-   * leaves, as a press made while that one waits on its answer does, and `adopt` queues them in the order they were
-   * saved. Nothing syncs or shows it meanwhile; `settle` takes it back once the service answers. False when it isn't
-   * saved: the resource already holds saved work, another window moved its battle on, or there's no room.
+   * Leaves an operation about to be sent to `adopt` should the window close before its answer; false when it isn't
+   * saved because the resource already holds saved work, another window moved its battle on, or there's no room.
    */
   async send(operation: LocalOperation, data: unknown) {
     // Another window takes a send for abandoned while this window's lock is not yet granted.
@@ -289,7 +274,7 @@ export class SyncEngine {
     return !!state.sending?.some((send) => send.holder === this.holder && send.operation.id === operation.id)
   }
 
-  /** Whether this window still holds `id` saved, against the history ending at `expectedSeq`. */
+  /** Against the history ending at `expectedSeq`. */
   async holds(id: string, expectedSeq: number) {
     const { sending = [] } = await this.storage.read()
     return sending.some(
@@ -301,9 +286,8 @@ export class SyncEngine {
   }
 
   /**
-   * Takes back a send of this window and the sends it saved behind it on the same battle, whose saved history holds that
-   * one's command, so a press that didn't land or is saved again never leaves one syncing against it. A press another
-   * page of this window saved from a downloaded history, without that command, stays.
+   * Takes the sends saved behind it on the battle too, so none syncs against a press that didn't land, except one
+   * another page saved from a history without that command.
    */
   async settleFrom(id: string) {
     await this.storage.change((current) => {
@@ -320,10 +304,8 @@ export class SyncEngine {
   }
 
   /**
-   * Takes back a send of this window the service took, and saves the sends it saved behind it on the same battle again,
-   * in order, against `data`, the history the service answered with: `reappend` works out each one's operation and the
-   * history it leaves, or null when it no longer applies, which takes it back with the ones behind it. Resolves to the
-   * history the last one leaves, `data` when none was behind, or null when one was taken back.
+   * Takes back a landed send and saves those behind it again, in order, against the service's history `data`; a null
+   * from `reappend` takes that one back with those behind it, and resolves to null.
    */
   async rebase(id: string, data: unknown, reappend: (history: unknown, operation: LocalOperation) => Omit<LocalSend, 'holder'> | null) {
     const { sending: saved = [] } = await this.storage.read()
@@ -364,8 +346,8 @@ export class SyncEngine {
   }
 
   /**
-   * Takes back a send the page dropped, or that the queue saved in its place. One the service took may wait for the next
-   * save (`landed`); any other goes now, so a window closed next never syncs a press that didn't land.
+   * One the service took may wait for the next save (`landed`); any other goes now, so a window closed next never syncs
+   * a press that didn't land.
    */
   async settle(id: string, landed = false) {
     const settled: LocalChange = (current) =>
@@ -378,7 +360,6 @@ export class SyncEngine {
     await (landed ? this.storage.defer(settled) : this.storage.change(settled))
   }
 
-  /** Queues the sends of windows that closed before their answers (`adoptSends`). */
   async adopt() {
     const { sending = [] } = await this.storage.read()
     const abandoned = new Set<LocalSend>()
@@ -392,10 +373,7 @@ export class SyncEngine {
     this.changed(state)
   }
 
-  /**
-   * Sends saved work in order. With `pause`, as for the syncs that run on their own, a roster save still waiting for the
-   * edits after it is left until they pause (`settlesAt`); without, as for an action that needs the list sent, it goes.
-   */
+  /** With `pause`, a roster save still waiting for the edits after it is left until they pause (`settlesAt`). */
   sync({ pause = false }: { pause?: boolean } = {}): Promise<void> {
     if (!this.running) {
       if (this.stopped) return Promise.resolve()
@@ -418,13 +396,13 @@ export class SyncEngine {
     this.releaseHolder()
   }
 
-  /** Syncs at `at`, when the roster saves a drain left stop waiting, after any drain then still under way. */
+  /** Runs after any drain then still under way. */
   private syncAt(at: number) {
     clearTimeout(this.settled)
     this.settled = setTimeout(
       () => {
-        // Offline, the save would only be marked tried and fail, so a later edit could not merge into it; reconnecting syncs.
-        // Node's navigator has no onLine, so only a browser that says it is offline waits.
+        // Offline, a tried save could no longer take later edits, so it waits for reconnecting; Node's navigator has no
+        // onLine, so only an explicit false waits.
         if ((globalThis.navigator?.onLine as boolean | undefined) === false) return
         const sync = () =>
           this.sync({ pause: true }).catch((error: unknown) => {

@@ -19,11 +19,8 @@ import { ChooseOrRolled, HeldPick, PickMark } from './ArmyPickControls'
 import { armyPickCorrectable, CorrectArmyPick } from './CorrectArmyPick'
 
 /**
- * The army's line of a pick made of parts, as Code Chivalric's Oath is a Deed and a Quality: one band with each part
- * under its own label, read as the authority reads it (`armyChoiceStanding`'s `parts`). An open part shows its options
- * and its own Choose / Rolled switch; a held one reads as one line, with Completed where it holds until then and Correct
- * for that part alone; a part that builds up, as the Qualities of Heroes of Legend's extra Oaths, shows what stays on
- * above what is left to add. The opponent reads the same lines with nothing to press.
+ * The army's line of a pick made of parts, as Code Chivalric's Oath is a Deed and a Quality, each part
+ * read by `armyChoiceStanding`'s `parts` and corrected alone.
  */
 export function ArmyPickParts({
   army,
@@ -42,15 +39,14 @@ export function ArmyPickParts({
   battle: ChoiceBattle
   clock: ChoiceClock
   limit: FrozenChoiceLimit & { selection: NonNullable<FrozenChoiceLimit['selection']> }
-  /** Whether this device can't record: its actions are hidden. */
   disabled: boolean
-  /** Whether a command is on its way: every control stays where it is, disabled. */
+  /** Whether a command is on its way: every control stays in place, disabled. */
   pending: boolean
   groupLabel: string
   onSend: SendPick
   className?: string
 }) {
-  // Each part's switch is set for one moment, as the one-part row's is: the next starts on Choose again.
+  // Each part's switch is set for one moment: the next starts on Choose again.
   const moment = clock.order(clock.now)
   const [rolledAt, setRolledAt] = useState<Readonly<Record<string, number>>>({})
   const rule = choice.rule.name
@@ -75,7 +71,6 @@ export function ArmyPickParts({
   )
   const marks = (use: ArmyChoiceUse | undefined, round?: boolean) =>
     [use?.rolled ? 'Rolled' : '', round && use ? `R${use.round}` : ''].filter(Boolean).join(' ')
-  /** A chip that stands with nothing to press: a held pick, or one a part keeps on. */
   const held = (chip: string, use: ArmyChoiceUse | undefined, how: string, round?: boolean) => {
     const over = overLimit(chip)
     return (
@@ -204,7 +199,6 @@ export function ArmyPickParts({
       )
     }
 
-    // A held part reads as one line: its pick and how long it holds, or the pick completed where none can follow it.
     if (locked) {
       const standingChips = chips.filter((chip) => active.has(chip) || open(chip))
       const completedChips = standingChips.length ? [] : chips.filter((chip) => done(chip))
@@ -239,7 +233,6 @@ export function ArmyPickParts({
     )
   }
 
-  // Where another rule opens a pick past the first, as Heroes of Legend: whether this is one, or what the next waits on.
   const from = limit.selectionFrom
   const extra = from && parts.some((part) => part.extra && !part.locked) ? `Extra pick, from ${from}` : null
   const leadLeft = lead ? lead.part.options.some((option) => !usesOf(labelOf(option)).length) : false

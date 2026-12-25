@@ -45,9 +45,7 @@ async function stop(preview: LocalDevPreview) {
 const installed = () => readFile(path.join(worktree, 'node_modules/.pnpm/lock.yaml'), 'utf8').catch(() => '')
 
 /**
- * Installs what the checked-out lockfile names and says whether that changed anything.
- * A checkout or pull can change the lockfile under a running preview, whose dependency
- * scan then fails against the old packages and leaves pages loading forever.
+ * A checkout can change the lockfile under a running preview, whose dependency scan then fails and leaves pages loading forever.
  */
 async function installPackages() {
   const before = await installed()

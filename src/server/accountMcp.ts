@@ -78,7 +78,7 @@ export const myBattlesSchema = battlesFeedSchema.extend({
 
 type BattleSummary = Awaited<ReturnType<PraetoriumService['battleFeedService']['battles']>>['battles'][number]
 
-/** A battle as an agent reads it: one entry per seat instead of parallel arrays, without images or sync versions. */
+/** One entry per seat instead of parallel arrays, without images or sync versions. */
 export function agentBattle(battle: BattleSummary, userId: string | null) {
   const seat = userId ? battle.playerIds.indexOf(userId) : -1
   return {
@@ -117,7 +117,7 @@ export function agentBattle(battle: BattleSummary, userId: string | null) {
   }
 }
 
-/** A roster an agent saves, with the version of the saved roster its edit was written against. */
+/** Carries the version of the saved roster the edit was written against. */
 const saveRosterInputSchema = agentSavedRosterSchema.safeExtend({
   baseUpdatedAt: z
     .int()
@@ -272,16 +272,16 @@ export function registerAccountMcpTools(server: AgentTools, userId: string | nul
     ({ baseUpdatedAt, ...sent }) =>
       resultOf(async () => {
         const data = { ...sent, picks: await withSentTranslations(sent) }
-        // Checked without the translations get_my_roster served, kept or not, as a translation the save keeps beside an
-        // unchanged pick is: a frozen translation VS Data has moved past is the reader's to reset, never a refusal.
+        // Checked without the translations get_my_roster served, kept or not: a frozen translation VS Data has moved
+        // past is the reader's to reset, never a refusal.
         const dropped = await rosterSaveCheck({ ...sent, picks: sent.picks.map(withoutTranslation) })
         if (dropped.length)
           throw new Response(
             `Not saved: ${dropped.join('; ')} ${dropped.length === 1 ? 'holds' : 'each hold'} a choice this list can’t give it, such as an id its datasheet doesn’t offer or an Enhancement from a Detachment the list doesn’t take, which the saved list would leave out. Read the unit with get_unit_options: a unit returned with vs is saved as {entryId, vs} with ids from its choices and toggles, any other by models, choices, spreads and toggles.`,
             { status: 422 },
           )
-        // Checked in the save's transaction (`saveRoster`): an edit written against an older read would undo the player's
-        // changes since, and the refusal is a 409 that comes back as refused.
+        // An edit written against an older read would undo the player's changes since, so the save's transaction checks
+        // the version and refuses with a 409.
         const { id, updatedAt, created } = await rosterActions.save(owner(), {
           ...data,
           printedDefaults: true,

@@ -100,8 +100,8 @@ type Props = {
   pending: boolean
   problem: CommandProblem | null
   /**
-   * The sample battle's record, for a battle the service does not hold. Its presence also takes away what only a stored
-   * battle has: deleting it and its stream overlay.
+   * For a battle the service does not hold; its presence also takes away what only a stored battle has:
+   * deleting it and its stream overlay.
    */
   sampleReport?: readonly ReportEntry[]
 }
@@ -122,7 +122,6 @@ type ReminderPrompt = {
   advanceAfterDismissal?: boolean
 }
 
-/** Each queued prompt with only the reminders `keep` passes, dropping prompts left with none. */
 function keepReminders(prompts: readonly ReminderPrompt[], keep: (reminder: RosterReminder, prompt: ReminderPrompt) => boolean) {
   return prompts.flatMap((prompt) => {
     const reminders = prompt.reminders.filter((reminder) => keep(reminder, prompt))
@@ -136,7 +135,6 @@ function withRosterReminders(prompts: readonly ReminderPrompt[], rosterReminders
   return keepReminders(prompts, (reminder) => reminder.key.startsWith(MISSION_ACTION_REMINDER_PREFIX) || available.has(reminder.key))
 }
 
-/** The moment of the turn a reminder belongs to. */
 const momentOf = (view: Pick<BattleView, 'round' | 'activePlayerId' | 'phase'>): ReminderDismissalContext => ({
   round: view.round,
   activePlayerId: view.activePlayerId,
@@ -146,16 +144,12 @@ const momentOf = (view: Pick<BattleView, 'round' | 'activePlayerId' | 'phase'>):
 const sameMoment = (left: ReminderDismissalContext, right: ReminderDismissalContext) =>
   left.round === right.round && left.activePlayerId === right.activePlayerId && left.phase === right.phase
 
-/** Narrow screens cannot hold three columns, so they hold one at a time. */
 const VIEWS = ['yours', 'battle', 'theirs'] as const
 type Focus = (typeof VIEWS)[number]
 
 /**
- * The live battle, laid out as the table is: a side, the battle, the other side.
- *
- * Both formats use this one arrangement. A 2v1 does not add a third column — the
- * allied pair is one side, because the rules make it one: they share the turn, the
- * command points, the cards and the score, and only the armies are separate.
+ * A 2v1 pair is one side, because the rules make it one: they share the turn, the command points, the
+ * cards and the score, and only the armies are separate.
  */
 export function Tracker({ view, clock, missions, send, attachRoster, pending: sending, problem, sampleReport }: Props) {
   const quickStart = useQuickStartPractice(view.token)
@@ -202,8 +196,8 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
   const scoringDrafts = useScoringDrafts(view)
   const [drawDrafts, setDrawDrafts] = useState<ReadonlyMap<string, DrawSelection>>(new Map())
   const [discardDrafts, setDiscardDrafts] = useState<ReadonlyMap<string, string[]>>(new Map())
-  // Refetches that change nothing keep their object identity through the query
-  // cache's structural sharing, so these memos hold between commands too.
+  // Refetches that change nothing keep their identity through the query cache's structural sharing, so
+  // these memos hold between commands too.
   const table = useMemo(() => sides(view, missions), [view, missions])
   const setup = useBattleSetup({ view, table, send, pending })
   const { settingUp } = setup
@@ -282,10 +276,9 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
   const { data: deployments } = useQuery(deploymentsQuery())
   const referencesQuery = useQuery(gameReferencesQuery())
   const references = referencesQuery.data
-  // What a card pays is read out of the references, not out of a side's own rules,
-  // so "do we know what the cards say yet" has to watch this query too. An instance
-  // with nothing synced answers null and is not waiting on anything; a request still
-  // in flight or one that failed is, and neither may be read as a card that pays nothing.
+  // Payouts are read from the references, and neither a request in flight nor one that failed may be read
+  // as a card that pays nothing; an instance with nothing synced answers null and is not waiting on
+  // anything.
   const deckUnknown = referencesQuery.isPending || referencesQuery.isError
   const deployment = deploymentFor(view.deploymentId, deployments)
   const missionPack = references?.packs.find((entry) => entry.id === view.settings.missionPackId)
@@ -301,13 +294,11 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
     },
     onError: (error) => toast.error(errorMessage(error)),
   })
-  // A toast, because the tap that failed may be anywhere on the page; the next command that lands clears it. Each failure
-  // gets its own, since one reused while it is leaving the screen would leave with it.
-  // A dialog that sent the command says so itself, beside the choice it refused.
+  // A toast, because the tap that failed may be anywhere on the page; each failure gets its own, since one
+  // reused while it is leaving the screen would leave with it.
   const saidInDialog = useRouterState({ select: (state) => SAID_IN_DIALOG.test(state.location.hash) })
   const readInDialog = useRef<CommandProblem | null>(null)
   useEffect(() => {
-    // Once its dialog has said it, closing the dialog doesn't say it again.
     if (saidInDialog) readInDialog.current = problem
     if (!problem || problem === readInDialog.current) return
     const shown = toast.error(problem.text)
@@ -317,7 +308,6 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
     (side: Side) => ruleResults.flatMap((result, index) => (ruleRequests[index]?.side === side.index && result.data ? [result.data] : [])),
     [ruleResults, ruleRequests],
   )
-  // The cards are the instance's, not a side's: one deck, read the same way for both.
   const primaryDeck = useMemo(() => primaryCards(references), [references])
   const secondaryDeck = useMemo(() => secondaryCards(references), [references])
   const cardsByKey = useMemo(() => missionCardsByKey(references), [references])
@@ -369,12 +359,11 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
       secondaryMode: repairSide.secondaryMode,
     })
   }, [pending, promptMinimized, references, repairPrimary, repairSide, secondaryDeck, send, view.seq])
-  // Before the first turn a side nobody sits on is a card of its own, with the ways to fill it.
   const vacant = settingUp ? [0, 1].filter((index) => !table.some((side) => side.index === index)) : []
   // A battle under way whose second seat is still empty draws one side, not a gap where the other goes.
   const oneSided = table.length + vacant.length < 2
-  // A side's own mission can state a lower ceiling than its pack's, and the
-  // two sides need not be playing the same mission, so this is asked of each side.
+  // A side's own mission can state a lower ceiling than its pack's, and the two sides need not be playing
+  // the same mission.
   const guidesBySide = useMemo(
     () =>
       new Map(
@@ -389,12 +378,10 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
     [table, view.guides.primary, view.guides.secondary],
   )
   const guidesFor = (side: Side) => guidesBySide.get(side.index) ?? view.guides
-  /** Which panel a narrow screen is showing, in the order the columns sit on a wide one. */
   // A referee has no side of their own, so the first side's panel stands where a player's own would.
   const home = yours ?? table[0]
   const shown = (side: Side) => (side === home ? 'yours' : 'theirs')
   const theirs = table.find((side) => side !== home)
-  /** What a tab's side, or the battle itself, still lacks once it runs. */
   const missingOn = (side: number | undefined) => setup.items.filter((item) => !item.done && item.side === side).length
   const swipe = useSwipe((step) => {
     if (settingUp) return
@@ -402,7 +389,6 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
     const next = views[views.indexOf(focus) + step]
     if (next) setFocus(next)
   })
-  // The side whose tab is open spends from the bar, so one phone running both sides reaches either.
   const spender = (focus === 'theirs' ? theirs : home) ?? table[0]
   const settlementRound = view.settlementRound
   const turnKey = `${view.round}-${view.activePlayerId ?? ''}`
@@ -542,7 +528,6 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
   }, [emptySettlementKey, emptySettlementReady, pending, promptMinimized, send, view.seq])
   const prompt = settlementRound !== null ? (owedCards.length ? 'owed' : null) : turnPrompt(0, needsDraw || needsDrawAcknowledgement)
 
-  // The reminders due as a moment of the turn begins: a round boundary's where it has any, otherwise the phase's.
   const startPrompt = (moment: ReminderDismissalContext & Pick<SeenMoment, 'turn'>, actionReminders: readonly RosterReminder[]) => {
     const context = momentOf(moment)
     const activeSide = view.players.find((player) => player.id === moment.activePlayerId)?.side
@@ -571,8 +556,8 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
     }
   }
 
-  // Moments the battle passed through queue their reminders ahead of the current one's, in the order they happened.
-  // The moment this device last showed is kept in storage, so moments passed while the battle is closed still alert.
+  // The moment this device last showed is kept in storage, so moments passed while the battle is closed
+  // still alert, ahead of the current one's.
   const currentMoment: SeenMoment | null =
     reminderTurn && active && firstSide !== undefined
       ? { ...momentOf(view), turn: reminderTurn, order: (view.round - 1) * 2 + (active.index === firstSide ? 0 : 1) }
@@ -605,7 +590,6 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
     writeStoredValue(dismissalStorageKey, serializeReminderDismissals(pruned))
   }, [dismissalStorageKey, dismissalsReady, reminderContext])
 
-  // The reminders due at this moment of the turn join the queue once no prompt is showing; each is dismissed when shown.
   const momentPrompt = reminderTurn ? startPrompt({ ...reminderContext, turn: reminderTurn }, activeMissionActionReminders) : null
   const momentSignature = momentPrompt && JSON.stringify([momentPrompt.context, momentPrompt.reminders.map((reminder) => reminder.key)])
   // Forgotten once a moment has nothing due, so undoing back into an alerted moment alerts again.
@@ -616,12 +600,11 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
     enqueueReminderPrompt(momentPrompt)
   }
 
-  // The round just finished is summed up before the table is asked anything more.
   const roundSummary = useRoundSummary(view)
   const summaryOpen = Boolean(roundSummary.mark)
-  // Alerts of moments already passed, such as the end of the opponent's Fight phase, can matter before the turn is
-  // passed, so they show ahead of the prompts that follow them. Scoring in the turn also waits for this moment's alerts;
-  // the previous turn's scoring, asked as a turn begins, and the new turn's draw and choices don't.
+  // Alerts of moments already passed, such as the end of the opponent's Fight phase, can matter before the
+  // turn is passed, so they and this turn's scoring come in order; the previous turn's scoring and the new
+  // turn's draw and choices don't wait.
   const reminderReady = Boolean(reminderPrompt && !summaryOpen && !combatSelection && !(missedDraft && missedMoments.length))
   const earlierReminder = Boolean(reminderReady && reminderPrompt && !sameMoment(reminderPrompt.context, reminderContext))
   const reminderBeforeScoring = earlierReminder || (reminderReady && settlementRound === null)
@@ -663,9 +646,8 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
     !summaryOpen
       ? reminderPrompt
       : null
-  // An ability's CP is asked about only once every other prompt and reminder has closed, for a side the viewer plays, the
-  // side in its turn first, and its first gain not skipped. Skips are kept with the reminders' dismissals, so a reload
-  // doesn't ask again.
+  // Asked only once every other prompt and reminder has closed, the side in its turn first; skips are kept
+  // with the reminders' dismissals, so a reload doesn't ask again.
   const undismissedCpGain = (side: Side) =>
     side.dueCpGains.find((gain) => !reminderDismissed(cpGainDismissalKey(side.index, gain.ability), reminderContext))
   const cpGainSide =
@@ -688,7 +670,6 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
   return (
     <BattleSetupProvider value={setup.active ? setup : null}>
       <BattleMinimizeContext.Provider value={registerMinimized}>
-        {/* Its phone gutter is named, so the side panels' rules can run out over it to the screen's edges. */}
         <main data-battle-tracker className="w-full space-y-3 px-3 pb-32 [--gutter:--spacing(3)] lg:pb-8">
           {combatSelection ? <BattleCombatDialog view={view} selection={combatSelection} onClose={() => setCombatSelection(null)} /> : null}
           {missedDraft && missedMoments.length ? (
@@ -704,8 +685,6 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
           <div data-battle-sticky-header className="sticky top-(--app-header) z-20 space-y-2 bg-void/95 pb-2 backdrop-blur lg:contents">
             <Scoreboard view={view} clock={clock} sides={table} onboarding="battle-live-score" />
 
-            {/* Nobody across the table yet means neither a tab nor a column for them. */}
-            {/* Before the first turn a phone shows one list to work down, so the tabs arrive with it. */}
             <Tabs
               value={focus}
               onValueChange={(value) => setFocus(value as Focus)}
@@ -742,14 +721,9 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
             }`}
           >
             {/* The centre column comes first, so a slow connection streams the phase bar before both armies; `lg` places every column itself. */}
-            {/* Only its battle section lays out below `lg`, where the phase bar is pinned, so the column itself takes no row. */}
-            {/* As tall as the longer side, whose length its log fills. */}
             <div className="min-w-0 space-y-3 max-lg:contents lg:col-start-2 lg:row-start-1 lg:flex lg:flex-col lg:self-stretch">
-              {/*
-               * One instance, moved by CSS rather than rendered twice: ending a phase is the
-               * most-pressed control in the game, so on a phone it sits under the thumb all
-               * game instead of behind the tab that holds the rest of the battle.
-               */}
+              {/* One instance, moved by CSS rather than rendered twice: on a phone the most-pressed control
+                  sits under the thumb whichever tab is open. */}
               {settingUp ? (
                 <StartBattle setup={setup} className={TURN_BAR} />
               ) : (
@@ -775,9 +749,8 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
                   }
                   blockReason={promptMinimized ? 'Finish the open prompt to continue.' : blockReason}
                   /*
-                   * `mb-0` because the column spaces its children with a bottom margin, and
-                   * a margin on a fixed box sits between it and the edge it is pinned to.
-                   * At `lg` it is an ordinary box in the column again and takes the gap back.
+                   * `mb-0` because the column spaces its children with a bottom margin, which on a fixed
+                   * box sits between it and the edge it is pinned to.
                    */
                   className={TURN_BAR}
                 />
@@ -795,7 +768,6 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
                 )}
                 <div className="space-y-3">
                   <div className={`flex items-center gap-2 ${settingUp ? 'justify-end' : 'justify-between'}`}>
-                    {/* The checklist above says all of this until the first turn, so only the menu stays. */}
                     {settingUp ? null : <h2 className="text-base font-semibold text-bone">Battle details</h2>}
                     <BattleMenu
                       begun={!settingUp}
@@ -832,11 +804,6 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
                           <Fact label="Battle size" value={battleSizeText(view) ?? 'Not set'} />
                           <Fact label="Format" value={formatName(table)} />
                           {view.referee ? <Fact label="Referee" value={view.refereeing ? 'You' : view.referee.name} /> : null}
-                          {/*
-                           * A twist changes one rule for the whole battle, so it is not enough to
-                           * name it: the sentence it changes has to be readable from the table
-                           * without leaving the game to go and find the pack.
-                           */}
                           {twist ? (
                             <div className="min-w-0">
                               <dt className="text-xs text-dim">Twist</dt>
@@ -1065,7 +1032,6 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
   )
 }
 
-/** Who referees the battle, for the players and for the referee themselves. */
 function Referee({ view }: { view: BattleView }) {
   return (
     <p className="text-sm text-dim">
@@ -1083,7 +1049,6 @@ function Referee({ view }: { view: BattleView }) {
   )
 }
 
-/** How much a phone's tab still lacks. */
 function MissingCount({ count }: { count: number }) {
   return count ? (
     <span className="grid size-4.5 shrink-0 place-items-center rounded-full border border-parchment text-3xs font-semibold text-bone">
@@ -1106,13 +1071,11 @@ const discardableSecondaries = (side: Side) => {
   return side.canGainCp || active.some((card) => card.beaconLost) ? active.map((card) => card.key) : []
 }
 
-/** The cards a side was holding, as keys, so a later hand can be told from this one. */
 const heldKeys = (side: Side | undefined) => (side?.secondaries ?? []).filter((card) => card.status === 'active').map((card) => card.key)
 
 /**
- * A sideways swipe across the panels steps between the tabs, which sit at the top of a phone, out of the thumb's reach.
- * A swipe that starts in something that scrolls sideways is left to it, and so is one in a dialog: React passes a
- * portal's touches up through its owners, though the dialog is drawn elsewhere.
+ * A swipe that starts in something that scrolls sideways is left to it, and so is one in a dialog, whose
+ * touches React passes up through the portal's owners.
  */
 function useSwipe(onStep: (step: 1 | -1) => void) {
   const start = useRef<{ x: number; y: number } | null>(null)

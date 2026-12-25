@@ -3,7 +3,6 @@ import { requiredEnv } from './requiredEnv.ts'
 
 export type DokployApi = <T>(procedure: string, options?: { query?: Record<string, string>; body?: unknown }) => Promise<T>
 
-/** Dokploy calls that each give up after `timeoutMs`, without logging. */
 export function dokployApi(
   url: string,
   apiKey: string,
@@ -15,7 +14,7 @@ export function dokployApi(
   return (procedure, options = {}) => client.api(procedure, { ...options, signal: AbortSignal.timeout(timeoutMs) })
 }
 
-/** The web application `DOKPLOY_APPLICATION_ID` names, refused unless it is `web` in `DOKPLOY_ENVIRONMENT_ID`. */
+/** Refuses an application that is not `web` in `DOKPLOY_ENVIRONMENT_ID`. */
 export function dokployWebApplication<T extends object>(environment: NodeJS.ProcessEnv, request?: typeof fetch, timeoutMs?: number) {
   const origin = new URL(requiredEnv('DOKPLOY_URL', environment))
   if (origin.protocol !== 'https:' || origin.pathname !== '/' || origin.search || origin.hash) throw new Error('Invalid Dokploy URL')

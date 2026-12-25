@@ -1,4 +1,4 @@
-/** JSON safe to inline in a script element: an escaped `<` cannot close it. */
+/** An escaped `<` cannot close the script element it is inlined in. */
 export function scriptJson(value: unknown) {
   return JSON.stringify(value).replaceAll('<', '\\u003c')
 }

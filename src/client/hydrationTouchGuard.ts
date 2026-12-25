@@ -1,20 +1,11 @@
 /**
- * A touch on server-rendered content that React has not hydrated yet makes React hydrate all of it at once, in the
- * touch's own task, so on a phone a long roster holds the first swipe for half a second and then jumps to the finger.
- * Until an area marked `data-touch-guard` has committed, its touches skip React and the browser just scrolls; React
- * goes on hydrating in the background. Clicks are left alone, so a tap still reaches React and acts as before.
- *
- * A long press needs React to see its start: Base UI's context menu trigger times the hold from `touchstart`, and it
- * hides the native callout on iOS, so the browser's own `contextmenu` is no fallback. So a lone finger that stays put
- * for `HOLD_MS` is handed back: its saved `pointerdown` and `touchstart` are dispatched again, React hydrates in that
- * task if it still has to, and the rest of that finger reaches React, start and end alike, as on a committed list.
- * A held finger is not scrolling, so the stall there costs nothing, and the menu opens `HOLD_MS` later than usual.
- * A finger that moves before then stays hidden to its end.
+ * A touch on unhydrated content makes React hydrate all of it in the touch's own task, which stalls a long roster's
+ * first swipe, so touches inside `data-touch-guard` skip React until it commits; a finger still for `HOLD_MS` is
+ * replayed because Base UI's long press needs its `touchstart`.
  */
 const GUARDED = '[data-touch-guard]'
 const committed = new WeakSet<Element>()
 
-/** A ref for the guarded area: once React has committed it, touches on it reach React again. */
 export const touchGuardCommitted = (element: Element | null) => {
   if (element) committed.add(element)
 }
@@ -28,8 +19,7 @@ const options = { capture: true, passive: true } as const
 
 /** Listens on the window, ahead of React's listeners on the document, so a stopped touch never reaches React. */
 export function guardTouchesUntilHydrated(target: Window) {
-  // Each pointer and touch that started on an unhydrated area stays hidden from React to its end, so React never sees
-  // half of it: an end without its start is a discrete event on unhydrated content and would hydrate synchronously.
+  // Hidden to its end, since an end without its start is a discrete event that would hydrate synchronously.
   const pointers = new Set<number>()
   const touches = new Set<number>()
   type Saved<E extends Event> = { event: E; target: EventTarget }

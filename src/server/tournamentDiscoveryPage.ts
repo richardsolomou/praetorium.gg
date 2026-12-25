@@ -17,7 +17,6 @@ const listCursor = ({ id, record, event }: WinningList): TournamentDiscoveryCurs
 const compare = (a: TournamentDiscoveryCursor, b: TournamentDiscoveryCursor) =>
   b.date.localeCompare(a.date) || a.rank - b.rank || a.id.localeCompare(b.id)
 
-/** Whether a search finds a list by its name, event, faction, detachments or units. */
 export function matchesTournamentSearch(list: WinningList, faction: Faction | undefined, q: string) {
   const detachments = faction?.detachments.filter(({ id }) => list.detachmentIds.includes(id)).map(({ name }) => name) ?? []
   return matchesSearch(

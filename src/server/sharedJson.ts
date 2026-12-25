@@ -2,31 +2,25 @@ import fs from 'node:fs'
 import { hash } from 'node:crypto'
 import { completeSteps, type Steps } from '../shared/steps'
 
-/** Values parsed from each file content that something still holds, keyed by that content's hash. */
+/** Keyed by the content's hash. */
 const parsedFiles = new Map<string, WeakRef<object>>()
-/** Records read from any file that something still holds, keyed by their content's hash. */
+/** Keyed by the content's hash. */
 const sharedRecords = new Map<string, WeakRef<object>>()
 
 /**
- * Reads a JSON file keeping one copy of each repeated string value.
- *
- * `JSON.parse` allocates every occurrence of a value separately, and catalogue sources repeat the same ids, scopes and
- * names hundreds of thousands of times, so those copies would dominate a loaded catalogue's heap. Pass the same
- * `strings` to every file of one load so the files share them too.
- *
- * Rules versions retain many byte-identical files, so a read returns the value already parsed from the same content
- * while anything still holds it. Treat the result as read-only.
+ * Keeps one copy of each repeated string and each identical file, which would otherwise dominate a loaded catalogue's
+ * heap; pass the same `strings` to every file of one load, and treat the result as read-only.
  */
 export function readSharedJson(file: string, strings = new Map<string, string>()): unknown {
   return parseSharedJson(fs.readFileSync(file), strings)
 }
 
-/** Takes the raw bytes: hashing them skips re-encoding a decoded string, and a kept file is never decoded at all. */
+/** Takes the raw bytes: hashing them skips re-encoding, and a kept file is never decoded at all. */
 export function parseSharedJson(content: Buffer, strings = new Map<string, string>()): unknown {
   return completeSteps(parseSharedJsonSteps(content, strings))
 }
 
-/** `parseSharedJson`, pausing around the parse, the one part that cannot be cut, and between the records it goes over after. */
+/** `parseSharedJson`, pausing around the parse, the one part that cannot be cut, and between records after it. */
 export function* parseSharedJsonSteps(content: Buffer, strings = new Map<string, string>()): Steps<unknown> {
   const key = hash('sha256', content, 'base64')
   const kept = parsedFiles.get(key)?.deref()
@@ -49,7 +43,6 @@ function shared(value: string, strings: Map<string, string>) {
 /** How deep a file is shared a value at a time: to its keys, their lists, and each record of those. */
 const SHARED_DEPTH = 3
 
-/** `shareStrings`, a value at a time down to `depth`. */
 function* shareStringsSteps(value: unknown, strings: Map<string, string>, depth = SHARED_DEPTH): Steps<unknown> {
   yield
   if (!depth || !value || typeof value !== 'object') return shareStrings(value, strings)
@@ -58,7 +51,6 @@ function* shareStringsSteps(value: unknown, strings: Map<string, string>, depth 
   return value
 }
 
-/** Replaces string values in a freshly parsed value, in place. */
 function shareStrings(value: unknown, strings: Map<string, string>): unknown {
   if (typeof value === 'string') return shared(value, strings)
   if (Array.isArray(value)) {
@@ -78,13 +70,12 @@ function shareStrings(value: unknown, strings: Map<string, string>): unknown {
   return value
 }
 
-/** How many records are shared between two steps: a few milliseconds' work. */
+/** A few milliseconds' work. */
 const RECORDS_PER_STEP = 200
 
 /**
- * Replaces each record of `records`, in place, with an identical one already read from another file while anything
- * still holds it: every rules version's VS Data release repeats most records of the others unchanged. Treat the records
- * as read-only.
+ * Replaces each record in place with an identical one still held from another file, since every rules version's release
+ * repeats most records of the others; treat the records as read-only.
  */
 export function* shareRecordsSteps<T extends object>(records: Record<string, T>): Steps<Record<string, T>> {
   let left = RECORDS_PER_STEP

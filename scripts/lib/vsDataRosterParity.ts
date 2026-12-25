@@ -6,7 +6,6 @@ import type { FormatRuleId } from '../../src/core/battle'
 import { listCopyRecords } from './productionListCopy'
 import { deployedRosterIds, productionRosterSnapshotSchema, u64 } from './productionRosters'
 
-/** A list as Praetorium keeps it: a saved roster, or one fielded into a battle or a sealed event. */
 export type SavedList = {
   kind: 'roster' | 'battle' | 'sealed'
   id: string
@@ -20,7 +19,7 @@ export type SavedList = {
   borrowedDetachmentId?: string | null
 }
 
-/** Every list in a local production copy (`scripts/fetchProductionCopy.ts`), or the saved rosters of a roster snapshot. */
+/** Reads a local production copy, or a roster snapshot. */
 export async function savedLists(file: string): Promise<SavedList[]> {
   if (!file.endsWith('.gz')) {
     const snapshot = productionRosterSnapshotSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8')))

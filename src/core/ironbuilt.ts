@@ -7,12 +7,8 @@ const unitLine = /^(.+?)( \[WARLORD\])? \[(\d[\d,]*) pts\]$/
 const groupLine = /^-{2,}Attached Unit [A-Z]+ \[\d[\d,]* pts\]-*$/
 
 /**
- * Ironbuilt's text export.
- *
- * A frame of "+===" lines holds "Name — Faction", the detachments as "Kauyon (2DP) + Experimental Prototype Cadre (1DP)",
- * the force disposition, and "1995 / 2000 pts · 21 units". Each attached unit is a "----Attached Unit A [195 pts]----"
- * group whose leaders end with "↳ Attached to:" over the bodyguard. A unit names its models as "2x Crisis Sunforge Shas’ui",
- * then its whole loadout on "Weapons:" and "Wargear:" lines, as "Fusion blaster x6".
+ * Units sit in "----Attached Unit A [195 pts]----" groups whose leaders end with "↳ Attached to:" over the bodyguard, and
+ * each names its models before its "Weapons:" and "Wargear:" lines.
  */
 export function fromIronbuiltText(input: string): TextRoster | null {
   const lines = input

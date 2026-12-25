@@ -32,12 +32,8 @@ import { pricedAs } from './pricePlaceholder'
 import { type RemovedUnit, withRemovedUnit } from './removedUnit'
 
 /**
- * A group told to hold nothing holds nothing, however it came to be filled.
- *
- * The same group can be answered as one chosen option or as a spread of counts, and
- * only one of those is a choice. Clearing the choice alone would leave the count
- * behind, which puts the option straight back. Anything recorded under the group's
- * own options goes too: those describe a loadout that is no longer carried.
+ * Clearing the choice alone would leave a spread's count behind, which puts the option straight back; anything under the
+ * group's own options goes too.
  */
 function emptied(spreads: Record<string, Record<string, number>> | undefined, key: string) {
   if (!spreads) return spreads
@@ -46,8 +42,8 @@ function emptied(spreads: Record<string, Record<string, number>> | undefined, ke
 }
 
 /**
- * A group saved as one chosen option or as counts, never both: spreads apply after
- * choices, so a stale spread would overrule the option just chosen.
+ * A group is saved as one chosen option or as counts, never both: spreads apply after choices, so a stale spread would
+ * overrule the option just chosen.
  */
 function without<T>(entries: Record<string, T> | undefined, key: string) {
   if (!entries || !Object.hasOwn(entries, key)) return entries
@@ -84,10 +80,7 @@ type SizedUnit = {
 
 const vsDefinitions = new WeakMap<VsUnitRecords, VsDataDefinitions>()
 
-/**
- * A VS Data pick after one edit, made against its unit's records: what VS Data's checker finds wrong with the unit may
- * not grow, so a press its caps or groups do not allow changes nothing.
- */
+/** What VS Data's checker finds wrong with the unit may not grow, so a press its caps or groups do not allow changes nothing. */
 function vsEdited<T extends RosterPick>(
   pick: T,
   records: VsUnitRecords | undefined,
@@ -113,10 +106,8 @@ function vsEdited<T extends RosterPick>(
 }
 
 /**
- * A VS Data pick with one of its option groups answered, as a press makes it: unchanged where VS Data's checker refuses it.
- * An answer may leave options under their minimum, as a Daemonic Charioteer leaving Daemon of Plague, which counts as its
- * melee weapon, for a patron whose weapons it has yet to take: the player arms it next, as they arm a new pick. Refused,
- * the patron could never change back.
+ * An answer may leave options under their minimum, as a Daemonic Charioteer leaving Daemon of Plague, whose new patron's
+ * weapons the player takes next; refused, the patron could never change back.
  */
 function vsChosen<T extends RosterPick>(
   pick: T,
@@ -157,9 +148,9 @@ function vsSpread<T extends RosterPick>(
       if (!counts) return null
       if (key !== VS_MODELS) return vsWithSpread(definitions, picked, key, current, counts, army)
       const regrouped = { ...picked, models: { ...vs.models, ...counts } }
-      // A model given up takes its options with it, so the unit is refitted at the size it keeps. Counts none of its
-      // compositions field go to the nearest one the press leads towards; where there is none the press is refused, even
-      // where the refit cures another problem beside it, as wargear past its cap.
+      // A model given up takes its options with it, so the unit is refitted at the size it keeps, or at the nearest its
+      // compositions field in the press's direction; with none the press is refused, even where the refit cures another
+      // problem.
       const next = vsRegrouped(definitions, regrouped, vsUnitSize(definitions, picked), army)
       return vsUnitProblems(definitions, next, army).some((problem) => problem.code === 'unit-composition')
         ? vsRecomposed(definitions, picked, counts, army)
@@ -187,8 +178,8 @@ export function vsTakesSpread(
 }
 
 /**
- * Whether a VS Data pick takes every step of a swap, each pressed as `choose` presses it: a step its checker refuses would
- * leave the swap half made, as a Captain putting down a pistol for a Relic Shield whose other cap is still full.
+ * A step the checker refuses would leave the swap half made, as a Captain putting down a pistol for a Relic Shield whose
+ * other cap is still full.
  */
 export function vsTakesSteps(
   pick: RosterPick,
@@ -211,9 +202,8 @@ export function vsTakesSteps(
 export type WargearPress = readonly [key: string, press: string | SpreadUpdate]
 
 /**
- * What presses made in turn change a VS Data pick's price by, against what it holds now or, with `after`, once those
- * presses are made. A press its checker refuses is priced all the same, for an option shown but not offered. Undefined
- * where a press changes no counts, or the unit's records can't price it.
+ * A refused press is priced all the same, for an option shown but not offered; undefined where a press changes no
+ * counts, or the unit's records can't price it.
  */
 export function vsPriceChange(
   pick: RosterPick,
@@ -259,8 +249,8 @@ function vsSize(sizes: readonly number[], current: number, wanted: number) {
 }
 
 /**
- * Whether a pick's edits write its `vs`: a VS pick its unit's VS Data records price. A VS pick of a datasheet VS Data does
- * not define in the list's rules version is built from the catalogue, and edited as the catalogue builds it.
+ * A VS pick of a datasheet VS Data does not define in the list's rules version is built from the catalogue, and edited
+ * as the catalogue builds it.
  */
 const editsVs = (pick: RosterPick, unit: Pick<SizedUnit, 'vs'> | undefined): pick is RosterPick & { vs: VsPick } =>
   Boolean(pick.vs && unit?.vs)
@@ -282,9 +272,8 @@ export function draftModelKinds(pick: RosterPick, unit: Pick<SizedUnit, 'vs'> | 
 }
 
 /**
- * A pick after one edit. One still read from a translation it was served is edited as that translation where its unit
- * is priced by VS Data, else as its catalogue choices, and the edit saves the result as the pick's own; a pick the edit
- * leaves alone keeps reading its translation.
+ * A pick read from a served translation is edited as that where VS Data prices its unit, else as its catalogue choices,
+ * and the edit saves the result as its own.
  */
 function editedPick<T extends RosterPick>(pick: T, unit: Pick<SizedUnit, 'vs'> | undefined, edit: (pick: T) => T): T {
   if (!pick.translatedVs || pick.vs) return edit(pick)
@@ -294,10 +283,8 @@ function editedPick<T extends RosterPick>(pick: T, unit: Pick<SizedUnit, 'vs'> |
 }
 
 /**
- * A pick after the player edits its loadout. One whose `vs` its unit's VS Data here can't read (`vsPickIn`), as a device
- * holding a download older than the VS Data the pick was saved in, is built and edited as its catalogue choices, so the
- * edit saves without that `vs`: kept beside the edited choices, it is what VS Data that does read it builds, and the edit
- * would be lost there. Without it the pick reads as its catalogue choices everywhere, as one saved before VS Data does.
+ * A `vs` this device's older VS Data can't read (`vsPickIn`) is dropped by an edit, since kept beside the edited choices
+ * it is what newer VS Data builds, and the edit would be lost there.
  */
 function editedLoadout<T extends RosterPick>(pick: T, unit: Pick<SizedUnit, 'vs'> | undefined, edit: (pick: T) => T): T {
   if (!unit || unit.vs || !(pick.vs || pick.translatedVs)) return editedPick(pick, unit, edit)
@@ -324,12 +311,8 @@ function withEnhancement(vs: VsPick, offered: readonly string[], chosen: string)
 }
 
 /**
- * Saved model counts moved with the squad's size, so they still describe every body.
- *
- * Counts start from what the unit was built with, which is what the player saw. A
- * squad grows into its default loadout and shrinks out of it first, then out of the
- * largest remaining loadout and finally out of specialists filed under it. Groups the
- * pick never saved are left to the build.
+ * Counts start from what the unit was built with; a squad grows into its default loadout and shrinks out of it first,
+ * then out of the largest remaining one and finally out of specialists.
  */
 function resizedSpreads(unit: SizedUnit, saved: Record<string, Record<string, number>>, change: number) {
   const bodies = unit.choices.filter((choice) =>
@@ -384,7 +367,6 @@ export function heldCopies(picks: readonly { entryId: string }[], listedAs: List
   return Object.fromEntries([...counts, ...others])
 }
 
-/** Copies of `batch[at]`'s unit once `before` and the picks ahead of it in `batch` are added to those `held`. */
 export const heldWith = (
   held: Held,
   batch: readonly { entryId: string }[],
@@ -430,7 +412,6 @@ export function unitLimitMessage(
 export const nextCopyPoints = (unit: { points: number | null; laterCopyPoints?: readonly number[] }, held: number) =>
   (held > 0 && unit.laterCopyPoints ? unit.laterCopyPoints[Math.min(held, unit.laterCopyPoints.length) - 1] : undefined) ?? unit.points
 
-/** The roster unit a newly added unit joins, or the one that joins it. */
 export type AttachLink = { joins: number } | { joinedBy: number }
 
 type RequestedUnit = { kind: 'pending' } | { kind: 'add' } | { kind: 'refused'; reason: 'limit' | 'not_offered'; message: string }
@@ -449,13 +430,8 @@ export function requestedUnit(
 }
 
 /**
- * The list being edited, in the two shapes the builder reads it in.
- *
- * Picks carry their own key: the same datasheet may legitimately appear twice, so a
- * key is the only thing that tells two of them apart while they are being moved
- * around. Everything the picks are sent to counts positions instead, which is what
- * `positioned` is for — the price and the datasheet — and `annotated` adds the
- * nicknames and notes a saved row keeps.
+ * A key tells two copies of a datasheet apart, while `positioned` counts positions for the price and the datasheet, and
+ * `annotated` adds the nicknames and notes a saved row keeps.
  */
 export function usePicks(initial: readonly RosterPick[]) {
   const [picks, setPicks] = useState<KeyedPick[]>(() => initial.map((pick, key) => ({ ...pick, key })))
@@ -475,12 +451,8 @@ export function usePicks(initial: readonly RosterPick[]) {
 }
 
 /**
- * The pick that should be the army's one Warlord, when the list says otherwise.
- *
- * A unit the data requires as Warlord takes it from everyone else. Otherwise two crowns
- * keep the one added first, and with `fill` an empty list crowns the eligible unit added
- * first, which the ever-increasing keys record. `fill` is only set when units arrive or
- * leave, so a Warlord the player takes away deliberately stays away.
+ * A unit the data requires as Warlord takes it, else the one added first keeps it; `fill` crowns an eligible unit only
+ * when units arrive or leave, so a Warlord the player takes away stays away.
  */
 export function settledWarlord(
   picks: readonly KeyedPick[],
@@ -503,12 +475,7 @@ export function settledWarlord(
   return { index: chosen.index, toggle: chosen.toggle.key }
 }
 
-/**
- * Every edit a player can make to the list.
- *
- * A plain factory rather than a hook, so it can be handed the priced list — which is
- * the server's answer to these very picks, and therefore only known after they are.
- */
+/** A plain factory rather than a hook, so it can be handed the priced list, which is only known after the picks are. */
 export function pickEditor(
   setPicks: Dispatch<SetStateAction<KeyedPick[]>>,
   context: {
@@ -516,13 +483,10 @@ export function pickEditor(
     units: readonly (SizedUnit | undefined)[]
     limits?: ReadonlyMap<string, number | null>
     listedAs?: ListedAs
-    /** What a datasheet the builder fields by VS Data starts as when added. */
     firstPicks?: ReadonlyMap<string, VsPick>
     /**
-     * `units` are an earlier price's, kept while the picks reprice, given as the pick each was priced from by place
-     * (`pricedPicksOf`) where that is known: one built from the catalogue may stand for a pick that has since taken a `vs`
-     * VS Data reads, as a reselect writes, so a loadout edit keeps the `vs` of a pick its unit wasn't priced from as it
-     * stands, and of every pick where `true` says no more.
+     * `units` are an earlier price's, given as the pick each was priced from by place (`pricedPicksOf`) where known, so
+     * a loadout edit keeps the `vs` of a pick its unit wasn't priced from, and of every pick where `true` says no more.
      */
     repricing?: boolean | readonly (RosterPick | undefined)[]
   },
@@ -571,10 +535,7 @@ export function pickEditor(
       })
     },
 
-    /**
-     * A saved loadout joins as units of its own, priced and checked like any other, its attached
-     * units already joined. It is added whole or not at all.
-     */
+    /** A saved loadout is added whole or not at all. */
     apply: (loadout: readonly RosterPick[]) => {
       const keys = loadout.map(() => allocateKey())
       setPicks((current) => {
@@ -607,9 +568,7 @@ export function pickEditor(
         return withoutUnit(current, going).map((standing) => (standing.embarkedIn === going ? withoutEmbark(standing) : standing))
       }),
 
-    /**
-     * Puts a removed unit back. One that was the Warlord takes the crown back from the unit the list gave it to when it left.
-     */
+    /** One that was the Warlord takes the crown back from the unit the list gave it to when it left. */
     restore: (removed: RemovedUnit, warlord: boolean) =>
       setPicks((current) => {
         if (current.length >= 100) return current
@@ -711,10 +670,7 @@ export function pickEditor(
         }
       }),
 
-    /**
-     * A toggle on one unit. The warlord is the army's one warlord, so claiming it
-     * gives up every other claim rather than leaving two on the list.
-     */
+    /** Claiming the Warlord gives up every other claim rather than leaving two on the list. */
     toggle: (index: number, key: string, name: string, enabled: boolean) =>
       setPicks((current) =>
         current.map((held, at) => {
@@ -755,10 +711,7 @@ export function pickEditor(
         return value.trim() ? { ...rest, [field]: value } : rest
       }),
 
-    /**
-     * The player's own changes to a unit for narrative play. `undefined`, or a customisation with nothing left changed,
-     * puts it back as its datasheet prints it, so customise mode turned on and left untouched leaves no trace.
-     */
+    /** `undefined`, or a customisation with nothing left changed, leaves no trace. */
     customise: (index: number, custom: CustomUnit | undefined) =>
       editAt(index, (pick) => {
         const { custom: _previous, ...rest } = pick
@@ -780,11 +733,7 @@ export function pickEditor(
     /** Whether a unit kept as it was last built (`servedFrozenPick`) can be fielded afresh by VS Data. */
     canReselect: (entryId: string) => Boolean(context.firstPicks?.has(entryId)),
 
-    /**
-     * A unit kept as it was last built, fielded afresh as the picker adds it by VS Data, for the player to choose its options
-     * again. It keeps its place, name, note, customisation, the unit it joins and its transport; its saved choices and frozen
-     * record go.
-     */
+    /** It keeps its place, name, note, customisation, the unit it joins and its transport; its saved choices and frozen record go. */
     reselect: (index: number) =>
       setPicks((current) =>
         current.map((pick, at) => {

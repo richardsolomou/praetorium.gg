@@ -81,8 +81,8 @@ const startBody = asked.extend({ bridge: z.union([z.literal(2), z.literal(3)]), 
 /** A verified start's answer also keeps the digest of the code its https return carried, which collecting it needs. */
 const exchangeKept = asked.extend({ returnDigest: z.string().min(32).optional() })
 /**
- * What the browser the shell opened leaves for that shell, and never keeps itself: anyone can send an address that
- * opens that browser, so it is never signed in and links nothing. Only the shell that asked holds the verifier.
+ * Left for the shell that asked, which alone holds the verifier, and never kept by this browser: anyone can send an
+ * address that opens it, so it is never signed in and links nothing.
  */
 const exchangeRecordSchema = z.union([
   /** A session the provider's sign-in created, for the shell's WebView to take. */
@@ -109,11 +109,11 @@ const verifiedStartBody = asked.extend({
 })
 const providerSecrets = { codeVerifier: z.string(), idTokenNonce: z.string().optional() }
 const startedSchema = z.union([
-  /** A start the browser page asked for, which hands its answer to the custom scheme: any app can send one. */
+  /** A start the browser page asked for, answered over the custom scheme, which any app can send. */
   startBody.extend(providerSecrets),
   /**
-   * A start the app proved it sent, whose answer waits under the exchange the start returned to the app and goes back
-   * only through the verified https return.
+   * Its answer waits under the exchange the start returned to the app and goes back only through the verified https
+   * return.
    */
   asked.extend({
     ...providerSecrets,
@@ -137,10 +137,8 @@ const proofSchema = z.object({
 })
 
 /**
- * Where the browser returns to the shell. A verified start returns to the https page only the app that opened the
- * browser receives, with a failure's reason or the code its exchange also needs, which collects nothing without the
- * exchange and verifier only that app holds. A custom-scheme start returns to the page that hands the shell its answer,
- * which rides in the fragment, which no server logs.
+ * A verified start returns to the https page only the app that opened the browser receives, with a code its exchange
+ * also needs; a custom-scheme start carries its answer in the fragment, which no server logs.
  */
 function pageReturn(baseURL: string, started: Started, answer: { id: string; token: string } | { code: string } | { error: string }) {
   if ('protocol' in started) {
@@ -167,11 +165,11 @@ type Options = {
   /** Called once a provider sign-in the shell asked for has a session, since no later hook sees one made here. */
   signedIn?: (context: GenericEndpointContext, userId: string) => Promise<void>
   /**
-   * Called when a provider callback carries a state nothing waits for any more: `answered` when it repeated a callback
-   * the shell's answer was kept for, and otherwise it goes on to fail the site's own state check.
+   * `answered` when the callback repeated one whose answer was kept; otherwise it goes on to fail the site's own state
+   * check.
    */
   stateMissing?: (answered: boolean) => void | Promise<void>
-  /** Called as a verified sign-in moves on or is refused, with fixed words only: no token, nonce, verdict or person. */
+  /** Fixed words only: no token, nonce, verdict or person. */
   progressed?: (event: NativeSignInEvent) => void | Promise<void>
   /** The apps whose provider sign-in is switched off: refused when it starts and when the WebView collects it. */
   off?: ReadonlySet<NativePlatform>
@@ -179,7 +177,7 @@ type Options = {
   attestation?: NativeAttestation
 }
 
-/** Reports a verified sign-in's progress; a report that fails never fails the sign-in. */
+/** A report that fails never fails the sign-in. */
 async function report(
   context: GenericEndpointContext,
   options: Options,
@@ -193,7 +191,6 @@ async function report(
   }
 }
 
-/** Reports why a verified step is refused, and answers with the error to throw. */
 async function stepRefusal(
   context: GenericEndpointContext,
   options: Options,
@@ -207,16 +204,14 @@ async function stepRefusal(
 }
 
 /**
- * Where a callback's answer is kept, under the state and the provider's code together: the state alone shows in the
- * provider's address, but only the browser the provider sent back holds the code. A callback without a code keeps
- * nothing, since its state alone would then fetch the answer and the destination it names.
+ * Keyed by state and provider code together, since the state alone shows in the provider's address; a callback without
+ * a code keeps nothing.
  */
 const answerKey = (state: string, code: unknown) =>
   typeof code === 'string' && code ? hash('sha256', `${state}\0${code}`, 'base64url') : null
 const answeredIdentifier = (key: string) => `native-auth-answer:${key}`
-/** Marks a callback still asking the provider, so only a repeat of one waits for its answer. */
 const answeringIdentifier = (key: string) => `native-auth-answering:${key}`
-/** The one poll per callback on this server, however many times the browser repeats it, and when it may stop. */
+/** One poll per callback on this server, however many times the browser repeats it. */
 const waits = new Map<string, { answer: Promise<string | null>; deadline: number }>()
 
 async function keptAnswer(context: GenericEndpointContext, key: string) {
@@ -225,16 +220,14 @@ async function keptAnswer(context: GenericEndpointContext, key: string) {
   return symmetricDecrypt({ key: context.context.secret, data: kept.value })
 }
 
-/** Waits while the callback that holds the marker is still asking the provider, and ends once it clears it. */
 async function awaitAnswer(context: GenericEndpointContext, key: string, deadline: () => number) {
   for (;;) {
     const answer = await keptAnswer(context, key)
-    // The answer may have been kept while that read was on its way back, so the wait ends only on a read that started
-    // after the deadline, and a copy that joined meanwhile has moved the deadline on.
+    // Only a read that started after the deadline ends the wait, and a copy that joined meanwhile has moved the
+    // deadline on.
     if (answer || Date.now() >= deadline()) {
       const askedAt = Date.now()
       const last = answer ?? (await keptAnswer(context, key))
-      // Only a read asked after the latest deadline may end the wait empty, so no copy's last moment is skipped.
       if (last || askedAt >= deadline()) return last
       continue
     }
@@ -245,10 +238,7 @@ async function awaitAnswer(context: GenericEndpointContext, key: string, deadlin
   }
 }
 
-/**
- * Polls once per callback on this server and runs until the latest copy's deadline, while each copy stops at its own:
- * at five seconds it takes one fresh read and ends, whatever later copies still wait for.
- */
+/** Polls once per callback until the latest copy's deadline, while each copy stops at its own. */
 async function waitForAnswer(context: GenericEndpointContext, key: string) {
   const deadline = Date.now() + ANSWER_WAIT_MS
   let wait = waits.get(key)
@@ -264,8 +254,8 @@ async function waitForAnswer(context: GenericEndpointContext, key: string) {
   try {
     const answer = await Promise.race([wait.answer, ownDeadline])
     if (answer !== 'deadline') return answer
-    // This copy's own last read races the shared poll: whichever finds the answer first ends it, and a read that fails,
-    // stalls or comes back empty never hides an answer the poll already has.
+    // This copy's own last read races the shared poll, so a read that fails, stalls or comes back empty never hides an
+    // answer the poll already has.
     const own = keptAnswer(context, key).catch(() => null)
     const shared = wait.answer.catch(() => null)
     const first = await Promise.race([own, shared.then((found) => found ?? own)])
@@ -275,7 +265,6 @@ async function waitForAnswer(context: GenericEndpointContext, key: string) {
   }
 }
 
-/** The answer kept for a callback whose state is gone, or null when there is none, after waiting for one in flight. */
 async function repeatedAnswer(context: GenericEndpointContext, key: string | null, options: Options) {
   let answer: string | null = null
   try {
@@ -293,22 +282,16 @@ async function repeatedAnswer(context: GenericEndpointContext, key: string | nul
 }
 
 /**
- * The provider's answer to what the shell started, or the answer it was already given when the browser repeats the
- * callback, or null for a callback the site started or nobody did. A sign-in gets its session and a link its proof,
- * each stored for the shell to collect; this browser is given neither.
- *
- * The answer is kept for a short while, so a browser that sends the same callback again, as an Android system browser
- * can, is sent to the same page instead of failing on the state the first one consumed. It carries the exchange token,
- * so it is stored encrypted; collecting a sign-in from it still needs the verifier only the shell holds.
+ * Null for a callback the shell did not start; the answer is kept briefly, encrypted since it carries the exchange
+ * token, because an Android system browser can repeat a callback after the first consumed its state.
  */
 async function answerShell(context: GenericEndpointContext, state: string, options: Options) {
   const internal = context.context.internalAdapter
   const key = answerKey(state, context.query?.code)
-  // A read first, so only a callback the shell started marks itself, and it does so before the state is gone: a repeat
-  // that finds no state then always finds the marker or the answer.
+  // Marked before the state is consumed, so a repeat that finds no state always finds the marker or the answer.
   const pending = await internal.findVerificationValue(startedIdentifier(state))
   if (!pending || pending.expiresAt <= new Date()) {
-    // The site's own sign-ins go straight on to Better Auth, which checks their state and cookie itself.
+    // Better Auth checks the state and cookie of the site's own sign-ins itself.
     const site = await internal.findVerificationValue(getAuthStateVerificationIdentifier(state))
     if (site && site.expiresAt > new Date()) return null
     return repeatedAnswer(context, key, options)
@@ -325,8 +308,8 @@ async function answerShell(context: GenericEndpointContext, state: string, optio
     const expiresAt = new Date(Date.now() + MARKER_SECONDS * 1000)
     await keep(() => internal.createVerificationValue({ identifier: answeringIdentifier(key), value: '{}', expiresAt }))
   }
-  // Only the copy that consumed the state clears the marker, or a later one that already read the answer, so no copy
-  // ends another's wait while the first is still asking the provider; a marker nobody clears dies within its expiry.
+  // Only the copy that consumed the state, or a later one that read the answer, clears the marker, so no copy ends
+  // another's wait early.
   let clear = false
   try {
     const stored = await internal.consumeVerificationValue(startedIdentifier(state))
@@ -409,9 +392,8 @@ async function answerStarted(context: GenericEndpointContext, started: Started, 
       record = { ...shell, action: 'sign-in', sessionToken: signedIn.data.session.token, userId: signedIn.data.user.id }
       await options.signedIn?.(context, signedIn.data.user.id)
     }
-    // A verified start already gave the app its exchange. Collecting it also takes a code that only this return carries,
-    // and only the app that opened this browser receives the return: whoever started a sign-in and sent its provider
-    // address to someone else never gets their answer.
+    // Collecting a verified start also takes a code only this return carries, so whoever sends its provider address to
+    // someone else never gets their answer.
     const verified = 'protocol' in started
     const code = verified ? randomToken(32) : null
     const exchange = verified
@@ -433,7 +415,7 @@ async function answerStarted(context: GenericEndpointContext, started: Started, 
   }
 }
 
-/** Links the proven identity to whoever the shell is signed in as, by the rules a link started on the site follows. */
+/** Follows the rules a link started on the site follows. */
 async function linkProof(context: GenericEndpointContext, record: Extract<ExchangeRecord, { action: 'link' }>) {
   const session = await getSessionFromCtx(context)
   if (!session) return 'Sign in before linking a provider'
@@ -454,10 +436,6 @@ async function linkProof(context: GenericEndpointContext, record: Extract<Exchan
   return linked.linked ? null : linked.error.message || linked.error.code
 }
 
-/**
- * Keeps what a native start asked for under a fresh provider state, with the provider's own PKCE verifier and nonce, and
- * returns the provider's authorization address.
- */
 async function providerStart(
   context: GenericEndpointContext,
   providerId: string,
@@ -482,7 +460,6 @@ async function providerStart(
   return url.toString()
 }
 
-/** Spends a verified start's nonce, and says whether it was this server's, unspent, current and for this app. */
 async function spendNonce(context: GenericEndpointContext, nonce: string, platform: NativePlatform) {
   const stored = await context.context.internalAdapter.consumeVerificationValue(nonceIdentifier(nonce))
   return Boolean(stored && stored.expiresAt > new Date() && stored.value === platform)
@@ -497,7 +474,7 @@ function exchangeIdentifier(id: string, digest: string) {
 
 const hasChallenge = (record: ExchangeRecord, verifier: string) =>
   constantTimeEqual(hash('sha256', verifier, 'base64url'), record.challenge)
-/** Whether the exchange carries the code a verified start's return carried; a custom-scheme answer needs none. */
+/** A custom-scheme answer needs none. */
 const hasReturnCode = (record: ExchangeRecord, code: string | undefined) =>
   !record.returnDigest || (code !== undefined && constantTimeEqual(tokenDigest(code), record.returnDigest))
 
@@ -511,9 +488,8 @@ function exchangeRecord(value: string) {
 }
 
 /**
- * The request an exchange or its consumption is answered from, or the refusal of one another site sent. A WebView posts
- * the form without an origin, which is filled in here; a browser still says when a form came from somewhere else, and
- * such a form would sign its visitor in to whichever account the sender holds a proof for.
+ * A WebView posts the form without an origin, which is filled in here; a form from another site is refused, as it would
+ * sign its visitor in to the sender's account.
  */
 export function nativeAuthProofRequest(request: Request, baseURL: string) {
   if (request.method !== 'POST') return request
@@ -525,9 +501,8 @@ export function nativeAuthProofRequest(request: Request, baseURL: string) {
   const origin = request.headers.get('origin')
   const site = request.headers.get('sec-fetch-site')
   const named = origin && origin !== 'null'
-  // WKWebView posts the shell's exchange with a `null` Origin and `Sec-Fetch-Site: same-origin` (iOS 16.4, the app's
-  // oldest, added Fetch Metadata). An older browser posts another site's form with no origin and no Fetch Metadata, so
-  // such a post must carry a Referer, which only this application's own pages send (`Referrer-Policy: same-origin`).
+  // WKWebView posts with a `null` Origin and `Sec-Fetch-Site: same-origin` (iOS 16.4+), and a browser too old for Fetch
+  // Metadata must carry a Referer, which only this application's own pages send (`Referrer-Policy: same-origin`).
   const foreign = named
     ? !isSameOriginRequest(request)
     : site
@@ -544,7 +519,6 @@ export function nativeAuthProofRequest(request: Request, baseURL: string) {
 export function nativeAuthToken(options: Options = {}) {
   const shellPlatform = (context: GenericEndpointContext) => nativePlatform(context.headers?.get('user-agent') ?? null)
   const switchedOff = (context: GenericEndpointContext) => options.off?.has(shellPlatform(context)) ?? false
-  /** Whether an app may start a verified sign-in: its attestation is configured and its switch is not off. */
   const verifiedOn = (platform: NativePlatform) => Boolean(options.attestation?.platforms.has(platform)) && !options.off?.has(platform)
   return {
     id: 'praetorium-native-auth-token',
@@ -600,7 +574,7 @@ export function nativeAuthToken(options: Options = {}) {
         { method: 'POST', body: verifiedStartBody },
         async (context) => {
           const { assertion, integrityToken, keyId, nonce, ...start } = context.body
-          // The nonce is spent before the proof is checked, so a refused proof can never be tried again with it.
+          // Spent before the proof is checked, so a refused proof can never be tried again with it.
           const { platform } = start
           if (!verifiedOn(platform)) throw await stepRefusal(context, options, 'switched_off', platform)
           if (!(await spendNonce(context, nonce, platform))) throw await stepRefusal(context, options, 'nonce_expired', platform)

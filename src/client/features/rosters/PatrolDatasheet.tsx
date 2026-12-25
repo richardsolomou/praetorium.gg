@@ -10,10 +10,7 @@ import { DatasheetPanel } from './builder/DatasheetPanel'
 import type { DetachmentRule } from './builder/useDetachmentRules'
 import { type StandingWargear, standingMark } from './builder/LoadoutControls'
 
-/**
- * A Combat Patrol unit's datasheet, laid out as `Loadout` lays out any other unit a player only reads: its stat lines and
- * saves, what it carries, then its abilities and keywords. The patrol brings the sheet, so nothing here is asked for.
- */
+/** Laid out as `Loadout` lays out a unit a player only reads, from the sheet the patrol brings. */
 export function PatrolDatasheet({
   catalogueId,
   sheet,
@@ -26,11 +23,8 @@ export function PatrolDatasheet({
   sheet: Datasheet
   /** Its kinds of model with what each carries, under the weapons. */
   models?: ReactNode
-  /** What a battle knows of its models still standing. */
   standing?: StandingWargear
-  /** Its patrol's Detachment rules, listed as any other list's are on its units. */
   detachmentRules?: readonly DetachmentRule[]
-  /** Drawn inside a dialog that scrolls on its own. */
   embedded?: boolean
 }) {
   const { ranged, melee } = datasheetProfilesByKind(sheet)

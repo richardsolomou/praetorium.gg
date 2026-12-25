@@ -2,10 +2,7 @@ import { type ReactNode, useMemo } from 'react'
 import { cn } from '@/lib/utils'
 import { parseRuleMarkup, type RuleInline, type RuleMarkupBlock } from '../ruleMarkup'
 
-/**
- * Markup the app writes itself, such as a table, read into blocks first so nothing here is given to the browser
- * as markup.
- */
+/** Read into blocks first, so nothing here reaches the browser as markup. */
 export function RuleMarkup({ markup, className }: { markup: string; className?: string }) {
   const blocks = useMemo(() => parseRuleMarkup(markup), [markup])
   return (
@@ -81,8 +78,7 @@ function Inlines({ content }: { content: RuleInline[] }): ReactNode {
           </strong>
         )
       case 'emphasis':
-        // A slanted last letter leans into the next word, so italics end on a hair of
-        // room. The space after them is in the text; this is what makes it legible.
+        // A slanted last letter leans into the next word, so italics end on a hair of room.
         return (
           <em key={key} className="pe-[0.08em]">
             <Inlines content={inline.children} />

@@ -6,10 +6,8 @@ import { notFound } from './notFound'
 import { previewDrawer } from './previewDrawer'
 
 /**
- * Two renders at once and 16 waiting behind them, before a request is turned away.
- *
- * A crawler unfurling a busy channel can ask for many at once, and one worker draws them in turn, so the work is bounded
- * rather than left to pile up.
+ * A crawler unfurling a busy channel can ask for many at once and one worker draws them in turn, so 2 run and 16 wait
+ * before a request is turned away.
  */
 const renderSlots = workSlots(2, 16)
 
@@ -20,16 +18,13 @@ const drawInWorker = previewDrawer(
     }),
 )
 
-/** Only the built worker holds the fonts and WebAssembly the picture is drawn with, so development and tests draw in process. */
+/** Only the built worker holds the fonts and WebAssembly, so development and tests draw in process. */
 const draw = async (card: PreviewCard): Promise<Uint8Array<ArrayBuffer>> =>
   process.env.NODE_ENV === 'production' ? drawInWorker(card) : (await import('./previewImage')).renderPreview(card)
 
 /**
- * The response for one preview image.
- *
- * `load` answers null for anything a reader without an account may not see, which is
- * the same 404 as a link to nothing: a preview never says more than the page would.
- * Revocable player content uses a zero max age so every request rechecks publication.
+ * `load` answers null, the same 404 as a link to nothing, for anything a signed-out reader may not see; revocable
+ * player content uses a zero max age so every request rechecks publication.
  */
 export async function previewResponse(load: () => Promise<{ card: PreviewCard; maxAge: number } | null>) {
   if (!(await renderSlots.acquire()))

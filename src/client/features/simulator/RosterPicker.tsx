@@ -11,7 +11,6 @@ import { useRosterSearch } from './rosterSearch'
 export type RosterOption = { id: string; label: string; catalogueId?: string; icon?: ReactNode; description?: string; found?: boolean }
 export type RosterGroup = { label: string; options: readonly RosterOption[] }
 
-/** Each option marked with its faction; an option without one shows its own icon. */
 export function useRosterGroups(groups: readonly RosterGroup[]): SearchableGroup[] {
   const index = useQuery(factionIndexQuery())
   const factions = useListFactions(

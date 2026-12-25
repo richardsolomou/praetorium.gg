@@ -43,7 +43,6 @@ export function trendingFilters(search: DiscoverSearch, factions: IndexedFaction
   }
 }
 
-/** The filter the page's address asks for, read against the faction index. An address can name any rules version of a faction. */
 export function discoveryFilter(search: RosterDiscoverySearch, factions: IndexedFactions): RosterDiscoveryFilter {
   const { faction, detachment, size, disposition, legality, points, unit, owner } = facetsOf(search, DISCOVERY_FACETS)
   const familyOf = (slug: string) => {
@@ -64,13 +63,11 @@ export function discoveryFilter(search: RosterDiscoverySearch, factions: Indexed
   }
 }
 
-/** The factions, in each rules version, whose units the Unit filter offers. */
 export const chosenFactionsOf = (filter: RosterDiscoveryFilter, factions: IndexedFactions) => {
   const families = new Set(filter.faction?.in ?? [])
   return factions.filter((faction) => families.has(editionFamilyId(faction.id)))
 }
 
-/** Every filter Discover's address holds, for counting what each choice would leave. */
 export function discoverCountsFilter(search: DiscoverSearch, factions: IndexedFactions): DiscoverCountsFilter {
   const { source, record, players } = facetsOf(search, DISCOVER_FACETS)
   return {
@@ -81,7 +78,6 @@ export function discoverCountsFilter(search: DiscoverSearch, factions: IndexedFa
   }
 }
 
-/** The same address read for the Played tab, which also knows how each battle went and when. */
 export function playedFilter(search: RosterDiscoverySearch, factions: IndexedFactions): PlayedArmyFilter {
   const { owner: _owner, ...shared } = discoveryFilter(search, factions)
   const { result, against } = facetsOf(search, DISCOVERY_FACETS)
@@ -93,10 +89,6 @@ export function playedFilter(search: RosterDiscoverySearch, factions: IndexedFac
   }
 }
 
-/**
- * Discover's tally as its choices read it: a partial one, which left some lists uncounted, reads as none, so its choices
- * stay selectable with no count rather than showing an undercount that rules valid choices out. The server no longer
- * answers one, but a replica still on the version before can while a deploy rolls out or back.
- */
+/** A partial tally from a replica on an older version during a deploy reads as none, so an undercount never rules valid choices out. */
 export const wholeTally = <T extends object>(tally: T | null | undefined): Exclude<T, { partial: true }> | null =>
   tally && !('partial' in tally) ? (tally as Exclude<T, { partial: true }>) : null

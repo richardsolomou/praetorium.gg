@@ -1,7 +1,6 @@
-// Pins each rules version's summaries in catalogue/sources.json to VS Data's newest release of it within the pinned
-// release's MAJOR, by the digest GitHub records for the asset. Prints the releases it moved as a Markdown list, and
-// nothing when every pin is current. With `--held <file>`, writes there each pin and the newest release above its MAJOR
-// that it holds back, as `<pinned tag> <held tag>` lines.
+// Pins each rules version's summaries in catalogue/sources.json to VS Data's newest release within the pinned MAJOR, and prints
+// the releases it moved as a Markdown list. `--held <file>` writes the releases above a pin's MAJOR as `<pinned tag> <held tag>`
+// lines.
 import fs from 'node:fs'
 import { parseArgs } from 'node:util'
 import { z } from 'zod'
@@ -29,11 +28,7 @@ const newer = (a: number[], b: number[]) => {
   return false
 }
 
-/**
- * The newest of `tags` a pin at `pinned` moves to: its line's newest release with the same MAJOR, if newer than the pin.
- * A MAJOR release changes what a reader must understand, so the updater never crosses one, `0.x` included: a person
- * pins the first release of a new MAJOR by hand.
- */
+/** A MAJOR release, `0.x` included, changes what a reader must understand, so a person pins its first release by hand. */
 export function nextRelease(pinned: string, tags: readonly string[]): string | null {
   const current = versionOf(pinned)
   if (!current) return null
@@ -46,7 +41,6 @@ export function nextRelease(pinned: string, tags: readonly string[]): string | n
   return best?.tag ?? null
 }
 
-/** The newest of `tags` on a pin's line with a higher MAJOR than `pinned`, which the updater leaves to a person. */
 export function heldMajor(pinned: string, tags: readonly string[]): string | null {
   const current = versionOf(pinned)
   if (!current) return null
@@ -59,7 +53,7 @@ export function heldMajor(pinned: string, tags: readonly string[]): string | nul
   return best?.tag ?? null
 }
 
-/** `<pinned tag> <held tag>` for each pin, the current and the earlier ones, that a release above its MAJOR waits on. */
+/** `<pinned tag> <held tag>` for each pin, earlier ones included. */
 export function heldLines(summaries: Pin & { earlier: readonly Pin[] }, tags: readonly string[]) {
   return [summaries, ...summaries.earlier].flatMap((pin) => {
     const major = heldMajor(pin.release, tags)

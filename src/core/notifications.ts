@@ -16,16 +16,14 @@ const SEALED_EVENT_KINDS = [
 
 const token = z.string().min(1).max(128)
 
-/** How many lists a points, reselect or not-legal notice names before it counts the rest. */
+/** The rest are counted. */
 export const NAMED_ROSTERS = 2
 
-/** How many of a list's units a reselect notice names before it counts the rest. */
+/** The rest are counted. */
 export const NAMED_UNITS = 3
 
-/** The longest reason a not-legal notice keeps for a list; a longer one is cut short. */
 export const NOT_LEGAL_REASON_MAX = 300
 
-/** What a notice is about, as it is stored for its recipient. */
 export const noticeSubjectSchema = z.union([
   z.object({
     kind: z.literal('battle-created'),
@@ -44,7 +42,7 @@ export const noticeSubjectSchema = z.union([
     eventToken: token.optional(),
     round: z.number().int().positive(),
   }),
-  /** Both teams at a team tournament meeting have chosen a step: the next is theirs, or with `seated` its games have tables. */
+  /** Both teams have chosen a step: the next is theirs, or with `seated` its games have tables. */
   z.object({
     kind: z.literal('sealed-event-team-picks'),
     sealedEventToken: token,
@@ -55,7 +53,7 @@ export const noticeSubjectSchema = z.union([
   z.object({ kind: z.enum(['group-member-requested', 'group-member-accepted']), groupToken: token }),
   z.object({ kind: z.literal('group-league-deadline-reminder'), groupToken: token, round: z.number().int().positive() }),
   z.object({ kind: z.literal('group-league-complete'), groupToken: token }),
-  /** An army-data update changed the totals of `count` lists the recipient saved; it keeps only the ones it names. */
+  /** `count` is every affected list; only the ones it names are kept. */
   z.object({
     kind: z.literal('roster-points-changed'),
     rosters: z
@@ -72,8 +70,8 @@ export const noticeSubjectSchema = z.union([
     count: z.number().int().positive(),
   }),
   /**
-   * `count` of the recipient's lists hold units kept as last built (`servedFrozenPick`) that the data can no longer build,
-   * each to reselect; it keeps only the lists and units it names, with how many units each list keeps.
+   * Lists holding units kept as last built (`servedFrozenPick`), each to reselect; `count` is every such list, of which it
+   * keeps only those and the units it names.
    */
   z.object({
     kind: z.literal('roster-units-to-reselect'),
@@ -94,8 +92,8 @@ export const noticeSubjectSchema = z.union([
     count: z.number().int().positive(),
   }),
   /**
-   * `count` of the recipient's lists that were legal are not legal now, at the same points and with nothing to reselect,
-   * each with the reason the app gives for it (`rosterUseError`); it keeps only the lists it names.
+   * Lists that were legal and are not now, at the same points and with nothing to reselect, each with `rosterUseError`'s
+   * reason; `count` is every such list.
    */
   z.object({
     kind: z.literal('roster-not-legal'),
@@ -110,16 +108,11 @@ export const noticeSubjectSchema = z.union([
 export type NoticeSubject = z.infer<typeof noticeSubjectSchema>
 
 /**
- * Something a player who is not looking may want to act on.
- *
- * A notice carries ids rather than words, so the request that caused it never
- * waits on the lookups that name the people and the sealed event in it. Each kind is
- * rare and asks something of its recipient; a command at a table everyone is
- * already watching is never one.
+ * Carries ids rather than words, so the request that caused it never waits on looking names up; only rare events that ask
+ * something of a player who is not looking are notices, never a command at a watched table.
  */
 export type Notice = { actorId: string; recipientIds: readonly string[] } & NoticeSubject
 
-/** A notice as its recipient keeps it. */
 export type StoredNotice = { actorId: string } & NoticeSubject
 
 type NoticeMessage = { title: string; body: string; path: string }
@@ -130,13 +123,13 @@ export const pushTokenSchema = z
   .regex(/^Expo(?:nent)?PushToken\[[^[\]\s]+\]$/)
 
 /**
- * An endpoint on a browser push service. The server posts to the endpoint a page hands it, so anything else would let
- * a player point that post at any host.
+ * The server posts to whatever endpoint a page hands it, so only known push services pass, or a player could point that
+ * post at any host.
  */
 const PUSH_SERVICE_ENDPOINT =
   /^https:\/\/(?:fcm\.googleapis\.com|(?:[a-z0-9-]+\.)*push\.services\.mozilla\.com|web\.push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com)\/[^\s]*$/
 
-/** A browser's push subscription, with its keys as unpadded base64url. */
+/** Keys are unpadded base64url. */
 export const webPushSubscriptionSchema = z.object({
   endpoint: z.string().max(1024).regex(PUSH_SERVICE_ENDPOINT, 'Not a browser push service'),
   // A P-256 public key is 65 bytes and the authentication secret 16.
@@ -145,19 +138,14 @@ export const webPushSubscriptionSchema = z.object({
 })
 export type WebPushSubscription = z.infer<typeof webPushSubscriptionSchema>
 
-/** Who a notice is for: never the player who caused it. */
+/** Never the player who caused it. */
 export function noticeRecipients(notice: Notice): string[] {
   return [...new Set(notice.recipientIds)].filter((id) => id !== notice.actorId)
 }
 
 /**
- * The words and destination of a notice, or null when its subject has gone.
- *
- * Only what the recipient can already read: a name any player may see, a sealed event
- * or group they entered, and a path the page behind it would show them anyway.
- *
- * `inBattle` says the reader already sits in the battle an invitation was for, so it leads to the battle: its link
- * stops joining once every army is in.
+ * Null when its subject has gone; says only what the recipient can already read, and `inBattle` leads one already seated to
+ * the battle, whose link stops joining once every army is in.
  */
 export function noticeMessage(
   notice: StoredNotice & { inBattle?: boolean },
@@ -273,12 +261,11 @@ function notLegalMessage(rosters: readonly { id: string; name: string; reason: s
   }
 }
 
-/** A reason as a sentence of its own: "Lion El'Jonson: must be the warlord" reads "Lion El'Jonson: must be the warlord." */
 const sentence = (reason: string) => (/[.!?]$/.test(reason) ? reason : `${reason}.`)
 
 type KeptUnits = { name: string; units: readonly { name: string; count: number }[]; count: number }
 
-/** A list's kept units by name, copies counted, and how many it leaves unnamed: "Captain, Hellblasters ×2 and 1 more". */
+/** Copies counted, as "Captain, Hellblasters ×2 and 1 more". */
 function keptUnitNames({ units, count }: KeptUnits) {
   const named = units.map((unit) => (unit.count > 1 ? `${unit.name} ×${unit.count}` : unit.name))
   const rest = count - units.reduce((total, unit) => total + unit.count, 0)
@@ -332,7 +319,6 @@ function rosterPointsMessage(rosters: readonly (RosterPointsChange & { id: strin
 
 const battlePath = (battleToken: string) => `/battles/${encodeURIComponent(battleToken)}`
 
-/** Where a battle's link joins it. */
 export function battleInvitePath(invite: string) {
   return `/battles/join/${encodeURIComponent(invite)}`
 }

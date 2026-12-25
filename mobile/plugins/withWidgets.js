@@ -9,11 +9,9 @@ const SOURCES = [
   'widgets/HomeWidget.swift',
   // The Live Activity's attributes are the app module's own file, so the two can never describe the activity differently.
   'modules/praetorium-battle-activity/ios/BattleActivityAttributes.swift',
-  // The home widget reads what the app module writes to the App Group, through the module's own file.
   'modules/praetorium-home-widget/ios/HomeWidgetData.swift',
 ]
 
-/** Adds the WidgetKit extension that draws the battle Live Activity and the home screen widget, embedded in the iPhone application. */
 module.exports = (config) =>
   withXcodeProject(config, (mod) => {
     const project = mod.modResults

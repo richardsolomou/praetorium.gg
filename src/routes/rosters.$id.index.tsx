@@ -9,11 +9,10 @@ import { searchFlag, searchText } from '../client/searchParams'
 
 export const Route = createFileRoute('/rosters/$id/')({
   pendingComponent: PageLoading,
-  // Its own, not the root's: a match that only a parent shows as missing stays a success without data, which the router
-  // shows again on the way back while it reloads, and the page then reads data it never had.
+  // Its own, not the root's: a match that only a parent shows as missing stays a success without data, and the page
+  // then reads data it never had.
   notFoundComponent: NotFoundPage,
-  // Only the page is split off, so the missing page ships with the route as the root's does. A list missing on a reload
-  // is first drawn as one kept on this device, and a route recovery can finish on that before a split chunk loads.
+  // Only the page is split off, since a route recovery can finish on the missing page before a split chunk loads.
   codeSplitGroupings: [['component']],
   // A battle token is what lets an entitled battle reader open a list that is otherwise private.
   validateSearch: (
@@ -25,11 +24,11 @@ export const Route = createFileRoute('/rosters/$id/')({
     sealedEvent: searchText(search.sealedEvent) ?? searchText(search.league),
     event: searchText(search.event),
     ...(searchFlag(search.print) ? { print: true } : {}),
-    // The variant the open list is compared with, kept while the player moves between the lists of its group.
+    // Kept while the player moves between the lists of a group.
     compare: searchText(search.compare),
   }),
   loaderDeps: ({ search }) => ({ battle: search.battle, sealedEvent: search.sealedEvent, event: search.event }),
-  // Imported here rather than above, so its roster helpers load with this page instead of with every page.
+  // Imported here so its roster helpers load with this page instead of with every page.
   loader: async ({ context, params, deps, preload }) =>
     (await import('../client/features/rosters/rosterRouteData')).loadRoster(context.queryClient, params.id, deps, preload),
   head: ({ loaderData, match, params }) => {
@@ -54,8 +53,8 @@ export const Route = createFileRoute('/rosters/$id/')({
 })
 
 function RosterRoute() {
-  // The match can leave before the page does. A navigation that lands while the page is still hydrating, such as a back
-  // press during a reload, clears it from the router, and React can still draw this page once from the cleared match.
+  // A navigation that lands while the page hydrates clears the match from the router, and React can still draw this
+  // page once from it.
   const id = Route.useParams({ shouldThrow: false, select: (params) => params.id })
   const search = Route.useSearch({ shouldThrow: false })
   const loaded = Route.useMatch({ shouldThrow: false, select: (match) => match.loaderData })

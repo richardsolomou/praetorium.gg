@@ -6,10 +6,7 @@ const folder = path.join(import.meta.dirname, '../../catalogue/legacy-ids')
 const byKey = <Value>(record: Record<string, Value>) =>
   Object.fromEntries(Object.entries(record).toSorted(([left], [right]) => (left < right ? -1 : 1)))
 
-/**
- * Adds IDs to a frozen map in `catalogue/legacy-ids/` and writes it, keeping the allegiances it holds and refusing to move
- * an ID it already holds.
- */
+/** Refuses to move an ID the map already holds. */
 export function freezeLegacyIds(section: string, found: Iterable<readonly [string, string]>) {
   const file = path.join(folder, `${section}.json`)
   const frozen = legacyIdsSchema.parse(

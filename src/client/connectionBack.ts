@@ -1,7 +1,6 @@
 /**
- * Calls `retry` when the browser reports the network back or the page returns to the foreground, and returns the call
- * that stops it. A socket the system dropped while the app was away fails without any `online` event, so the
- * foreground is the only moment to try again.
+ * Returns the call that stops it; a socket the system dropped while away fails without an `online` event, so the
+ * foreground also retries.
  */
 export function onConnectionBack(retry: () => void) {
   const visible = () => {

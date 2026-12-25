@@ -2,9 +2,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 /**
- * Rewrites the seconds each integration suite takes, by which CI splits the suites over its machines
- * (`scripts/lib/integrationSequencer.ts`): each suite's median over the given runs' `suiteTimesReporter.ts` files. A suite
- * none of them ran leaves the file, so give it runs on main, where every suite runs.
+ * Rewrites the suite medians CI splits by (`scripts/lib/integrationSequencer.ts`). A suite none of the runs ran leaves the file,
+ * so give it runs on main, where every suite runs.
  *
  *   pnpm exec tsx scripts/integrationDurations.ts <suite times.json>...
  */

@@ -1,10 +1,6 @@
 /**
- * The books a catalogue test describes, read the way the catalogue reads a rules version now: from VS Data alone.
- *
- * A test describes its books in the shape BSData wrote them, which keeps each test's body about the thing it is testing.
- * The shelf reads only what a treeless catalogue holds from them: its revision, its books and their Detachments, and a VS
- * Data unit for each datasheet. No tree is built, so nothing reads the books' costs, profiles or rules. Imported only by
- * tests, so nothing here ships.
+ * Catalogue tests describe books in the shape BSData wrote them, but the shelf reads only their revision, books,
+ * Detachments and one VS Data unit per datasheet, never their costs, profiles or rules.
  */
 
 import { hash } from 'node:crypto'
@@ -21,7 +17,6 @@ import type { VsDataIds } from '../shared/vsDataPoints'
 export const PTS = 'cost-pts'
 const ENHANCEMENTS = 'cost-enhancements'
 
-/** An entry of a book as BSData wrote it; the shelf reads its ID, name, type, target and category links. */
 export type FixtureEntry = {
   id: string
   name?: string
@@ -35,7 +30,6 @@ export type FixtureEntry = {
   [key: string]: unknown
 }
 
-/** A book as BSData wrote it. */
 export type FixtureBook = {
   id?: string
   name?: string
@@ -52,7 +46,6 @@ export const enhancement = () => [{ name: 'Enhancements', typeId: ENHANCEMENTS, 
 
 export const points = (value: number) => [{ name: 'pts', typeId: PTS, value }]
 
-/** Every entry a book defines, by ID, which a link's `targetId` names. */
 function entriesOf(books: readonly FixtureBook[]) {
   const found = new Map<string, FixtureEntry>()
   const visit = (entry: FixtureEntry) => {
@@ -83,8 +76,8 @@ const nameOfEntry = (entry: FixtureEntry, entries: ReadonlyMap<string, FixtureEn
 type DetachmentOptions = LoadedCatalogue['detachments'] extends Map<string, infer T> ? T : never
 
 /**
- * A book's Detachments: the options of its upgrade wrapper whose name starts with "Detachment", inline or in a linked
- * group, leaving out hidden ones, as the archive's loader read them.
+ * The options of its upgrade wrapper whose name starts with "Detachment", inline or in a linked group, without hidden
+ * ones.
  */
 function detachmentsOf(book: FixtureBook, entries: ReadonlyMap<string, FixtureEntry>): DetachmentOptions | undefined {
   const target = (entry: FixtureEntry) => (entry.targetId ? (entries.get(entry.targetId) ?? entry) : entry)
@@ -117,7 +110,7 @@ function detachmentsOf(book: FixtureBook, entries: ReadonlyMap<string, FixtureEn
   return undefined
 }
 
-/** A shelf of books, as the picker sees them. The first is the one being picked from. */
+/** The first is the one being picked from. */
 export function shelfOf(...catalogues: FixtureBook[]): LoadedCatalogue {
   const books = catalogues.map((catalogue, at) => ({
     id: at ? `cat-${at}` : 'cat',
@@ -148,23 +141,16 @@ export function shelfOf(...catalogues: FixtureBook[]): LoadedCatalogue {
   return { revision: 'test-revision', factions, detachments, vs: catalogueVs(books, entries) }
 }
 
-/** A book of datasheets, as the picker sees one. */
 export const bookOf = (catalogue: FixtureBook) => shelfOf(catalogue)
 
-/**
- * A shelf that reads a VS Data roster, as the service loads one: `vs` is the roster's own (`vsCurrentOf`), so only the
- * datasheets it maps are offered, and its attachment, Detachment and faction records decide.
- */
+/** `vs` is the roster's own (`vsCurrentOf`), so only the datasheets it maps are offered. */
 export const onRoster = <T extends object, R extends VsRosterData>(loaded: T, vsRoster: R) => ({
   ...loaded,
   vsRoster,
   vs: vsCurrentOf(vsRoster, vsRoster.rulesVersion ?? 'test'),
 })
 
-/**
- * A test release of VS Data holding the `definitions` of `construction`, which reads the books, Detachments, units and
- * Enhancements `ids` maps by their VS Data IDs, and names each mapped datasheet by `datasheetName`.
- */
+/** A test release that reads the books, Detachments, units and Enhancements `ids` maps by their VS Data IDs. */
 export const testVsRoster = (
   construction: Pick<VsDataConstruction, 'definitions'> & Partial<VsDataConstruction>,
   ids: Partial<VsDataIds> = {},
@@ -181,10 +167,9 @@ const FIXTURE_FACTION = 'fixture'
 const FACTION_PREFIX = 'Faction: '
 
 /**
- * The VS Data a shelf's books read by, as every rules version has its release: a unit for each datasheet, named as its
- * entry is, holding the keywords its category links name and marked Legends or Crucible as its name is, and none for a
- * mission asset Unaligned Forces holds, as a release has none. It holds no attachment, profile, point or Detachment
- * record, and names no faction for a book. A test of VS Data's own records gives `vs` itself (`onRoster`).
+ * A unit for each datasheet, with its category links' keywords, marked Legends or Crucible as its name is, and none for
+ * a mission asset Unaligned Forces holds, as a release has none; a test of VS Data's own records gives `vs` itself
+ * (`onRoster`).
  */
 function catalogueVs(books: readonly (FixtureBook & { name: string })[], entries: ReadonlyMap<string, FixtureEntry>): VsCurrent {
   const units = new Map<string, Definition<'unit'> | null>()
@@ -263,7 +248,6 @@ function catalogueVs(books: readonly (FixtureBook & { name: string })[], entries
   }
 }
 
-/** The token a fixture publishes a rules text as, as a snapshot publishes the catalogue's and the cards' texts. */
 export const fixtureToken = (text: string) => textToken({ file: '0000f17e', transform: 'plain', hash: hash('sha256', text).slice(0, 16) })
 
 export const categories = (...names: string[]) =>

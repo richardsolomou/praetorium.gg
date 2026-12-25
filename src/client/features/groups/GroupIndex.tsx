@@ -75,7 +75,7 @@ export function GroupIndex() {
   )
 }
 
-/** What the groups read says about the reader in one of their groups; a group they aren't in carries its armies alone. */
+/** A group the reader isn't in carries its armies alone. */
 type Standing = {
   /** Missing from a summary an earlier release answered and the browser kept. */
   armies?: readonly { slug: string; displayName: string; icon: string | null }[]
@@ -90,7 +90,6 @@ function GroupShelf({
 }: {
   title: string
   groups: readonly GroupSummary[]
-  /** The latest armies of each group, and the reader's place and league game due in each of theirs, by token. */
   standing?: ReadonlyMap<string, Standing>
 }) {
   const { date } = useDateFormatting()
@@ -108,7 +107,6 @@ function GroupShelf({
                 params={{ token: group.token }}
                 className="group relative flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-1.5 overflow-hidden bleed-px-2 py-3"
               >
-                {/* The armies of the latest games, faint behind the line as roster and battle cards carry theirs, newest nearest the edge. */}
                 {own?.armies?.length ? (
                   <span
                     aria-hidden

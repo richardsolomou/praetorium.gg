@@ -1,9 +1,6 @@
 /**
- * Caches public army lists for `scripts/importCorpus.ts`, one folder per source under
- * ~/.cache/praetorium/import-corpus, outside the repository. Each fetch adds only lists the
- * cache does not hold, so polling keeps lists a rolling feed later drops.
- *
- * It imports nothing from the app, so a schedule can run it straight from `origin/main`:
+ * Caches public army lists outside the repository, adding only new ones so lists a rolling feed drops are kept. It imports
+ * nothing from the app, so a schedule can run it straight from `origin/main`.
  *
  *   node scripts/lib/importCorpusSources.ts [40kstats | lexmechanic | listforge | all]
  */
@@ -25,7 +22,6 @@ const json = async <T>(url: string): Promise<T> => {
   return (await response.json()) as T
 }
 
-/** 40kstats.tabletopbattles.com's top-four lists, each list's raw text at its own address. */
 async function fortyKStats(): Promise<Found[]> {
   const base = 'https://40kstats.tabletopbattles.com/data'
   const factions = await json<Record<string, Record<string, Omit<Listing, 'faction' | 'detachment'>[]>>>(
@@ -46,7 +42,7 @@ async function fortyKStats(): Promise<Found[]> {
   )
 }
 
-/** Lexmechanic's Meta Merge: about six weeks of lists that went undefeated or lost once, every faction's in one file. */
+/** About six weeks of lists that went undefeated or lost once, every faction's in one file. */
 async function lexmechanic(): Promise<Found[]> {
   const base = 'https://lexmechanic.com/meta'
   const { factions } = await json<{ factions: { slug: string }[] }>(`${base}/index.json`)
@@ -70,7 +66,6 @@ async function lexmechanic(): Promise<Found[]> {
   return found
 }
 
-/** ListForge's featured and top shared lists, each read as its short text export. */
 async function listForge(): Promise<Found[]> {
   const featured = await json<{ featuredLists: { hexCode: string; faction?: string }[] }>('https://listforge.club/api/featured-lists')
   const top = await json<{ items: { hexCode: string; faction?: string; gameSystem?: string }[] }>(
@@ -93,7 +88,6 @@ async function listForge(): Promise<Found[]> {
 
 const readers: Record<Source, () => Promise<Found[]>> = { '40kstats': fortyKStats, lexmechanic, listforge: listForge }
 
-/** Adds the lists `source` publishes that its cache does not hold yet, and keeps every listing it held before. */
 export async function fetchSource(source: Source, root = CORPUS_ROOT) {
   const directory = path.join(root, source)
   fs.mkdirSync(directory, { recursive: true })

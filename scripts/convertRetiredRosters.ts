@@ -34,12 +34,8 @@ import {
 } from './lib/retiredRosterConversion'
 
 /**
- * Moves every saved roster, variant and archived list on a rules version before the current one to the current rules,
- * through `convertRetiredList`, and every saved unit loadout on one through `convertedLoadout`. `--copy` converts a local production copy (`scripts/fetchProductionCopy.ts`) in memory
- * and prints counts only, never a list, player or ID, as the gate before a production run. `--send` then writes the
- * conversions to `DATABASE_URL`, 20 lists or loadouts a transaction; one saved or changed since the copy was taken is
- * skipped and keeps its retired rules version. `--translations` is the saved-pick translations file the server serves
- * (`saved-picks/<sha256>.json`), or another of its format for a gate; sending takes only the pinned one:
+ * Moves saved lists and unit loadouts off retired rules versions. `--copy` converts a local production copy in memory and prints
+ * counts only; `--send` then writes, skipping any saved since the copy, and takes only the pinned translations.
  *
  *   pnpm exec tsx scripts/convertRetiredRosters.ts [catalogue directory] --copy data-dev/production-lists.ndjson.gz --translations …
  *   DATABASE_URL=… pnpm exec tsx scripts/convertRetiredRosters.ts --copy … --translations … --send
@@ -119,8 +115,8 @@ for await (const { product, rows } of listCopyRecords(path.resolve(values.copy))
     if (product !== 'rosters') continue
     const updatedAt = u64(row.updatedAt)
     const rulesVersion = catalogueEditionId(row.catalogueId as string)
-    // The conversion moves the list's version past the copy the translations read, so, as every other write does, each
-    // pick first keeps the translation its owner is served as its own `vs`.
+    // The conversion moves the list's version past the copy the translations read, so each pick first keeps its owner's
+    // translation as its own `vs`.
     const served =
       rulesVersion && translatesSavedAt(savedPicksPin.copiedAt, updatedAt)
         ? withVsPicks(
@@ -170,8 +166,7 @@ for await (const { product, rows } of listCopyRecords(path.resolve(values.copy))
       })
       const converted = convertRetiredList(stored, price, detachmentsOffered, carry)
       const { record, unavailable } = converted
-      // A pick the current rules cannot field keeps its stored bytes, served translation and selections, with only the IDs
-      // the maps move read on the list's new book, so the list stores no ID a read would still move.
+      // The unfielded pick keeps its stored bytes, but its IDs are moved, so the list stores no ID a read would still move.
       const list = {
         ...converted.list,
         picks: converted.list.picks.map((pick, index) =>
@@ -238,8 +233,7 @@ console.log(`translations: ${pinnedTranslations ? 'pinned' : 'not the pinned fil
 console.log(`seconds: ${Math.round((Date.now() - started) / 1000)}`)
 
 if (values.send) {
-  // A list or loadout that did not convert cleanly, or a list whose notice would name unit points that do not add up to
-  // its total, is not sent half-done.
+  // A list that did not convert cleanly, or whose notice's points would not add up, is not sent half-done.
   const blocking = [...counts.keys()].filter((label) => /^(BREACH|EXCEPTION|MISMATCH|UNLOADED)/.test(label))
   if (blocking.length) throw new Error(`Not sending: ${blocking.join(', ')}`)
   const database = connect(databaseUrl())

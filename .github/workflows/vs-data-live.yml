@@ -1,13 +1,9 @@
 name: VS Data live
 
-# While the VS_DATA_LIVE variable is true, opens a PR pinning each rules version's summaries to VS Data's newest release
-# within the pinned release's MAJOR (`scripts/updateVsDataPins.ts`), and merges it once its snapshot is pinned, no VS
-# Data coverage count falls and a passed `verdicts` run on its head (`vs-data-verdicts.yml`) satisfies the required
-# `approval` check (`vs-data-pin.yml`). The pin has no changeset, so its merge deploys with no changelog entry or
-# Discord post. It posts no review: a failed verdict, a fallen coverage count or a branch that changes more than the pin
-# leaves the PR open with a comment for the owner, who approves it with a review carrying the pins' digest. Turning the
-# PR into a draft holds its merge. A newer release above a pin's MAJOR gets an issue asking the owner to pin it by hand.
-# Unset it to pin by hand; the rollback runbook is in docs/development/catalogue-data.md.
+# While the VS_DATA_LIVE variable is true, opens a PR pinning VS Data's newest releases and merges it once its snapshot is
+# pinned, no coverage count falls and a `verdicts` run passes. Anything else leaves the PR open for the owner to approve with a
+# review carrying the pins' digest; making the PR a draft holds its merge, and a release above a pin's MAJOR gets an issue. The
+# pin has no changeset, so it deploys without a changelog entry. Rollback runbook: docs/development/catalogue-data.md.
 on:
   # Every three hours, since each pin moves main and makes every open catalogue PR rebase and rebuild its snapshot.
   schedule:

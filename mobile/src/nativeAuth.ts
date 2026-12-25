@@ -30,12 +30,10 @@ export type NativeAuthCallback =
       id: string
       token: string
       verifier: string
-      /** The code a verified start's https return carried, which its exchange also needs. */
       code?: string
     }
   | { kind: 'error' }
 
-/** A same-origin path the page may return to after sign-in, or null for anything else. */
 export function localPath(value: unknown) {
   if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//')) return null
   try {
@@ -91,18 +89,12 @@ export function nativeAuthStartUrl(request: NativeAuthRequest) {
   return url.toString()
 }
 
-/**
- * How a provider's browser session ended, as `WebBrowser.openAuthSessionAsync` reports it. Its own types leave out that
- * iOS sends `url: null` with a cancel.
- */
+/** `WebBrowser.openAuthSessionAsync`'s own types leave out that iOS sends `url: null` with a cancel. */
 type AuthSessionResult = { type: `${WebBrowserResultType}` | 'success'; url?: string | null }
 
 /**
- * What the shell does once the provider's browser session ends: finish sign-in on the callback, drop the pending sign-in
- * quietly when the player closed the browser, and treat anything else as a failed return to retry. The session can end on
- * an address that only looks like the callback, since iOS ends it on any `praetorium:` address and Android on any address
- * that starts with `praetorium://auth`, such as `praetorium://authx`. So the address is checked here, and a lookalike
- * never reaches the callback handler.
+ * iOS ends the session on any `praetorium:` address and Android on any that starts with `praetorium://auth`, so the
+ * address is checked here and a lookalike never reaches the callback handler.
  */
 export function authSessionEnd(result: AuthSessionResult): { kind: 'callback'; url: string } | { kind: 'closed' | 'failed' } {
   if (typeof result.url === 'string') return isNativeAuthCallback(result.url) ? { kind: 'callback', url: result.url } : { kind: 'failed' }

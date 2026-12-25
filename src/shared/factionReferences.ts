@@ -20,8 +20,8 @@ import { vsMfmDetachment } from './vsDataPoints'
 import { vsArmyRules, vsDetachmentRecord, withVsDetachmentRecord } from './detachmentRecords'
 
 /**
- * A Detachment's VS Data record where the current rules version's VS Data says what the Detachment is: null where it has
- * none, and undefined on an older rules version or a snapshot without VS Data, which read the rules' Detachments.
+ * Null where the current rules version has no record of it, and undefined on an older rules version
+ * or a snapshot without VS Data, which read the rules' Detachments.
  */
 function currentDetachmentRecord(loaded: LoadedCatalogue, optionId: string) {
   if ((loaded.edition && !loaded.edition.default) || !loaded.vsRoster) return undefined
@@ -35,8 +35,7 @@ export function isReferenceDetachment(
   faction: { id: string; name: string },
   detachment: { id: string; name: string },
 ) {
-  // A Detachment's page is its VS Data record's, under the book that plays the record's faction: a chapter repeating its
-  // parent's Detachment links to the parent's page.
+  // A chapter repeating its parent's Detachment links to the parent's page.
   const record = currentDetachmentRecord(loaded, detachment.id)
   if (record !== undefined)
     return record !== null && record.data.faction === loaded.vsRoster!.books[faction.id.slice(faction.id.indexOf('~') + 1)]
@@ -56,8 +55,8 @@ function referenceDetachmentRoute(
       slug: routeSlug(detachment.name),
     }
   }
-  // A detachment another faction publishes, such as Titanicus Traitoris's Blood Legion, is published by whichever faction
-  // offers the same entry with a reference page.
+  // A detachment another faction publishes, as Titanicus Traitoris's Blood Legion, is published by
+  // whichever faction offers the same entry with a reference page.
   const published = loaded.factions.flatMap((publisher) =>
     (loaded.detachments.get(publisher.id)?.options ?? [])
       .filter((option) => option.id === detachment.id && isReferenceDetachment(loaded, rules, publisher, option))
@@ -74,11 +73,11 @@ function referenceDetachmentRoute(
 function factionSummary(loaded: LoadedCatalogue, rules: LoadedRules | null | undefined, faction: LoadedCatalogue['factions'][number]) {
   const displayName = factionDisplayName(faction.name, rules?.factionNames)
   const slugId = routeSlug(displayName)
-  // A plain book reads as the rules version the snapshot serves it on; one a load names is its own `edition`'s.
+  // A plain book reads as the rules version the snapshot serves it on; one a load names is its own
+  // `edition`'s.
   const rulesName = loaded.edition ? null : loaded.servedEdition?.name
   const detachments = offeredDetachments(loaded, faction.id)
   const referenceDetachments = detachments.filter((detachment) => isReferenceDetachment(loaded, rules, faction, detachment))
-  // Count the VS Data units the book's datasheets page lists (`referenceFactionDatasheets`).
   const listed = unitIdsIn(loaded, faction.id, { factionCards: true, nonMatchedPlay: true })
   const listedAs = listedAsIn(loaded, faction.id)
   const datasheets = listed.filter((id) => isReferenceDatasheet(loaded, faction.id, id) && !listedAs.has(id)).length
@@ -95,7 +94,8 @@ function factionSummary(loaded: LoadedCatalogue, rules: LoadedRules | null | und
       bookNames: frozenBookNames(rules?.importNames?.bookNames ?? new Map(), faction.id, () => [faction.name]),
       vsFaction: vsFactionOf(loaded, faction.id),
       displayName,
-      // Every list that shows or finds units reads which IDs share one row from here, so none decides it again.
+      // Every list that shows or finds units reads which IDs share one row from here, so none
+      // decides it again.
       ...(listedAs.size ? { listedAs: Object.fromEntries(listedAs) } : {}),
       icon: rules?.factionIcons?.has(slugId)
         ? process.env.NODE_ENV === 'development'
@@ -119,7 +119,10 @@ function factionSummary(loaded: LoadedCatalogue, rules: LoadedRules | null | und
   }
 }
 
-/** Both derivations are pure over the two memoized snapshots, so compute each once per snapshot pair. */
+/**
+ * Both derivations are pure over the two memoized snapshots, so compute each once per snapshot
+ * pair.
+ */
 type FactionReferenceCache = {
   rules: LoadedRules | null | undefined
   index?: ReturnType<typeof buildFactionIndex>
@@ -142,7 +145,7 @@ export function factionIndexFor(loaded: LoadedCatalogue, rules: LoadedRules | nu
   return cache.index
 }
 
-/** Each army's current rules, by the faction id the reference files them under. */
+/** By the faction id the reference files them under. */
 export const currentFactionIdsOf = (factions: readonly { id: string; isDefault: boolean }[]) =>
   new Set(factions.filter((faction) => faction.isDefault).map((faction) => faction.id))
 
@@ -153,13 +156,13 @@ export function factionsFor(loaded: LoadedCatalogue, rules: LoadedRules | null |
   return cache.full
 }
 
-/** The battle sizes a rules version records, served with its full factions; optional, as data a device saved before has none. */
+/** Optional, as data a device saved before has none. */
 function battleSizesFor(loaded: LoadedCatalogue): { battleSizes?: readonly BattleSize[] } {
   const battleSizes = battleSizesOf(loaded)
   return battleSizes.length ? { battleSizes } : {}
 }
 
-/** Each rules version's battle sizes once, by edition id (`''` for a catalogue of none), rather than on every faction. */
+/** Kept by edition id (`''` for a catalogue of none) rather than on every faction. */
 export function battleSizesByEdition(factions: readonly { edition?: { id: string } | null; battleSizes?: readonly BattleSize[] }[]) {
   const found: Record<string, readonly BattleSize[]> = {}
   for (const faction of factions) if (faction.battleSizes) found[faction.edition?.id ?? ''] ??= faction.battleSizes
@@ -201,12 +204,12 @@ function buildFactions(loaded: LoadedCatalogue, rules: LoadedRules | null | unde
             ? { withoutDetachments: { dispositions: without.map((id) => ({ id, name: rules?.dispositions?.get(id) ?? id })) } }
             : {}),
           detachments: detachments.map((detachment) => {
-            // A Detachment shows its counts where VS Data has its record, or, on an older rules version, where it has a card.
+            // On an older rules version a Detachment shows its counts where it has a card.
             const record = currentDetachmentRecord(loaded, detachment.id)
             const card = detachmentNamed(rules?.detachmentReferences?.get(rulesId), detachment.name)
             const detail = detachmentNamed(rules?.detachmentDetails?.get(rulesId), detachment.name)
             const points = vsMfmDetachment(loaded.vsPoints, detachment.id)?.dp ?? null
-            // Counted as the Detachment's page lists them: its VS Data record's rows, each with the card that prints it.
+            // Counted as the Detachment's page lists them.
             const listed = withVsDetachmentRecord(
               {
                 rules: [],
@@ -244,7 +247,7 @@ function buildFactions(loaded: LoadedCatalogue, rules: LoadedRules | null | unde
   }
 }
 
-/** A book's army rules: its VS Data records alone (`vsArmyRules`), each read by its summary, as no card lends one a name or words. */
+/** No card lends an army rule a name or words. */
 const factionArmyRules = (loaded: LoadedCatalogue, catalogueId: string) =>
   vsArmyRules(loaded, catalogueId).map((record) => ({ name: record.name, description: '', vsDataId: record.id }))
 
@@ -264,7 +267,7 @@ export type DispositionFaction = {
   }[]
 }
 
-/** Each faction's own reference detachments that offer a force disposition, so a chapter's repeated options appear once. */
+/** A chapter's repeated options appear once. */
 export function detachmentsOffering(factions: readonly DispositionFaction[], dispositionId: string) {
   return factions
     .filter((faction) => faction.isDefault !== false)
@@ -283,7 +286,7 @@ export function detachmentsOffering(factions: readonly DispositionFaction[], dis
     .toSorted((a, b) => a.displayName.localeCompare(b.displayName))
 }
 
-/** A Detachment's force dispositions: its VS Data record's on the current rules version where it gives them, else its card's, else BSData's one. */
+/** Its VS Data record's on the current rules version, else its card's, else BSData's one. */
 export function detachmentDispositions(
   loaded: LoadedCatalogue,
   card: { dispositions: readonly string[] } | undefined,

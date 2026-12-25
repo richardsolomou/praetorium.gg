@@ -36,9 +36,8 @@ function drawnBase(sizes: BaseNeed['sizes']): PlannedBase {
 }
 
 /**
- * Every model of a pick in order, on its base: each base row's models in row order. Where VS Data leaves a size or a
- * row's count open, nothing is guessed: the pick's whole model count stands on stand-ins. Null where that count isn't
- * known either, so the pick can't be placed.
+ * Where VS Data leaves a size or a row's count open, the pick's whole model count stands on stand-ins; null where that count
+ * isn't known either.
  */
 export function plannedBases(needs: readonly BaseNeed[] | null, models: number): PlannedBase[] | null {
   const counted = needs?.every((need) => need.count !== null)
@@ -46,10 +45,7 @@ export function plannedBases(needs: readonly BaseNeed[] | null, models: number):
   return Number.isInteger(models) && models > 0 ? Array.from({ length: models }, () => STAND_IN) : null
 }
 
-/**
- * Whether a base centred on `at` lies wholly within the zone, its edge touching the zone's edge at most. An oval is
- * squashed into a circle, zone and all, which keeps what lies inside what.
- */
+/** An oval is squashed into a circle, zone and all, which keeps what lies inside what. */
 export function whollyWithin(at: Point, base: PlannedBase, zone: readonly Point[]) {
   const squash = base.width / base.depth
   const centre = { x: at.x, y: at.y * squash }
@@ -61,10 +57,7 @@ export function whollyWithin(at: Point, base: PlannedBase, zone: readonly Point[
   )
 }
 
-/**
- * `delta` cut short so no moved model's centre leaves the board. The models move together, so a unit dragged
- * against an edge stops there in formation rather than piling up along it.
- */
+/** The models move together, so a unit dragged against an edge stops in formation rather than piling up along it. */
 export function boardShift(models: readonly Point[], delta: Point, board: { width: number; height: number }): Point {
   const along = (move: number, values: number[], size: number) => Math.min(size - Math.max(...values), Math.max(-Math.min(...values), move))
   return {
@@ -81,15 +74,13 @@ export function boardShift(models: readonly Point[], delta: Point, board: { widt
   }
 }
 
-/** A model already down, for a new unit to keep clear of. */
 export type PlacedBase = { at: Point; base: PlannedBase }
 
 const reach = (base: PlannedBase) => Math.max(base.width, base.depth) / 2
 
-/** A wall as a dragged model bumps into it: its centre line and how thick it stands. */
 export type Wall = { points: readonly Point[]; thickness: number }
 
-/** Every wall of the layout's terrain, whatever it is made of: no model stands in one. */
+/** Whatever a wall is made of, no model stands in one. */
 export const layoutWalls = (geometry: TerrainGeometry): Wall[] => geometry.areas.flatMap((area) => area.parts.flatMap((part) => part.walls))
 
 /** The centre lines of the dense walls, which `deploymentSight` stops sight at. */
@@ -137,9 +128,8 @@ function inBlock(point: Point, { from, along, length, half }: WallBlock) {
 }
 
 /**
- * A base stands partway through a wall where the wall's centre line crosses it, its rim enters the block the wall is
- * drawn as, or a corner of that block lies inside it, so a corner poking in between two rim points still counts. The base is
- * squashed into a circle to find where the line crosses it.
+ * The base is squashed into a circle to find where the centre line crosses it, and a corner of the block poking in between
+ * two rim points still counts.
  */
 function throughWall(base: BaseShape, wall: WallBlock) {
   if (apart(base.box, wall.box)) return false
@@ -152,10 +142,7 @@ function throughWall(base: BaseShape, wall: WallBlock) {
   )
 }
 
-/**
- * The keys of the models that stand where no model may be set up: on another model's base, or partway through a wall.
- * Footprints are open ground, so a base may stand anywhere inside one.
- */
+/** Footprints are open ground, so a base may stand anywhere inside one. */
 export function clashes(models: readonly (PlacedBase & { key: string })[], walls: readonly Wall[]): Set<string> {
   const bases = models.map(baseShape)
   const segments = walls.flatMap((wall) =>
@@ -212,10 +199,7 @@ const boxOf = (points: readonly Point[]): Box => {
   return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) }
 }
 
-/**
- * Whether a base centred on `at` stays off a terrain footprint, its rim touching the footprint's edge at most. Most
- * footprints lie nowhere near a given spot, so their bounding box rules them out before their outline is walked.
- */
+/** Most footprints lie nowhere near a given spot, so their bounding box rules them out before their outline is walked. */
 const offFootprint = (at: Point, base: PlannedBase, footprint: { points: readonly Point[]; box: Box }) => {
   const rim = reach(base)
   const { box, points } = footprint
@@ -227,10 +211,8 @@ const offFootprint = (at: Point, base: PlannedBase, footprint: { points: readonl
 }
 
 /**
- * Where a new unit's models go: its own block, as square as the zone lets it be, at the free spot nearest the zone's
- * middle where every base lies wholly in the zone, an inch clear of the units already down and off every terrain
- * footprint. Where the footprints leave no room it may stand on them, and where no spot fits at all, the unit stands in
- * the zone's middle for the player to move.
+ * The free spot nearest the zone's middle, on a footprint only where there is no other room, else the zone's middle for the
+ * player to move.
  */
 export function autoPlace(
   bases: readonly PlannedBase[],
@@ -277,15 +259,9 @@ export function autoPlace(
 }
 
 /**
- * The terrain areas that block a viewer's sight, as `deploymentSight` reads them, for the viewer given. A footprint is
- * hand-traced with a couple of hundred points, so it keeps only the points it needs to stay within `SHARED_EDGE` of its
- * tracing, which makes sight quick enough to work out on a phone. Footprints of one area are traced up to `SHARED_EDGE`
- * apart where they meet, and sight stops where it leaves its area, so each of them grows by that much: the seam between
- * them never stops sight.
- *
- * Whether the viewer's base stands on an area, so that it never blocks, is read from the tracing. Where it stands off
- * an area, a footprint whose grown or trimmed outline would touch its base falls back to its plain then traced outline,
- * since `deploymentSight` lets an area that touches the base through; its neighbours still grow across the seam.
+ * Hand-traced footprints are trimmed to within `SHARED_EDGE` so sight is quick enough on a phone, and grown by as much so the
+ * seam inside an area never stops it; one whose outline would then touch a base standing off it falls back to its plain then
+ * traced outline, since `deploymentSight` lets an area that touches the base through.
  */
 export function sightAreas(geometry: TerrainGeometry): (viewer: SightInput['viewer']) => Point[][][] {
   const areas = [...groupBy(geometry.areas, (area) => area.group ?? area.id).values()].map((footprints) => {

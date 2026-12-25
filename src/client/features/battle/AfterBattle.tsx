@@ -11,10 +11,6 @@ import { RosterSharingPrompt } from '../rosters/RosterSharingPrompt'
 import { recordSummary } from '../profile/recordSummary'
 import { tint } from './battleTints'
 
-/**
- * Where a seated account now stands against the person they played, and the step towards being friends with the
- * people at the table or towards the next game with a friend, in one quiet panel showing only the parts that apply.
- */
 export function AfterBattle({ view }: { view: BattleView }) {
   const viewer = view.players.find((player) => player.isViewer)
   const others = view.players.filter((player) => player !== viewer)
@@ -87,7 +83,6 @@ export function AfterBattle({ view }: { view: BattleView }) {
   )
 }
 
-/** Offers to publish the saved list the viewer fielded, once the battle is over. */
 export function AfterBattleSharing({ view }: { view: BattleView }) {
   const roster = view.players.find((player) => player.isViewer)?.roster
   if (!roster?.id || roster.lentBy) return null

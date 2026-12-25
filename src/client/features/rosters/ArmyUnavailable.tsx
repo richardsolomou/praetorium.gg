@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 
-/** What a roster shows in place of its units when its army book was replaced or its army data could not be read. */
 export function ArmyUnavailable({
   retired,
   editable,

@@ -7,16 +7,15 @@ import { MINI_HEADQUARTERS_RESULTS } from './miniHeadquartersLists'
 
 const LISTHAMMER = 'https://listhammer.info'
 const HEADERS = { 'user-agent': 'praetorium.gg (+https://praetorium.gg)' }
-/** Its owner agreed to these reads. They stay on the pages its robots.txt leaves open, one at a time. */
+/** Its owner agreed to these reads, on the pages its robots.txt leaves open and one at a time. */
 const PAUSE_MS = 1000
 
 const PAGE_ROWS = 25
-/** How far back a faction is read the first time. */
 const CATCH_UP_DAYS = 31
 /** How far before its last read a faction is read again, as results from a weekend are posted and corrected into the week. */
 const OVERLAP_DAYS = 3
 
-/** Its 40k faction pages, each holding the newest 25 undefeated and one-loss lists. Its Age of Sigmar factions share the address. */
+/** Each page holds the newest 25 undefeated and one-loss lists; its Age of Sigmar factions share the address. */
 export const LISTHAMMER_FACTIONS = [
   'adepta-sororitas',
   'adeptus-custodes',
@@ -82,9 +81,8 @@ type HeldList = z.infer<typeof heldList>
 export const listhammerPages = z.object({
   fetchedAt: z.number(),
   lists: z.array(heldList),
-  /** The day each faction was last read back to the read before, by its address. */
   readOn: z.record(z.string(), z.iso.date()).default({}),
-  /** The day each was last caught up with, whether or not every page answered. */
+  /** Set whether or not every page answered. */
   triedOn: z.record(z.string(), z.iso.date()).default({}),
 })
 export type ListhammerPages = z.infer<typeof listhammerPages>
@@ -110,7 +108,6 @@ function nuxtData(html: string): unknown {
 
 const filterNames = z.object({ detachmentNames: z.array(z.string()), dispositionNames: z.array(z.string()) })
 
-/** The lists a faction page shows, newest event first, how many more it holds in a shape this can't read, and what narrows it. */
 function factionPage(html: string) {
   const page = z.object({ data: z.record(z.string(), z.unknown()) }).parse(nuxtData(html))
   const recent = Object.entries(page.data).find(([key]) => key.startsWith('recentLists-40k-'))?.[1]
@@ -141,8 +138,8 @@ async function readFactionPage(faction: string, filter: Record<string, string> =
 }
 
 /**
- * A faction's lists back to a day. Its pages can't be turned, so where the newest don't reach that far, each Detachment's
- * newest are read, then each of its Force dispositions' where those don't either. What was read before a failure is kept.
+ * Its pages can't be turned, so where the newest don't reach that far, each Detachment's newest are read, then each
+ * Force disposition's; what was read before a failure is kept.
  */
 async function factionRows(faction: string, since: string | null) {
   const newest = await readFactionPage(faction)
@@ -183,10 +180,9 @@ const played = ({ wins, losses, draws, numberOfRounds }: Row) => wins + losses +
 const daysBefore = (day: Date, days: number) => new Date(day.getTime() - days * 86_400_000).toISOString().slice(0, 10)
 
 /**
- * Reads every faction and folds it into the lists read before, which its page has long since scrolled past. A list that left
- * the page while newer than its oldest entry has been corrected or has lost again, so it goes, unless a row there can't be
- * read. A failed page keeps what is held and is reported once the others are read. Only `catchUp` reads past the newest
- * page, which can take hundreds of requests the first time.
+ * A list that left the page while newer than its oldest entry has been corrected or has lost again, so it goes, unless
+ * a row there can't be read; only `catchUp` reads past the newest page, which can take hundreds of requests the first
+ * time.
  */
 export async function listhammerLists(
   held: Omit<ListhammerPages, 'fetchedAt'>,

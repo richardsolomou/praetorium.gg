@@ -6,7 +6,6 @@ import type { LoadedRules } from '../../src/shared/rules'
 import { fieldedVsUnitOf, unitBattleDetailsIn } from '../../src/shared/unitBattleDetails'
 import type { SavedList } from './vsDataRosterParity'
 
-/** What the gate compares of each frozen unit, each counted apart when it changes. */
 const FROZEN_FIELDS = [
   'entryId',
   'models',
@@ -21,27 +20,22 @@ const FROZEN_FIELDS = [
 type FrozenField = (typeof FROZEN_FIELDS)[number]
 /** What a file written before the gate froze `startsEmbarkedIn` holds: it reads as no embark on every unit. */
 const UNMARKED_FIELDS: readonly FrozenField[] = FROZEN_FIELDS.filter((field) => field !== 'startsEmbarkedIn')
-/** `vsUnit` is the VS Data unit it is, which only names it in the gate's lines: a change of it alone is no change. */
+/** `vsUnit` only names the unit in the gate's lines: a change of it alone is no change. */
 export type FrozenUnit = Record<FrozenField, unknown> & { vsUnit?: string }
-/** Each list's frozen units by `frozenListKey`, or `null` for a list its catalogue could not price. */
+/** `null` for a list its catalogue could not price. */
 export type Frozen = Record<string, FrozenUnit[] | null>
-/**
- * A frozen file: its lists and the fields its projection held. JSON drops a field a unit lacks, so a field missing from
- * every unit of an older file cannot be told from one the file never froze; only `fields` says which it was.
- */
+/** JSON drops a field a unit lacks, so only `fields` tells one missing from every unit from one never frozen. */
 export type FrozenFile = { fields: readonly FrozenField[]; lists: Frozen }
 
-/** The rules version a list is frozen on, as `catalogueEditionLoaders` resolves it. */
 export type FrozenEditions = {
   catalogueFor: (catalogueId: string) => LoadedCatalogue | null | undefined
   rulesFor: (catalogueId: string) => LoadedRules | null | undefined
 }
 
-/** A list's key in a frozen file: a hash of its kind and ID, so the file names no list. */
+/** Hashed, so the file names no list. */
 export const frozenListKey = (saved: Pick<SavedList, 'kind' | 'id'>) =>
   createHash('sha256').update(`${saved.kind}:${saved.id}`).digest('hex').slice(0, 16)
 
-/** What a battle freezes of one list on its own rules version, projected to the fields the gate compares. */
 function frozenListUnits(saved: SavedList, editions: FrozenEditions): FrozenUnit[] | null {
   const loaded = editions.catalogueFor(saved.catalogueId)
   if (!loaded) return null
@@ -69,7 +63,6 @@ function frozenListUnits(saved: SavedList, editions: FrozenEditions): FrozenUnit
   )
 }
 
-/** Every list's frozen units, keyed by `frozenListKey`. */
 export function freezeLists(lists: readonly SavedList[], editions: FrozenEditions): FrozenFile {
   return {
     fields: FROZEN_FIELDS,
@@ -86,15 +79,12 @@ export function readFrozenFile(parsed: unknown): FrozenFile {
 }
 
 export type FrozenComparison = {
-  /** Lists in the base file. */
   lists: number
   /** Lists that freeze the same units on both sides. */
   same: number
-  /** Lists in the base file the head run did not freeze at all. */
   missing: number
-  /** Lists only the head run froze. */
   added: number
-  /** Lists only the head side could price, and the reverse. */
+  /** Lists only one side could price. */
   built: number
   unbuilt: number
   /** Fields one side never froze, so no list is checked on them: `same` holds only for the rest. */
@@ -108,10 +98,7 @@ const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b
 /** Stands for a changed unit no VS Data record stands for: its own entry ID may come from a player's list, so it is never printed. */
 const UNNAMED = 'a unit outside VS Data'
 
-/**
- * What changed of each unit of one list, by its VS Data ID. Units pair up by position, so where the list gained or lost
- * one, only the units it holds more or fewer of are named.
- */
+/** Units pair up by position, so where a list gained or lost one, only the units it holds more or fewer of are named. */
 function changedUnits(was: readonly FrozenUnit[], now: readonly FrozenUnit[], checked: readonly FrozenField[]): [string, string][] {
   if (was.length === now.length) {
     return was.flatMap((unit, at) =>
@@ -127,11 +114,7 @@ function changedUnits(was: readonly FrozenUnit[], now: readonly FrozenUnit[], ch
   })
 }
 
-/**
- * How many lists freeze the same units before and after, and how many change each field. A list on one side only counts
- * as `missing` or `added`, never as the same: a head run that drops a list must fail the gate, not shrink it. A field one
- * side never froze counts as `null` and is listed in `unchecked`, neither the same nor changed.
- */
+/** A list on one side only never counts as the same: a head run that drops a list must fail the gate, not shrink it. */
 export function compareFrozen(beforeFile: FrozenFile, afterFile: FrozenFile): FrozenComparison {
   const { lists: before } = beforeFile
   const { lists: after } = afterFile
@@ -178,11 +161,7 @@ export function compareFrozen(beforeFile: FrozenFile, afterFile: FrozenFile): Fr
 /** The comparison's totals rather than changes; every other count names lists that changed, which a gate requires to be zero. */
 const TOTALS = new Set(['lists', 'same'])
 
-/**
- * The `--gate` verdict: it fails when any list is dropped, added, priced on one side only or freezes another value of any
- * field, when a field goes unchecked, or when there are no lists. Its lines name only the failing fields and the changed
- * units' public VS Data IDs, never a count or a list, so it can print to a public CI log.
- */
+/** Prints to a public CI log, so its lines name only failing fields and VS Data IDs, never a count or a list. */
 export function frozenGate(counts: FrozenComparison) {
   // Read from the counts, not a list of names, so a count added to the comparison fails the gate too.
   const failing = Object.entries(counts).flatMap(([field, count]) =>

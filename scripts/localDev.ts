@@ -104,7 +104,7 @@ async function writePreview() {
   await replaceFile(previewFile, (temporary) => writeFile(temporary, JSON.stringify(preview), { mode: 0o600 }))
 }
 
-/** This data directory's secrets, and whether they were just made, which means no database belongs to it yet. */
+/** Freshly made secrets mean no database belongs to this directory yet. */
 async function credentials(): Promise<{ value: Credentials; fresh: boolean }> {
   try {
     return { value: JSON.parse(await readFile(credentialsPath, 'utf8')) as Credentials, fresh: false }
@@ -117,7 +117,7 @@ async function credentials(): Promise<{ value: Credentials; fresh: boolean }> {
   return { value, fresh: true }
 }
 
-/** Waits for the server's first start to seed the preview players, which Vite would otherwise compete with for memory. */
+/** Vite would otherwise compete with the server's first seed for memory. */
 async function waitForSeed(url: string) {
   const database = connect(url)
   try {

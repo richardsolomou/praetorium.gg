@@ -7,7 +7,7 @@ import { listed, numberRuns, optionTakenBy, sharedLimitLines } from './vsDataUni
 
 type SizeMaximum = { size: number; max: number }
 
-/** Sizes as a reader counts them, each run of consecutive sizes as a range: "5–7", "5, 10 or 20". */
+/** "5–7", "5, 10 or 20". */
 const sizesSaid = (sizes: readonly number[]) => listed(numberRuns(sizes)).join('')
 
 /** A maximum the unit's size sets in place of the usual one, as "(1 in a unit of 5–7 models)". */
@@ -18,22 +18,20 @@ function bySizeSaid(rows: readonly SizeMaximum[] | undefined) {
   return ` (${[...sizesByMax].map(([max, sizes]) => `${max} in a unit of ${sizesSaid(sizes)} models`).join('; ')})`
 }
 
-/** How a limit grows with the unit, as the checker scales it (`vsDataRoster` `blocks`): per carrier, per so many models, or once. */
+/** As the checker scales it (`vsDataRoster` `blocks`): per carrier, per so many models, or once. */
 const perSaid = (per: Per | undefined, carrier: string | undefined) =>
   !per ? '' : per === 'carrier' ? ` for each ${carrier ?? 'model'}` : ` for every ${per.models} models`
 
 /**
- * Who takes an option where its served words would name someone else (`optionTakenBy`), every limit on it but those it
- * shares with other options, and which of the unit's shared limits (`UnitOptionStatements`) it counts towards, by place.
- * Its `prerequisites` are those of its limits that name what the unit must take before it is offered, as "Only for a unit
- * that takes Flamer.", for a surface that shows them apart. Its `inPlace` limits, given where it shares any, are all of
- * them with each shared one said in full where it falls, as releases served them before `sharedLimits`.
+ * `limits` leaves out shared ones, which `shares` counts by place; `prerequisites` are those naming
+ * what the unit must take first, for a surface that shows them apart; `inPlace` says every limit in
+ * full, as releases served them before `sharedLimits`.
  */
 export type OptionStatement = { taker?: string; limits: string[]; shares?: number[]; inPlace?: string[]; prerequisites?: string[] }
 
 /**
- * Each of a unit's options by its id (`vsOptionStatements`), and the limits several of its options share, said once for
- * the unit rather than on each option they count, as a Canoness's one choice among all her weapons.
+ * `shared` is said once for the unit rather than on each option, as a Canoness's one choice among
+ * all her weapons.
  */
 export type UnitOptionStatements = { options: Map<string, OptionStatement | null>; shared: string[] }
 
@@ -43,9 +41,8 @@ const namesIn = (definitions: VsDataDefinitions) => ({
 })
 
 /**
- * Each of a unit's options as one plain line, which is how agents and the canonical catalogue print them: what it allows,
- * then its limits (`vsOptionStatements`), as the reference page and the builder word the served option that carries them.
- * An option with a limit these words can't say faithfully is left out, never stated without it.
+ * Agents and the canonical catalogue print these; an option with a limit these words can't say
+ * faithfully is left out, never stated without it.
  */
 export function vsOptionLines(definitions: VsDataDefinitions, unitId: string): string[] {
   const records = definitions.optionsOf(unitId)
@@ -59,10 +56,9 @@ export function vsOptionLines(definitions: VsDataDefinitions, unitId: string): s
 }
 
 /**
- * What a served option carries of its statement: its taker where it has one, its limits where it has any, and the
- * shared limits it counts towards. Served in a release (`inPlace`), its limits still say each shared one in full where
- * it falls, since a client built before `sharedLimits` drops that field and `shares` and shows only `limits`, and an old
- * bundle lives on in the app's WebView and in tabs left open; `optionTakenBy` says those once instead.
+ * With `served`, `limits` still say each shared one in full, since a client built before
+ * `sharedLimits` shows only `limits`, and old bundles live on in the app's WebView and in open
+ * tabs; `optionTakenBy` says those once instead.
  */
 export const statedOption = ({ taker, limits, shares, inPlace }: OptionStatement, served = false) => ({
   ...(taker ? { taker } : {}),
@@ -77,11 +73,8 @@ const plainText = (blocks: readonly RuleSummaryBlock[]) =>
     .join(' ')
 
 /**
- * Each of a unit's options by its id, with every limit `checkVsUnit` holds it to: its caps, at the sizes that set their
- * own, the unit's option groups, a choice its models take all alike, the choice it needs the unit to take first, and the
- * armies it is or isn't offered in; and who takes it where that is one of several models, or each model of a unit no
- * model carries the option for. Null for an option with a limit these words can't say faithfully, which is never stated
- * without it.
+ * Words every limit `checkVsUnit` holds an option to; null for an option with a limit these words
+ * can't say faithfully, which is never stated without it.
  */
 export const vsOptionStatements = (definitions: VsDataDefinitions, unitId: string): UnitOptionStatements =>
   cachedIn(unitStatements, definitions, unitId, () => optionStatementsOf(definitions, unitId))
@@ -95,13 +88,13 @@ function optionStatementsOf(definitions: VsDataDefinitions, unitId: string): Uni
     const names = ids.map(wargearName)
     return listed(names, last, names.some((name) => name.includes(' and ')) ? ';' : ',').join('')
   }
-  // The most models of a kind the unit can field, at any size.
+  // At any size of the unit.
   const mostOf = (modelId: string) => {
     const model = definitions.get('model', modelId)?.data
     return model ? Math.max(model.max, ...(model.bySize ?? []).map((row) => row.max)) : 0
   }
-  // Another option of the unit, named by what it offers, and by its models where the unit's options reach more than one
-  // kind; null where two options would read alike.
+  // Named by its models too where the unit's options reach more than one kind; null where two
+  // options would read alike.
   const severalCarriers = new Set(records.map(({ data }) => data.carrier)).size > 1
   const references = new Map(
     records.map(({ id, data }) => {
@@ -121,10 +114,9 @@ function optionStatementsOf(definitions: VsDataDefinitions, unitId: string): Uni
   }
 
   /**
-   * A group's limit, as the line of its member `self` says it. Said of the choices it counts (each of a whole option's
-   * where it names none) where those are counted nowhere else, and then `shared` where it counts several options, since
-   * that line reads alike from each of them; else of the options it counts, by what they offer. Null where neither says
-   * it faithfully: an option that would read as another, or a minimum beside a maximum set by size.
+   * Said by the choices it counts where they are counted nowhere else, else by what its options
+   * offer; null where neither is faithful, as an option that would read as another or a minimum
+   * beside a maximum set by size.
    */
   function groupSaid(group: OptionGroup, self: string): string | { shared: string } | null {
     if (group.min && group.bySize?.length) return null
@@ -178,7 +170,8 @@ function optionStatementsOf(definitions: VsDataDefinitions, unitId: string): Uni
     // Each part lists choices of its own, so more than two are set apart by semicolons.
     return `${amount} of ${listed(parts, 'and', parts.length > 2 ? ';' : ',').join('')}${per && `,${per}`}${bySizeSaid(group.bySize)}.`
   }
-  // Each option's group limits: its own line, the place of a shared one among `sharedLines`, or null for one unsaid.
+  // A string is an option's own line, a number a shared one's place among `sharedLines`, and null
+  // one unsaid.
   const sharedLines: string[] = []
   const groupsOf = new Map<string, (string | number | null)[]>()
   for (const group of unit?.optionGroups ?? []) {
@@ -195,14 +188,15 @@ function optionStatementsOf(definitions: VsDataDefinitions, unitId: string): Uni
     const carrier = data.carrier ? modelName(data.carrier) : undefined
     // Bounds the unit's size sets have no words here.
     if (data.bySize?.length) return null
-    // An option without `per` is taken once by the unit: said of one of its models where it fields more than one.
+    // An option without `per` is taken once by the unit: said of one of its models where it fields
+    // more than one.
     const once = Boolean(data.carrier && !data.per && mostOf(data.carrier) > 1)
     if (once && data.choose.max !== 1) return null
     const groups = groupsOf.get(record.id) ?? []
     if (groups.includes(null)) return null
 
-    // A uniform option, alone or with the options of other models `uniformOptions` ties it to, takes one choice on every
-    // carrier that takes none of its substitutes, or none at all.
+    // A uniform option, alone or with the options of other models `uniformOptions` ties it to,
+    // takes one choice on every carrier that takes none of its substitutes, or none at all.
     const tied = unit?.uniformOptions?.find((ids) => ids.includes(record.id))
     const alike = tied ? records.filter(({ id }) => tied.includes(id)) : [record]
     const several =
@@ -224,8 +218,7 @@ function optionStatementsOf(definitions: VsDataDefinitions, unitId: string): Uni
       together = `Every ${carriers}${except} takes ${kinds.size === 1 ? 'it' : 'the same one'}, or none does.`
     }
 
-    // A requirement is said by the choices it names, and by the option it names them from where the unit could hold one
-    // of them another way.
+    // A requirement also names its option where the unit could hold one of its choices another way.
     const elsewhere = (choice: string, option: string) =>
       records.some(({ id, data: other }) => id !== option && other.choices.includes(choice)) ||
       definitions.modelsOf(unitId).some((model) => (model.data.wargear[choice] ?? 0) > 0)
@@ -236,8 +229,7 @@ function optionStatementsOf(definitions: VsDataDefinitions, unitId: string): Uni
       prerequisites.push(`Only for a unit that takes ${wargearSaid(choices)}${from && ` from ${from}`}.`)
     }
     const needs: string[] = []
-    // The army the unit is taken in, by its factions' names: "Only in Black Templars armies.", which no faction's
-    // initial vowel turns into "an".
+    // "Only in Black Templars armies.", which no faction's initial vowel turns into "an".
     const armies = (ids: readonly string[]) => listed(ids.map((id) => definitions.get('faction', id)?.name ?? id)).join('')
     for (const gate of requirements(data))
       if ('factions' in gate) needs.push(`Only in ${armies(gate.factions)} armies.`)
@@ -265,7 +257,8 @@ function optionStatementsOf(definitions: VsDataDefinitions, unitId: string): Uni
     }
   }
   const statements = new Map(records.map((record) => [record.id, statementOf(record)]))
-  // A shared limit is said where an option stated points to it, numbered in the order the unit's groups list them.
+  // A shared limit is said where an option stated points to it, numbered in the order the unit's
+  // groups list them.
   const pointed = [...new Set([...statements.values()].flatMap((statement) => statement?.shares ?? []))].toSorted(
     (left, right) => left - right,
   )

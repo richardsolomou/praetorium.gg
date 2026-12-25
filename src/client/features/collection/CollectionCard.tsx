@@ -49,7 +49,7 @@ export function CollectionCard({
   )
 }
 
-/** Hairline rows, a column apart, as the library and reference lists are; under an army's own rule the top line is dropped with `border-t-0`. */
+/** Under an army's own rule, drop the top line with `border-t-0`. */
 export function CollectionCardGrid({ className, ...props }: ComponentProps<'ul'>) {
   return (
     <ul

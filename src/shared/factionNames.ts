@@ -4,7 +4,7 @@ import type { LoadedCatalogue } from './catalogueIndex'
 
 const editionlessCatalogueName = (name: string) => name.replace(/ \(11e\)$/, '')
 
-/** The last segment of a catalogue's lineage, passing over a trailing "Library". */
+/** Passes over a trailing "Library". */
 export function catalogueLeafName(catalogueName: string) {
   const parts = catalogueName.split(' - ')
   const last = parts.at(-1)
@@ -12,19 +12,18 @@ export function catalogueLeafName(catalogueName: string) {
 }
 
 /**
- * The heading a book is listed under among the others: its grand alliance, except that the Space Marines book and its
- * chapters, a dozen books between them, get their own so the rest of the Imperium isn't lost among them.
+ * A book's grand alliance, except that the Space Marines and their chapters, a dozen books, get
+ * their own heading so the rest of the Imperium isn't lost among them.
  */
 export function factionShelfName(catalogueName: string) {
   const parts = catalogueName.split(' - ')
   return parts.includes('Adeptus Astartes') ? 'Space Marines' : parts[0] || 'Other'
 }
 
-/** Books under one heading A to Z, the one the heading is named for first, as Space Marines before its chapters. */
+/** A to Z, the book the heading is named for first, as Space Marines before its chapters. */
 export const byShelfOrder = (shelf: string) => (left: string, right: string) =>
   Number(right === shelf) - Number(left === shelf) || left.localeCompare(right)
 
-/** The same rules-backed player-facing name used by the faction reference pages. */
 export function factionDisplayName(catalogueName: string, names?: ReadonlyMap<string, string>) {
   const leaf = catalogueLeafName(catalogueName)
   if (!leaf) return catalogueName
@@ -32,23 +31,20 @@ export function factionDisplayName(catalogueName: string, names?: ReadonlyMap<st
   return names?.get(routeSlug(name)) ?? name
 }
 
-/**
- * A book's full name as its rules version's books give it (`LoadedCatalogue.factions`), as "Imperium - Adeptus Astartes -
- * Space Marines": the catalogue's while it holds BSData books, then the frozen name BSData last gave it (`vsOnlyBooks`).
- */
+/** As "Imperium - Adeptus Astartes - Space Marines". */
 export const bookNameIn = (loaded: Pick<LoadedCatalogue, 'factions'>, catalogueId: string) =>
   loaded.factions.find((book) => book.id === catalogueId)?.name
 
 const frozenBookNames: Readonly<Record<string, readonly string[]>> = rawBookNames.names
 
 /**
- * The name BSData last gave a book, frozen (`catalogue/legacy-ids/book-names.json`): under a rules version's own ID where
- * that version named it apart, else under its plain ID. It names a library or the game system too, which hold no datasheets.
+ * Under a rules version's own ID where that version named it apart; it names a library or the game
+ * system too, which hold no datasheets.
  */
 export const frozenBookName = (catalogueId: string) =>
   (frozenBookNames[catalogueId] ?? frozenBookNames[catalogueId.slice(catalogueId.indexOf('~') + 1)])?.at(-1)
 
-/** The VS Data faction a book plays, through the frozen book map, by its ID and English name; none without a VS Data release. */
+/** None without a VS Data release. */
 export function vsFactionOf(loaded: Pick<LoadedCatalogue, 'vsPoints'>, catalogueId: string): { id: string; name: string } | null {
   const id = loaded.vsPoints?.books[catalogueId.slice(catalogueId.indexOf('~') + 1)]
   const name = id ? loaded.vsPoints?.factions[id]?.name : undefined
@@ -56,8 +52,8 @@ export function vsFactionOf(loaded: Pick<LoadedCatalogue, 'vsPoints'>, catalogue
 }
 
 /**
- * The faction an agent names by the VS Data faction it plays, its keyword name or ID, as "Asuryani" or "Legiones Daemonica"
- * for Aeldari and Chaos Daemons; a current rules version's book first, as several books can play one VS Data faction.
+ * As "Asuryani" or "Legiones Daemonica"; a current rules version's book comes first, as several
+ * books can play one VS Data faction.
  */
 export function factionByVsName<T extends { vsFaction?: { id: string; name: string } | null; isDefault?: boolean }>(
   named: string,
@@ -71,8 +67,8 @@ export function factionByVsName<T extends { vsFaction?: { id: string; name: stri
 type NamedFaction = { displayName: string; vsFaction?: { id: string; name: string } | null; isDefault?: boolean }
 
 /**
- * The army slug a battle filter reads (its faction's display name as a slug) that an agent means by one, or by the VS Data
- * faction keyword name or ID it plays, as "Asuryani" for `aeldari`; anything else as given.
+ * An agent may name an army by its slug or its VS Data faction keyword, as "Asuryani" for
+ * `aeldari`; anything else stays as given.
  */
 export function factionSlugOf(named: string, factions: readonly NamedFaction[]) {
   if (factions.some((faction) => routeSlug(faction.displayName) === named)) return named
@@ -87,7 +83,6 @@ const facetSlugs = (facet: Facet, factions: readonly NamedFaction[]): Facet => (
   out: facet.out.map((named) => factionSlugOf(named, factions)),
 })
 
-/** A battle filter whose faction facets name VS Data faction keyword names or IDs read as the army slugs they stand for. */
 export const withFactionSlugs = <T extends { faction?: Facet; against?: Facet }>(filter: T, factions: readonly NamedFaction[]): T => ({
   ...filter,
   ...(filter.faction ? { faction: facetSlugs(filter.faction, factions) } : {}),
@@ -95,8 +90,7 @@ export const withFactionSlugs = <T extends { faction?: Facet; against?: Facet }>
 })
 
 /**
- * The name the catalogues give a faction the rules call something else: a `Faction:`
- * keyword, a Game Datacards file and the Adeptus Astartes book all name the Space
+ * A `Faction:` keyword, a Game Datacards file and the Adeptus Astartes book all name the Space
  * Marines, and one table says so.
  */
 const CATALOGUE_FACTION_NAMES = new Map([

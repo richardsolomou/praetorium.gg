@@ -50,7 +50,6 @@ export function startLocalChild(command: string, args: string[], environment: No
   return spawn(command, args, { env: environment, stdio, detached: process.platform !== 'win32' })
 }
 
-/** Whether the signal reached a live member of the child's process group. */
 function signalChild(child: ChildProcess, signal: NodeJS.Signals | 0) {
   if (!child.pid) return false
   try {

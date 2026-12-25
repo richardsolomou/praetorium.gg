@@ -5,18 +5,17 @@ import { fetchWithRetry } from './fetch'
 const DISCORD_API = 'https://discord.com/api/v10'
 
 /**
- * Discord's 404 codes on a member's role. Unknown User and Unknown Member are about one person, such as a Ko-fi payment
- * naming an ID no account has, or someone not in the server, so the sync skips them. Any other 404, such as Unknown Role
- * (10011) or Unknown Guild (10004), means the configured role or server is wrong, so the sync stops and names the code.
+ * These two 404 codes are about one person, whom the sync skips; any other, such as Unknown Role (10011) or Unknown
+ * Guild (10004), means the configured role or server is wrong, so the sync stops and names the code.
  */
 const UNKNOWN_MEMBER = 10007
 const UNKNOWN_USER = 10013
 
-/** How often one request may wait out a rate limit, and the longest single wait, before the sync gives up until next time. */
+/** How often one request may wait out a rate limit, and the longest single wait. */
 const RATE_LIMIT_ATTEMPTS = 5
 const LONGEST_WAIT_MS = 60_000
 
-/** Discord's JSON error code, or null when the body has none. Only the number is kept: never an ID or a token. */
+/** Only the number is kept: never an ID or a token. */
 async function errorCode(response: Response) {
   const body: unknown = await response.json().catch(() => null)
   return typeof body === 'object' && body !== null && 'code' in body && typeof body.code === 'number' ? body.code : null
@@ -31,7 +30,7 @@ class DiscordRoleError extends Error {
   }
 }
 
-/** How long Discord asks a rate-limited request to wait, from its JSON body or else its Retry-After header. */
+/** From the JSON body, or else the Retry-After header. */
 async function retryAfterMs(response: Response) {
   const body: unknown = await response.json().catch(() => null)
   const seconds =
@@ -43,7 +42,7 @@ async function retryAfterMs(response: Response) {
 
 export type DiscordRoleConfig = { token: string; guildId: string; roleId: string }
 
-/** The bot, server and role the Supporter role sync acts through, or null when any is missing. */
+/** Null when any of the three is missing. */
 export function discordRoleConfig(environment: Record<string, string | undefined> = process.env): DiscordRoleConfig | null {
   const token = environment.DISCORD_BOT_TOKEN?.trim()
   const guildId = environment.DISCORD_GUILD_ID?.trim()
@@ -54,21 +53,20 @@ export function discordRoleConfig(environment: Record<string, string | undefined
 const DISCORD_SETTINGS = ['DISCORD_BOT_TOKEN', 'DISCORD_GUILD_ID', 'DISCORD_SUPPORTER_ROLE_ID'] as const
 
 /**
- * The names of the Discord settings that are missing when some but not all are set, so a deploy that drops one is
- * reported instead of leaving the sync off without a word. None set is a server that does not sync, and names nothing.
+ * A deploy that drops one setting is reported instead of leaving the sync off without a word; none set is a server that
+ * does not sync, and names nothing.
  */
 export function partialDiscordRoleConfig(environment: Record<string, string | undefined> = process.env): string[] {
   const missing = DISCORD_SETTINGS.filter((name) => !environment[name]?.trim())
   return missing.length < DISCORD_SETTINGS.length ? missing : []
 }
 
-/** A member the sync gave the role to, and when it last did. */
 export type DiscordRoleGrant = { discordId: string; grantedAt: number }
 
 export type DiscordRoleStore = {
-  /** Discord user IDs of every public supporter at `now`, by either route. */
+  /** Supporters by either route. */
   supporters: (now: number) => Promise<string[]>
-  /** Members this sync has given the role to and not yet taken it back from. */
+  /** Members the role has not yet been taken back from. */
   granted: () => Promise<DiscordRoleGrant[]>
   recordGrant: (grant: DiscordRoleGrant) => Promise<void>
   /** Forgets a grant only as it was read, so one another server process renewed since stays. */
@@ -78,9 +76,8 @@ export type DiscordRoleStore = {
 type Request = (input: string, init: RequestInit) => Promise<Response>
 
 /**
- * What one sync did, in counts alone. `granted` counts members it gave the role to for the first time, `kept` those it
- * gave it to again, and `unreachable` supporters Discord does not know or who are not in the server. A sync stops at its
- * first failure, so a failed one counts what it did before that.
+ * Counts alone: `granted` for the first time, `kept` for those given it again, and `unreachable` for supporters not in
+ * the server or unknown to Discord; a failed sync counts what it did before its first failure.
  */
 export type DiscordRoleSyncResult = {
   outcome: 'completed' | 'failed'
@@ -90,7 +87,6 @@ export type DiscordRoleSyncResult = {
   unreachable: number
 }
 
-/** One sync's event, tied to nobody. */
 export const discordRoleSyncEvent = (result: DiscordRoleSyncResult) => anonymousEvent('discord_supporter_role_synced', result)
 
 export type DiscordRoleSync = { configured: boolean; sync: () => Promise<void> }
@@ -99,16 +95,9 @@ export type DiscordRoleSync = { configured: boolean; sync: () => Promise<void> }
 const discordFetch: Request = (input, init) => fetchWithRetry(input, init, { returnRateLimits: true })
 
 /**
- * Gives the Supporter role to every public supporter in the server, and takes it
- * back from those it gave it to once they stop supporting.
- *
- * It only ever removes the role from a member it granted it to, so a role given by
- * hand to someone who is not a supporter stays. Every sync gives the role to every
- * supporter again, which Discord treats as a no-op for a member who has it, so a
- * supporter who joins, or leaves and rejoins, gets it on the next sync. Removals go
- * first, so a long run of grants cannot hold back a lapsed supporter's removal.
- * Syncs run one at a time per process; those asked for while one runs share one
- * more after it.
+ * Only removes the role from a member it granted it to, so one given by hand stays; every sync grants again, a no-op
+ * for a member who has it, so one who rejoins gets it, and removals go first, so a long run of grants cannot hold back
+ * a lapsed supporter's removal.
  */
 export function discordSupporterRoleSync(
   config: DiscordRoleConfig | null,
@@ -122,7 +111,7 @@ export function discordSupporterRoleSync(
     request?: Request
     now?: () => number
     wait?: (ms: number) => Promise<unknown>
-    /** Told what each sync did, a failed one too. */
+    /** Called for a failed sync too. */
     report?: (result: DiscordRoleSyncResult) => void
   } = {},
 ): DiscordRoleSync {
@@ -169,7 +158,6 @@ export function discordSupporterRoleSync(
       const response = await member(discordId, 'PUT')
       if (!response.ok) {
         const code = await errorCode(response)
-        // No such account, or not in the server, so there is no member to give the role to yet.
         if (aboutOneMember(response.status, code)) {
           done.unreachable++
           continue

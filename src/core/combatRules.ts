@@ -42,18 +42,17 @@ export type CombatRule = {
   /** Other names the catalogue credits this rule's projected modifiers to, as a detachment's own name or one of its enhancements. */
   appliedAs?: string[]
   /**
-   * The rule is one of the unit's own abilities, which a leader's leading ability stays once its scope is `attached`; a
-   * rule placed without it is the unit's own where its scope is `unit`.
+   * One of the unit's own abilities, which a leader's leading ability stays once its scope is `attached`; without it, a rule of scope
+   * `unit` is the unit's own.
    */
   own?: true
   models?: number
   keywords?: readonly string[]
-  /** The keywords only some of the unit's models have, which `keywords` also lists. */
+  /** Those only some of the unit's models have, which `keywords` also lists. */
   partialKeywords?: readonly string[]
   /**
-   * The wargear, by VS Data ID, each line of the unit's models carries, where its VS pick fields them, an ID once for each
-   * copy one model of the line carries: a choice that needs some (`CombatRuleChoice.carries`) holds only where one line
-   * carries it all, as many of each as it asks for, and stays the player's where this is unknown.
+   * The VS Data wargear each line of the unit's models carries, an ID once for each copy one model holds; a choice that needs some
+   * (`CombatRuleChoice.carries`) holds only where one line carries it all, and stays the player's where this is unknown.
    */
   carried?: readonly (readonly string[])[]
   /** What the rule's words decide for this placement, recorded where a token stands for them. */
@@ -63,71 +62,65 @@ export type CombatRule = {
   /** The VS Data rule whose summary a rule without words of its own shows, as a Detachment's aura no card prints. */
   vsDataId?: string
   /**
-   * The VS Data record an ability's summary shows, where the datasheet holding this copy holds it or VS Data froze it for
-   * its profile there. Display alone: unlike `vsDataId`, no key of combat (`combatRuleKey`, `activeKey`) reads it.
+   * The VS Data record an ability's summary shows; display alone, so unlike `vsDataId` no key of combat (`combatRuleKey`, `activeKey`)
+   * reads it.
    */
   summaryVsDataId?: string
-  /**
-   * The custom ability the rule is, by the member writing it and its place (`customAbilityRules`): a player's own, which
-   * no namesake stands for, a printed rule or another member's ability of the same name.
-   */
+  /** A player's own ability (`customAbilityRules`), by its writer and place, which no namesake stands for. */
   customAbility?: string
   /**
-   * VS Data has no reading of what the rule does yet: no record, or one without a combat block. A data gap, so where the
-   * rule is not calculated an answer says the record is missing rather than that the simulator cannot model it. A combat
-   * block VS Data holds back, because its format can't state what the rule does, is recorded, so it is no such gap.
+   * VS Data has no reading of what the rule does yet, so an answer says the record is missing rather than that the simulator cannot model
+   * it; a combat block VS Data holds back is recorded, so it is no such gap.
    */
   unrecorded?: true
   /**
-   * The other units of the list that bring the rule, set only for a battle's frozen projection
-   * (`src/shared/frozenCombat.ts`), which leaves it out once none of them stands, as a live read leaves their units out.
+   * The other units that bring the rule, set only in a battle's frozen projection (`src/shared/frozenCombat.ts`), which drops the rule
+   * once none of them stands.
    */
   sourcePicks?: number[]
-  /** The options of the rule the battle recorded for the unit, which the simulator starts on (`withBattlePicks`). */
+  /** The options the battle recorded for the unit, which the simulator starts on (`withBattlePicks`). */
   battlePick?: BattlePick
 }
-/** Named options of one rule a unit has together, as a battle recorded them, with what they give it. */
+/** Named options of one rule a unit has together, with what they give it. */
 export type BattlePick = { options: string[]; effects: CombatRuleEffect[] }
-/** The choice of a rule standing for its `battlePick`, beside 0 for off and its own choices from 1. No link or saved matchup holds it. */
+/** The choice standing for its `battlePick`, beside 0 for off and its own choices from 1; no link or saved matchup holds it. */
 export const BATTLE_PICK = -1
 
 /**
- * What a rule's words decide in combat for one placement: the compiled choices, or the choices
- * and default a rule the compiler cannot read falls back on, and the roles its words take.
+ * What a rule's words decide for one placement: the compiled choices, or those a rule the compiler cannot read falls back on, and the
+ * roles its words take.
  */
 export type CombatReading = {
   compiled: { choices: CombatRuleChoice[]; defaultChoice: number } | null
-  /** The compiled reading with the weapon abilities that change no roll, recorded where it differs, for a datasheet. */
+  /** With the weapon abilities that change no roll, recorded only where it differs, for a datasheet. */
   shown?: { choices: CombatRuleChoice[]; defaultChoice: number } | null
   legacy: CombatRuleChoice[]
   legacyDefault: number
   roles: CombatRuleEffect['role'][]
-  /** How many of the choices, each a single option, a player applies together, as two Blessings of Khorne; else one. */
+  /** How many of the choices a player applies together, as two Blessings of Khorne; else one. */
   picks?: number
-  /** The summary Markdown of each of the rule's named options, by the option as its choices print it. */
+  /** Summary Markdown by the option as its choices print it. */
   optionSummaries?: Record<string, string>
 }
-/** Whether choices name several options a player picks between, which a datasheet keeps track of though they may change no attack. */
+/** A datasheet keeps track of these though they may change no attack. */
 export const namesOptions = (choices: readonly CombatRuleChoice[]) => new Set(choices.flatMap((choice) => choice.option ?? [])).size > 1
 
-/** A rule's place in a roster that its words decide whether and how it applies within. */
+/** A rule's place in a roster, which its words are judged within. */
 export type CombatRuleJudge = {
   /** The unit's own datasheet ability, another unit's ability, a stratagem or detachment rule, or its faction's army rule. */
   origin: 'own' | 'support' | 'listed' | 'army'
   /** Whether this unit is led by an attached unit, or, for another unit's ability, whether that unit is attached. */
   attached?: boolean
   keywords: readonly string[]
-  /** The keywords of the unit and the units attached to it, which a stratagem's target names. */
+  /** Those of the unit and the units attached to it, which a stratagem's target names. */
   unitKeywords: readonly string[]
   /**
-   * The keywords of each unit in the roster that could be a stratagem's source, with the pick of each other unit where a
-   * freeze marks what they bring (`CombatRule['sourcePicks']`).
+   * Those of each unit that could be a stratagem's source; `pick` marks each other unit where a freeze needs `CombatRule['sourcePicks']`.
    */
   supportKeywords: readonly { keywords: readonly string[]; pick?: number }[]
   /**
-   * The keywords of the datasheet printing an army rule, where the unit reads its own copy. What the rule's target leaves
-   * out is read by these alone, never by a unit attached to it: For the Greater Good leaves out the datasheets that don't
-   * print it, as Aun'Shi's, and a Strike Team he leads prints its own.
+   * The keywords of the datasheet printing an army rule, which alone decide what its target leaves out, as For the Greater Good leaves
+   * out Aun'Shi's datasheet but not a Strike Team he leads.
    */
   printedOn?: readonly string[]
 }
@@ -151,14 +144,14 @@ export type CombatRuleEffect = {
     unitScaled?: true
   }
   weapon?: string
-  /** Weapons the effect leaves out, by name. */
+  /** By name. */
   excludedWeapons?: string[]
   requiresWeaponKeyword?: string
   /** The effect applies only to weapons without this ability. */
   lacksWeaponKeyword?: string
   targetKeywords?: string[]
   excludedTargetKeywords?: string[]
-  /** On a defender's effect: it holds only against attacks by models matching one of these, as "attacks made by DAEMON models". */
+  /** On a defender's effect: it holds only against attacks by models matching one of these. */
   attackerKeywords?: string[]
   condition?: 'stronger' | 'not-stronger' | 'double-strength' | 'critical-wound'
   ignoreHitModifiers?: boolean
@@ -169,22 +162,22 @@ export type CombatRuleEffect = {
   criticalWound?: number
   criticalWoundRequiresSuccess?: boolean
   allHitsCritical?: boolean
-  /** Spends the phase's one change of a failed Hit or Wound roll to an unmodified 6. */
+  /** Spends the phase's one change of a failed roll to an unmodified 6. */
   unmodifiedSix?: 'hit' | 'wound'
-  /** Only models matching one of these selectors, keywords or a model's name, make their attacks with the effect, or are defended by it. */
+  /** Only models matching one of these, keywords or a model's name, attack with the effect or are defended by it. */
   modelKeywords?: string[]
-  /** Models with any of these keywords make their attacks without the effect. */
+  /** Models with any of these keywords attack without the effect. */
   excludedModelKeywords?: string[]
   /**
-   * Only models carrying this many of each piece of wargear, by VS Data ID, make their attacks with the effect, or are
-   * defended by it, as the choice it is of needs (`CombatRuleChoice.carries`).
+   * Only models carrying this many of each piece of wargear, by VS Data ID, attack with the effect or are defended by it
+   * (`CombatRuleChoice.carries`).
    */
   carries?: Record<string, number>
   invulnerable?: number
   save?: number
   /** Re-rolls the defender's saving throws: those of 1, or every failed one. */
   saveReroll?: 'ones' | 'failed'
-  /** Improves the Save characteristic, never past `best`. */
+  /** Never past `best`. */
   improveSave?: { by: number; best: number }
   toughness?: number
   /** Added to the Wounds characteristic of the models the effect reaches. */
@@ -204,8 +197,8 @@ export type CombatRuleEffect = {
   psychicFeelNoPain?: number
   mortalFeelNoPain?: number
   /**
-   * Rolls repeat for each attacking model, or once per point of the attacker's highest Toughness; sacrifice is how many
-   * of the attacker's own models the ability destroys before it attacks.
+   * `sacrifice` is how many of the attacker's own models the ability destroys before it attacks; rolls repeat for each attacking model,
+   * or once per point of its highest Toughness.
    */
   mortalWounds?: NonNullable<CombatInput['mortalWounds']>[number] & {
     perModel?: boolean
@@ -214,37 +207,34 @@ export type CombatRuleEffect = {
     /** On a defender's effect: the unit whose attacks destroyed the rule's model suffers them (`combatRetaliations`). */
     onDestroyer?: true
   }
-  /**
-   * On a defender's effect: a destroyed model stays to attack, on this D6 result where the rule needs one, once its
-   * attackers have finished or as its own unit fights (`combatRetaliations`).
-   */
+  /** On a defender's effect: a destroyed model stays to attack, on this D6 result where the rule needs one (`combatRetaliations`). */
   afterDestroyed?: { min?: number; when: 'after-attacker' | 'with-unit' }
   damageReroll?: 'ones' | 'any'
   damageReduction?: number
   /**
-   * A unit characteristic set, or one no roll reads changed, as a Move bonus, which only a datasheet shows; a set Toughness
-   * or Wounds applies before `toughness` and `wounds` add to it.
+   * A characteristic set, or one no roll reads changed, as a Move bonus, which only a datasheet shows; a set Toughness or Wounds applies
+   * before `toughness` and `wounds` add to it.
    */
   unitStat?: { kind: 'movement' | 'leadership' | 'objective-control' | 'toughness' | 'wounds'; add?: number; set?: number }
   /** The named ability the effect gives the unit, as Stealth, which a datasheet lists beside what it changes. */
   ability?: string
   /** Options of the unit's other rules this makes active together, as an enhancement that makes two Doctrina Imperatives active. */
   activates?: string[]
-  /** The effect is the bearer's alone: the attacks of the unit whose rule it is, or attacks on it, not those of a unit it leads. */
+  /** Holds for the unit whose rule it is, not one it leads. */
   bearerOnly?: true
 }
 export type CombatRuleChoice = {
   label: string
   effects: CombatRuleEffect[]
-  /** The named option this choice is one of, as a Doctrina Imperative or a Battle Protocol, where it is not only a condition. */
+  /** The named option this choice is one of, as a Doctrina Imperative, where it is not only a condition. */
   option?: string
-  /** Whether the option picked is one for the whole army, as a Doctrina Imperative is, rather than one for each unit, as an Order is. */
+  /** One option for the whole army, as a Doctrina Imperative, rather than one for each unit, as an Order. */
   armyWide?: true
   /** The keyword the units a player selects gain, as Halo Override: only they have an army-wide option picked for it. */
   selected?: string
-  /** The units the choice is for, by any of `keywords` and none of `excludedKeywords`, as Spear Thrust gives both only to MOUNTED. */
+  /** The units the choice is for, as Spear Thrust gives both only to MOUNTED. */
   units?: { keywords: string[]; excludedKeywords?: string[] }
-  /** The wargear, by VS Data ID, a model of the unit carries all of for the choice to hold, as Thundercharge's two weapons. */
+  /** VS Data wargear one model must carry all of for the choice to hold, as Thundercharge's two weapons. */
   carries?: string[]
   /** How many of a piece of `carries` that model needs where more than one, as Devoted to Pain's two macro-scalpels. */
   carriesCounts?: Record<string, number>
@@ -256,27 +246,24 @@ export type UsedIn = { phase: CombatPhase; otherwise: CombatRuleEffect[] }
 /** `source` names the unit whose ability it is, so a combined estimate can end it when that unit is destroyed (19.04). */
 export type ActiveCombatRule = {
   name: string
-  /** The VS Data record the rule is, which keeps it apart from a namesake that is another record or none. */
+  /** Keeps the rule apart from a namesake that is another record or none. */
   vsDataId?: string
   customAbility?: string
   source?: string
   appliedAs?: readonly string[]
   heldBy?: string
-  /** The rule is one of the unit's own abilities, a change of which the catalogue may credit to the unit's name (`combatRuleProfiles`). */
+  /** One of the unit's own abilities, a change of which the catalogue may credit to the unit's name (`combatRuleProfiles`). */
   own?: true
   /** The player switched on a rule that lets destroyed models answer their attackers, so it is always answered for. */
   switchedOn?: true
   effects: CombatRuleEffect[]
-  /**
-   * The one phase of a shoot-then-fight sequence the rule's choice holds in, where it lasts a phase, and the effects it
-   * keeps in the other (`otherwise`); each phase alone keeps all its effects.
-   */
+  /** Only in a shoot-then-fight sequence; each phase alone keeps all the rule's effects. */
   usedIn?: UsedIn
 }
 
 /**
- * Whether the catalogue already counts this rule in a characteristic, under its own name or one it credits the rule to,
- * however either spells its case or quotes, as a Storm Shield the catalogue credits as "Storm shield".
+ * Whether the catalogue already counts this rule in a characteristic, however either spells its case or quotes, as "Storm shield" for a
+ * Storm Shield.
  */
 export const combatRuleProjected = (rule: Pick<ActiveCombatRule, 'name' | 'appliedAs'>, modifiers: readonly string[] | undefined) => {
   const names = new Set([rule.name, ...(rule.appliedAs ?? [])].map(creditKey))
@@ -284,15 +271,12 @@ export const combatRuleProjected = (rule: Pick<ActiveCombatRule, 'name' | 'appli
 }
 const creditKey = (name: string) => plainQuotes(name).toLowerCase()
 
-/**
- * A rule once by its source and name, and by its VS Data record where it is one: two Detachments' Stratagems of one
- * name and cost are two records, chosen apart.
- */
+/** The VS Data record tells two Detachments' Stratagems of one name and cost apart. */
 export const combatRuleKey = (rule: CombatRule) =>
   `${rule.source}:${rule.name}${rule.vsDataId ? `:${rule.vsDataId}` : ''}${rule.customAbility ? `#${rule.customAbility}` : ''}`
 /**
- * A rule active once by its name, and by its VS Data record where it is one, so an active namesake, as a unit's own copy
- * of an army rule, never stands for the army's record of it. A custom ability is active once alone.
+ * The VS Data record keeps an active namesake, as a unit's own copy of an army rule, from standing for the army's; a custom ability is
+ * active once alone.
  */
 const activeKey = (rule: Pick<ActiveCombatRule, 'name' | 'vsDataId' | 'customAbility'>) =>
   rule.customAbility ? `custom#${rule.customAbility}` : rule.vsDataId ? `${rule.name}:${rule.vsDataId}` : rule.name
@@ -341,8 +325,8 @@ export function activeCombatRules(rules: readonly CombatRule[], choices: Readonl
 }
 
 /**
- * Every named option of a rule at once, each under the condition its chosen option states, or undefined where the rule
- * lacks one of them. The round's choice no longer matters once both Doctrina Imperatives are active for a unit.
+ * Each under the condition its chosen option states, or undefined where the rule lacks one of them, as once both Doctrina Imperatives are
+ * active for a unit.
  */
 function effectsTogether(options: readonly CombatRuleChoice[], at: number, names: readonly string[]) {
   const parts = options.map((choice) => {
@@ -358,21 +342,15 @@ function effectsTogether(options: readonly CombatRuleChoice[], at: number, names
   return picked.every(Boolean) ? picked.flatMap((part) => part!.choice.effects) : undefined
 }
 
-/** A defence another attached member shares that the roster already counts in this unit's characteristics, so no estimate can remove it. */
+/** A shared defence the roster already counts in this unit's characteristics, so no estimate can remove it. */
 export const combatRuleHasAppliedSharedDefence = (rule: CombatRule) => rule.scope === 'attached' && Boolean(rule.appliedDefences?.length)
 
-/**
- * What a measurement did with a unit's rules: those it applied, those it left off with why (a stratagem, another
- * unit's ability or a condition), and those the simulator recognises but cannot model.
- */
+/** Those applied, those left `off` with why, and those the simulator recognises but cannot model. */
 export type CombatRuleRecord = { applied: string[]; off: string[]; unsupported: string[] }
 
 /**
- * Whether a rule's reading changes no roll while what it shows a datasheet states what it gives: weapon abilities that
- * change no roll, characteristics no attack reads, or what a unit may do, as Combat Doctrines' [ASSAULT] and Advancing
- * before a charge. It acts outside the damage calculation, so nothing is left uncalculated; it stays among the unit's
- * rules, so a rule reading its state keeps its choices. Options that all show nothing, as Prototype Weapon System's
- * choice of Lethal or Sustained Hits, say nothing of what they give, so they stay uncalculated.
+ * A rule that changes no roll but shows what it gives, as Combat Doctrines' [ASSAULT], leaves nothing uncalculated; one whose options all
+ * show nothing, as Prototype Weapon System's, stays uncalculated.
  */
 const actsBesideDamage = ({ reading }: CombatRule) =>
   Boolean(
@@ -382,19 +360,16 @@ const actsBesideDamage = ({ reading }: CombatRule) =>
     reading.shown?.choices.some((choice) => choice.effects.length),
   )
 
-/** Whether an effect is what a destroyed model does to its attackers, which `combatRetaliations` alone works out. */
+/** Worked out by `combatRetaliations` alone. */
 export const fightsBack = (effect: CombatRuleEffect) =>
   effect.role === 'defender' && Boolean(effect.afterDestroyed || effect.mortalWounds?.onDestroyer)
-/** Whether that is all a rule does, so an answer without its retaliation leaves the whole rule out. */
+/** An answer without its retaliation then leaves the whole rule out. */
 export const onlyFightsBack = (rule: CombatRule) => {
   const effects = combatRuleChoices(rule).flatMap((choice) => choice.effects)
   return effects.length > 0 && effects.every(fightsBack)
 }
 
-/**
- * Whether a rule does something for one of `roles` that the simulator recognises but cannot apply: nothing counts it in
- * the profile, and it offers no choice to apply.
- */
+/** The simulator recognises it, but nothing counts it in the profile and it offers no choice to apply. */
 export const combatRuleNotCalculated = (rule: CombatRule, roles: readonly CombatRuleEffect['role'][]) =>
   !rule.included &&
   !rule.appliedDefences?.length &&
@@ -405,9 +380,8 @@ export const combatRuleNotCalculated = (rule: CombatRule, roles: readonly Combat
     (rule.scope !== 'stratagem' && !rule.reading && hasTextTokens(rule.description)))
 
 /**
- * The record of a unit's rules, one list per member, measured with `choices`, as `combatRuleSelections` makes them, for a unit that attacks and
- * defends. A rule is applied where the measured unit's active rules carry it, as another rule's option can make it
- * active with nothing chosen, or where its profile already counts it.
+ * `members` holds one list each, measured with the `choices` of `combatRuleSelections`; a rule counts as applied where the unit's active
+ * rules carry it, as another rule's option can make it active, or its profile already counts it.
  */
 export function combatRuleRecord(members: readonly (readonly CombatRule[])[], choices: Readonly<Record<string, number>>): CombatRuleRecord {
   const applied = new Set<string>()
@@ -438,7 +412,7 @@ export function combatRuleRecord(members: readonly (readonly CombatRule[])[], ch
 const offBecause = (rule: CombatRule) =>
   rule.scope === 'stratagem' ? 'stratagem' : rule.scope === 'nearby' ? `from ${rule.source}` : 'conditional'
 
-/** Each rule once by source, with the player's choice by rule id or its default, as the matchup applies it. */
+/** The player's choice by rule id, or its default. */
 export function combatRuleSelections(rules: readonly CombatRule[], selections: Readonly<Record<string, number>>) {
   const all = uniqueBy(rules, combatRuleKey)
   const choices = Object.fromEntries(all.map((rule) => [combatRuleKey(rule), selections[rule.id] ?? combatRuleDefault(rule)]))
@@ -450,16 +424,13 @@ export function combatRuleSelections(rules: readonly CombatRule[], selections: R
   }
 }
 
-/** The wounds a choice labelled "1–6 wounds remaining" holds for, as its range. */
+/** From a label like "1–6 wounds remaining". */
 export function woundsRemainingRange(label: string) {
   const range = /^(?:This model has )?(\d+)[-–](\d+) wounds remaining$/.exec(label)
   return range ? { min: Number(range[1]), max: Number(range[2]) } : null
 }
 
-/**
- * How each rule with a "1-6 wounds remaining" choice starts for a unit whose health a battle records. Only a lone model
- * has one wounds count to read, so a squad keeps the rule's default.
- */
+/** Only a lone model has one wounds count to read, so a squad keeps the rule's default. */
 export function combatDamageStateSelections(
   rules: readonly CombatRule[],
   { models, damage, wounds }: { models: number; damage: number; wounds?: number },
@@ -479,10 +450,7 @@ export function combatDamageStateSelections(
 
 const weaponKey = (value: string) => combatTextKey(value).replace(/^the /, '')
 
-/**
- * The keywords a rule's words restrict it to: alternatives of keyword terms, and terms that rule a unit out.
- * Null where the words name no restriction.
- */
+/** Alternatives of keyword terms, and terms that rule a unit out; null where the words name no restriction. */
 export type CombatTarget = { excluded: string[]; allowed: string[][] }
 
 export function combatRuleTarget(description: string, recipient?: string): CombatTarget | null {
@@ -512,9 +480,8 @@ export function combatRuleTarget(description: string, recipient?: string): Comba
 }
 
 /**
- * Each keyword a slashed list names. Whether the first one's leading words, as ADEPTUS ASTARTES in ADEPTUS ASTARTES
- * INFANTRY/MOUNTED, belong to the rest or end a keyword of their own, as BREAKA in BREAKA BOYZ/FLASH GITZ, the words
- * cannot say, so the rest are read both ways.
+ * The words cannot say whether the first keyword's leading words belong to the rest, as in ADEPTUS ASTARTES INFANTRY/MOUNTED but not
+ * BREAKA BOYZ/FLASH GITZ, so the rest are read both ways.
  */
 function slashedKeywords(term: string) {
   const [first, ...rest] = term.split('/').map((part) => part.trim())
@@ -522,7 +489,7 @@ function slashedKeywords(term: string) {
   return [first!, ...rest.flatMap((part) => (leading ? [part, leading + part] : [part]))]
 }
 
-/** Whether a target admits a unit with these keywords, what it leaves out read by `excludedBy` where that is not the whole unit. */
+/** What the target leaves out is read by `excludedBy` where that is not the whole unit. */
 export function combatTargetAdmits(target: CombatTarget | null, keywords: readonly string[], excludedBy = keywords) {
   if (!target) return true
   const matching = (held: readonly string[]) => {
@@ -535,17 +502,12 @@ export function combatTargetAdmits(target: CombatTarget | null, keywords: readon
 }
 
 const compiledRule = (rule: CombatRule) => (rule.reading ? rule.reading.compiled : compileCombatRule(rule))
-/** The roles a rule's words take, as recorded for its placement where a token stands for them. */
+/** As recorded for its placement where a token stands for its words. */
 export const ruleRoles = (rule: CombatRule) => rule.reading?.roles ?? combatRuleRoles(rule.description)
 
-// Which choices are named options matters only to a datasheet, so the simulator's choices leave it out. A rule whose
-// player applies several options together has each combination after them as one choice, which a calculation applying
-// one choice at a time can then apply. Combinations go up to every option, beyond the count VS Data records, as other
-// rules let an army take more Blessings of Khorne than two; the larger ones come last, so a saved choice keeps its number.
-// A choice that lasts one phase and reaches both, of a rule applying one choice at a time, is used in the fight under its
-// own number, and in shooting as a choice after them all; one reaching a single phase is used there, as any choice is.
-// Outside its phase it keeps what the rule's other choices also apply, as The Emperor's Shield keeps its -1 to be wounded
-// once its 3+ invulnerable save is spent.
+// The simulator's choices, whose numbers saved links keep: combinations of options applied together follow the single ones, smaller first
+// and past VS Data's count since other rules allow more. A one-phase choice reaching both phases is used in the fight under its own
+// number and in shooting under one after them all, keeping outside its phase what the rule's other choices also apply.
 export const combatRuleChoices = (rule: CombatRule): { label: string; effects: CombatRuleEffect[]; usedIn?: UsedIn }[] => {
   const compiled = ruleChoices(rule, compiledRule(rule)).map(reachingCarriers)
   if (rule.reading?.picks) {
@@ -574,10 +536,7 @@ export const combatRuleChoices = (rule: CombatRule): { label: string; effects: C
   ]
 }
 
-/**
- * A rule as a shoot-then-fight sequence applies it: a choice used in one phase (`usedIn`) reaches that phase alone and keeps
- * only its `otherwise` effects in the other.
- */
+/** A choice used in one phase (`usedIn`) keeps only its `otherwise` effects in the other. */
 export function ruleInSequence({ usedIn, ...rule }: ActiveCombatRule): ActiveCombatRule {
   if (!usedIn) return rule
   const within = (effects: CombatRuleEffect[], phase: CombatPhase) =>
@@ -589,18 +548,15 @@ export function ruleInSequence({ usedIn, ...rule }: ActiveCombatRule): ActiveCom
 }
 
 const USED_IN = { ranged: 'Used in shooting', melee: 'Used in the fight' } as const
-/** A once-per-battle choice's label with the phase it is used in standing for its activation. */
+/** The phase it is used in stands for the ability's activation. */
 const usedInLabel = (label: string, phase: CombatPhase) =>
   label.includes(ACTIVATED_CONDITION) ? label.replace(ACTIVATED_CONDITION, USED_IN[phase]) : `${label} · ${USED_IN[phase]}`
 
-/**
- * The options each of a rule's `combatRuleChoices` applies, by their place among the first ones, for a rule whose player
- * applies several options together; null for any other.
- */
+/** By their place among the first choices, for a rule whose player applies several options together; null for any other. */
 export const combatRuleOptionPicks = (rule: CombatRule) =>
   rule.reading?.picks ? optionPicks(ruleChoices(rule, compiledRule(rule)).length) : null
 
-/** Each option alone, then every combination of two or more of them, the smaller first and each in their order. */
+/** Each option alone, then every combination of two or more, the smaller first and each in their order. */
 function optionPicks(count: number) {
   const picks = Array.from({ length: count }, (_, at) => [at])
   const extend = (size: number, from: number, picked: readonly number[]) => {
@@ -615,9 +571,8 @@ function optionPicks(count: number) {
 }
 
 /**
- * The reading of one named option that holds for the unit with no condition left for the player to check, or undefined
- * where each states one. An option read more than one way for the unit, as a Doctrina Imperative is for BATTLELINE, gives
- * its fullest: its rule's extra part applies on top of the plain one.
+ * The reading with no condition left for the player to check, or undefined where each states one; an option read more than one way, as a
+ * Doctrina Imperative is for BATTLELINE, gives its fullest.
  */
 export function standingReading(rule: CombatRule, readings: readonly CombatRuleChoice[]): CombatRuleChoice | undefined {
   const holds = ({ label, option, units }: CombatRuleChoice) =>
@@ -625,11 +580,7 @@ export function standingReading(rule: CombatRule, readings: readonly CombatRuleC
   return readings.filter(holds).toSorted((a, b) => b.effects.length - a.effects.length)[0]
 }
 
-/**
- * What these named options of a rule give a unit together, as its datasheet shows them, or null where none of them holds on
- * its own: one with a condition the battle doesn't record, as a charge or an afflicted target, stays the player's to
- * switch on.
- */
+/** Null where none of them holds on its own: a condition the battle doesn't record, as a charge, stays the player's to switch on. */
 export function battlePickOf(rule: CombatRule, options: readonly string[]): BattlePick | null {
   const readings = shownRuleChoices(rule).map(reachingCarriers)
   const picked = options.flatMap((option) => {
@@ -641,7 +592,7 @@ export function battlePickOf(rule: CombatRule, options: readonly string[]): Batt
   return { options: picked.map(({ option }) => option), effects: picked.flatMap(({ effects }) => effects) }
 }
 
-/** A unit's rules with the options a battle recorded for it, by rule name, as the choice each starts on (`battlePickOf`). */
+/** By rule name, as the choice each starts on (`battlePickOf`). */
 export function withBattlePicks(
   rules: readonly CombatRule[],
   picks: Readonly<Record<string, readonly string[]>> | undefined,
@@ -654,15 +605,15 @@ export function withBattlePicks(
 }
 
 /**
- * A choice whose effects reach only the models carrying the wargear it needs (`effectModels`): its reading keeps it while
- * any of them does, as Devoted to Pain while one Talos carries two macro-scalpels.
+ * Its effects reach only the models carrying the wargear it needs, so it stays while any of them does, as Devoted to Pain while one Talos
+ * carries two macro-scalpels.
  */
 function reachingCarriers(choice: CombatRuleChoice): CombatRuleChoice {
   const carries = carriesNeeded(choice)
   return carries ? { ...choice, effects: choice.effects.map((effect) => ({ ...effect, carries })) } : choice
 }
 
-/** The choices with the weapon abilities that change no roll, as [ASSAULT], for a datasheet that shows all a rule gives. */
+/** With the weapon abilities that change no roll, as [ASSAULT], for a datasheet that shows all a rule gives. */
 export const shownRuleChoices = (rule: CombatRule) =>
   ruleChoices(rule, rule.reading ? (rule.reading.shown ?? rule.reading.compiled) : compileCombatRule(rule, { shown: true }))
 
@@ -789,7 +740,8 @@ export function combatRuleRoles(description: string): CombatRuleEffect['role'][]
     /(?:a model (?:in|with)|this model|the bearer|this unit|model from your army)[^.;]*?makes? (?:a ranged |a melee |a psychic |a |an )attack|model from your army targets|weapons? equipped|(?:this|that|your) unit(?:'s)?[^.;]*?(?:attacks?[^.;]*?have|weapons? have)|(?:this unit['’]s|friendly (?:(?!attacking|enemy)[^.;])*?(?:units?|models)['’]s?) (?:ranged |melee |\[psychic\] )?(?:attacks|weapons)|(?:friendly [^.;]*?units?|unit from your army) (?:is|are) selected to (?:fight|shoot)|re-roll (?:one |the )?(?:hit|wound|damage) rolls?|change the result of one (?:hit|wound) roll|critical hit|lethal hits|sustained hits|devastating wounds|ignores cover|twin-linked|\+[1-9]\s*A\b/i.test(
       attackingText,
     )
-  // Wording the compiler cannot read still names a roll or characteristic of the unit's own attacks, so it is reported rather than dropped.
+  // Wording the compiler cannot read still names a roll or characteristic of the unit's own attacks, so it is reported rather than
+  // dropped.
   const ownAttacks = attackingText.replace(
     /[^.;]*?\b(?:is allocated to|saving throw|made against|the attacking (?:model|unit)|an enemy unit is within|targets? (?:(?:this|that|your|the bearer's) (?:unit|model)|the bearer|this model|a model in (?:this|that|your) unit|friendly|an? [^.;]*?unit from your army))[^.;]*/gi,
     '',
@@ -811,7 +763,8 @@ export function combatRuleRoles(description: string): CombatRuleEffect['role'][]
     /(?:weapons? equipped by|attacks? made by) (?:models in )?(?:that enemy|enemy|the attacking) unit|enemy unit [^.;]*?each time a model in that unit makes/i.test(
       text,
     )
-  // A state other rules ask for, as both Doctrina Imperatives or being wholly within the Flow of Magic, can change how a unit attacks and is attacked.
+  // A state other rules ask for, as both Doctrina Imperatives or being wholly within the Flow of Magic, can change how a unit attacks and
+  // is attacked.
   const activates = /\bare both active for\b|\b(?:it|this unit|that unit) is wholly within your army['’]s\b/i.test(text)
   const attacker =
     activates ||
@@ -824,16 +777,15 @@ export function combatRuleRoles(description: string): CombatRuleEffect['role'][]
 }
 
 /**
- * Core rule 19.04: what affects a unit or models in it reaches its whole attached unit. A trigger the unit rolls once, as for
- * a charge, must not, or each member would roll it. A combined estimate ends a defence from the bodyguards on the leader once
- * they are destroyed (`calculateCombatSequence`).
+ * Core rule 19.04: what affects a unit reaches its whole attached unit, but a trigger the unit rolls once, as for a charge, must not, or
+ * each member would roll it.
  */
 const REACHES_ATTACHED_UNIT =
   /leading a unit|this model's unit|bearer's unit|(?:a model|models) in (?:this|that) unit|this unit's (?:(?:ranged|melee) )?attacks|equipped by this unit|\battacks? (?:that )?targets? this unit|\bthis unit has\b/i
 
 /**
- * What judging a rule's place in a roster reads of its words: whether it issues Orders and to whom, which
- * units it reaches, and the keywords it restricts its recipients to.
+ * What judging a rule's place reads of its words: whether it issues Orders and to whom, which units it reaches, and the keywords it
+ * restricts its recipients to.
  */
 export type CombatJudging = {
   orders?: { target: CombatTarget | null }
@@ -863,12 +815,12 @@ export function combatJudgingOf(description: string): CombatJudging {
 }
 
 /**
- * How a rule's words are read while judging it: from the words themselves, or from what was recorded of them
- * where a token stands for them, which gives each placement its reading or null where none was recorded.
+ * Read from the words themselves, or from what was recorded of them where a token stands for them; `readingFor` is null where none was
+ * recorded.
  */
 export type CombatText = { judging: CombatJudging; readingFor?: (rule: CombatRule) => CombatReading | null }
 
-/** A rule as it applies to a unit, judged from its words in its place in the roster, or null when it takes no part. */
+/** Null when the rule takes no part. */
 export function judgedCombatRule(
   rule: CombatRule,
   judge: CombatRuleJudge,
@@ -897,8 +849,8 @@ export function judgedCombatRule(
   const judged = read({ ...rule, scope, keywords: judge.keywords, ...(judge.origin === 'own' ? { own: true as const } : {}) })
   if (!combatRuleIsRelevant(judged)) return null
   if (combatTargetAdmits(judging.target, scope === 'stratagem' ? judge.unitKeywords : judge.keywords, judge.printedOn)) return judged
-  // A stratagem whose target is another unit and whose eligible recipient this one is, as Solar Pulse's CRYPTEK target
-  // reaches Immortals, holds while any unit it can target stands: marked with them where none is this unit itself.
+  // A stratagem that targets another unit for this one's benefit, as Solar Pulse's CRYPTEK target reaches Immortals, holds while any unit
+  // it can target stands.
   const sources =
     scope === 'stratagem' && judging.recipient !== undefined && combatTargetAdmits(judging.recipientTarget ?? null, judge.keywords)
       ? judge.supportKeywords.filter(({ keywords }) => combatTargetAdmits(judging.target, keywords))
@@ -964,9 +916,8 @@ export function combatRuleProfiles(
       keywords: sheet.keywords,
     })),
   ]
-  // The catalogue credits a change the unit's own entry makes to the unit's name rather than the ability's, as Ezekiel's
-  // Attacks credit Ezekiel for the Book of Salvation. Such a credit stands for no ability in particular, so the unit's own
-  // rules read as already applied by it only as far as the printed change goes, and a second ability's bonus still applies.
+  // The catalogue credits the unit's name, not the ability, as Ezekiel for the Book of Salvation, so the unit's own rules read as already
+  // applied only as far as the printed change goes, and a second ability's bonus still applies.
   const unitCredited = (value: Characteristic | undefined): value is Characteristic & { baseValue: string } =>
     value?.baseValue !== undefined && Boolean(value.modifiers?.some((source) => creditKey(source) === creditKey(sheet.name)))
   return {
@@ -991,8 +942,8 @@ export function combatRuleProfiles(
         reachesWeapon(effect, profile.name)
       const originalOf = (kind: DatasheetCharacteristicKind) =>
         profile.values.find((value) => datasheetCharacteristicKind(value.name) === kind)
-      // What is left of each characteristic's printed change for the unit's own rules to spend, once the rules the
-      // catalogue credits by their own names take their share: a credit to the unit's name may share a change with them.
+      // What is left of each printed change for the unit's own rules to spend, once the rules credited by their own names take their
+      // share.
       const unitChange = new Map<DatasheetCharacteristicKind, number | undefined>()
       for (const { rule, role: effectRole, keywords } of scoped)
         for (const effect of rule.effects) {
@@ -1005,8 +956,8 @@ export function combatRuleProfiles(
           const left = unitChange.has(kind) ? unitChange.get(kind) : printedChange(original)
           unitChange.set(kind, left === undefined ? undefined : left - added)
         }
-      // Each credit to the unit's name stands for one rule, so it covers no more of the unit's own rules than it is listed,
-      // even where a rule credited by its own name is switched off and leaves its share in the printed change.
+      // Each credit to the unit's name stands for one rule, even where a rule credited by its own name is switched off and leaves its
+      // share in the printed change.
       const unitSpends = new Map<DatasheetCharacteristicKind, number>()
       const spendsUnitCredit = (rule: ActiveCombatRule, modifier: NonNullable<CombatRuleEffect['characteristic']>) => {
         const original = originalOf(modifier.kind)
@@ -1020,9 +971,8 @@ export function combatRuleProfiles(
         unitSpends.set(modifier.kind, spent + 1)
         return true
       }
-      // A weapon keyword the catalogue adds under the unit's name, not printed before it, that holds the one the rule
-      // grants: of its kind, limited to the same targets if to any, as a Lethal Hits for non-MONSTER/VEHICLE targets holds
-      // only a grant the rule makes against those, and where both are numbered, as strong at the least as the grant at its most.
+      // An added keyword covers the grant only where it is of its kind, has no narrower targets and, where both are numbered, is at the
+      // least as strong as the grant at its most.
       const unitAddedKeyword = (rule: ActiveCombatRule, effect: CombatRuleEffect, printed: Characteristic | undefined) => {
         const keyword = effect.keyword!
         if (!rule.own || !unitCredited(printed)) return false
@@ -1142,13 +1092,13 @@ type Adjustment = {
   sources: string[]
 }
 
-/** The least and most a numbered weapon ability's amount can be, by which a stronger instance of it replaces a weaker one. */
+/** The least and most a numbered ability can be, by which a stronger instance of it replaces a weaker one. */
 function amountBounds(amount: number | DiceExpression): [number, number] {
   return typeof amount === 'number' ? [amount, amount] : [amount.dice + amount.bonus, amount.dice * amount.sides + amount.bonus]
 }
 
 type KeywordTarget = { keywords: readonly string[]; excluded: boolean }
-/** The targets an effect alone limits itself to, as a weapon keyword's own targets are written, or undefined for any or both. */
+/** As a weapon keyword's own targets are written; undefined for any or both. */
 function effectTarget({ targetKeywords, excludedTargetKeywords }: CombatRuleEffect): KeywordTarget | undefined {
   if (targetKeywords && !excludedTargetKeywords) return { keywords: targetKeywords, excluded: false }
   if (excludedTargetKeywords && !targetKeywords) return { keywords: excludedTargetKeywords, excluded: true }
@@ -1159,13 +1109,13 @@ const sameTarget = (left: KeywordTarget, right: KeywordTarget) => {
   return left.excluded === right.excluded && keys(left) === keys(right)
 }
 
-/** A characteristic change that only adds a number to it, as a credit to the unit's name can stand for, or undefined. */
+/** Only a plain addition can be what a credit to the unit's name stands for. */
 function plainAdd(modifier: CombatRuleEffect['characteristic']) {
   if (!modifier || typeof modifier.add !== 'number' || !modifier.add) return undefined
   return modifier.set === undefined && modifier.multiply === undefined && modifier.divide === undefined ? modifier.add : undefined
 }
 
-/** How far the catalogue moved a characteristic from its printed value, where both are plain numbers or rolls of the same dice. */
+/** Undefined unless both are plain numbers or rolls of the same dice. */
 function printedChange({ value, baseValue }: Characteristic & { baseValue: string }) {
   const plain = /^(-?\d+)[+"]?$/
   const [now, before] = [plain.exec(value), plain.exec(baseValue)]
@@ -1179,7 +1129,7 @@ function printedChange({ value, baseValue }: Characteristic & { baseValue: strin
 const diceText = ({ dice, sides, bonus }: DiceExpression) =>
   dice ? `${dice === 1 ? '' : dice}D${sides}${bonus ? `+${bonus}` : ''}` : String(bonus)
 
-/** A weapon's keywords without the abilities its attacks lose, crediting the rules that remove them. */
+/** Credits the rules that remove them. */
 function withoutKeywords(value: Characteristic, lost: readonly { kind: string; source: string }[]): Characteristic {
   const held = splitWeaponKeywords(value.value)
   const kept = held.filter((keyword) => !lost.some((loss) => loss.kind === combatKeywordKind(keyword)))
@@ -1194,9 +1144,8 @@ function withoutKeywords(value: Characteristic, lost: readonly { kind: string; s
 }
 
 /**
- * Attacks or Damage set, multiplied, divided rounding up, then with dice added, as one roll the simulator can make: dice
- * of one size with a bonus. A multiplied or divided roll of dice, or dice of two sizes, is no such roll, so it is written
- * in a form no weapon parses and the weapon is refused rather than approximated.
+ * A result that is no one roll of same-size dice with a bonus, as a multiplied roll, is written in a form no weapon parses, so the weapon
+ * is refused rather than approximated.
  */
 function rolledCharacteristic(starting: string, multiply: number, divide: number, dice: readonly DiceExpression[]) {
   const printed = diceExpression(starting)
@@ -1213,10 +1162,7 @@ function rolledCharacteristic(starting: string, multiply: number, divide: number
   })
 }
 
-/**
- * A weapon characteristic set, multiplied, divided and with `add` and `dice` added to its printed value, its sources
- * recorded; a value it cannot apply to stays as it is.
- */
+/** Records its sources; a value it cannot apply to stays as it is. */
 export function adjustedCharacteristic(
   value: Characteristic,
   add: number,
@@ -1259,16 +1205,15 @@ export function adjustedCharacteristic(
   }
 }
 
-/** Whether an effect holds for some weapons alone, so its roll options go on those weapons rather than the whole attack. */
+/** Its roll options then go on those weapons rather than the whole attack. */
 const weaponScoped = (effect: CombatRuleEffect) =>
   Boolean(effect.weapon || effect.excludedWeapons || effect.requiresWeaponKeyword || effect.lacksWeaponKeyword)
 
-/** Whether an effect reaches the weapon of that name: the one it names, where it names one, and none it leaves out. */
 export const reachesWeapon = (effect: CombatRuleEffect, name: string) =>
   (!effect.weapon || weaponKey(effect.weapon) === weaponKey(name)) &&
   !effect.excludedWeapons?.some((excluded) => weaponKey(excluded) === weaponKey(name))
 
-/** The unmodified Hit roll an attacking unit's Snap Shooting hits on, where one of its members' active rules has it shoot so. */
+/** Where one of its members' active rules has it shoot so. */
 export function snapShootingRoll(attacker: {
   rules?: readonly ActiveCombatRule[]
   companions?: readonly { rules?: readonly ActiveCombatRule[] }[]
@@ -1322,13 +1267,13 @@ export function combatRuleDefences(
   rules: readonly ActiveCombatRule[],
   phase: CombatPhase,
   attackRules: readonly ActiveCombatRule[] = [],
-  /** Whether an effect limited to some models reaches a group, which every other effect does. */
+  /** Asked only of an effect limited to some models. */
   reaches: (effect: CombatRuleEffect, group: number) => boolean = () => true,
-  /** The attacking unit's keywords, which an effect against some attackers alone needs to hold. */
+  /** Needed by an effect against some attackers alone. */
   attackerKeywords: readonly string[] = [],
 ): CombatInput['target'] {
-  // A defence against some weapons alone, as a 4+ invulnerable save against Psychic attacks, is left out: the unit's
-  // defences hold for every weapon of the attack, which may carry none of those.
+  // A defence against some weapons alone, as a 4+ invulnerable save against Psychic attacks, is left out, since the unit's defences hold
+  // for every weapon of the attack.
   const defending = (effect: CombatRuleEffect) =>
     effect.role === 'defender' &&
     effect.phases.includes(phase) &&
@@ -1388,23 +1333,19 @@ export function combatRuleDefences(
   }
 }
 
-/** A unit characteristic as the last effect setting it leaves it, before any addition. */
+/** The last effect setting it wins, before any addition. */
 const setStat = (effects: readonly CombatRuleEffect[], kind: 'toughness' | 'wounds', printed: number) =>
   effects.reduce(
     (value, effect) => (effect.unitStat?.kind === kind && effect.unitStat.set !== undefined ? effect.unitStat.set : value),
     printed,
   )
 
-/**
- * A Save characteristic a rule sets replaces the printed one, even when it is worse, as a 5+ set on a 3+ model. Where
- * several rules set it, the defender applies the best of them.
- */
+/** A Save a rule sets replaces the printed one, even when it is worse; where several do, the best of them applies. */
 const setSave = (effects: readonly CombatRuleEffect[], printed: number) => {
   const set = effects.flatMap((effect) => (effect.save === undefined ? [] : [effect.save]))
   return set.length ? Math.min(...set) : printed
 }
 
-/** The best re-roll of saving throws the unit's rules give it. */
 function saveRerollOf(rules: readonly ActiveCombatRule[], printed: CombatInput['target']['saveReroll']) {
   const best = rules
     .flatMap((rule) => rule.effects)
@@ -1420,11 +1361,10 @@ type UnitDefences = Pick<
   'feelNoPain' | 'psychicFeelNoPain' | 'mortalFeelNoPain' | 'damageReduction' | 'damageDivisor'
 >
 const UNIT_DEFENCES = ['feelNoPain', 'psychicFeelNoPain', 'mortalFeelNoPain', 'damageReduction', 'damageDivisor'] as const
-/** The defences a group sets for itself rather than taking the unit's. */
+/** Those a group sets for itself rather than taking the unit's. */
 const definedOf = (group: CombatInput['target']['groups'][number]) =>
   Object.fromEntries(UNIT_DEFENCES.flatMap((field) => (group[field] === undefined ? [] : [[field, group[field]]]))) as UnitDefences
 
-/** The defences of a whole allocation group or unit that its rules' defending effects improve. */
 function unitDefences(rules: readonly ActiveCombatRule[], start: UnitDefences): UnitDefences {
   const effects = rules.flatMap((rule) => rule.effects)
   const bestRoll = <T extends number | null | undefined>(field: 'feelNoPain' | 'psychicFeelNoPain' | 'mortalFeelNoPain', initial: T) =>
@@ -1442,8 +1382,8 @@ function unitDefences(rules: readonly ActiveCombatRule[], start: UnitDefences): 
 }
 
 /**
- * Whether an effect holds against the opposing unit's keywords: the target's for an attacker's effect, the attacker's for
- * a defender's, whose `attackerKeywords` then hold only where the attacker is known and matches.
+ * The target's keywords for an attacker's effect, the attacker's for a defender's, whose `attackerKeywords` hold only where the attacker
+ * is known and matches.
  */
 function matchesEffectTarget(effect: CombatRuleEffect, keywords: readonly string[]) {
   const held = keywords.map(combatTextKey)
@@ -1455,14 +1395,13 @@ function matchesEffectTarget(effect: CombatRuleEffect, keywords: readonly string
   )
 }
 
-/** Whether a defender's effect limited to some attackers holds against an attacker with these keywords; none is unknown. */
+/** No keywords means the attacker is unknown. */
 export function answersAttacker(effect: CombatRuleEffect, attackerKeywords: readonly string[]) {
   if (effect.role !== 'defender' || !effect.attackerKeywords) return true
   const held = attackerKeywords.map(combatTextKey)
   return effect.attackerKeywords.some((phrase) => combatKeywordPhraseMatches(combatTextKey(phrase), held))
 }
 
-/** How many of its own models the attacker destroys for its abilities before attacking the target in a phase. */
 export const combatRuleSacrifices = (rules: readonly ActiveCombatRule[], phase: CombatPhase, targetKeywords: readonly string[]) =>
   rules
     .flatMap((rule) => rule.effects)
@@ -1470,8 +1409,7 @@ export const combatRuleSacrifices = (rules: readonly ActiveCombatRule[], phase: 
     .reduce((total, effect) => total + (effect.mortalWounds?.sacrifice ?? 0), 0)
 
 /**
- * Each separate mortal wound ability the rules give an attack. A per-model one, or one rolled for attacking the target,
- * also names its pool: the rule, the weapon it needs and its terms, which another member of an attached unit shares when it
+ * One rolled per model or for attacking the target also names its `mortalPool`, which another member of an attached unit shares when it
  * rolls the same effect.
  */
 export function combatRuleMortalSources(
@@ -1508,7 +1446,6 @@ export function combatRuleMortalSources(
   )
 }
 
-/** The rule, the weapon it needs as weapon matching reads it, and the terms of a per-model mortal wound effect. */
 function mortalPool(rule: string, weapon: string | undefined, mortals: NonNullable<CombatRuleEffect['mortalWounds']>) {
   const { timing, limit, psychic, sacrifice } = mortals
   const outcomes = mortals.outcomes
@@ -1519,7 +1456,7 @@ function mortalPool(rule: string, weapon: string | undefined, mortals: NonNullab
 
 type RuledMember = { sheet: Datasheet; rules?: readonly ActiveCombatRule[] }
 
-/** An attached unit whose members keep a rule's bearer-only effects to the member whose rule it is. */
+/** Keeps a rule's bearer-only effects to the member whose rule it is. */
 export function withBearerEffects<Unit extends RuledMember & { companions?: readonly RuledMember[] }>(unit: Unit): Unit {
   if (!unit.companions?.length) return unit
   const names = new Set([unit, ...unit.companions].map((member) => member.sheet.name))
@@ -1537,12 +1474,7 @@ export function withBearerEffects<Unit extends RuledMember & { companions?: read
 type CarriedMember = RuledMember & { carriers: readonly CombatCarrier[] }
 type SizedMember = CarriedMember & { models: number }
 
-/**
- * How many of a carrier's models an effect reaches, or undefined where it reaches all of them: models matching one of its
- * `modelKeywords` and none of its `excludedModelKeywords`, by the unit's keywords every model has, their own or their
- * name, models carrying the wargear it `carries`, and for a bearer-only effect of a rule wargear gives some of the
- * models, the models holding it.
- */
+/** Undefined where it reaches all of them; a bearer-only effect of a rule wargear gives reaches the models holding that wargear. */
 export function effectModels(
   effect: CombatRuleEffect,
   rule: Pick<ActiveCombatRule, 'heldBy'>,
@@ -1575,15 +1507,15 @@ export function effectModels(
   }
 }
 
-/** The carriers that field models, with none standing for the unit where it records no ownership. */
+/** None stands for the unit where it records no ownership. */
 const fielding = (member: CarriedMember) => {
   const carriers = member.carriers.filter((carrier) => carrier.models > 0 && !carrier.unitWide)
   return carriers.length ? carriers : [{ name: member.sheet.name, models: 1, weapons: [] }]
 }
 
 /**
- * A member whose attacks keep each effect limited to some of its models to those models' weapons: a weapon only those
- * models carry takes it, one others carry too goes without, and mortal wounds rolled per model count only those models.
+ * Keeps each effect limited to some models to those models' weapons: a weapon others carry too goes without, and mortal wounds rolled per
+ * model count only those models.
  */
 export function withModelAttacks<Member extends CarriedMember>(member: Member): Member {
   const carriers = fielding(member)
@@ -1615,9 +1547,8 @@ export function withModelAttacks<Member extends CarriedMember>(member: Member): 
 }
 
 /**
- * A member whose attacker effects scaled by the unit's size, as +1 Strength for every 5 models in the unit, hold as many
- * times as the attacking unit's models allow, an Attached unit's every model counted. The simulator has no embarked
- * units, so models counted only where embarked count none.
+ * Scales effects made per so many models by the whole Attached unit; the simulator has no embarked units, so models counted only where
+ * embarked count none.
  */
 function withUnitSize<Member extends RuledMember>(member: Member, models: number): Member {
   if (!member.rules?.some((rule) => rule.effects.some((effect) => effect.characteristic?.per))) return member
@@ -1633,7 +1564,6 @@ function withUnitSize<Member extends RuledMember>(member: Member, models: number
   return { ...member, rules: member.rules.map((rule) => ({ ...rule, effects: rule.effects.map(scaled) })) }
 }
 
-/** A unit whose members' attacks keep bearer-only effects and effects limited to some models to those models. */
 export function withMemberAttacks<Unit extends SizedMember & { companions?: readonly SizedMember[]; unitModels?: number }>(
   unit: Unit,
 ): Unit {
@@ -1665,7 +1595,7 @@ export function combatRuleWeapons(
     for (const rule of rules)
       for (const effect of rule.effects) {
         if (!applies(effect)) continue
-        // Whether the weapon has an ability, printed or given by another of the rules.
+        // Printed or given by another of the rules.
         const holds = (ability: string) => {
           const matches = (keyword: string) => {
             const held = combatKeyword(keyword)

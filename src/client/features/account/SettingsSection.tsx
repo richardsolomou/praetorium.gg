@@ -1,11 +1,6 @@
 import type { ReactNode } from 'react'
 import { SectionHeading } from '../../components/SectionHeading'
 
-/**
- * One block of account settings: its title and a line on what it holds beside
- * its controls on a wide screen, above them on a phone. Every block of the page
- * uses it, so the page reads one way all the way down.
- */
 export function SettingsSection({
   id,
   title,

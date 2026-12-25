@@ -8,9 +8,8 @@ import { listCopyRecords } from './productionListCopy'
 export const sourceKey = (userId: unknown, rosterId: unknown) => JSON.stringify([userId, rosterId])
 
 /**
- * A local production copy's stored roster rows, as stored, and the rosters an entry of a sealed event not yet revealed was
- * submitted from (by `sourceKey`), which `rewrite_roster_ids` never writes. The copy's rosters, entries and events can
- * come in any order, so it is read whole.
+ * Rosters submitted to a sealed event not yet revealed are the ones `rewrite_roster_ids` never writes. Rosters, entries and
+ * events come in any order, so the copy is read whole.
  */
 export async function copyRosters(file: string) {
   const rosters: Record<string, unknown>[] = []
@@ -24,12 +23,12 @@ export async function copyRosters(file: string) {
           submitted.push({ source: sourceKey(row.userId, row.rosterId), eventId: row.eventId as string })
     if (product === 'sealedEvents') for (const row of rows) if (row.revealedAt != null) revealed.add(row.id as string)
   }
-  // A reveal leaves its entries' `unsealedAt` unset (only an organizer's unseal after it sets that), so the event's reveal is
-  // what ends the seal, as `rewrite_roster_ids` reads it. A copy without events counts every submitted entry as sealed.
+  // A reveal leaves `unsealedAt` unset, so the event's reveal is what ends the seal; a copy without events counts every
+  // submitted entry as sealed.
   return { rosters, sealedSources: new Set(submitted.filter((row) => !revealed.has(row.eventId)).map((row) => row.source)) }
 }
 
-/** Rewrites as `rewrite_roster_ids` batches, every one checked before any is sent, so a bad one stops a run before it writes. */
+/** Checks every batch before any is sent, so a bad one stops a run before it writes. */
 export function rewriteBatches(rewrites: z.input<typeof rosterIdRewritesSchema>) {
   const batches: z.output<typeof rosterIdRewritesSchema>[] = []
   for (let offset = 0; offset < rewrites.length; offset += ROSTER_CONVERSIONS_MAX)
@@ -44,10 +43,7 @@ const describeFailure = (error: unknown) => {
   return `${error instanceof Error ? error.constructor.name : typeof error}${typeof code === 'string' ? ` ${code}` : ''}`
 }
 
-/**
- * Sends batches to `DATABASE_URL` through `rewrite_roster_ids`, one transaction each, until one fails, and prints
- * what was sent. It returns the totals and why it stopped short, if it did.
- */
+/** One transaction each until one fails; `failure` says why it stopped short. */
 export async function sendRewrites(batches: readonly z.output<typeof rosterIdRewritesSchema>[]) {
   const totals = { rewritten: 0, sealed: 0, skipped: 0, failed: 0 }
   const sentSchema = z.object({ rewritten: z.number().int().min(0), sealed: z.number().int().min(0), skipped: z.number().int().min(0) })

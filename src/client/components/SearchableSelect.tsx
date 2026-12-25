@@ -22,11 +22,8 @@ import { matchesSearch } from '../text'
 import { fuzzyNameScore, queryWords } from '../../core/datasheetSearch'
 
 /**
- * One choice, optionally with something drawn beside its name.
- *
- * `faction` is the faction mark and its name together; `icon` is anything else a
- * caller wants in front of the label, such as the picture on a player's account.
- * `detail` sits at the end of the row in the list, such as a unit's points.
+ * `faction` is the faction mark and its name together, `icon` anything else in front of the label, and `detail` sits at
+ * the end of the row.
  */
 export type SearchableOption = {
   label: string
@@ -36,13 +33,11 @@ export type SearchableOption = {
   /** Visual label; search and accessible names still use `label`. */
   content?: ReactNode
   detail?: string
-  /** A second line in the list, such as when and against whom; the name above it wraps rather than truncating. */
   description?: string
-  /** Found by a search elsewhere, such as on the server, so it stays listed whatever was typed. */
+  /** Found by a search elsewhere, so it stays listed whatever was typed. */
   found?: boolean
 }
 export type SearchableGroup = { label: string; items: SearchableOption[] }
-/** Options listed under no heading. */
 export const ungrouped = (items: SearchableOption[]): SearchableGroup[] => [{ label: '', items }]
 type GroupedOption = SearchableOption & { group: string }
 type Row = { kind: 'group'; label: string } | { kind: 'option'; option: GroupedOption; index: number }
@@ -62,20 +57,18 @@ type Props = {
   disabled?: boolean
   loading?: boolean
   trigger?: ReactNode
-  /** Which edge of the trigger the list lines up with; a custom trigger defaults to its end. */
+  /** A custom trigger defaults to its end. */
   align?: 'start' | 'end'
-  /** Renders only the visible rows, for lists too long to mount at once. */
   virtualized?: boolean
-  /** Shown when no option matches, such as while the options are still loading; empty shows nothing. */
+  /** Shown when no option matches; empty shows nothing. */
   emptyText?: string
-  /** Pinned between the search box and the list, such as a way to another list. */
   header?: ReactNode
-  /** A line under the header saying what the search box finds, for a list that searches beyond its options. */
+  /** What the search box finds, for a list that searches beyond its options. */
   note?: string
-  /** Opens on mount, for a list that replaces another while the reader moves between levels. */
+  /** For a list that replaces another while the reader moves between levels. */
   defaultOpen?: boolean
   onOpenChange?: (open: boolean, reason: ComboboxPrimitive.Root.ChangeEventReason) => void
-  /** What the reader types into the search box, for a list that also searches elsewhere. */
+  /** For a list that also searches elsewhere. */
   onSearchChange?: (text: string) => void
 }
 
@@ -114,8 +107,7 @@ export function SearchableSelect({
       items={virtualized ? options : groups}
       virtualized={virtualized}
       filter={filter}
-      // Enter takes the first match, rather than closing the list with nothing chosen. A list that also searches elsewhere
-      // still shows its last answers while a search runs, so there the reader picks.
+      // Enter takes the first match, except where a search elsewhere may still show its last answers.
       autoHighlight={!onSearchChange}
       value={selected}
       onValueChange={(option) => {
@@ -147,7 +139,8 @@ export function SearchableSelect({
         )}
       >
         {trigger ?? (
-          // A row rather than a line of text, so a label led by a mark sits in the middle rather than on the text's baseline.
+          // A row rather than a line of text, so a label led by a mark sits in the middle rather than on the text's
+          // baseline.
           <span className="flex min-w-0 flex-1 items-center text-left">
             <ComboboxValue placeholder={<span className="truncate">{placeholder}</span>}>
               {selected ? selectedFaction ? <FactionLabel faction={selectedFaction} /> : <OptionLabel option={selected} /> : null}
@@ -192,12 +185,7 @@ export function SearchableSelect({
   )
 }
 
-/**
- * Scrolls the open list, and only the list, so the chosen option sits in its middle.
- *
- * `scrollIntoView` also scrolls every ancestor that can, which would move a page under
- * the pointer that opened the select.
- */
+/** `scrollIntoView` also scrolls every ancestor, which would move a page under the pointer that opened the select. */
 function centreSelected(container: HTMLElement | null) {
   const item = container?.querySelector<HTMLElement>('[data-selected]')
   if (!container || !item) return
@@ -212,8 +200,8 @@ const matchesOption = (option: SearchableOption, query: string) =>
 const matchesGroupedOption = (option: GroupedOption, query: string) => matchesSearch(`${option.label} ${option.group}`, query)
 
 /**
- * The search as typed or, when no option matches it, the options whose names are a slip of the keyboard away, as the
- * roster builder's unit search does. Asked of one option at a time, so whether any matches is worked out once per search.
+ * Falls back to names a slip of the keyboard away; asked one option at a time, so whether any matches is worked out
+ * once per search.
  */
 function forgivingFilter(options: readonly GroupedOption[], matches: (option: GroupedOption, query: string) => boolean) {
   let searched: string | null = null
@@ -230,7 +218,7 @@ function forgivingFilter(options: readonly GroupedOption[], matches: (option: Gr
   }
 }
 
-/** Group headings become rows of their own, since a virtual list cannot nest the options inside group elements. */
+/** A virtual list cannot nest options inside group elements, so headings become rows. */
 function VirtualOptions({ handle, selected }: { handle: RefObject<VirtualList | null>; selected: string }) {
   const filtered = ComboboxPrimitive.useFilteredItems<GroupedOption>()
   const scroller = useRef<HTMLDivElement | null>(null)

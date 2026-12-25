@@ -1,8 +1,6 @@
 /**
- * `node scripts/releasedRevision.ts <release job>` waits for this workflow run's release job, by its name in the run, and
- * sets the `revision` output to what it leaves to deploy: the release commit it pushed on the run's revision, or that
- * revision when it released nothing. The deploy prepares beside the release instead of after it, so it can't be handed
- * the release's outputs, which reach only a job that needs it.
+ * `node scripts/releasedRevision.ts <release job>` waits for this run's release job and sets `revision` to what to deploy. The
+ * deploy prepares beside the release, so it can't be handed its outputs, which reach only a job that needs it.
  */
 import { execFile } from 'node:child_process'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -14,7 +12,7 @@ import { stepOutput } from './lib/stepOutput.ts'
 const execute = promisify(execFile)
 type Job = { name: string; status: string; conclusion: string | null }
 
-/** Returns once `name` succeeded, and throws when it ends any other way, so a failed release deploys and publishes nothing. */
+/** Throws when the job ends any other way, so a failed release deploys and publishes nothing. */
 export async function waitForReleaseJob(
   name: string,
   jobs: () => Promise<Job[]>,
@@ -44,7 +42,6 @@ export async function waitForReleaseJob(
   throw new Error(`Nothing to do without the release: ${seen}`)
 }
 
-/** This workflow run's jobs, as GitHub lists them now. */
 export async function runJobs() {
   const url = `${requiredEnv('GITHUB_API_URL')}/repos/${requiredEnv('GITHUB_REPOSITORY')}/actions/runs/${requiredEnv('GITHUB_RUN_ID')}/jobs?per_page=100`
   const headers = { authorization: `Bearer ${requiredEnv('GH_TOKEN')}` }
@@ -54,10 +51,9 @@ export async function runJobs() {
 }
 
 /**
- * The release commit on `merged` once its release job succeeded, or `merged` itself when that job released nothing. The
- * release pushes its commit and tag together, straight onto the revision it released, unless no changeset was pending
- * there or main had moved. Anything else means its push can't be seen yet, so this looks again and then throws, since
- * deploying `merged` would ship a release without its version.
+ * The release pushes its commit straight onto `merged` unless no changeset was pending or main had moved. Anything else means
+ * the push can't be seen yet, so it looks again and then throws, since deploying `merged` would ship a release without its
+ * version.
  */
 export async function releasedRevision(merged: string, cwd = process.cwd(), { pause = () => delay(3_000), attempts = 10 } = {}) {
   const git = async (...args: string[]) => (await execute('git', args, { cwd })).stdout.trim()

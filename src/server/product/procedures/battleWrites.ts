@@ -83,7 +83,7 @@ import {
   summariesOf,
 } from '.'
 
-/** Records the side a player leaving their seat is held to, so it outlasts the entry. */
+/** The hold outlasts the entry. */
 export async function holdToSide(ctx: Context, event: RowOf<typeof schema.sealedEvents>, entry: RowOf<typeof schema.sealedEventEntries>) {
   const held = await heldSide(ctx, event, entry.userId, entry)
   if (held === undefined) return
@@ -94,7 +94,6 @@ export async function holdToSide(ctx: Context, event: RowOf<typeof schema.sealed
   })
 }
 
-/** The seat a side of a group's team game names. */
 export function hiddenListGameSeat(
   format: string | undefined,
   rosterLimit: number | undefined,
@@ -108,14 +107,12 @@ export function hiddenListGameSeat(
   return null
 }
 
-/** Everyone seated at one of these battles that has not ended yet. */
 export async function unfinishedPlayers(ctx: Context, battleIds: readonly string[]) {
   const summaries = await summariesOf(ctx, battleIds)
   const unfinished = [...summaries].flatMap(([battleId, summary]) => (summary.finishedAt === undefined ? [battleId] : []))
   return [...new Set((await ctx.db.battleUsers.battleId.filterAny(unfinished)).map((seat) => seat.userId))]
 }
 
-/** Which players have already started one of these battles against each other, as sorted id pairs. */
 export async function playedPairs(ctx: Context, battleIds: readonly string[]) {
   const pairs = new Set<string>()
   const allSeats = await ctx.db.battleUsers.battleId.filterAny(battleIds)
@@ -128,7 +125,6 @@ export async function playedPairs(ctx: Context, battleIds: readonly string[]) {
   return [...pairs].map((pair) => JSON.parse(pair) as [string, string])
 }
 
-/** Public groups and every group a player owns, belongs to, or has asked to join, their own first. */
 export const groupsVisibleTo = readProcedure({ userId: t.string(), limit: t.u32() }, async (tx, { userId, limit }) => {
   if (userId.length > MAX_ID_LENGTH || limit < 1 || limit > 100) throw new SenderError('Invalid group list')
   const own = new Map(userId ? (await tx.db.groupMembers.userId.filter(userId)).map((row) => [row.groupId, row] as const) : [])
@@ -156,7 +152,6 @@ export const groupsVisibleTo = readProcedure({ userId: t.string(), limit: t.u32(
   })
 })
 
-/** The group a battle counts for, and the groups it could, for its setup; a league fixture has its league's alone. */
 export const battleGroups = readProcedure({ battleId: t.string() }, async (tx, { battleId }) => {
   if (battleId.length > MAX_ID_LENGTH) throw new SenderError('Invalid battle')
   const summary = (group: RowOf<typeof schema.groups>) => ({
@@ -191,7 +186,6 @@ export const timestampArg = z.preprocess(
 
 export type BattleSeat = { id: string; side: number; guestName?: string }
 
-/** Seats a new battle and writes its opening commands, each refused against the state those before it leave. */
 export async function insertBattle(
   ctx: Context,
   { id, token, now, by, seats }: { id: string; token: string; now: number; by: string; seats: readonly BattleSeat[] },
@@ -297,7 +291,6 @@ export async function createBattleIn(tx: Context, args: unknown[]) {
   const sealedLeague = opened && (await tx.db.groups.id.find(opened.league.groupId))
   // A league that sealed lists plays its fixtures with them, through its game's battles alone.
   if (sealedLeague && (await leagueGameHost(tx, sealedLeague, opened.league.id))) throw new SenderError(NOT_A_FIXTURE)
-  // A hidden-list game started from its group is tagged at birth, for players who all belong to it.
   await insertBattle(
     tx,
     { id, token, now, by: userId, seats },
@@ -324,10 +317,8 @@ export async function createBattleIn(tx: Context, args: unknown[]) {
 }
 
 /**
- * Creates a battle copied from another tracker, or, when an import of the same game already
- * created it, settles this player into that one as `claimImportedBattle` does. Both run in one
- * transaction: of two imports racing to create the game, the one that loses retries and finds
- * the other's battle. `imported` when this call created it, else `claimImportedBattle`'s answer.
+ * Both branches share one transaction, so of two imports racing to create the game, the loser retries and finds the other's
+ * battle.
  */
 export const importBattle = procedure({ payload: t.string() }, async (tx, { payload }) => {
   const { userId, imported } = decodePayload(newBattle, payload, 'Invalid battle')
@@ -342,8 +333,8 @@ export const importBattle = procedure({ payload: t.string() }, async (tx, { payl
 export async function removeBattleIn(tx: Context, args: unknown[]) {
   const [battleId, userId] = z.tuple([textArg, textArg]).parse(args)
   if ((await battleOpener(tx, battleId)) !== userId) return false
-  // Deleting a tournament result changes the standings as reopening it does, so the same lock holds once a later round
-  // is paired. A league pairs every round at once, and its players replay a fixture by deleting it.
+  // Deleting a tournament result changes the standings as reopening it does, so the same lock holds, but a league pairs every
+  // round at once, and its players replay a fixture by deleting it.
   const link = (await finishedAt(tx, battleId)) === null ? undefined : await tx.db.eventBattles.battleId.find(battleId)
   const swiss = link && (await tx.db.sealedEvents.id.find(link.eventId)) ? await swissTable(tx, battleId) : null
   if (swiss && swissResultLocked({ ...swiss, isOrganizer: swiss.organizerIds.includes(userId) })) return false
@@ -351,14 +342,13 @@ export async function removeBattleIn(tx: Context, args: unknown[]) {
   return true
 }
 
-/** The player who opened a battle: the first to sit on its first side. */
 export async function battleOpener(ctx: Context, battleId: string) {
   return (await ctx.db.battleUsers.battleId.filter(battleId))
     .filter((seat) => seat.side === 0)
     .sort((left, right) => (left.joinedAt > right.joinedAt ? 1 : left.joinedAt < right.joinedAt ? -1 : 0))[0]?.userId
 }
 
-/** The draft a player opened with these same settings and has done nothing with yet, which starting another reuses rather than piling up. */
+/** Starting another draft reuses one with the same settings and nothing done to it, rather than piling them up. */
 export async function untouchedDraft(ctx: Context, userId: string, initialCommands: readonly Command[]) {
   const opening = initialCommands.map((command) => JSON.stringify(command))
   for (const { battleId } of await ctx.db.battleDrafts.userId.filter(userId)) {
@@ -370,7 +360,7 @@ export async function untouchedDraft(ctx: Context, userId: string, initialComman
   return undefined
 }
 
-/** Lists a draft once every place is filled and every army chosen, and says whether that is the first time it is listed. */
+/** Returns whether this is the first time the draft is listed. */
 export async function settleDraft(ctx: Context, battleId: string) {
   const draft = await ctx.db.battleDrafts.battleId.find(battleId)
   if (!draft || stillFilling((await battleState(ctx, battleId)).state)) return false
@@ -381,7 +371,7 @@ export async function settleDraft(ctx: Context, battleId: string) {
   return !draft.listed
 }
 
-/** A seated account rather than a seat the table plays, which is who may share a battle's link. */
+/** A seat the table plays never shares a battle's link. */
 export async function seatedAccount(ctx: Context, battleId: string, userId: string) {
   const seat = await ctx.db.battleUsers.key.find(JSON.stringify([battleId, userId]))
   return Boolean(seat && seat.guestName === undefined && !(await ctx.db.practiceOpponents.userId.find(userId)))
@@ -391,13 +381,12 @@ export const seatPlayer = z.strictObject({
   battleId: idInput,
   userId: idInput,
   side: z.union([z.literal(0), z.literal(1)]),
-  /** Who seats them: the player themselves through the battle's link, or its opener seating a practice opponent they play. */
+  /** The player themselves through the battle's link, or its opener seating a practice opponent they play. */
   by: idInput,
   invite: idInput.optional(),
   now: z.number().int().nonnegative(),
 })
 
-/** Seats an account in one of a battle's open places, or says why not. */
 export const seatBattlePlayer = procedure({ payload: t.string() }, async (tx, { payload }) => {
   const input = decodePayload(seatPlayer, textArg.parse(payload), 'Invalid seat')
   if (isGuestSeat(input.userId)) throw new SenderError('Invalid user ID')
@@ -432,17 +421,14 @@ export const seatBattlePlayer = procedure({ payload: t.string() }, async (tx, { 
   return 'joined'
 })
 
-/**
- * The opener takes a player back out of a battle that has not started, leaving their place open again. A battle
- * already listed goes back to being a draft until the place fills again.
- */
+/** A battle already listed goes back to being a draft until the place fills again. */
 export async function removeBattlePlayerIn(tx: Context, args: unknown[]) {
   const [battleId, by, userId] = z.tuple([textArg, textArg, textArg]).parse(args)
   if ((await battleOpener(tx, battleId)) !== by || by === userId) return false
   const seat = await tx.db.battleUsers.key.find(JSON.stringify([battleId, userId]))
   if (!seat || seat.guestName !== undefined) return false
-  // Only a battle started alone has places to reopen: one that named its players, such as a league fixture, keeps
-  // them even if a later setup change counts places. One that has begun keeps its players too.
+  // Only a battle started alone has places to reopen: one that named its players, such as a league fixture, keeps them even if a
+  // later setup change counts places.
   const opening = await tx.db.commands.key.find(JSON.stringify([battleId, 1]))
   if (!opening || !(JSON.parse(opening.body) as { places?: unknown }).places || (await battleState(tx, battleId)).state.status !== 'setup')
     return false
@@ -460,7 +446,6 @@ export async function removeBattlePlayerIn(tx: Context, args: unknown[]) {
   return true
 }
 
-/** The battle's link, made the first time a seated player shares it, with any friend they invite through it. */
 export async function battleInviteIn(tx: Context, args: unknown[]) {
   const [battleId, by, invite, inviteeId] = z.tuple([textArg, textArg, textArg, textArg.optional()]).parse(args)
   if (!(await seatedAccount(tx, battleId, by)) || !validId(invite) || (inviteeId !== undefined && !validId(inviteeId))) return null
@@ -472,7 +457,6 @@ export async function battleInviteIn(tx: Context, args: unknown[]) {
   return { invite: current?.invite ?? invite, invitedIds }
 }
 
-/** Retires a battle's link and its invitations, so nobody else can join through them. */
 export async function stopBattleInviteIn(tx: Context, args: unknown[]) {
   const [battleId, by] = z.tuple([textArg, textArg]).parse(args)
   if (!(await seatedAccount(tx, battleId, by))) return false
@@ -718,9 +702,8 @@ export async function addFavouriteFactionIn(ctx: Context, args: unknown[]) {
 }
 
 /**
- * The faction IDs the index serves beside the default rules (`previewFactionIds`). A procedure has no faction index, so
- * the server action that calls it passes them, and a removal or a remembered pairing matches the rows players are served
- * as the same one (`storedFactionRead`).
+ * The faction IDs the index serves beside the default rules (`previewFactionIds`), passed in because a procedure has no faction
+ * index.
  */
 const previewsArg = z.array(textArg).max(1_000)
 
@@ -754,7 +737,6 @@ export async function recentMatchupsOf(ctx: Context, userId: string) {
   return (await ctx.db.recentMatchups.userId.filter(userId)).sort((a, b) => (a.at === b.at ? 0 : a.at > b.at ? -1 : 1))
 }
 
-/** Every row the player sees as this pairing (`pairingFamily`): its sides on their families, a preview's side as saved. */
 async function samePairingRows(ctx: Context, userId: string, pairing: string, previews: readonly string[]) {
   const key = JSON.stringify([userId, pairing])
   const family = pairingFamily(pairing, previews)
@@ -771,8 +753,7 @@ export async function rememberMatchupIn(ctx: Context, args: unknown[]) {
     .parse(args)
   const key = JSON.stringify([userId, pairing])
   const row = { key, userId, shared, attacker, defender, at }
-  // A pairing saved under other IDs it reads as (`pairingFamily`), such as one reopened from an earlier rules version,
-  // gives way to this one, so it takes no second slot and trims no other pairing.
+  // A pairing saved under other IDs it reads as gives way to this one, so it takes no second slot and trims no other pairing.
   for (const same of await samePairingRows(ctx, userId, pairing, previews))
     if (same.key !== key) await ctx.db.recentMatchups.key.delete(same.key)
   if (await ctx.db.recentMatchups.key.find(key)) await ctx.db.recentMatchups.key.update(row)
@@ -823,14 +804,10 @@ export async function setPushEnabledIn(tx: Context, args: unknown[]) {
   return enabled
 }
 
-/** Each of the player's rosters, by id, with the variant group it is tagged under; the headers leave out each list's picks. */
 const rosterGroups = async (tx: Context, userId: string) =>
   new Map((await tx.db.rosterHeaders.userId.filter(userId)).map((row) => [row.id, row.baseRosterId ?? row.id]))
 
-/**
- * The player's tags on the rosters they still have. A player with no tags row yet reads their tags from the folders saved
- * before tags, which stay as they are; their first change writes the tags row.
- */
+/** A player with no tags row yet reads tags from the folders saved before tags, until their first change writes the row. */
 export const storedRosterTags = async (tx: Context, userId: string, groups?: ReadonlySet<string>) => {
   const row = await tx.db.rosterTags.userId.find(userId)
   const folders = row ? undefined : await tx.db.rosterFolders.userId.find(userId)
@@ -855,8 +832,7 @@ export async function changeRosterTagsIn(tx: Context, args: unknown[]) {
   const decoded = decodePayload(rosterTagChangeSchema, text, 'Invalid roster tags')
   const groupOf = await rosterGroups(tx, userId)
   const groups = new Set(groupOf.values())
-  // A variant's id, as list_my_rosters gives it, tags its group; a group's own key stays the key while its variants
-  // outlive the base they were made from.
+  // A variant's id tags its group; a group's own key stays the key while its variants outlive the base they were made from.
   const change = 'rosterIds' in decoded ? { ...decoded, rosterIds: decoded.rosterIds.map((id) => groupOf.get(id) ?? id) } : decoded
   if ('rosterIds' in change && change.rosterIds.some((id) => !groups.has(id))) {
     throw new SenderError('That roster is not yours, or was deleted.')

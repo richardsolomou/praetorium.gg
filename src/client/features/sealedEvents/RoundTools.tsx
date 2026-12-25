@@ -27,7 +27,6 @@ function TimeLeft({ endsAt }: { endsAt: number }) {
   return now >= endsAt ? 'Time' : clock(endsAt - now)
 }
 
-/** What everyone counts down to, and the organizer's start, extend and stop. */
 export function RoundClock({
   token,
   eventToken,
@@ -92,7 +91,6 @@ export function RoundClock({
   )
 }
 
-/** Moves two players between tables before their battles start, for keeping friends apart or fixing the day's mix-ups. */
 export function SwapSeats({
   token,
   eventToken,

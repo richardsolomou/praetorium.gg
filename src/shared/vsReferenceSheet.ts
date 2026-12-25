@@ -13,24 +13,20 @@ import { vsFirstPickOf } from './vsDataPicks'
 import { inBook } from './vsDataPoints'
 import { vsUnitLineProfile, withLimitedSaves } from './vsOnlySheet'
 
-/** The keywords a reference datasheet prints, from its VS Data unit. */
 export type VsReferenceKeywords = Pick<Datasheet, 'keywords' | 'modelKeywords'>
 
 const keywordsCache = new WeakMap<LoadedCatalogue, Map<string, VsReferenceKeywords | null>>()
 const profilesCache = new WeakMap<LoadedCatalogue, Map<string, Datasheet['profiles'] | null>>()
 
-/** A VS Data keyword as a datasheet prints it (`printedKeyword`), as Jump Pack, with any dash a plain hyphen. */
 const keywordOf = (keyword: string) => printedKeyword(plainDashes(keyword))
 
-// Sorted as the catalogue's keywords were (`keywordsOf`), so a page lists them in the same order.
+// A page lists keywords in the order the catalogue's were (`keywordsOf`).
 const sorted = (keywords: readonly string[]) => [...new Set(keywords)].toSorted()
 
 /**
- * The keywords a reference datasheet prints, from the VS Data unit its frozen entry ID stands for, in the order a page
- * sorts them. `keywords` holds every keyword the unit or any of its models holds,
- * faction keywords as `Faction: X`, and `modelKeywords` those only some of its models hold, each set with the models
- * holding it, as Celestine's CHARACTER beside her Geminae. Null where VS Data has no unit for the datasheet, whose sheet
- * keeps the catalogue's.
+ * `keywords` holds every keyword the unit or any of its models holds, and `modelKeywords` those
+ * only some hold, as Celestine's CHARACTER beside her Geminae; null where VS Data has no unit,
+ * whose sheet keeps the catalogue's.
  */
 export function vsReferenceKeywordsOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string): VsReferenceKeywords | null {
   return cachedIn(keywordsCache, loaded, `${catalogueId}:${entryId}`, () => {
@@ -45,8 +41,8 @@ export function vsReferenceKeywordsOf(loaded: LoadedCatalogue, catalogueId: stri
     const printed = (keywords: readonly string[] = []) =>
       sorted(keywords.map((keyword) => (factionKeywords.has(keyword) ? keywordOf(`Faction: ${keyword}`) : keywordOfUnit(keyword))))
     const own = printed(unit.data.keywords)
-    // Every model counts, one with no keywords beyond the unit's too, so a keyword one model lacks stays the others'.
-    // Models of one name holding one set are one entry, as a Command Squad's four Veteran Guardsmen.
+    // A model with no keywords beyond the unit's counts too, so a keyword one model lacks stays the
+    // others'.
     const models = uniqueBy(
       definitions.modelsOf(unit.id).map((model) => ({
         name: plainDashes(model.name),
@@ -62,10 +58,6 @@ export function vsReferenceKeywordsOf(loaded: LoadedCatalogue, catalogueId: stri
   })
 }
 
-/**
- * What search reads of a reference datasheet, with the keywords (`vsReferenceKeywordsOf`) and the weapons and their
- * keywords (`vsReferenceProfilesOf`) its page prints.
- */
 export function withVsReferenceSearchFields<Fields extends Pick<DatasheetSearchFields, 'keywords' | 'weapons' | 'weaponKeywords'>>(
   loaded: LoadedCatalogue,
   catalogueId: string,
@@ -92,7 +84,7 @@ export function withVsReferenceSearchFields<Fields extends Pick<DatasheetSearchF
   }
 }
 
-/** A reference datasheet with the keywords its VS Data unit prints (`vsReferenceKeywordsOf`), or as it was where it has none. */
+/** The sheet as it was where VS Data has none. */
 export function withVsReferenceKeywords<Sheet extends VsReferenceKeywords>(
   loaded: LoadedCatalogue,
   catalogueId: string,
@@ -105,18 +97,15 @@ export function withVsReferenceKeywords<Sheet extends VsReferenceKeywords>(
   return { ...rest, ...read } as Sheet
 }
 
-/** The profile kinds a reference datasheet prints from its VS Data unit's lines (`vsReferenceProfilesOf`). */
 const LINE_KINDS: ReadonlySet<string> = new Set(['unit', 'ranged-weapon', 'melee-weapon'])
 
-// A weapon's modes sit together, by its name, as VS Data keeps its lines in record ID order, which splits them.
+// VS Data keeps its lines in record ID order, which splits a weapon's modes.
 const weaponName = (profile: Datasheet['profiles'][number]) => profile.name.replace(/^➤\s*/, '')
 
 /**
- * The Unit and weapon profiles a reference datasheet prints, from the VS Data unit its frozen entry ID stands for: each
- * stat line as a Unit profile (`vsUnitLineProfile`), then each weapon line (`vsWeaponLineProfile`) by its name. Null
- * where the profiles index joins the datasheet to no unit with a stat line, as a Legends datasheet mapped to its current
- * namesake (`readsVsUnit`). A line lacking a characteristic VS Data records a gap in, as the Deathstrike missile's Range,
- * prints with the gap left out, rather than no weapons at all.
+ * Null where the profiles index joins the datasheet to no unit with a stat line, as a Legends
+ * datasheet mapped to its current namesake (`readsVsUnit`); a characteristic VS Data records a gap
+ * in, as the Deathstrike missile's Range, is left out.
  */
 export function vsReferenceProfilesOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string): Datasheet['profiles'] | null {
   return cachedIn(profilesCache, loaded, `${catalogueId}:${entryId}`, () => {
@@ -127,17 +116,14 @@ export function vsReferenceProfilesOf(loaded: LoadedCatalogue, catalogueId: stri
     const weapons = lines.weapons
       .map(vsWeaponLineProfile)
       .toSorted((left, right) => compareText(weaponName(left).toLowerCase(), weaponName(right).toLowerCase()))
-    // VS Data writes some names with a non-breaking hyphen or an en dash, as Caladius Grav‑Tank, which search and a
-    // copied name would miss; they print with a plain hyphen, as the page's keywords do.
+    // VS Data writes some names with a non-breaking hyphen or an en dash, as Caladius Grav‑Tank,
+    // which search and a copied name would miss.
     const profiles = [...lines.unit.map((line) => withLimitedSaves(vsUnitLineProfile(definitions, line), line.saves)), ...weapons]
     return profiles.map((profile) => ({ ...profile, name: plainDashes(profile.name) }))
   })
 }
 
-/**
- * A reference datasheet with the Unit and weapon profiles its VS Data unit prints (`vsReferenceProfilesOf`) in place of
- * the catalogue's, keeping its other profiles, as a Transport's; or as it was where VS Data prints none.
- */
+/** Other profiles stay, as a Transport's, and the sheet is as it was where VS Data prints none. */
 export function withVsReferenceProfiles<Sheet extends Pick<Datasheet, 'profiles'>>(
   loaded: LoadedCatalogue,
   catalogueId: string,
@@ -150,10 +136,8 @@ export function withVsReferenceProfiles<Sheet extends Pick<Datasheet, 'profiles'
 }
 
 /**
- * The reference datasheet of a unit no catalogue tree prints (`vsReferenceUnitSheet`) with the abilities its own rules
- * give it, as its loadout in a list shows them (`withVsLeaderGrants`): read as the pick the builder adds of it, alone in a
- * list of its book with no Detachment, so a Daemon Prince of Nurgle's Death Guard Defenders gives its starred Lone
- * Operative and Gaunt's Ghosts' Tanith Camo-cloaks their Benefit of Cover, as a catalogue datasheet's page shows them.
+ * Read as the pick the builder adds, alone in a list with no Detachment, so a page shows its own
+ * rules' grants, as Gaunt's Ghosts' Tanith Camo-cloaks giving the Benefit of Cover.
  */
 export function withVsOwnGrants(loaded: LoadedCatalogue, catalogueId: string, entryId: string, sheet: Datasheet): Datasheet {
   const list = { catalogueId, detachmentIds: [] }

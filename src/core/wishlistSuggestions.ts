@@ -3,20 +3,17 @@ import { compareText } from './text'
 
 type Roster = { entryIds: readonly string[] }
 
-/** A datasheet to suggest, for the army `catalogueId` names, fielded by `rosters` of `of` rosters. */
+/** Fielded by `rosters` of the `of` rosters read for the army `catalogueId` names. */
 export type WishlistSuggestion = { entryId: string; catalogueId: string; rosters: number; of: number }
 
-/** How many of the rosters field each datasheet, counting a roster once however often it fields it. */
+/** A roster counts once however often it fields a datasheet. */
 const rosterCounts = (rosters: readonly Roster[], keep: (entryId: string) => boolean) =>
   countBy(
     rosters.flatMap((roster) => [...new Set(roster.entryIds)].filter(keep)),
     (entryId) => entryId,
   )
 
-/**
- * Datasheets the player's own rosters field, each army's counted apart, leading with the one most of them field. These
- * are lists the player has chosen to build, so the page suggests them ahead of what other players field.
- */
+/** The player has chosen to build these, so the page suggests them ahead of what other players field. */
 export function ownRosterSuggestions(own: readonly (Roster & { catalogueId: string })[]): WishlistSuggestion[] {
   return [...groupBy(own, (roster) => roster.catalogueId)]
     .flatMap(([catalogueId, rosters]) =>
@@ -26,11 +23,8 @@ export function ownRosterSuggestions(own: readonly (Roster & { catalogueId: stri
 }
 
 /**
- * Datasheets other players field in the player's armies that none of the player's own rosters use.
- *
- * Each army's other-player rosters are counted apart, so a suggestion leads by the share of its army's rosters that field it, and
- * names the army it was suggested for: a datasheet many armies share, such as a fortification, belongs to none of them in particular.
- * A datasheet nobody fields is never suggested.
+ * Ranked by the share of its army's other-player rosters that field it, and named for that army, as a datasheet many armies
+ * share belongs to none in particular.
  */
 export function wishlistSuggestions(
   own: readonly Roster[],

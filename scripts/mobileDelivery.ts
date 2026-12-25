@@ -25,8 +25,7 @@ type Lockfile = {
 }
 
 /**
- * Files that change how CI builds, checks, uploads or records the app without shipping in it. A path ending in `/`
- * covers its directory. PR validation must start for each one, so `mobile-validation.yml` lists them all.
+ * PR validation must start for each one, so `mobile-validation.yml` lists them all; a path ending in `/` covers its directory.
  */
 export const deliveryToolingPaths = [
   '.github/actions/app-store-connect-key/',
@@ -52,7 +51,7 @@ export function mobileInput(file: string) {
   return file.startsWith('mobile/') || file === 'pnpm-workspace.yaml' || deliveryTooling(file)
 }
 
-/** Whether PR validation must build both apps although their native runtimes match: the tooling builds them differently. */
+/** The tooling builds the apps differently even where their native runtimes match. */
 export function validationToolingChanged(root: string, base: string, revision: string) {
   return git(root, 'diff', '--name-only', '--no-renames', '-z', base, revision, '--')
     .split('\0')

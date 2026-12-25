@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { HOBBYKIT } from '../projectLinks'
 import { buttonClass } from './buttonClass'
 
-/** HobbyKit is a free, open-source generator by the same maker; `links` are paths or `#base=` hashes on it. */
+/** HobbyKit is by the same maker; `links` are paths or `#base=` hashes on it. */
 export function HobbyKitCard({
   title,
   description,

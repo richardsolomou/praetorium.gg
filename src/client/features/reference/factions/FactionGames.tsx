@@ -7,11 +7,7 @@ import { BattleShelf } from '../../battles/BattleShelf'
 
 const SHOWN = 3
 
-/**
- * A few finished public games that fielded this faction, so a reader who arrived from search sees what a tracked game looks like.
- *
- * The battles page asks for the same filter, so its link reuses the answer. With no such games the shelf is left out rather than shown empty.
- */
+/** The battles page asks for the same filter, so its link reuses the answer. */
 export function FactionGames({ faction }: { faction: { slug: string; displayName: string } }) {
   const filter: BattleFilter = { status: { in: ['finished'], out: [] }, faction: { in: [faction.slug], out: [] } }
   const { data } = useInfiniteQuery(publicBattlesQuery(filter))

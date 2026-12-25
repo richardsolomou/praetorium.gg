@@ -15,22 +15,21 @@ import {
 import type { ReminderSuggestion } from './reminders'
 import { routeSlug } from './slug'
 
-/** A Detachment's rule as its reference gives it, with the Detachment's name. */
 export type SheetDetachmentRule = { name: string; detachment: string; vsDataId?: string; reminder?: ReminderSuggestion }
-/** The rule an entry opens. A Detachment's own rule is on no datasheet, so it is found by its record alone. */
+/** A Detachment's own rule is on no datasheet, so it is found by its record alone. */
 export type SheetRule = Pick<PhaseAbility, 'name' | 'vsDataId' | 'abilityId' | 'words'> &
   Partial<Pick<PhaseAbility, 'sheetId' | 'pickIndex'>>
 export type SheetEntry = {
   key: string
   name: string
   rule: SheetRule
-  /** What it gives, in a few words with when it holds. None where only its name can be shown. */
+  /** Empty where only its name can be shown. */
   effects: { role: Exclude<PhaseLine['role'], 'ability'>; text: string; note: string }[]
-  /** Whether the effects leave some of the rule out or hold only at times, so its summary is still to be read. */
+  /** The effects leave some of the rule out or hold only at times, so its summary is still to be read. */
   partial: boolean
   /** When in the battle it is limited to, beyond its phase. */
   limit: string | null
-  /** The units that hold it, one that several units share by its count, or the army or Detachment whose rule it is. */
+  /** One name several units share comes with its count; or the army or Detachment whose rule it is. */
   holders: string[]
 }
 type SheetGroup = { turn: TurnScope; entries: SheetEntry[]; stratagems: Stratagem[] }
@@ -45,15 +44,12 @@ const limitOf = ({ phase, round, firstRoundOnly }: Slot) =>
     .filter(Boolean)
     .join(', ') || null
 
-/**
- * A model's losses as it is damaged and the saves its datasheet prints are the unit's figures, which the battle screen brings
- * up when they count, so a list read before the game leaves them to the datasheet.
- */
+/** A model's losses as it is damaged and its printed saves are figures the battle screen brings up when they count. */
 const worthReading = ({ line }: Placed) => !isPrintedState(line.ability.name) && !woundsRemainingRange(line.condition ?? '')
 
 type Held = Omit<SheetEntry, 'key' | 'holders'> & { holder: string }
 
-/** Entries that read the same as one, each with every unit that holds it. `ruleKey` tells apart rules that share a name. */
+/** `ruleKey` tells apart rules that share a name. */
 function merged(held: readonly Held[], ruleKey: (rule: SheetRule) => string): SheetEntry[] {
   const same = groupBy(held, ({ name, rule, effects, partial, limit }) =>
     JSON.stringify([routeSlug(name), ruleKey(rule), effects, partial, limit]),
@@ -70,10 +66,7 @@ function merged(held: readonly Held[], ruleKey: (rule: SheetRule) => string): Sh
 const windowsOf = ({ windows, phases, turn }: Stratagem) =>
   windows ?? (phases?.length ? phases : (['any'] as const)).map((phase) => ({ phase, turn: turn ?? 'either' }))
 
-/**
- * A whole list by phase and turn, as a player reads it before a game: what `phaseUnits` places, with the list's Stratagems.
- * `phaseUnits` alone decides when an ability acts; one it can't place is in `untimed`, never guessed.
- */
+/** `phaseUnits` alone decides when an ability acts; one it can't place goes in `untimed`, never guessed. */
 export function phaseSheet({
   units,
   detachmentRules,

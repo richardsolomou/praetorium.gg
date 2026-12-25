@@ -5,7 +5,6 @@ import { version } from '../../../../package.json'
 import { DISCORD, NEW_ISSUE, PRIVACY_EMAIL } from '../../projectLinks'
 import { SectionHeading } from '../../components/SectionHeading'
 
-/** How feedback reaches us and the other channels, beside the Support page. */
 export function SupportAside() {
   return (
     <aside aria-label="Contact us" className="space-y-8 text-sm text-dim">

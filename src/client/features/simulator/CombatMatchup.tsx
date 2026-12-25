@@ -28,17 +28,15 @@ import { damagePerHundredPoints, pointsRemoved, type FieldedPoints } from '../..
 import { useStrongestPreferences, type MatchupReads } from './useStrongestPreferences'
 import { DisclosureChevron } from '../../components/DisclosureChevron'
 
-// Read as the page loads, before it hydrates, so turning a tablet or resizing a window never closes a section someone is
-// using, including a resize while the page is still hydrating.
+// Read before the page hydrates, so turning a tablet or resizing a window never closes a section someone is
+// using.
 const roomyAtLoad = typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches
 const roomy = () => roomyAtLoad
 
 const LONE_MATCHUP: FieldedMatchup = { key: '', reversed: false, attacker: '', defender: '' }
 
-/** Which units face each other, and which way round. */
 export type FieldedMatchup = { key: string; reversed: boolean; attacker: string; defender: string }
 
-/** The same matchup surface accepts catalogue picks or already evaluated roster/battle units. */
 export function CombatMatchup({
   entryPoint = 'standalone',
   fielded = LONE_MATCHUP,
@@ -73,12 +71,10 @@ export function CombatMatchup({
   pending?: boolean
   failed?: boolean
   attackerControl: ReactNode
-  /** The units attacking after this one, under its own controls. */
   otherAttackers?: ReactNode
   defenderControl: ReactNode
   attackerBuffs: ReactNode
   defenderBuffs: ReactNode
-  /** Whether each side's buffs sit under its unit, as they do beside other attackers holding their own. */
   buffsUnderUnits?: boolean
   /** The units attacking the same defender after this one; `pending` while any still loads or `failed` to. */
   joining?: {
@@ -91,14 +87,12 @@ export function CombatMatchup({
   /** What the lists pay for every attacker together, and for each unit of the defender; null for a side without points. */
   points?: { attackers: number | null; defender: readonly FieldedPoints[] | null }
   inDialog?: boolean
-  /** Situational settings restored from a shared link or for the way round now shown, and where to report changes. */
   initialSettings?: MatchupSettings
   onSettingsChange?: (settings: MatchupSettings) => void
   onCompleted?: () => void
   preferences: Record<string, string>
   invalidatedPreferences?: boolean
   onPreferencesChange: Dispatch<SetStateAction<Record<string, string>>>
-  /** The attacker's weapon choices, when its loadout can change in this matchup. */
   loadoutSpace?: LoadoutSpace | null
   /** Which sides have an attached unit that could not be loaded, so they cannot be calculated. */
   invalidAttachments: { attacker?: boolean; defender?: boolean }
@@ -121,8 +115,8 @@ export function CombatMatchup({
   const [retry, setRetry] = useState(0)
   const [invalidatedChoice, setInvalidatedChoice] = useState(false)
   const [allocation, setAllocation] = useState<readonly string[]>(initialSettings?.allocation ?? [])
-  // New units take the old ones' place in the same view: a new copy of it would close whatever the player opened, and drop
-  // what they set, while the units loaded. Only what belonged to a unit that left goes with it.
+  // A new copy of the view would close whatever the player opened while the units loaded, so only what
+  // belonged to a unit that left goes with it.
   const [shownMatchup, setShownMatchup] = useState(fielded)
   if (shownMatchup.key !== fielded.key) {
     setShownMatchup(fielded)
@@ -360,8 +354,8 @@ export function CombatMatchup({
     () => ({
       ...(JSON.parse(optimizationKey) as Omit<LoadoutOptimization, 'apply'>),
       apply: (optimizedPreferences: Record<string, string>) => {
-        // The search scored every loadout without the weapons switched off, so they stay off for the loadout it found. It
-        // started from the attack order searched for the current loadout, which the new loadout searches again.
+        // The search scored every loadout without the weapons switched off, so they stay off, and from the
+        // attack order searched for the current loadout, which the new loadout searches again.
         setPreferences(withoutAttackOrder(optimizedPreferences))
         setInvalidatedChoice(false)
       },
@@ -387,10 +381,8 @@ export function CombatMatchup({
   )
   return (
     <>
-      {/*
-       * On a phone each section's rule runs to the edges of the page, or of the dialog, whose body names its padding as
-       * `--gutter`, and its controls stay on that padding.
-       */}
+      {/* A dialog's body names its padding as `--gutter`, so a phone's section rules run to its edges as
+          they do to a page's. */}
       <div className="@container min-w-0 space-y-3" aria-label="Combat matchup">
         <div className="phone-bleed grid border-t border-edge bleed-px-0 @xl:grid-cols-2 @xl:gap-x-6">
           <section data-onboarding="simulator-attacker" aria-label="Attacker" className="min-w-0">

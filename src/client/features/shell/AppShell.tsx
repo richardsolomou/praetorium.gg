@@ -77,7 +77,6 @@ type RailSiteLink = (typeof COMMUNITY_LINKS)[number]
 const RAIL_LINK_CLASS =
   'group flex h-8 items-center gap-3 rounded-md px-3 text-sm font-medium text-dim transition-colors in-data-[rail=collapsed]:justify-center in-data-[rail=collapsed]:px-0 hover:bg-raised/60 hover:text-bone aria-[current=page]:bg-raised aria-[current=page]:text-bone'
 
-/** Names an icon beside the folded rail, where its label is hidden; the open rail shows the label instead. */
 function RailTooltip({ label, collapsed, children }: { label: string; collapsed: boolean; children: ReactElement }) {
   return (
     <Tooltip disabled={!collapsed}>
@@ -129,7 +128,6 @@ function RailLinks({
   )
 }
 
-/** Feedback at the rail's foot, where it stays in sight on every page; while a reply waits, it opens the reply instead. */
 function RailFeedback({ collapsed }: { collapsed: boolean }) {
   const { tickets } = useSupportTickets()
   const unread = unreadReplies(tickets)
@@ -190,11 +188,8 @@ function RailSection({ name, ...links }: Parameters<typeof RailLinks>[0]) {
 }
 
 /**
- * The desktop navigation is a sunken iron column in three groups, what you build, what you play and what you look up,
- * with the outside links apart at its foot; the current page is a raised plate with a green icon.
- * It stays pinned beside the page at the window's full height, so nothing sits above the page and `--app-header` is zero.
- * Folded, it keeps only the icons; the document's `data-rail` carries that, so the head script can set it before paint.
- * The roster workspace keeps its own choice, folded until opened there.
+ * The document's `data-rail` carries the fold so the head script can set it before paint; the roster workspace keeps its own
+ * choice, folded until opened there.
  */
 function SiteRail({ workspace }: { workspace: boolean }) {
   const collapsed = useRailCollapsed(workspace)
@@ -278,11 +273,7 @@ function SiteRail({ workspace }: { workspace: boolean }) {
 const AUTH_PAGES = new Set(['/sign-in', '/reset-password', '/native-auth', '/native-auth/return'])
 const BATTLE_PAGE = /^\/battles\/[^/]+/
 
-/**
- * The signed-out home and the sign-in pages are a front door rather than the app, so a visitor meets a slim bar that
- * says where to start instead of the full rail. Every other page, signed in or not, keeps the rail. A sign-in page
- * leaves out the bar's own sign-in links, since its form is the thing they point to.
- */
+/** A sign-in page leaves out the bar's own sign-in links, since its form is what they point to. */
 function VisitorBar({ signingIn }: { signingIn: boolean }) {
   return (
     <header data-web-app-chrome data-print-hide className="sticky top-0 z-30 h-14 w-full border-b border-edge bg-void/95 backdrop-blur">
@@ -328,17 +319,11 @@ const VISITOR_LINKS = [
   { to: '/missions', label: 'Missions' },
 ] as const
 
-/*
- * Said plainly and on every page, because the name is drawn from Games Workshop's setting and nothing about this is
- * theirs or endorsed by them. The community data is credited on /sources, where readers choose its text.
- */
+/* On every page, because the name is drawn from Games Workshop's setting and nothing about this is endorsed by them. */
 function SiteFooter() {
   return (
     <footer data-web-app-footer className="@container border-t border-edge px-4 py-4 text-xs text-faint">
-      {/*
-       * One row only while the disclaimer and the links both fit on a line; 60rem is their combined width. Narrower, the
-       * links go first and the disclaimer under them, so neither wraps beside the other.
-       */}
+      {/* 60rem is the disclaimer and links' combined width; narrower, they stack so neither wraps beside the other. */}
       <div className="flex flex-col-reverse items-center gap-1.5 text-center @min-[60rem]:flex-row @min-[60rem]:justify-between @min-[60rem]:gap-6 @min-[60rem]:text-left">
         <p>Praetorium is an unofficial product, and is not in any way affiliated with or endorsed by Games Workshop.</p>
         <p className="flex flex-wrap justify-center gap-x-3 *:inline-flex *:min-h-6 *:items-center">
@@ -436,11 +421,8 @@ function AppFrame() {
             {me && !impersonating ? <NoticeSync /> : null}
             <ShellLiveProduct signedIn={Boolean(me)} />
             <GlobalSearchProvider>
-              {/*
-               * The rail sits beside the page and the page decides its own width,
-               * because a three-column builder and a sign-in form do not want the same
-               * measure. Nothing here is centred on the page's behalf.
-               */}
+              {/* The page decides its own width, because a three-column builder and a sign-in form do not want the same
+                  measure. */}
               <div data-native-app-frame className={`flex ${immersive ? 'h-dvh' : 'min-h-dvh'}`}>
                 {frontDoor ? null : <SiteRail workspace={immersive} />}
                 <div className={`flex min-w-0 flex-1 flex-col ${immersive ? 'h-dvh' : 'min-h-dvh'}`}>

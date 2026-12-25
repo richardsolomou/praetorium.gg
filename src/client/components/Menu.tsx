@@ -10,7 +10,6 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 
-/** Every menu row in the app, dropdown or right-click, shares this size and spacing so menus read alike. */
 const ROW = 'gap-2 px-2'
 const CHECK_ROW = 'gap-2 pl-2'
 
@@ -34,12 +33,11 @@ export function DropdownMenuRadioItem({ className, ...props }: ComponentProps<ty
   return <UiDropdownMenuRadioItem className={cn(CHECK_ROW, className)} {...props} />
 }
 
-/** A group's name inside a menu, lined up with the rows below it. */
 export function DropdownMenuLabel({ className, ...props }: ComponentProps<typeof UiDropdownMenuLabel>) {
   return <UiDropdownMenuLabel className={cn('eyebrow px-2 text-faint', className)} {...props} />
 }
 
-/** A titled group of menu items, so a long menu reads by what each part is for; the heading divides it from the group above, so no separator goes between them. */
+/** The heading divides it from the group above, so no separator goes between them. */
 export function MenuSection({ label, children }: { label: string; children: ReactNode }) {
   return (
     <DropdownMenuGroup className="not-first:mt-1.5">

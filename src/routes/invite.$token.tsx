@@ -11,7 +11,7 @@ export const Route = createFileRoute('/invite/$token')({
     if (!invite) throw notFound()
     return { inviter: invite.inviter.name }
   },
-  // The picture is the inviter's player card, which only the server reads their record and rank for.
+  // Only the server reads the inviter's record and rank for their player card.
   head: ({ loaderData, match, params }) => {
     const words = loaderData ? friendInviteText(loaderData.inviter) : null
     return {

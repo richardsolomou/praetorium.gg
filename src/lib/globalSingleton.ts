@@ -2,8 +2,8 @@ const storeKey = Symbol.for('praetorium.singletons')
 type SingletonGlobal = typeof globalThis & { [storeKey]?: Map<string, unknown> }
 
 /**
- * One value per process, kept on `globalThis` under a registered symbol: Vite's development reloads reuse it, and so do
- * Nitro plugins, which are bundled apart from the server code that serves requests.
+ * Kept on `globalThis` under a registered symbol, so Vite's development reloads reuse it, and so do Nitro plugins,
+ * which are bundled apart from the server code that serves requests.
  */
 export function globalSingleton<T>(key: string, create: () => T): T {
   const scope = globalThis as SingletonGlobal
@@ -13,9 +13,8 @@ export function globalSingleton<T>(key: string, create: () => T): T {
 }
 
 /**
- * Shuts down every singleton that has a `shutdown`, such as the PostHog clients, giving each the same deadline, and rejects
- * with every failure once all have settled. Callers reach them through the shared store, so a Nitro plugin does not bundle
- * the modules that create them.
+ * Every singleton with a `shutdown` gets the same deadline, and all settle before any failure rejects; reaching them
+ * through the shared store keeps a Nitro plugin from bundling the modules that create them.
  */
 export async function shutDownGlobalSingletons(timeoutMs: number) {
   const values = [...((globalThis as SingletonGlobal)[storeKey]?.values() ?? [])]

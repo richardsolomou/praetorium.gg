@@ -49,7 +49,6 @@ function WatchedBattle({
   screen: Extract<Awaited<ReturnType<typeof openBattle>>, { kind: 'spectator' }>
 }) {
   useLiveBattle(token)
-  // Until it begins there is no score or turn to follow, only the table's answers.
   if (screen.view.status === 'setup') return <SpectatedSetup view={screen.view} clock={screen.clock} missions={screen.missions} />
   return <Spectator view={screen.view} clock={screen.clock} missions={screen.missions} report={screen.report} timeline={screen.timeline} />
 }
@@ -89,7 +88,6 @@ function SeatedBattle({ token, screen }: { token: string; screen: Extract<Awaite
   )
 }
 
-/** A seated player's game against nobody but practice opponents. */
 const practicedAlone = ({ players, viewerId }: { players: readonly { id: string; automated: boolean }[]; viewerId: string | null }) =>
   players.some(({ id }) => id === viewerId) && players.filter(({ id }) => id !== viewerId).every(isPracticeSeat)
 
@@ -116,10 +114,7 @@ function FinishedBattle({
       missions={missions}
       timeline={screen.timeline}
       lead={
-        /*
-         * Each prompt is ruled off below. On a phone its rules run to the screen's edges, its text on the gutter, and it
-         * draws no top rule: the one above, the scoreboard's or the prompt before it, already separates it.
-         */
+        /* On a phone each prompt draws no top rule: the scoreboard or prompt above already separates it. */
         <div className="space-y-3 *:phone-bleed *:bleed-px-0 max-sm:*:border-t-0">
           {sawEnd ? <BattleFeedbackAsk token={view.token} /> : null}
           {practicedAlone(view) ? (

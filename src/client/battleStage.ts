@@ -1,7 +1,6 @@
 import type { BattleStatus } from '../core/battle'
 import { battleOutcome, type BattleOutcome, playerOutcome, type StandingBattle } from '../core/standings'
 
-/** Share stage labels and colors across battle lists, with setup amber, live green, and finished grey. */
 type BattleStage = { name: string; tint: string }
 
 const STAGES: Record<BattleStatus, BattleStage> = {
@@ -18,17 +17,14 @@ const OUTCOMES: Record<BattleOutcome, BattleStage> = {
   drawn: { name: 'Drawn', tint: 'text-dim' },
 }
 
-/** How a finished battle went for one side, as standings count it. */
 export const battleOutcomeStage = (outcome: keyof typeof OUTCOMES): BattleStage => OUTCOMES[outcome]
 
-/** A battle's stage as one viewer reads it: their own result once it is finished, otherwise its stage. */
 export function viewerStage(battle: StandingBattle, viewerId: string | null | undefined): BattleStage {
   const outcome = battle.status === 'finished' ? playerOutcome(battle, viewerId) : null
   return outcome ? battleOutcomeStage(outcome) : battleStage(battle.status)
 }
 
-/** Whether a side lost a finished battle, which lists fade so the winners stand out; a draw fades neither. */
 export const sideLost = (battle: StandingBattle, side: number) => battle.status === 'finished' && battleOutcome(battle, side) === 'lost'
 
-/** Whether a side won a finished battle, which lists mark by name since a concession can hand it to the lower score. */
+/** Marked by name since a concession can hand the win to the lower score. */
 export const sideWon = (battle: StandingBattle, side: number) => battle.status === 'finished' && battleOutcome(battle, side) === 'won'

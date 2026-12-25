@@ -1,4 +1,4 @@
-/** A run of summary text: bold, or naming another VS Data record as `kind:id`. */
+/** `target` names another VS Data record. */
 export type SummaryInline = { text: string; bold?: true; target?: { kind: string; id: string } }
 export type SummaryBlock = { paragraph: SummaryInline[] } | { list: 'ordered' | 'unordered'; items: SummaryInline[][] }
 
@@ -8,9 +8,8 @@ const ORDERED = /^\d+\. (.*)$/
 const LINK = /\[((?:[^[\]\n]|\[[^[\]\n]*\])+)\]\(vsdata:([a-z0-9-]+)\/([^\s)]+)\)/g
 
 /**
- * A summary in VS Data's restricted Markdown: paragraphs split by a blank line, a block whose every line starts "- " or
- * "1. " as a list (no nesting), `**bold**`, and `[text](vsdata:<kind>/<id>)` links. Anything else, HTML, an image, a
- * link elsewhere or an unclosed marker, reads as the plain text it is.
+ * VS Data's restricted Markdown: paragraphs, unnested lists, `**bold**` and `vsdata:` links; anything else, HTML and images
+ * included, reads as the plain text it is.
  */
 export function summaryBlocks(markdown: string): SummaryBlock[] {
   return markdown
@@ -29,7 +28,7 @@ export function summaryBlocks(markdown: string): SummaryBlock[] {
     })
 }
 
-/** A paragraph of a summary written as plain text with offset spans, the form VS Data used before its Markdown. */
+/** Plain text with offset spans, the form VS Data used before its Markdown. */
 export function spannedParagraph(
   text: string,
   spans: readonly { start: number; end: number; bold?: boolean; target?: { kind: string; id: string } }[],
@@ -79,9 +78,8 @@ function links(text: string): SummaryInline[] {
 }
 
 /**
- * An ability's name or VS Data id reduced to what both say alike: a datasheet's "Damaged: 1-5 Wounds Remaining" or
- * "[Psychic Abilities] - Smite", and an id with "-aura", "-upgrade", "-psyker-level-3" or "-once-per-battle" its datasheet
- * prints in brackets or not at all.
+ * Drops what only one side says: a datasheet's "Damaged: 1-5 Wounds Remaining" or "[Psychic Abilities] - Smite", and an
+ * id's "-aura", "-upgrade", "-psyker-level-3" or "-once-per-battle".
  */
 export function unitAbilitySlug(name: string) {
   return name

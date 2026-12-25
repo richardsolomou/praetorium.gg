@@ -1,6 +1,5 @@
 import { forwarding } from './area'
 
-/** Battle results, ratings, leaderboards and achievements. */
 export const withStandings = forwarding([
   'currentStandingsView',
   'achievementFacts',

@@ -13,9 +13,8 @@ const warlordTag = /\[\s*Seigneur de guerre\s*\]/i
 const total = /^Total\s*:\s*(\d+)\s*points?/i
 
 /**
- * "[Seigneur de guerre] Tétrarque (3) : 85 pts(+20)", where a bracketed tag before the name is a mark or an army's
- * initials. Read in steps: one pattern for the whole line tries every way to share a run of spaces between its parts,
- * which takes minutes on a long line with no cost.
+ * Read in steps: one pattern for "[Seigneur de guerre] Tétrarque (3) : 85 pts(+20)" tries every way to share a run of
+ * spaces, which takes minutes on a long line with no cost.
  */
 function unitOf(line: string) {
   const tagged = line.match(tags)![0]
@@ -30,11 +29,8 @@ function unitOf(line: string) {
 }
 
 /**
- * A list layout French events publish: its army and name on the first line, a "### Détachements :" heading over
- * bulleted detachments, then units under "--- Infanterie ---" sections as "Custodiens Allarus (3) : 165 pts", each
- * followed by "- " lines of wargear. A "- Model : wargear" line is that model's, and a "- [Detachment] name" line an
- * enhancement; a line indented with "|" is a leader attached to the unit above it. Names are French, as the official
- * app prints them, which the importer matches through the catalogue's translations.
+ * A layout French events publish, with the official app's French names, matched through the catalogue's translations; "-
+ * Model : wargear" is that model's, "- [Detachment] name" an enhancement, and "|" a leader attached to the unit above.
  */
 export function fromSectionedListText(input: string): TextRoster | null {
   const lines = input
@@ -116,7 +112,7 @@ export function fromSectionedListText(input: string): TextRoster | null {
     faction: titled[1]!.trim(),
     detachment: detachments.length ? detachments.join(', ') : null,
     disposition,
-    // The list's own points, so the battle size is the smallest that holds them.
+    // A list's own points, so the battle size is the smallest that holds them.
     limit: points && (GAME_SIZES.find((size) => size.limit >= points)?.limit ?? points),
     ...(points ? { reportedPoints: points } : {}),
     units,

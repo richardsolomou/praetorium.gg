@@ -128,16 +128,10 @@ const WORKSPACE_PATH = '/rosters/'
 /** How many rows a phone draws before it first paints the library, enough to fill its screen; the rest of the batch follows. */
 const FIRST_PAINT_ROWS = 6
 
-/**
- * A visitor's one list on this device, read once the page is in the browser; `pending` holds its row's place until then.
- */
+/** `pending` holds the row's place until the browser's storage is read. */
 type DeviceLibrary = { guest: GuestDraft | null; pending: boolean; onChange: (guest: GuestDraft | null) => void }
 
-/**
- * A player's rosters, or a visitor's one roster on this device, on the same page.
- *
- * A visitor's actions that would make a second list, or that need an account, ask them to sign up instead.
- */
+/** A visitor's actions that would make a second list, or that need an account, ask them to sign up instead. */
 export function RosterLibraryPage({
   search: address,
   sort,
@@ -170,8 +164,8 @@ export function RosterLibraryPage({
   const { data: me } = useQuery(meQuery())
   const guest = me ? null : (device?.guest ?? null)
   const hydrated = useHydrated()
-  // Unless the server sent the library, the rules index and the tags, the page hydrates as it drew them: loading. A saved
-  // copy restored before this page hydrates would otherwise draw different filters and rows than the server sent.
+  // Unless the server sent the library, the page hydrates as loading, or a saved copy restored earlier would draw rows
+  // the server did not send.
   const drawn = hydrated || sent
   const nameLocale = useNameLocale()
   const savedResult = useQuery({ ...savedRosterSummariesQuery(), enabled: Boolean(me) })
@@ -198,8 +192,7 @@ export function RosterLibraryPage({
   const [picking, setPicking] = useState<TagTarget | null>(null)
   const [managingTags, setManagingTags] = useState(false)
   const [namingTag, setNamingTag] = useState(false)
-  // Tags belong to one account: when another signs in, in this tab or another, an open picker or Manage tags closes
-  // rather than acting on the new account's tags.
+  // When another account signs in, in any tab, an open picker or Manage tags closes rather than acting on its tags.
   const [taggingFor, setTaggingFor] = useState(tagOwner)
   const [droppedTag, setDroppedTag] = useState<RosterLibrarySearch['tag']>()
   const leavingTagOwner = Boolean(taggingFor && taggingFor !== tagOwner)
@@ -363,8 +356,7 @@ export function RosterLibraryPage({
   )
   const pageResults = pages.results
   const pricingFailed = pageResults.some((result) => result.isError) || guestRow.failed
-  // Before hydration the rows are held back, so an empty page must not count as every visible row priced, nor may the
-  // first rows a phone draws alone count for the batch they start.
+  // Before hydration rows are held back, and a phone first draws only some, so neither may count as the whole batch priced.
   if (!rowsSettled && !staging && hydrated && savedResult.isSuccess && pageResults.every((result) => result.isSuccess)) setRowsSettled(true)
   const pageById = guest
     ? new Map([
@@ -374,8 +366,7 @@ export function RosterLibraryPage({
         ],
       ])
     : pages.byId
-  // What each filter choice and tag chip would show, over every list the search and period keep, archived ones too. A
-  // fact still loading leaves its counts unknown rather than nought, and none are counted until the library is in.
+  // A fact still loading leaves its counts unknown rather than nought, and archived lists count too.
   const countsReady = (me ? drawn && savedResult.isSuccess && !tagActions.pending : !device?.pending) && Boolean(!search.q || available)
   const assessmentFacts = (roster: SavedRoster) => {
     const entry = guest
@@ -478,7 +469,6 @@ export function RosterLibraryPage({
   // Only a signed-in player's own rosters can be changed together; rosters a filter hides stay out of the action.
   const [selecting, setSelecting] = useState(false)
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set())
-  // A library showing its error shows no rows, so no ticked roster can be changed or deleted unseen.
   const selected = libraryError ? [] : shown.filter((roster) => selectedIds.has(roster.id))
   const stopSelecting = () => {
     setSelecting(false)
@@ -527,8 +517,7 @@ export function RosterLibraryPage({
   })
 
   const renderCard = ({ head, variants }: (typeof cards)[number]) => {
-    // A variant is named by its place in its whole group, as the editor's Variants panel names it, whatever the library sorts,
-    // pages or archives onto another card.
+    // A variant is named by its place in its whole group, whatever the library sorts, pages or archives onto another card.
     const key = head.roster.baseRosterId ?? head.roster.id
     const group = orderVariantGroup(
       saved.filter((roster) => (roster.baseRosterId ?? roster.id) === key),
@@ -589,9 +578,8 @@ export function RosterLibraryPage({
       >
         {row(head, 'base')}
         {/*
-         * Its variants sit under the base as a leader sits under its squad in the editor, the line dropping from the middle
-         * of the base's faction mark: the row's and link's padding and half the mark, less half the line, and whatever a
-         * `phone-bleed` widens the base's padding by.
+         * The variants' line drops from the middle of the base's faction mark: the row's and link's padding and half the
+         * mark, less half the line, plus whatever `phone-bleed` adds.
          */}
         <div
           className={cn(
@@ -831,7 +819,6 @@ export function RosterLibraryPage({
                       Retry roster points and legality
                     </Button>
                   ) : null}
-                  {/* Every list is already loaded; the next ones join once the shown rows are priced, so pricing stays one batch at a time. */}
                   {more && !pricingFailed ? (
                     <MoreRosters
                       loading={pageResults.some((result) => result.isPending)}
@@ -898,7 +885,6 @@ export function RosterLibraryPage({
         {selecting ? <div aria-hidden className="h-16" /> : null}
       </PageContent>
 
-      {/* Keyed by the account, so another signing in drops anything half done, a confirmation included. */}
       <TagPicker key={`tag-picker:${tagOwner}`} target={picking} tags={tagActions} usage={tagUsage} onClose={() => setPicking(null)} />
       <NewTagDialog
         key={`new-tag:${tagOwner}`}
@@ -1019,10 +1005,7 @@ export function RosterLibraryPage({
   )
 }
 
-/**
- * The rosters still to show, as rows the library adds once they come within reach of the screen. `held` holds them
- * back without saying so, so the status a screen reader follows stays as it is.
- */
+/** `held` holds the rows back without saying so, so the status a screen reader follows stays as it is. */
 function MoreRosters({ loading, held, onLoad }: { loading: boolean; held: boolean; onLoad: () => void }) {
   const [rows, setRows] = useState<HTMLDivElement | null>(null)
   useLoadNear(rows, loading || held, onLoad)
@@ -1073,7 +1056,6 @@ function RosterLibraryFilters({
 }: {
   search: RosterLibrarySearch
   facets: Partial<Record<(typeof LIBRARY_FACETS)[number], Facet>>
-  /** What each choice would leave beside the other filters, or nothing while the library is loading. */
   counts: LibraryCounts['filters'] | undefined
   rosters: readonly SavedRoster[]
   factions: readonly FilterableFaction[]

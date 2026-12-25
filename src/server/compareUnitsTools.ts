@@ -58,13 +58,12 @@ type BuiltSide =
   | { reasons: string[]; combatant?: undefined }
 
 /**
- * Every side built once, attackers then defenders, each from the corpus of the rules version its saved roster stands
- * on; a side that cannot be built keeps its reasons, so it is reported once rather than in every pair it is in. Null
- * while reference data is unavailable.
+ * Every side is built once, attackers then defenders, from its saved roster's rules version, so one that cannot be
+ * built is reported once rather than in every pair; null while reference data is unavailable.
  */
 async function comparedSides(input: CompareUnitsInput, reader: PrivateRosterReader) {
   const sides = [...input.attackers, ...input.defenders]
-  // Each roster read once however many sides name it; one that can't be read refuses only the sides that name it.
+  // A roster that can't be read refuses only the sides that name it.
   const sources = [...new Set(sides.flatMap((side) => (side.roster === undefined ? [] : [side.roster])))]
   const reads = new Map(
     await Promise.all(sources.map(async (source) => [source, await savedRosters([{ roster: source }], reader)] as const)),
@@ -97,7 +96,6 @@ async function comparedSides(input: CompareUnitsInput, reader: PrivateRosterRead
 
 const unitNames = (side: Combatant) => side.units.map((unit) => unit.name).join(' + ')
 
-/** What an attacker does for each 100 points it costs, when the pair has an estimate and the attacker a price. */
 function per100(outcome: PhaseOutcome, points: number | undefined) {
   if (!points || outcome.expectedModelsDestroyed === undefined || outcome.expectedWoundsLost === undefined) return {}
   return {
@@ -107,9 +105,8 @@ function per100(outcome: PhaseOutcome, points: number | undefined) {
 }
 
 /**
- * Every attacker against every defender, each pair calculated as simulate_combat calculates it, grouped by defender and
- * ranked as compare_enhancements ranks its rows. A pair the simulator refuses keeps its reasons in its row, and a side
- * that cannot be built is reported once, so the rest still answer.
+ * Ranked as compare_enhancements ranks its rows; a pair the simulator refuses keeps its reasons in its row, so the rest
+ * still answer.
  */
 export async function compareUnits(input: CompareUnitsInput, reader: PrivateRosterReader = NO_PRIVATE_READER) {
   const pairs = input.attackers.length * input.defenders.length

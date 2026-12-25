@@ -44,22 +44,19 @@ const LIMIT = 2_000
 type Props = {
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** Each chosen army's datasheets, any of which the loadout can be of. */
   books: ComponentProps<typeof UnitPicker>['index']
   offered: readonly OfferedUnit[]
-  /** The Detachments chosen for a faction, which offer its Enhancements. */
   detachmentsOf: (catalogueId: string) => string[]
   /** Discover's other filters, so the dialog can say how many lists the unit would find; absent on tabs without counts. */
   counting?: DiscoverCountsFilter
-  /** The Unit filter value being refined: a datasheet, or a loadout of one to edit. */
   initial: string
   /** The value to put in its place: the datasheet's ID when nothing beyond it is asked for. */
   onFind: (value: string) => void
 }
 
 /**
- * Builds a unit with the roster editor's own controls, then finds lists fielding one like it: one unit of the datasheet
- * holding everything changed from the unit as it is first added, each part of which the player can let go.
+ * Asks for one unit of the datasheet holding everything changed from the unit as it is first added, each part of which
+ * the player can let go.
  */
 export function UnitLikeDialog({ open, onOpenChange, ...props }: Props) {
   return (
@@ -75,13 +72,11 @@ export function UnitLikeDialog({ open, onOpenChange, ...props }: Props) {
   )
 }
 
-/** One thing the dialog can ask a list for, which the player can drop or add back. */
 type Part = {
   id: string
   label: string
   asked: boolean
   ask: (asked: boolean) => void
-  /** What it asks of the unit, of the unit joined to it, or of the whole unit. */
   own?: Partial<Fielded>
   partner?: Partial<Fielded>
   like?: Pick<UnitLike, 'with' | 'copies'>
@@ -96,7 +91,6 @@ const merged = <T extends Fielded>(whole: T, part: Partial<Fielded> = {}): T => 
   enhancements: [...whole.enhancements, ...(part.enhancements ?? [])],
 })
 
-// An option naming no pieces is its own piece.
 const piecesOf = (option: { name: string; pieces?: readonly string[] }) => option.pieces ?? [option.name]
 
 function UnitLikeBuilder({
@@ -129,7 +123,6 @@ function UnitLikeBuilder({
   const catalogueId = chosen?.catalogueId ?? ''
   const detachmentIds = catalogueId ? detachmentsOf(catalogueId) : []
   const { resetPicks } = picks
-  // The empty list's limits say how many of each unit it may take and what a unit VS Data fields starts as.
   const empty = useQuery({ ...priceQuery(catalogueId, detachmentIds, null, LIMIT, [], [], null, [], true), enabled: Boolean(catalogueId) })
   const limits = useMemo(() => new Map(empty.data?.unitLimits?.map((unit) => [unit.id, unit.limit])), [empty.data])
   const firstPicks = useMemo(
@@ -145,8 +138,8 @@ function UnitLikeBuilder({
     setShown(0)
   }
   const startable = Boolean(empty.data)
-  // Once per unit and catalogue, and as their pricing first arrives; a refetch that rebuilds the first picks keeps the
-  // player's edits, and only units added after it take the refreshed defaults (`firstOf`).
+  // Once per unit and catalogue, as their pricing first arrives, so a refetch keeps the player's edits and only units
+  // added after it take the refreshed defaults (`firstOf`).
   useStartOver(
     () => {
       resetPicks(startable ? [{ entryId: base, catalogueId, ...(firstPicks.has(base) ? { vs: firstPicks.get(base)! } : {}) }] : [])
@@ -190,7 +183,6 @@ function UnitLikeBuilder({
 
   const hidden = useHiddenDatasheetSources()
   const candidates = offered.filter((other) => other.catalogueId === catalogueId && other.id !== entryId)
-  // What the first member could be joined to, or joined by, were it on its own, which the second member is chosen from.
   const alonePicks = picks.picks.slice(0, 1).map(({ key }) => ({ key }))
   const hosts = unit ? newHosts(candidates, alonePicks, priced.slice(0, 1), 0) : []
   const joiners = unit ? newJoiners(candidates, alonePicks, priced.slice(0, 1), 0) : []
@@ -206,7 +198,6 @@ function UnitLikeBuilder({
     startingPicks.add(id)
     edit.add(id, link)
   }
-  /** Starts the loadout over from another datasheet. */
   const chooseUnit = (id: string) => {
     setRestoring(null)
     setBase(id)
@@ -214,7 +205,6 @@ function UnitLikeBuilder({
     startingPicks.startOver([id])
     restart()
   }
-  /** Takes a member out; without its first member the loadout is its other one's. */
   const remove = (index: number) => {
     edit.drop(index)
     restart()
@@ -230,7 +220,6 @@ function UnitLikeBuilder({
     const faction = factionFor(factions.data, id)
     return faction ? <FactionMark faction={faction} size="sm" /> : undefined
   }
-  // The members the first one can take, grouped as the simulator groups them.
   const memberGroups = [
     { label: 'Squads', units: hosts },
     { label: 'Leaders', units: joiners.filter((other) => other.attachment?.kind === 'leader') },
@@ -243,7 +232,7 @@ function UnitLikeBuilder({
   }))
   const memberOptions = memberGroups.reduce((total, group) => total + group.items.length, 0)
 
-  /** Replays what a loadout asks of one member through the edits its own controls make. */
+  /** Goes through the edits its own controls make. */
   const replay = (index: number, member: PricedUnit, fielded: Fielded) => {
     const options = member.choices.flatMap((choice) => choice.options.map((option) => ({ choice, option })))
     for (const [key, count] of Object.entries(fielded.wargear)) {
@@ -302,7 +291,6 @@ function UnitLikeBuilder({
     asked: !dropped.has(id),
     ask: (asked: boolean) => setDropped(toggled(dropped, id, !asked)),
   })
-  /** What a member was changed to: a size, wargear it starts without (more of what it starts with only follows its size), Enhancements. */
   const memberParts = (index: number, member: PricedUnit, start: PricedUnit, scope: 'own' | 'partner'): Part[] => {
     const of = (fielded: Partial<Fielded>) => ({ [scope]: fielded })
     const prefix = scope === 'own' ? '' : `${member.name}: `

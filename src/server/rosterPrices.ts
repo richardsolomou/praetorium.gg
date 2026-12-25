@@ -11,9 +11,8 @@ import { loadSavedVersions } from './savedVersions'
 import type { FieldedUnit } from '../core/fieldedUnits'
 
 /**
- * A list's total and display name change only when the list or the catalogue
- * does, and both are in the key: `updatedAt` moves with every save and the revision
- * with every snapshot. A stale entry can therefore never be served, only evicted.
+ * `updatedAt` moves with every save and the revision with every snapshot, so a stale entry can never be served, only
+ * evicted.
  */
 const rosterTotalsCache = new RecentlyUsed<string, ReturnType<typeof calculateRosterTotals>>(10_000)
 
@@ -21,9 +20,8 @@ const revisionKey = (roster: { id: string; updatedAt: Date | number }, revision:
   `${roster.id}:${new Date(roster.updatedAt).getTime()}:${revision}`
 
 /**
- * A list's price and assessment depend only on what pricing reads of it and what every rules version prices from, its
- * own and each a pick kept in its saved version prices in, all in the key. A version with no prices revision falls back
- * to the snapshot's, which moves with every version's prices and with anything else a verdict reads.
+ * Holds everything pricing reads: the list and the prices revision of its own version and of each version a pick prices
+ * in; a version with no prices revision falls back to the snapshot's, which moves with all of them.
  */
 const inputKey = (roster: PricedRoster, revision: string) => {
   const own = app().pricesRevision(roster.catalogueId)
@@ -33,7 +31,6 @@ const inputKey = (roster: PricedRoster, revision: string) => {
 
 const catalogueRevision = async () => (await app().factionIndexFor())?.revision ?? 'none'
 
-/** The value `cache` already holds under each roster's key, by position, and the positions still to compute, by catalogue. */
 function cachedByPosition<T>(rosters: readonly { catalogueId: string }[], keys: readonly string[], cache: RecentlyUsed<string, T> | null) {
   const values: T[] = Array(rosters.length)
   const missing = new Map<string, number[]>()
@@ -103,13 +100,9 @@ type PricedRoster = {
 export const cachedRosterPrice = (roster: PricedRoster, includeUnitLimits = false) =>
   pricedOnce(roster, includeUnitLimits ? ':unit-limits' : '', { ...savedRosterPriceInput(roster), includeUnitLimits })
 
-/**
- * A served list priced as the editor prices it, each translation it was served standing in for the `vs` its pick lacks. Only
- * a list served one prices apart from its stored price, under a key of its own; any other reuses its stored price.
- */
+/** Each served translation stands in for the `vs` its pick lacks, and such a price has a key of its own. */
 export function cachedServedRosterPrice(roster: PricedRoster & { picks: readonly RosterPick[] }) {
   const picks: readonly RosterPick[] = roster.picks
-  // A served pick carries a translation only where it holds no `vs` of its own.
   if (!picks.some((pick) => pick.translatedVs)) return cachedRosterPrice(roster)
   return pricedOnce(roster, ':held', savedRosterPriceInput({ ...roster, picks: picks.map(withHeldVs) }))
 }
@@ -134,24 +127,22 @@ type RosterAssessment = { verdict: RosterVerdict; points: number | null; fielded
 const rosterVerdictCache = new RecentlyUsed<string, RosterAssessment>(10_000)
 
 /**
- * How long pricing nobody waits for rests after each 8 ms of work. A request takes a dozen or more turns of the event
- * loop, one for each query, so work that only gave way for one turn at a time held a press for nearly as long as it ran.
+ * Rests after each 8 ms of work, because a request takes a dozen or more event-loop turns and work that gave way for
+ * only one at a time held it nearly as long as it ran.
  */
 const BACKGROUND_REST_MS = 16
 
 /**
- * Each list's assessment, by position; `cache: false` neither reads nor keeps one, for an input that may not be whole.
- * `background` rests between slices of the work, for a job no reader waits for.
+ * `cache: false` neither reads nor keeps a price, for an input that may not be whole; `background` rests between
+ * slices, for a job no reader waits for.
  */
 export async function cachedRosterAssessmentsFor(rosters: readonly PricedRoster[], { cache = true, background = false } = {}) {
   if (!rosters.length) return []
   const revision = await catalogueRevision()
   const keys = rosters.map((roster) => inputKey(roster, revision))
   const { values, missing } = cachedByPosition(rosters, keys, cache ? rosterVerdictCache : null)
-  // Without the rules source a list cannot be judged the way a battle judges it. Catalogues are priced one at a time
-  // under one deadline checked before each list: a faction's first list on a freshly loaded rules version takes tens
-  // of milliseconds, so first lists of many catalogues between two yields would hold the event loop for their sum.
-  // Loaded rules versions go first, then each version still to load with all its catalogues together, so a read
+  // Priced one catalogue at a time under one deadline checked before each list, since a first list on a fresh version
+  // takes tens of milliseconds; loaded versions go first and each other version's catalogues together, so a read
   // spanning more versions than the loader holds never evicts one it has yet to price.
   const cold = new Map<string, string[]>()
   const order = [...missing.keys()].filter((catalogueId) => {
@@ -161,7 +152,6 @@ export async function cachedRosterAssessmentsFor(rosters: readonly PricedRoster[
   })
   order.push(...[...cold.values()].flat())
   let deadline = performance.now() + 8
-  // A catalogue that fails to read leaves the others priced, and the call then fails as a whole with the first error.
   let failure: { error: unknown } | undefined
   for (const catalogueId of order) {
     const positions = missing.get(catalogueId)!
@@ -199,7 +189,6 @@ export async function cachedRosterAssessmentsFor(rosters: readonly PricedRoster[
   return values
 }
 
-/** The assessments already held for these rosters, by position, so a caller loads a list's version only to price a miss. */
 export async function heldRosterAssessments(rosters: readonly PricedRoster[]) {
   const revision = await catalogueRevision()
   return rosters.map((roster) => rosterVerdictCache.get(inputKey(roster, revision)))

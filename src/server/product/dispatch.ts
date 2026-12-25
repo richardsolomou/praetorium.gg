@@ -3,7 +3,7 @@ import * as definitions from './procedures'
 import { productValue } from './procedures'
 import { decodeArguments, isProcedure, SenderError, type Procedure, type Signals, type TransactionTiming } from './runtime'
 
-/** A product call the caller got wrong, such as a refused action; `status` is the HTTP status it answers with. */
+/** `status` is the HTTP status it answers with. */
 export class ProductRequestError extends Error {
   readonly status: number
 
@@ -16,15 +16,14 @@ export class ProductRequestError extends Error {
 
 const snakeCase = (name: string) => name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)
 
-/** Every exported procedure, by the snake_case name callers and stored offline actions use. */
+/** Keyed by the snake_case name callers and stored offline actions use. */
 export const procedures: ReadonlyMap<string, Procedure> = new Map(
   Object.entries(definitions).flatMap(([name, value]) => (isProcedure(value) ? [[snakeCase(name), value] as const] : [])),
 )
 
 /**
- * Runs one procedure in its own transaction and hands what it changed to `publish` once it has committed, answering once
- * `publish` has. The result
- * is returned as JSON reads it, bigints as numbers and missing fields as null, which is what callers' schemas expect.
+ * Hands what the procedure changed to `publish` only once it has committed, and answers as JSON reads it, bigints as numbers and
+ * missing fields as null.
  */
 export async function callProduct(
   database: AppDatabase,

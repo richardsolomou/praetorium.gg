@@ -9,10 +9,8 @@ import { battleFilterOf, type BattleListSearch } from '../battles/battleSearch'
 import type { SealedEvent } from './sealedEvent'
 
 /**
- * A tournament's battles, narrowed the way the battles page narrows a feed.
- *
- * Its own read, apart from the unfiltered one the rounds and the open table count from, so narrowing the list never
- * changes who the page says has played whom.
+ * Its own read, apart from the unfiltered one the rounds count from, so narrowing the list never changes who the page says
+ * has played whom.
  */
 export function TournamentBattles({
   sealedEvent,

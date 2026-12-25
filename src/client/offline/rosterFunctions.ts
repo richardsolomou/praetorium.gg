@@ -73,8 +73,7 @@ function accessFor(roster: LocalRoster, state?: LocalState) {
   const after = currentRosterIds(roster)
   const raw = before ? rosterDifferences(before, after) : null
   const built = raw ? builtConstruction(roster.catalogueId) : null
-  // Named as the server names them (`variantUnitName`); a removed unit by its base's book and, where it is already built,
-  // the base's rules version.
+  // A removed unit is named by its base's book and, where already built, the base's rules version.
   const named = (changes: NonNullable<typeof raw>['added'], list: { catalogueId: string }, read = built) =>
     changes.map((unit) => ({
       count: unit.count,
@@ -94,9 +93,8 @@ function accessFor(roster: LocalRoster, state?: LocalState) {
   return {
     ...cached,
     roster,
-    // A copy an older app left here, without the mark `downloaded` gives: a builder opened on it says so in every save
-    // (`fromOlderCopy`), even once a refetch has marked the device copy under it. Beside the roster, not on it, as code
-    // that queues the roster itself would send the flag where no schema takes it.
+    // Beside the roster, not on it, as code that queues the roster itself would send the flag where no schema takes it;
+    // every save from a builder opened on such a copy says so (`fromOlderCopy`).
     olderCopy: olderCopyOf(roster),
     editable: true,
     faction: factionFor(roster.catalogueId) ?? cached?.faction ?? null,
@@ -106,13 +104,12 @@ function accessFor(roster: LocalRoster, state?: LocalState) {
   }
 }
 
-/** `accessFor` with its faction decoded and the catalogue its variant differences are named from built first. */
 async function accessOf(roster: LocalRoster, state?: LocalState) {
   await Promise.all([loadFaction(roster.catalogueId), roster.baseRosterId && localConstruction(roster.catalogueId)])
   return accessFor(roster, state)
 }
 
-/** The price shown for a roster saved on this device; offline, from construction data already built for it. */
+/** Offline, only from construction data already built for it. */
 const cachedPrice = (input: PriceInput) =>
   localClient()?.getQueryData<Awaited<ReturnType<typeof server.priceRoster>>>(rosterPriceKey(input))
 
@@ -126,13 +123,12 @@ function pricedRoster(roster: LocalRoster) {
 }
 
 /**
- * A roster from a server read as this device keeps it, marked as read by code that knows customisations, so an edit of
- * it says so (`saveRoster`). A copy an older app saved has no mark, since it lacks the customisations the server kept.
+ * Marks the copy as read by code that knows customisations, which an older app's copy lacks, so an edit of it says so
+ * (`saveRoster`).
  */
 const downloaded = (roster: LocalRoster | undefined) =>
   roster ? { ...roster, customUnits: true as const, removedAbilities: true as const, combatPatrols: true as const } : null
 
-/** A read answered from this device says beside its roster whether an older app left that copy (`accessFor`). */
 type DeviceRead<T> = T extends object ? T & { olderCopy?: OlderCopy } : T
 
 export async function rosterAccess(
@@ -154,8 +150,8 @@ export async function rosterAccess(
       },
       { signal: args.signal },
     )
-    // A copy shown after a failed read can be this device's unsynced edit, whose updatedAt is a device time, not a server
-    // version, so it is never saved; this device's own copy is newer than it whenever a library change replaced it.
+    // A copy shown after a failed read can be this device's unsynced edit, whose updatedAt is a device time and not a
+    // server version, so it is never saved.
     if (!answered && local !== undefined) {
       const current = await localDocument<LocalRoster | null>(resource)
       return current ? accessOf(current, await localEngine()?.storage.read()) : null
@@ -247,18 +243,16 @@ export async function sharedRoster(args: Parameters<typeof server.sharedRoster>[
 
 export async function saveRoster(
   /**
-   * `fromOlderCopy`: the picks were built from a copy an older app left on this device, and what it lacks (`OlderCopy`).
-   * `settling`: one of a run of edits, kept on this device at once and sent to the service once they pause.
+   * `fromOlderCopy` says what the picks' source lacks because an older app left it here, and `settling` marks one of a
+   * run of edits, sent to the service once they pause.
    */
   { fromOlderCopy, settling, ...save }: Parameters<typeof server.saveRoster>[0] & { fromOlderCopy?: OlderCopy; settling?: boolean },
   reviewed?: RosterInput,
   reviewedOwner?: string | null,
   serverReview?: ReviewedServerSave,
 ): ReturnType<typeof server.saveRoster> {
-  // Every save this code makes, sent now or queued for later, says it starts a choice on its printed default, and reads a
-  // unit's customisation unless its picks come from a copy an older app left on this device; one queued by an older
-  // version of the app says neither, and the server keeps that list's units on their cheapest and keeps their stored
-  // customisations.
+  // Without this the server keeps a unit's stored customisation and its choices on the cheapest, so only picks from an
+  // older app's copy leave it out.
   const customUnits = fromOlderCopy === true ? undefined : (true as const)
   const removedAbilities = fromOlderCopy ? undefined : (true as const)
   const args = {
@@ -294,8 +288,8 @@ export async function saveRoster(
   } as RosterInput & { id: string; baseRosterId: string | null; copiedFromRosterId: string | null }
   const resource = `roster:${input.id}`
   let previous = await localDocument<LocalRoster | null>(resource)
-  // A roster the server rendered reaches this device's storage in the background; an edit that
-  // beats that download still builds on the opened version instead of saving a new roster.
+  // A server-rendered roster reaches this device's storage in the background, and an edit that beats it must build on
+  // the opened version instead of saving a new roster.
   const opened =
     previous === undefined && args.data.id
       ? localClient()?.getQueryData<Awaited<ReturnType<typeof rosterAccess>>>(rosterAccessKey(input.id))
@@ -306,10 +300,10 @@ export async function saveRoster(
     previous = await localDocument<LocalRoster | null>(resource)
   }
   if (previous === null) throw new Error(DELETED_ROSTER_MESSAGE)
-  // A copy an older app saved here lacks the customisations the server kept, so an edit of it says nothing of them and
-  // the server keeps them; only a copy this code downloaded or saved carries the mark (`downloaded`).
+  // An older app's copy lacks the customisations, so an edit of it says nothing of them and the server keeps its own;
+  // only a marked copy (`downloaded`) speaks for them.
   if (previous && (previous as { customUnits?: true }).customUnits !== true) delete input.customUnits
-  // The same for one saved by an app that read customisations but not the abilities they take away.
+  // Likewise for a copy from an app that read customisations but not the abilities they take away.
   if (previous && (previous as { removedAbilities?: true }).removedAbilities !== true) delete input.removedAbilities
   // An app from before Combat Patrols can only have taken one apart, so a copy it left here that is still one is whole.
   if (previous && (previous as { combatPatrols?: true }).combatPatrols !== true && !isPatrolList(previous)) delete input.combatPatrols
@@ -426,15 +420,14 @@ function overlaySummaries(
   return [...listed.values()].sort((left, right) => right.updatedAt - left.updatedAt)
 }
 
-/** The roster the server drew this page for, until that page hydrates. The saved offline application draws its own pages. */
+/** Until that page hydrates; the saved offline application draws its own pages. */
 let serverDrawnRoster =
   typeof location === 'undefined' || offlineData() ? undefined : /^\/rosters\/([^/]+)\/?$/.exec(location.pathname)?.[1]
 let awaitingHydration = false
 
 /**
- * Whether the page has yet to hydrate from the server's copy of this roster. The device's copy holds edits the server's
- * page lacks, and no price for them, so hydrating from it mismatches that page. It is projected once the page reads the
- * roster, which it does as it commits.
+ * The device's copy holds edits and lacks prices the server's page drew, so projecting it before the page reads the
+ * roster would mismatch.
  */
 function hydratesFromServer(client: QueryClient, id: string) {
   if (id !== serverDrawnRoster) return false
@@ -479,8 +472,8 @@ export function projectLocalState(state: LocalState) {
     if (hydratesFromServer(client, id)) continue
     const roster = document.data as LocalRoster | null
     const previous = client.getQueryData<Awaited<ReturnType<typeof server.rosterBootstrap>>>(rosterBootstrapKey(id))
-    // Offline, prices and variant names come from construction data built on this thread, which costs a phone a whole
-    // rules version, so only a roster on screen builds it and is projected again once it has.
+    // Offline, prices and names need a whole rules version built on this thread, so only a roster on screen builds it
+    // and is projected again after.
     const built = navigator.onLine || !roster || Boolean(builtConstruction(roster.catalogueId))
     const shown = Boolean(
       client
@@ -493,10 +486,8 @@ export function projectLocalState(state: LocalState) {
     const access = roster ? accessFor(roster, state) : null
     client.setQueryData(rosterAccessKey(id), access)
     client.setQueryData(sharedRosterKey(id), roster)
-    // The army picker's row holds this roster's points; the server's acknowledgement refreshes it with the other roster
-    // reads, so until then only a device edit still queued makes it old. Offline without this list's rules built the
-    // device cannot price the edit, so the row is left as it is rather than refreshed into an error or a blank total;
-    // a roster open in the editor is projected again once its rules are built.
+    // Only a queued device edit makes the row's points old, and offline without this list's rules the device cannot
+    // price it, so the row is left rather than refreshed into an error or a blank total.
     if (queued && built) void client.invalidateQueries({ queryKey: savedRosterPageKey(id), exact: true })
     client.setQueryData(
       rosterBootstrapKey(id),
@@ -559,7 +550,7 @@ export async function shareSealedEventRoster(
   return result
 }
 
-/** Saved loadouts are kept only by the server, so saving or deleting one needs a connection. */
+/** Kept only by the server, so this needs a connection. */
 export async function saveUnitLoadout(args: Parameters<typeof server.saveUnitLoadout>[0]): ReturnType<typeof server.saveUnitLoadout> {
   if (!navigator.onLine) throw new Error('Connect to the internet to save a loadout.')
   return server.saveUnitLoadout(args)
@@ -581,7 +572,7 @@ const rosterMoved = (before: StoredDocument | undefined, after: StoredDocument |
   before?.serverVersion !== after?.serverVersion ||
   (before?.data as LocalRoster | null | undefined)?.updatedAt !== (after?.data as LocalRoster | null | undefined)?.updatedAt
 
-/** An action only the server accepts, sent once this device has sent the roster's saved changes, and then recorded on the saved copy. */
+/** Sent once this device has sent the roster's saved changes, and then recorded on the saved copy. */
 async function serverAcceptedRoster<Saved extends { updatedAt: LocalRoster['updatedAt'] }>(
   id: string,
   action: string,
@@ -618,10 +609,7 @@ export function splitRosterVariant(args: Parameters<typeof server.splitRosterVar
   })
 }
 
-/**
- * A library action on several rosters is accepted by the server all together, after this device has sent their saved
- * changes, so unlike most single actions it needs a connection.
- */
+/** Accepted by the server all together, after this device has sent their saved changes, so it needs a connection. */
 export async function changeRosters(args: Parameters<typeof server.changeRosters>[0]): ReturnType<typeof server.changeRosters> {
   const owner = localOwner()?.id
   const waiting = async () => (await Promise.all(args.data.ids.map((id) => hasLocalChanges(`roster:${id}`)))).some(Boolean)
@@ -869,7 +857,7 @@ export async function rosterChanges(args: Parameters<typeof server.rosterChanges
 }
 export const rosterConversion = (args: Parameters<typeof server.rosterConversion>[0]) =>
   cachedRead(rosterConversionKey(args.data.id), () => server.rosterConversion(args))
-// The query writes the answer itself, so an answer read before Got it can't land after the clear and bring the notice back.
+// The query writes the answer itself, so one read before Got it can't land after the clear and bring the notice back.
 export const savedRosterChangedIds = () =>
   cachedRead(savedRosterChangedIdsKey(), () => server.savedRosterChangedIds(), { updateCache: false })
 export const savedRosterPlays = () => cachedRead(savedRosterPlaysKey(), () => server.savedRosterPlays())

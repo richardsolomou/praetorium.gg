@@ -3,7 +3,10 @@ import type { VsRosterUnit } from '../core/vsDataRoster'
 import { wargearKey } from '../core/wargearNames'
 import { same } from './vsDataModelNames'
 
-/** Reviewed spellings: wargear as VS Data names it, by BSData's name, both as `wargearKey`s, read where the unit's VS Data wargear holds VS Data's and not BSData's. */
+/**
+ * Reviewed: BSData's name to VS Data's, both as `wargearKey`s, read where the unit's VS Data
+ * wargear holds VS Data's and not BSData's.
+ */
 export const SPELLINGS: Record<string, string | string[]> = {
   '1-powerblade-array': 'powerblade-array',
   'absolver-bolt-pistol': 'absolvor-bolt-pistol',
@@ -91,12 +94,12 @@ export const SPELLINGS: Record<string, string | string[]> = {
 }
 
 /**
- * Reviewed spellings that hold on one VS Data unit alone, by unit, as `SPELLINGS` reads them: BSData's name is an item of
- * its own on other units, so only a reader that knows the unit applies them (`vsSpellingsOf`).
+ * Reviewed spellings that hold on one VS Data unit alone, as BSData's name is an item of its own on
+ * other units (`vsSpellingsOf`).
  */
 export const UNIT_SPELLINGS: Record<string, Record<string, string>> = {
-  // VS Data and the app give the hammer Veteran's swap a storm shield. BSData calls it an Astartes shield, which a Command
-  // Squad, a Proteus Kill Team and a Veteran Bike Squad hold in VS Data as an Astartes shield.
+  // VS Data and the app give the hammer Veteran's swap a storm shield, which BSData calls an
+  // Astartes shield, an item of its own on other units.
   'deathwatch.decimus-kill-team': { 'astartes-shield': 'storm-shield' },
   // The app (build 995) prints these Death Guard characters' claws as "lighting" claws, which VS Data keeps.
   'death-guard.death-guard-chaos-lord': { 'twin-lightning-claws': 'twin-lighting-claws' },
@@ -117,13 +120,16 @@ export const UNIT_SPELLINGS: Record<string, Record<string, string>> = {
   'tyranids.harpy': { 'twin-stranglethorn-cannon': 'stranglethorn-cannon', 'twin-heavy-venom-cannon': 'heavy-venom-cannon' },
 }
 
-/** VS Data's reviewed spellings of a BSData `wargearKey`, `unit`'s own first. */
+/** `unit`'s own come first. */
 function vsSpellingsOf(bsdataKey: string, unit?: string) {
   const own = unit !== undefined && Object.hasOwn(UNIT_SPELLINGS, unit) ? UNIT_SPELLINGS[unit]![bsdataKey] : undefined
   return [own ?? [], SPELLINGS[bsdataKey] ?? []].flat()
 }
 
-/** Reviewed weapons BSData lists beside the wargear that carries them, where VS Data files the weapon as a profile of its carrier: weapon → carrier, both as `wargearKey`s. */
+/**
+ * Reviewed weapons BSData lists beside the wargear that carries them, where VS Data files the
+ * weapon as a profile of its carrier.
+ */
 export const CARRIED: Record<string, string> = {
   'drone-burst-cannon': 'recon-drone',
   // The app prints a Captain in Gravis Armour's boltstorm gauntlet's melee profile as a Power fist.
@@ -131,7 +137,10 @@ export const CARRIED: Record<string, string> = {
   'twin-pulse-blaster': 'mv15-gun-drone',
 }
 
-/** A bag of VS Data spellings less each carried weapon VS Data doesn't know as an item, where the bag holds as many of its carrier. */
+/**
+ * A carried weapon goes only where VS Data doesn't know it as an item and the bag holds as many of
+ * its carrier.
+ */
 export function withoutCarried(bag: Map<string, number>, vsKeys: ReadonlySet<string>) {
   for (const [weapon, carrier] of Object.entries(CARRIED))
     if (!vsKeys.has(weapon) && vsKeys.has(carrier) && bag.has(weapon) && bag.get(weapon) === bag.get(carrier)) bag.delete(weapon)
@@ -139,8 +148,8 @@ export function withoutCarried(bag: Map<string, number>, vsKeys: ReadonlySet<str
 }
 
 /**
- * Reviewed wargear BSData gives every model of a VS Data unit, by unit: the item as a `wargearKey`, and the models VS Data
- * and the app's base loadouts leave without it.
+ * Reviewed wargear BSData gives every model of a unit, with the models VS Data and the app's base
+ * loadouts leave without it.
  */
 export const BSDATA_EXTRAS: Record<string, { item: string; models: readonly string[] }> = {
   // The app's base loadouts arm only the Voidscarred and the Felarch with a Close combat weapon.
@@ -148,8 +157,8 @@ export const BSDATA_EXTRAS: Record<string, { item: string; models: readonly stri
 }
 
 /**
- * Drops from a unit's bag the copies of a `BSDATA_EXTRAS` item its named models hold, where the bag holds one for each of
- * the unit's `total` models; `count` is how many models of a `same` name the unit fields. Returns the entry it applied.
+ * Only where the bag holds one for each of the unit's `total` models; `count` is how many models of
+ * a `same` name the unit fields, and the entry applied is returned.
  */
 export function withoutBsdataExtras(bag: Map<string, number>, unit: string, total: number, count: (model: string) => number) {
   const extra = Object.hasOwn(BSDATA_EXTRAS, unit) ? BSDATA_EXTRAS[unit]! : undefined
@@ -160,7 +169,7 @@ export function withoutBsdataExtras(bag: Map<string, number>, unit: string, tota
   return extra
 }
 
-/** How many models of a `same` name a VS Data unit fields, its models' minimum where `models` leaves one out. */
+/** A model `models` leaves out counts at its minimum. */
 export function vsModelCount(definitions: VsDataDefinitions, unit: string, models: Readonly<Record<string, number>> = {}) {
   const kinds = definitions.modelsOf(unit)
   return {
@@ -169,31 +178,33 @@ export function vsModelCount(definitions: VsDataDefinitions, unit: string, model
   }
 }
 
-/** BSData's keys for wargear VS Data names `name`, where the two spell it apart, as VS Data's "Astareus Las-ripper". */
+/** As for VS Data's "Astareus Las-ripper". */
 export const bsdataSpellings = (name: string) => {
   const key = wargearKey(name)
   return Object.entries(SPELLINGS).flatMap(([bsdata, spelling]) => ([spelling].flat().includes(key) ? [bsdata] : []))
 }
 
-/** A leading article BSData prints on a named weapon and VS Data does not, as in The Emperor's Sword. */
+/**
+ * A leading article BSData prints on a named weapon and VS Data does not, as in The Emperor's
+ * Sword.
+ */
 export const ARTICLE = /^the-/
 
 /**
- * A BSData name as VS Data spells it, where the unit's VS Data wargear lacks BSData's spelling; `unit`, the VS Data unit
- * `vsKeys` belong to, adds its own reviewed spellings (`UNIT_SPELLINGS`).
+ * Only where the unit's VS Data wargear lacks BSData's spelling; `unit` adds its own reviewed
+ * spellings (`UNIT_SPELLINGS`).
  */
 export const vsSpelling = (name: string, vsKeys: ReadonlySet<string>, unit?: string) => vsKeySpelling(wargearKey(name), vsKeys, unit)
 
-/** A BSData `wargearKey` as VS Data spells it, as `vsSpelling` reads a name. */
 export function vsKeySpelling(bsdataKey: string, vsKeys: ReadonlySet<string>, unit?: string) {
   const key = bsdataKey.replace(ARTICLE, '')
   return vsKeys.has(key) ? key : (vsSpellingsOf(key, unit).find((spelling) => vsKeys.has(spelling)) ?? key)
 }
 
 /**
- * A printed wargear key as VS Data spells it where the two differ only in number, as a list's "Icarus autocannons" is a
- * Knight's one "Twin Icarus autocannon": its singular, a plural read as the twin of one, or its plural. Undefined where
- * none of these is among `vsKeys`, or more than one is, as a unit holding both a heavy bolter and a twin heavy bolter.
+ * For keys that differ only in number, as "Icarus autocannons" for a Knight's "Twin Icarus
+ * autocannon"; undefined where more than one reading is among `vsKeys`, as a unit with both a heavy
+ * bolter and a twin one.
  */
 export function vsNumberSpelling(key: string, vsKeys: ReadonlySet<string>): string | undefined {
   const one = key.endsWith('s') ? key.slice(0, -1) : undefined
@@ -202,10 +213,9 @@ export function vsNumberSpelling(key: string, vsKeys: ReadonlySet<string>): stri
   return held.length === 1 ? held[0] : undefined
 }
 
-/** A VS Data weapon's key, which `vsSpelledKey` matches a BSData weapon against; each source prints articles the other omits. */
+/** Each source prints articles the other omits. */
 export const vsWeaponKey = (name: string) => wargearKey(name, true).replace(ARTICLE, '')
 
-/** A BSData weapon's key as VS Data spells it among `vsKeys`, which `vsWeaponKey` builds. */
 export const vsSpelledKey = (name: string, vsKeys: ReadonlySet<string>) => vsKeySpelling(wargearKey(name, true), vsKeys)
 
 const add = (bag: Map<string, number>, key: string, n: number) => {
@@ -214,14 +224,12 @@ const add = (bag: Map<string, number>, key: string, n: number) => {
   else bag.delete(key)
 }
 
-/** A wargear ID as the named items it holds. */
 export function leaves(definitions: VsDataDefinitions, id: string, n: number, into: Map<string, number>) {
   const inner = definitions.get('wargear', id)?.data.includes
   if (inner && Object.keys(inner).length) for (const [part, m] of Object.entries(inner)) leaves(definitions, part, n * m, into)
   else add(into, wargearKey(definitions.get('wargear', id)?.name ?? id).replace(ARTICLE, ''), n)
 }
 
-/** The named items a VS Data unit carries: its models' and its own wargear, changed by the options it takes. */
 export function vsWargear(definitions: VsDataDefinitions, read: VsRosterUnit) {
   const bag = new Map<string, number>()
   const counts = read.models ?? {}
@@ -238,7 +246,7 @@ export function vsWargear(definitions: VsDataDefinitions, read: VsRosterUnit) {
   return bag
 }
 
-/** Every named item a VS Data unit can carry, which the reviewed spellings read BSData's names against. */
+/** The reviewed spellings read BSData's names against these. */
 export function vsKnownWargear(definitions: VsDataDefinitions, unit: string) {
   const known = new Set(
     vsWargear(definitions, { unit, models: Object.fromEntries(definitions.modelsOf(unit).map((model) => [model.id, 1])) }).keys(),

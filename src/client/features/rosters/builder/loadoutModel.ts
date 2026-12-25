@@ -22,14 +22,6 @@ import {
 import { sameWargear, wargearBaseName, wargearKey } from '../../../../core/wargearNames'
 import { bsdataSpellings } from '../../../../shared/wargearSpellings'
 
-/**
- * What the loadout pane is drawing, and the reasoning that does not need a screen.
- *
- * Matching a wargear name to the profiles and rules that describe it, ordering the
- * rows of a card, and working out what a step on one option does to its siblings. All
- * of it pure, so the pane's own file is only the drawing.
- */
-
 export type LoadoutChoice = {
   key: string
   name: string
@@ -132,9 +124,8 @@ export function unmodeledGrantedWeapons(
 type UnitOption = VsDataUnit['options'][number]
 
 /**
- * The options a row's wargear comes from, as VS Data writes them: those offering most of its pieces, of the model the
- * option names where the unit has a model of that name, so a leader's option stays off the same weapon its troops take.
- * `optionContradictions` says which of them the steppers disagree with.
+ * Those offering most of the row's pieces, of the model the option names where the unit has one, so a leader's option
+ * stays off the same weapon its troops take.
  */
 export function matchedInstructions(
   row: Pick<ModelRow, 'name' | 'pieces'>,
@@ -155,10 +146,7 @@ export function matchedInstructions(
   return candidates.filter((candidate) => candidate.matches === best).map((candidate) => candidate.option)
 }
 
-/**
- * A row's choice in Praetorium's own words, from the steppers' own options, for a row whose VS Data option they
- * contradict: what the model can take there, as "Neophyte can take Flamer, Webber or Autogun.".
- */
+/** For a row whose VS Data option the steppers contradict, as "Neophyte can take Flamer, Webber or Autogun." */
 export function catalogueInstruction(row: ModelRow, model: LoadoutModel, choices: readonly LoadoutChoice[]): string | null {
   const choice = loadoutRowSources(row, choices)[0]?.choice
   const names = [...new Set(choice?.options.map((option) => option.name) ?? [])]
@@ -170,9 +158,8 @@ export function catalogueInstruction(row: ModelRow, model: LoadoutModel, choices
 const pieceKey = (name: string) => wargearKey(wargearBaseName(name))
 
 /**
- * Where an option's wording would contradict the steppers beside it, which follow the catalogue: a choice no stepper of
- * the unit offers, a piece it replaces that the model does not carry by default (a model a choice stands for already
- * took the swap), or a cap on one choice above what its steppers can reach at the unit's size.
+ * A choice no stepper offers, a replaced piece the model does not carry by default (a model a choice stands for already
+ * took the swap), or a cap above what its steppers can reach at the unit's size.
  */
 export function optionContradictions(
   option: UnitOption,
@@ -234,7 +221,6 @@ const sameModel = (name: string, carrier: string) => new RegExp(`^${escapeRegExp
 
 type LoadoutRowSource = { choice: LoadoutChoice; option: LoadoutOption }
 
-/** The choice keyed `key` and its option `id`, when the choices hold both. */
 export function findOption<C extends { key: string; options: readonly { id: string }[] }>(
   choices: readonly C[],
   key: string | null | undefined,
@@ -294,17 +280,13 @@ export const canAddPooledOption = (option: LoadoutOption, donor?: LoadoutRowSour
     option.replacements?.some((replacement) => replacement.choiceKey === donor.choice.key && replacement.optionId === donor.option.id),
   )
 
-/** What a change to one option leaves every option in its group holding. */
 export type SpreadCounts = Record<string, number>
 
-/** A counter press folded against the counts that the pick holds when it runs. */
 export type SpreadUpdate = (counts: SpreadCounts) => SpreadCounts | null
 
 /**
- * The counts a press folds against: what the pick saved for the group over what was built.
- *
- * Saved counts the group no longer has room for describe models a specialist has since
- * replaced, so the build shed them and folding against them would undo the wrong weapon.
+ * Saved counts the group no longer has room for describe models a specialist has since replaced, so folding against them
+ * would undo the wrong weapon.
  */
 export function pressedCounts(
   choice: { room?: number; options: readonly { id: string; count: number }[] },
@@ -334,10 +316,7 @@ export function changedDraftSpreadCounts(
   return changed.length ? Object.fromEntries(changed) : undefined
 }
 
-/**
- * A VS pick's drafted option and model counts that the evaluated pick does not yet hold, as spreads keyed like its loadout's
- * choices; every choice either pick holds is listed, so one the draft let go of reads 0.
- */
+/** Every choice either pick holds is listed, so one the draft let go of reads 0. */
 export function changedDraftVsCounts(current: VsPick, evaluated: VsPick | undefined) {
   type Counts = Readonly<Record<string, Readonly<Record<string, number>>>>
   const now: Counts = { ...current.options, [VS_MODELS]: current.models }
@@ -416,8 +395,8 @@ function namedProfiles(option: { name: string; pieces?: readonly string[] }, pro
 }
 
 /**
- * The profiles an option's name describes, leaving out a weapon whose name only shows up inside a longer
- * weapon's: a "Heavy onslaught gatling cannon" does not also carry the "Onslaught gatling cannon".
+ * Leaves out a weapon named only inside a longer one's: a "Heavy onslaught gatling cannon" does not also carry the
+ * "Onslaught gatling cannon".
  */
 function profilesNamedBy(optionName: string, profiles: readonly WeaponProfileData[]) {
   const matched = profiles.filter((profile) => weaponProfileNames(profile).some((name) => optionNameMatches(optionName, name)))
@@ -453,11 +432,8 @@ const normalizeName = (name: string) =>
 export const sameName = (one: string, other: string) => normalizeName(one) === normalizeName(other)
 
 /**
- * Whether a wargear option and a profile or rule are the same thing.
- *
- * Either may be the longer name: the option can be a pairing that contains the rule's
- * name, and the profile can be the option plus a mode — parenthesised, or marked and
- * suffixed the way the source prints a missile launcher's "➤ Missile Launcher - Frag".
+ * Either may be the longer name: the option can be a pairing that contains the rule's, and the profile can be the option
+ * plus a mode, as "➤ Missile Launcher - Frag".
  */
 export function optionNameMatches(optionName: string, candidateName: string) {
   const option = normalizeName(optionName)
@@ -510,15 +486,7 @@ const isMelee = (name: string, weapons: readonly WeaponProfileData[]) =>
   profilesNamedBy(name, weapons).some((weapon) => weapon.type === 'Melee Weapons') &&
   !profilesNamedBy(name, weapons).some((weapon) => weapon.type === 'Ranged Weapons')
 
-/**
- * The questions the unit answers as a whole, in the order a datasheet asks them.
- *
- * What it fights with first, then what else it carries: an Overlord picks his blade
- * before he decides about the resurrection orb, which is the order the datasheet
- * prints and the order the question actually gets asked in. A group is a weapon group
- * when any of its options has a profile, since the point of the group is usually that
- * one of them is a weapon and another is not.
- */
+/** What it fights with first, as a datasheet asks; a group is a weapon group when any of its options has a profile. */
 export function orderedChoices<T extends { options: readonly { name: string }[] }>(
   choices: readonly T[],
   weapons: readonly WeaponProfileData[],
@@ -534,34 +502,19 @@ export function orderedChoices<T extends { options: readonly { name: string }[] 
     .map((entry) => entry.choice)
 }
 
-/**
- * Every model in the squad holding the same option, which is what a uniform group is.
- *
- * The group is still one slot per model, so answering it is still a spread — it is the
- * question that is asked once, not the wargear that is issued once.
- */
+/** The group still has one slot per model, so answering it is a spread. */
 export const wholeSquadTakes = (choice: LoadoutChoice, optionId: string): SpreadCounts =>
   Object.fromEntries(choice.options.map((option) => [option.id, option.id === optionId ? choice.room : 0]))
 
 const takenIn = (choice: LoadoutChoice) => choice.options.reduce((total, option) => total + option.count, 0)
 
 /**
- * Whether a group may simply give a slot up, or has to hand it to one of its own.
- *
- * A squad of ten always holds ten weapons, so putting one down means picking another
- * up. A group the datasheet only offers — two of the five may take a special weapon —
- * is under no such obligation, and moving the slot sideways there arms a squadmate the
- * player never asked to arm.
+ * A squad's own weapons have to be handed to another, while a group the datasheet only offers may give a slot up, or a
+ * squadmate the player never asked to arm would be armed.
  */
 const shedsSlot = (choice: LoadoutChoice) => choice.optional || takenIn(choice) < choice.room
 
-/**
- * A group the squad divides between its options, a count at a time.
- *
- * The group is always full — every model carries something — so adding one of an
- * option takes one off whichever option has the most to give. That is what the
- * datasheet says in words: each model may replace its blaster with a carbine.
- */
+/** The group is always full, so adding one of an option takes one off whichever has the most to give. */
 export function spreadHandlers(choice: LoadoutChoice, saved?: SpreadCounts) {
   const taken = takenIn(choice)
   const held = (counts: SpreadCounts, option: LoadoutOption) => counts[option.id] ?? 0
@@ -591,9 +544,8 @@ export function spreadHandlers(choice: LoadoutChoice, saved?: SpreadCounts) {
       const current = held(counts, option)
       if (current <= option.min) return null
       if (choice.optional || total(counts) < choice.room) return { [option.id]: current - 1 }
-      // A full group has to hand the freed slot to a sibling, and only one still
-      // under its own cap can take it. Nine bolt rifles and a special weapon cannot
-      // become ten bolt rifles.
+      // A full group hands the freed slot to a sibling still under its own cap: nine bolt rifles and a special weapon
+      // cannot become ten bolt rifles.
       const receiving = choice.options
         .filter((candidate) => candidate.id !== option.id && held(counts, candidate) < candidate.max)
         .toSorted(priority(counts))[0]
@@ -616,10 +568,8 @@ export function changeBy(update: SpreadUpdate | undefined, key: string, onSpread
 }
 
 /**
- * Turn a result drawn from the priced answer into the equivalent live change.
- *
- * `freed` bodies left groups nested under this one in the same press; caps were read
- * against the smaller room the group had while they stood there, so they grow by it.
+ * `freed` bodies left groups nested under this one in the same press, and caps were read against the smaller room it had
+ * while they stood there, so they grow by it.
  */
 export function relativeSpread(choice: LoadoutChoice, wanted: SpreadCounts, freed = 0): SpreadUpdate {
   const deltas = Object.fromEntries(
@@ -627,8 +577,6 @@ export function relativeSpread(choice: LoadoutChoice, wanted: SpreadCounts, free
   )
   return (counts) => {
     const next = Object.fromEntries(Object.entries(deltas).map(([id, delta]) => [id, (counts[id] ?? 0) + delta]))
-    // A sibling's pick can lower a cap below what an option already holds, as a shield
-    // does to the pistols it replaces; those models may still be given up one at a time.
     const valid = Object.entries(next).every(([id, count]) => {
       const option = choice.options.find((candidate) => candidate.id === id)
       return count >= 0 && (count <= (option?.max ?? 0) + freed || (deltas[id] ?? 0) <= 0)
@@ -658,7 +606,6 @@ export function poolChangeUpdates(change: PoolChange, choices: readonly LoadoutC
 export const addsModel = (model: LoadoutModel, source: LoadoutRowSource) =>
   model.members.some((member) => member.choiceKey === source.choice.key && member.id === source.option.id)
 
-/** The counts a press leaves behind, group by group. */
 export type PoolChange = [string, SpreadCounts][]
 
 /** How many models of this kind the unit holds, read from the choices its members point at. */
@@ -670,12 +617,8 @@ export function modelCount(model: LoadoutModel, choices: readonly LoadoutChoice[
 }
 
 /**
- * Giving and taking a weapon on one card, where every row draws on the same bodies.
- *
- * Every weapon this kind of model counts by is one of its bodies holding that weapon,
- * so they all draw on the same pool however the catalogue files them. Rebalancing
- * within a single group would leave a veteran unable to put down a pyrecannon and pick
- * his bolt rifle back up, because the two are written in different places.
+ * Every weapon the model counts by draws on the same bodies whichever group files it, or a veteran could not put down a
+ * pyrecannon and pick his bolt rifle back up.
  */
 export function poolHandlers(model: LoadoutModel, choices: readonly LoadoutChoice[], weapons: readonly WeaponProfileData[]) {
   const count = modelCount(model, choices)
@@ -771,11 +714,8 @@ export function poolHandlers(model: LoadoutModel, choices: readonly LoadoutChoic
       .toSorted((one, other) => other.key.length - one.key.length)[0]
 
   /**
-   * The squad group's own counts for a weapon that brings or takes a body with it.
-   *
-   * Arming an absent carrier, or adding a specialist filed in a group nested under the
-   * squad, puts a model in the squad that its group never counted; the build makes room
-   * by dropping a default model.
+   * Arming an absent carrier, or adding a specialist filed in a nested group, adds a model the squad's group never
+   * counted; the build makes room by dropping a default model.
    */
   const withSquadBodies = (wanted: Map<string, SpreadCounts>, from: readonly Entry[], to: readonly Entry[]) => {
     const countIn = (group: LoadoutChoice, option: LoadoutOption) => wanted.get(group.key)?.[option.id] ?? option.count
@@ -836,10 +776,8 @@ export function poolHandlers(model: LoadoutModel, choices: readonly LoadoutChoic
       const donor = sibling(taker, true)
       return donor && canAddPooledOption(taker.option, donor) ? move([donor], [taker]) : null
     }
-    // A group with no room left gives up one of its own: the veteran holding the
-    // pyrecannon is the one who puts it down for a heavy bolter, and asking a
-    // squadmate with a bolt rifle instead would put a second special weapon in a
-    // squad allowed one.
+    // A group with no room left gives up one of its own, as asking a squadmate with a bolt rifle would put a second
+    // special weapon in a squad allowed one.
     const kin = shared.filter((entry) => entry.choice.key === taker.choice.key)
     const full = takenIn(taker.choice) >= taker.choice.room
     if (taker.choice.multiplePerModel) {
@@ -859,8 +797,7 @@ export function poolHandlers(model: LoadoutModel, choices: readonly LoadoutChoic
     const occupied = model.rows
       .filter((row) => poolsWithTaker(row) && !findOption(choices, row.choiceKey, row.optionId)?.choice.multiplePerModel)
       .reduce((total, row) => total + rowCount(row), 0)
-    // A model option with room joins the squad; it does not replace another
-    // specialist on this card. The squad's model group supplies the body.
+    // A model option with room joins the squad rather than replacing another specialist on this card.
     if (!full && addsModel(model, taker) && canAddPooledOption(taker.option)) return move([], [taker])
     const giver = pool
       .filter((entry) => !sameSource(entry, taker) && entry.option.count > 0 && canAddPooledOption(taker.option, entry))
@@ -868,8 +805,7 @@ export function poolHandlers(model: LoadoutModel, choices: readonly LoadoutChoic
     if (!full && occupied < count) return canAddPooledOption(taker.option) ? move([], [taker]) : null
     if (giver) return move([giver], [taker])
     if (!full) return canAddPooledOption(taker.option) ? move([], [taker]) : null
-    // Nobody on this card can make way, as the standard bearer's card holds no Scions,
-    // so the squad's own model group gives up a body the way its heading would.
+    // Nobody on this card can make way, as the standard bearer's card holds no Scions, so the squad's own model group gives up a body.
     const donor = addsModel(model, taker)
       ? taker.choice.options
           .filter((option) => option.id !== taker.option.id && (option.count > option.min || (option.mutableMin && option.count > 0)))
@@ -902,11 +838,8 @@ export function poolHandlers(model: LoadoutModel, choices: readonly LoadoutChoic
       .filter((entry) => entry.choice.key === giver.choice.key || bandOf(entry.row) === bandOf(giver.row))
       .filter((entry) => !sameSource(entry, giver) && canAddPooledOption(entry.option, giver))
       .toSorted((one, other) => donorPriority(one.option, other.option))[0]
-    // A group that has to stay full hands the slot to one of its own, and a group that
-    // does not hands it back to the loadout the catalogue starts the squad with. Where
-    // a group is nothing but specialists — the two Plague Marines who may take a
-    // special weapon — there is nobody to hand it to, and arming a squadmate the
-    // player never asked to arm is not what putting a weapon down means.
+    // A group that need not stay full hands the slot back to the squad's starting loadout, and nobody is armed where it
+    // is nothing but specialists, as Plague Marines who may take a special weapon.
     const handed = taker && (!shedsSlot(giver.choice) || taker.option.default)
     return handed ? move([giver], [taker]) : requiredSlot ? null : move([giver], [])
   }
@@ -943,15 +876,11 @@ const rowHolds = (row: ModelRow, profile: WeaponProfileData) => {
   return piece ? modelRowPieceCount(row, piece) : 1
 }
 
-/**
- * How many of each weapon a kind of model holds, by its name's wargear key, how many of those have a place, the places,
- * and the pieces of wargear whose profiles read as that name.
- */
+/** `labels` are the places, `placed` how many held have one, and `pieces` the wargear whose profiles read as that name. */
 type SlotTally = Map<string, { held: number; placed: number; labels: string[]; owners: string[] }>
 
 function tally(slots: SlotTally, profile: WeaponProfileData, count: number, labels: readonly string[]) {
-  // A profile owned by a named piece, as a plasma pistol's "Plasma weapon (Pistol)", is that piece's row. Owners compare
-  // by their whole name, as a hull cannon's and a turret cannon's read alike once shortened to a key.
+  // Owners compare by their whole name, as a hull cannon's and a turret cannon's read alike once shortened to a key.
   const owner = profile.equipmentName?.trim().toLowerCase() ?? ''
   for (const key of new Set(weaponProfileNames(profile).map((name) => wargearKey(name)))) {
     const now = slots.get(key) ?? { held: 0, placed: 0, labels: [], owners: [] }
@@ -965,9 +894,8 @@ function tally(slots: SlotTally, profile: WeaponProfileData, count: number, labe
 }
 
 /**
- * The places a weapon is in, said after its name and count, only where every copy was taken through a labelled choice,
- * so a place never stands beside copies that are elsewhere, as those a model starts with; and only where its name reads
- * as one piece of wargear, so rows whose names read alike never share their places.
+ * A place is said only where every copy was taken through a labelled choice and the name reads as one piece of wargear,
+ * so it never stands beside copies that are elsewhere.
  */
 const slotsOf =
   (...tallies: SlotTally[]) =>
@@ -992,8 +920,7 @@ function carriedByModel(unit: Pick<LoadoutUnit, 'models' | 'choices'>, available
         const pieces = 'fixed' in entry ? undefined : entry.pieces
         const carried = 'fixed' in entry ? loadoutFixedCount(model, entry.fixed, unit.choices) : loadoutRowCount(entry.row, unit.choices)
         if (!carried) return []
-        // A taken option is in its own choice's place, where every source taking it has one. A weapon the model starts with
-        // has none: its place waits on the fixed-wargear positions.
+        // A weapon the model starts with has no place: it waits on the fixed-wargear positions.
         const taken = 'row' in entry ? loadoutRowSources(entry.row, unit.choices).filter(({ option }) => option.count > 0) : []
         const labels = taken.every(({ choice }) => choice.slotLabel) ? taken.map(({ choice }) => choice.slotLabel!) : []
         return weaponProfilesFor({ name: entry.name, pieces }, available).map((profile) => {
@@ -1008,14 +935,8 @@ function carriedByModel(unit: Pick<LoadoutUnit, 'models' | 'choices'>, available
 }
 
 /**
- * What a read-only loadout shows: every gun the unit fires in one list, and its melee
- * weapons by the kind of model carrying them only where that answers something. A model
- * fights with one melee weapon unless it has [EXTRA ATTACKS], so `choose` marks models
- * holding more than one, and a unit where none do reads as one list.
- *
- * The cards say who carries what, the same as the roster card; `equipped` adds only what
- * no card holds, such as an enhancement's weapon, which goes to the only kind of model
- * when there is one and otherwise stands apart under no name.
+ * A model fights with one melee weapon unless it has [EXTRA ATTACKS], so `choose` marks models holding more than one,
+ * and a unit where none do reads as one list; `equipped` adds only what no card holds, such as an enhancement's weapon.
  */
 export function viewedWeapons(
   unit: Pick<LoadoutUnit, 'models' | 'choices' | 'size'>,
@@ -1025,10 +946,8 @@ export function viewedWeapons(
   { slotLabels = true }: { slotLabels?: boolean } = {},
 ) {
   const kinds = withoutUpgradedCopies(carriedByModel(unit, available), equipped)
-  // A VS pick whose choices can't arm its catalogue tree equips the tree's default, so a default its card shows replaced,
-  // as a Tempestor Aquilon's sentry flamer, is still in `equipped`. Only a replaced default no taken piece still holds
-  // stays out, under each spelling the profile may use: an untaken option names a weapon another model may hold, as an
-  // Apothecary's chainsword beside his squad's.
+  // A VS pick whose choices can't arm its catalogue tree equips the tree's default, so a replaced default, as a
+  // Tempestor Aquilon's sentry flamer, is still in `equipped` and stays out here unless some taken piece still holds it.
   const keysOf = (name: string) => [wargearKey(name), ...bsdataSpellings(name)]
   const fielded = unit.models.filter((model) => modelCount(model, unit.choices))
   const held = new Set(
@@ -1073,10 +992,7 @@ export function viewedWeapons(
   }
 }
 
-/**
- * The model whose card shows the copy an Enhancement improves, with that copy's profiles: the first carrying the weapon
- * it stands beside. None where no card carries it, whose weapons then list it in a row of its own.
- */
+/** The first carrying the weapon the copy stands beside; none where no card does, whose weapons then list it in a row of its own. */
 export function improvedOnCard<Model extends LoadoutModel>(
   unit: { models: readonly Model[]; choices: LoadoutUnit['choices'] },
   available: readonly WeaponProfileData[],
@@ -1093,8 +1009,8 @@ export function improvedOnCard<Model extends LoadoutModel>(
 }
 
 /**
- * Hands the improved copy's profiles to the first row holding its weapon, and to no other, so a card holding the weapon in
- * two places improves one of them. Made afresh for each drawing of a card, whose rows ask in the order they are drawn.
+ * So a card holding the weapon in two places improves one of them; made afresh for each drawing of a card, whose rows
+ * ask in the order they are drawn.
  */
 export function improvedOnce(improved: readonly WeaponProfileData[] | undefined, available: readonly WeaponProfileData[]) {
   let left = improved ?? []
@@ -1109,8 +1025,8 @@ export function improvedOnce(improved: readonly WeaponProfileData[] | undefined,
 }
 
 /**
- * Each kind's weapons less the copy an Enhancement improves, which `equipped` holds on a line of its own
- * (`withWeaponUpgrade`), so a weapon the cards count twice reads as one improved and one as printed.
+ * `equipped` holds the improved copy on a line of its own (`withWeaponUpgrade`), so a weapon the cards count twice reads
+ * as one improved and one as printed.
  */
 function withoutUpgradedCopies(kinds: ReturnType<typeof carriedByModel>, equipped: readonly WeaponProfileData[]) {
   const upgraded = new Set(equipped.flatMap((profile) => upgradedFrom(profile.id) ?? []))

@@ -22,7 +22,7 @@ type Platform = z.infer<typeof platformSchema>
 const fingerprintPolicy = z.object({ policy: z.literal('fingerprint') })
 const receiptKinds = ['binary', 'update', 'metadata'] as const
 type ReceiptKind = (typeof receiptKinds)[number]
-/** The latest delivery of each kind on one platform and channel; a channel without store metadata leaves it out. */
+/** A channel without store metadata leaves it out. */
 type Receipts = { binary: Deployment | null; update: Deployment | null; metadata?: Deployment | null }
 
 function expoConfig(root: string) {
@@ -138,7 +138,6 @@ function delivered(platform: Platform, channel: string, kind: ReceiptKind) {
   return deploymentSchema.parse(records[0])
 }
 
-/** What a built archive must carry for the plan that built it. */
 type ArchivePlan = z.infer<typeof runtimeSchema> & { applicationId: string; channel: string }
 
 function checkArchive(platform: string, built: Record<string, string | undefined>, planned: Record<string, string>) {

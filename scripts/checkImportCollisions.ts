@@ -1,13 +1,8 @@
 import { execFileSync } from 'node:child_process'
 
 /**
- * Fails when two source files answer the same extensionless import on a case-insensitive disk, the default on macOS.
- * `DeploymentPlanner.tsx` and `deploymentPlanner.ts` are different files to Linux CI, but on a Mac `./deploymentPlanner`
- * can open either, and the web and iOS builds broke while CI stayed green (#3766).
- *
- * The rule: drop the source extension, fold case, and no two tracked paths may then match. Vitest and Playwright entry
- * files (`*.test.*`, `*.spec.*`) are exempt: they are found by glob and nothing imports them, so `ArmyLoadout.test.ts`
- * beside `ArmyLoadout.test.tsx` opens fine anywhere.
+ * On a case-insensitive disk `./deploymentPlanner` opens either `DeploymentPlanner.tsx` or `deploymentPlanner.ts`, which Linux
+ * CI never sees (#3766); tests are exempt because nothing imports them.
  */
 const SOURCE = /\.(?:ts|tsx|js|jsx|mts)$/
 const TEST_ENTRY = /\.(?:test|spec)$/

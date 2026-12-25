@@ -13,16 +13,14 @@ import { changes } from './syncEngine'
 const GROUP_READS = new Set(['group', 'group-standings', 'group-league'])
 const EVENT_READS = new Set(['sealed-event', 'sealed-event-roster', 'sealed-event-battles'])
 
-/** The groups a saved group screen reads: the one its key names, or each one that a line on home or the groups page sums up. */
+/** A line on home or the groups page sums up several groups. */
 const groupsIn = ([, first, ...rest]: QueryKey) => (first === 'home' || first === 'armies' ? rest : [first])
 
-/** The group a saved event is a game of, if it is one. */
 const groupOf = (data: unknown) => (data as { group?: { token: string } | null } | null | undefined)?.group?.token
 
-/** The event's own answer, as against its lists, battles and results. */
 const isEvent = ({ queryKey }: { queryKey: QueryKey }) => queryKey[0] === 'sealed-event' && queryKey[2] !== 'results'
 
-/** The tokens a saved event read names. An old link names a group, whose token covers each of its games, beside the event's own. */
+/** An old link names a group, whose token covers each of its games, beside the event's own. */
 function eventIn([name, token, ...rest]: QueryKey): { token: string; eventToken: string | undefined } {
   const named = name === 'sealed-event' && rest[0] === 'results' ? rest[1] : rest[0]
   return { token: String(token), eventToken: typeof named === 'string' && named !== 'current' ? named : undefined }
@@ -30,7 +28,7 @@ function eventIn([name, token, ...rest]: QueryKey): { token: string; eventToken:
 type EventNames = ReturnType<typeof eventIn>
 const eventId = ({ token, eventToken }: EventNames) => JSON.stringify([token, eventToken ?? null])
 
-/** What this device holds of the event itself: the answer under its own token, or the one event its host's address opens. */
+/** The answer under its own token, or the one event its host's address opens. */
 const heldEvent = (client: QueryClient, { token, eventToken }: EventNames) =>
   client.getQueryData(sealedEventKey(token, eventToken)) ?? client.getQueryData(sealedEventKey(token))
 
@@ -39,9 +37,8 @@ async function inBatches<T>(all: Iterable<T>, ask: (one: T) => Promise<void>) {
 }
 
 /**
- * The events, by `eventId`, whose answer says the player may not open them. A list, battles or results can be saved without
- * the event they belong to, as a list opened by its own link is, so that event is asked for; one that can't be asked about
- * stays.
+ * A list opened by its own link can be saved without its event, so that event is asked for; one that can't be asked
+ * about stays.
  */
 async function closedEvents(client: QueryClient) {
   const unknown = new Map<string, EventNames>()
@@ -63,7 +60,7 @@ async function closedEvents(client: QueryClient) {
 
 const EVENT_DOCUMENT = 'sealed-event:'
 
-/** The documents an event's actions left on this device once they synced, by the event's token, none that unsent work needs. */
+/** Leaves out any that unsent work still needs. */
 const idleEventDocuments = ({ documents, operations, sending = [] }: LocalState) => {
   const work = [...operations, ...sending.map(({ operation }) => operation)]
   return Object.entries(documents).filter(
@@ -74,9 +71,8 @@ const idleEventDocuments = ({ documents, operations, sending = [] }: LocalState)
 }
 
 /**
- * Drops the saved screens of groups, and of their games, that the player may no longer open. Nothing rereads a screen nobody
- * is looking at, so its copy would otherwise stay on the device as it was. The list of groups names the player's own first
- * and stops at a hundred, so a group it leaves out is asked for itself. `staleTime` is how old an answer the lists may give.
+ * Nothing rereads a screen nobody looks at, so its copy would stay on the device; the group list stops at a hundred, so
+ * a group it leaves out is asked for itself, and `staleTime` is how old the lists' answers may be.
  */
 export async function dropClosedGroups(client: QueryClient, staleTime: number) {
   const player = () => client.getQueryData<{ id: string } | null>(meKey())
@@ -119,7 +115,6 @@ export async function dropClosedGroups(client: QueryClient, staleTime: number) {
   })
 }
 
-/** Which of these groups the player may not open. */
 async function closedGroups(client: QueryClient, saved: ReadonlySet<unknown>, me: string | null, staleTime: number) {
   const [groups] = await Promise.all([
     client.query({ ...groupsQuery(), staleTime }),
@@ -134,7 +129,7 @@ async function closedGroups(client: QueryClient, saved: ReadonlySet<unknown>, me
   return closed
 }
 
-/** Whether a group answers this player with its games, asked past the saved screens so none is saved for the question. */
+/** Asked past the saved screens, so none is saved for the question. */
 async function opens(token: string, me: string | null) {
   const group = await openGroup({ data: { token } })
   return group !== null && !hiddenFromViewer(group, me)

@@ -15,10 +15,6 @@ import { ReminderEditorDialog, type ReminderDraft } from './ReminderEditorDialog
 import type { useAbilityReminders } from './useAbilityReminders'
 import type { useRosterPrice } from './useRosterPrice'
 
-/**
- * The ability reminders a player sets from a unit's loadout or datasheet, and how many
- * each card on the roster carries.
- */
 export function useReminderEditor({
   abilityAlerts,
   editable,
@@ -43,8 +39,7 @@ export function useReminderEditor({
       active: (subject: ReminderSubject) => subjectReminder(settings, subject) !== undefined,
       onSelect: (subject: ReminderSubject, rule: ReactNode) => {
         const key = reminderKey(subject)
-        // What the rule's producer suggests from its VS Data record or its text's facts (`reminderSuggestionOf`): an empty
-        // list it records stays empty, and the editor never reads the rule's words itself.
+        // An empty list the rule's producer records stays empty, and the editor never reads the rule's words itself.
         const suggested: ReminderSuggestion = subject.reminder ?? { timings: [] }
         resetAbilityAlert()
         // An alert saved on a copy the sheet merged into this one opens under its own key, so saving it replaces it.

@@ -1,12 +1,8 @@
 /**
- * Measures the JavaScript every page preloads: the root route's preloads in a production build's
- * TanStack Start manifest, which the server writes into every page as `modulepreload` links.
+ * Measures the root route's preloads, which the server writes into every page. With a base build it fails past GROWTH_LIMIT,
+ * wide enough that ordinary growth only reports and a page component pulled into the shell fails.
  *
- * `node scripts/startupBundle.ts <output>` prints the size of that set for a build's `.output`.
- * `node scripts/startupBundle.ts <output> <base output>` also reports the change from the base build,
- * in the step summary inside GitHub Actions, and fails when the set grows by more than GROWTH_LIMIT.
- * The limit is wide on purpose: ordinary growth only reports, and the failure catches a page
- * component or helper library pulled into the shell or a route file.
+ *   node scripts/startupBundle.ts <output> [<base output>]
  */
 import { appendFileSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'

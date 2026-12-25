@@ -4,7 +4,6 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './Dialog'
 import { Problem } from './Problem'
 
-/** Picks who a battle is against and starts it; nothing closes it while the battle is being created. */
 export function BattleChooserDialog({
   open,
   title,
@@ -23,12 +22,10 @@ export function BattleChooserDialog({
   description: string
   pending: boolean
   error: Error | null
-  /** Whether every seat is filled, so the battle can start. */
   ready: boolean
   fit?: boolean
   onClose: () => void
   onStart: () => void
-  /** What the start button says, when it leads somewhere other than straight into a battle. */
   action?: ReactNode
   children: ReactNode
 }) {

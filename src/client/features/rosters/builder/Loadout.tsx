@@ -89,19 +89,12 @@ type Props = {
   persistedRoster?: { id: string }
   /** A list a battle or sealed event froze, read on the rules version it was fielded under. */
   fielded?: Fielded
-  /** Shown in place of the loadout when its datasheet cannot be read. */
   unavailable?: ReactNode
   reminders?: ReminderControls
-  /** Something to say beside an option, such as what it would do in a combat simulation. */
   optionNote?: OptionNote
-  /** Shown below everything else the pane holds. */
   footer?: ReactNode
-  /**
-   * The unit's customisation (`paneCustomStats`): with `onChange`, while customise mode is on, the statline and each weapon
-   * change it in place; without, the figures it changes are marked, as an Enhancement's are.
-   */
+  /** With `onChange` the statline and weapons change in place; without, the changed figures are marked. */
   customStats?: { custom: CustomUnit; onChange?: (custom: CustomUnit) => void }
-  /** Told the bases the selected pick needs, for the model count beside the pane's title to show. */
   onBases?: (bases: PickBases | null) => void
   /** Whose in-battle picks the pane offers, as a list or an army in a battle, showing the profiles as each leaves them. */
   battleChoices?: string
@@ -117,10 +110,8 @@ type Props = {
 }
 
 /**
- * The controls a unit's wargear is chosen with, the first of which takes the focus when the loadout's pencil opens Edit:
- * menus and selects, the pressable option cards a choice of whole weapons uses, and the buttons of a counted option's
- * stepper, whose count is a plain number when it has no list of counts to pick from. Rule and profile buttons inside
- * the cards are plain buttons, so they never take it, and a menu's hidden form input is out of the tab order.
+ * What takes focus when the loadout's pencil opens Edit: menus, selects, pressable option cards and stepper buttons, but
+ * never the rule and profile buttons inside the cards or a menu's hidden input.
  */
 const WARGEAR_CONTROL = [
   '[aria-haspopup]',
@@ -135,13 +126,8 @@ const WARGEAR_CONTROL = [
   .join(', ')
 
 /**
- * What the selected unit is carrying.
- *
- * While building, a card per kind of model, the way a datasheet reads, and below them
- * whatever the unit chooses as a whole. Read-only, every gun the unit fires in one list
- * and the melee weapons by model, since each model fights with only one. Deciding which
- * of the two places a choice belongs to is this file's only real work — the controls themselves live in `LoadoutControls.tsx` and
- * the reasoning behind them in `loadoutModel.ts`.
+ * Built, a card per kind of model with the unit's own choices below; read, every gun in one list and the melee weapons
+ * by model, since each model fights with only one.
  */
 export function Loadout({
   catalogueId,
@@ -177,8 +163,8 @@ export function Loadout({
 }: Props) {
   const posthog = usePostHog()
   const capturedAt = useRef(0)
-  // The pencil leaves with Read, so the first wargear choice Edit draws in its place takes the focus. While a resized
-  // unit is still being priced its choices are disabled, so the focus waits for them; back in Read, it is dropped.
+  // The first wargear choice Edit draws in the pencil's place takes the focus, once the choices of a unit still being
+  // priced are enabled; back in Read, it is dropped.
   const wargear = useRef<HTMLDivElement>(null)
   const focusWargear = useRef(false)
   useEffect(() => {
@@ -197,11 +183,10 @@ export function Loadout({
   const ruleOwners = useMemo(() => givenRuleOwners ?? detachmentRuleOwners(catalogueId, faction), [givenRuleOwners, catalogueId, faction])
   const settledPicks = useSettled(picks)
 
-  // A pane that swapped units keeps nothing from the last one; one that only had a
-  // count changed keeps what it was showing, so the profiles do not blink.
+  // One that only had a count changed keeps what it was showing, so the profiles do not blink, while a swapped unit keeps nothing.
   const forSameUnit = (previousQuery?: { queryKey: readonly unknown[] }) => previousQuery?.queryKey[2] === unit?.entryId
-  // A pick with no catalogue datasheet, as a unit only VS Data defines, is asked for too: the server reads its views from
-  // its VS build alone (`vsOnlyLoadout`), and `unavailable` stands in only where that read has none.
+  // A unit only VS Data defines is asked for too: the server reads its views from its VS build alone (`vsOnlyLoadout`),
+  // and `unavailable` stands in only where that read has none.
   const request = loadoutDatasheetsQuery(
     catalogueId,
     unit?.entryId ?? '',
@@ -261,8 +246,8 @@ export function Loadout({
   }, [dataUpdatedAt, editable, picks.length, posthog, sheets])
   const { sheet: battleSheet, ...battle } = useBattleChoices({
     scope: battleChoices,
-    // The simulator reads a unit's choices from its list's Detachments and rules, so it asks with the list's book, as an
-    // allied unit's sheet is read with its own (`catalogueId`).
+    // The simulator reads a unit's choices from its list's Detachments and rules, so it asks with the list's book rather
+    // than an allied unit's own (`catalogueId`).
     catalogueId: listCatalogueId ?? catalogueId,
     entryId: unit?.entryId,
     detachmentIds: detachments,
@@ -285,7 +270,6 @@ export function Loadout({
   const vsUnit = useVsDataUnit(catalogueId, unit?.entryId ?? '', Boolean(unit?.entryId))
   // A wargear row shows one option, so it says each limit the option shares in full rather than pointing to the unit's list.
   const unitOptions = useMemo(() => (vsUnit ? optionsWithSharedLimits(vsUnit) : undefined), [vsUnit])
-  // A placeholder's carriers are the pick's before its last change, as while a resized pick's datasheet loads.
   usePickBases(
     onBases,
     unit,
@@ -294,14 +278,11 @@ export function Loadout({
     isPlaceholderData ? undefined : sheets,
     Boolean(pickIndex !== null && settledPicks[pickIndex]?.vs),
   )
-  // Every weapon the unit could take, priced and modified as this list would have
-  // it: an enhancement that adds to a weapon's Attacks is part of the choice, so it
-  // has to be visible before the choice is made rather than after.
+  // Priced and modified as this list would have it, so an enhancement that adds to a weapon's Attacks is visible before the choice is made.
   const availableSheet = useMemo(
     () => markedCustom(battleSheet(sheets?.available), printedSheets?.available),
     [battleSheet, markedCustom, printedSheets?.available, sheets?.available],
   )
-  // Customise mode's controls, which hang on the mode alone (`paneCustomStats`), never on whether the unit is customised.
   const onCustomChange = customStats?.onChange
   const customising = customisation && onCustomChange ? { custom: customisation, onChange: onCustomChange } : undefined
   const printedSheet = customising ? printedSheets?.selected : undefined
@@ -347,8 +328,8 @@ export function Loadout({
   const read = showOptions ? null : viewedWeapons(unit, weapons, sheet.profiles, { slotLabels })
   const half = standing?.half
   const melee = read && half ? held(weaponTotals(read.melee.flatMap((group) => group.weapons))) : []
-  // The kinds of model are the whole unit's, so a half lists its melee weapons together, each with its own count, and asks
-  // for a choice only where a model of its own has one, which nothing says where the list tells no models apart.
+  // A half lists its melee weapons together, each with its own count, since the kinds of model are the whole unit's, and
+  // asks for a choice only where a model of its own has one.
   const viewed =
     read && half
       ? {
@@ -370,15 +351,14 @@ export function Loadout({
   const { models, loose } = divide(unit)
   const cards = controlsOnly ? unit.models.filter((model) => model.rows.length || models.has(model)) : unit.models
   const pick = pickIndex === null ? undefined : picks[pickIndex]
-  // A VS Data pick saves every option's counts, and its models', as a BSData pick saves a group's spread.
   const saved = pick?.vs && unit && 'vs' in unit ? { ...pick.vs.options, [VS_MODELS]: pick.vs.models } : pick?.spreads
   // Read-only views list the unit's weapons by type, so only choices that are not wargear stay below them.
   const visibleLoose = showOptions
     ? loose
     : loose.filter((choice) => choice.kind && choice.options.some((option) => option.count || choice.chosen === option.id))
   const described = { weapons, abilities, rules }
-  // The unit's own choices: wargear it answers as a whole belongs with the loadout; Enhancements, upgrades and an
-  // allegiance are not wargear, so each has its own section.
+  // Wargear the unit answers as a whole belongs with the loadout, while Enhancements, upgrades and an allegiance each
+  // have their own section.
   const ordered = orderedChoices(visibleLoose, weapons)
   const wargearLoose = ordered.filter((choice) => !choice.kind && choice.key !== VS_ALLEGIANCE)
   const specialLoose = ordered.filter((choice) => choice.kind)
@@ -494,13 +474,10 @@ export function Loadout({
                 </div>
               )}
               {viewed ? (
-                // Read, a loadout is the weapons the unit holds under the headings building it uses, listed rather than chosen.
-                // Not a section of its own, so a model's card is the only section a weapon sits in.
                 <div>
                   <h2 className="rubric mb-3 flex items-center gap-1.5">
                     Loadout
                     {onEdit && unit.choices.some((choice) => !choice.kind && choice.key !== VS_ALLEGIANCE) ? (
-                      // Read lists the weapons rather than choosing them, so a unit with wargear to choose says where it can.
                       <EditPencil
                         label={`Choose ${unit.name} wargear`}
                         tooltip="Choose wargear in Edit"
@@ -527,8 +504,7 @@ export function Loadout({
                     {unit.models.length ? (
                       <div className="space-y-6">
                         {cards.map((model) =>
-                          // A VS Data pick's cards read as its choices, each in a box saying what it allows. A catalogue pick keeps
-                          // the card that counts each row.
+                          // A catalogue pick keeps the card that counts each row, where a VS Data pick's cards read as its choices.
                           editable && showOptions && !models.get(model) && drawsCounted(model, unit.choices) ? (
                             <ChoiceCard
                               key={model.members.map((member) => member.id).join('/')}
@@ -551,8 +527,7 @@ export function Loadout({
                             />
                           ) : (
                             <ModelCard
-                              // A datasheet can name two kinds of model the same, so what tells
-                              // the cards apart is the models they hold rather than the heading.
+                              // A datasheet can name two kinds of model the same, so what tells the cards apart is the models they hold.
                               key={model.members.map((member) => member.id).join('/')}
                               model={model}
                               models={unit.models}
@@ -631,12 +606,8 @@ export function Loadout({
 type Stood = { choice: LoadoutUnit['choices'][number]; option: LoadoutUnit['choices'][number]['options'][number] }
 
 /**
- * Which choices belong to a model's own card, and which to the unit as a whole.
- *
- * Every choice a model carries is drawn inside that model's card, so what is left
- * over belongs to the unit — and a group whose every option is a card of its own is
- * answered by those cards rather than asked again below them. One question, one
- * control, whichever of the two places it ends up in.
+ * A choice a model carries is drawn inside that model's card, and a group whose every option is a card of its own is
+ * answered by those cards rather than asked again below.
  */
 function divide(unit: LoadoutUnit): { models: Map<LoadoutModel, Stood>; loose: LoadoutUnit['choices'] } {
   const standingFor = (model: LoadoutModel): Stood | null => {
@@ -663,10 +634,7 @@ function divide(unit: LoadoutUnit): { models: Map<LoadoutModel, Stood>; loose: L
   return { models, loose }
 }
 
-/**
- * Weapons a unit carries with no choice, in the rows and under the Ranged and Melee headings a card with choices uses, so
- * every unit reads alike whether it has options or not; compact, each row is tagged and its profiles folded instead.
- */
+/** Uses the rows and headings of a card with choices, so every unit reads alike whether it has options or not. */
 function CarriedWeapons({
   weapons,
   abilities,
@@ -765,7 +733,7 @@ function MeleeByModel({
   )
 }
 
-/** The picks with the one at `index` as its datasheet prints it, its points and abilities kept, for the steppers' printed figures. */
+/** Keeps its points and abilities, for the steppers' printed figures. */
 function withoutCustomStats(picks: readonly RosterPick[], index: number): readonly RosterPick[] {
   const custom = picks[index]?.custom
   if (!custom?.units && !custom?.weapons) return picks

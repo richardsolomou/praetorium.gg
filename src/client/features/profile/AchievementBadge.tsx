@@ -1,7 +1,7 @@
 import { useId, type ReactNode } from 'react'
 import type { AchievementMetric, AchievementTier } from '../../../core/achievements'
 
-/** Each tier's metal as light, middle and shadow stops. */
+/** Light, middle and shadow stops. */
 export const METALS: Record<AchievementTier, readonly [string, string, string]> = {
   bronze: ['#e0a676', '#b07648', '#6e4428'],
   silver: ['#e9eff3', '#aab6bf', '#5f6b74'],
@@ -17,7 +17,6 @@ const star = (points: number, outer: number, inner: number) =>
     return `${index ? 'L' : 'M'}${(32 + radius * Math.cos(angle)).toFixed(2)} ${(32 + radius * Math.sin(angle)).toFixed(2)}`
   }).join('')}Z`
 
-/** A medal's outline grows with its tier: a disc, a hexagon, a studded octagon, then a sunburst. */
 const FRAMES: Record<AchievementTier, { outer: ReactNode; inner: ReactNode }> = {
   bronze: { outer: <circle cx="32" cy="32" r="28.5" />, inner: <circle cx="32" cy="32" r="23.5" /> },
   silver: {
@@ -33,7 +32,6 @@ const FRAMES: Record<AchievementTier, { outer: ReactNode; inner: ReactNode }> = 
 
 const stroke = { fill: 'none', stroke: 'currentColor', strokeLinecap: 'round', strokeLinejoin: 'round' } as const
 
-/** Leaves on an arc either side of the centre, the wreath a win is crowned with. */
 const wreath = [-1, 1].flatMap((side) =>
   [0, 1, 2, 3, 4].map((index) => {
     const angle = ((90 + side * (40 + index * 26)) * Math.PI) / 180
@@ -44,7 +42,7 @@ const wreath = [-1, 1].flatMap((side) =>
   }),
 )
 
-/** One emblem per series, drawn in the frame's inner field, about 20 to 44 on both axes. */
+/** Drawn in the frame's inner field, about 20 to 44 on both axes. */
 const EMBLEMS: Record<AchievementMetric, ReactNode> = {
   battles: <path d="m21 22 11 6.5L43 22M21 29.5 32 36l11-6.5M21 37l11 6.5L43 37" {...stroke} strokeLinecap="butt" strokeWidth="3" />,
   wins: (
@@ -308,11 +306,7 @@ const EMBLEMS: Record<AchievementMetric, ReactNode> = {
   ),
 }
 
-/**
- * One achievement's medal: its series' emblem struck in its tier's metal, with the count it needs on a
- * ribbon when that is more than one. Not yet earned, it is the same medal in grey, so a player can see
- * what there is to win. `glint` sweeps light across it once, for the moment it is earned.
- */
+/** Not yet earned, it is the same medal in grey; `glint` sweeps light across it once, for the moment it is earned. */
 export function AchievementBadge({
   metric,
   count,

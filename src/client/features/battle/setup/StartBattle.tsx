@@ -23,7 +23,6 @@ function startBlock(setup: BattleSetup): string | null {
   return null
 }
 
-/** Where the turn control sits once the battle runs: how much is in, and the one press that starts it. */
 export function StartBattle({ setup, className }: { setup: BattleSetup; className: string }) {
   const { items, left, standing } = setup
   const hydrated = useHydrated()
@@ -71,7 +70,6 @@ export function StartBattle({ setup, className }: { setup: BattleSetup; classNam
   )
 }
 
-/** Who takes the first turn, asked as the battle starts, and how it will be scored from there. */
 export function StartDialog({ setup }: { setup: BattleSetup }) {
   const { view, table, standing, openCount, send } = setup
   const queryClient = useQueryClient()
@@ -79,7 +77,7 @@ export function StartDialog({ setup }: { setup: BattleSetup }) {
   const [chosen, setChosen] = useState<number | null>(null)
   /** Whether the start is sent and not yet shown or refused. */
   const [sent, setSent] = useState(false)
-  /** Whether this question is the one still open, which the start's answer closes and no other. */
+  /** Whether this question is still open, which only the start's own answer closes. */
   const asking = useRef(false)
   useEffect(() => {
     asking.current = setup.dialog === 'start'
@@ -102,7 +100,6 @@ export function StartDialog({ setup }: { setup: BattleSetup }) {
       setSent(true)
       let shown = false
       const begun = () => {
-        // Once, and only this question: the player may have opened another dialog before the start shows or is answered.
         if (shown) return
         shown = true
         setSent(false)
@@ -115,8 +112,8 @@ export function StartDialog({ setup }: { setup: BattleSetup }) {
           ...(view.attackerId ? { attackerId: view.attackerId } : {}),
           missions: dealt ? 'dealt' : 'later',
         },
-        // Closed once the battle shows it began, on this device or by the service. A start refused before that finds the question
-        // open; one refused after it goes back to setup, where the page says why.
+        // A start refused before the battle shows it began finds the question open; one refused after goes
+        // back to setup, where the page says why.
         { shown: begun, complete: (appended) => (appended ? begun() : setSent(false)) },
       )
     },

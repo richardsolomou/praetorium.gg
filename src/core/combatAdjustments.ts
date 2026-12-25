@@ -4,7 +4,7 @@ import { combatSchema, rerollRank, type CombatInput, type CombatWeapon, type Dic
 const step = z.int().min(-10).max(10)
 const roll = z.int().min(2).max(6)
 
-/** Situational changes to one phase's attacks, from rules the datasheet and its switches do not already apply. */
+/** From rules the datasheet and its switches do not already apply. */
 const weaponAdjustmentSchema = z.object({
   skill: step.optional(),
   strength: step.optional(),
@@ -20,13 +20,12 @@ const weaponAdjustmentSchema = z.object({
 })
 export type WeaponAdjustment = z.infer<typeof weaponAdjustmentSchema>
 
-/** Situational changes to the defending unit, for both phases. */
 const targetAdjustmentSchema = z.object({
   toughness: step.optional(),
   save: step.optional(),
   invulnerable: roll.nullable().optional(),
   saveReroll: z.enum(['ones', 'failed']).optional(),
-  /** The defender's Command Re-roll on one failed save in each phase, which stacks with the attacker's own. */
+  /** One failed save in each phase, which stacks with the attacker's own Command Re-roll. */
   commandReroll: z.boolean().optional(),
   damageReduction: z.boolean().optional(),
   halveDamage: z.boolean().optional(),
@@ -37,7 +36,7 @@ export type TargetAdjustment = z.infer<typeof targetAdjustmentSchema>
 const attackAdjustmentSchema = combatSchema.shape.options.omit({ phase: true, snapShooting: true, targetableWithin: true }).partial()
 type AttackAdjustment = z.infer<typeof attackAdjustmentSchema>
 
-/** Situational extras layered over the datasheet and its rules; each combines the way the game combines two sources. */
+/** Layered over the datasheet and its rules, each combining the way the game combines two sources. */
 export const combatAdjustmentsSchema = z.object({
   all: attackAdjustmentSchema.optional(),
   ranged: attackAdjustmentSchema.optional(),
@@ -48,14 +47,14 @@ export const combatAdjustmentsSchema = z.object({
 })
 export type CombatAdjustments = z.infer<typeof combatAdjustmentsSchema>
 
-/** What an ability a player writes for a custom unit can grant: the simulator's own grants, picked from the schemas above. */
+/** What an ability a player writes for a custom unit can grant. */
 export const abilityGrantsSchema = z.object({
   ...weaponAdjustmentSchema.pick({ lethal: true, devastating: true, sustained: true, damageReroll: true }).shape,
   ...attackAdjustmentSchema.pick({ hitReroll: true, woundReroll: true }).shape,
   ...combatAdjustmentsSchema.pick({ feelNoPain: true }).shape,
 })
 
-/** A phase chooses its own grants, while numeric modifiers from both scopes cancel or accumulate. */
+/** A phase's own grants replace the shared ones, while numeric modifiers from both scopes add up. */
 export function combineAttackAdjustments(all: AttackAdjustment, phase: AttackAdjustment): AttackAdjustment {
   return {
     ...all,
@@ -102,7 +101,7 @@ export function adjustCombatWeapon(weapon: CombatWeapon, adjustment: WeaponAdjus
   }
 }
 
-/** Characteristic changes clamp to what a dice roll can use; an extra invulnerable save only ever improves the printed one. */
+/** Characteristics clamp to what a dice roll can use; an extra invulnerable save only ever improves the printed one. */
 export function adjustCombatTarget(target: CombatInput['target'], adjustment: TargetAdjustment): CombatInput['target'] {
   const extra = adjustment.invulnerable
   return {

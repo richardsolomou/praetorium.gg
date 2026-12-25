@@ -1,11 +1,9 @@
 name: VS Data verdicts
 
-# Prices and freezes every saved list in production's newest backup on main's snapshot and on a VS Data pin branch's,
-# and records the result as the `verdicts` check on the head it read at its start, so a later push gets no verdict.
-# Once main's catalogue no longer gives the branch its name, it compares nothing and records no verdict.
-# catalogue-publish.yml dispatches it once it pins the branch's snapshot. Only main's copy runs, in main-only, from main's
-# code: the branch gives its catalogue.json alone, read as data. The log is public, so the gates print only the names of
-# what changed, the steps that read players' lists print none of their errors, and nothing is uploaded.
+# Prices and freezes every saved list in production's newest backup on main's snapshot and on a VS Data pin branch's, and records
+# the `verdicts` check on the head it read at its start. Only main's copy and code run, in main-only: the branch gives its
+# catalogue.json alone, read as data. The log is public, so the gates print only the names of what changed, the steps that read
+# players' lists print none of their errors, and nothing is uploaded.
 on:
   workflow_dispatch:
     inputs:

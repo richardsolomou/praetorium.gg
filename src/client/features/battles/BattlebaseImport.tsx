@@ -6,7 +6,6 @@ import { TrackerImport, type TrackerImportProps } from './TrackerImport'
 type Linked = NonNullable<Awaited<ReturnType<typeof battlebaseAccount>>>
 type Details = { username: string }
 
-/** What a BattleBase import says and asks for; the rest runs as every tracker's import does. */
 const BATTLEBASE: Omit<TrackerImportProps<Linked, Details>, 'picker' | 'onBusy' | 'onDone'> = {
   source: 'battlebase',
   account: {
@@ -53,10 +52,6 @@ const BATTLEBASE: Omit<TrackerImportProps<Linked, Details>, 'picker' | 'onBusy' 
   ),
 }
 
-/**
- * Imports a player's finished BattleBase battles. The first import links the BattleBase account
- * once its tagline shows a code; every later one is a single press.
- */
 export function BattlebaseImport({ picker, onBusy, onDone }: { picker: ReactNode; onBusy: (busy: boolean) => void; onDone: () => void }) {
   return <TrackerImport {...BATTLEBASE} picker={picker} onBusy={onBusy} onDone={onDone} />
 }

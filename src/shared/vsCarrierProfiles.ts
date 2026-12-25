@@ -25,9 +25,8 @@ const LABELS = {
 } as const satisfies Partial<Record<keyof VsStatValues, string>>
 
 /**
- * A VS Data weapon line as a datasheet prints it, its skill the one its phase uses, and the targets it is limited to named
- * as the datasheet names a Hunter profile's, which `hunterTargets` reads: VS Data's "Melta Rifle - Hunter" against MONSTER
- * and VEHICLE prints as "Melta Rifle HUNTER:Monster/Vehicle".
+ * Its skill is the one its phase uses, and its targets are named as `hunterTargets` reads them:
+ * "Melta Rifle - Hunter" prints as "Melta Rifle HUNTER:Monster/Vehicle".
  */
 export const vsWeaponLineProfile = (line: WeaponLine): Datasheet['profiles'][number] => ({
   id: line.id,
@@ -42,17 +41,15 @@ export const vsWeaponLineProfile = (line: WeaponLine): Datasheet['profiles'][num
   ...(line.keywordRecords ? { keywordRecords: line.keywordRecords } : {}),
 })
 
-/** The weapon a VS Data record gives a model (`givenWeapon`), as a datasheet prints it, under the profile ID `id`. */
 export const vsGivenWeaponProfile = (id: string, { weapon, profile }: NonNullable<TextFacts['givenWeapon']>, glossary: readonly string[]) =>
   vsWeaponLineProfile({ keys: [], melee: profile.range === 'melee', values: vsWeaponValues(profile, glossary), id, name: weapon })
 
-/** The weapon lines VS Data prints for a datasheet, in its order. */
+/** In the order VS Data prints them. */
 function weaponLinesOf(index: VsProfilesIndex | undefined, catalogueId: string, entryId: string) {
   const unit = vsUnitOf(index, catalogueId, entryId)
   return (unit ? index?.lines[unit]?.weapons : undefined) ?? []
 }
 
-/** Carriers with each weapon firing the lines of the wargear it is, in the order of `lines`. */
 const firingLines = (carriers: readonly CombatCarrier[], lines: readonly WeaponLine[]): CombatCarrier[] =>
   carriers.map((carrier) => ({
     ...carrier,
@@ -63,10 +60,9 @@ const firingLines = (carriers: readonly CombatCarrier[], lines: readonly WeaponL
   }))
 
 /**
- * A VS pick's weapons as VS Data prints them, with each carried weapon firing the lines of the wargear it is. A line a
- * fight cannot read is left out: a Hunter mode VS Data gives no targets for, as the Indomitors' Melta Rifle's, and two of
- * one wargear's lines in a phase named alike and limited to the same targets, as a Deathwing chainfist's standard and
- * Hunter modes both named "Chainfist".
+ * Leaves out a line a fight cannot read: a Hunter mode with no targets, as the Indomitors' Melta
+ * Rifle's, and two of one wargear's lines in a phase named alike with the same targets, as a
+ * Deathwing chainfist's.
  */
 export function vsDataFiring(
   index: VsProfilesIndex | undefined,
@@ -85,9 +81,8 @@ export function vsDataFiring(
 }
 
 /**
- * A VS pick's weapons as the list builder shows them: every weapon line VS Data prints for the unit, in its order, and its
- * carriers with each weapon holding the lines of the wargear it is, which count it. Listing a weapon asks for no mode, so
- * it keeps the lines `vsDataFiring` leaves out. Null where VS Data prints no weapon lines for the unit.
+ * Listing a weapon asks for no mode, so it keeps the lines `vsDataFiring` leaves out; null where VS
+ * Data prints no weapon lines for the unit.
  */
 export function vsWeaponLines(
   index: VsProfilesIndex | undefined,
@@ -100,14 +95,9 @@ export function vsWeaponLines(
 }
 
 /**
- * VS Data's carriers, each holding an ability its datasheet prints a bearer line for standing on that line rather than on
- * its model's (`vsBearerLineId`). The line prints the change the ability makes, which the simulator then reads from it.
- *
- * A model no line is named for stands on a line the sheet splits from one several models share, as the Bullgryn's is
- * its Bone 'ead's too: on the line split off for a piece it bears, as many of it as it carries, else on the one line
- * split from, which it shares with whoever bears none. The sheet prints no such line where every model bears a piece
- * (`withVsShownCharacteristics`), as a Shas'ui with one Shield Drone beside a Shas'vre with two, so a model that bears
- * none of it there stands on the lines split from it (`vsSplitLineOf`).
+ * A bearer stands on the line printed for its piece, which holds the change the simulator then
+ * reads; a model no line is named for stands on a line split from one several models share, by the
+ * copies it carries, else on the line split from.
  */
 export function vsCarriersOnBearerLines(
   carriers: readonly CombatCarrier[],
@@ -115,7 +105,7 @@ export function vsCarriersOnBearerLines(
 ): CombatCarrier[] {
   const lines = profiles.filter((profile) => profile.type === 'Unit')
   const byId = new Set(lines.map((line) => line.id))
-  // The line a bearer line splits from, by the ID it extends (`vsBearerLineId`), whether or not the sheet still prints it.
+  // Whether or not the sheet still prints the line it extends (`vsBearerLineId`).
   const splitFrom = (line: Datasheet['profiles'][number]) => {
     const at = line.id.indexOf(`|${vsAbilityId('')}`)
     return at > 0 ? line.id.slice(0, at) : undefined
@@ -123,7 +113,6 @@ export function vsCarriersOnBearerLines(
   const bases = [...new Set(lines.flatMap((line) => splitFrom(line) ?? []))]
   return carriers.map((carrier) => {
     if (carrier.modelProfileIds) return carrier
-    // Each ability held as the line split off for its bearers holds it, with the copies they carry (`vsHeldCopies`).
     const borne = Object.entries(carrier.abilities ?? {}).flatMap(([ability, count]) =>
       count > 0 ? [vsHeldCopies(ability, carrier.copies?.[ability])] : [],
     )
@@ -133,8 +122,9 @@ export function vsCarriersOnBearerLines(
     if (own.length || bases.length !== 1) return carrier
     const from = bases[0]!
     const unsplit = byId.has(from) ? from : undefined
-    // With the line split from gone, a carrier no line is named for may be a model of another line the sheet prints, so it
-    // stands on the lines split from it only where they are all the sheet prints; else `vsOnlyCarriers` places it by model.
+    // With the line split from gone, a carrier no line is named for may be a model of another line,
+    // so it stands on the split lines only where they are all the sheet prints; else
+    // `vsOnlyCarriers` places it by model.
     if (!unsplit && !lines.every((line) => line.id.startsWith(`${from}|`))) return carrier
     const base = vsSplitLineOf(from, borne, [...byId], unsplit)
     return base ? { ...carrier, modelProfileIds: [base] } : carrier
@@ -142,11 +132,9 @@ export function vsCarriersOnBearerLines(
 }
 
 /**
- * The line a carrier holding `held` (`vsHeldCopies`) stands on among those split from the line `lineId` (`vsBearerLineId`):
- * the one for what it holds, else `unsplit`. A sheet that no longer prints the line itself, since every model of it bears
- * some count of a piece (`withVsShownCharacteristics`), leaves the first line split from it, the fewest copies of that
- * piece, for a carrier its build holds none on: a Shas'ui whose Shield Drone `vsBuiltUnit` stacked on the other Shas'ui
- * once one swapped a weapon, though the sheet counts each with one.
+ * A sheet whose every model bears a piece no longer prints the line itself, so a carrier its build
+ * holds none on takes the first line split from it, the fewest copies: `vsBuiltUnit` can stack a
+ * second Shield Drone on another Shas'ui though the sheet counts each with one.
  */
 export function vsSplitLineOf(lineId: string, held: readonly string[], ids: readonly string[], unsplit?: string) {
   const split = ids.filter((id) => id.startsWith(`${lineId}|`))
@@ -154,9 +142,8 @@ export function vsSplitLineOf(lineId: string, held: readonly string[], ids: read
 }
 
 /**
- * Carriers standing on a line the shown sheet no longer prints (`withVsShownCharacteristics`), each moved to the line
- * split from it for what it holds (`vsSplitLineOf`), as the builder's loadout places a VS pick's on its lines before the
- * sheet splits them for a Shas'ui with one Shield Drone and a Shas'vre with two.
+ * The builder's loadout places a VS pick's carriers before the sheet splits its lines
+ * (`withVsShownCharacteristics`).
  */
 export function vsCarriersOnShownLines(carriers: readonly CombatCarrier[], profiles: readonly Datasheet['profiles'][number][]) {
   const ids = profiles.filter((profile) => profile.type === 'Unit').map((profile) => profile.id)
@@ -172,13 +159,12 @@ export function vsCarriersOnShownLines(carriers: readonly CombatCarrier[], profi
   })
 }
 
-/** The characteristics a VS Data stat line prints, by the names a datasheet's Unit profile gives them. */
+/** By the names a datasheet's Unit profile gives them. */
 const UNIT_NAMES = { movement: 'M', toughness: 'T', save: 'Sv', wounds: 'W', leadership: 'LD', 'objective-control': 'OC' } as const
 
-/** A VS Data ability's changes to its holders' characteristics, under the name a line credits them to. */
+/** `source` is the name a line credits the changes to. */
 export type VsCharacteristicGrant = { source: string; changes: readonly CharacteristicChange[] }
 
-/** VS Data's own changes to its holders' characteristics for an ability a VS pick's carriers hold (`vsAbilityId`). */
 export const vsCharacteristicGrants =
   (loaded: { vsRoster?: VsRosterData }) =>
   (ability: string): VsCharacteristicGrant | undefined => {
@@ -188,11 +174,9 @@ export const vsCharacteristicGrants =
   }
 
 /**
- * A VS pick's models defending on VS Data's own stat lines, each placed by its VS Data model ID on the line naming it, or
- * on the one line a unit with a single line prints for every model, with the invulnerable save the line gives every
- * attack. A change VS Data's `grants` make for the whole unit reaches every line, and one only its bearers gain stands its
- * bearers on a line of their own (`vsBearerLineId`). Null where a model stands on no line, or a line's save holds only
- * against some attacks or under a condition, which leave the unit to the catalogue's lines and `withVsDataSaves`.
+ * Placed by VS Data model ID, or on the one line a single-line unit prints; null where a model
+ * stands on no line, or a save holds only against some attacks or under a condition, which leave
+ * the unit to the catalogue's lines.
  */
 export function vsDefenderLines(
   index: VsProfilesIndex | undefined,
@@ -215,8 +199,7 @@ export function vsDefenderLines(
     })
   const held = [...new Map(carriers.flatMap(heldBy).map((grant) => [grant.ability, grant])).values()]
   const lineId = (line: (typeof lines)[number]) => `vs:${line.id}`
-  // The line's values with every held change made for the unit, and those only its bearers gain where `bearing` holds them,
-  // as many times as it gives the copies they carry.
+  // `bearing` holds the copies of each change its bearers carry, which is made that many times.
   const granted = (line: (typeof lines)[number], bearing: ReadonlyMap<string, number> = new Map()) => {
     const save = Math.min(...line.saves.map((candidate) => candidate.roll))
     const values = [
@@ -241,7 +224,8 @@ export function vsDefenderLines(
     if (!line) return carrier
     const borne = heldBy(carrier).filter((grant) => grant.changes.some((change) => change.bearerOnly))
     if (!borne.length) return { ...carrier, defenceProfileIds: [lineId(line)] }
-    // Bearers of more copies of a piece stand on a line of their own, as a Shas'ui with two Shield Drones.
+    // Bearers of more copies of a piece stand on a line of their own, as a Shas'ui with two Shield
+    // Drones.
     const copies = (grant: (typeof borne)[number]) => carrier.copies?.[grant.ability] ?? 1
     const id = borne.reduce((at, grant) => vsBearerLineId(at, vsHeldCopies(grant.ability, copies(grant))), lineId(line))
     if (!profiles.has(id))
@@ -256,14 +240,13 @@ export function vsDefenderLines(
   return { profiles: [...profiles.values()], carriers: standing }
 }
 
-/** The characteristics a defender's line is read for (`combatTarget`). */
+/** As `combatTarget` reads. */
 const DEFENCE_KINDS = new Set(['toughness', 'save', 'wounds', 'invulnerable-save'])
 
 /**
- * A VS pick defending on VS Data's own stat lines (`vsDefenderLines`), its models placed on them by their VS Data IDs,
- * as its sheet's `defence`; the sheet's own lines stay the catalogue's. A sheet whose lines print a change the roster
- * credits to a characteristic a defender is read for, as wargear's Wounds or a granted save, defends on them instead,
- * since VS Data's lines print none of those yet.
+ * The sheet's own lines stay, and defend instead where they print a change the roster credits to
+ * one of `DEFENCE_KINDS`, as wargear's Wounds or a granted save, which VS Data's lines print none
+ * of.
  */
 export function onVsLines(
   index: VsProfilesIndex | undefined,
@@ -275,7 +258,8 @@ export function onVsLines(
   const units = fielded.sheet.profiles.filter((profile) => profile.type === 'Unit')
   const defends = (name: string) => DEFENCE_KINDS.has(datasheetCharacteristicKind(name))
   const credit = (source: string) => plainQuotes(source).toLowerCase()
-  // A change VS Data's own grants make is made again on its lines; any other credit is the roster's, which they lack.
+  // A change VS Data's own grants make is made again on its lines; any other credit is the
+  // roster's, which they lack.
   const granted = new Set(
     fielded.carriers.flatMap((carrier) =>
       Object.entries(carrier.abilities ?? {}).flatMap(([ability, count]) => {

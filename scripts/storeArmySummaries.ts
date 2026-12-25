@@ -25,18 +25,10 @@ import { calculateRosterAssessment, savedRosterPriceInput } from '../src/shared/
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 
 /**
- * Checks the summaries of every public list on the current rules version or one before it, and of every army a finished
- * public battle fielded on any, which the server stores itself (`src/server/armySummaries.ts`). `--check` prices each list
- * here as the server does, under the fingerprint it is stored under (its pricing input, or a battle's army's log revision
- * and prices), stores nothing, and prints, per rules version, how many stored summaries differ from today's, are missing or
- * were priced from other input, and how many stored rows no list read here owns (extra), exiting non-zero unless the first
- * three are 0, and, with `--all`, extra and lists it could not store (a battle that changed while it was read) too. A list
- * on the current version is stored once Discover next reads it, so one saved or repriced since counts as not stored yet,
- * which fails only `--all`. Both print counts only, never a list, player or ID.
- *
- * `--all` takes every public list whatever its version, and without `--check` stores them, to verify the store and the
- * check on a throwaway copy of production. Never run it against production: it stores previews' lists too, which the
- * server never reads.
+ * Checks the army summaries the server stores (`src/server/armySummaries.ts`) and prints counts only. `--check` stores nothing
+ * and fails on a summary that differs, is missing or was priced from other input; `--check --all` also on extra rows and lists
+ * it could not store, and on lists merely saved since Discover last read them. `--all` alone stores every public list, previews'
+ * included, which the server never reads: never run it against production.
  *
  *   DATABASE_URL=… pnpm exec tsx scripts/storeArmySummaries.ts <catalogue directory> --check [--all]
  *   DATABASE_URL=<copy> pnpm exec tsx scripts/storeArmySummaries.ts <catalogue directory> --all

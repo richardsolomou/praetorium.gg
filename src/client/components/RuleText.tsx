@@ -19,11 +19,8 @@ const components: Components = {
 }
 
 /**
- * Source prose as the Markdown the page draws.
- *
- * The catalogues underline the odd word with `<ins>`, which says nothing this page
- * renders, so the words inside it stay and the tag goes — unread, it would print
- * itself in the middle of a sentence.
+ * The catalogues underline the odd word with `<ins>`, which this page would print as text, so the tag goes and its
+ * words stay.
  */
 export function ruleMarkdown(text: string) {
   return printedBullets(
@@ -36,13 +33,12 @@ export function ruleMarkdown(text: string) {
 
 /** A square the catalogues print after other words on a line, where a quote or bold run opening the line does not count. */
 const RUN_IN_BULLET = /(?<=\S)(?<!^[^\S\n]*(?:[‘'"“]|\*\*))[^\S\n]*([■▪•▫◦])(?=[^\S\n])/gm
-/** A line the catalogues open with a printed square, their bullet: how deep it is indented, and the quote or bold run it opens. */
+/** Captures how deep the bullet is indented, and the quote or bold run it opens. */
 const PRINTED_BULLET = /^( *)([‘'"“]|\*\*)?[■▪•▫◦][ \t\u00a0]*(?=\S)/
 
 /**
- * The catalogues' printed bullets as Markdown's. A wargear option lists its choices along
- * one line, so each square there starts a bullet of its own. A bullet never continues onto
- * an unindented line, so such a line is the prose after the list rather than more of its last item.
+ * A wargear option lists its choices along one line, so each square starts its own bullet, and an unindented line after
+ * one is prose rather than more of its last item.
  */
 function printedBullets(text: string) {
   const lines = text.replaceAll(RUN_IN_BULLET, '\n$1').split('\n')
@@ -57,19 +53,12 @@ function printedBullets(text: string) {
     .join('\n')
 }
 
-/** A table, and the prose either side of it. Markdown has no table this source's rows fit. */
+/** Markdown has no table this source's rows fit. */
 const TABLE = /<table>[^]*?(?:<\/table>|$)/g
 
 type RuleSegment = { kind: 'markdown' | 'table'; text: string }
 
-/**
- * The prose a page draws as Markdown, and the tables it cannot.
- *
- * A card that rolls on a table writes it as the source's own rows, which the reader
- * in `ruleMarkup` already knows how to draw. Those rows stay whole here and the
- * words around them are read as Markdown, so neither reading has to answer for the
- * other.
- */
+/** Tables stay whole for the `ruleMarkup` reader, and the words around them are read as Markdown. */
 export function ruleSegments(text: string): RuleSegment[] {
   const segments: RuleSegment[] = []
   let read = 0
@@ -87,19 +76,16 @@ export function ruleSegments(text: string): RuleSegment[] {
 }
 
 /**
- * A rule as a reader sees it. Praetorium never shows a source's own wording: a rule the source prints, which
- * the text names by token, shows its owner's VS Data summary of its name or nothing at all. `authored` marks words the
- * app writes itself. A rule that names its VS Data record (`vsDataId`) shows that record's summary first, and reads by
- * its name only where the rules version has none, as an older saved answer's record may not be published.
+ * Never shows a source's own wording: a rule the text names by token shows its VS Data summary or nothing, `authored`
+ * marks the app's own words, and `vsDataId` is read before the name.
  */
 export function RuleText({
   vsDataId,
   catalogueId,
   ...rule
 }: RuleTextProps & {
-  /** The VS Data record the rule is, read before its words or its name. */
   vsDataId?: string
-  /** The catalogue whose rules version `vsDataId` is read in; else the `DatasheetUnit` owner's around it. */
+  /** Else the `DatasheetUnit` owner's around it. */
   catalogueId?: string
 }) {
   const owner = useContext(DatasheetUnit)
@@ -122,15 +108,13 @@ type RuleTextProps = {
   rules?: KeywordRule[]
   className?: string
   authored?: boolean
-  /** What shows where the rule has no summary and no words of the app's own. */
   fallback?: ReactNode
-  /** The ability's name, which finds its summary through the datasheet around it where its text alone does not. */
+  /** Finds the summary through the datasheet around it where the text alone does not. */
   name?: string
-  /** The ability's BSData profile id, which VS Data may alias it by. */
+  /** The BSData profile id, which VS Data may alias the ability by. */
   abilityId?: string
 }
 
-/** A rule by its words: its owner's record of its name where the source prints them, or the app's own Markdown. */
 function WordedRule({ text, rules = noRules, className, authored = false, name, abilityId, fallback }: RuleTextProps) {
   // A rule with no text of its own, such as a core ability a faction lists, is VS Data's rule of its name too.
   if (hasTextTokens(text) || (!text && name))
@@ -138,7 +122,6 @@ function WordedRule({ text, rules = noRules, className, authored = false, name, 
   return authored ? <RuleTextBody text={text} rules={rules} className={className} /> : fallback
 }
 
-/** A rule VS Data publishes, by its VS Data id in the rules version `catalogueId` is of. */
 export function SummaryById({
   catalogueId,
   id,
@@ -150,14 +133,13 @@ export function SummaryById({
   catalogueId: string
   id: string
   className?: string
-  /** What shows where it has no summary, as where its rules version could not be read. */
   fallback?: ReactNode
   /**
-   * What shows where its rules version, and the current one, were read and publish no such record, as the words an older
-   * answer names it by: never where the read failed, as the record may be there. `fallback` where not given.
+   * Shown only when its rules version and the current one were read and publish no such record, never where the read
+   * failed; `fallback` where not given.
    */
   unpublished?: ReactNode
-  /** Whether the abilities it names open their own summaries, which one shown in a tooltip does not. */
+  /** A summary shown in a tooltip does not open others. */
   abilities?: boolean
 }) {
   const read = useVsDataSummaryRead(catalogueId, id)
@@ -167,7 +149,7 @@ export function SummaryById({
   return unpublished === undefined ? fallback : unpublished
 }
 
-/** A rule the catalogue prints no text for, by its owner's VS Data record of its exact name inside `DatasheetUnit`. */
+/** Needs a `DatasheetUnit` around it. */
 export function SummaryByName({ name, className, fallback = null }: { name: string; className?: string; fallback?: ReactNode }) {
   const summary = useUnitAbilitySummary(name, true)
   if (summary === undefined) return <RuleSummarySkeleton className={className} />

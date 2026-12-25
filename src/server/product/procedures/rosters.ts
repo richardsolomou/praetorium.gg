@@ -63,7 +63,6 @@ export const rosterById = readProcedure({ id: t.string() }, async (tx, { id }) =
   return await tx.db.rosters.id.find(id)
 })
 
-/** The full rows of these rosters, in the order given. */
 async function rostersInOrder(ctx: Context, ids: readonly string[]) {
   const found = new Map((await ctx.db.rosters.id.filterAny(ids)).map((row) => [row.id, row]))
   return ids.flatMap((id) => found.get(id) ?? [])
@@ -96,8 +95,7 @@ export const discoverRosters = readProcedure({ payload: t.string() }, async (tx,
   const { audience, viewerId, inPointsRangeUnder } = query
   if (audience === 'friends' && !viewerId) throw new SenderError('Invalid roster discovery')
   const outside = inPointsRangeUnder ? await outsidePointsRange(tx, inPointsRangeUnder) : null
-  // A list with a custom unit stays on its owner's profile and link but is never discovered, counted or trending. Friends
-  // still see each other's Combat Patrols.
+  // A list with a custom unit is never discovered, counted or trending, though friends still see each other's Combat Patrols.
   const rows = (await tx.db.rosterHeaders.visibility.filter('public'))
     .filter((row) => !row.hasCustomUnits && !outside?.has(row.id) && !(audience === 'public' && takesPatrol(row)))
     .map((row) => ({ ...row, createdAt: safeNumber(row.createdAt), updatedAt: safeNumber(row.updatedAt) }))
@@ -110,10 +108,7 @@ export const discoverRosters = readProcedure({ payload: t.string() }, async (tx,
 })
 
 /**
- * Every public roster `discoverRosters` lists for a signed-out reader, by ID, most recently saved first, for a reader of
- * them all to take a batch at a time with `discoverableRostersByIds`: a page of `discoverRosters` reads every public
- * roster's columns to find its own. `version` is the transaction that last wrote the row, so a reader that kept what it
- * read at one version has it still: `updatedAt` stays when a roster's translations rewrite its picks.
+ * `version` is the transaction that last wrote the row, since `updatedAt` stays when a roster's translations rewrite its picks.
  */
 export const discoverableRosterVersions = readProcedure({}, async (tx) => {
   const rows = await tx.sql
@@ -131,15 +126,11 @@ export const discoverableRostersByIds = readProcedure({ ids: t.array(t.string())
   return (await rostersInOrder(tx, ids)).filter((row) => row.visibility === 'public' && !row.hasCustomUnits && !takesPatrol(row))
 })
 
-/** The revision a stored price's catalogue prices under now, read from `revisions` by its catalogue's ID. */
 const currentRevision = (revisions: PriceRevisions) => sql`(${JSON.stringify(revisions)}::jsonb ->> ${rosterPrices.catalogueId})`
 
 /**
- * The public rosters whose stored price answers for their current version and picks under their catalogue's current
- * revision and falls outside the points range Discover shows (`spendsItsPoints`, in the same tenths): under 90% or over
- * 110% of their points cap, or unpriceable. A roster with no such price is not here, so its reader prices it and checks it
- * itself. The picks are compared here, not in SQL: a release without this table can rewrite a roster's picks at the same
- * version, as its translations do, and only the fingerprint the price was stored with shows that.
+ * Compares picks here, not in SQL, since a release without this table can rewrite a roster's picks at the same version and only
+ * the price's fingerprint shows that.
  */
 async function outsidePointsRange(tx: Context, revisions: PriceRevisions) {
   // In bigint, as ten times a price or eleven times a cap can pass the integer columns' range.
@@ -159,10 +150,7 @@ async function outsidePointsRange(tx: Context, revisions: PriceRevisions) {
   return new Set(found.flatMap((row) => (answers(row) ? [row.roster.id] : [])))
 }
 
-/**
- * Whether a stored price still answers for its roster as its reader would take it: priced from these picks on this
- * roster's own catalogue, whose revision is the one checked. Picks that no longer read leave the roster to its reader.
- */
+/** Picks that no longer read leave the roster to its reader. */
 function answers({ roster, input, catalogueId }: { roster: typeof rosters.$inferSelect; input: string; catalogueId: string }) {
   try {
     return catalogueId === roster.catalogueId && pricedInput(roster) === input
@@ -171,10 +159,7 @@ function answers({ roster, input, catalogueId }: { roster: typeof rosters.$infer
   }
 }
 
-/**
- * The stored prices of these rosters priced at each one's current version: of public rosters for anybody, and of a
- * signed-in reader's own at any visibility. The reader checks each one's revision, which only it can read.
- */
+/** The reader checks each price's revision, which only it can read. */
 export const lookUpRosterPrices = readProcedure({ lookup: t.string() }, async (tx, input) => {
   const { ids, viewerId } = decodePayload(rosterPriceLookupSchema, input.lookup, 'Invalid roster prices')
   if (!ids.length) return []
@@ -198,15 +183,10 @@ export const lookUpRosterPrices = readProcedure({ lookup: t.string() }, async (t
     .where(and(inArray(rosterPrices.rosterId, ids), readable))
 })
 
-/** What a price of this stored roster must have been priced from (`pricingFingerprint`), read as the server reads it. */
 const pricedInput = (roster: typeof rosters.$inferSelect) =>
   pricingFingerprint(rosterFromRow(productValue(roster) as Parameters<typeof rosterFromRow>[0]), null)
 
-/**
- * Stores each price whose roster is still its owner's, at the version and with the picks it was priced from; one deleted,
- * saved, or given its translations since is left out. The rosters are read for share, so a delete or a translation racing
- * this write waits for it and then deletes what it wrote.
- */
+/** Reads the rosters for share, so a delete or a translation racing this write waits for it and then deletes what it wrote. */
 export const storeRosterPrices = procedure({ rows: t.string() }, async (tx, input) => {
   const rows = decodePayload(storedRosterPriceSchema.array().max(ROSTER_PRICES_MAX), input.rows, 'Invalid roster prices')
   if (!rows.length) return
@@ -248,7 +228,7 @@ export const storeRosterPrices = procedure({ rows: t.string() }, async (tx, inpu
     })
 })
 
-/** Deletes each stored price whose roster is gone, as a release without this table's cleanup leaves when it deletes one. */
+/** A release without this table's cleanup leaves these when it deletes a roster. */
 export const deleteOrphanRosterPrices = procedure({}, async (tx) => {
   const gone = await tx.sql
     .delete(rosterPrices)
@@ -258,9 +238,8 @@ export const deleteOrphanRosterPrices = procedure({}, async (tx) => {
 })
 
 /**
- * Up to `limit` rosters after `after` by ID, public ones or every other, with no stored price at their version, or one
- * priced on a catalogue whose revision in `revisions` has moved since or that `revisions` no longer names, as when its
- * book folded into another rules version, for the background repricing to price.
+ * A price also counts as missing when `revisions` no longer names its catalogue, as when its book folded into another rules
+ * version.
  */
 export const unpricedRosters = readProcedure({ query: t.string() }, async (tx, input) => {
   const { revisions, publicOnly, after, limit } = decodePayload(unpricedRostersSchema, input.query, 'Invalid roster query')
@@ -372,7 +351,6 @@ export function nextVersion(current: StoredRoster | null, now: bigint) {
   return current && current.updatedAt >= now ? current.updatedAt + 1n : now
 }
 
-/** Every reader's deployment plans for a roster, which place nothing once it is gone. */
 export async function deleteRosterPlans(ctx: Context, rosterId: string) {
   for (const plan of await ctx.db.deploymentPlans.rosterId.filter(rosterId)) await touchProduct(ctx, plan.userId, 'deployment-plans')
   await ctx.db.deploymentPlans.rosterId.delete(rosterId)
@@ -425,10 +403,7 @@ export function lockedEdit(current: StoredRoster | null, input: ReturnType<typeo
     : null
 }
 
-/**
- * The group a new variant joins, so variants of variants stay one flat group. A group outlives
- * its deleted base, so a device may still name it by the id its remaining members store.
- */
+/** A group outlives its deleted base, so a device may still name it by the id its remaining members store. */
 export async function variantGroupOf(tx: Context, userId: string, baseRosterId: string) {
   const base = await tx.db.rosters.id.find(baseRosterId)
   if (base) return base.userId === userId ? (base.baseRosterId ?? base.id) : null
@@ -436,9 +411,8 @@ export async function variantGroupOf(tx: Context, userId: string, baseRosterId: 
 }
 
 /**
- * A save from an app that can't read Combat Patrols, which shows one as a list with a single unavailable unit and no
- * points: removing that unit, changing the setup or adding units there would destroy the list, so only the name and what
- * else says nothing of the force are taken.
+ * An app that can't read Combat Patrols shows one as a single unavailable unit, so taking its picks or setup would destroy the
+ * list.
  */
 const withStoredPatrol = (current: StoredRoster, input: ReturnType<typeof parseRoster>) => ({
   ...input,
@@ -457,11 +431,8 @@ const withStoredPatrol = (current: StoredRoster, input: ReturnType<typeof parseR
 })
 
 /**
- * A save of a stored roster with each pick's record as the roster stores it in this transaction (`picksHoldingRecords`),
- * so a record the capture wrote after the server read the roster is kept, and a locked list saved unchanged still is.
- * A save from a client that can't read customisations keeps each unit's stored one (`picksKeepingCustom`), and one from a
- * client that can't read the abilities they take away keeps those (`picksKeepingRemoved`), both checked before the lock,
- * so it neither drops one nor reads as an edit of a locked list.
+ * Restored before the lock check, so a save from a client that can't read records, customisations or removed abilities neither
+ * drops them nor reads as an edit of a locked list.
  */
 function withStoredRecords(current: StoredRoster | null, input: ReturnType<typeof parseRoster>) {
   if (!current) return input
@@ -476,8 +447,8 @@ export async function saveRosterIn(tx: Context, sent: ReturnType<typeof parseRos
   if (current?.userId !== undefined && current.userId !== sent.userId) return 'forbidden'
   const input = withStoredRecords(current, sent)
   if (lockedEdit(current, input)) return 'locked'
-  // A moved choice can add to a spread past what the reader takes. Checked here rather than in the parser, so a sync's
-  // delete or replay of the same list still goes through.
+  // A moved choice can add to a spread past what the reader takes; checked here, not in the parser, so a sync's delete or replay
+  // of the list still goes through.
   if (input.picksMoved && (input.picks.length > 1_000_000 || !picksSchema.safeParse(JSON.parse(input.picks)).success))
     throw new SenderError('Invalid roster')
   // Records a capture stored after the parser checked the sent picks can still take them past its limit.
@@ -532,8 +503,7 @@ export async function saveRosterIn(tx: Context, sent: ReturnType<typeof parseRos
 export const saveRoster = procedure({ payload: t.string() }, async (tx, { payload }) => {
   if (payload.length > 1_200_000) throw new SenderError('Roster is too large')
   const input = parseRoster(payload)
-  // In the save's own transaction, so an edit the player makes after the read a save was written against is never
-  // overwritten by it. A roster not saved yet, or another player's, falls through to `saveRosterIn`.
+  // Checked in the save's own transaction, so an edit made after the read this save was written against is never overwritten.
   if (input.expectedUpdatedAt !== undefined) {
     const current = await tx.db.rosters.id.find(input.id)
     if (current?.userId === input.userId && safeNumber(current.updatedAt) !== input.expectedUpdatedAt) return 'stale'
@@ -616,7 +586,7 @@ export const setRosterArchived = procedure(
   (tx, { id, userId, archived, now }) => updateOwnedRoster(tx, id, userId, now, { archived }),
 )
 
-/** Records the owner's No thanks to making a roster public; it is not an edit, so the roster keeps its version. */
+/** Not an edit, so the roster keeps its version. */
 export const declineRosterSharing = procedure({ id: t.string(), userId: t.string() }, async (tx, { id, userId }) => {
   const current = await ownedRoster(tx, id, userId)
   if (!current) return false
@@ -628,10 +598,8 @@ export const declineRosterSharing = procedure({ id: t.string(), userId: t.string
 })
 
 /**
- * Stores the frozen translations the server serves a roster saved before them as its picks' own `vs`, before a write
- * moves its version past them: the same loadout, so not an edit, and the roster keeps its version and its lock. Nothing
- * changes when the roster moved on since the server read it, a migration's rewrite of its picks included, which keeps
- * the version.
+ * The same loadout, so not an edit: the roster keeps its version and lock, and nothing changes when it moved on since the server
+ * read it.
  */
 export const keepRosterTranslations = procedure(
   { id: t.string(), userId: t.string(), picks: t.string(), read: t.string(), updatedAt: t.u64() },
@@ -650,10 +618,7 @@ export const keepRosterTranslations = procedure(
   },
 )
 
-/**
- * Takes a roster out of its variant group so it stands on its own. A base that leaves hands the group to its oldest
- * remaining member, which every other variant then points at, since the group is keyed by the base's id.
- */
+/** A base that leaves hands the group to its oldest remaining member, since the group is keyed by the base's id. */
 export const splitRosterVariant = procedure({ id: t.string(), userId: t.string(), now: t.u64() }, async (tx, { id, userId, now }) => {
   const roster = await ownedRoster(tx, id, userId)
   if (!roster) return false
@@ -672,10 +637,7 @@ export const splitRosterVariant = procedure({ id: t.string(), userId: t.string()
   return true
 })
 
-/**
- * Applies one library action to every roster in the batch, or to none when one is not the player's. Each roster goes
- * through the same write as its single action; the answer is each roster's new version.
- */
+/** Changes nothing when one roster is not the player's. */
 export const changeRosters = procedure(
   { ids: t.array(t.string()), userId: t.string(), action: t.string(), now: t.u64() },
   async (tx, { ids, userId, action, now }) => {
@@ -723,7 +685,6 @@ export const lendRoster = procedure(
   },
 )
 
-/** The owner revokes a loan, or the borrower hands it back. */
 export const endRosterLoan = procedure(
   { rosterId: t.string(), userId: t.string(), borrowerId: t.string() },
   async (tx, { rosterId, userId, borrowerId }) => {
@@ -742,7 +703,6 @@ export const rosterLoansByRoster = readProcedure({ rosterId: t.string(), ownerId
   return loans
 })
 
-/** A roster its owner may field, or a friend may field through an active loan. */
 export const usableRoster = readProcedure({ id: t.string(), userId: t.string() }, async (tx, { id, userId }) => {
   const row = await tx.db.rosters.id.find(id)
   if (!row || !userId) return null
@@ -926,7 +886,7 @@ export const setCollectionPhoto = procedure({ userId: t.string(), entryId: t.str
   addCollectionPhoto(ctx, { ...input, shows: input.entryId }),
 )
 
-/** A photo kept with one collection row but filed under a datasheet its models also count as, so that datasheet's gallery shows it. */
+/** The photo stays with its own collection row, but the gallery of the datasheet it is filed under shows it. */
 export const setCollectionPhotoAs = procedure(
   { userId: t.string(), entryId: t.string(), shows: t.string(), photoId: t.string(), at: t.u64() },
   (ctx, input) => addCollectionPhoto(ctx, input),
@@ -950,7 +910,6 @@ export async function addCollectionPhoto(
   touchAdmin(ctx)
 }
 
-/** The owner's removal of one of their photos; another player's photo is left alone. */
 export const removeCollectionPhoto = procedure({ userId: t.string(), photoId: t.string() }, async (ctx, { userId, photoId }) => {
   const photo = await ctx.db.collectionPhotos.photoId.find(photoId)
   if (photo?.userId !== userId) return
@@ -958,24 +917,21 @@ export const removeCollectionPhoto = procedure({ userId: t.string(), photoId: t.
   await touchCollection(ctx, userId)
 })
 
-/** The photo's owner while it may be shown to `viewerId`. */
 export const collectionPhoto = readProcedure({ photoId: t.string(), viewerId: t.option(t.string()) }, async (tx, { photoId, viewerId }) => {
   const row = await tx.db.collectionPhotos.photoId.find(photoId)
   return row && photoShown(row, viewerId) ? { userId: row.userId, entryId: row.entryId } : null
 })
 
-/** The photo's owner whatever its visibility, for an administrator reviewing it. */
+/** Answers whatever the photo's visibility, for an administrator reviewing it. */
 export const collectionPhotoForAdmin = readProcedure({ photoId: t.string() }, async (tx, { photoId }) => {
   const row = await tx.db.collectionPhotos.photoId.find(photoId)
   return row ? { userId: row.userId, entryId: row.entryId } : null
 })
 
-/** Always shown to its owner; to anyone else while no report holds it. */
 export function photoShown(row: { userId: string; review?: string }, viewerId: string | undefined) {
   return row.userId === viewerId || row.review !== 'held'
 }
 
-/** The photos of a datasheet its viewer may see, in gallery order. */
 export const datasheetPhotos = readProcedure(
   { entryId: t.string(), viewerId: t.option(t.string()), limit: t.u32() },
   async (tx, { entryId, viewerId, limit }) => {
@@ -996,7 +952,6 @@ export const datasheetPhotos = readProcedure(
   },
 )
 
-/** A reader's like of a photo they may see; liking twice, or taking back a like never given, changes nothing. */
 export const setCollectionPhotoLike = procedure(
   { userId: t.string(), photoId: t.string(), liked: t.bool(), at: t.u64() },
   async (ctx, { userId, photoId, liked, at }) => {
@@ -1007,7 +962,7 @@ export const setCollectionPhotoLike = procedure(
   },
 )
 
-/** A reader's report, which holds the photo for review; a photo an administrator kept stays shown and is flagged for another look. */
+/** Holds the photo for review, except one an administrator kept, which stays shown and is flagged for another look. */
 export const reportCollectionPhoto = procedure({ userId: t.string(), photoId: t.string() }, async (ctx, { userId, photoId }) => {
   const photo = await ctx.db.collectionPhotos.photoId.find(photoId)
   if (!photo || !photoShown(photo, userId)) throw new SenderError('That photo is no longer shown')
@@ -1032,7 +987,6 @@ export const keepCollectionPhoto = procedure({ photoId: t.string() }, async (ctx
   touchAdmin(ctx)
 })
 
-/** Reported photos awaiting an administrator's decision, oldest first, and whether each is still shown. */
 export const heldCollectionPhotos = readProcedure({ limit: t.u32() }, async (tx, { limit }) => {
   const held = []
   for (const row of await tx.db.collectionPhotos.iter()) if (awaitsReview(row)) held.push(row)
@@ -1047,7 +1001,6 @@ export const adminCollectionPhotosQuery = z.strictObject({
   limit: z.number().int().min(1).max(100),
 })
 
-/** Photos awaiting no review, newest first, a page at a time for administrators, with whether others can see each and its likes. */
 export const adminCollectionPhotos = readProcedure({ payload: t.string() }, async (tx, { payload }) => {
   if (payload.length > 1_000) throw new SenderError('Invalid photo list')
   const input = decodePayload(adminCollectionPhotosQuery, payload, 'Invalid photo list')
@@ -1087,7 +1040,6 @@ export async function setLike(ctx: Context, photoId: string, userId: string, lik
   await recheckAchievements(ctx, userId, true)
 }
 
-/** An administrator's removal, by the photo a reader reported. */
 export const removeCollectionPhotoById = procedure({ photoId: t.string() }, async (ctx, { photoId }) => {
   const photo = await ctx.db.collectionPhotos.photoId.find(photoId)
   if (!photo) return
@@ -1123,8 +1075,8 @@ export const clearCollectionPhotoDeletions = procedure({ photoIds: t.array(t.str
 })
 
 /**
- * Reads the photos of all these collection rows at once and gives each row its own, oldest first; absent rather than empty
- * when there are none, because `productJson` writes undefined fields as null. Only the owner sees a held photo.
+ * Absent rather than empty without photos, because `productJson` writes undefined fields as null; only the owner sees a held
+ * photo.
  */
 export async function collectionPhotoFields(ctx: Context, rows: readonly { key: string }[], owner = true) {
   const byRow = new Map<string, RowOf<typeof schema.collectionPhotos>[]>()
@@ -1141,7 +1093,7 @@ export async function collectionPhotoFields(ctx: Context, rows: readonly { key: 
   }
 }
 
-/** Drops a photo and its likes, leaving its id for the web server to delete the stored object. */
+/** The photo's id is left for the web server to delete the stored object. */
 export async function dropCollectionPhoto(ctx: Context, photo: { photoId: string }) {
   await ctx.db.collectionPhotos.photoId.delete(photo.photoId)
   await ctx.db.collectionPhotoLikes.photoId.delete(photo.photoId)
@@ -1162,7 +1114,6 @@ export const lookUpArmySummaries = readProcedure({ lookups: t.string() }, async 
 
 export const armySummaryCount = readProcedure({}, async (tx) => tx.db.armySummaries.count())
 
-/** Whether the list a summary was priced for is still there, its owner's, and public. */
 async function summarySourceHolds(tx: Context, row: StoredArmySummary) {
   if (row.battleId === null) {
     const roster = await tx.db.rosters.id.find(row.key)
@@ -1174,7 +1125,7 @@ async function summarySourceHolds(tx: Context, row: StoredArmySummary) {
   return playedInPublic(tx, row.battleId)
 }
 
-/** Stores each summary whose list is still there and public; one deleted or hidden since is left out. */
+/** A list deleted or hidden since is left out. */
 export const storeArmySummaries = procedure({ rows: t.string() }, async (tx, input) => {
   const rows = decodePayload(storedArmySummarySchema.array().max(ARMY_SUMMARIES_MAX), input.rows, 'Invalid army summaries')
   for (const row of rows) {

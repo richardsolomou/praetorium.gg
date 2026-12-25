@@ -5,10 +5,8 @@ import { SearchableSelect, ungrouped } from '../../../components/SearchableSelec
 import { battleGroupsQuery } from '../../../queries'
 import type { SendCommand } from '../useCommand'
 
-/** No account id is this, so it stands for no group in a control that needs a value for every option. */
 const NO_GROUP = 'none'
 
-/** Which group's table the battle counts on, offered only once every player shares a group. */
 export function GroupChoice({
   view,
   send,

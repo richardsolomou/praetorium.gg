@@ -4,24 +4,23 @@ import { focusFireSteps, type CombatantSnapshot, type CombatRequest, type FocusF
 import { combatRuleChoices, combatRuleKey, combatRuleOptions, ruleInSequence, woundsRemainingRange, type CombatRule } from './combatRules'
 import { combatUnitKeywords } from './combatUnit'
 
-/** The phases of a turn in order, as a player names them. */
+/** In turn order. */
 const PHASES = [
   ['ranged', 'shooting'],
   ['melee', 'melee'],
 ] as const
 
-/** A unit with the rules it brings and the choices made about them, which its snapshot alone no longer tells apart. */
+/** Kept beside its snapshot, which alone no longer tells rules and choices apart. */
 export type FocusFireSide = {
   name?: string
   snapshot: CombatantSnapshot
   rules: readonly CombatRule[]
-  /** Each rule's choice by `combatRuleKey`, 0 for off. */
+  /** By `combatRuleKey`, 0 for off. */
   choices: Readonly<Record<string, number>>
 }
 export type FocusFireTurn = { side: FocusFireSide; phase: CombatPhase; adjustments: CombatAdjustments }
 export type FocusFireStep = FocusFireTurn & Omit<FocusFireAttack, 'attacker'>
 
-/** Whether the adjustments spend the attacker's or the defender's Command Re-roll in `phase`. */
 function commandRerolls(adjustments: CombatAdjustments, phase: CombatPhase) {
   // The phase's own choice replaces the shared one, as the calculation combines them.
   const { commandReroll } = combineAttackAdjustments(adjustments.all ?? {}, adjustments[phase] ?? {})
@@ -34,10 +33,7 @@ function commandRerolls(adjustments: CombatAdjustments, phase: CombatPhase) {
 const stepsIn = (attacks: readonly { phase: CombatPhase }[], phase: CombatPhase) =>
   attacks.flatMap((attack, at) => (attack.phase === phase ? [at] : []))
 
-/**
- * Why the attackers cannot attack in this order or with these resources: a turn shoots before it fights, and a
- * Command Re-roll or a Stratagem is used once per phase.
- */
+/** A turn shoots before it fights, and a Command Re-roll or a Stratagem is used once per phase. */
 export function focusFireOrderProblems(attacks: readonly FocusFireTurn[]) {
   const problems: string[] = []
   const firstMelee = attacks.findIndex((attack) => attack.phase === 'melee')
@@ -66,8 +62,8 @@ export function focusFireOrderProblems(attacks: readonly FocusFireTurn[]) {
 }
 
 /**
- * Why the defender's state cannot be carried from one attacker to the next, by the attacker it stops: rules that follow
- * its wounds, or a single re-roll it can spend once in a phase, against several attackers.
+ * By the attacker it stops: rules that follow the defender's wounds, or a single re-roll it can spend once in a phase, can't be carried
+ * between several attackers.
  */
 function carryProblems(attacks: readonly FocusFireTurn[], defender: FocusFireSide, sequenceError: string | undefined) {
   const problems = attacks.map((): string[] => [])
@@ -81,8 +77,8 @@ function carryProblems(attacks: readonly FocusFireTurn[], defender: FocusFireSid
       )
   }
   const defenceRules = (defender.snapshot.rules ?? []).map(ruleInSequence)
-  // The compiled rule keeps no duration, and most defensive Stratagems last until one attacking unit has finished.
-  // A choice counts from 1, and 0 leaves the Stratagem unused.
+  // The compiled rule keeps no duration, and most defensive Stratagems last until one attacking unit has finished; 0 leaves the Stratagem
+  // unused.
   const stratagems = defender.rules.flatMap((rule) => {
     const chosen = rule.scope === 'stratagem' ? combatRuleChoices(rule)[(defender.choices[combatRuleKey(rule)] ?? 0) - 1] : undefined
     return chosen ? [{ name: rule.name, effects: chosen.effects }] : []
@@ -106,8 +102,8 @@ function carryProblems(attacks: readonly FocusFireTurn[], defender: FocusFireSid
 }
 
 /**
- * Why units cannot shoot together, by the attack it stops: Fire Overwatch shoots in the opponent's Movement phase, when no
- * other unit shoots. Units with no attacks to make there don't count, and any may fight afterwards.
+ * Fire Overwatch shoots in the opponent's Movement phase, when no other unit shoots; units with no attacks there don't count, and any may
+ * fight afterwards.
  */
 function overwatchProblems(attacks: readonly FocusFireTurn[], inputs: readonly (CombatInput | null)[]) {
   const shooting = stepsIn(attacks, 'ranged').filter((at) => inputs[at]?.weapons.length || inputs[at]?.mortalWounds?.length)
@@ -120,10 +116,7 @@ function overwatchProblems(attacks: readonly FocusFireTurn[], inputs: readonly (
   }
 }
 
-/**
- * Several units' attacks on one defender in order: each step's matchup and calculation (`focusFireSteps`), why a step
- * cannot be calculated, and the `steps` request for those before the first that cannot, null when that is every one.
- */
+/** `steps` covers those before the first that cannot be calculated. */
 export function focusFireSequence(defender: FocusFireSide, attacks: readonly FocusFireStep[], allocation?: readonly string[]) {
   const steps = focusFireSteps(
     defender.snapshot,
@@ -157,8 +150,8 @@ export function focusFireSequence(defender: FocusFireSide, attacks: readonly Foc
 }
 
 /**
- * What each attacker adds to a sequence: the mean wounds lost and models destroyed in its own steps, given that the
- * steps before them already attacked. `attackers` names the attacker of each result; together they make the last one's.
+ * Each attacker's part given that the steps before it already attacked; `attackers` names the attacker of each result, and together they
+ * make the last one's.
  */
 export function focusFireShares(results: readonly Pick<CombatResult, 'meanDamage' | 'meanKills'>[], attackers: readonly number[]) {
   const shares = Array.from({ length: Math.max(0, ...attackers.map((attacker) => attacker + 1)) }, () => ({ damage: 0, kills: 0 }))

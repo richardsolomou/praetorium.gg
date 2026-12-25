@@ -3,7 +3,7 @@ import { type KeyboardEvent, type ReactNode, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
 
-/** Which photo of a list is open, and the steps to its neighbours; one that leaves the list, as a reported photo does, stays open without them. */
+/** A photo that leaves the list, as a reported one does, stays open without neighbours. */
 export function usePhotoSteps<Photo extends { photoId: string }>(photos: readonly Photo[]) {
   const [opened, setOpened] = useState<Photo | null>(null)
   const index = opened ? photos.findIndex((photo) => photo.photoId === opened.photoId) : -1
@@ -33,7 +33,6 @@ type LightboxProps = {
   children?: ReactNode
 }
 
-/** A photo at full size, stepping to its neighbours with the side buttons or the arrow keys. */
 export function PhotoLightbox(props: LightboxProps) {
   // Callers clear the photo as they close, so the closing dialog keeps showing the last one until it has faded out.
   const [shown, setShown] = useState(props)

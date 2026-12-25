@@ -22,15 +22,11 @@ import {
 } from './RosterSummary'
 
 /**
- * A choice's inline padding: `px-2`, widened inside the stack's `phone-bleed` by what its summary's own `p-1` leaves of
- * the gutter, so each roster's text sits on the dialog's padding while its rules run to the dialog's edges.
+ * `px-2`, widened by what the summary's own `p-1` leaves of the gutter, so roster text sits on the dialog's padding
+ * while its rules run to the edges.
  */
 const CHOICE_PX = 'px-[max(--spacing(2),calc(var(--phone-bleed,0px)-var(--spacing)))]'
-/**
- * Saved lists to choose one of, drawn the way the library draws them: each base on a
- * card with its variants and what they change, and each list's points and legality,
- * because two variants of one list are otherwise easy to mistake for each other.
- */
+/** Drawn as the library draws them, with variants, points and legality, since two variants of one list are easily mistaken. */
 export function RosterChoices({
   rosters,
   selectedId,

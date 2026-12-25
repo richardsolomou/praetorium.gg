@@ -1,23 +1,26 @@
 import type { VsDataNames } from './vsData'
 
 /**
- * Every name a list can give what it holds, by the ID a saved roster stores: the official app's in any of its languages,
- * from VS Data, and BSData's own, which New Recruit prints. Each list of spellings starts with the English one.
+ * By the ID a saved roster stores: the official app's names in any of its languages, from VS Data,
+ * and BSData's own, which New Recruit prints; each list starts with the English one.
  */
 export type ImportNames = {
-  /** Each datasheet's names from VS Data, by stored entry ID, or `<book>/<ID>` where it is another unit in that book. */
+  /** By stored entry ID, or `<book>/<ID>` where it is another unit in that book. */
   datasheets: ReadonlyMap<string, readonly string[]>
-  /** The spellings of each model and piece of wargear a datasheet holds, keyed as `datasheets`. */
+  /** Keyed as `datasheets`. */
   pieces: ReadonlyMap<string, readonly (readonly string[])[]>
-  /** Each Detachment's names from VS Data, by stored ID, with BSData's names of every stored ID standing for that Detachment. */
+  /** By stored ID, with BSData's names of every stored ID standing for the Detachment. */
   detachments: ReadonlyMap<string, readonly string[]>
-  /** The names BSData gave each datasheet, by stored entry ID. */
+  /** BSData's, by stored entry ID. */
   datasheetNames: ReadonlyMap<string, readonly string[]>
-  /** The names BSData gave each Detachment, by stored ID. */
+  /** BSData's, by stored ID. */
   detachmentNames: ReadonlyMap<string, readonly string[]>
-  /** The names BSData gave every other entry a list can name, as a model, a piece of wargear or an Enhancement, by its ID. */
+  /**
+   * BSData's for every other entry a list can name, as a model, a piece of wargear or an
+   * Enhancement.
+   */
   entryNames: ReadonlyMap<string, readonly string[]>
-  /** The names BSData gave each book, which New Recruit prints as a list's faction, by stored ID. */
+  /** New Recruit prints these as a list's faction; by stored ID. */
   bookNames: ReadonlyMap<string, readonly string[]>
 }
 
@@ -31,13 +34,13 @@ export const NO_IMPORT_NAMES: ImportNames = {
   bookNames: new Map(),
 }
 
-/** The names BSData gave a stored ID in the loaded rules version, which an earlier version keeps under its own key. */
+/** An earlier rules version keeps the names it gave under its own key. */
 export const storedNames = (names: ReadonlyMap<string, readonly string[]>, loaded: { edition?: { id: string } }, id: string) =>
   names.get(`${loaded.edition?.id}~${id}`) ?? names.get(id)
 
 /**
- * The names BSData gave a stored ID, as frozen. Rules carrying none, as a download from an earlier release or a list read
- * without rules, read the catalogue's own names instead.
+ * Rules carrying none, as a download from an earlier release or a list read without rules, read the
+ * catalogue's own names.
  */
 export const frozenNames = (
   frozen: ReadonlyMap<string, readonly string[]>,
@@ -47,13 +50,13 @@ export const frozenNames = (
 ) => (frozen.size ? (storedNames(frozen, loaded, id) ?? []) : own())
 
 /**
- * The names BSData gave a book, as frozen, newest last, by its catalogue ID, which a rules version's book carries prefixed. Rules
- * carrying none, as a download from an earlier release or a list read without rules, read the catalogue's own names.
+ * Newest last, by a book ID that can carry a rules version's prefix; rules carrying none read the
+ * catalogue's own names.
  */
 export const frozenBookNames = (frozen: ReadonlyMap<string, readonly string[]>, catalogueId: string, own: () => readonly string[]) =>
   frozen.size ? (frozen.get(catalogueId) ?? frozen.get(catalogueId.slice(catalogueId.indexOf('~') + 1)) ?? []) : own()
 
-/** Every group of spellings a release's names hold, each its English one first. */
+/** Each starts with its English spelling. */
 export const spellingGroups = (names: VsDataNames | undefined): readonly (readonly string[])[] =>
   names
     ? [
@@ -65,7 +68,6 @@ export const spellingGroups = (names: VsDataNames | undefined): readonly (readon
       ]
     : []
 
-/** The VS Data ID each stored ID stands for, and the names BSData gave each stored ID, both frozen. */
 export type LegacyImportIds = {
   units: Readonly<Record<string, string>>
   detachments: Readonly<Record<string, string>>
@@ -75,7 +77,7 @@ export type LegacyImportIds = {
   bookNames: ReadonlyMap<string, readonly string[]>
 }
 
-/** Each VS Data ID's stored IDs in one rules version, whose own `<rules version>~<ID>` keys stand for that ID there. */
+/** A rules version's own `<rules version>~<ID>` keys stand for that ID there. */
 const storedBy = (ids: Readonly<Record<string, string>>, rulesVersion: string | undefined) => {
   const stored = new Map<string, string[]>()
   for (const [key, current] of Object.entries(ids)) {
@@ -85,13 +87,13 @@ const storedBy = (ids: Readonly<Record<string, string>>, rulesVersion: string | 
   return stored
 }
 
-/** Whether the frozen map gives `rulesVersion` IDs of its own, so its names join to other IDs than the base's do. */
+/** If so, its names join to other IDs than the base's do. */
 export const freezesOwnIds = (legacy: Pick<LegacyImportIds, 'units' | 'detachments'>, rulesVersion: string) =>
   [legacy.units, legacy.detachments].some((ids) => Object.keys(ids).some((key) => key.startsWith(`${rulesVersion}~`)))
 
 /**
- * A release's names joined to the IDs saved rosters store in `rulesVersion`: a unit through the frozen map or its
- * `bsdata.*` aliases in `entries`, a Detachment through the frozen map, which also gives it BSData's names to be read by.
+ * A unit joins through the frozen map or its `bsdata.*` aliases in `entries`, and a Detachment
+ * through the frozen map, which also gives it BSData's names.
  */
 export function importNamesOf(
   names: VsDataNames | undefined,

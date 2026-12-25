@@ -1,15 +1,7 @@
 import { byShelfOrder, catalogueLeafName, factionShelfName } from '../../../../shared/factionNames'
 import { groupBy } from '../../../../core/collections'
 import type { FactionPresentation } from '../../../components/FactionMark'
-/**
- * How a book is named on screen.
- *
- * The catalogues carry their whole lineage in one string — "Imperium - Adeptus
- * Astartes - Dark Angels" — which is worth reading once and never again: a dozen
- * books begin with the same nineteen characters, so the part that identifies them
- * is the part that scrolls out of sight. The last segment becomes the name, which is
- * also what the list names itself after; `factionShelfName` picks the heading.
- */
+/** The last segment of a lineage such as "Imperium - Adeptus Astartes - Dark Angels", since a dozen books begin alike. */
 export const shortName = (name: string) => catalogueLeafName(name) ?? name
 
 type FactionShelf<T> = { heading: string; factions: T[] }

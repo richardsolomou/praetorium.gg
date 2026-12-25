@@ -17,13 +17,6 @@ import { DropdownMenuItem, DropdownMenuSubTrigger } from '../../components/Menu'
 
 type Choice = { action: RosterBatchAction; label: string; icon: LucideIcon; ids: string[] }
 
-/**
- * What can be done to the rosters ticked in the library, each action offered only when it would change one of them.
- * Phones get the same actions in one menu so the bar stays a single line.
- *
- * The bar floats over the foot of the page, above the phone's tabs as a toast does, so it stays in reach anywhere in a
- * long library and the list doesn't move when choosing starts.
- */
 export function RosterSelectionToolbar({
   selected,
   pending,
@@ -44,7 +37,6 @@ export function RosterSelectionToolbar({
   /** Opens the tags of every selected list together. */
   onEditTags: () => void
   allSelected: boolean
-  /** Some of what Select all reaches is ticked, so its box shows a dash. */
   someSelected: boolean
   onSelectAll: (all: boolean) => void
   onDone: () => void
@@ -61,7 +53,6 @@ export function RosterSelectionToolbar({
   ).filter((choice) => choice.ids.length)
   // A count only where the action reaches part of the selection, such as unlocking the one locked roster of three.
   const label = (choice: Choice) => (choice.ids.length === selected.length ? choice.label : `${choice.label} (${choice.ids.length})`)
-  // Every level is always offered, so the selection can be set to any of them; one already true of all is disabled.
   const visibilities = ROSTER_VISIBILITIES.map((visibility) => ({
     action: visibility,
     label: VISIBILITY_NAME[visibility],

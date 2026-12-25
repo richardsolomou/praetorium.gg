@@ -16,9 +16,8 @@ import { inTurn, mutationRpc } from '../rpc'
 const rateLimit = fixedWindowRateLimit('too many roster searches', 10)
 
 /**
- * The lists another app holds that can be imported, each read and matched the way a pasted list
- * is: a player's public BattleBase rosters, or the lists New Recruit share links open. Each list
- * streams in as it is read, and one that cannot be read is named with the reason, never left out.
+ * From a player's public BattleBase rosters or New Recruit share links, matched as a pasted list is; each streams in as
+ * it is read, and one that cannot be read is named with the reason, never left out.
  */
 export const findImportableRosters = createServerFn({ method: 'POST' })
   .validator(importableRostersSchema)
@@ -42,9 +41,7 @@ export const findImportableRosters = createServerFn({ method: 'POST' })
             let parsed: ReturnType<typeof battlebaseRosterSchema.safeParse> | null = null
             try {
               parsed = battlebaseRosterSchema.safeParse(JSON.parse(roster.data))
-            } catch {
-              // An unreadable roster is reported below like any other.
-            }
+            } catch {}
             const list = parsed?.success ? battlebaseTextRoster(parsed.data, names) : null
             if (!list)
               return { kind: 'unread' as const, key: roster.id, problem: 'BattleBase’s data no longer names everything in this roster.' }
@@ -52,8 +49,8 @@ export const findImportableRosters = createServerFn({ method: 'POST' })
           }),
         }
       }
-      // Entry ids are the same in every rules version, so the names BSData gave them in the current one, frozen, name them
-      // all, the newest last; one not frozen reads as unknown, which `scripts/legacyIds.integration.test.ts` refuses.
+      // Entry ids are the same in every rules version, so the frozen BSData names name them all, the newest last; one
+      // not frozen reads as unknown, which `scripts/legacyIds.integration.test.ts` refuses.
       const known = (id: string) => {
         const name = (legacyImportIds.datasheetNames.get(id) ?? legacyImportIds.entryNames.get(id))?.at(-1)
         return name === undefined ? undefined : { name, model: legacyModels.has(id) }

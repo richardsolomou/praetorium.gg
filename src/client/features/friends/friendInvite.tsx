@@ -13,7 +13,6 @@ import { useQrCode } from '../../components/useQrCode'
 import { Problem } from '../../components/Problem'
 import { shareButtonLabel, useShareLink } from '../../useShareLink'
 
-/** The player's one-time friend invite: its link, and sharing, replacing or cancelling it. */
 export function useFriendInvite() {
   const { data: invite } = useQuery(activeFriendInviteQuery())
   const queryClient = useQueryClient()
@@ -39,7 +38,6 @@ export function useFriendInvite() {
     creating: create.isPending,
     busy: !origin || create.isPending || cancelMutation.isPending,
     problem: problem || link.problem ? errorMessage(problem ?? link.problem) : null,
-    /** Shares the current link, making one first when there is none. */
     share: () => (invite ? shareToken(invite.token) : shareNew()),
     shareNew,
     cancel: () => {

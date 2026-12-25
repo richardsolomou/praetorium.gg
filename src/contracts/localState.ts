@@ -11,7 +11,10 @@ const localOperationSchema = z.object({
   kind: z.string().min(1).max(80),
   input: z.unknown(),
   attempted: z.boolean().optional(),
-  /** Queued from the sends of a window that closed before its answer (`adoptSends`), so the service may hold it already. */
+  /**
+   * Queued from the sends of a window that closed before its answer (`adoptSends`), so the service
+   * may hold it already.
+   */
   adopted: z.boolean().optional(),
   dependencies: z.array(z.string().min(1).max(256)).max(8).optional(),
   /** Documents the action also changed on this device, held like its own until it syncs. */
@@ -24,9 +27,8 @@ export type LocalOperation = z.infer<typeof localOperationSchema>
 
 export const MAX_LOCAL_SENDS = 20
 /**
- * A command a window is sending straight to the service, saved with the document it leaves but outside the queue, so
- * nothing syncs or shows it while that window waits on the answer. An older client drops the field, losing only such a
- * command, as it would have anyway.
+ * A command a window is sending straight to the service, kept outside the queue so nothing syncs or
+ * shows it while that window waits; an older client drops the field, losing only such a command.
  */
 const localSendSchema = z.object({ holder: z.uuid(), operation: localOperationSchema, data: z.unknown() })
 export type LocalSend = z.infer<typeof localSendSchema>
@@ -43,8 +45,6 @@ const localStateSchema = z.object({
 })
 export type LocalState = z.infer<typeof localStateSchema>
 
-/** The device document that holds a query's answer. */
-/** Whether a battle change made on this device still waits to reach the service. */
 export const holdsBattleWork = (state: Pick<LocalState, 'operations'> | null | undefined) =>
   Boolean(state?.operations.some((operation) => operation.resource.startsWith('battle:')))
 
@@ -54,7 +54,8 @@ export function emptyLocalState(owner: string): LocalState {
   return { version: 1, owner, epoch: crypto.randomUUID(), revision: 0, operations: [], documents: {} }
 }
 
-// Saved work is replaced, never changed in place, so a document or an operation measured once keeps its size.
+// Saved work is replaced, never changed in place, so a document or an operation measured once keeps
+// its size.
 const measured = new WeakMap<object, number>()
 function measuredBytes(value: unknown) {
   if (typeof value !== 'object' || value === null) return jsonByteLength(value)
@@ -63,7 +64,7 @@ function measuredBytes(value: unknown) {
   return bytes
 }
 
-/** The size of a state's JSON, a few bytes over at most, measuring only what no state measured before held. */
+/** A few bytes over at most, measuring only what no state measured before held. */
 export function localStateBytes({ documents, operations, sending = [], ...rest }: LocalState) {
   let bytes = jsonByteLength({ ...rest, documents: {}, operations: [], sending: [] })
   for (const [resource, { data, serverVersion }] of Object.entries(documents))
@@ -83,7 +84,7 @@ function migrateDocuments(documents: LocalState['documents']) {
 
 const distinctOperations = ({ operations }: LocalState) => new Set(operations.map((operation) => operation.id)).size === operations.length
 
-/** `parseLocalState` without its size limit, for the native shell's saves, which measure the very bytes they store. */
+/** For the native shell's saves, which measure the very bytes they store. */
 export function parseUnmeasuredState(value: unknown): LocalState | null {
   const parsed = localStateSchema.safeParse(value)
   if (!parsed.success) return null
@@ -97,9 +98,8 @@ export function parseLocalState(value: unknown): LocalState | null {
 }
 
 /**
- * `parseLocalState` for a state this page just made from `checked`, which already passed: only what differs is checked, as
- * every tap in a battle changes one document of many. Never for a state read from storage or a native shell, whose every
- * part is new here.
+ * Checks only what differs from `checked`, as every tap in a battle changes one document of many;
+ * never for a state read from storage or a native shell, whose every part is new here.
  */
 export function parseChangedState(next: LocalState, checked: LocalState): LocalState | null {
   const documents = Object.entries(next.documents)

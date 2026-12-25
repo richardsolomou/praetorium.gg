@@ -21,10 +21,8 @@ export function useFavouriteDetachments(enabled = true) {
   }
 }
 
-/** Reads names the way a player does: case and accents aside, and numbers by value. */
 const byName = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
 
-/** The player's favourite detachments first, then the rest, each part alphabetical. */
 export const favouriteDetachmentsFirst = <T extends { id: string; name: string }>(
   entries: readonly T[],
   catalogueId: string,

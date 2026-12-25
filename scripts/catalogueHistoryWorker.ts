@@ -1,8 +1,4 @@
-/**
- * One compile at a time, for `catalogueHistory.ts`: a catalogue directory, or a published snapshot
- * materialised into a directory laid out as a synced catalogue, compiled from its sources with
- * today's code. Materialised directories are removed again before the next task.
- */
+/** One compile at a time, for `catalogueHistory.ts`, from a directory's sources with today's code. */
 
 import { hash } from 'node:crypto'
 import fs from 'node:fs'
@@ -30,8 +26,7 @@ async function published(task: Extract<WorkerTask, { kind: 'published' }>, work:
   if (!response.ok) return { ok: false, reason: `snapshot answered ${response.status}` }
   const bytes = await boundedBytes(response, MAX_ARCHIVE_BYTES, 'snapshot is too large')
   fs.writeFileSync(archive, bytes)
-  // The listing carries no archive checksum; the id is the manifest's hash and the manifest
-  // hashes every file, so those still verify what is inside.
+  // No archive checksum in the listing: the id is the manifest's hash and the manifest hashes every file.
   const pointer: SnapshotPointer = { format: 'praetorium.catalogue-pointer.v1', id: task.id, archiveSha256: hash('sha256', bytes) }
   installSnapshotArchive(directory, archive, pointer, null)
   fs.rmSync(archive, { force: true })

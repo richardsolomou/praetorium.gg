@@ -1,7 +1,7 @@
 import { ruleSummaryBlocks, type RuleSummary } from '../contracts/rules'
 import { KEYWORD_RECORD_KINDS } from '../core/datasheet'
 
-/** A summary as plain text, for a screen that draws no markup: paragraphs apart, list items on lines of their own. */
+/** For a screen that draws no markup: paragraphs apart, list items on lines of their own. */
 export const summaryPlainText = (summary: RuleSummary) =>
   ruleSummaryBlocks(summary)
     .map((block) =>
@@ -14,8 +14,8 @@ export const summaryPlainText = (summary: RuleSummary) =>
     .join('\n\n')
 
 /**
- * The keys a weapon or core ability, a core keyword such as MOBILE, or a core rule such as Benefit of Cover that an
- * ability grants, named on a datasheet may have: its name, then without the value it takes, as "Feel No Pain 5+" is the core ability Feel No Pain.
+ * The keys a named ability, core keyword such as MOBILE, or core rule such as Benefit of Cover may
+ * have: its name, then without the value it takes, as "Feel No Pain 5+" is Feel No Pain.
  */
 export function abilityKeysNamed(name: string): string[] {
   const slug = name
@@ -23,7 +23,8 @@ export function abilityKeysNamed(name: string): string[] {
     .toLowerCase()
     .replaceAll(/[^a-z0-9]+/g, '-')
     .replaceAll(/^-|-$/g, '')
-  // A value it takes, as "Deadly Demise D6+2" or "Feel No Pain 5+", and a qualifier, as "Devastating Wounds: Monster/Vehicle".
+  // A value it takes, as "Deadly Demise D6+2" or "Feel No Pain 5+", and a qualifier, as
+  // "Devastating Wounds: Monster/Vehicle".
   const plain = slug.replace(/(?:-(?:\d*d\d+|\d+))+$/, '')
   const unqualified: string[] = name.includes(':')
     ? abilityKeysNamed(name.slice(0, name.indexOf(':'))).map((key) => key.slice(key.indexOf(':') + 1))

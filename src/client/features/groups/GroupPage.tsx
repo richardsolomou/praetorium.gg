@@ -494,7 +494,6 @@ function NewGame({ group, viewerId }: { group: Group; viewerId: string }) {
   )
 }
 
-/** For someone not in the group yet: join, or see that the request is waiting and take it back. */
 function JoinGroup({
   group,
   viewerId,
@@ -550,7 +549,6 @@ function Intro({ children }: { children: ReactNode }) {
   return <p className="max-w-2xl text-sm text-dim">{children}</p>
 }
 
-/** The current game night and the reader’s unfinished group battles. */
 function UpNext({
   group,
   open,
@@ -589,7 +587,6 @@ function UpNext({
   )
 }
 
-/** The hidden-list games still on: those taking lists or being played from, then past ones with a battle not yet over. */
 function CurrentGames({ group, open, live, viewerId }: { group: Group; open: Game[]; live: Game[]; viewerId: string | null }) {
   return (
     <>
@@ -604,8 +601,8 @@ function CurrentGames({ group, open, live, viewerId }: { group: Group; open: Gam
 }
 
 /**
- * The one thing waiting on the reader across the whole group, in the order it holds them up: a battle they're in the
- * middle of, a list to seal, revealed lists to play, then their next league fixture; nothing when nothing is.
+ * In the order they hold the group up: a battle under way, a list to seal, revealed lists to play, then the next league
+ * fixture.
  */
 function GroupNext({
   group,
@@ -763,7 +760,6 @@ function GroupLeaderboard({ table, viewerId }: { table: GroupTable | null | unde
 
 const PAST_GAMES_SHOWN = 5
 
-/** Past game nights, newest first, each a titled block of its battles and lists. */
 function PastHiddenListGames({
   group,
   games: past,
@@ -810,14 +806,12 @@ function PastHiddenListGames({
   )
 }
 
-/** People asking to join, for an organizer to answer before anything else on the page. */
 function JoinRequests({ group }: { group: Group }) {
   const refresh = useGroupRefresh(group.token)
   const moderate = useMutation({
     mutationFn: (input: { userId: string; accept: boolean }) => moderateGroupMember({ data: { token: group.token, ...input } }),
     onSettled: refresh,
   })
-  // Turning a request down is asked about first, so one stray press doesn't send someone away.
   const [declining, setDeclining] = useState<Member | null>(null)
   const pending = group.members.filter((member) => member.status === 'pending')
   if (!group.organizer || !pending.length) return null
@@ -885,7 +879,6 @@ function Members({ group, viewerId, isOwner }: { group: Group; viewerId: string 
     onSettled: refresh,
     onSuccess: () => setRemoving(null),
   })
-  // Removing someone is asked about first: one stray press should not cost a member their place.
   const [removing, setRemoving] = useState<Member | null>(null)
   const accepted = group.members.filter((member) => member.status === 'accepted').toSorted((a, b) => rank(group, a) - rank(group, b))
   return (
@@ -943,5 +936,4 @@ function Members({ group, viewerId, isOwner }: { group: Group; viewerId: string 
   )
 }
 
-/** Who runs the group comes first, owner then admins. */
 const rank = (group: Group, member: Member) => (member.userId === group.ownerId ? 0 : member.role === 'admin' ? 1 : 2)

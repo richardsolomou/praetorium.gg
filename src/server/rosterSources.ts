@@ -13,13 +13,12 @@ import { staleRosterMessage } from '../core/rosterLock'
 import { configuredOrigin, loopback } from './origins'
 
 /**
- * Who may read their own private rosters by id: the signed-in player when their grant includes reading their
- * account, otherwise nobody. It is asked only once a roster turns out to be neither public nor unlisted.
+ * The signed-in player when their grant includes reading their account, asked only once a roster turns out to be
+ * neither public nor unlisted.
  */
 export type PrivateRosterReader = () => Promise<string | null>
 export const NO_PRIVATE_READER: PrivateRosterReader = async () => null
 
-/** The tools that read a caller's own private roster by id, and the grant they read it under. */
 export const ROSTER_READ_SCOPES = {
   check_roster: 'mcp:read',
   compare_rosters: 'mcp:read',
@@ -31,10 +30,9 @@ export const ROSTER_READ_SCOPES = {
 } as const
 
 /**
- * A pick as an agent sends it. A field the pick doesn't hold, its `custom` included, is refused by name rather than stripped, which would let a
- * save report success while the reader shows a Warlord, Enhancement or wargear the agent never sees go missing. Catalogue
- * fields beside `vs` stay allowed: the builder and the save keep a translated pick's own choices beside its `vs`, so
- * get_my_roster serves that shape, and pricing reads `vs` alone wherever it builds the unit.
+ * An unknown field is refused by name rather than stripped, or a save would report success while a Warlord, Enhancement
+ * or wargear went missing; catalogue fields beside `vs` stay allowed, as get_my_roster serves that shape and pricing
+ * reads `vs` alone.
  */
 const agentPickFields = rosterPickSchema
   .extend({
@@ -58,13 +56,11 @@ const agentPicks = <T extends z.ZodType>(pick: T) =>
     .max(ROSTER_PICKS_MAX)
     .describe(saveRosterSchema.shape.picks.description ?? '')
 
-/** A roster as an agent sends it: the save shape, with each pick checked as `agentPickFields` says. */
 export const agentRosterSchema = saveRosterSchema.safeExtend({ picks: agentPicks(agentPickFields.transform(withoutServed)) })
 
-/** A roster as save_roster takes it: as `agentRosterSchema`, each pick keeping a served translation for the save to weigh. */
+/** Each pick keeps a served translation for the save to weigh. */
 export const agentSavedRosterSchema = saveRosterSchema.safeExtend({ picks: agentPicks(agentPickFields) })
 
-/** A list as a roster tool takes it: a saved roster's id or link, or the roster itself. */
 export const rosterSourceSchema = (roster: string) =>
   z
     .union([
@@ -119,10 +115,9 @@ type Patch = z.output<typeof rosterPatchSchema>
 const NOT_FOUND =
   "No roster you can read has this id or link. Use a public or unlisted roster's id or link. For the player's own private roster, pass the roster get_my_roster returns, or its id when connected over MCP with read access."
 
-// A roster's page or editor, or a link shared before rosters lived under /rosters.
+// Also matches links shared before rosters lived under /rosters.
 const ROSTER_PATH = /^\/(?:rosters\/([^/]+)(?:\/edit)?|r\/([^/]+))\/?$/
 
-/** Praetorium's own addresses: the site, its previews, this deployment's `APP_URL`, and a local server. */
 function isPraetoriumHost(hostname: string) {
   const configured = configuredOrigin()
   return (
@@ -133,10 +128,10 @@ function isPraetoriumHost(hostname: string) {
   )
 }
 
-/** The roster id a link or bare id names, or null for a link that names no Praetorium roster. */
+/** Null for a link that names no Praetorium roster. */
 export function rosterIdOf(reference: string) {
-  // Only a reference with its scheme is a link: a saved id may hold anything else a link would. A pasted link can carry
-  // spaces around it, which an id keeps.
+  // Only a reference with its scheme is a link, since a saved id may hold anything else a link would, spaces around it
+  // included.
   if (!/^https?:\/\//i.test(reference.trim())) return reference
   const link = URL.parse(reference.trim())
   const named = link && isPraetoriumHost(link.hostname) ? link.pathname.match(ROSTER_PATH) : null
@@ -149,10 +144,10 @@ export function rosterIdOf(reference: string) {
   }
 }
 
-// Ids are printable; a control character, which Postgres text can't hold, names no roster.
+// A control character, which Postgres text can't hold, names no roster.
 const isRosterId = (id: string) => idSchema.safeParse(id).success && !/\p{Cc}/u.test(id)
 
-/** A saved roster anyone with its id may read, or the reader's own; null for any other id, so both answer alike. */
+/** Null for a roster the reader may not read as for one that doesn't exist, so both answer alike. */
 async function savedRoster(id: string, reader: PrivateRosterReader) {
   if (!isRosterId(id)) return null
   const { rosterService, sealedEventService } = app().service
@@ -162,28 +157,24 @@ async function savedRoster(id: string, reader: PrivateRosterReader) {
   return readerId ? sealedEventService.ownRoster(readerId, id) : null
 }
 
-/**
- * A roster a tool reads: a saved one's `updatedAt`, which a patch's `baseUpdatedAt` is checked against, and once patched
- * the entries the patch changed, as they were before it.
- */
+/** A saved roster's `updatedAt` is what a patch's `baseUpdatedAt` is checked against. */
 type Read =
   | {
       roster: Roster
       updatedAt?: number
       changed?: { removed: ChangedEntry[]; replaced: ChangedEntry[] }
-      /** The positions of the picks the caller wrote: every one of a roster passed whole, else those a patch added or replaced. */
+      /** Every pick of a roster passed whole, else those a patch added or replaced. */
       written: readonly number[]
     }
   | { refusal: ReturnType<typeof toolError> }
 type ChangedEntry = { entry: number; pick: Roster['picks'][number] }
 
 /**
- * How a saved roster is read. `held` reads each pick as the builder prices and fields it, the translation its reader
- * served standing in for the `vs` it lacks (`withHeldVs`); otherwise a served translation is dropped, as a pasted one is.
+ * `held` lets a served translation stand in for the `vs` a pick lacks (`withHeldVs`), as the builder prices it;
+ * otherwise it is dropped, as a pasted one is.
  */
 type ReadOptions = { held?: boolean }
 
-/** The roster a tool works on, the saved one read as if its JSON had been sent; or the refusal. */
 export async function rosterOfSource(
   source: string | Roster,
   reader: PrivateRosterReader,
@@ -197,7 +188,7 @@ export async function rosterOfSource(
     }
   const saved = await savedRoster(id, reader)
   if (!saved) return { refusal: toolError('not_found', NOT_FOUND) }
-  // Read as its JSON reads when pasted, so a roster reads the same whichever way it is passed.
+  // Through the schema, so a roster reads the same whether named or pasted.
   const read = saveRosterSchema.safeParse(held ? { ...saved, picks: saved.picks.map(withHeldVs) } : saved)
   if (!read.success)
     return { refusal: toolError('refused', 'This saved roster can no longer be read as a roster; open it on Praetorium to fix it.') }
@@ -205,8 +196,8 @@ export async function rosterOfSource(
 }
 
 /**
- * Each source's roster, a saved roster named by more than one read once, however each names it, so a roster compared
- * with a patched copy of itself starts from one save on both sides.
+ * A saved roster named by several sources is read once, so a roster compared with a patched copy of itself starts from
+ * one save.
  */
 export function rostersOfSources(
   sources: readonly (string | Roster)[],
@@ -223,14 +214,14 @@ export function rostersOfSources(
   )
 }
 
-/** Whether a read names a Combat Patrol, which the combat tools refuse, as its units have no datasheet to calculate from. */
+/** The combat tools refuse a Combat Patrol, as its units have no datasheet to calculate from. */
 export const readsPatrol = (read: Read) => 'roster' in read && isPatrolList(read.roster)
 
 const STALE_PATCH = staleRosterMessage('patch', "the patch's entry numbers may name other units")
 
 /**
- * A read roster with the patch applied in one step, or why it can't apply: a saved roster that changed since the
- * patch's `baseUpdatedAt` is refused, while a roster passed whole has no saved version to check.
+ * A saved roster that changed since the patch's `baseUpdatedAt` is refused; one passed whole has no saved version to
+ * check.
  */
 export function patchedRoster(read: Read, patch: Patch | undefined): Read {
   if ('refusal' in read || !patch) return read
@@ -244,7 +235,7 @@ export function patchedRoster(read: Read, patch: Patch | undefined): Read {
     return { refusal: toolError('validation', 'The patched roster is not one save_roster takes, such as one with more than 100 picks.') }
   // patchedPicks refuses an entry past the roster's picks, so each names one of them.
   const changed = (entries: readonly number[]) => entries.map((entry) => ({ entry, pick: roster.picks[entry - 1]! }))
-  // Where each replaced and added pick lands once removed entries close up, as `patchedPicks` places them.
+  // As `patchedPicks` places them.
   const removed = patch.remove ?? []
   const landed = (at: number) => at - removed.filter((entry) => entry - 1 < at).length
   const added = (patch.add ?? []).map((_, at) => roster.picks.length + at)
@@ -258,9 +249,8 @@ export function patchedRoster(read: Read, patch: Patch | undefined): Read {
 }
 
 /**
- * The entries a patch removed and replaced, each by its number and its unit's name as the roster held them before the
- * patch, so an agent sees a patch written against another read of the list land on other units; none for an unpatched
- * read. A unit keeps its nickname beside its name, as two copies of a datasheet are told apart.
+ * Named as they were before the patch, nickname included, so an agent sees a patch written against another read of the
+ * list land on other units.
  */
 export async function patchedEntries(read: Read) {
   if ('refusal' in read || !read.changed) return undefined
@@ -274,13 +264,11 @@ export async function patchedEntries(read: Read) {
   return { removed: read.changed.removed.map(named), replaced: read.changed.replaced.map(named) }
 }
 
-/** What a tool's answer says of the roster it read: a saved roster's `updatedAt`, and the entries its patch changed. */
 export async function rosterReadFacts(read: Read) {
   if ('refusal' in read) return {}
   const patched = await patchedEntries(read)
   return { ...(read.updatedAt === undefined ? {} : { updatedAt: read.updatedAt }), ...(patched ? { patched } : {}) }
 }
 
-/** The roster a tool works on, read and then patched. */
 export const rosterFromSource = async (source: string | Roster, patch: Patch | undefined, reader: PrivateRosterReader) =>
   patchedRoster(await rosterOfSource(source, reader), patch)

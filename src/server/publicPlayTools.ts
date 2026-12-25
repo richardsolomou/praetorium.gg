@@ -54,7 +54,7 @@ const publicRostersSchema = z.object({
   before: rosterDiscoveryCursorSchema.nullish().describe('nextCursor from the previous page; omit for the first page.'),
 })
 
-/** Battles and rosters players have made public, read the same for every caller so an answer never depends on who asked. */
+/** Read the same for every caller, so an answer never depends on who asked. */
 export function registerPublicPlayTools(server: AgentTools) {
   server.registerTool(
     'list_public_battles',

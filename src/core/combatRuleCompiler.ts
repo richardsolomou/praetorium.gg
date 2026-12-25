@@ -25,7 +25,7 @@ type Context = {
   /** Keeps what changes no roll, as [ASSAULT] or a Move bonus, for a datasheet that shows everything a rule gives. */
   shown?: boolean
 }
-/** Rule wording without markup, typographic variants or the source's known misspellings. */
+/** Without markup, typographic variants or the source's known misspellings. */
 export const normalizeCombatText = (text: string) =>
   plainQuotes(text.replaceAll(/<[^>]*>|\*|\^|_/g, ''))
     .replaceAll(/[“”]/g, '"')
@@ -38,10 +38,10 @@ export const normalizeCombatText = (text: string) =>
     .replaceAll('▪', '■')
     .replaceAll(/\s+/g, ' ')
     .trim()
-/** A rule's bold-labelled section, such as its Effect or Target, up to the next one; a bold step number such as **1.** stays inside it. */
+/** Up to the next section; a bold step number such as **1.** stays inside it. */
 export const ruleSection = (description: string, name: 'Effect' | 'Target') =>
   new RegExp(`\\*\\*${name}:\\*\\*\\s*([\\s\\S]*?)(?=\\n\\n\\*\\*[^*\\n]+:\\*\\*|$)`, 'i').exec(description)?.[1]
-/** Names a sub-rule's choice after the option it came from; its lone "Active" choice takes the name alone. */
+/** A sub-rule's lone "Active" choice takes the option's name alone. */
 export const labelledChoice = (name: string, choice: CombatRuleChoice): CombatRuleChoice => ({
   ...choice,
   label: name + (choice.label === 'Active' ? '' : ` · ${choice.label}`),
@@ -68,7 +68,7 @@ const characteristic: Record<string, DatasheetCharacteristicKind> = {
   bs: 'ballistic-skill',
   ws: 'weapon-skill',
 }
-/** The unit characteristics a datasheet shows a rule changing that no roll reads. */
+/** Changes that no roll reads, for the datasheet to show. */
 const unitStat: Record<string, 'movement' | 'leadership' | 'objective-control'> = {
   move: 'movement',
   movement: 'movement',
@@ -104,7 +104,7 @@ function namedSections(description: string) {
   }
 }
 
-/** Options printed as a title line over their text, with the title as a heading of its own or the paragraph's first line. */
+/** A title is a heading of its own or the paragraph's first line. */
 function titledParagraphs(text: string) {
   const options: { name: string; description: string }[] = []
   let heading: string | undefined
@@ -123,13 +123,16 @@ function titledParagraphs(text: string) {
   return options
 }
 
-/** What a rule's words ask of its place in a roster: whether its unit's keywords cover a phrase or hold a keyword, and whether it is a psychic ability. */
+/**
+ * What a rule's words ask of its place in a roster: whether its unit's keywords cover a phrase or hold a keyword, and whether it is a
+ * psychic ability.
+ */
 export type RuleQuestion = `covers:${string}` | `every:${string}` | `is:${string}` | 'psychic'
 
-/** A rule whose words' questions are answered for it, as they are while a text's facts are recorded. */
+/** Answered for it while a text's facts are recorded. */
 export type AnsweredRule = CombatRule & { answers?: (question: RuleQuestion) => boolean }
 
-/** The answers a rule gives its words: those given it, else from its own keywords and name. */
+/** Those given it, else from its own keywords and name. */
 export function ruleAnswers(
   rule: Pick<AnsweredRule, 'keywords' | 'partialKeywords' | 'name' | 'answers'>,
 ): (question: RuleQuestion) => boolean {
@@ -147,15 +150,14 @@ export function ruleAnswers(
   }
 }
 
-/** An army rule whose officers issue one of its named Orders to a unit, which then gains that Order's effect. */
+/** Its officers issue one of its named Orders to a unit, which gains that Order's effect. */
 export const isOrdersRule = (description: string) =>
   /^If your Army Faction is [^,]+, OFFICER (?:models )?with this ability can issue Orders\./i.test(normalizeCombatText(description))
 
-/** The models an Order benefits, as its army rule limits them. */
 export const ordersRecipient = (description: string) =>
   /Only ([^.]+?) models gain the benefit of an Order/i.exec(normalizeCombatText(description))?.[1]
 
-/** A name the source prints in capitals, which reads as shouting in a list of choices, in title case. */
+/** Title case for a name the source prints in capitals, which reads as shouting in a list of choices. */
 export const unshouted = (printed: string) =>
   printed === printed.toUpperCase()
     ? printed
@@ -164,11 +166,11 @@ export const unshouted = (printed: string) =>
         .replaceAll(/(?<=\s)(And|Of|The|To|In|On|For)(?=\s)/g, (word) => word.toLowerCase())
     : printed
 
-/** The condition of a choice that holds only while the rule's model leads a unit, which the list's attachments decide. */
+/** Settled by the list's attachments. */
 export const LEADING_CONDITION = 'While leading a unit'
-/** A condition label standing for words the reader keeps to itself, as it does a clause quoting the rule. */
+/** Stands for words the reader keeps to itself, as it does a clause quoting the rule. */
 export const UNSTATED_CONDITION = 'Condition the rule states'
-/** The condition of an ability the player activates, as a once-per-battle save. */
+/** As a once-per-battle save. */
 export const ACTIVATED_CONDITION = 'Ability activated'
 
 type CompileOptions = { enemy?: boolean; shown?: boolean }
@@ -181,10 +183,7 @@ export function compileCombatRule(
   return compileRule(rule, { shown })
 }
 
-/**
- * The options a rule lists for the player to select one of: its headed sections, or else short title lines each over
- * their text, up to the first paragraph that is not one.
- */
+/** Its headed sections, or else short title lines each over their text, up to the first paragraph that is not one. */
 function listedOptions(printed: string) {
   // Notes printed after the options, as how often each can be selected, belong to none of them.
   const description = printed.replace(/\n\s*Unless otherwise stated\b[\s\S]*$/i, '')
@@ -210,7 +209,7 @@ function listedOptions(printed: string) {
   return { intro: paragraphs.slice(0, start).join('\n\n'), sections }
 }
 
-/** Compiles each named option as its own rule; one the compiler cannot read refuses the whole rule. */
+/** One option the compiler cannot read refuses the whole rule. */
 function optionChoices(
   options: readonly (readonly [string, CombatRule])[],
   compile: (option: CombatRule) => ReturnType<typeof compileCombatRule>,
@@ -366,7 +365,7 @@ function compileRule(
     )
   }
   if (/^At the start of your Command phase, friendly .+? units with this ability become readied\./i.test(intro)) {
-    // Each readied ability a unit may use is a choice; one that changes no attack, such as a move, is none.
+    // A readied ability that changes no attack, such as a move, is no choice.
     const options = named.sections.flatMap((section) => {
       const effect = /EFFECT:\s*([\s\S]+)$/i.exec(section.description)?.[1]
       return effect && combatRuleRoles(effect).length ? [[section.name, { ...rule, description: effect }] as const] : []

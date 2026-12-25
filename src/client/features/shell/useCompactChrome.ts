@@ -9,7 +9,6 @@ export function compactChrome() {
   return nativeApp() || window.matchMedia(PHONE).matches
 }
 
-/** The same answer as a value, re-rendering when the width crosses the website's compact boundary. */
 export function useCompactChrome() {
   const phone = useMediaQuery(PHONE)
   return useClientValue(nativeApp, false) || phone

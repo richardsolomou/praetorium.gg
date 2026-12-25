@@ -8,9 +8,8 @@ import { cachedRosterAssessmentsFor } from './rosterPrices'
 import { rosterPricesFor } from './storedRosterPrices'
 
 /**
- * A saved list through the read that opens it from its source, for this reader now: `rosterAccess` for a roster, the
- * public battle feed for a fielded army, the tournament lists for one of theirs. Null when that read refuses it, so a
- * save never shows more than its link would.
+ * Goes through the read that opens the list from its source, so a save never shows more than its link would; null when
+ * that read refuses it.
  */
 async function sourceOf(list: DiscoverList, viewerId: string, factions?: ReadonlyMap<string, BattleFaction>) {
   const instance = app()
@@ -30,7 +29,6 @@ async function sourceOf(list: DiscoverList, viewerId: string, factions?: Readonl
   }
 }
 
-/** A saved list as the Discover row of its source draws it, priced as Discover prices it. */
 async function savedRow(list: DiscoverList, viewerId: string, factions: ReadonlyMap<string, BattleFaction> | undefined) {
   const read = await sourceOf(list, viewerId, factions)
   if (!read) return null
@@ -66,8 +64,8 @@ async function savedRow(list: DiscoverList, viewerId: string, factions: Readonly
 const READ_BATCH = 8
 
 /**
- * A page of the player's saved lists, newest save first, each as its source shows it now. One its source now refuses,
- * such as a roster made private or deleted, comes back `unavailable` so the player can see it went and remove it.
+ * A list its source now refuses, made private or deleted, comes back `unavailable` so the player can see it went and
+ * remove it.
  */
 export async function savedListsPage(viewerId: string, before: SavedListCursor | null) {
   const instance = app()
@@ -94,12 +92,11 @@ export async function savedListsPage(viewerId: string, before: SavedListCursor |
   }
 }
 
-/** The key of every list the player has saved, which marks each Save button that is on. */
 export async function savedListKeys(viewerId: string) {
   return (await app().repository.savedListsByUser(viewerId)).map(({ listKey }) => listKey)
 }
 
-/** Saves a list the player can open now and does not own; their own rosters are under Mine already. */
+/** The player's own rosters are refused, as they are under Mine already. */
 export async function saveList(userId: string, list: DiscoverList) {
   const read = await sourceOf(list, userId)
   if (!read) throw new Response('That list is no longer available.', { status: 404 })
@@ -110,7 +107,7 @@ export async function saveList(userId: string, list: DiscoverList) {
   return null
 }
 
-/** Removes a saved list, whether or not its source still shows it. */
+/** Works whether or not its source still shows the list. */
 export async function unsaveList(userId: string, list: DiscoverList) {
   if (await app().repository.unsaveList(userId, discoverListKey(list)))
     captureWrite(userId, 'list_unsaved', 'direct', { source: list.source })

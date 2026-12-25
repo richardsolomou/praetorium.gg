@@ -4,7 +4,7 @@ import { catalogueEditionSummarySchema } from '../core/catalogueEdition'
 const syncStatusSchema = z.enum(['absent', 'working', 'ready', 'failed'])
 export type SyncStatus = z.infer<typeof syncStatusSchema>
 
-/** What `/api/status` tells anyone about the instance that answers it. */
+/** Public to anyone. */
 export const serviceStatusSchema = z.object({
   /** The same check as `/api/health`, without the reason it failed. */
   up: z.boolean(),

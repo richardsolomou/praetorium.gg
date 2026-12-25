@@ -96,7 +96,7 @@ export const removeFavouriteDatasheet = procedure({ userId: t.string(), entryId:
   await removeFavouriteDatasheetIn(ctx, [input.userId, input.entryId])
 })
 
-/** A player's saved Discover lists, newest save first; a tie, saved in one instant, follows the list key's code units. */
+/** A tie, saved in one instant, follows the list key's code units. */
 export const savedListsByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
   return (await tx.db.savedLists.userId.filter(userId))
     .toSorted((left, right) =>
@@ -105,14 +105,14 @@ export const savedListsByUser = readProcedure({ userId: t.string() }, async (tx,
     .map(({ listKey, list, savedAt }) => ({ listKey, list, savedAt }))
 })
 
-/** Saves a Discover list once, keeping the first save's time; `already` and `full` change nothing. */
+/** `already` keeps the first save's time. */
 export const saveList = procedure({ userId: t.string(), list: t.string() }, async (ctx, input) => {
   const [userId, payload] = z.tuple([idInput, z.string().max(400)]).parse([input.userId, input.list])
   const list = decodePayload(discoverListSchema, payload, 'Invalid saved list')
   const listKey = discoverListKey(list)
   const key = JSON.stringify([userId, listKey])
-  // A save that resolved its list before the account's deletion began keeps no row behind: deleting the data records
-  // the deletion in its own transaction, so a save racing it conflicts and reads it on retry.
+  // Deleting an account's data records the deletion in its own transaction, so a save racing it conflicts and reads it on retry,
+  // leaving no row behind.
   const [deleted] = await ctx.sql.select({ id: deletedUser.id }).from(deletedUser).where(eq(deletedUser.id, userId)).limit(1)
   if (deleted) throw new SenderError('Invalid user ID')
   if (await ctx.db.savedLists.key.find(key)) return 'already'
@@ -129,24 +129,18 @@ export const unsaveList = procedure({ userId: t.string(), listKey: t.string() },
   return removed
 })
 
-/**
- * A fingerprint of a roster's units as stored, in the picks schema's key order, so a plan reads as stale once a unit is
- * added, removed, reordered or re-equipped, and never for a change that leaves the units alone, such as a lock or a
- * note. Readers of a shared roster read this fingerprint, so it hashes the picks as they read them, without the owner's
- * unit notes: a hash over the notes would let a reader confirm a guess at one.
- */
+/** Hashed without the owner's unit notes, since readers of a shared roster read this and could confirm a guess at one. */
 const rosterUnits = (picks: string) => hash('sha256', JSON.stringify(withoutUnitNotes(picksSchema.parse(JSON.parse(picks)))), 'base64url')
 
-/** Whether the roster's units are no longer those the plan was saved on; true once the roster is gone. */
+/** True once the roster is gone. */
 const unitsChangedOf = (roster: { picks: string } | null) => {
   const units = roster ? rosterUnits(roster.picks) : null
   return (plan: { rosterUnits: string }) => plan.rosterUnits !== units
 }
 
-/** A plan's battlefield fingerprint as stored; null for one saved before fingerprints were. */
+/** Null for a plan saved before fingerprints were. */
 const layoutFingerprintOf = (plan: { layoutFingerprint?: string | null }) => plan.layoutFingerprint ?? null
 
-/** A player's plans for one roster on one layout, newest save first, without their placements. */
 export const deploymentPlansByRoster = readProcedure(
   { userId: t.string(), rosterId: t.string(), layoutId: t.string() },
   async (tx, { userId, rosterId, layoutId }) => {
@@ -168,26 +162,22 @@ export const deploymentPlansByRoster = readProcedure(
   },
 )
 
-/** The layout of the player's newest plan for a roster, which the planner reopens on; null before their first. */
 export const lastDeploymentPlanLayout = readProcedure({ userId: t.string(), rosterId: t.string() }, async (tx, { userId, rosterId }) => {
   const plans = (await tx.db.deploymentPlans.userId.filter(userId)).filter((plan) => plan.rosterId === rosterId)
   return plans.toSorted((left, right) => Number(right.savedAt - left.savedAt) || left.id.localeCompare(right.id))[0]?.layoutId ?? null
 })
 
-/** The fingerprint of a roster's units as stored now, which a plan's save is checked against; null once it's gone. */
 export const deploymentPlanUnits = readProcedure({ rosterId: t.string() }, async (tx, { rosterId }) => {
   const roster = await tx.db.rosters.id.find(rosterId)
   return roster ? rosterUnits(roster.picks) : null
 })
 
-/** How many plans the player keeps on each roster, which the plan limit is counted from. */
 export const deploymentPlanRosterCounts = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
   const counts = new Map<string, number>()
   for (const plan of await tx.db.deploymentPlans.userId.filter(userId)) counts.set(plan.rosterId, (counts.get(plan.rosterId) ?? 0) + 1)
   return [...counts].map(([rosterId, plans]) => ({ rosterId, plans }))
 })
 
-/** One of the player's plans with its placements, as stored; null for a plan that isn't theirs. */
 export const deploymentPlanOf = readProcedure({ id: t.string(), userId: t.string() }, async (tx, { id, userId }) => {
   const plan = await tx.db.deploymentPlans.id.find(id)
   if (plan?.userId !== userId) return null
@@ -201,10 +191,8 @@ export const deploymentPlanOf = readProcedure({ id: t.string(), userId: t.string
 const hiddenRosterIdsSchema = z.array(z.string().max(128))
 
 /**
- * Writes a new plan, or the player's own again on its roster and layout, on the roster's units as they are now. `full`,
- * `changed`, for units that changed since the planner read them, and `refused`, for another player's plan, one moved to
- * another roster or layout, or a roster that's gone, change nothing. Plans on `hiddenRosterIds`, rosters the player can
- * no longer open, don't count towards the limit: they can't see them to delete them.
+ * Plans on `hiddenRosterIds`, rosters the player can no longer open, don't count towards the limit, since they can't see them to
+ * delete them.
  */
 export const saveDeploymentPlan = procedure(
   { userId: t.string(), payload: t.string(), hiddenRosterIds: t.string() },
@@ -212,9 +200,8 @@ export const saveDeploymentPlan = procedure(
     if (!validId(input.userId)) throw new SenderError('Invalid deployment plan')
     const plan = decodePayload(deploymentPlanSaveSchema, input.payload, 'Invalid deployment plan')
     const hidden = new Set(decodePayload(hiddenRosterIdsSchema, input.hiddenRosterIds, 'Invalid deployment plan'))
-    // The service checked access before this transaction; the account's and the roster's deletion each run in their own,
-    // so a save racing either conflicts and reads it here on retry, and leaves no plan behind. The units are read here too,
-    // so they're the roster's units this plan is written against.
+    // Read in this transaction, so a save racing the account's or roster's deletion conflicts and leaves no plan behind, and the
+    // units are those it is written against.
     const [deleted] = await ctx.sql.select({ id: deletedUser.id }).from(deletedUser).where(eq(deletedUser.id, input.userId)).limit(1)
     if (deleted) throw new SenderError('Invalid user ID')
     const roster = await ctx.db.rosters.id.find(plan.rosterId)
@@ -249,7 +236,6 @@ export const saveDeploymentPlan = procedure(
   },
 )
 
-/** Whether the player had this plan. */
 export const deleteDeploymentPlan = procedure({ id: t.string(), userId: t.string() }, async (ctx, { id, userId }) => {
   if ((await ctx.db.deploymentPlans.id.find(id))?.userId !== userId) return false
   await ctx.db.deploymentPlans.id.delete(id)
@@ -318,9 +304,8 @@ export async function writeAbilityReminder(tx: Context, userId: string, reminder
 }
 
 /**
- * A roster's prep without the per-unit alerts older builds kept in it, which become the owner's ability alerts. Only
- * alerts the account lacks are added, since an older tab or a queued offline save can carry alerts the player has since
- * changed. Alerts the full account refuses stay in the prep for a later save to adopt.
+ * Only alerts the account lacks are added, since an older tab or a queued offline save can carry ones the player has since
+ * changed; refused ones stay for a later save.
  */
 export async function adoptRosterReminders(tx: Context, userId: string, prep: string | null | undefined, savedAt: bigint) {
   if (!prep) return undefined
@@ -539,7 +524,6 @@ export const unregisterPushToken = procedure(
   },
 )
 
-/** Forgets every device of the account, whether or not the session that registered it is still live. */
 export const forgetPushDevices = procedure({ userId: t.string() }, async (ctx, { userId }) => {
   if (await ctx.db.pushTokens.userId.delete(userId)) await recheckAchievements(ctx, userId, true)
 })
@@ -554,10 +538,7 @@ export const deletePushTokens = procedure({ tokens: t.array(t.string()) }, async
   }
 })
 
-/**
- * The devices a notice for these players goes to. A device registered by a session that has since ended or expired is
- * left out, even if ending the session failed to forget it: the session, not the device's own goodbye, decides.
- */
+/** A device whose session ended or expired is left out even if ending the session failed to forget it. */
 export const pushTargets = readProcedure({ userIds: t.array(t.string()) }, async (tx, { userIds }) => {
   if (userIds.length > 100) throw new SenderError('Too many notification recipients')
   const devices: { userId: string; token: string; sessionId?: string }[] = []
@@ -581,10 +562,6 @@ export const pushTargets = readProcedure({ userIds: t.array(t.string()) }, async
     .map((device) => ({ userId: device.userId, token: device.token }))
 })
 
-/**
- * The active lists of a page of players a notice can reach, after `after` in id order: they have a device, have not
- * turned notifications off, and are not a practice opponent; with each of their lists' points marks.
- */
 export const pushRosters = readProcedure({ after: t.string(), limit: t.u32() }, async (tx, { after, limit }) => {
   if (limit < 1 || limit > 100) throw new SenderError('Invalid push roster page')
   const userIds: string[] = []
@@ -605,7 +582,7 @@ export const pushRosters = readProcedure({ after: t.string(), limit: t.u32() }, 
   return { rosters, marks, next: userIds.length > limit ? page.at(-1)! : null }
 })
 
-/** Whether `revision` is the newest that priced lists, recording it as such when it has never priced any. */
+/** Records `revision` as the newest when it has never priced any list. */
 export async function newestPointsRevision(ctx: Context, revision: string) {
   const revisions = await ctx.db.rosterPointsRevisions.iter()
   const newest = revisions.reduce<(typeof revisions)[number] | undefined>(
@@ -619,10 +596,8 @@ export async function newestPointsRevision(ctx: Context, revision: string) {
 }
 
 /**
- * Stores each list's total as its mark's prices revision prices it and returns the marks it replaced, in one
- * transaction, so the same update is compared, and its notice sent, at most once. A run whose `revision`, what it priced
- * from, a newer one has replaced, as after a rollback or on a server a deploy is retiring, changes nothing, so its players
- * never hear the update reversed and then again.
+ * Replaces marks in one transaction and ignores a revision a newer one replaced, so each update's notice is sent at most once and
+ * is never reversed by a rollback or a retiring server.
  */
 export const replaceRosterPointsMarks = procedure({ revision: t.string(), marks: t.string() }, async (tx, input) => {
   if (!input.revision || input.revision.length > 200) throw new SenderError('Invalid points revision')
@@ -644,10 +619,8 @@ export const replaceRosterPointsMarks = procedure({ revision: t.string(), marks:
 })
 
 /**
- * Writes lists a script moved from a retired rules version to the current one, each with what its notice names. A list
- * edited, moved or deleted since the script read it is skipped, for a later run to convert as it is then, and so is one
- * converted before, whose notice keeps what its first move changed; a batch commits as one transaction, so one sent again
- * changes nothing.
+ * Skips a list changed since the script read it or converted before, whose notice keeps what its first move changed, so a batch
+ * sent again changes nothing.
  */
 export const convertRetiredRosters = procedure({ rows: t.string() }, async (tx, input) => {
   const rows = decodePayload(rosterConversionsSchema, input.rows, 'Invalid roster conversions')
@@ -688,12 +661,7 @@ export const convertRetiredRosters = procedure({ rows: t.string() }, async (tx, 
   return { converted, skipped: rows.length - converted }
 })
 
-/**
- * Writes saved unit loadouts a script moved from a retired rules version to the current one, as every list a read applies
- * them to already moved them, for an operator alone. A loadout changed or deleted since the script read it is skipped, for
- * a later run to move as it is then. It keeps its name and save date, records no conversion and tells no one, since what a
- * read of it gives does not change; a batch commits as one transaction, so one sent again moves nothing.
- */
+/** Skips a loadout changed since the script read it, and tells no one, since what a read of it gives does not change. */
 export const convertRetiredLoadouts = procedure({ rows: t.string() }, async (tx, input) => {
   const rows = decodePayload(loadoutConversionsSchema, input.rows, 'Invalid loadout conversions')
   let converted = 0
@@ -726,12 +694,8 @@ export const convertRetiredLoadouts = procedure({ rows: t.string() }, async (tx,
 })
 
 /**
- * Writes stored rosters a script rewrote to the IDs every read of them already gives (`scripts/rewriteRosterIds.ts`), for
- * an operator alone. A row is written only while it still stores, at the same version, the book, Detachments, borrowed
- * Detachment and picks the script read, and never while it is the list an unrevealed sealed entry was submitted from,
- * whose owner would be asked to replace an unchanged sealed list; a later run after the reveal takes it. It keeps its
- * version and every other field, records no conversion and tells no one, since nothing a read of it gives changes. A
- * batch commits as one transaction, so one sent again rewrites nothing.
+ * Skips a list changed since the script read it, or behind an unrevealed sealed entry, whose owner would be asked to replace an
+ * unchanged list; it keeps its version, as no read changes.
  */
 export const rewriteRosterIds = procedure({ rows: t.string() }, async (tx, input) => {
   const rows = decodePayload(rosterIdRewritesSchema, input.rows, 'Invalid roster ID rewrites')
@@ -764,7 +728,6 @@ export const rewriteRosterIds = procedure({ rows: t.string() }, async (tx, input
   return { rewritten, sealed, skipped: rows.length - rewritten - sealed }
 })
 
-/** Whether a roster is the list one of its owner's sealed entries was submitted from, in an event not yet revealed. */
 async function sealedSource(tx: Context, userId: string, rosterId: string) {
   for (const entry of await tx.db.sealedEventEntries.userId.filter(userId)) {
     if (entry.rosterId !== rosterId || entry.rosterSnapshot === undefined) continue
@@ -774,7 +737,6 @@ async function sealedSource(tx: Context, userId: string, rosterId: string) {
   return false
 }
 
-/** What moving a list from a retired rules version changed, for its owner alone. */
 export const rosterConversionFor = readProcedure({ rosterId: t.string(), userId: t.string() }, async (tx, input) => {
   const row = await tx.db.rosterConversions.rosterId.find(input.rosterId)
   if (!row || row.userId !== input.userId) return null
@@ -783,7 +745,7 @@ export const rosterConversionFor = readProcedure({ rosterId: t.string(), userId:
   return { ...record, ...parsed }
 })
 
-/** A browser subscription; its endpoint was checked against the browser push services before it got here. */
+/** The endpoint was checked against the browser push services before it got here. */
 export const registerWebPushSubscription = procedure(
   { userId: t.string(), endpoint: t.string(), p256dh: t.string(), auth: t.string(), now: t.u64() },
   async (ctx, input) => {
@@ -861,12 +823,10 @@ export function newestNoticeFirst(left: NoticeRow, right: NoticeRow) {
   return right.at > left.at ? 1 : right.at < left.at ? -1 : right.id > left.id ? 1 : right.id < left.id ? -1 : 0
 }
 
-/** Keeps a player's newest notices within the limit and the retention, so the table never grows past what a list shows. */
 export async function pruneNotices(ctx: Context, userId: string, now: bigint) {
   for (const row of (await heldNotices(ctx, userId, now)).expired) await ctx.db.notices.id.delete(row.id)
 }
 
-/** A player's notices, newest first, apart from those past the limit or the retention. */
 async function heldNotices(ctx: Context, userId: string, now: bigint) {
   const cutoff = now - BigInt(NOTICE_RETENTION_MS)
   const rows = (await ctx.db.notices.userId.filter(userId)).sort(newestNoticeFirst)
@@ -874,7 +834,7 @@ async function heldNotices(ctx: Context, userId: string, now: bigint) {
   return { kept, expired: rows.filter((row) => !kept.includes(row)) }
 }
 
-/** Keeps each notice for its recipients, who see it on every device they sign in on; answers each notice's stored id by recipient. */
+/** Answers each notice's stored id by recipient. */
 export const storeNotices = procedure({ payload: t.string() }, async (tx, { payload }) => {
   const input = decodePayload(noticeWrite, payload, 'Invalid notices')
   const now = BigInt(input.now)
@@ -900,8 +860,7 @@ export const storeNotices = procedure({ payload: t.string() }, async (tx, { payl
 })
 
 /**
- * A player's notices, newest first, without those whose subject has gone, and whether any has expired, for the reader to have
- * them dropped: most reads find none, and one that writes nothing holds up no write.
+ * Reports whether any has expired instead of dropping it, as most reads find none, and one that writes nothing holds up no write.
  */
 export const noticesByUser = readProcedure({ userId: t.string(), now: t.u64() }, async (tx, { userId, now }) => {
   const { kept, expired } = await heldNotices(tx, userId, now)
@@ -945,10 +904,9 @@ export const noticesByUser = readProcedure({ userId: t.string(), now: t.u64() },
   }
 })
 
-/** Drops a player's expired notices, once a read of them finds any. */
 export const dropExpiredNotices = procedure({ userId: t.string(), now: t.u64() }, (tx, { userId, now }) => pruneNotices(tx, userId, now))
 
-/** Marks read each of these players' unread notices that match, on every device: doing what a notice asks answers it. */
+/** Marks matching notices read on every device: doing what a notice asks answers it. */
 export async function resolveNotices(
   ctx: Context,
   userIds: Iterable<string>,
@@ -965,7 +923,6 @@ export async function resolveNotices(
   }
 }
 
-/** Answers a friend request either player sent the other. */
 export async function resolveFriendRequests(ctx: Context, leftId: string, rightId: string) {
   for (const [userId, actorId] of [
     [leftId, rightId],
@@ -974,7 +931,6 @@ export async function resolveFriendRequests(ctx: Context, leftId: string, rightI
     await resolveNotices(ctx, [userId], (notice) => notice.kind === 'friend-requested' && notice.actorId === actorId)
 }
 
-/** Answers these players' notices about a battle, such as an invitation they joined or can no longer use. */
 export async function resolveBattleNotices(ctx: Context, battleId: string, userIds: Iterable<string>) {
   const token = (await ctx.db.battles.id.find(battleId))?.token
   if (token) await resolveNotices(ctx, userIds, (notice) => notice.kind === 'battle-created' && notice.battleToken === token)
@@ -983,13 +939,11 @@ export async function resolveBattleNotices(ctx: Context, battleId: string, userI
 export const battleInvitees = async (ctx: Context, battleId: string) =>
   (await ctx.db.battleInvites.battleId.find(battleId))?.invitedIds ?? []
 
-/** Retires a battle's link, answering the invitations sent through it. */
 export async function retireBattleInvite(ctx: Context, battleId: string) {
   await resolveBattleNotices(ctx, battleId, await battleInvitees(ctx, battleId))
   return ctx.db.battleInvites.battleId.delete(battleId)
 }
 
-/** Answers, for every organizer, these players' requests to join the group. */
 export async function resolveGroupRequests(ctx: Context, group: GroupRow, requesterIds: readonly string[]) {
   await resolveNotices(
     ctx,
@@ -1001,7 +955,6 @@ export async function resolveGroupRequests(ctx: Context, group: GroupRow, reques
 export const noticeAboutEvent = async (ctx: Context, notice: StoredNotice, host: EventHost) =>
   'sealedEventToken' in notice && (await namedHost(ctx, notice.sealedEventToken, notice.eventToken ?? ''))?.event.id === host.event.id
 
-/** Answers, for every organizer, these players' requests to enter the event. */
 export async function resolveEntryRequests(ctx: Context, host: EventHost, requesterIds: readonly string[]) {
   await resolveNotices(
     ctx,
@@ -1013,7 +966,6 @@ export async function resolveEntryRequests(ctx: Context, host: EventHost, reques
   )
 }
 
-/** Notices answered by sealing a list. */
 export const SEAL_NOTICE_KINDS = new Set<StoredNotice['kind']>([
   'sealed-event-entry-added',
   'sealed-event-roster-reseal',

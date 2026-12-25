@@ -61,8 +61,8 @@ export async function handleReferenceMcp(request: Request) {
       {
         resource,
         issuer: auth.issuer,
-        // The keys are this server's own; through the public address a rolling deploy can route the fetch to a container that
-        // is not serving. Vite dev has no PORT and sits behind the local proxy at the public address.
+        // The keys are this server's own, and through the public address a rolling deploy can route the fetch to a
+        // container that is not serving; Vite dev has no PORT and sits behind the local proxy.
         jwksUrl: process.env.PORT ? `http://127.0.0.1:${process.env.PORT}/api/auth/jwks` : new URL('/api/auth/jwks', auth.mcpResource).href,
         challengeScopes: [...MCP_ACCOUNT_SCOPES],
       },
@@ -80,7 +80,6 @@ export async function handleReferenceMcp(request: Request) {
   return referenceMcpResponse('error' in body ? body.error : await serveMcp(request, body.parsed, null))
 }
 
-/** Where a client reads how to sign in to the MCP resource. */
 function resourceMetadata(resource: string) {
   const url = new URL(resource)
   return `${url.origin}/.well-known/oauth-protected-resource${url.pathname}`

@@ -22,8 +22,8 @@ import { attachmentIndexFor } from './vsBookAttachments'
 import { vsOnlyUnitOf } from './vsDataOffers'
 
 /**
- * One pick built the way the roster around it builds it. A VS pick's tree here is its datasheet's default at its size
- * (`buildVsUnit`), so what reads the tree, as the BattleScribe export does, reads none of its choices; its `vs` holds them.
+ * A VS pick's tree here is its datasheet's default at its size, so a reader of the tree, as the
+ * BattleScribe export, reads none of its choices; its `vs` holds them.
  */
 export function buildRosterPick(
   loaded: LoadedCatalogue,
@@ -31,7 +31,10 @@ export function buildRosterPick(
   detachments: readonly Selection[],
   pick: RosterPick,
   detachmentIds: readonly string[] = [],
-  /** The book the pick's entry ID is mapped in, an allied pick's own, where it isn't the list's (`catalogueId`). */
+  /**
+   * The book the pick's entry ID is mapped in, an allied pick's own, where it isn't the list's
+   * (`catalogueId`).
+   */
   unitCatalogueId?: string,
 ) {
   const list = { catalogueId, detachmentIds, ...(unitCatalogueId ? { unitCatalogueId } : {}) }
@@ -42,15 +45,17 @@ export function rosterDatasheetSelections(
   loaded: LoadedCatalogue,
   data: {
     catalogueId: string
-    /** The list's own book, where its picks are read with another (`catalogueId`), as an allied pick's sheet is. */
+    /**
+     * The list's own book, where its picks are read with another (`catalogueId`), as an allied
+     * pick's sheet is.
+     */
     listCatalogueId?: string
     detachmentIds: string[]
     picks: RosterPick[]
   },
   /**
-   * Whether each pick is built in the list's book with its entry ID mapped in its own, an ally's frozen entry as its
-   * unit, as the loadout of a pick with no catalogue tree reads the units it stands with (`rosterLoadoutDatasheets`).
-   * Every other reader builds each pick in the book read with (`catalogueId`), as pricing builds each in the list's.
+   * Builds each pick in the list's book with its entry ID mapped in its own, as a pick with no
+   * catalogue tree reads the units it stands with; every other reader builds in the book read with.
    */
   { picksInOwnBook = false }: { picksInOwnBook?: boolean } = {},
 ) {
@@ -79,18 +84,17 @@ export function rosterDatasheetSelections(
   for (const unit of builtUnits) vsUnits[unit.index] = unit.vs
   return {
     selections: [...detachments, ...builtUnits.map((unit) => unit.selection)],
-    /** The Detachments' selections, which open `selections`. */
+    /** These open `selections`. */
     detachments,
-    /** Each pick by its index in the list, as VS Data fields it: its roster unit, size, models, carriers and wargear. */
+    /** By its index in the list. */
     vsUnits,
-    /** Every pick that builds, by its place in the list, each standing in `selections` by its own ID. */
+    /** By its place in the list, each standing in `selections` by its own ID. */
     unitSelections: builtUnits.map((unit, at) => ({
       pickIndex: unit.index,
       selectionIndex: detachments.length + at,
       models: unit.models,
-      // Whether it holds the Warlord, which a keyword its VS Data unit grants may ask (`conditionalKeywordsUnmetIn`).
+      // A keyword its VS Data unit grants may ask this (`conditionalKeywordsUnmetIn`).
       ...(unit.warlord ? { warlord: true as const } : {}),
-      // Its models carry what VS Data fields.
       carriers: unit.vs.carriers,
       vs: unit.vs,
     })),
@@ -98,10 +102,8 @@ export function rosterDatasheetSelections(
 }
 
 /**
- * Whether the list's pick at `pickIndex` joins its bodyguard unit as a Leader, by the place the list's check gives it in
- * that unit in this army (`attachmentRoleInArmy`): reading its own selections and the keywords it and the unit it joins
- * are fielded with, a VS pick's from VS Data, its models' among them, as pricing's check reads them. Each member of an
- * attached unit reads its own, as the simulator fields them.
+ * By the role the list's check gives it in this army (`attachmentRoleInArmy`), read from the same
+ * selections and fielded keywords as pricing's check.
  */
 export function leadsInList(
   loaded: LoadedCatalogue,
@@ -110,13 +112,13 @@ export function leadsInList(
   pickIndex: number,
 ): boolean {
   const pick = data.picks[pickIndex]
-  // The unit it is attached to, as the list's check reads its role there, not the bodyguard at the end of a chain.
+  // The unit it is attached to, not the bodyguard at the end of a chain.
   const hostIndex = pick?.attachedTo
   const hostPick = hostIndex === undefined ? undefined : data.picks[hostIndex]
   if (!pick || hostIndex === undefined || !hostPick || !attachedUnit(data.picks, pickIndex).length || hostIndex === pickIndex) return false
   const definitions = roster.vsRoster ? vsDefinitionsOf(loaded) : null
-  // A pick with no VS Data keywords holds none of its own: only those the list's Detachments give it. The conditions are
-  // the list's, by its own book.
+  // A pick with no VS Data keywords holds only those the list's Detachments give it, by the list's
+  // own book.
   const list = { ...data, catalogueId: data.listCatalogueId ?? data.catalogueId }
   const keywordsAt = (index: number) => {
     const vsPick = roster.vsUnits[index]
@@ -125,7 +127,6 @@ export function leadsInList(
     if (at === undefined) return undefined
     return detachmentKeywordsIn(loaded, list)(withoutUnmet([], unmetKeywordsAt(loaded, list, roster, index)))
   }
-  // The unit it joins, named as the list's check names it: its VS Data unit's name.
   const host = {
     name: vsOnlyUnitOf(loaded, list.catalogueId, hostPick.entryId)?.name ?? hostPick.entryId,
     keywords: keywordsAt(hostIndex),
@@ -149,11 +150,8 @@ export function leadsInList(
 }
 
 /**
- * What a pick with no catalogue tree, which `companions` cannot place, stands with in its attached unit, as its list's
- * Detachment grants read it and pricing gives it (`detachmentGrantsIn`): the other units, a VS pick by the keywords VS
- * Data fields it with in the release that built it, any other by its tree's as its list fields them, each by its
- * datasheet's name with the bodyguard unit marked; and whether it joins that unit as a Leader (`leadsInList`). Nothing
- * where it stands alone.
+ * For a pick with no catalogue tree, which `companions` cannot place: what it stands with, by
+ * fielded keywords and names with the bodyguard unit marked, and whether it leads.
  */
 export function attachmentOfUntreedPick(
   loaded: LoadedCatalogue,
@@ -168,7 +166,8 @@ export function attachmentOfUntreedPick(
   const list = { ...data, catalogueId: listCatalogueId }
   const picked = data.picks.map((pick, at) => ({ entryId: pick.entryId, vs: roster.vsUnits[at] }))
   let vsFielded: ReturnType<typeof vsPickFieldedKeywordsFor> | undefined
-  // A list's keywords hang on its Detachments and units, never on its points, so the battle size is not read.
+  // A list's keywords hang on its Detachments and units, never on its points, so the battle size is
+  // not read.
   const vsFieldedAt = (index: number) => (vsFielded ??= vsPickFieldedKeywordsFor(loaded, { ...list, limit: 0 }, picked))(index)
   const keywordsOf = (index: number) => {
     const fielded = roster.vsUnits[index] ? vsFieldedAt(index) : null
@@ -196,7 +195,6 @@ export function attachmentOfUntreedPick(
   }
 }
 
-/** The built picks, each with its place in `selections`. */
 export const placedUnits = <Unit extends { selectionIndex?: number }>(units: readonly Unit[]) =>
   units.filter((unit): unit is Unit & { selectionIndex: number } => unit.selectionIndex !== undefined)
 
@@ -231,7 +229,6 @@ export function rosterDatasheetContext(
     vsRoster,
     unitSelectionIndex: selected.selectionIndex,
     companions: placed.flatMap((unit) => (attached.includes(unit.pickIndex) ? [unit.selectionIndex] : [])),
-    // The bodyguard unit its Leaders join, where the pick stands in an attached unit.
     ...(host === undefined ? {} : { host }),
     // Read once, where a leader's grant asks.
     ...(host === undefined ? {} : { leads: () => (leading ??= leadsInList(loaded, data, { ...roster, vsRoster }, pickIndex)) }),

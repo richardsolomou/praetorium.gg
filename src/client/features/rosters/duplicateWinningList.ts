@@ -8,10 +8,7 @@ import { recordDiscoveryCopy, saveRoster, winningList } from '../../functions'
 import { invalidateSavedRosters, meQuery, playerDefaultsQuery } from '../../queries'
 import { guestDraftOf, writeGuestDraft } from './guestDraft'
 
-/**
- * Copies a tournament list into the player's rosters, or onto a visitor's device, and opens the copy. Only lists that
- * import with nothing to check are shown, so there is no import review to read first.
- */
+/** Only lists that import with nothing to check are shown, so there is no import review to read first. */
 export function useDuplicateWinningList() {
   const { data: me } = useQuery(meQuery())
   const queryClient = useQueryClient()

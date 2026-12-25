@@ -7,10 +7,7 @@ type TestHistory = Omit<BattleHistory, 'players'> & {
   players: Pick<BattleHistory['players'][number], 'id' | 'name' | 'side' | 'automated'>[]
 }
 
-/**
- * A battle as the feed returns it: its digest in place of its log, as the server folds it, and its change revision, which
- * stands in as its last command's sequence unless the history names one.
- */
+/** The change revision stands in as the last command's sequence unless the history names one. */
 export function battleCard({ log, ...seats }: TestHistory & { at?: number; revision?: number }): BattleCard & { revision: number } {
   return {
     ...(seats as BattleCard),

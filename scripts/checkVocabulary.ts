@@ -2,8 +2,8 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 
 /**
- * "Club", "season" and "sealed game" survive only in links already shared, as docs/development/groups-and-tournaments.md
- * lists. "League" is a current word, so this cannot catch its old sense.
+ * These words survive only in the shared links docs/development/groups-and-tournaments.md lists; "league" is current, so its old
+ * sense can't be caught.
  */
 const EXEMPT = [
   /^catalogue\//,
@@ -20,7 +20,6 @@ const EXEMPT = [
 
 /** The bare words stay legal only where they are data: a quoted name and the legacy `/clubs` address. */
 const STORED_FORMS = /(['"`])clubs?\1|(?<![\w-])clubs(?=: )|\/clubs\b/g
-/** Words that only look like ours: catalogue names and the Season Ticket achievement. */
 const LOOKALIKES = /trench club|listforge\.club|season[ -]ticket/gi
 
 const WORD = /[\w$:/-]*(?:club|season)[\w$:/-]*/gi

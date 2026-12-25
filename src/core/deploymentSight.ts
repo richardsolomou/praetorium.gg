@@ -1,25 +1,20 @@
 /**
- * The ground a model on a deployment board can see, as a planning aid. Terrain footprints block sight: a ray enters a
- * footprint but stops where it first leaves that footprint's terrain area. The areas any part of the viewer's base
- * stands on (or touches) never block, for any part of its base. Dense walls block wherever they stand, inside those
- * areas too: a ray stops where it first meets a wall's centre line. Other walls, roofs and heights are not modelled.
- *
- * Coordinates are inches on the landscape board, x right and y down.
+ * A planning aid: a ray stops where it first leaves a terrain area it entered (areas the viewer's base touches never block)
+ * or meets a dense wall, and other walls, roofs and heights are not modelled. Coordinates are inches on the landscape
+ * board, x right and y down.
  */
 export type Point = { x: number; y: number }
 
 export type SightInput = {
   board: { width: number; height: number }
-  /** Each terrain area's footprints. */
   areas: Point[][][]
-  /** Each dense wall's centre line, a run of points. */
+  /** Each a centre line, as a run of points. */
   walls?: Point[][]
   viewer: { centre: Point; radius: { x: number; y: number } }
 }
 
-/** Points round the base's edge that sight starts from, besides its centre. */
 const BASE_SAMPLES = 16
-/** Evenly spaced rays per origin; rays at each bend point make the shadow edges exact. */
+/** Rays at each bend point make the shadow edges exact; these fill in between. */
 const SWEEP_RAYS = 360
 /** Radians either side of a bend point, so a ray passes each side of it. */
 const CORNER_OFFSET = 1e-4
@@ -38,7 +33,7 @@ export function deploymentSight({ board, areas, walls = [], viewer }: SightInput
 
 type Box = { min: Point; max: Point }
 type Footprint = { points: Point[]; box: Box }
-/** A terrain area with the boxes round it and each of its footprints, so a ray skips what it can't reach. */
+/** Boxed so a ray skips what it can't reach. */
 type BoxedArea = { footprints: Footprint[]; box: Box }
 
 function boxOf(points: Point[]): Box {
@@ -56,7 +51,7 @@ function boxArea(footprints: Point[][]): BoxedArea {
 
 const inBox = ({ x, y }: Point, { min, max }: Box) => x >= min.x && x <= max.x && y >= min.y && y <= max.y
 
-/** How far along the ray it first reaches the box, or Infinity when it misses it within the limit. */
+/** Infinity when it misses the box within the limit. */
 function boxEntry(origin: Point, direction: Point, { min, max }: Box, limit: number) {
   let from = 0
   let to = limit
@@ -78,7 +73,7 @@ type Segment = readonly [Point, Point]
 
 const runOf = (points: Point[]): Segment[] => points.slice(1).map((point, index) => [points[index]!, point] as const)
 
-/** Every point where the edge of what a viewer sees can bend: footprint and board corners, and where edges cross. */
+/** Footprint and board corners, and where edges cross. */
 function bendPoints(areas: Point[][][], walls: Segment[], board: SightInput['board']) {
   const outline = (polygon: Point[]): Segment[] => polygon.map((a, index) => [a, polygon[(index + 1) % polygon.length]!] as const)
   const boardCorners = [
@@ -99,7 +94,7 @@ function bendPoints(areas: Point[][][], walls: Segment[], board: SightInput['boa
   return [...unique.values()]
 }
 
-/** Where segments ab and cd cross, when they cross at one point. */
+/** Empty unless they cross at one point. */
 function meeting(a: Point, b: Point, c: Point, d: Point): Point[] {
   const one = { x: b.x - a.x, y: b.y - a.y }
   const two = { x: d.x - c.x, y: d.y - c.y }
@@ -132,8 +127,7 @@ function sightFrom(origin: Point, areas: BoxedArea[], walls: Segment[], bends: P
   return directions.map((direction) => {
     const limit = toBoardEdge(origin, direction, board)
     let reach = Math.min(limit, ...walls.map(([a, b]) => wallHit(origin, direction, a, b)))
-    // An area's exit is never nearer than where the ray reaches its box, so the nearest boxes go first and the rest are
-    // skipped once one stops the ray short of them. This only skips work: the reach is the same as trying every area.
+    // An area's exit is never nearer than its box, so trying the nearest first skips work without changing the reach.
     const ahead = areas
       .map((area) => ({ area, entry: boxEntry(origin, direction, area.box, limit) }))
       .filter(({ entry }) => entry <= limit)
@@ -146,7 +140,7 @@ function sightFrom(origin: Point, areas: BoxedArea[], walls: Segment[], bends: P
   })
 }
 
-/** Where the ray first leaves the area after entering it, or Infinity when it never enters. */
+/** Infinity when it never enters. */
 function firstExit(origin: Point, direction: Point, footprints: Footprint[], limit: number) {
   const stops = [
     0,
@@ -168,7 +162,7 @@ function firstExit(origin: Point, direction: Point, footprints: Footprint[], lim
   return exit
 }
 
-/** How far along the ray it meets the wall segment ab, or Infinity where it misses it or only starts on it. */
+/** Infinity where it misses it or only starts on it. */
 function wallHit(origin: Point, direction: Point, a: Point, b: Point) {
   const edge = { x: b.x - a.x, y: b.y - a.y }
   const offset = { x: a.x - origin.x, y: a.y - origin.y }
@@ -180,7 +174,6 @@ function wallHit(origin: Point, direction: Point, a: Point, b: Point) {
   return along >= -EPSILON && along <= 1 + EPSILON && distance > EPSILON ? distance : Infinity
 }
 
-/** Distances along the ray where it meets a footprint's edges or corners. */
 function crossings(origin: Point, direction: Point, footprint: Point[]) {
   const hits: number[] = []
   for (const [index, a] of footprint.entries()) {
@@ -205,10 +198,7 @@ function covered(point: Point, direction: Point, footprints: Footprint[]) {
   })
 }
 
-/**
- * Whether any part of the viewer's base lies on the footprint, its rim touching the edge included. An oval is squashed
- * into a circle, footprint and all, which keeps what touches what.
- */
+/** A rim touching the edge counts; an oval is squashed into a circle, footprint and all, which keeps what touches what. */
 export function baseTouches({ centre, radius }: SightInput['viewer'], footprint: Point[]) {
   const squash = radius.y > EPSILON ? radius.x / radius.y : 1
   const squashed = (point: Point) => ({ x: point.x, y: point.y * squash })
@@ -230,7 +220,6 @@ function inside({ x, y }: Point, footprint: Point[]) {
   return within
 }
 
-/** How far a point is from the nearest point of the edge between `a` and `b`. */
 export function segmentDistance(point: Point, a: Point, b: Point) {
   const edge = { x: b.x - a.x, y: b.y - a.y }
   const lengthSquared = edge.x * edge.x + edge.y * edge.y

@@ -6,7 +6,6 @@ import { keepCompactLoadout } from './rosterArrangement'
 
 export const COMPACT_LOADOUTS_LABEL = 'Compact loadouts'
 
-/** Turns compact loadouts on or off, from the unit pane's icon or its folded menu alike. */
 export function useCompactLoadoutChange() {
   const posthog = usePostHog()
   return (compact: boolean) => {
@@ -15,7 +14,6 @@ export function useCompactLoadoutChange() {
   }
 }
 
-/** Compact loadouts, beside the unit pane's other tools, where what it changes is in view. */
 export function CompactLoadoutToggle({ compact }: { compact: boolean }) {
   const change = useCompactLoadoutChange()
   const label = compact ? 'Show full loadouts' : COMPACT_LOADOUTS_LABEL

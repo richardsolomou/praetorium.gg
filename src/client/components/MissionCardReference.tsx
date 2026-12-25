@@ -7,15 +7,7 @@ import { groupBy } from '../../core/collections'
 import { awardsOnce } from '../../core/scoring'
 
 /**
- * What a card asks for and what it pays, as its summaries say it, with the actions it names.
- *
- * A few secondaries pay differently depending on how the side draws its cards, and
- * the pack prints both. Once a side has settled on fixed or tactical, only one of
- * them is a rule that side can use — so a known mode shows that one alone rather
- * than making a player work out which half of the card is theirs.
- *
- * Each scoring window and each action is a hairline row, in the order the pack prints
- * them, so a card reads the same in a dialog, a matchup column or its own page.
+ * Some secondaries print both a fixed and a tactical payout, so a known `mode` shows only the one that side can use.
  */
 export function MissionCardReference({
   card,
@@ -23,9 +15,9 @@ export function MissionCardReference({
   mode,
 }: {
   card: { key: string; name: string; awards: Award[]; actions?: readonly MissionAction[] }
-  /** The chip naming what kind of card this is; omit it when the page already says so. */
+  /** Omit it when the page already says so. */
   type?: string
-  /** The side's secondary mode, when it is known. Unset shows every way it can pay. */
+  /** Unset shows every way the card can pay. */
   mode?: string
 }) {
   const groups = groupBy(awardsOnce(card.awards.filter((candidate) => appliesInMode(candidate, mode))), groupKey)
@@ -55,7 +47,6 @@ export function MissionCardReference({
 
 const TAG = `${OUTLINE_TAG} border-edge text-dim`
 
-/** Each condition and action is its own card on the page's background, so neighbouring blocks never read as one. */
 const V = {
   list: 'space-y-3',
   block: 'rounded-lg border border-edge px-4 pt-3 pb-1',
@@ -65,7 +56,6 @@ const V = {
   label: 'mr-1.5 text-xs font-normal text-dim',
 }
 
-/** Payouts claimed at the same moments, each printed once under every moment it is claimed at. */
 function ScoringBlock({ entries }: { entries: ReturnType<typeof awardsOnce> }) {
   const first = entries[0]
   if (!first) return null
@@ -119,10 +109,7 @@ function ScoringBlock({ entries }: { entries: ReturnType<typeof awardsOnce> }) {
   )
 }
 
-/**
- * What an award asks for: its summary by its VS Data ID, and nothing where it has none, as an award a battle saved before
- * VS Data's missions has, whose words no summary prints.
- */
+/** Shows nothing for an award with no VS Data ID, as in a battle saved before VS Data's missions. */
 export function AwardCondition({ award, className }: { award: Award; className: string }) {
   const { summary, pending } = useMissionSummary('mission-award', award.id)
   if (summary) return <RuleSummaryText summary={summary} className={className} />
@@ -131,7 +118,6 @@ export function AwardCondition({ award, className }: { award: Award; className: 
   return <span className="min-w-0 flex-1" />
 }
 
-/** Whether the next condition replaces the one above or can score alongside it. */
 function AwardJoin({ join }: { join: 'or' | 'plus' }) {
   return (
     <div className="flex items-center gap-2" aria-label={join === 'or' ? 'Alternative objective' : 'Additional objective'}>
@@ -142,11 +128,6 @@ function AwardJoin({ join }: { join: 'or' | 'plus' }) {
   )
 }
 
-/**
- * An action the card names, which is how most of what it pays is earned.
- *
- * Its summary, where VS Data writes one; an action without one shows its name alone.
- */
 function ActionBlock({ action }: { action: MissionAction }) {
   const { summary, pending } = useMissionSummary('mission-action', action.id)
   return (

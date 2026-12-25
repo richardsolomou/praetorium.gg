@@ -13,7 +13,6 @@ import { fieldedDatasheets, matchingLists, WINNING_LIST_GONE, type WinningList }
 
 const MAX_LISTS = 50
 
-/** Each name with how many times it appears, most first. */
 const tallied = (names: readonly string[]) =>
   [...groupBy(names, (name) => name)]
     .map(([name, copies]) => ({ name, lists: copies.length }))
@@ -22,7 +21,6 @@ const tallied = (names: readonly string[]) =>
 const STILL_CHECKING =
   'Praetorium is still checking which lists import cleanly under today’s army data, so these lists and counts are partial. Ask again in a few minutes for the full set.'
 
-/** A finish as an agent reads it, with its detachments and Force disposition named rather than as ids. */
 function finishSummary(corpus: ReferenceCorpus, dispositions: ReadonlyMap<string, string> | undefined, list: WinningList) {
   return {
     id: list.id,

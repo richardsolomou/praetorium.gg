@@ -34,34 +34,20 @@ import { OUTLINE_TAG } from '../../../components/rosterSetup'
 import { DisclosureChevron } from '../../../components/DisclosureChevron'
 import { useCompactLoadout } from './compactLoadout'
 
-/**
- * Rules prose inside the pane, at the size of the labels it sits between.
- *
- * A reference page is prose with headings; this is a control with a note attached, and
- * a note set larger than the option it explains reads as the louder of the two.
- */
+/** As small as the labels it sits between, since a note larger than the option it explains reads as the louder of the two. */
 const PROSE = 'text-xs'
 
 /**
- * The controls the loadout pane is built from.
- *
- * Two kinds of choice, because the data holds two. A group with room for one is an
- * either-or — a captain's relic blade or his power sword — and reads as a choice. A
- * group with room for more is the squad dividing itself, eight blasters and two
- * carbines, which a single answer cannot say; that one gets a count against each
- * option. Nothing is typed either way: every option and every price is the data's.
+ * A group with room for one is an either-or, while one with room for more is the squad dividing itself, which takes a
+ * count against each option.
  */
 
 type Described = { abilities: Datasheet['abilities']; rules: Datasheet['keywordRules']; weapons: readonly WeaponProfileData[] }
 
-/** A loadout answer is a moulded well; the one taken carries a cement hairline. */
 /** A choice the player can change is the only thing in the loadout drawn as a card; what it only reads sits on hairlines. */
 const OPTION = 'overflow-hidden rounded-lg border'
 const PICKED = 'border-parchment/70 bg-parchment/5'
 
-/**
- * A row's share of the bodies its kind of model has, given and taken one at a time.
- */
 export function PoolStepper({
   name,
   count,
@@ -99,13 +85,7 @@ export function PoolStepper({
   )
 }
 
-/**
- * Taken or not, for a row the whole squad answers together.
- *
- * Every model carries the same one, so there is no number here to change: a count
- * control on a row like this invites a split the datasheet does not allow, and only
- * says so once the player has made one.
- */
+/** Every model carries the same one, so a count control here would invite a split the datasheet does not allow. */
 export function PickControl({
   name,
   count,
@@ -137,7 +117,6 @@ export function PickControl({
   )
 }
 
-/** Something to say beside one option of one choice; the roster builder says nothing. */
 export type OptionNote = (choiceKey: string, optionId: string) => ReactNode
 
 export function WargearRow({
@@ -177,13 +156,11 @@ export function WargearRow({
   optional?: boolean
   /** Taking the row by pressing anywhere on it, where a press has one meaning. */
   onSelect?: () => void
-  /** Selected state for a row that toggles on and off. */
   pressed?: boolean
   /** A row its group's cap leaves no room for, until another is put down. */
   muted?: boolean
   /** Whether `points` is charged per model that takes the row; a one-model card says what the row costs outright. */
   each?: boolean
-  /** Whether a name of three or more weapons is set one weapon to a line. */
   split?: boolean
   /** Abilities said once for the rows around this one, which it leaves out. */
   skipAbilities?: readonly string[]
@@ -319,8 +296,8 @@ export function WargearRow({
 /** What a battle knows of a unit's models, asked of each row through whether the row carries a named piece. */
 export type StandingWargear = {
   /**
-   * For a split unit's half: its models, by kind where the list tells them apart, and whether a row carries what only the
-   * other half holds, which its datasheet leaves out.
+   * `models` by kind where the list tells them apart, and whether a row carries what only the other half holds, which
+   * its datasheet leaves out.
    */
   half?: {
     models: number
@@ -329,7 +306,6 @@ export type StandingWargear = {
   }
   /** Whether a piece the row carries is held by no model still standing. */
   fallen: (carries: (piece: string) => boolean) => boolean
-  /** Whether the row carries what tells apart the models a player asked to see. */
   sought: (carries: (piece: string) => boolean) => boolean
   /** How many of a piece the row carries the models still standing hold, where the battle knows who holds it. */
   left: (carries: (piece: string) => boolean) => number | undefined
@@ -343,7 +319,6 @@ export const standingMark =
     return { fallen: standing.fallen(carries), sought: standing.sought(carries), left: standing.left(carries) }
   }
 
-/** Waits for the complete loadout so its sections arrive together instead of in stages. */
 export function LoadoutLoading() {
   return (
     <output className="block h-full" aria-label="Loading loadout">
@@ -428,7 +403,6 @@ function PointsBadge({ points, each = false }: { points: number; each?: boolean 
 /** Points an option adds or saves, as its row or menu writes them, with a true minus sign. */
 export const signedPoints = (points: number) => (points < 0 ? `−${-points}` : `+${points}`)
 
-/** Declining an optional group, which is itself one of the answers it offers. */
 function DeclineButton({
   label,
   chosen,
@@ -456,7 +430,6 @@ function DeclineButton({
   )
 }
 
-/** An enhancement or a unit upgrade: a choice with prose rather than a weapon profile. */
 export function SpecialChoice({
   choice,
   unitName,
@@ -508,8 +481,8 @@ export function SpecialChoice({
         {options.map((option) => {
           // An enhancement reads as its detachment's: by its VS Data id, as that detachment's page shows it; else by its text.
           const owner = option.detachment && detachmentRuleOwners?.[option.detachment]
-          // Where the rules version publishes no record of its id, its detachment's record of its name stands in, never its
-          // text's: with the owner's units unread, a text token takes the first record printing it, whichever detachment's.
+          // With no record of its id, its detachment's record of its name stands in, never its text's: with the owner's
+          // units unread, a text token takes the first record printing it, whichever detachment's.
           const text =
             option.vsDataId && owner ? (
               <SummaryById
@@ -550,7 +523,6 @@ export function SpecialChoice({
   )
 }
 
-/** A group that holds one thing: which one. */
 export function EitherChoice({
   choice,
   unitName,
@@ -618,7 +590,6 @@ export function EitherChoice({
   )
 }
 
-/** A group the squad divides between its options: a count against each. */
 export function SpreadChoice({
   choice,
   editable,
@@ -740,8 +711,8 @@ export function AbilityNotes({
           <div key={ability.id}>
             {named(ability) ? <p className="eyebrow pt-2">{ability.name}</p> : null}
             {ability.vsDataId && catalogueId ? (
-              // Its VS Data record first, in the owner's rules version: its text's token or profile id can name another
-              // record of the same name. The text stands in only where that version publishes no record of the id.
+              // Its VS Data record comes first, as its text's token or profile id can name another record of the same
+              // name, and the text stands in only where that version publishes no record of the id.
               <SummaryById catalogueId={catalogueId} id={ability.vsDataId} className={PROSE} fallback={byText} />
             ) : (
               byText

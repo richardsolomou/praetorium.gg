@@ -6,12 +6,8 @@ import { app } from './app'
 type Indexed = NonNullable<Awaited<ReturnType<ReturnType<typeof app>['factionIndexFor']>>>['factions'][number]
 
 /**
- * The faction a saved list on each of `catalogueIds` is named by, as its own page names it: its faction index entry, or
- * for a bare book ID the index leaves out, such as a base edition's, the entry `listFaction` files the exact book under
- * once the server has read it (`factionFor`).
- *
- * Each such ID is read once. An edition-qualified ID the index leaves out is on a retired rules version, which reading
- * would build whole, so it stays unnamed.
+ * A bare book ID the index leaves out, such as a base edition's, takes the entry `listFaction` files that book under;
+ * an edition-qualified one is on a retired rules version, which reading would build whole, so it stays unnamed.
  */
 export async function listFactionsFor(indexed: ReadonlyMap<string, Indexed>, catalogueIds: Iterable<string>) {
   const unlisted = [...new Set(catalogueIds)].filter((id) => !indexed.has(id) && !catalogueEditionId(id))
@@ -23,10 +19,8 @@ export async function listFactionsFor(indexed: ReadonlyMap<string, Indexed>, cat
 }
 
 /**
- * The faction index keyed by every catalogue ID a list can be saved on: the index's own IDs, and each family's bare book
- * ID the index leaves out, under the entry `listFaction` files a list on it under. The Faction and Rules version filters
- * read a list through it, so a list on such an ID falls under the rules version it reads as, and the index keeps its
- * exclusion.
+ * The Faction and Rules version filters read a list through this, so a list on a bare book ID the index leaves out
+ * falls under the version it reads as.
  */
 export async function listedFactions(factions: readonly Indexed[]): Promise<ReadonlyMap<string, Indexed>> {
   const indexed = byId(factions)

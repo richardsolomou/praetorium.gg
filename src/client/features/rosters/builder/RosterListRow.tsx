@@ -3,7 +3,6 @@ import { Fragment } from 'react'
 import { CustomTag } from './CustomUnit'
 import { hasUnitMenu, UnitActionMenu, UnitContextMenu, UnitMenuItems, type UnitMenuActions } from './UnitCard'
 
-/** One datasheet on a list line: an attached unit's line names its bodyguard first, then whoever joined it. */
 export type ListMember = {
   index: number
   name: string
@@ -11,20 +10,14 @@ export type ListMember = {
   warlord?: boolean
   /** Enhancements and upgrades, which change what the unit costs and does. */
   specials: string[]
-  /** An item whose carrier the owner should check. */
   check?: string
   /** Built, but its army may not take it. */
   refused?: boolean
-  /** Customised for narrative play. */
   custom?: boolean
   actions?: UnitMenuActions
 }
 
-/**
- * A unit as an exported list prints it: how many models, the name, what it was given and what it costs, with an
- * attached unit and the transport it starts in on the same line. The row opens its first datasheet's loadout, and an
- * attached unit's other names open theirs.
- */
+/** The row opens its first datasheet's loadout, and an attached unit's other names open theirs. */
 export function RosterListRow({
   members,
   points,
@@ -72,7 +65,10 @@ export function RosterListRow({
         {ridesIn ? <span className="text-xs text-dim"> · in {ridesIn}</span> : null}
       </span>
       <span className="readout pointer-events-none relative mt-0.5 shrink-0 self-start text-xs text-dim">{points}</span>
-      {/* The points and menu sit on the first line of a wrapped row, set by offset since a wrapping name button takes its last line's baseline; the menu is pulled into the row's padding so it doesn't set the row's height. */}
+      {/*
+       * Set by offset since a wrapping name button takes its last line's baseline, and the menu is pulled into the row's
+       * padding so it doesn't set the row's height.
+       */}
       {menu.length ? (
         <UnitActionMenu name={host.name} className="relative -my-1 shrink-0 self-start">
           <UnitMenuItems members={menu} />

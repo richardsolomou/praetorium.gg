@@ -5,7 +5,7 @@ export type RuleInline =
   | { kind: 'emphasis'; children: RuleInline[] }
   | { kind: 'underline'; children: RuleInline[] }
   | { kind: 'keyword'; children: RuleInline[] }
-  /** The number of another rule, `(10.05)`, as printed. */
+  /** The number of another rule, as printed, such as `(10.05)`. */
   | { kind: 'reference'; text: string }
 
 type RuleTableCell = { header: boolean; content: RuleInline[] }
@@ -16,7 +16,7 @@ export type RuleMarkupBlock =
 
 type InlineKind = 'strong' | 'emphasis' | 'underline' | 'keyword'
 const INLINE_TAGS: Record<string, InlineKind> = { b: 'strong', i: 'emphasis', u: 'underline', k: 'keyword' }
-/** Every tag the source writes. `appref` and `tbody` say nothing a reader can see. */
+/** `appref` and `tbody` say nothing a reader can see. */
 const READABLE_TAGS = new Set(['b', 'i', 'u', 'k', 'ul', 'li', 'table', 'tbody', 'tr', 'td', 'th', 'appref'])
 const TAG = /<(\/?)([a-z]+)>/g
 const QUOTED_RULE = /\(\d{2}(?:\.\d{2})+\)/g
@@ -76,10 +76,7 @@ function blocksOf(nodes: readonly Node[]): RuleMarkupBlock[] {
   return blocks
 }
 
-/**
- * The source breaks its paragraphs with a newline rather than with a tag, and writes
- * the odd list as Markdown bullets rather than as one.
- */
+/** The source breaks paragraphs with a newline rather than a tag, and writes the odd list as Markdown bullets. */
 function paragraphsOf(nodes: readonly Node[]): RuleMarkupBlock[] {
   const blocks: RuleMarkupBlock[] = []
   for (const line of linesOf(nodes)) {
@@ -87,7 +84,6 @@ function paragraphsOf(nodes: readonly Node[]): RuleMarkupBlock[] {
     if (!content.some((inline) => inline.kind !== 'text' || inline.text.trim())) continue
     const paragraph = { kind: 'paragraph', content } as const
     const previous = blocks.at(-1)
-    // Consecutive bullets are one list, so a run of them does not become a run of lists.
     if (line.bullet && previous?.kind === 'list') previous.items.push([paragraph])
     else blocks.push(line.bullet ? { kind: 'list', items: [[paragraph]] } : paragraph)
   }
@@ -96,7 +92,7 @@ function paragraphsOf(nodes: readonly Node[]): RuleMarkupBlock[] {
 
 type Line = { bullet: boolean; nodes: (string | Element)[] }
 
-/** A bullet, which the source writes as a line of its own opened by a dash or a printed square. */
+/** A dash or a printed square opening a line. */
 const BULLET = /^[ \t]*(?:-[ \t]+|[■▪•▫◦][ \t\u00a0]*(?=\S|$))/
 
 function linesOf(nodes: readonly Node[]): Line[] {
@@ -123,10 +119,8 @@ function linesOf(nodes: readonly Node[]): Line[] {
 }
 
 /**
- * The bullets, and whatever the source left loose inside the list.
- *
- * A list is not always closed before the sentence that follows it, so anything in
- * there that is not a bullet is read after the list rather than dropped.
+ * A list is not always closed before the sentence after it, so anything that is not a bullet is read after the list
+ * rather than dropped.
  */
 function listBlocks(element: Element): RuleMarkupBlock[] {
   const items: RuleMarkupBlock[][] = []
@@ -145,7 +139,6 @@ const tableOf = (element: Element): RuleMarkupBlock => ({ kind: 'table', rows: r
 function rowsOf(element: Element): RuleTableCell[][] {
   return element.children.flatMap((child) => {
     if (!isElement(child)) return []
-    // `tbody` says nothing a reader sees, so its rows are the table's rows.
     if (child.name === 'tbody') return rowsOf(child)
     if (child.name !== 'tr') return []
     const cells = child.children
@@ -164,22 +157,15 @@ function inlinesOf(nodes: readonly Node[]): RuleInline[] {
   })
 }
 
-/** Inside a sentence — within emphasis, or in a table cell — a newline is only wrapping. */
+/** Within emphasis or a table cell, a newline is only wrapping. */
 function textInlines(text: string): RuleInline[] {
   const collapsed = text.replaceAll(/[ \t]*\n[ \t]*/g, ' ')
   return collapsed ? emphasisedText(collapsed, 0) : []
 }
 
 /**
- * The source also emphasises with Markdown, and marks its footnotes with the same
- * character.
- *
- * `***both***`, `**bold**` and `*italic*` are read where they are written as
- * Markdown writes them: the delimiters are exactly as long on both sides, they sit
- * against the words they emphasise rather than against a space, and they open and
- * close on one line. Everything else — a lone marker, a run of three closed by one,
- * the asterisk a table hangs a footnote off — stays the character the source printed,
- * because a marker read as emphasis would swallow the sentence after it.
+ * The source also marks footnotes with `*`, so only delimiters of equal length, tight against the words and closed on
+ * the same line, are emphasis; any other marker stays as printed.
  */
 const EMPHASIS = [
   { delimiter: String.raw`\*\*\*`, kinds: ['strong', 'emphasis'] },
@@ -206,13 +192,12 @@ function emphasisedText(text: string, level: number): RuleInline[] {
   return inlines
 }
 
-/** `***both***` is emphasis inside emphasis, which is how Markdown says it. */
 function wrapped(kinds: readonly InlineKind[], children: RuleInline[]): RuleInline {
   const [kind, ...rest] = kinds
   return { kind: kind ?? 'strong', children: rest.length ? [wrapped(rest, children)] : children }
 }
 
-/** The plainest reading of all: words, and the numbers among them that name a rule. */
+/** Words, and the numbers among them that name a rule. */
 function quotedRules(text: string): RuleInline[] {
   if (!text) return []
   const inlines: RuleInline[] = []

@@ -1,7 +1,7 @@
 export const HOLD_DELAY = 400
 export const HOLD_INTERVAL = 80
 
-/** Calls `step` while a press is held, until it returns false or the returned stop runs. */
+/** Repeats until `step` returns false or the returned stop runs. */
 export function holdRepeat(step: () => boolean): () => void {
   let interval: ReturnType<typeof setInterval> | undefined
   const stop = () => {
@@ -15,10 +15,8 @@ export function holdRepeat(step: () => boolean): () => void {
 }
 
 /**
- * A button press that repeats a step while held and says whether its click should still step.
- *
- * Only a pointer click from the press that already stepped is swallowed: assistive technology
- * clicks carry no detail, and the flag clears a tick after release, so neither is lost.
+ * Swallows only the pointer click of a press that already stepped: assistive clicks carry no detail and the flag clears
+ * a tick after release, so neither is lost.
  */
 export function holdPress() {
   let stop: (() => void) | null = null

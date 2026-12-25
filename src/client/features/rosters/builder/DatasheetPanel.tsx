@@ -50,7 +50,6 @@ function ChipRow({ label, children }: { label: string; children: ReactNode }) {
 
 type Props = {
   catalogueId: string
-  /** The list's own book, where `catalogueId` is the pick's, as an allied pick's is. */
   listCatalogueId?: string
   entryId: string | null
   detachmentIds: readonly string[]
@@ -74,7 +73,6 @@ type Props = {
   scoutsFor?: readonly string[]
   /** The abilities the player wrote for the unit, listed with its own, and changed there while customising. */
   written?: WrittenAbilities
-  /** Abilities a split unit's half left with the other one, by name, which its datasheet leaves out. */
   without?: readonly string[]
 }
 
@@ -109,8 +107,8 @@ export function DatasheetPanel({
   const detachments = useSettled(detachmentIds)
   const settledPicks = useSettled(picks)
   const settledIndex = useSettled(pickIndex)
-  // The roster settles after the entry changes, so until its pick is this entry the server
-  // would build the sheet from another unit's context. Do not put a roster it will discard in the URL.
+  // The roster settles after the entry changes, so until its pick is this entry the server would build the sheet from
+  // another unit's context and discard the roster in the URL.
   const contextual = settledIndex !== null && settledPicks[settledIndex]?.entryId === entryId
   const { data: fetchedSheet, isError } = useQuery({
     ...datasheetQuery(
@@ -144,7 +142,6 @@ export function DatasheetPanel({
     )
   }
   if (!sheet) {
-    // A null answer is a unit the rules version has no datasheet for, which waiting won't bring.
     return (isError || fetchedSheet === null) && providedSheet === undefined ? (
       <div className="flex h-full items-center justify-center p-6">
         <Problem className="max-w-52 text-center text-xs">This datasheet could not be loaded. Try again shortly.</Problem>
@@ -286,7 +283,6 @@ function Relationship({
   )
 }
 
-/** Holds the pane's visual rhythm while a different datasheet is fetched. */
 function DatasheetLoading() {
   return (
     <output className="block space-y-4 p-3" aria-label="Loading datasheet">
@@ -349,7 +345,6 @@ export function AbilitySummary({
       title,
       found: always.filter((ability) => abilitySectionOf(ability) === kind),
     })),
-    // A pick's options stand under the rule that offers them, apart from what the unit always has.
     ...picks.map(({ ability, options }) => ({ kind: `pick:${ability.id}`, title: ability.name, found: options, pick: ability })),
   ]
   const sections = groups.map(({ kind, title, found, pick }) => {
@@ -371,8 +366,8 @@ export function AbilitySummary({
                 </span>
               )
             const note = ability.source ? `Added by ${ability.source}` : undefined
-            // A faction ability VS Data gives the unit by its record, as Strategic Commander, prints no text of its own,
-            // nor does one a Detachment's grant links to its record, as Cursed Legion's Strategic Commander.
+            // A faction ability VS Data gives by its record prints no text of its own, nor does one a Detachment's grant
+            // links to its record, as Cursed Legion's Strategic Commander.
             const record = ability.vsDataId && catalogueId ? { catalogueId, id: ability.vsDataId } : undefined
             // A grant whose ability has no record of its own reads the text of the rule that states it.
             const grantText = ability.grantRecord ?? ability.grantStatedIn
@@ -430,17 +425,16 @@ export function AbilitySummary({
       return { row }
     }
     const articles = found.map((ability) => {
-      // A rule the list's detachment gives the unit, as Possessed Slaughterband's Brazen Fury on Eightbound, is that
-      // detachment's: the one that is its VS Data record, else the one of its name where either names no record, as
-      // two rules naming different records are different rules whatever they are called.
+      // The detachment rule that is the ability's VS Data record, else the one of its name where either names no record,
+      // as two rules naming different records are different whatever they are called.
       const byRecord = ability.vsDataId ? detachmentRules?.find((rule) => rule.vsDataId === ability.vsDataId) : undefined
       const granted = byRecord ?? detachmentRules?.find((rule) => rule.name === ability.name && (!ability.vsDataId || !rule.vsDataId))
       const owner = ownerOf(granted)
       const worded = ability.description ? (
         <RuleText text={ability.description} rules={rules} name={ability.name} abilityId={ability.id} />
       ) : null
-      // The VS Data record the ability is comes before the words its text prints, which name a record by its file; a
-      // detachment's own record is read in that detachment's rules version, as its chip reads it.
+      // The VS Data record comes before the words its text prints, which name a record by its file, and a detachment's
+      // own is read in that detachment's rules version, as its chip reads it.
       const recordCatalogue = byRecord && owner ? ownerCatalogueId(owner) : catalogueId
       const text =
         ability.vsDataId && recordCatalogue ? (
@@ -530,8 +524,7 @@ export function AbilitySummary({
       })}
     </ChipRow>
   ) : null
-  // As on a printed datasheet: one Abilities block, its CORE: and FACTION: chips over the datasheet's own abilities, then
-  // the keywords. The list's detachment rules the unit plays under sit with the army-wide rules, under FACTION:.
+  // The list's detachment rules the unit plays under sit with the army-wide rules, under FACTION:.
   const above = [...sections.flatMap((part) => (part && 'row' in part ? [part.row] : [])), detachment].filter(Boolean)
   // The abilities the player wrote follow the datasheet's own, and a unit with none still shows the heading to add them under.
   const own = sections.find((part) => part && 'cards' in part)?.cards
@@ -566,7 +559,6 @@ export function AbilitySummary({
   return [block, ...sections.flatMap((part) => (part && 'section' in part ? [part.section] : []))]
 }
 
-/** A transport's capacity, in a section shown only where there is one. */
 export function TransportRule({
   rule,
   catalogueId,

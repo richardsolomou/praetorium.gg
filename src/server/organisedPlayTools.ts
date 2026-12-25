@@ -49,7 +49,7 @@ async function currentPackId() {
 
 type Battle = Awaited<ReturnType<PraetoriumService['battleFeedService']['battles']>>['battles'][number]
 
-/** A battle as an organised-play answer needs it: who sits where and the score, without armies or images. */
+/** Without armies or images. */
 const tableBattle = (battle: Battle) => ({
   token: battle.token,
   url: battleUrl(battle.token),
@@ -59,14 +59,14 @@ const tableBattle = (battle: Battle) => ({
 
 type SealedEvent = NonNullable<Awaited<ReturnType<PraetoriumService['sealedEventService']['sealedEvent']>>>
 
-/** The event as this player may read it; `sealedEvent` already holds back every list and pair choice before the reveal. */
+/** `sealedEvent` already holds back every list and pair choice before the reveal. */
 export async function readEvent(token: string, eventToken: string | undefined, userId: string) {
   const sealedEvent = await app().service.sealedEventService.sealedEvent(token, userId, eventToken, await app().battleFactionsFor())
   if (!sealedEvent) throw new Response('No tournament or hidden-list game has this token.', { status: 404 })
   return sealedEvent
 }
 
-/** What the player still has to do, in the order the event asks it. */
+/** In the order the event asks it. */
 function eventTodo(sealedEvent: SealedEvent, userId: string, battles: ReadonlyMap<string, Battle>) {
   const entry = sealedEvent.entries.find((candidate) => candidate.userId === userId)
   const revealed = sealedEvent.revealedAt !== null
@@ -510,7 +510,6 @@ export function registerOrganisedPlayTools(server: AgentTools, userId: string | 
                 total: sealedEvent.rounds,
                 current: round,
                 tablesThisRound: sealedEvent.pairings.filter((pairing) => pairing.round === round).length,
-                // Each team meeting this round, with the picks both teams have revealed so far.
                 meetings: sealedEvent.squadMatches
                   .filter((match) => match.round === round)
                   .map((match) => {

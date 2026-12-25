@@ -1,13 +1,8 @@
-/** Pull requests compare one pinned snapshot across revisions and fail on regression. The publisher reports upstream disagreement without blocking an otherwise verified snapshot. */
+/** Pull requests fail on a regression against one pinned snapshot; the publisher only reports upstream disagreement. */
 
 import fs from 'node:fs'
 
-/**
- * Records one baseline shortfall.
- *
- * Never throws. Every check in a run reports its own shortfall rather than the first one hiding
- * the rest, and a reported shortfall still reaches a reader through the run summary.
- */
+/** Never throws, so one shortfall doesn't hide the rest of the run's. */
 export function baselineShortfall(message: string) {
   console.log(`\n## baseline shortfall\n  ${message}`)
   if (process.env.CATALOGUE_BASELINES !== 'report') {

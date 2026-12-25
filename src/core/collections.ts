@@ -1,9 +1,4 @@
-/**
- * What each key gathers, in the order the keys first appear.
- *
- * `Map.groupBy` says the same thing, but it is ES2024 and this project pins its
- * library floor at ES2023. Replace this when that floor moves.
- */
+/** `Map.groupBy` is ES2024 and this project's library floor is ES2023, so replace this when that floor moves. */
 export function groupBy<T, K>(entries: Iterable<T>, keyOf: (entry: T) => K): Map<K, T[]> {
   const groups = new Map<K, T[]>()
   for (const entry of entries) {
@@ -15,7 +10,6 @@ export function groupBy<T, K>(entries: Iterable<T>, keyOf: (entry: T) => K): Map
   return groups
 }
 
-/** How many entries share each key, in the order the keys first appear. */
 export function countBy<T, K>(entries: Iterable<T>, keyOf: (entry: T) => K): Map<K, number> {
   const counts = new Map<K, number>()
   for (const entry of entries) {
@@ -25,7 +19,6 @@ export function countBy<T, K>(entries: Iterable<T>, keyOf: (entry: T) => K): Map
   return counts
 }
 
-/** The first value for each key, in order. */
 export function uniqueBy<T>(values: readonly T[], keyOf: (value: T) => unknown): T[] {
   const seen = new Set<unknown>()
   return values.filter((value) => {
@@ -36,10 +29,10 @@ export function uniqueBy<T>(values: readonly T[], keyOf: (value: T) => unknown):
   })
 }
 
-/** Each value under its id; a later duplicate replaces an earlier one. */
+/** A later duplicate replaces an earlier one. */
 export const byId = <T extends { id: string }>(values: readonly T[]): Map<string, T> => new Map(values.map((value) => [value.id, value]))
 
-/** `values` with `value` once, or without it, flipped when `present` is left out; `keyOf` says which values are the same one. */
+/** Flipped when `present` is left out; `keyOf` says which values are the same one. */
 export function withMember<T>(values: readonly T[], value: T, present?: boolean, keyOf: (value: T) => unknown = (same) => same): T[] {
   const key = keyOf(value)
   const has = values.some((other) => keyOf(other) === key)
@@ -47,7 +40,7 @@ export function withMember<T>(values: readonly T[], value: T, present?: boolean,
   return has ? [...values] : [...values, value]
 }
 
-/** A copy of `set` with `value` in it or not, flipped when `present` is left out. */
+/** Flipped when `present` is left out. */
 export function toggled<T>(set: ReadonlySet<T>, value: T, present = !set.has(value)): Set<T> {
   const next = new Set(set)
   if (present) next.add(value)
@@ -55,18 +48,17 @@ export function toggled<T>(set: ReadonlySet<T>, value: T, present = !set.has(val
   return next
 }
 
-/** `record` with `key` set to `value`, or without `key` when `value` is undefined. */
+/** An undefined `value` removes the key. */
 export function withEntry<V>(record: Readonly<Record<string, V>>, key: string, value: NoInfer<V> | undefined): Record<string, V> {
   if (value !== undefined) return { ...record, [key]: value }
   const { [key]: _removed, ...rest } = record
   return rest
 }
 
-/** `values` in consecutive runs of `size`, the last one shorter when they do not divide evenly. */
 export const chunks = <T>(values: readonly T[], size: number): T[][] =>
   Array.from({ length: Math.ceil(values.length / size) }, (_, index) => values.slice(index * size, (index + 1) * size))
 
-/** Whether two lists of distinct values hold the same ones, in any order. */
+/** For lists of distinct values, in any order. */
 export const sameSet = <T>(left: readonly T[] = [], right: readonly T[] = []) =>
   left.length === right.length && left.every((value) => right.includes(value))
 
@@ -79,7 +71,7 @@ export function sameCounts<T>(left: readonly T[] = [], right: readonly T[] = [])
   return [...counts.values()].every((count) => count === 0)
 }
 
-/** `compute()` once per key of `store`; undefined and null results are cached too. */
+/** Undefined and null results are cached too. */
 export function remember<K, T>(
   store: { has(key: K): boolean; get(key: K): T | undefined; set(key: K, value: T): unknown },
   key: K,
@@ -91,7 +83,7 @@ export function remember<K, T>(
   return value
 }
 
-/** `compute()` once per owner and key, kept for as long as the owner lives; undefined and null results are cached too. */
+/** Kept for as long as the owner lives; undefined and null results are cached too. */
 export function cachedIn<O extends WeakKey, T>(store: WeakMap<O, Map<string, T>>, owner: O, key: string, compute: () => T): T {
   return remember(
     remember(store, owner, () => new Map<string, T>()),
@@ -100,7 +92,6 @@ export function cachedIn<O extends WeakKey, T>(store: WeakMap<O, Map<string, T>>
   )
 }
 
-/** Evicts the least recently used entry once it holds more than its limit. */
 export class RecentlyUsed<K, V> extends Map<K, V> {
   constructor(private readonly limit: number) {
     super()

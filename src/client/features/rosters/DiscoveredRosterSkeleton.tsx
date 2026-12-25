@@ -54,12 +54,11 @@ export function DiscoveredRosterSkeleton() {
 export function MoreLists({ loading, onLoad, first }: { loading: boolean; onLoad: () => void; first: boolean }) {
   const [rows, setRows] = useState<HTMLDivElement | null>(null)
   useLoadNear(rows, loading, onLoad)
-  // A stale list reads as loading from the browser's first frame but never on the server's. Text that differs between the
-  // two makes React draw every list again, which drops a press made meanwhile.
+  // Reads as loading only once hydrated: text differing from the server's makes React redraw every list, dropping a press made meanwhile.
   const busy = useHydrated() && loading
   return (
-    // Below loaded rows they are rows of the same stack, pulled up past the section's gap to meet the last card's rule.
-    // Mostly far down the page, they are styled and laid out only near the screen: on a phone they cost a filter more than its lists.
+    // Pulled up past the section's gap to meet the last card's rule, and laid out only near the screen: on a phone they
+    // cost a filter more than its lists.
     <div
       ref={setRows}
       aria-busy={busy}

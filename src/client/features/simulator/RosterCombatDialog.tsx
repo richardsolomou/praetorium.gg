@@ -16,7 +16,6 @@ import {
 } from './simulatorSession'
 import { useSimulatorDialogOpen } from './simulatorDialogOpen'
 
-/** The roster being edited, as it stands on screen, against anything the player can open. */
 export function RosterCombatDialog({
   roster,
   onClose,

@@ -1,18 +1,19 @@
 import type { AttachmentData, ConditionalAttachment, VsDataDefinitions } from '../core/vsDataConstruction'
 
-/** A unit a joiner joins as part of it, outside the leader and support roles, by VS Data IDs. */
+/** As part of the unit, outside the leader and support roles, by VS Data IDs. */
 export type VsJoining = { units: string[]; keywords?: string[]; ledBy?: string[]; exclusive?: string[]; anyHost?: true }
-/** A conditional host entry with its hosts by VS Data IDs: those it names, those holding its keywords, and their stand-ins. */
+/**
+ * `units` are the hosts it names, those holding its keywords, and their stand-ins, by VS Data IDs.
+ */
 export type VsHostCondition = ConditionalAttachment & { units: string[] }
 
 /**
- * Who a unit may join in the current rules version, read from its VS Data attachment record by VS Data's own IDs: the
- * hosts of its role in any roster (`hosts`), with the bodyguards that stand in for them; those only some rosters allow
- * (`conditional`); the units it joins as part of them (`joins`); and the bodyguards it leads beside another leader.
+ * By VS Data IDs: `hosts` hold in any roster, `conditional` only in some, and `joins` are the units
+ * it joins as part of them.
  */
 export type VsUnitAttachment = {
   unit: string
-  /** The role its record names, where it names one; a record that both leads and supports names neither. */
+  /** A record that both leads and supports names neither. */
   role?: 'leads' | 'supports'
   bothRoles?: true
   hosts: string[]
@@ -20,31 +21,30 @@ export type VsUnitAttachment = {
   joins?: VsJoining[]
   besideAnother: { units: string[]; besideUnits: string[]; besideKeywords?: string[] }[]
   capacity?: AttachmentData['capacity']
-  /** Whether the record lists every host: false for a unit with no roster definition yet, or a gap where it names hosts. */
+  /** False for a unit with no roster definition yet, or a gap where it names hosts. */
   complete: boolean
 }
 
-/** The fields of an attachment record that name its hosts, which a gap in leaves the list incomplete. */
+/** A gap in one of these leaves the host list incomplete. */
 const HOST_FIELDS = new Set(['leads', 'supports', 'conditional', 'joins'])
 
 const views = new WeakMap<VsDataDefinitions, (unit: string) => VsUnitAttachment | undefined>()
 
-/**
- * Each unit's attachment record by VS Data IDs (`VsUnitAttachment`), read when first asked and kept with its definitions;
- * undefined for a unit with no record, or one the rules version does not have.
- */
+/** Undefined for a unit with no record, or one the rules version does not have. */
 export function vsAttachmentView(definitions: VsDataDefinitions): (unit: string) => VsUnitAttachment | undefined {
   const existing = views.get(definitions)
   if (existing) return existing
   const read = new Map<string, VsUnitAttachment | undefined>()
-  // A unit holds its models' keywords too, as Chaplain Grimaldus and the Command Squads are CHARACTERs only by a model's.
+  // A unit holds its models' keywords too, as Chaplain Grimaldus and the Command Squads are
+  // CHARACTERs only by a model's.
   const keywordsOf = (unit: string) =>
     [
       ...(definitions.get('unit', unit)?.data.keywords ?? []),
       ...definitions.modelsOf(unit).flatMap((model) => model.data.keywords ?? []),
     ].map((keyword) => keyword.toUpperCase())
   const standIns = standInsOf(definitions)
-  // Read only for a condition that takes hosts by keyword, as most rules versions' lists never need it.
+  // Read only for a condition that takes hosts by keyword, as most rules versions' lists never need
+  // it.
   let unitKeywords: { id: string; keywords: string[] }[] | undefined
   const holdingKeywords = (keywords: readonly string[], excluded: readonly string[] = []) =>
     (unitKeywords ??= definitions.all('unit').map(({ id }) => ({ id, keywords: keywordsOf(id) })))
@@ -56,7 +56,8 @@ export function vsAttachmentView(definitions: VsDataDefinitions): (unit: string)
       .map((unit) => unit.id)
   const attachmentOf = (data: AttachmentData, record: { gaps?: { field: string }[] }): VsUnitAttachment => {
     const keywords = keywordsOf(data.unit)
-    // A bodyguard that stands in for one of its hosts, as "it can be attached to this unit instead" says, takes it too.
+    // A bodyguard that stands in for one of its hosts, as "it can be attached to this unit instead"
+    // says, takes it too.
     const instead = (named: readonly string[], role: 'leads' | 'supports') =>
       standingIn(named, role, keywords, standIns).filter((unit) => unit !== data.unit)
     const base = {
@@ -78,7 +79,8 @@ export function vsAttachmentView(definitions: VsDataDefinitions): (unit: string)
       })
       return { ...base, hosts: [], conditional: [], joins, besideAnother: [] }
     }
-    // An attachment takes one role in an army, so a record that leads some units and supports others names no hosts.
+    // An attachment takes one role in an army, so a record that leads some units and supports
+    // others names no hosts.
     if (data.leads?.length && data.supports?.length) return { ...base, bothRoles: true, hosts: [], conditional: [], besideAnother: [] }
     const role = data.leads?.length ? 'leads' : data.supports?.length ? 'supports' : undefined
     return {
@@ -86,7 +88,8 @@ export function vsAttachmentView(definitions: VsDataDefinitions): (unit: string)
       ...(role ? { role } : {}),
       hosts: role ? [...data[role]!, ...instead(data[role]!, role)] : [],
       conditional: (data.conditional ?? []).map((entry) => {
-        // A host taken by its keywords is named too, and brings the bodyguards that stand in for it, as named hosts do.
+        // A host taken by its keywords is named too, and brings the bodyguards that stand in for
+        // it, as named hosts do.
         const holders = entry.keywords ? holdingKeywords(entry.keywords, entry.excludedKeywords).filter((unit) => unit !== data.unit) : []
         const stoodIn = [...(entry.units ?? []), ...holders]
         return { ...entry, units: [...stoodIn, ...instead(stoodIn, entry.role)] }
@@ -100,7 +103,8 @@ export function vsAttachmentView(definitions: VsDataDefinitions): (unit: string)
   }
   const view = (unit: string) => {
     if (read.has(unit)) return read.get(unit)
-    // A copied or Legends datasheet's attachment record publishes before its roster definition, which may not exist yet.
+    // A copied or Legends datasheet's attachment record publishes before its roster definition,
+    // which may not exist yet.
     const record = !definitions.unavailable.has(unit) ? definitions.get('attachment', unit) : undefined
     const found = record ? attachmentOf(record.data, record.data) : undefined
     read.set(unit, found)
@@ -111,9 +115,8 @@ export function vsAttachmentView(definitions: VsDataDefinitions): (unit: string)
 }
 
 /**
- * Whether VS Data lets the unit `joiner` join the unit `host` in some roster. Only a record that lists every host says so,
- * never one with a gap where it names hosts or one that both leads and supports, whose role in an army it doesn't say. A
- * host taken by keyword is judged by its own keywords and its models', as the view reads them.
+ * Only a record that lists every host says so, never one with a gap where it names hosts or one
+ * that both leads and supports.
  */
 export function vsLetsJoin(definitions: VsDataDefinitions, joiner: string, host: string): boolean {
   const attachment = vsAttachmentView(definitions)(joiner)
@@ -129,7 +132,10 @@ export function vsLetsJoin(definitions: VsDataDefinitions, joiner: string, host:
 
 type StandIn = { unit: string; role?: 'leads' | 'supports'; keywords?: string[]; excludedKeywords?: string[] }
 
-/** Each unit's stand-ins: the bodyguards whose `insteadOf` names it, with the role and keywords they take a joiner in. */
+/**
+ * The bodyguards whose `insteadOf` names each unit, with the role and keywords they take a joiner
+ * in.
+ */
 function standInsOf(definitions: VsDataDefinitions) {
   const found = new Map<string, StandIn[]>()
   for (const { data } of definitions.all('attachment'))
@@ -138,7 +144,7 @@ function standInsOf(definitions: VsDataDefinitions) {
   return found
 }
 
-/** The bodyguards that stand in for any of `units`, and for those in turn, for a joiner in `role` holding `keywords`. */
+/** Follows stand-ins of stand-ins in turn. */
 function standingIn(
   units: readonly string[],
   role: 'leads' | 'supports',

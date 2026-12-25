@@ -17,17 +17,15 @@ import { sealedEventRosterSharingSchema } from '../../contracts/sealedEventRoste
 import type { ProductOperator } from '../productOperator'
 import { forwarding, profileOf, type RepositoryBase } from './area'
 
-/** When an event is played and when its rosters must be sealed by, either unset. */
 export type SealedEventSchedule = { playsAt: number | null; sealBy: number | null }
 
 type Tournament = NonNullable<NonNullable<Awaited<ReturnType<ProductOperator['sealedEventByToken']>>>['tournament']>
 
-/** A tournament's own details; its host fields already address and date it, and each read names its admins its own way. */
+/** The host fields already address and date it, and each read names its admins its own way. */
 function tournamentDetails({ token: _token, createdAt: _createdAt, adminIds: _adminIds, ...details }: Tournament) {
   return details
 }
 
-/** Tournaments, hidden-list games and the sealed events they hold. */
 export function withSealedEvents<B extends RepositoryBase>(Base: B) {
   return class SealedEventRepository extends forwarding(['sealedEventNames', 'sealedEntrySources', 'outdatedSealedEventEntriesForRoster'])(
     Base,
@@ -88,7 +86,7 @@ export function withSealedEvents<B extends RepositoryBase>(Base: B) {
       )
     }
 
-    /** Saves what is given: a tournament's details, the event's rule, its schedule and its chess clock, together or not at all. */
+    /** Saves what is given, together or not at all. */
     updateSealedEvent(
       token: string,
       ownerId: string,
@@ -214,7 +212,6 @@ export function withSealedEvents<B extends RepositoryBase>(Base: B) {
       )
     }
 
-    /** Who sits at a table and what they sealed, for working out which battlefields it can play on, to a reader who may open the event. */
     async sealedEventTable(token: string, eventToken: string | undefined, viewerId: string | null, round: number, table: number) {
       const record = await this.product.sealedEventByToken(token, eventToken)
       if (!record || (record.privateTo && !record.privateTo.includes(viewerId ?? ''))) return undefined
@@ -402,7 +399,6 @@ export function withSealedEvents<B extends RepositoryBase>(Base: B) {
         clockLimitMinutes: event.clockLimitMinutes,
         teams: event.teamSize === null ? null : { size: event.teamSize, scoring: event.teamScoring },
         squads: record.squads,
-        // Each meeting's picks as its two teams revealed them, and the reader's own team's choice still waiting on the other's.
         squadMatches: record.squadMatches.map((match) => {
           const picks = revealedSquadPicks(
             match,
@@ -618,7 +614,6 @@ export function withSealedEvents<B extends RepositoryBase>(Base: B) {
       }
     }
 
-    /** Every accepted entrant's sealed list in one read, with whether the event has revealed them. */
     async sealedRosters(token: string, eventToken?: string, viewerId: string | null = null) {
       const record = await this.product.sealedEventByToken(token, eventToken)
       if (!record || (record.privateTo && !record.privateTo.includes(viewerId ?? ''))) return null

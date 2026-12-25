@@ -13,10 +13,7 @@ import { titleCaseAbility } from '../../shared/catalogueAbilityGrants'
 import { useAbilitySummary } from '../ruleSummaries'
 import { HoverTooltip } from './HoverTooltip'
 
-/**
- * A VS Data summary, which everyone can read: original wording that says where the official text leaves a point open.
- * Its paragraphs, lists and runs are drawn from the blocks the server read, so the summary cannot mark itself up further.
- */
+/** Drawn from the blocks the server read, so a summary cannot mark itself up further. */
 export function RuleSummaryText({
   summary,
   className,
@@ -25,7 +22,7 @@ export function RuleSummaryText({
 }: {
   summary: RuleSummary
   className?: string
-  /** Whether the abilities it names open their own summaries, which one shown in a tooltip does not. */
+  /** A summary shown in a tooltip does not open others. */
   abilities?: boolean
   links?: boolean
 }) {
@@ -46,8 +43,8 @@ export function RuleSummaryText({
 }
 
 /**
- * A Stratagem's parts, each beside its label, as its card lays them out. From where Stratagems stand side by side, the
- * label column keeps the widest label's width, so their parts line up whether or not each has Restrictions.
+ * The label column keeps the widest label's width where Stratagems stand side by side, so their parts line up whether
+ * or not each has Restrictions.
  */
 function Parts({ parts, abilities, links }: { parts: RuleSummaryParts; abilities: boolean; links: boolean }) {
   return (
@@ -67,7 +64,6 @@ function Parts({ parts, abilities, links }: { parts: RuleSummaryParts; abilities
   )
 }
 
-/** A summary's paragraphs and lists, or wording Praetorium writes in the same shape, each block keyed by its text. */
 export function Blocks({
   blocks,
   abilities = true,
@@ -94,11 +90,9 @@ export function Blocks({
   )
 }
 
-/** The text of blocks, which tells one apart from another. */
 export const blocksText = (blocks: readonly RuleSummaryBlock[]) =>
   blocks.map((block) => ('paragraph' in block ? textOf(block.paragraph) : block.items.map(textOf).join('\n'))).join('\n\n')
 
-/** What stands in a summary's place while it is asked for, in the size of a short one. */
 export function RuleSummarySkeleton({ className }: { className?: string }) {
   return (
     <div data-rule-summary-loading aria-hidden className={cn('mt-2 space-y-1.5', className)}>
@@ -115,7 +109,7 @@ function List({ ordered, children }: { ordered: boolean; children: ReactNode }) 
 
 export const textOf = (runs: readonly RuleSummaryInline[]) => runs.map((run) => run.text).join('')
 
-/** A line's runs, each keyed by where it starts in the line. */
+/** Keyed by where each run starts in the line. */
 export function Runs({
   runs,
   abilities = true,
@@ -143,7 +137,7 @@ function Run({ run }: { run: RuleSummaryInline }) {
       to="/rules/$documentId/$sectionId"
       params={{ documentId: run.link.document, sectionId: run.link.section }}
       hash={run.link.anchor}
-      // Underlined, as DESIGN.md has every link, so it reads as one inside a paragraph without its colour.
+      // Underlined, as DESIGN.md has every link.
       className="text-info underline hover:text-parchment"
     >
       {shown}
@@ -151,7 +145,7 @@ function Run({ run }: { run: RuleSummaryInline }) {
   )
 }
 
-/** An ability the summary names, such as `[RAPID FIRE 1]`, printed as it stands and opening that ability's summary. */
+/** An ability the summary names, such as `[RAPID FIRE 1]`. */
 function AbilityRun({ text, ability, shown }: { text: string; ability: string; shown: ReactNode }) {
   const summary = useAbilitySummary({ key: ability })
   if (!summary) return shown

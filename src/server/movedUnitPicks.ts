@@ -6,9 +6,9 @@ import { bookKey } from '../shared/vsDataPoints'
 import { legacyUnitIds } from './vsDataPoints'
 
 /**
- * Damned Legionnaires [Legends], saved before the builder used VS Data. MFM 1.7 first left the unit out, so no frozen
- * translation holds it, and VS Data v1.9.0 brought it back under an ID of its own. The armies that can't take the
- * Space Marines unit of its name read the saved ID as the returned unit, by their book's rows of `units.json` and `options.json`.
+ * Damned Legionnaires [Legends] left at MFM 1.7, so no frozen translation holds them, and VS Data v1.9.0 brought them
+ * back under a new ID; armies that can't take the Space Marines unit of that name read the saved ID as the returned
+ * unit.
  */
 const LEGIONNAIRES = {
   entryId: 'de04-7058-de9d-d8b8',
@@ -25,8 +25,8 @@ const LEGIONNAIRES = {
 const legacyOptions = legacyOptionsSchema.parse(rawOptions).units
 
 /**
- * The VS pick a pick of the old datasheet stands for in a list of `catalogueId`; none for any other pick, in an army that
- * reads the ID as another unit, or where it holds anything the maps don't read, which leaves it for the player to reselect.
+ * None for any other pick, in an army that reads the ID as another unit, or where it holds anything the maps don't
+ * read, which leaves it for the player to reselect.
  */
 export function movedUnitVs(catalogueId: string, pick: RosterPick): VsPick | undefined {
   const { entryId, unit, rulesVersion, sergeant, legionnaires, sizes, squad, specialists } = LEGIONNAIRES
@@ -37,8 +37,8 @@ export function movedUnitVs(catalogueId: string, pick: RosterPick): VsPick | und
     return undefined
   const models = pick.models ?? sizes.min
   if (models < sizes.min || models > sizes.max || Object.values(pick.toggles ?? {}).some(Boolean)) return undefined
-  // The builder fielded a specialist whose weapon the pick chose, though the squad's own counts may not say so, and none
-  // it counts at zero, whose weapon the pick still keeps.
+  // The builder fielded a specialist whose weapon the pick chose though the squad's counts may not say so, and none it
+  // counts at zero, whose weapon the pick still keeps.
   const choices = Object.entries(pick.choices ?? {})
   const beneath = (specialist: string) => (choice: string) => choice.startsWith(`${squad}/${specialist}/`)
   const counts = specialists.map((id) => ({
@@ -57,7 +57,6 @@ export function movedUnitVs(catalogueId: string, pick: RosterPick): VsPick | und
   return { models: { [sergeant]: 1, [legionnaires]: models - 1 }, options }
 }
 
-/** `picks` of a list of `catalogueId` with, as `translatedVs`, the VS pick each `movedUnitVs` reads; themselves where it reads none. */
 export function withMovedUnits<T extends RosterPick>(catalogueId: string, picks: readonly T[]): readonly T[] {
   const moved = picks.map((pick) => movedUnitVs(catalogueId, pick))
   return moved.some(Boolean) ? picks.map((pick, at) => (moved[at] ? { ...pick, translatedVs: moved[at] } : pick)) : picks

@@ -1,7 +1,6 @@
 import type { Point } from '../contracts/terrain'
 import type { VsDataDeploymentMap, VsDataLayout } from './vsDataTerrain'
 
-/** The full height of a board from `left` to `right`. */
 export const rectangle = (left: number, right: number, height = 44): Point[] => [
   { x: left, y: 0 },
   { x: right, y: 0 },

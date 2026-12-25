@@ -11,24 +11,27 @@ import { vsDefinitionsOf } from './vsDataBuild'
 import { datasheetOf, idsIn, inBook } from './vsDataPoints'
 import { vsSpelling } from './wargearSpellings'
 
-// The English names VS Data gives what a list stores, the official app's, by the IDs the list holds read through the
-// rules version's frozen maps; each is undefined where VS Data has no record for the ID.
+// By the IDs a list stores, read through the frozen maps; each name is undefined where VS Data has
+// no record for the ID.
 
 const books = legacyIdsSchema.parse(rawBooks).ids
-/** The books BSData named; a retired book's ID the frozen map still files under a VS Data faction has no name there. */
+/** A retired book's ID the frozen map still files under a VS Data faction has no name there. */
 const namedBooks = new Set(Object.keys(rawBookNames.names))
 
-/** The names BSData gave each datasheet, by stored entry ID, frozen (`ImportNames.datasheetNames`). */
+/** By stored entry ID. */
 export type FrozenDatasheetNames = ReadonlyMap<string, readonly string[]>
 
 const editionOf = (catalogueId: string) => (catalogueId.includes('~') ? catalogueId.slice(0, catalogueId.indexOf('~')) : null)
 const bookOf = (catalogueId: string) => catalogueId.slice(catalogueId.indexOf('~') + 1)
-/** An earlier rules version names its books and datasheets as its own catalogue did, not as BSData last named them. */
+/**
+ * An earlier rules version names its books and datasheets as its own catalogue did, not as BSData
+ * last named them.
+ */
 const isEarlier = (loaded: LoadedCatalogue) => Boolean(loaded.edition && !loaded.edition.default)
 
 /**
- * The VS Data faction a book is, where no other book of its rules version is that faction too: an earlier rules version
- * files every Space Marine chapter under one, which would name a chapter's list by the whole army.
+ * An earlier rules version files every Space Marine chapter under one faction, which would name a
+ * chapter's list by the whole army.
  */
 function soleVsFaction(loaded: LoadedCatalogue, catalogueId: string) {
   const filed = loaded.vsRoster?.books
@@ -47,7 +50,6 @@ const sharedNamesOf = new WeakMap<LoadedCatalogue, ReadonlySet<string>>()
 const frozenSharedNamesOf = new WeakMap<FrozenDatasheetNames, WeakMap<LoadedCatalogue, ReadonlySet<string>>>()
 const frozenOnlySharedNamesOf = new WeakMap<FrozenDatasheetNames, WeakMap<LoadedCatalogue, ReadonlySet<string>>>()
 
-/** The VS Data unit names that datasheets named apart by `nameOfDatasheet` read as alike, by name normalized. */
 function namesSharedBy(loaded: LoadedCatalogue, nameOfDatasheet: (entryId: string) => string | undefined) {
   const definitions = vsDefinitionsOf(loaded)
   const datasheets = new Map<string, Set<string>>()
@@ -60,9 +62,8 @@ function namesSharedBy(loaded: LoadedCatalogue, nameOfDatasheet: (entryId: strin
 }
 
 /**
- * The VS Data unit names that differently named datasheets read as: one Soul Grinder for BSData's four god-named ones, or
- * a Legends datasheet VS Data names as the current one. Each datasheet is named as BSData last named it, from the frozen
- * names where they are given for the current rules version and hold it; one with no frozen name is left out.
+ * As one Soul Grinder for BSData's four god-named ones; a datasheet with no frozen name is left out
+ * of telling which names are shared.
  */
 function sharedNames(loaded: LoadedCatalogue, given?: FrozenDatasheetNames) {
   const frozen = isEarlier(loaded) ? undefined : given
@@ -71,22 +72,20 @@ function sharedNames(loaded: LoadedCatalogue, given?: FrozenDatasheetNames) {
   return remember(cache, loaded, () => namesSharedBy(loaded, nameOfDatasheet))
 }
 
-/** A datasheet's VS Data unit name, where VS Data defines one. */
 export function vsUnitName(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
   const id = inBook(loaded.vsRoster?.units, catalogueId, entryId)
   return id ? vsDefinitionsOf(loaded)?.get('unit', id)?.name : undefined
 }
 
-/** A datasheet's name from VS Data, where it names that datasheet alone; one it shares would read back as another. */
+/** A name the datasheet shares would read back as another. */
 export function vsDatasheetName(loaded: LoadedCatalogue, catalogueId: string, entryId: string, frozen?: FrozenDatasheetNames) {
   const name = vsUnitName(loaded, catalogueId, entryId)
   return name && !sharedNames(loaded, frozen).has(normalized(name)) ? name : undefined
 }
 
 /**
- * `vsDatasheetName` read from VS Data and the frozen names alone, never the catalogue's BSData tree, which a catalogue
- * read from VS Data alone does not hold: a datasheet with no frozen name in the loaded rules version, as a unit held
- * under its own VS Data ID, is left out of telling which names are shared.
+ * Never reads the catalogue's BSData tree, so a datasheet with no frozen name is left out of
+ * telling which names are shared.
  */
 export function vsFrozenDatasheetName(loaded: LoadedCatalogue, catalogueId: string, entryId: string, frozen: FrozenDatasheetNames) {
   const name = vsUnitName(loaded, catalogueId, entryId)
@@ -99,7 +98,6 @@ export function vsFrozenDatasheetName(loaded: LoadedCatalogue, catalogueId: stri
   return shared.has(normalized(name)) ? undefined : name
 }
 
-/** A datasheet's English name: VS Data's. */
 export const datasheetName = (loaded: LoadedCatalogue, catalogueId: string, entryId: string) =>
   vsDatasheetName(loaded, catalogueId, entryId)
 
@@ -112,8 +110,8 @@ export const vsEnhancementName = (loaded: LoadedCatalogue, enhancementId: string
   vsDefinitionsOf(loaded)?.get('enhancement', enhancementId)?.name
 
 /**
- * Names a datasheet's wargear as VS Data names it on the datasheet's unit, matched through the reviewed spellings; a
- * piece the unit's VS Data wargear does not hold keeps the name it was given.
+ * Matched through the reviewed spellings; a piece the unit's VS Data wargear does not hold keeps
+ * the name it was given.
  */
 export function vsWargearNames(loaded: LoadedCatalogue, catalogueId: string, entryId: string): (name: string) => string {
   const definitions = vsDefinitionsOf(loaded)
@@ -133,7 +131,7 @@ export function vsWargearNames(loaded: LoadedCatalogue, catalogueId: string, ent
   return (name) => byKey.get(vsSpelling(name, keys, unit)) ?? name
 }
 
-/** The stored book IDs a ruleset can name: itself, then each book the frozen map files under it as a VS Data faction. */
+/** Itself first, then each book the frozen map files under it as a VS Data faction. */
 export function rulesetCatalogueIds(ruleset: string) {
   const edition = editionOf(ruleset)
   const faction = bookOf(ruleset)

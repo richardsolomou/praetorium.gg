@@ -1,7 +1,6 @@
 import type { AccountRepository } from '../accountRepository'
 import type { ProductOperator } from '../productOperator'
 
-/** What every data area reads: accounts from the auth database, everything else from the product store. */
 export class RepositoryArea {
   constructor(
     protected readonly accounts: AccountRepository,
@@ -12,7 +11,6 @@ export class RepositoryArea {
 /** A mixin's base must construct from any arguments; `ProductRepository` keeps the area's own constructor. */
 export type RepositoryBase = new (...args: any[]) => RepositoryArea
 
-/** A mixin that gives the repository these operator methods, each called on the operator unchanged. */
 export function forwarding<K extends keyof ProductOperator>(names: readonly K[]) {
   return <B extends RepositoryBase>(Base: B) => {
     const Forwarding = class extends Base {}
@@ -28,7 +26,6 @@ export function forwarding<K extends keyof ProductOperator>(names: readonly K[])
   }
 }
 
-/** The account behind an id the product data names, which the auth database must still hold. */
 export function profileOf<T>(profiles: ReadonlyMap<string, T>, id: string, role: string): T {
   const profile = profiles.get(id)
   if (!profile) throw new Error(`${role} ${id} is missing from auth database`)

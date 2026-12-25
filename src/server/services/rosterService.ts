@@ -34,8 +34,7 @@ const PLAN_ROSTER_CHANGED = 'This roster changed since the planner opened. Reloa
 const PLAN_LAYOUT_CHANGED = 'This layout changed since the planner opened. Reload the page to save a plan on it.'
 
 /**
- * The battlefield a stored plan was placed on: its own fingerprint, or for a plan saved before fingerprints were, the
- * battlefield its layout served then. Null when that isn't known.
+ * A plan saved before fingerprints were stored was placed on the battlefield its layout served then; null when that isn't known.
  */
 function placedOn(plan: { layoutFingerprint: string | null }, layoutKey: string) {
   if (plan.layoutFingerprint) return plan.layoutFingerprint
@@ -43,7 +42,7 @@ function placedOn(plan: { layoutFingerprint: string | null }, layoutKey: string)
   return layoutId && Object.hasOwn(LEGACY_PLAN_BATTLEFIELDS, layoutId) ? LEGACY_PLAN_BATTLEFIELDS[layoutId]! : null
 }
 
-/** Whether a plan's battlefield is no longer the one its layout serves; null when either isn't known. */
+/** Null when either battlefield isn't known. */
 const layoutChanged = (placed: string | null, current: string | null) => (placed && current ? placed !== current : null)
 
 type SummaryRow = Awaited<ReturnType<RepositoryPort['rosterSummariesByUser']>>[number]
@@ -79,17 +78,15 @@ function rosterSummaries(rows: readonly (SummaryRow | FullRow)[]) {
 }
 
 /**
- * A variant's base can be private or unlisted, so another reader, a borrower included, is never told which list it is.
- * The owner's answer to sharing a list is theirs alone.
+ * A variant's base can be private or unlisted, so no other reader learns which list it is, and the owner's answer to sharing is
+ * theirs alone.
  */
 const readerSummaries = (rows: Parameters<typeof rosterSummaries>[0]) =>
   rosterSummaries(rows).map((summary) => ({ ...summary, baseRosterId: null, sharingDeclined: false }))
 
 /**
- * Before a write moves a roster's version past the copy its translations read, the translations its owner is served
- * become its picks' own `vs`, so it keeps reading them: its own list and the same loadout, so the write needs no unlock.
- * Gives back the picks as stored beside the ones kept, for a save that leaves some as they were, or null when nothing was
- * kept. A write while the translations are still loading waits a few seconds for them, then goes ahead without.
+ * Before a write moves a roster past the version its translations read, makes the served ones its picks' own `vs`, so its owner
+ * keeps reading them. Null when nothing was kept.
  */
 export async function keepServedTranslations(repository: RepositoryPort, id: string, userId: string) {
   const row = await repository.roster(id)
@@ -109,12 +106,8 @@ export class RosterService {
   ) {}
 
   /**
-   * Each pick's record as last built (`frozen`), which a write never takes from the client. A pick off VS Data gets the
-   * record stored for its own build (`frozenPickKey`) on the roster written, or, for a new roster, on the one it was
-   * copied from where the player may read it, or, when the picks it copied held any, on their own lists of the variant
-   * group it joins. So a device that read the list before the capture or a rerun saves the roster's current record, and no
-   * client can write one with other points. The save's transaction gives the roster written its records again as it stores
-   * them then (`picksHoldingRecords`), so a capture landing after this read is kept.
+   * A pick's `frozen` record comes only from stored rosters the player may read, so no client can write one with other points;
+   * the save's transaction gives the stored records again (`picksHoldingRecords`).
    */
   async withIssuedRecords<Pick extends RosterPick>(
     userId: string,
@@ -140,7 +133,7 @@ export class RosterService {
     )
   }
 
-  /** The player's own lists of a variant group, read in batches `rostersByIds` takes: unique ids, at most a batch each. */
+  /** Read in batches, since `rostersByIds` takes at most one of unique ids. */
   private async savedGroup(userId: string, baseRosterId: string) {
     const ids = [...new Set([baseRosterId, ...(await this.repository.rosterGroupByUser(userId, baseRosterId)).map(({ id }) => id)])]
     const batches = chunks(ids, ROSTER_LIBRARY_BATCH_SIZE)
@@ -199,7 +192,6 @@ export class RosterService {
     return { id, created: saved === 'inserted', updatedAt: await this.storedUpdatedAt(id, userId) }
   }
 
-  /** A user's own saved lists, newest first. Their picks come back parsed. */
   async savedRosters(userId: string) {
     const rows = await this.repository.rostersByUser(userId)
     return rows.map((row) => rosterFromRow(row))
@@ -210,7 +202,6 @@ export class RosterService {
     return rows.map((row) => rosterFromRow(row))
   }
 
-  /** Every list in an owned roster's variant group, the base first. */
   async rosterGroup(userId: string, roster: { id: string; baseRosterId: string | null }) {
     return this.repository.rosterGroupByUser(userId, roster.baseRosterId ?? roster.id)
   }
@@ -224,18 +215,18 @@ export class RosterService {
     return { count, summaries: rosterSummaries(rows), priceable: rows.map((row) => rosterFromRow(row)) }
   }
 
-  /** Public profile rosters exclude private and unlisted lists. Return priceable picks separately from summaries so they stay server-side. */
+  /** Priceable picks come apart from the summaries, so they stay server-side. */
   async publicRosters(userId: string) {
     const rows = await this.repository.publicRostersByUser(userId, PROFILE_ROSTER_LIMIT)
     return { summaries: readerSummaries(rows), priceable: rows.map((row) => rosterFromRow(row)) }
   }
 
-  /** Whose rosters a search for this text finds by owner, since only the account database holds names. */
+  /** Only the account database holds names. */
   async ownerIdsNamed(query: string, viewerId: string | null) {
     return query.length < PLAYER_SEARCH_MIN_LENGTH ? [] : this.repository.playerIdsNamed(query, viewerId)
   }
 
-  /** Public rosters anyone can find, newest save first, named and pictured for their owner; a roster whose owner has no account is left out. */
+  /** A roster whose owner has no account is left out. */
   async discoverRosters(query: RosterDiscoveryQuery) {
     const { rows, total, nextCursor } = await this.repository.discoverRosters(query)
     const owners = await this.repository.profilesByIds(rows.map((row) => row.userId))
@@ -248,12 +239,10 @@ export class RosterService {
     }
   }
 
-  /** Every public roster anyone can find, by ID and version, newest save first, to read in batches with `discoverableRosters`. */
   async discoverableRosterVersions() {
     return this.repository.discoverableRosterVersions()
   }
 
-  /** Those of these rosters anyone can still find, each with whose it is. */
   async discoverableRosters(ids: readonly string[]) {
     const rows = await this.repository.discoverableRostersByIds(ids)
     return rows.map((row) => ({ userId: row.userId, priceable: rosterFromRow(row) }))
@@ -270,9 +259,7 @@ export class RosterService {
   }
 
   /**
-   * A roster as a Discover row shows it, for a reader who saved it: only while opening it would (`rosterAccess`), so an
-   * unlisted list stays readable from its link and one made private or deleted since reads as null. Its owner is named
-   * only where the roster itself names them, as Discover does a public one and a loan its lender: an unlisted link
+   * Null once opening the roster would be refused; its owner is named only where it is public or lent, since an unlisted link
    * reveals no account.
    */
   async savedRoster(id: string, viewerId: string) {
@@ -284,7 +271,6 @@ export class RosterService {
     return { owner, ownerId: row.userId, summary: readerSummaries([row])[0]!, priceable: rosterFromRow(row), own: row.userId === viewerId }
   }
 
-  /** Every list an audience holds, grouped by the facts its filters count. */
   async discoveryGroups(audience: RosterAudience, viewerId: string | null) {
     const { groups } = await this.repository.discoverRosters({
       audience,
@@ -299,7 +285,7 @@ export class RosterService {
     return groups ?? []
   }
 
-  /** An opaque roster id grants unlisted or public access; private access requires ownership, a friend's loan, or a named battle whose seated reader can already see the snapshot. */
+  /** An opaque roster id grants unlisted or public access; private access requires ownership or a friend's loan. */
   async rosterAccess(id: string, userId: string | null = null) {
     const row = await this.repository.roster(id)
     if (!row) return null
@@ -308,15 +294,13 @@ export class RosterService {
 
   private async accessToRow(row: NonNullable<Awaited<ReturnType<RepositoryPort['roster']>>>, userId: string | null) {
     if (row.userId === userId) return { roster: servedRoster(rosterFromRow(row, true)), editable: true }
-    // Named rather than "anything but private", so a value added later is refused
-    // until somebody decides it should not be.
+    // Named rather than "anything but private", so a value added later is refused until someone decides it.
     if (row.visibility === 'unlisted' || row.visibility === 'public')
       return { roster: servedRoster(readerRosterFromRow(row)), editable: false }
     const lender = userId ? await this.lender(row.id, userId) : null
     return lender ? { roster: servedRoster(readerRosterFromRow(row)), editable: false, lentBy: lender } : null
   }
 
-  /** The reader's deployment plans for a roster on a layout; none once they can no longer open the roster. */
   async deploymentPlans(userId: string, rosterId: string, layoutId: string) {
     if (!(await this.rosterAccess(rosterId, userId))) return []
     const plans = await this.repository.deploymentPlansByRoster(userId, rosterId, layoutId)
@@ -328,13 +312,11 @@ export class RosterService {
     }))
   }
 
-  /** The layout the reader last planned a roster on; null before their first plan, or once they can't open the roster. */
   async lastPlannedLayout(userId: string, rosterId: string) {
     if (!(await this.rosterAccess(rosterId, userId))) return null
     return this.repository.lastDeploymentPlanLayout(userId, rosterId)
   }
 
-  /** One of the reader's deployment plans, while they can still open its roster. */
   async deploymentPlan(userId: string, id: string) {
     const plan = await this.repository.deploymentPlan(id, userId)
     if (!plan || !(await this.rosterAccess(plan.rosterId, userId))) throw new Response(PLAN_UNAVAILABLE, { status: 404 })
@@ -343,9 +325,8 @@ export class RosterService {
   }
 
   /**
-   * Saves a deployment plan of a roster the reader can open. A plan placing a unit the roster doesn't hold is refused, as
-   * is one placed on a battlefield other than the one its layout serves now, such as a board drawn before a layout
-   * revision or from an older download, or from a tab that doesn't say which board it drew.
+   * Refuses a plan that places a unit the roster doesn't hold, or one drawn on a battlefield other than the one its layout serves
+   * now.
    */
   async saveDeploymentPlan(userId: string, plan: DeploymentPlanSave) {
     const access = await this.rosterAccess(plan.rosterId, userId)
@@ -362,10 +343,7 @@ export class RosterService {
     return null
   }
 
-  /**
-   * Rosters the player keeps plans on but can no longer open, whose plans the limit leaves out. Only looked up once the
-   * player is at the limit, since every roster's access is read.
-   */
+  /** Looked up only at the limit, since every roster's access is read. */
   private async hiddenPlanRosters(userId: string) {
     const counts = await this.repository.deploymentPlanRosterCounts(userId)
     if (counts.reduce((total, each) => total + each.plans, 0) < DEPLOYMENT_PLANS_MAX) return []
@@ -373,7 +351,7 @@ export class RosterService {
     return hidden.filter((rosterId) => rosterId !== null)
   }
 
-  /** The fingerprint of a roster's units the planner reads before placing them, so a save can tell they changed since. */
+  /** A save compares this fingerprint to tell whether the units changed since the planner read them. */
   async deploymentPlanUnits(userId: string, rosterId: string) {
     // Read before the access check, so a roster made private while it's read answers nothing, not its new units.
     const units = await this.repository.deploymentPlanUnits(rosterId)
@@ -410,12 +388,10 @@ export class RosterService {
     return { updatedAt: await this.storedUpdatedAt(id, userId) }
   }
 
-  /** Remembers the owner's No thanks to making this list public, so no screen asks again. */
   async declineRosterSharing(userId: string, id: string) {
     if (!(await this.repository.declineRosterSharing(id, userId))) throw new Response('you do not own this roster', { status: 403 })
   }
 
-  /** Takes a list out of its variant group, so it stands on its own in the library. */
   async splitRosterVariant(userId: string, id: string) {
     // A split moves every member of the group on, not only the one leaving it.
     const row = await this.repository.roster(id)
@@ -444,10 +420,7 @@ export class RosterService {
     await this.repository.deleteRoster(id, userId)
   }
 
-  /**
-   * A roster this player may field: their own, or one a friend has lent them. A lent roster is read
-   * as any other reader would read it, so the owner's unit notes and battle preparation stay theirs.
-   */
+  /** A lent roster reads as any other reader would read it, so the owner's unit notes and battle preparation stay theirs. */
   async usableRoster(userId: string, id: string) {
     const usable = await this.repository.usableRoster(id, userId)
     if (!usable) return null
@@ -456,7 +429,6 @@ export class RosterService {
     return lender ? { roster: readerRosterFromRow(usable.roster), lentBy: lender } : null
   }
 
-  /** The friend lending this reader a roster they do not own. */
   private async lender(id: string, userId: string) {
     const lentBy = (await this.repository.usableRoster(id, userId))?.lentBy
     return lentBy ? this.named(lentBy) : null
@@ -474,7 +446,6 @@ export class RosterService {
     if (outcome === 'too-many') throw new Response('this roster is lent to too many players', { status: 409 })
   }
 
-  /** The owner revokes a loan, or the borrower hands it back. */
   async endRosterLoan(userId: string, rosterId: string, borrowerId: string) {
     if (!(await this.repository.endRosterLoan(rosterId, userId, borrowerId))) throw new Response('this roster is not lent', { status: 404 })
   }
@@ -483,7 +454,7 @@ export class RosterService {
     return (await this.repository.rosterLoansByRoster(rosterId, ownerId)).map(({ borrowerId, lentAt }) => ({ borrowerId, lentAt }))
   }
 
-  /** Rosters friends have lent this player, named for their owner; a roster whose owner has no account is left out. Priceable picks stay server-side. */
+  /** A roster whose owner has no account is left out; priceable picks stay server-side. */
   async rostersLentTo(userId: string) {
     const rows = await this.repository.rostersLentTo(userId)
     const owners = await this.repository.namesByIds(rows.map((row) => row.ownerId))
@@ -497,7 +468,6 @@ export class RosterService {
     }))
   }
 
-  /** The datasheets a user owns, as a set the picker can ask about directly. */
   async collection(userId: string) {
     const rows = await this.repository.collectionByUser(userId)
     return rows.map((row) => row.entryId)

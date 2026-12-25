@@ -14,9 +14,8 @@ export const missionActionReminderStorageKey = (battleToken: string) => `praetor
 export const missionActionRemindersEnabled = (stored: string | null) => stored !== 'off'
 
 /**
- * Mission actions due at the start of the active player's `phase` in `round`, each described by its VS Data action ID,
- * whose summary the reminder shows: the phase its pack starts it in, or the Shooting phase where the pack says nothing.
- * One its pack starts only in the opponent's turn is left out: only the active player is reminded, and they cannot start it.
+ * An action whose pack names no phase is due in Shooting, and one started only in the opponent's turn is left out,
+ * since only the active player is reminded.
  */
 export function missionActionReminders(
   side: MissionHand,

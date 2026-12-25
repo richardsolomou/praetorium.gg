@@ -8,14 +8,9 @@ const counted = /^(\d+)×\s*(.+)$/
 const italic = /^\*(.+)\*$/
 
 /**
- * 40k.app's text export, with or without its attached units grouped.
- *
- * Above the first section sit the list name, then "Faction · Detachment · Detachment", the
- * mission its disposition plays, and "980/1000 pts". A heading the line before which is blank
- * names a section, or, where the list has allies, the army whose sections follow. A unit is
- * "Name [pts] (3 models)", lettered "A", "B" where it is taken twice; a leader or support names
- * its bodyguard on an "Attached to" line, or the grouped layout lists them in an "ATTACHED UNIT"
- * section ahead of their bodyguard. Its Markdown exports say the same, so they are read as text.
+ * A heading after a blank line names a section or, where the list has allies, the army whose sections follow; a unit taken
+ * twice is lettered, and a joiner names its bodyguard on an "Attached to" line or sits ahead of it in an "ATTACHED UNIT"
+ * section.
  */
 export function fromFortyKAppText(input: string): TextRoster | null {
   const lines = textLines(input.replaceAll('\r', '').split('\n'))
@@ -127,8 +122,8 @@ export function fromFortyKAppText(input: string): TextRoster | null {
 }
 
 /**
- * A Markdown export as the text one: a "#" heading or table header row for each section, a
- * bold name for each unit with its details as bullets or further table rows, and notes in italics.
+ * A Markdown export reads as the text one: "#" headings or table header rows are sections, bold names units, and italics
+ * notes.
  */
 function textLines(lines: readonly string[]) {
   const start = lines.findIndex((line) => line.trim())
@@ -162,10 +157,8 @@ function textLines(lines: readonly string[]) {
 }
 
 /**
- * One wargear line: loadouts split by "/", the items of each joined by "+".
- *
- * A count before a loadout is how many models carry all of it, as "3× Spear + Shield" on a squad;
- * on a lone model, or where it exceeds the squad, it counts only the item it precedes.
+ * Loadouts split by "/" and their items by "+"; a count before a loadout is how many models carry all of it, but on a lone
+ * model, or above the squad's size, it counts only the item it precedes.
  */
 function loadout(line: string, models: number) {
   return line.split(' / ').flatMap((part) => {

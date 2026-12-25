@@ -1,20 +1,20 @@
 import { facetText, parseDay, parseFacet, PERIODS, type Facet, type FacetAddress, type PeriodFilter } from '../core/listFilter'
 
-/** A search flag as the router parses it from `?flag=true`, or as code passes it. */
+/** The router parses `?flag=true` to a boolean. */
 export const searchFlag = (value: unknown) => value === true || value === 'true'
 
-/** A search value as text, or undefined when it is empty, longer than `max`, or not text at all. */
+/** Undefined when empty, longer than `max`, or not text at all. */
 export const searchText = (value: unknown, max = Infinity) =>
   typeof value === 'string' && value && value.length <= max ? value : undefined
 
-/** A filter as an address holds it. An excluded mark with nothing after it, as in `!`, excludes nothing, and the server refuses it. */
+/** An excluded mark with nothing after it, as in `!`, excludes nothing, and the server refuses it. */
 function addressFacet(raw: unknown) {
   const facet = parseFacet(raw)
   const out = facet?.out.filter(Boolean) ?? []
   return facet && (facet.in.length || out.length || facet.all) ? { ...facet, out } : undefined
 }
 
-/** The named filters of an address in their one written form, leaving out anything unreadable. */
+/** Written in one form, leaving out anything unreadable. */
 export function facetSearch<Key extends string>(search: Record<string, unknown>, keys: readonly Key[]) {
   return Object.fromEntries(
     keys.flatMap((key) => {

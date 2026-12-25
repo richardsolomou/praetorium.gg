@@ -7,7 +7,6 @@ import { TrackerImport, type TrackerImportProps } from './TrackerImport'
 type Linked = NonNullable<Awaited<ReturnType<typeof bcpAccount>>>
 type Details = { accountName: string; truncated: boolean; leftOut: boolean }
 
-/** What a Best Coast Pairings import says and asks for; the rest runs as every tracker's import does. */
 const BCP: Omit<TrackerImportProps<Linked, Details>, 'picker' | 'onBusy' | 'onDone'> = {
   source: 'bcp',
   account: {
@@ -75,10 +74,6 @@ const BCP: Omit<TrackerImportProps<Linked, Details>, 'picker' | 'onBusy' | 'onDo
   ),
 }
 
-/**
- * Imports a player's finished 40k tournament games from Best Coast Pairings. The first import
- * links the BCP account once its bio shows a code; every later one is a single press.
- */
 export function BcpImport({ picker, onBusy, onDone }: { picker: ReactNode; onBusy: (busy: boolean) => void; onDone: () => void }) {
   return <TrackerImport {...BCP} picker={picker} onBusy={onBusy} onDone={onDone} />
 }

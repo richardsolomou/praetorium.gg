@@ -8,11 +8,7 @@ import { BattleDialogContent, BattlePromptDialog } from './BattlePromptDialog'
 import { tint } from './battleTints'
 import { asSentence } from '../../text'
 
-/**
- * The tactical mission sequence's New Orders: once per battle, at the end of the side's Command phase, a CP to discard
- * an active card and draw its replacement at random. Offered beside the hand it changes, while the side's Command phase
- * lasts; the server draws the card, so the one sent here only says that a card remains.
- */
+/** The server draws the replacement, so the card sent here only says that one remains. */
 export function NewOrders({ side, pending, send }: { side: Side; pending: boolean; send: (command: Command) => void }) {
   const [open, setOpen] = useState(false)
   const newOrders = side.newOrders

@@ -5,7 +5,6 @@ import { calculationInputs } from './calculationInputs'
 import { phases, type CombatMatchupView, type MatchupModifiers } from './matchupModifiers'
 import { weaponToggleGroups } from './PhaseWeapons'
 
-/** What each phase's calculation uses: profile changes, unit inputs, sourced re-rolls and manual modifiers. */
 export const AppliedModifiers = memo(function AppliedModifiers({
   attacker,
   defender,

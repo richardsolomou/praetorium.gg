@@ -6,12 +6,8 @@ import { returnsToScroll } from './nativeTabs'
 import { compactChrome } from './useCompactChrome'
 
 /**
- * Whether a phone screen opening now should draw only its first rows, adding the rest once it has painted: a long
- * list takes a phone most of a tab switch to draw.
- *
- * Only a screen opened in the browser stages, decided as it mounts. One the server drew hydrates whole, as the server
- * sent it. One opened at a fragment, or one its tab returns to partway down, draws whole, so the part it lands on is
- * there and the scroll it restores has the page's height.
+ * Only a screen opened in the browser stages: one the server drew hydrates whole, and one opened at a fragment or returned to
+ * partway down needs its full height.
  */
 export function useLightFirstPaint() {
   const hydrated = useHydrated()

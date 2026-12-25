@@ -11,11 +11,11 @@ type PricedRosterLegality = {
 
 type RosterAllowance = { limit: number; pointsBudget?: number | null; waivedRules?: readonly string[] }
 
-/** The errors that stop a list being fielded: every one, or those `list-rules` can't waive once the roster switched it off. */
+/** `list-rules` can't waive everything, so an unmarked error still blocks once the roster switched it off. */
 export const blockingErrors = <E extends LegalityError>(errors: readonly E[], waivedRules: readonly string[] | undefined): E[] =>
   errors.filter((error) => !error.waivable || enforces(waivedRules, 'list-rules'))
 
-/** Every reason a list cannot be fielded, most important first. */
+/** Most important first. */
 export function rosterProblems(
   priced: PricedRosterLegality,
   roster: RosterAllowance,
@@ -30,14 +30,11 @@ export function rosterProblems(
   ]
 }
 
-/** Why a list cannot be fielded, if it cannot: the one answer a battle and a sealed event read. */
+/** The one answer a battle and a sealed event read. */
 export const rosterUseProblem = (priced: PricedRosterLegality, roster: RosterAllowance) => rosterProblems(priced, roster)[0] ?? null
 
 export const rosterUseError = (priced: PricedRosterLegality, roster: RosterAllowance) => rosterUseProblem(priced, roster)?.message ?? null
 
-/**
- * What the library, Discover and their filters say of a list. One playing without the list rules can be fielded, but is
- * still not legal, so it never reads or counts as a legal list.
- */
+/** A list playing without the list rules can be fielded but never reads or counts as legal. */
 export const rosterLegalityProblem = (priced: PricedRosterLegality, roster: RosterAllowance) =>
   rosterUseProblem(priced, { ...roster, waivedRules: roster.waivedRules?.filter((rule) => rule !== 'list-rules') })

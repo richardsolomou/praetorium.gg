@@ -10,10 +10,8 @@ import { errorMessage } from './queryClient'
 import { useHydrated } from './useClientValue'
 
 /**
- * The lists a signed-in player keeps under Saved, and the toggle that saves or removes one. Saving needs a connection:
- * it is never queued on the device, so a failure turns the button back and says why.
- *
- * No server render loads the saved keys, so they read as unknown while hydrating, as favourites do.
+ * Never queued on the device, so a failure turns the button back and says why; no server render loads the saved keys,
+ * so they read as unknown while hydrating.
  */
 export function useSavedLists(enabled: boolean) {
   const queryClient = useQueryClient()
@@ -45,8 +43,8 @@ export function useSavedLists(enabled: boolean) {
   const pendingKey = mutation.isPending ? discoverListKey(mutation.variables.list) : null
   return {
     saved,
-    // Also unknown after a first load that failed: read as nothing saved, Save would report Saved again on a list already
-    // saved, and Remove could not be reached.
+    // Also unknown after a failed first load: read as nothing saved, Save would report Saved again and Remove could not
+    // be reached.
     unknown: enabled && data === undefined,
     pendingKey,
     toggle: (list: DiscoverList) => mutation.mutate({ list, save: !saved.has(discoverListKey(list)) }),
@@ -54,7 +52,7 @@ export function useSavedLists(enabled: boolean) {
   }
 }
 
-/** Writes a save or removal into the cached keys, and returns the array the cache now holds. */
+/** Returns the array the cache now holds, for `undoSavedKey`. */
 export function writeSavedKey(queryClient: QueryClient, list: DiscoverList, save: boolean) {
   // The returned array, not the one passed in: structural sharing can store a different one.
   return queryClient.setQueryData<string[]>(savedListKeysQuery().queryKey, (current) =>
@@ -63,10 +61,8 @@ export function writeSavedKey(queryClient: QueryClient, list: DiscoverList, save
 }
 
 /**
- * Turns a failed write back, but only while the cache still holds the very array `writeSavedKey` returned. Keys removed
- * at sign-out, loaded again for another account, or refetched with other keys are a different array and stay as they
- * are. It compares identity on purpose: another account's equal list would pass a content check. Only this one key
- * flips back, so the rest of the array is untouched.
+ * Only while the cache holds the very array `writeSavedKey` returned: compared by identity because another account's
+ * equal list would pass a content check.
  */
 export function undoSavedKey(queryClient: QueryClient, list: DiscoverList, save: boolean, written: string[] | undefined) {
   queryClient.setQueryData<string[]>(savedListKeysQuery().queryKey, (current) =>

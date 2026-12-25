@@ -9,10 +9,8 @@ import { idsIn, type VsDataIds } from './vsDataPoints'
 
 const ROLE = { leads: 'leader', supports: 'support' } as const
 /**
- * Who each datasheet may join in one rules version, from VS Data's attachment records, by the BSData entry IDs saved
- * lists hold. A host is named as every catalogue datasheet of its VS Data unit is, and a unit none stands for is left
- * out; a condition's Detachments and units become the catalogue's IDs a list holds. A record VS Data could not type a
- * target or capacity of keeps what it could.
+ * By the BSData entry IDs saved lists hold; a record VS Data could not type a target or capacity of
+ * keeps what it could.
  */
 export function vsAttachmentsIndex(
   definitions: VsDataDefinitions,
@@ -25,10 +23,8 @@ export function vsAttachmentsIndex(
 }
 
 /**
- * The VS Data attachment record of each entry in `keyed` (an entry ID and the unit it stands for), as the served index
- * reads them (`vsAttachmentsIndex`): a host named as every entry of its unit in `datasheets` is, a condition's Detachments
- * (`detachments`, catalogue ID to VS Data ID) and units as the catalogue's IDs. A unit no entry names a datasheet of is
- * named by `unnamed` where given, as a list names a unit only VS Data defines, and left out otherwise.
+ * A host is named as every entry of its unit in `datasheets` is, else by `unnamed` where given, as
+ * a list names a unit only VS Data defines, and left out otherwise.
  */
 export function vsAttachmentsOf(
   definitions: VsDataDefinitions,
@@ -37,23 +33,22 @@ export function vsAttachmentsOf(
   nameOf: (entryId: string) => string | undefined,
   keyed: Iterable<readonly [string, string]>,
   unnamed?: (unit: string) => string | undefined,
-  /** Whether each record says which VS Data units its host names stand for (`VsAttachment.hostUnits`). */
+  /** Adds the VS Data units each host name stands for (`VsAttachment.hostUnits`). */
   withHostUnits = false,
 ): Record<string, VsAttachment> {
   const entriesOf = reverse(datasheets)
   const detachmentsOf = reverse(detachments)
-  // A unit no catalogue datasheet stands for, as the sodalities VS Data splits by spear, is no host a list can field yet,
-  // unless the list holds it by its own ID, which `unnamed` names.
+  // A unit no catalogue datasheet stands for is no host a list can field, unless the list holds it
+  // by its own ID, which `unnamed` names.
   const namesOf = (unit: string) => {
     const names = [...new Set((entriesOf.get(unit) ?? []).flatMap((entryId) => nameOf(entryId) ?? []))]
     const own = names.length ? undefined : unnamed?.(unit)
     return own ? [own] : names
   }
   const named = (hosts: readonly string[]) => [...new Set(hosts.flatMap(namesOf))]
-  // Wargear a condition names, as the catalogue's selections name it.
+  // As the catalogue's selections name it.
   const wargearName = (id: string) => definitions.get('wargear', id)?.name ?? id
   const view = vsAttachmentView(definitions)
-  // The record by VS Data IDs (`vsAttachmentView`), its hosts named as the catalogue names them.
   const attachmentOf = (read: VsUnitAttachment): VsAttachment | null => {
     const capacity = read.capacity && {
       ...(read.capacity.leads ? { leader: read.capacity.leads } : {}),
@@ -78,7 +73,8 @@ export function vsAttachmentsOf(
     }
     if (read.bothRoles) return capacity ? { targets: [], named: [], ...host } : null
     const targets = named(read.hosts)
-    // A condition no list can meet here is left out, and its hosts with it, as it names none this list can field.
+    // A condition no list can meet here is left out, and its hosts with it, as it names none this
+    // list can field.
     const conditional = read.conditional.flatMap((entry) => {
       const condition_ = condition(
         { ...entry, ...(entry.units.length ? { units: entry.units } : {}) },
@@ -125,7 +121,7 @@ export function vsAttachmentsOf(
   return attachments
 }
 
-/** The VS Data units each of a record's host names stands for, by its normalized name; none where it names no host. */
+/** By normalized name. */
 function hostUnitsOf(read: VsUnitAttachment, namesOf: (unit: string) => string[]) {
   const units = [...read.hosts, ...read.conditional.flatMap((entry) => entry.units), ...(read.joins ?? []).flatMap((join) => join.units)]
   const byName: Record<string, string[]> = {}
@@ -134,7 +130,7 @@ function hostUnitsOf(read: VsUnitAttachment, namesOf: (unit: string) => string[]
   return Object.keys(byName).length ? byName : undefined
 }
 
-/** What each transport carries in one rules version, from VS Data's records; one whose capacity has no printed shape stays with its printed rule. */
+/** A transport whose capacity has no printed shape stays with its printed rule. */
 export function vsTransportsIndex(
   definitions: VsDataDefinitions,
   units: Readonly<Record<string, string>>,
@@ -155,8 +151,8 @@ export function vsTransportsIndex(
 
 const sizedModels = new WeakMap<VsDataDefinitions, ReadonlySet<string>>()
 /**
- * The models some transport of a rules version sizes by ID (`modelSpace`), as a Death Korps Grenadier Squad's Heavy Weapons
- * Team. A battle's model line can be named for the wargear it carries, so only the ID finds it in the transport's capacity.
+ * A battle's model line can be named for the wargear it carries, so only the ID finds it in a
+ * transport's capacity (`modelSpace`).
  */
 export const transportSizedModels = (definitions: VsDataDefinitions) =>
   remember(
@@ -168,7 +164,7 @@ export const transportSizedModels = (definitions: VsDataDefinitions) =>
       ),
   )
 
-/** Each datasheet's VS Data unit; its readers look a datasheet up without a book, so a book key (`<book>/<ID>`) has none. */
+/** Readers look a datasheet up without a book, so a book key (`<book>/<ID>`) has none. */
 const datasheetUnits = (units: Readonly<Record<string, string>>, edition: string | null) =>
   new Map([...idsIn(units, edition)].filter(([key]) => !key.includes('/')))
 
@@ -182,7 +178,8 @@ function condition(
   detachmentsOf: ReadonlyMap<string, string[]>,
   wargearName: (id: string) => string,
 ): AttachmentCondition {
-  // A condition on something no list can hold, such as a faction, which no army's ids name, reads as an empty group.
+  // A condition on something no list can hold, such as a faction, which no army's ids name, reads
+  // as an empty group.
   const requires = [
     ...(when.detachment ? [detachmentsOf.get(when.detachment) ?? []] : []),
     ...(when.withUnit ? [entriesOf.get(when.withUnit) ?? []] : []),
@@ -201,7 +198,7 @@ function condition(
     ...(requires.length ? { requires } : {}),
     ...(excludes.length ? { excludes } : {}),
     ...(shared ? { shared } : {}),
-    // The joining unit's own wargear, which each copy of it carries or not: a condition on the unit, not the army.
+    // A condition on the joining unit's own wargear, not the army's.
     ...(when.withWargear?.length ? { wargear: when.withWargear.map(wargearName) } : {}),
     ...(when.withoutWargear?.length ? { withoutWargear: when.withoutWargear.map(wargearName) } : {}),
   }

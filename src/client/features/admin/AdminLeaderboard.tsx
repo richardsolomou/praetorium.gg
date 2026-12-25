@@ -11,7 +11,6 @@ import { nameColour } from '../../playerName'
 import { AdminBattleRow } from './AdminBattleRow'
 import { AdminPlayerRanking } from './AdminPlayerRanking'
 
-/** Battles on the leaderboard that look unusual, for an administrator to open and judge, above everything already kept off it. */
 export function AdminLeaderboard() {
   const checks = useInfiniteQuery(adminLeaderboardChecksQuery())
   const exclusions = useQuery(adminLeaderboardExclusionsQuery())

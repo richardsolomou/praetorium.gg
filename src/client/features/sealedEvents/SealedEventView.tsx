@@ -102,7 +102,6 @@ export function SealedEventView({
   battles,
   onBattles,
 }: {
-  /** The battle list's narrowing, read from the page's address. */
   battles: TournamentBattlesSearch
   onBattles: (next: BattleListSearch, order: BattleOrder | undefined) => void
   sealedEvent: SealedEvent
@@ -313,8 +312,7 @@ export function SealedEventView({
       )}
     </section>
   )
-  // Whoever moves the event on, the organizer or a player in it, reads its next step.
-  // In Swiss rounds the status card and the rounds say what comes next, round by round, once the first is paired.
+  // In Swiss rounds the status card and the rounds say what comes next once the first is paired.
   const nextStep =
     swiss && revealed && isOrganizer && !swissProgressNow.round
       ? 'Check players in, then pair round 1 below.'
@@ -358,11 +356,7 @@ export function SealedEventView({
           onClose={() => setSimulating(null)}
         />
       ) : null}
-      {/*
-       * Empty unless the player is asked to share their roster; the status card below reads that to know it leads the page.
-       * Asked, the card leads the page instead, so on a phone it runs edge to edge under the header's rule rather than
-       * drawing a second one right below it.
-       */}
+      {/* The status card below reads whether this is empty to know it leads the page. */}
       <div data-sealed-event-sharing>
         {revealed && viewerId && ownEntry?.status === 'accepted' && ownEntry.submitted ? (
           <SealedEventRosterSharing
@@ -573,7 +567,6 @@ export function SealedEventView({
   )
 }
 
-/** The one thing a reader can do in this event right now, and what they are waiting for when it is nothing. */
 export function entryStatus({
   sealedEvent,
   ownEntry,
@@ -601,7 +594,6 @@ export function entryStatus({
   registrationFull: boolean
   ownSideSealed: boolean
   allies: string[]
-  /** Who a duel entrant has left to play, once the rosters are out. */
   playDetail: string | undefined
   /** A duel with nobody else in it, where there is no battle to start. */
   alone: boolean
@@ -809,7 +801,6 @@ export function EntryStatusCard({ status, problem, token }: { status: Status; pr
   )
 }
 
-/** The path through an event as numbered steps: what is done, what is now, and what is left. */
 function EntryProgress({ steps }: { steps: EntryStep[] }) {
   const current = steps.findIndex((step) => step.state === 'current')
   return (
@@ -849,7 +840,6 @@ function EntryProgress({ steps }: { steps: EntryStep[] }) {
   )
 }
 
-/** What a Swiss entrant does next: play their table, wait out their bye, or wait for the round. */
 export function swissDetail(
   table: ReturnType<typeof ownTable>,
   dropped: boolean,

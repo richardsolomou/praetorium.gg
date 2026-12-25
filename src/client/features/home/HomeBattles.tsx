@@ -5,12 +5,10 @@ import { SectionHeading } from '../../components/SectionHeading'
 import type { Battle } from '../battles/battle'
 import { BattleCard } from '../battles/BattleCard'
 
-/** Whose game a card shows. */
 type Whose = 'mine' | 'friends' | 'public'
 
 export type LatestBattle = { whose: Whose; battle: Battle }
 
-/** How many games the shelf shows. */
 const SHOWN = 3
 
 const LABEL: Record<Whose, string> = { mine: 'Your game', friends: "Friend's game", public: 'Public game' }
@@ -18,13 +16,7 @@ const LABEL: Record<Whose, string> = { mine: 'Your game', friends: "Friend's gam
 /** A slot left over once each kind has its one game goes to the next public game, then a friend's, then the player's. */
 const TOP_UP: readonly Whose[] = ['public', 'friends', 'mine']
 
-/**
- * The latest game of each kind, the player's own last result, a friend's and a stranger's, topped up to three from
- * the kinds that have more when one has none.
- *
- * The player's games still going lead the page in In progress, so theirs are finished ones. A friend's game is usually
- * public too, so a public game a friend sits in is left to the friends' kind and the public kind holds strangers' games.
- */
+/** A friend's game is usually public too, so the public kind leaves out games a friend sits in. */
 export function latestBattles(finished: readonly Battle[], friends: readonly Battle[], open: readonly Battle[]): LatestBattle[] {
   const seen = new Set<string>()
   const unseen = (battles: readonly Battle[]) =>
@@ -51,16 +43,12 @@ export function latestBattles(finished: readonly Battle[], friends: readonly Bat
 /** How many pages of public games Home reads, at most, looking for a stranger's game for the shelf. */
 const PUBLIC_PAGES_READ = 3
 
-/** A feed as Home has read it so far; stalled while it reads, and after a failed read until a refetch succeeds. */
+/** Stalled while it reads, and after a failed read until a refetch succeeds. */
 export type ReadFeed = { battles: readonly Battle[]; pages: number; hasNextPage: boolean; stalled: boolean }
 
 /**
- * Which feeds Home reads another page of, so the shelf finds a stranger's game when friends played all of the newest
- * public ones: the public feed while every game loaded from it is a friend's, up to the cap.
- *
- * Both feeds run newest first ten at a time, and every friend's game is a public one, so the friends' feed reaches as
- * deep as the public one only with as many pages. It reads one more beside each public page, up to the same cap, since
- * a public game past the loaded friends' games could be a friend's that the shelf would call a stranger's.
+ * Both feeds run newest first ten at a time and every friend's game is public, so each public page needs one more friends'
+ * page beside it to tell a stranger's game from a friend's.
  */
 export function shelfPagesToRead(friends: ReadFeed, open: ReadFeed): { friends: boolean; open: boolean } {
   // A failed read waits for the feed's next good refetch, so a feed that is down is not asked again and again.
@@ -73,10 +61,8 @@ export function shelfPagesToRead(friends: ReadFeed, open: ReadFeed): { friends: 
 }
 
 /**
- * The public pages the shelf may take a stranger's game from. Every friend's game is a public one, in the same order ten
- * a page, so the first n public pages hold no friend's game past the first n friends' pages. A public page beyond the
- * friends' pages read so far, such as after a failed friends' read, could hold a friend's game the shelf would call a
- * stranger's; all of them are safe once the friends' feed has loaded and has no more. Before it loads, none is.
+ * A public page beyond the friends' pages read so far could hold a friend's game the shelf would call a stranger's, unless
+ * the friends' feed has no more.
  */
 export function shelfPublicPages<Page>(
   open: readonly Page[],
@@ -86,7 +72,6 @@ export function shelfPublicPages<Page>(
   return friends && !friendsHasNextPage ? [...open] : open.slice(0, friends?.pages.length ?? 0)
 }
 
-/** The signed-in home page's one shelf of battles, each card saying whose game it is, or nothing when there are none. */
 export function HomeBattles({ battles, viewerId, action }: { battles: readonly LatestBattle[]; viewerId: string; action?: ReactNode }) {
   if (!battles.length) return null
   const firstPublic = battles.find(({ whose }) => whose === 'public')

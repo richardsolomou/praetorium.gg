@@ -7,7 +7,6 @@ import { BattleFilters } from '../battles/BattleFilters'
 import { battleFilterOf, type BattleListSearch } from '../battles/battleSearch'
 import type { Group } from './group'
 
-/** Every battle played for the group, of every kind, narrowed the way the battles page narrows a feed. */
 export function GroupBattles({
   group,
   search,
@@ -21,7 +20,6 @@ export function GroupBattles({
   order?: BattleOrder
   onChange: (next: BattleListSearch, order: BattleOrder | undefined) => void
   viewerId: string | null
-  /** Names what a battle was played for, given the hidden-list game each battle came from. */
   label: (games: Readonly<Record<string, string>>) => (battle: Battle) => string
 }) {
   const filter = battleFilterOf(search)

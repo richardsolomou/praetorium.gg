@@ -11,9 +11,6 @@ import { useLiveBattle } from '../../liveUpdates'
 import { tint } from './battleTints'
 import { PaintedBattle, PlayerTint } from './battleColours'
 
-/**
- * The score strip a streaming tool lays over its video: what a spectator sees, without the app around it.
- */
 export function StreamOverlay({ token }: { token: string }) {
   const { data: screen, isPending } = useQuery(battleQuery(token))
   useLiveBattle(token)

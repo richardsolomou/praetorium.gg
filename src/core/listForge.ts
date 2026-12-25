@@ -71,11 +71,8 @@ export function listForgeSimpleBaseNames(name: string) {
   return [...name.matchAll(/ with /gi)].toReversed().map((match) => name.slice(0, match.index))
 }
 /**
- * ListForge's detailed text export.
- *
- * Its first line names the list, faction, force disposition and detachments, as
- * "Name - Faction - Disposition - Detachments (995 Points)". Warmind's version leaves the
- * disposition out of that line and states it, with the battle size, on lines of its own.
+ * The first line reads "Name - Faction - Disposition - Detachments (995 Points)"; Warmind's version states the disposition
+ * and battle size on lines of their own instead.
  */
 export function fromListForgeText(input: string): TextRoster | null {
   const lines = input.replaceAll('\r', '').split('\n')
@@ -108,9 +105,8 @@ export function fromListForgeText(input: string): TextRoster | null {
 }
 
 /**
- * ListForge's short text export: the detailed export's title, then one line for each unit or attached group, as
- * "Leader: gear, E: Enhancement + Bodyguard: 4x Model (340 pts)". The models a unit fields are among its items, and
- * "2x Unit:" is two of that unit.
+ * One line per unit or attached group, as "Leader: gear, E: Enhancement + Bodyguard: 4x Model (340 pts)"; its models are
+ * among its items, and "2x Unit:" is two of that unit.
  */
 export function fromListForgeShortText(input: string): TextRoster | null {
   const lines = input
@@ -135,7 +131,7 @@ export function fromListForgeShortText(input: string): TextRoster | null {
         const unit: TextRosterUnit = { name: name!.trim(), selections: [], leading: null, warlord: false }
         // A comma inside brackets is part of the item, as "Drakolithe (Once per battle, per token)".
         for (const item of items ? items.split(/,\s+(?![^()]*\))/) : []) {
-          // A counted model's own wargear can follow it in brackets, as "6x Kataphron Destroyer (Kataphron plasma culverin &
+          // Brackets after a counted model hold its own wargear, as "6x Kataphron Destroyer (Kataphron plasma culverin &
           // Cognis flamer)"; other brackets qualify the item, as "Furious Assault (Upgrade)".
           const [, count, piece, carried] = item.match(/^(\d+)x\s+(.+?)\s+\(([^()]+)\)$/) ?? item.match(/^(?:(\d+)x\s+)?(.+)$/)!
           addItem(unit, piece!, Number(count ?? 1))
@@ -158,7 +154,7 @@ export function fromListForgeShortText(input: string): TextRoster | null {
   }
 }
 
-/** ListForge's WTC text export, which states the list's setup between two lines of plus signs. */
+/** States the list's setup between two lines of plus signs. */
 export function fromListForgeWtcText(input: string): TextRoster | null {
   const lines = input.replaceAll('\r', '').split('\n')
   const field = (name: string) => {
@@ -184,12 +180,8 @@ export function fromListForgeWtcText(input: string): TextRoster | null {
 }
 
 /**
- * The unit sections both layouts share: a heading ending in a colon, a unit's name and
- * points, and its models and wargear as bullets nested by indentation.
- *
- * An attached unit is a "Leader + Bodyguard (pts)" line over its members, with the bodyguard
- * last. The members are usually indented, but a paste can lose that, so the group's line is
- * the one naming its units with " + ".
+ * A paste can lose the indent of an attached unit's members, so its group is told by the line joining names with " + ", the
+ * bodyguard last.
  */
 function readBody(lines: readonly string[]): Pick<TextRoster, 'units' | 'unread'> | null {
   const units: TextRosterUnit[] = []

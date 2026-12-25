@@ -14,12 +14,11 @@ import { isSeated } from './battleHistory'
 import type { GroupService } from './groupService'
 import { swissMatches } from './sealedEventResultsService'
 
-/** How many of the latest games' armies a group's line in a list of groups shows faint behind it. */
 const GROUP_ARMIES_SHOWN = 3
 
-/** Pages of 500 battles a group's table reads, newest first, before it rates only those. */
+/** Past this many pages of 500 battles, newest first, a group's table rates only those. */
 const STANDINGS_PAGES = 20
-/** How many battles the group tables hold across every group, about 5 KB each; the group read longest ago is let go first. */
+/** Across every group, about 5 KB a battle; the group read longest ago is let go first. */
 const GROUP_BATTLES_HELD = STANDINGS_PAGES * SEALED_EVENT_RESULTS_BATTLE_LIMIT
 const GROUP_RECENT_BATTLES = 6
 
@@ -37,8 +36,8 @@ export class GroupResultsService {
   ) {}
 
   /**
-   * A group's standing table: every battle tagged for it, rated together, with rows for its current members only, so
-   * someone who leaves drops off and comes back with their record if they rejoin. A private group shows it to members alone.
+   * Rates every battle tagged for the group but lists its current members only, so someone who leaves drops off and comes back
+   * with their record if they rejoin.
    */
   async groupStandings(token: string, viewerId: string | null, factions: readonly BattleFaction[] = []) {
     const found = await this.groupService.groupWithLeague(token, viewerId)
@@ -46,10 +45,7 @@ export class GroupResultsService {
     return this.standingsOf(token, found, viewerId, factions)
   }
 
-  /**
-   * Each of the reader's groups as their home page sums it up: their place on its table, if they are placed, and their
-   * next league game nobody has started yet. A game already started is on their battle list, so it is not repeated here.
-   */
+  /** A league game already started is on the reader's battle list, so only their next unstarted one is given. */
   async homeGroups(tokens: readonly string[], viewerId: string, factions: readonly BattleFaction[] = []) {
     const now = this.clock()
     const read = async (token: string) => {
@@ -84,10 +80,6 @@ export class GroupResultsService {
     return (await Promise.all(tokens.map(read))).filter((entry) => entry !== null)
   }
 
-  /**
-   * The armies of the latest games in each group a list of groups shows, for groups the reader doesn't belong to, or
-   * reads signed out, whose lines `homeGroups` doesn't sum up. A private group shows them to members alone.
-   */
   async groupArmies(tokens: readonly string[], viewerId: string | null, factions: readonly BattleFaction[] = []) {
     const read = async (token: string) => {
       const found = await this.groupService.groupWithLeague(token, viewerId)
@@ -110,18 +102,15 @@ export class GroupResultsService {
       this.repository.practiceOpponents(),
       this.repository.leaderboardExclusions(),
     ])
-    // Which hidden-list game each battle came from, so the page can name it and leave a game's battles inside its card.
     const gameOf = new Map<string, string>()
     const counted = this.battleFeedService.battleSummaries(groupBattlesOf({ ...group, id }, histories, gameOf), viewerId, null, factions)
     const exclude = practice.map((opponent) => opponent.id)
-    // A group rates its battles as the site-wide leaderboard does, so what is kept off one is kept off both.
     const keptOff = keptOffBy(exclusions)
     const idOf = new Map(histories.map((history) => [history.battle.token, history.battle.id]))
     const rated = counted.map((battle) => ({ ...battle, keptOff: isKeptOff(keptOff, idOf.get(battle.token)!, battle.playerIds) }))
     const tables = standings(rated, { exclude, now: this.clock() })
     const rows = tables.overall.filter((row) => memberIds.has(row.id))
     const recent = counted.filter((battle) => battle.status === 'finished').slice(0, GROUP_RECENT_BATTLES)
-    // The reader's own group battles still being set up or played, which is what they most likely came back for.
     const active = viewerId ? counted.filter((battle) => battle.status !== 'finished' && battle.playerIds.includes(viewerId)) : []
     return {
       table: { faction: null, players: rows.length, rows },
@@ -135,15 +124,14 @@ export class GroupResultsService {
           return game ? [[battle.token, game]] : []
         }),
       ),
-      // Hidden-list games with a battle still being set up or played, which stay current until it ends.
       playing: [...new Set(counted.flatMap((battle) => (battle.status === 'finished' ? [] : (gameOf.get(battle.token) ?? []))))],
       partial,
     }
   }
 
   /**
-   * Every battle a group's table counts, read again only once `revision`, which the group read hands out, has moved; the
-   * seats are named afresh each time, so a renamed player shows under their new name.
+   * Read again only once `revision` has moved; the seats are named afresh each time, so a renamed player shows under their new
+   * name.
    */
   private async heldGroupBattles(token: string, revision: string) {
     let held = this.groupBattlesHeld.get(token)
@@ -194,7 +182,6 @@ export class GroupResultsService {
     return { battles, partial: before !== undefined }
   }
 
-  /** One page of every battle played for a group, with the hidden-list game each came from; a private group shows them to members alone. */
   async groupBattles(
     token: string,
     viewerId: string | null,
@@ -219,23 +206,19 @@ export class GroupResultsService {
     }
   }
 
-  /** How many of a group's battles each filter value would show; null to a reader the group hides them from, or past one count's walk. */
+  /** Null to a reader the group hides its battles from, or past one count's walk. */
   async groupBattleCounts(token: string, viewerId: string | null, filter: BattleFilter, factions: readonly BattleFaction[] = []) {
     const { id, group } = (await this.groupService.groupWithLeague(token, viewerId)) ?? {}
     if (!id || !group || hiddenFromViewer(group, viewerId)) return null
     return this.battleFeedService.feedCounts((read) => this.groupFeed({ ...group, id }, read, new Map()), filter, viewerId, null, factions)
   }
 
-  /** A page of the battles played for a group, noting in `gameOf` the hidden-list game each came from. */
   private async groupFeed(group: Parameters<typeof groupBattlesOf>[0], read: FeedPage, gameOf: Map<string, string>) {
     const { battles, nextCursor } = await this.repository.battlesByGroup(group.token, read)
     return { battles: groupBattlesOf(group, battles, gameOf), nextCursor }
   }
 
-  /**
-   * A group's league: who plays, each round's fixtures and the table, read from the battles its fixtures started. A
-   * draft's fixtures are its organizers' to review; a private group shows the league to members alone.
-   */
+  /** Only organizers see a draft's fixtures, which are theirs to review. */
   async groupLeague(token: string, viewerId: string | null, factions: readonly BattleFaction[] = []) {
     const { group, league } = (await this.groupService.groupWithLeague(token, viewerId)) ?? {}
     if (!group || !league || hiddenFromViewer(group, viewerId)) return null
@@ -279,7 +262,6 @@ export class GroupResultsService {
       // The seed decides the draw, so only the organizers reviewing a draft are given it.
       seed: group.organizer && !published ? league.seed : null,
       organizer: group.organizer,
-      // A league that seals lists: its terms and who has sealed, with the lists themselves read from its game once revealed.
       game: league.game,
       players: league.players,
       deadlines: league.deadlines,
@@ -289,17 +271,13 @@ export class GroupResultsService {
     }
   }
 
-  /** A group's ended leagues as stored, which a private group shows to members alone. */
   private async visiblePastLeagues(token: string, viewerId: string | null) {
     const found = await this.groupService.groupWithLeague(token, viewerId)
     if (!found || hiddenFromViewer(found.group, viewerId)) return null
     return { leagues: found.group.pastLeagues, battlesRevision: found.battlesRevision }
   }
 
-  /**
-   * A group's ended leagues, newest first, each with who topped its final table. Their battles count for the group too,
-   * so the winners come from the group's held battles rather than a read per league.
-   */
+  /** The leagues' battles count for the group too, so the winners come from its held battles rather than a read per league. */
   async groupPastLeagues(token: string, viewerId: string | null) {
     const found = await this.visiblePastLeagues(token, viewerId)
     if (!found) return null
@@ -312,7 +290,7 @@ export class GroupResultsService {
         publishedAt: league.publishedAt,
         endedAt: league.endedAt,
         players: league.players.length,
-        // Its battles' rounds, so the group's battle lists still call them league games once it has ended.
+        // So the group's battle lists still call them league games once the league has ended.
         rounds: league.fixtures.flatMap((fixture) => (fixture.battleToken ? [[fixture.battleToken, fixture.round] as const] : [])),
         winners: leagueWinners(this.pastLeagueTable(league, battles, viewerId)).map(
           (userId) => league.players.find((player) => player.userId === userId)?.name ?? 'A former member',
@@ -321,7 +299,6 @@ export class GroupResultsService {
     })
   }
 
-  /** One ended league's table, read from the battles its fixtures started, as a running league's is. */
   async groupPastLeague(token: string, leagueId: string, viewerId: string | null, factions: readonly BattleFaction[] = []) {
     const league = (await this.visiblePastLeagues(token, viewerId))?.leagues.find((candidate) => candidate.id === leagueId)
     if (!league) return null
@@ -348,7 +325,7 @@ export class GroupResultsService {
     )
   }
 
-  /** The group a battle counts for, and for a seated player during setup the groups it could; a private group's name stays with its players. */
+  /** A seated player also gets the groups the battle could count for; a private group's name stays with its players. */
   async battleGroups(token: string, viewerId: string | null) {
     const seats = await this.repository.battleByToken(token)
     if (!seats) throw new Response('no such battle', { status: 404 })
@@ -364,7 +341,6 @@ export class GroupResultsService {
   }
 }
 
-/** The armies brought to a group's latest games, newest first and each once, so a list of groups shows what each one plays. */
 function latestArmies(recent: readonly { factions: readonly (StandingFaction | null)[] }[]) {
   const armies = new Map<string, StandingFaction>()
   for (const faction of recent.flatMap((battle) => battle.factions)) {
@@ -373,10 +349,7 @@ function latestArmies(recent: readonly { factions: readonly (StandingFaction | n
   return [...armies.values()]
 }
 
-/**
- * The battles a group feed read that count for the group, noting in `gameOf` the hidden-list game each came from.
- * A game's battles name its event; one from before events were recorded on battles names only its sealed event, now this group.
- */
+/** A game's battles name its event; one from before battles recorded events names only its sealed event, now this group. */
 function groupBattlesOf<History extends BattleCard>(
   group: { id: string; token: string; games: readonly { token: string }[] },
   histories: readonly History[],

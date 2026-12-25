@@ -12,7 +12,6 @@ import { openingMessageQuery } from '../../queries'
 import { countLabel } from '../../text'
 import { OUTLINE_TAG } from '../../components/rosterSetup'
 
-/** The player's feedback conversations, newest activity first; hidden until they have one. */
 export function YourFeedback() {
   const { tickets, count, error, hasNextPage, isFetchingNextPage, fetchNextPage } = useSupportTickets()
   if (!tickets?.length) return null
@@ -38,7 +37,6 @@ export function YourFeedback() {
   )
 }
 
-/** The player's conversations, newest activity first, drawn only as far as they scroll. */
 export function TicketList({
   tickets,
   loadMore,
@@ -122,7 +120,6 @@ function TicketRow({ ticket, onOpen }: { ticket: Ticket; onOpen: (ticketId: stri
   )
 }
 
-/** A conversation's state in the player's terms; only a resolved one carries colour, as a finished outcome. */
 export function StatusChip({ status }: { status: Ticket['status'] }) {
   return (
     <span

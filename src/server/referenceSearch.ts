@@ -17,12 +17,15 @@ import { searchReference as searchCatalogue, type GlobalSearchIndex } from '../c
 export const REFERENCE_QUERY_MAX_LENGTH = 120
 export const REFERENCE_RESULT_MAX = 25
 export const REFERENCE_FILTER_MAX_LENGTH = 160
-/** Moves with how reference search ranks and excerpts, so a cached answer revalidates when they change but the data does not. */
+/**
+ * Moves with how reference search ranks and excerpts, so a cached answer revalidates when that changes but the data
+ * does not.
+ */
 export const REFERENCE_RANKING_VERSION = 'summary-excerpts-1'
-/** The fewest words a query needs before a section's summary may match it, which is a phrase rather than a term. */
+/** A phrase rather than a term. */
 const SUMMARY_PHRASE_MIN_WORDS = 3
 const EXCERPT_MAX_LENGTH = 320
-/** An excerpt cut from inside a section carries an ellipsis at each end. */
+/** Leaves room for the ellipsis at each end. */
 export const REFERENCE_EXCERPT_MAX_LENGTH = EXCERPT_MAX_LENGTH + 2
 
 export type ReferenceSearchInput = {
@@ -44,9 +47,8 @@ type IndexedSection = {
   text: string
   textWords: string[]
   /**
-   * What the section's VS Data summary says, by its record's id. It ranks a section only where it holds a whole query of
-   * SUMMARY_PHRASE_MIN_WORDS words or more: a rule's name or a word or two appear in thousands of summaries, and would
-   * crowd out the rules they name.
+   * Ranks a section only where it holds a whole query of SUMMARY_PHRASE_MIN_WORDS words or more, since a word or two
+   * appear in thousands of summaries and would crowd out the rules they name.
    */
   summary: string
   searchableWords: string[]
@@ -66,9 +68,8 @@ const indices = new WeakMap<ReferenceDocument[], Stepwise<IndexedDocument[]>>()
 type RankedReferenceResult = ReferenceSearchResult & { score: number }
 
 /**
- * Sections rank by their own VS Data summaries as by their text. `catalogue` adds the datasheets and detachments that the
- * server's index finds by what one of their abilities or cards does when the corpus does not match them, such as a core
- * ability the sheet shows only as a chip, with no section of its own.
+ * `catalogue` adds the datasheets and detachments the server's index finds by what an ability or card does, such as a
+ * core ability the sheet shows only as a chip, with no section of its own.
  */
 export function searchReference(
   corpus: ReferenceCorpus,
@@ -86,14 +87,10 @@ export function searchReference(
 const EFFECT_REASONS = new Set(['ability', 'detachment rule', 'enhancement', 'upgrade', 'stratagem'])
 const documentsByUrl = new WeakMap<ReferenceDocument[], Map<string, ReferenceDocument>>()
 
-/** The document whose page is at `url`, which is how a name found in the search index leads to its record. */
 export const referenceDocumentAt = (corpus: Pick<ReferenceCorpus, 'documents'>, url: string) =>
   remember(documentsByUrl, corpus.documents, () => new Map(corpus.documents.map((document) => [document.url, document]))).get(url)
 
-/**
- * Records the catalogue index finds by what one of their abilities or cards does but the corpus did not return, each
- * pointing at that ability's section. Ranked below every match the corpus made, its section summaries included.
- */
+/** Each points at the ability's section and ranks below every match the corpus made. */
 function rankEffectPart(
   corpus: ReferenceCorpus,
   input: ReferenceSearchInput,
@@ -191,8 +188,8 @@ export function rankReferencePart(corpus: ReferenceCorpus, input: ReferenceSearc
         url: section.url,
         ...(section.ruleSummary ? { ruleSummary: section.ruleSummary } : {}),
       },
-      // A rule's section says only its numbers, such as an Enhancement's points, or nothing where its words are withheld, so
-      // its excerpt is VS Data's summary of it, as its page shows.
+      // A section says only its numbers, or nothing where its words are withheld, so its excerpt is VS Data's summary,
+      // as its page shows.
       excerpt: excerpt(section.ruleSummary?.text || section.text, query, tokens),
       revisions: document.revisions,
       attribution: document.attribution,
@@ -200,7 +197,7 @@ export function rankReferencePart(corpus: ReferenceCorpus, input: ReferenceSearc
     }))
 }
 
-/** Retired rules versions stay searchable for the lists that keep them, behind current rules of equal relevance. */
+/** Lists still use retired rules versions, so they rank behind current rules of equal relevance. */
 const archived = (result: ReferenceSearchResult) => Boolean(result.faction?.includes(' · Archived'))
 
 function missionPackOf(document: ReferenceDocument) {
@@ -231,10 +228,9 @@ function decodeCursor(cursor: string | undefined) {
 
 const stepwiseIndex = (corpus: ReferenceCorpus) => remember(indices, corpus.documents, () => stepwise(() => indexSteps(corpus.documents)))
 const indexFor = (corpus: ReferenceCorpus) => stepwiseIndex(corpus).get()
-/** Builds the index a search reads, some documents at a time. */
 export const prepareIndex = (corpus: ReferenceCorpus): Steps<unknown> => stepThrough(stepwiseIndex(corpus))
 
-/** How many documents are indexed between two steps: a few milliseconds' work. */
+/** A few milliseconds' work. */
 const DOCUMENTS_PER_STEP = 20
 
 function* indexSteps(documents: readonly ReferenceDocument[]): Steps<IndexedDocument[]> {

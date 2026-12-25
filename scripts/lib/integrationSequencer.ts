@@ -3,7 +3,7 @@ import { BaseSequencer, type TestSpecification } from 'vitest/node'
 import durations from '../integrationDurations.json' with { type: 'json' }
 import { longestFirst, packShards } from './integrationShards.ts'
 
-/** Orders and splits (`--shard`) the integration suites by recorded time, where Vitest splits them by count. */
+/** Vitest splits them by count. */
 export class RecordedTimeSequencer extends BaseSequencer {
   readonly #durations: Record<string, number> = durations
 

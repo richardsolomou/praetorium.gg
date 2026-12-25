@@ -14,10 +14,7 @@ import { withRosterEngagement } from './rosterEngagement'
 type PlayedArmies = Parameters<typeof storedPlayedSummaries>[0]
 type ArmySummary = NonNullable<Awaited<ReturnType<typeof storedPlayedSummaries>>[number]>
 
-/**
- * Each army's stored summary, by position, where it answers for its battle as the public feed shows it to this reader now:
- * one priced at the battle's own revision, which every change to its log or seats moves, so its log would price the same.
- */
+/** Answers only where priced at the battle's own revision, which every change to its log or seats moves. */
 async function currentSummaries(armies: PlayedArmies, viewerId: string | null) {
   if (!armies.length) return []
   const [played, stored] = await Promise.all([
@@ -28,10 +25,7 @@ async function currentSummaries(armies: PlayedArmies, viewerId: string | null) {
   return armies.map((army, index) => (revisions.get(army.battleId) === army.revision ? stored[index] : undefined))
 }
 
-/**
- * Armies from finished battles anyone may watch, newest first, with their player and whether the
- * rules version they were fielded under fields them with today's data. Picks stay on the server.
- */
+/** Finished battles anyone may watch; picks stay on the server. */
 export async function playedArmiesPage(
   viewerId: string | null,
   { before, includeEngagement, ...filter }: z.infer<typeof playedArmiesSchema>,
@@ -45,8 +39,8 @@ export async function playedArmiesPage(
   const played = filter.against ? { ...filter, against: againstFamilies(filter.against, factions) } : filter
   const now = Date.now()
   const filtered = playedArmyFilterActive(filter)
-  // Whether an army's battle is still public decides before the army counts toward the page: told beside its stored
-  // summary, or else from its battle's log, read once per army, whose picks serve the unit filter and its pricing.
+  // Whether an army's battle is still public decides before the army counts toward the page, from beside its stored
+  // summary or else from its battle's log, read once per army.
   const summarised = new Map<object, ArmySummary>()
   const picked = new Map<object, NonNullable<Awaited<ReturnType<typeof playedPicks>>[number]>>()
   const summariesOf = async (armies: PlayedArmies) => {

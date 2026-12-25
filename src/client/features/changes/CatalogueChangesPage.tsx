@@ -25,7 +25,7 @@ const OUTCOME_VIEWS = [
   ['removed', 'Removed'],
 ] as const satisfies readonly (readonly [ChangeOutcome | null, string])[]
 
-/** The update with only the changes the reader asked to see: one outcome or all, in the picked sections (every section when none is picked). */
+/** No picked sections means every section. */
 function narrow(update: IndexedUpdate, outcome: ChangeOutcome | null, sections: readonly ChangeSection[]): IndexedUpdate {
   if (!outcome && !sections.length) return update
   const groups = update.groups
@@ -39,11 +39,6 @@ function narrow(update: IndexedUpdate, outcome: ChangeOutcome | null, sections: 
   return { ...update, groups, omitted: 0 }
 }
 
-/**
- * Every army data update, or every one that reached a faction, newest first, a page at a time. Each is a
- * dated disclosure saying what it changed, which opens onto every change it recorded; a small update starts
- * open. The reader can narrow the page to one outcome or to some sections, and fold or open every update.
- */
 export function CatalogueChangesPage({ before, faction }: { before?: string; faction?: { name: string; slug: string } }) {
   const { data } = useQuery(catalogueChangeLogQuery(before, faction?.slug))
   const { data: index } = useQuery(factionIndexQuery())
@@ -175,7 +170,6 @@ export function CatalogueChangesPage({ before, faction }: { before?: string; fac
   )
 }
 
-/** A link to another page of the same list of updates. */
 function PageLink({ faction, before, children }: { faction?: { slug: string }; before?: string; children: ReactNode }) {
   const search = before ? { before } : {}
   const className = 'text-info hover:text-bone'
@@ -190,17 +184,15 @@ function PageLink({ faction, before, children }: { faction?: { slug: string }; b
   )
 }
 
-/** How many armies a row names before counting the rest. */
 const NAMED_ARMIES = 4
 
-/** The armies an update reached, by name, with any version qualifier left to its body. */
+/** Version qualifiers are left to the update's body. */
 function armiesLine(update: IndexedUpdate) {
   const names = [...new Set(update.groups.flatMap((group) => group.factions.map((faction) => faction.faction.split(' · ')[0]!)))]
   const named = names.slice(0, NAMED_ARMIES).join(', ')
   return names.length > NAMED_ARMIES ? `${named} and ${names.length - NAMED_ARMIES} more` : named
 }
 
-/** One update as a disclosure: its summary names when it landed, the armies it reached and what it did, so most readers never need to open it. */
 function Update({
   update,
   named,

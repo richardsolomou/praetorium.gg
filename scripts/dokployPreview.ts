@@ -30,10 +30,7 @@ export function previewImageRevision(image: string, number: string) {
   return match[2]!
 }
 
-/**
- * What staging's Postgres runs as its owner to drop a preview's database and role, then, given a password, to create them
- * again. Preview code is unreviewed, so its role owns its own database alone and may not connect to staging's or `postgres`.
- */
+/** Preview code is unreviewed, so its role owns its own database alone and may not connect to staging's or `postgres`. */
 export function previewDatabaseStatements(number: string, password?: string) {
   const name = previewDatabase(number)
   const drop = [`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`, `DROP ROLE IF EXISTS ${name}`]
@@ -52,8 +49,8 @@ export function previewDatabaseStatements(number: string, password?: string) {
 type StagingPostgres = { appName: string; databaseUser: string; databaseName: string }
 
 /**
- * A host script that runs `statements` as the owner of staging's Postgres, inside its own container, since nothing outside
- * hera's network reaches it. Base64 keeps the statements clear of the shell's quoting.
+ * Runs inside Postgres's own container, which nothing outside hera's network reaches; Base64 keeps the statements clear of the
+ * shell's quoting.
  */
 export function stagingDatabaseScript(statements: readonly string[], postgres: StagingPostgres) {
   const { appName, databaseUser, databaseName } = postgres
@@ -70,7 +67,6 @@ export function stagingDatabaseScript(statements: readonly string[], postgres: S
 const stagingPostgres = (client: DokployClient) =>
   client.api<StagingPostgres>('postgres.one', { query: { postgresId: requiredEnv('DOKPLOY_STAGING_POSTGRES_ID') } })
 
-/** Runs `statements` through a one-off Dokploy host schedule, which Dokploy runs and waits for. */
 async function runOnStagingDatabase(client: DokployClient, postgres: StagingPostgres, number: string, statements: readonly string[]) {
   const name = `preview database pr-${pullRequestNumber(number)}`
   const schedule = await client.api<{ scheduleId?: string }>('schedule.create', {
@@ -97,10 +93,7 @@ async function runOnStagingDatabase(client: DokployClient, postgres: StagingPost
 const centrifugoName = (prefix: string, number: string) => `${prefix}-pr-${pullRequestNumber(number)}-centrifugo`
 const centrifugoMemoryLimit = String(256 * 1024 ** 2)
 
-/**
- * The preview's own Centrifugo, routed at `/connection` on the preview's host as production's is, restarted with the
- * secret the new web deploy holds. Returns the address the web server publishes to.
- */
+/** Restarted on every deploy, since the web server holds a new secret; returns the address it publishes to. */
 async function deployCentrifugo(client: DokployClient, prefix: string, number: string, host: string, secret: string) {
   const name = centrifugoName(prefix, number)
   if (!(await client.application(name)))
@@ -157,9 +150,8 @@ const catalogueCache = { type: 'volume', volumeName: 'praetorium-preview-catalog
 const memoryLimit = String(3 * 1024 ** 3)
 
 /**
- * Caps memory and mounts the catalogue cache every preview shares, before the application first
- * starts. Prepared catalogues are scoped by compiler, so a preview whose compiler another has
- * prepared starts in seconds instead of compiling for minutes.
+ * Runs before the application first starts. Prepared catalogues are scoped by compiler, so previews sharing one start in
+ * seconds.
  */
 export async function prepareApplication(client: DokployClient, name: string) {
   let application = await client.application(name)
@@ -182,7 +174,7 @@ export async function prepareApplication(client: DokployClient, name: string) {
 // Two capped previews and production's peak fit in hera's memory together.
 const runningPreviewLimit = 2
 
-/** Stops the longest-standing other previews, so this one runs as at most the second. Its next deploy starts a stopped preview again. */
+/** A stopped preview starts again on its next deploy. */
 export async function makeRoomForPreview(client: DokployClient, prefix: string, name: string) {
   const preview = new RegExp(`^${prefix}-pr-[1-9][0-9]{0,7}$`)
   const running = ((await client.applications()) as (DokployApplication & { createdAt: string; applicationStatus: string })[])
@@ -194,7 +186,6 @@ export async function makeRoomForPreview(client: DokployClient, prefix: string, 
   }
 }
 
-/** The pull requests that own a preview application or its Centrifugo. */
 export function previewNumbers(applications: readonly { name: string }[], prefix: string) {
   const preview = new RegExp(`^${prefix}-pr-([1-9][0-9]{0,7})(?:-centrifugo)?$`)
   return new Set(applications.flatMap((application) => preview.exec(application.name)?.[1] ?? []))
@@ -227,8 +218,8 @@ async function deploy() {
     'APP_URL={{PREVIEW_URL}}',
     `AUTH_SECRET=${randomBytes(32).toString('hex')}`,
     'PRAETORIUM_SEED_PREVIEW=true',
-    // Fixed rather than derived from the container limit (about 1.7 GiB at 3 GiB): main's server holds about 1 GiB after four
-    // reference pages, and the remaining GiB covers native memory.
+    // Not derived from the container limit: the server holds about 1 GiB after four reference pages, and the rest covers native
+    // memory.
     'NODE_OPTIONS=--max-old-space-size=2048',
     `DATABASE_URL=postgres://${name}:${password}@${postgres.appName}:5432/${name}`,
     `REALTIME_SECRET=${realtimeSecret}`,

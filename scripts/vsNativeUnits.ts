@@ -1,14 +1,8 @@
 /**
- * Writes or checks the base rules version's entry in `src/shared/vsNativeUnits.json`, the units the builder adds as VS
- * picks (`isVsNative`), from that version's VS Data release in the snapshot. A device refuses an offline download of a
- * released base the file doesn't name (`OutdatedDownload`), so a new MFM base needs its entry in the release that makes
- * it the base.
- *
- * A base without an entry gets every unit its release offers a list: one it holds available, fields models for and marks
- * exact, as a copy marked not exact stays unoffered (`isVsUnoffered`); what leaves an unpriced one, as a mission-only
- * battlefield asset, out of the picker reads its points, not this file. An entry already in the file keeps its
- * units, as the choice parity enrolled them against BSData's tree, less any the release no longer offers. Other rules
- * versions' entries stay as they are. `--check` fails where the file differs from what `--write` would make it.
+ * Keeps the base rules version's entry in `src/shared/vsNativeUnits.json`, the units the builder adds as VS picks. A device
+ * refuses an offline download of a released base the file doesn't name (`OutdatedDownload`), so a new MFM base needs its entry
+ * in the release that makes it the base. A new entry takes every unit the release holds available, fielded and exact; an
+ * existing one only loses units the release no longer offers.
  *
  *   pnpm exec tsx scripts/vsNativeUnits.ts --write|--check [--catalogue catalogue-data]
  */

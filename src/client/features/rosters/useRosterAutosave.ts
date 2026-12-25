@@ -16,10 +16,8 @@ type OpenedRoster = Parameters<typeof savedDraft>[0] & { picks: RosterPick[]; up
 type SavedPrep = Parameters<typeof savedDraft>[1]
 
 /**
- * The builder's draft and the autosave that keeps the saved row in step with it.
- *
- * `reload` takes the copy the page was opened with into the builder again, once a
- * newer saved copy arrives and nothing on this page is waiting to be saved.
+ * `reload` takes the page's opening copy into the builder again, once a newer saved copy arrives and nothing here is
+ * waiting to be saved.
  */
 export function useRosterAutosave({
   initial,
@@ -36,7 +34,6 @@ export function useRosterAutosave({
   reload,
 }: {
   initial: OpenedRoster
-  /** Whether `initial` is a copy an older app left on this device, and what of the server's it lacks. */
   olderCopy?: OlderCopy
   prep: SavedPrep
   name: string
@@ -58,19 +55,18 @@ export function useRosterAutosave({
   )
   const draft = rosterDraftOf({ ...setup, name }, { id: savedId || undefined, picks: annotated, prep: storedPrep, source: initial.source })
   const currentDraftKey = draftKey(draft)
-  // The last draft sent, starting from the row the list was opened from. A list nobody
-  // has saved yet has no row, so its first draft is always sent.
+  // A list nobody has saved yet has no row, so its first draft is always sent.
   const [openedAs] = useState(() => (savedId ? draftKey(savedDraft(initial, prep)) : null))
   const lastSaved = useRef(openedAs)
   const lastApplied = useRef(openedAs)
-  // A refetch can settle this save while the page still holds the copy from before it,
-  // so a copy is only adopted if the server wrote it at or after the newest save.
+  // A refetch can settle this save while the page still holds the copy from before it, so only a copy written at or
+  // after the newest save is adopted.
   const savedAt = useRef(initial.updatedAt ?? 0)
-  // Whether the picks this page edits came from a copy without the customisations. A refetch can mark the device copy while
-  // the page keeps the picks it opened with, so the mark comes from the copy the page last took in, never the device's.
+  // The mark comes from the copy the page last took in, never the device's, which a refetch can mark while the page
+  // keeps the picks it opened with.
   const fromOlderCopy = useRef(olderCopy)
-  // A copy is taken in from an effect, after the render that adopts it built its draft from the picks before it, so any
-  // other effect of that render, or the save on leaving from it, would send that draft over the copy (`saveDraft`).
+  // The render that adopts a copy built its draft from the picks before it, so any other effect of that render, or the
+  // save on leaving, would send that draft over the copy (`saveDraft`).
   const adoptions = useRef(0)
   // Read at render on purpose: what counts is how many copies were taken in before this render's draft was built.
   const adoptedBefore = adoptions.current
@@ -85,8 +81,8 @@ export function useRosterAutosave({
     // One of a run of edits: what follows a save is done once they pause (`createQueryClient`).
     meta: { settles: true },
     mutationFn: async () => {
-      // An edit that lands just as a save starts is the draft it sends, so record that one: going back to the draft the
-      // save was started for would otherwise read as already sent.
+      // An edit that lands just as a save starts is the draft it sends, so record that one, or going back to the first
+      // draft would read as already sent.
       lastSaved.current = currentDraftKey
       const { updatedAt } = await saveRoster({ data: draft, fromOlderCopy: fromOlderCopy.current, settling: true })
       return { key: currentDraftKey, updatedAt }
@@ -105,8 +101,8 @@ export function useRosterAutosave({
     },
   })
 
-  // Held steppers and typed names change many times a second; the service is sent one save per pause while the mutation
-  // still reads the newest draft.
+  // Held steppers and typed names change many times a second, so one save is sent per pause while the mutation still
+  // reads the newest draft.
   const settledPicks = useSettled(annotated)
   const settledListName = useSettled(listName)
   const adoptSaved = useEffectEvent(reload)
@@ -137,8 +133,8 @@ export function useRosterAutosave({
       if (guest.onDraftChange(draft)) reportDiscoverEdit()
     } else save.mutate()
   }
-  // Without a device's store, leaving inside a settle pause would otherwise drop the last edit, and a seal right after would
-  // read the list without it. A full page load or a closed tab runs no unmount, so only a device keeps those.
+  // Without a device's store, leaving inside a settle pause would drop the last edit, and a seal right after would read
+  // the list without it; a full page load or closed tab runs no unmount.
   const saveDraftOnLeave = useRef(saveDraft)
   // Kept to the latest committed render's save, as leaving runs after the last commit.
   useEffect(() => {
@@ -159,7 +155,6 @@ export function useRosterAutosave({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editable, listName, annotated, settledListName, settledPicks, setup, storedPrep])
 
-  /** Whether the server holds the draft this page shows. */
   const applied = useCallback(() => currentDraftKey === lastApplied.current, [currentDraftKey])
   /** Records a save made outside the autosave, so the autosave does not send the same row again. */
   const markSaved = useCallback((key: string, updatedAt: number) => {
@@ -167,8 +162,7 @@ export function useRosterAutosave({
     lastApplied.current = key
     savedAt.current = Math.max(savedAt.current, updatedAt)
   }, [])
-  // Between an edit settling and its save starting, nothing is pending yet, so an
-  // unconfirmed draft counts as saving too; otherwise the page reads saved for a render.
+  // Between an edit settling and its save starting nothing is pending yet, so an unconfirmed draft counts as saving too.
   const saving =
     !guest &&
     (save.isPending ||

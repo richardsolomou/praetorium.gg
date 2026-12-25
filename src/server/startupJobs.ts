@@ -8,10 +8,8 @@ const PAUSE_MS = 2_000
 const MOST_MS = 60_000
 
 /**
- * Runs what a server has to catch up on once it is ready, one job after another in the order given. Each gives way to
- * requests between its own steps, but a request waits a step of every job running, so all of them starting together held
- * up the first presses after each deploy. A job that fails is reported as `<name>_failed`, and neither that nor one that hangs stops the
- * next. The timers run without any request coming in.
+ * One job after another, because a request waits a step of every job running and starting all of them together held up
+ * the first presses after each deploy; a job that fails or hangs never stops the next.
  */
 export function startupJobs(
   ready: () => Promise<void>,
@@ -27,8 +25,7 @@ export function startupJobs(
       }
       const failed = (error: unknown) => reportServerFailure({ event: `${name}_failed`, error }, severity)
       try {
-        // Before the job's own time starts: a start can take minutes to be ready, and jobs let go by the limit meanwhile
-        // would all begin together once it is.
+        // Before the job's own time starts, or jobs let go by the limit during a slow start would all begin together.
         await ready()
       } catch (error) {
         return failed(error)

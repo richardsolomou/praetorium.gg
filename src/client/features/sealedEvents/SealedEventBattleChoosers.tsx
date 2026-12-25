@@ -127,8 +127,7 @@ export function SealedEventBattleChooser({
     image: entry.image,
     requiredLimit: entry.requiredLimit,
   }))
-  // An ally seat is filled by an entrant assigned the allied size; the solo seat of a
-  // pair's opponent by one assigned the full size. A seat nobody can fill offers nobody.
+  // An ally seat is filled by an entrant assigned the allied size, the solo seat by one assigned the full size.
   const groupsFor = (seat: Seat, taken: ReadonlySet<string | null>) => {
     const wantsSolo = seat.side === 'theirs' && !isSolo
     const label = wantsSolo ? 'Solo entrants' : 'Allied entrants'

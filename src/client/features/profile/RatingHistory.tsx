@@ -6,14 +6,7 @@ import { RatingChange } from '../../components/RatingChange'
 const HEIGHT = 112
 const START = 1000
 
-/**
- * The player's overall rating after each counted battle, oldest on the left.
- *
- * Battles are spaced evenly rather than by date, so a busy weekend reads as the run of
- * results it was instead of a vertical smear. The line starts from the newcomer rating,
- * marked across the chart, so the first battle's move shows like every other.
- * Pointing at the line reads out that battle's date, rating and change.
- */
+/** Battles are spaced evenly rather than by date, so a busy weekend reads as its run of results. */
 export function RatingHistory({ points }: { points: readonly RatingPoint[] }) {
   const { date } = useDateFormatting()
   const [pointed, setPointed] = useState<number | null>(null)

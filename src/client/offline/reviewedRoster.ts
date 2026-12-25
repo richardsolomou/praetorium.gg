@@ -8,8 +8,8 @@ export type ReviewedServerSave = Pick<Parameters<typeof syncRoster>[0]['data'], 
 const CHANGED = 'This roster changed after your review. Go back, reload it and review the changes again.'
 
 /**
- * A roster as its save compares it, its picks as the builder prices them: a pick served a frozen translation reads as the
- * VS pick the server keeps in its place on the first save after, so that save matches what was reviewed.
+ * A pick served a frozen translation reads as the VS pick the server keeps in its place on the first save after, so
+ * that save matches what was reviewed.
  */
 function rosterSaveKey(value: unknown) {
   if (!value || typeof value !== 'object') return null

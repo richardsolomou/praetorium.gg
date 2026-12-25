@@ -20,7 +20,7 @@ type Details = { name: string; description: string; visibility: SealedEventVisib
 
 const SAVE = ['group-settings']
 
-/** Without a group the dialog creates one; with one, it edits it, and its owner also chooses admins from the members. */
+/** Without a group the dialog creates one. */
 export function GroupSettingsDialog({
   group,
   isOwner = false,

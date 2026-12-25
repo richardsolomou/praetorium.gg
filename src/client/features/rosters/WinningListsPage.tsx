@@ -72,7 +72,6 @@ type FirstPage = QueryData<typeof tournamentListsQuery>
 const NO_FACTIONS: NonNullable<QueryData<typeof factionIndexQuery>>['factions'] = []
 const byLabel = new Intl.Collator().compare
 
-/** The Detachments and units an answer offers, each wearing the emblem of the faction it belongs to. */
 function tournamentChoices(first: FirstPage | undefined, factionGroups: ReturnType<typeof factionSlugGroups>) {
   const chosen = first?.asked?.faction?.in ?? []
   /** The faction a Detachment or unit belongs to or, where several do, the book they share a heading with. */
@@ -93,7 +92,6 @@ function tournamentChoices(first: FirstPage | undefined, factionGroups: ReturnTy
   return { detachmentChoices: named(first?.choices?.detachments), unitChoices: named(first?.choices?.units) }
 }
 
-/** Tournament lists that import into a roster with nothing to fix, legal today or not, each ready to duplicate. */
 export function WinningListsPage({ search }: { search: WinningSearch }) {
   const navigate = useNavigate()
   const { data: me } = useQuery(meQuery())
@@ -372,7 +370,6 @@ export function WinningListCard({
   disabled: boolean
   onDuplicate: () => void
   discoverySearch?: DiscoverSearch
-  /** Opened from Saved, so the list's page leads back there. */
   fromSaved?: boolean
   onOpen?: () => void
   /** Null leaves the counts out, for a row shown outside Discover's feed. */

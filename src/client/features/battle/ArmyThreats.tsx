@@ -14,7 +14,6 @@ import { tint } from './battleTints'
 import { OUTLINE_TAG } from '../../components/rosterSetup'
 import { RetiredRulesVersion } from '../../offline/offlineRefusal'
 
-/** The opponent's surviving units by how far they reach, so a player need not open each datasheet in turn. */
 /** `token` is the stored battle whose frozen army the threats read, absent for the sample battle. */
 export function ArmyThreats({ army, side, token }: { army: Army; side: Side; token: string | undefined }) {
   const [open, setOpen] = useState(false)

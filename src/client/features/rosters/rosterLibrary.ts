@@ -28,16 +28,8 @@ import { exportInput } from './rosterDraft'
 import { claimInput, clearGuestDraft, type GuestDraft } from './guestDraft'
 import { keepReviewedDraft } from './reviewedGuestDraft'
 
-/** One saved list, as the library reads it back. */
 export type SavedRoster = QueryData<typeof savedRosterSummariesQuery>[number]
 
-/**
- * Everything a saved list can have done to it from the library.
- *
- * Gathered here because every action is offered twice on each row — from the
- * overflow button and from the right-click menu — and because sharing has a
- * rollback that has no business in a component.
- */
 export function useRosterActions(
   origin: string,
   device?: DeviceRoster | null,
@@ -149,10 +141,8 @@ export function useRosterActions(
   })
 
   /**
-   * Copies a link, making the list unlisted first when it is not already.
-   *
-   * A copy that fails after the list was opened up leaves it private again: the
-   * player asked for a link, not for their list to be readable by anyone holding one.
+   * A copy that fails after the list was opened up leaves it private again: the player asked for a link, not for their
+   * list to be readable by anyone holding one.
    */
   const share = async (roster: SavedRoster, title: string) => {
     const promoted = roster.visibility === 'private'
@@ -203,10 +193,7 @@ export function useRosterActions(
 
 export type RosterActions = ReturnType<typeof useRosterActions>
 
-/**
- * A visitor's list, which the library lists beside nothing else: its actions change browser storage rather than the
- * server, and `points` is its row's price, since no saved page prices it.
- */
+/** Its actions change browser storage rather than the server, and `points` is its row's price, since no saved page prices it. */
 export type DeviceRoster = { guest: GuestDraft; points: number | null; onChanged: () => void; onRemoved: () => void }
 
 /** A reviewed conversion saved beside its original, which keeps its rules version. */

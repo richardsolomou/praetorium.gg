@@ -5,10 +5,7 @@ import { Cost } from '../reference/factions/DetachmentReference'
 import { Section } from './builder/Section'
 import type { DetachmentRule } from './builder/useDetachmentRules'
 
-/**
- * A Combat Patrol's army rules, Detachment rules and Stratagems under its units, each as a Detachment's page shows its own.
- * It has no such page, and a release that says nothing of its rules shows none of them.
- */
+/** A Combat Patrol has no Detachment page, so its rules show here, and a release that says nothing of them shows none. */
 export function PatrolRules({ catalogueId, patrol }: { catalogueId: string; patrol: CombatPatrol }) {
   const { armyRules = [], detachmentRules = [], stratagems = [] } = patrol
   return (

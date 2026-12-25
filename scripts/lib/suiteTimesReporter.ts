@@ -2,7 +2,6 @@ import fs from 'node:fs'
 import type { Reporter, TestModule } from 'vitest/node'
 
 /**
- * Writes the seconds each passing suite kept a worker busy to `SUITE_TIMES_FILE`, for `scripts/integrationDurations.ts`.
  * Vitest's own JSON report leaves out imports and `beforeAll`, where the suites that load a snapshot spend most of their time.
  */
 export default class SuiteTimesReporter implements Reporter {

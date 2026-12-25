@@ -13,39 +13,33 @@ import { recordSummary } from './features/profile/recordSummary'
 import type { Rankings } from './features/profile/PlayerRankings'
 
 /**
- * What a page says about itself to something unfurling its link.
- *
- * A crawler carries no session, so the loader it triggers reads what a signed-out
- * reader may see and these are built from that. The same builders feed the preview
- * images, which read with no session at all, so a picture and its caption agree.
+ * Built only from what a signed-out reader may see, and shared with the preview images so a picture and its caption
+ * agree.
  */
 export type LinkPreview = { title: string; description: string; card: PreviewCard }
 
 type Page = {
   title: string
   description: string
-  /** The page's own address, for `og:url`. */
   path?: string
-  /** Its preview image; absent pages keep the instance's own card. */
+  /** Absent pages keep the instance's own card. */
   image?: { path: string; alt: string }
-  /** A reference page describes one thing rather than being a place on the site. */
   article?: boolean
-  /** The same content as compact source-faithful Markdown, for agents. */
   markdown?: string
   /** For a page anyone holding the link may read but nobody should find by searching. */
   noindex?: boolean
-  /** A reference page's place under the site, ending with the page itself. */
+  /** Ends with the page itself. */
   breadcrumbs?: readonly { name: string; path: string }[]
 }
 
-/** Long enough for any real name, short enough that whatever was typed, a preview stays bounded. */
+/** Bounds a preview whatever was typed. */
 const TEXT_LIMIT = 80
 
 export const clip = (text: string) => clipped(text, TEXT_LIMIT)
 
 const sitePreviewPath = '/api/previews/site'
 
-/** The tags every page shares, which a page's own tags replace one by one. */
+/** A page's own tags replace these one by one. */
 export function siteMeta(origin: string) {
   return [
     { title: `${SITE.name} — ${SITE.title}` },
@@ -73,12 +67,11 @@ export function pageMeta(origin: string, page: Page) {
   ]
 }
 
-/** A page's preview image, drawn by the preview route at the same address. */
 export const previewImage = (path: string, alt: string) => ({ path: `/api/previews${path}`, alt })
 
 /**
- * A reference page's head, with the card the pages preview route draws for it. The card is the one at the
- * page's own address unless `address` names another, as for a page whose filtered views share one card.
+ * The card is the one at the page's own address unless `address` names another, as for a page whose filtered views
+ * share one card.
  */
 export const referencePageHead = (
   origin: string,
@@ -93,10 +86,9 @@ export const referencePageHead = (
     ...(address ? { image: previewImage(`/pages${address}`, preview.title) } : {}),
   })
 
-/** The address search engines should file a page under, absolute because some crawlers resolve nothing else. */
+/** Absolute because some crawlers resolve nothing else. */
 export const canonicalLink = (origin: string, path: string) => ({ rel: 'canonical', href: `${origin}${path}` })
 
-/** A page's tags and, for one search engines may index, its canonical address and any Markdown alternative. */
 export const pageHead = (origin: string, page: Page) => ({
   meta: pageMeta(origin, page),
   links:
@@ -120,7 +112,6 @@ const breadcrumbMeta = (origin: string, trail: readonly { name: string; path: st
     })),
   })
 
-/** What the home page tells search engines the site is: a free web application with its source open. */
 export const siteStructuredData = (origin: string) =>
   structuredData({
     '@context': 'https://schema.org',
@@ -141,8 +132,8 @@ export const siteStructuredData = (origin: string) =>
   })
 
 /**
- * A JSON-LD block among a page's meta tags. The router renders and escapes `script:ld+json`
- * entries into a script tag, but its React types admit only meta elements.
+ * The router renders and escapes `script:ld+json` entries into a script tag, but its React types admit only meta
+ * elements.
  */
 const structuredData = (data: Record<string, unknown>) => ({ 'script:ld+json': data }) as JSX.IntrinsicElements['meta']
 
@@ -158,15 +149,10 @@ function imageMeta(origin: string, image: { path: string; alt: string }) {
 
 export const siteCard: PreviewCard = { kind: 'site', ...SITE.card }
 
-/** What a battle link says when its reader may not watch it: that it is a battle, and nothing about whose. */
+/** For a reader who may not watch the battle, so it says nothing about whose it is. */
 export const hiddenBattle = { title: 'Battle', description: 'A Warhammer 40,000 battle on Praetorium.' }
 
-/**
- * A saved list as its name, army and points, from the same price its page draws.
- *
- * A list its owner never named reads the label `rosterLabel` folds for it. A price is
- * absent on an instance with no army data, and the list is then only its name and size.
- */
+/** A price is absent on an instance with no army data. */
 export function rosterPreview(
   roster: { name: string; limit: number },
   faction: { displayName: string } | null,
@@ -192,10 +178,7 @@ export function rosterPreview(
   }
 }
 
-/**
- * A tournament list as its record and event, then its army and points. Its detachments are the names its
- * faction gives the IDs it carries; one the faction no longer has is left out rather than shown as an ID.
- */
+/** A detachment the faction no longer has is left out rather than shown as an ID. */
 export function winningListPreview(
   list: {
     record: string
@@ -222,7 +205,6 @@ export function winningListPreview(
   }
 }
 
-/** A datasheet as its name, faction and unconditional points. */
 export function datasheetPreview(
   sheet: Pick<Datasheet, 'name' | 'points' | 'costs' | 'baseSize'>,
   faction: string,
@@ -244,15 +226,12 @@ export function detachmentPreview(name: string, faction: string, mark: PreviewFa
   }
 }
 
-/** Whether a list's own link previews it, and whether it may be indexed. A private list's link answers nobody else. */
+/** A private list's link answers nobody else. */
 export const rosterExposure = (visibility: RosterVisibility) => ({ image: visibility !== 'private', noindex: visibility !== 'public' })
 
 /**
- * A player as their name, and their record and rank where this reader may see them.
- *
- * `record` arrives narrowed to the battles the reader may watch and `rankings` from
- * the leaderboard's stored ratings, the two things the profile page itself shows, so a
- * player who keeps their battles to themselves previews as a name alone.
+ * `record` arrives narrowed to battles the reader may watch, so a player who keeps theirs private previews as a name
+ * alone.
  */
 export function playerPreview(
   player: { id: string; name: string; colour?: string | null },
@@ -275,7 +254,7 @@ export function playerPreview(
   }
 }
 
-/** A reference page in the words its own head uses: `name` is what the card shows large, under `section`. */
+/** `name` is what the card shows large, under `section`. */
 const referencePage = (
   section: string,
   name: string,
@@ -378,23 +357,19 @@ const rosterBuilderPage = {
     'Build free Warhammer 40,000 army lists, check points and legality, compare variants, and share, print or export your saved rosters.',
 }
 
-/** A view of the army lists page; any view without words of its own, such as the player's own lists, reads as the builder. */
+/** A view without words of its own, such as the player's own lists, reads as the builder. */
 export function rosterLibraryPreview(view: string | undefined): LinkPreview & { view: keyof typeof ROSTER_LIBRARY_PAGES | null } {
   const known = view && Object.hasOwn(ROSTER_LIBRARY_PAGES, view) ? (view as keyof typeof ROSTER_LIBRARY_PAGES) : null
   const page = known ? ROSTER_LIBRARY_PAGES[known] : rosterBuilderPage
   return { ...referencePage('Army lists', page.name, page.title, page.description, 'roster'), view: known }
 }
 
-/** A page on the site that is the same for every reader: its card names the part of the site it sits in, then the page. */
 type SitePage = { section: string; name: string; title: string; description: string; noindex?: boolean }
 
-/** An account page shows a signed-out reader only a way to sign in, so search engines skip it. */
+/** A signed-out reader sees only a way to sign in here, so search engines skip it. */
 const accountPage = (name: string, description: string): SitePage => ({ section: 'Account', name, title: name, description, noindex: true })
 
-/**
- * The site's own pages by address, each with the words its head uses and its card draws, so neither can drift
- * from the other. `/api/previews/pages/$` draws the card at the page's own address.
- */
+/** Read by both the page heads and `/api/previews/pages/$`, so neither can drift from the other. */
 const SITE_PAGES = {
   '/battles': {
     section: 'Battles',
@@ -528,7 +503,7 @@ export type SitePath = keyof typeof SITE_PAGES
 
 export const isSitePath = (path: string): path is SitePath => Object.hasOwn(SITE_PAGES, path)
 
-/** The app screen a site page's phone shows: the one its section is about, else a battle, the app at its busiest. */
+/** Any section not listed shows a battle, the app at its busiest. */
 const SECTION_SCREENS: Record<string, PreviewScreen> = { Reference: 'reference', Tools: 'reference', Search: 'reference' }
 
 export function sitePagePreview(path: SitePath) {
@@ -536,7 +511,7 @@ export function sitePagePreview(path: SitePath) {
   return referencePage(page.section, page.name, page.title, page.description, SECTION_SCREENS[page.section] ?? 'battle')
 }
 
-/** A site page's head with its card. `page.path` may drop the canonical address, as an older page of a list does, while the card keeps it. */
+/** `page.path` may drop the canonical address, as an older page of a list does, while the card keeps it. */
 export const sitePageHead = (origin: string, path: SitePath, page: Omit<Page, 'title' | 'description' | 'image'> = {}) => {
   const { noindex }: SitePage = SITE_PAGES[path]
   return referencePageHead(origin, sitePagePreview(path), { path, ...(noindex ? { noindex } : {}), ...page }, path)
@@ -552,20 +527,16 @@ export const factionDatasheetsPreview = (faction: string, mark: PreviewFaction |
     mark,
   )
 
-/** A description its owner typed, cut where the card's two lines would end rather than at a name's length. */
+/** Cut where the card's two lines would end rather than at a name's length. */
 const typedDescription = (text: string, fallback: string) => clipped(text.trim(), 2 * TEXT_LIMIT) || fallback
 
-/**
- * A group as its name, members and own description. A group's address is its invite link, so its page shows
- * these to anyone holding it, private or not; the card says no more than that.
- */
+/** A group's address is its invite link, so its page already shows these to anyone holding it, private or not. */
 export function groupPreview(group: { name: string; description: string; members: readonly { status: string }[] }): LinkPreview {
   const members = group.members.filter((member) => member.status === 'accepted').length
   const description = typedDescription(group.description, 'A Warhammer 40,000 group on Praetorium.')
   return referencePage(`Group · ${countLabel(members, 'member')}`, group.name, clip(group.name), description, null)
 }
 
-/** A tournament as its name, accepted players and own description, as its page shows a signed-out reader. */
 export function tournamentPreview(
   tournament: { name: string; description: string; playerLimit: number | null },
   entries: readonly { status: string }[],
@@ -576,11 +547,7 @@ export function tournamentPreview(
   return referencePage(`Tournament · ${filled}`, tournament.name, clip(tournament.name), description, null)
 }
 
-/**
- * A battle's link as who invited you, who is already at the table and the places still open, the
- * same things its join page shows whoever opens it before they join. Nothing else of the battle is.
- * A battle with no place left to join shows only who invited you, as its page does.
- */
+/** Says only what the join page shows whoever opens it before they join. */
 export function battleInvitePreview(invitation: {
   hostName: string | null
   sides: readonly (readonly { name: string; army: { name: string } | null }[])[]
@@ -632,13 +599,11 @@ export function battleInvitePreview(invitation: {
   }
 }
 
-/** A friend invite's words, from the name its page shows anyone holding the link. */
 export const friendInviteText = (inviter: string) => ({
   title: `Friend invite from ${clip(inviter)}`,
   description: `${clip(inviter)} invited you to be friends on Praetorium.`,
 })
 
-/** A friend invite as the card of the player who sent it, labelled as the invitation it is. */
 export function friendInvitePreview(...[player, record, rankings]: Parameters<typeof playerPreview>): LinkPreview {
   const { card } = playerPreview(player, record, rankings)
   return { ...friendInviteText(player.name), card: { ...card, label: 'Friend invite' } }

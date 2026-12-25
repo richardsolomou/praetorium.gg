@@ -8,19 +8,14 @@ import type { LoadedCatalogue } from './catalogueIndex'
 import { boughtDetachmentIds } from './rosterDetachments'
 import { catalogueWarlordModel, vsRosterDefinitions } from './vsDataLegality'
 
-/** A keyword as a catalogue category and a VS Data record both spell it, for comparing the two. */
+/** A catalogue category and a VS Data record spell a keyword differently. */
 export const keywordKey = (name: string) => withoutFactionPrefix(normalizedName(name))
 
-/** A unit of a list as the conditions on its keywords read it, at its place in the list. */
 export type FieldedUnit = { entryId: string; catalogueId: string; vs?: VsBuiltUnit; warlord: boolean }
 
 /**
- * The keywords a catalogue pick's VS Data unit grants only under conditions this list doesn't meet
- * (`conditionalKeywords`), which the catalogue holds whatever the list, as Tempestus Scions' BATTLELINE outside Bridgehead
- * Strike. A keyword is dropped only where every grant of it is one a catalogue pick can be read for (the list's faction,
- * the Detachments it buys, the model holding its Warlord) and unmet: Troupe are BATTLELINE in either of two Detachments.
- * A grant on the unit's own allegiance or wargear, which a catalogue pick doesn't say, keeps its keyword. Read only in the
- * current rules version, and only when first asked.
+ * A keyword is dropped only where every grant of it can be read for a catalogue pick and is unmet,
+ * so one on the unit's own allegiance or wargear, which such a pick doesn't say, keeps it.
  */
 export function conditionalKeywordsUnmetIn(
   loaded: LoadedCatalogue,
@@ -32,17 +27,18 @@ export function conditionalKeywordsUnmetIn(
 }
 
 /**
- * A pick's conditional keywords in this list: `unmet` by `keywordKey`, as `conditionalKeywordsUnmetIn` reads them, and
- * `met` each the list itself meets a grant of, by its faction, the Detachments it buys and its Warlord, as its VS Data
- * record spells it, as Prosecutors' BATTLELINE in a list buying Null Maiden Vigil. A grant on the unit's allegiance or
- * wargear is neither, as the list can't say whether the unit takes it. What search reads of a unit only VS Data defines
- * holds its unconditional keywords alone, so the picker adds those met (`pickerUnitsFor`).
+ * `met` holds what the list itself meets, by its faction, Detachments and Warlord, which the picker
+ * adds as search reads only unconditional keywords (`pickerUnitsFor`); a grant on the unit's
+ * allegiance or wargear is neither.
  */
 export function conditionalKeywordsIn(
   loaded: LoadedCatalogue,
   list: { catalogueId: string; detachmentIds: readonly string[] },
   units: readonly (FieldedUnit | undefined)[],
-  /** Read no list's units, as the picker doesn't: a grant's Warlord clause may then be met, though its others must be. */
+  /**
+   * For the picker, which reads no list's units: a grant's Warlord clause may be met, though its
+   * others must be.
+   */
   { warlordUnread = false }: { warlordUnread?: boolean } = {},
 ): (unit: { entryId: string; catalogueId: string }) => { met: readonly string[]; unmet: ReadonlySet<string> } {
   const vs = loaded.vs
@@ -50,11 +46,12 @@ export function conditionalKeywordsIn(
   const listRead = (current: NonNullable<typeof vs>) =>
     (read ??= {
       faction: current.saved.faction(list.catalogueId),
-      // Only the Detachments the list buys give anything, as a stale list may store one its book doesn't offer.
+      // Only the Detachments the list buys give anything, as a stale list may store one its book
+      // doesn't offer.
       detachments: new Set(
         boughtDetachmentIds(loaded, list.catalogueId, list.detachmentIds).flatMap((id) => current.saved.detachment(id) ?? []),
       ),
-      // The model holding the Warlord: a VS pick's named one, a catalogue pick's as the list's check reads it.
+      // A VS pick's named model, a catalogue pick's as the list's check reads it.
       warlords: new Set(
         units.flatMap((unit) => {
           if (!unit) return []
@@ -72,10 +69,10 @@ export function conditionalKeywordsIn(
     if (!vs || !record?.conditionalKeywords?.length) return none
     const own = new Set(record.keywords.map(keywordKey))
     const conditions = listRead(vs)
-    // Each keyword's name, whether a grant of it is met or unread, and whether the list itself meets one.
     const grants = new Map<string, { name: string; held: boolean; met: boolean }>()
     for (const { keywords, when } of record.conditionalKeywords) {
-      // A grant on the unit's own allegiance or wargear is a choice made for the unit, which the list doesn't say.
+      // A grant on the unit's own allegiance or wargear is a choice made for the unit, which the
+      // list doesn't say.
       const unread = when.allegiance !== undefined || when.wargear !== undefined
       const met =
         !unread &&
@@ -100,10 +97,8 @@ export function conditionalKeywordsIn(
 }
 
 /**
- * `names` with the keywords the Detachments a list buys give a unit holding them, read from their rules' VS Data records by
- * ID as a VS pick's are (`detachmentKeywordsOf`), as Abhuman Auxiliaries makes Ratlings ABHUMAN: a catalogue pick, or a
- * datasheet the picker offers, then holds them whether or not the catalogue's walk of the Detachment gives them, and one it
- * gives too is held once. `names` as they are where the rules version holds no VS Data for the list's Detachments.
+ * Read from the Detachments' VS Data records, as Abhuman Auxiliaries makes Ratlings ABHUMAN;
+ * `names` itself where the rules version holds no VS Data for them.
  */
 export function detachmentKeywordsIn(
   loaded: LoadedCatalogue,
@@ -118,24 +113,19 @@ export function detachmentKeywordsIn(
   return (names) => withKeywords(names, detachmentKeywordsOf(definitions, detachments, names.map(withoutFactionPrefix)).map(keywordName))
 }
 
-/** `names` with each of `added` they don't already hold, in any case or faction prefix; `names` itself where none is new. */
+/** Compared in any case or faction prefix; `names` itself where none is new. */
 export function withKeywords(names: string[], added: readonly string[]): string[] {
   const held = new Set(names.map(keywordKey))
   const given = added.filter((name) => !held.has(keywordKey(name)))
   return given.length ? [...names, ...given] : names
 }
 
-/** `names` without those `unmet` holds, as `conditionalKeywordsUnmetIn` reads them. */
 export const withoutUnmet = (names: string[], unmet: ReadonlySet<string>) =>
   unmet.size ? names.filter((name) => !unmet.has(keywordKey(name))) : names
 
 const unmetByProjection = new WeakMap<object, ReturnType<typeof conditionalKeywordsUnmetIn>>()
 
-/**
- * The keywords the pick at `pickIndex` holds by its catalogue tree that its VS Data unit grants only under conditions the
- * list doesn't meet, read once per projection of the list (`rosterDatasheetSelections`), as the simulator, the builder's
- * sheet and the print pack read them.
- */
+/** Read once per projection of the list (`rosterDatasheetSelections`). */
 export function unmetKeywordsAt(
   loaded: LoadedCatalogue,
   data: { catalogueId: string; detachmentIds: readonly string[]; picks: readonly RosterPick[] },
@@ -158,10 +148,6 @@ export function unmetKeywordsAt(
   return pick ? unmetIn({ entryId: pick.entryId, catalogueId: pick.catalogueId ?? data.catalogueId }) : new Set()
 }
 
-/**
- * A catalogue pick's sheet as its list fields it: without the keywords its list doesn't meet the grants of, model keywords
- * included, and with those the list's Detachments give the unit (`detachmentKeywordsIn`).
- */
 export function fieldedSheet<Sheet extends { keywords: string[]; modelKeywords?: { models: string[]; keywords: string[] }[] }>(
   sheet: Sheet,
   unmet: ReadonlySet<string>,

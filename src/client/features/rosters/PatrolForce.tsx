@@ -15,7 +15,6 @@ import { EnhancementText, patrolDetachmentRules, PatrolRules } from './PatrolRul
 import { RosterBody, RosterUnits } from './RosterPresentation'
 
 type Piece = { name: string; count: number }
-/** A patrol's unit as its card and pane draw it, each kind of model with what one of them carries. */
 export type ForceUnit = {
   key: string
   name: string
@@ -62,7 +61,6 @@ const basesOf = ({ models, patrolUnit }: ForceUnit) =>
     models,
   )
 
-/** A Combat Patrol's Enhancement over its units, which nobody can change, and its rules, beside the models of the one opened. */
 export function PatrolForce({
   catalogueId,
   units,

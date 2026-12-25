@@ -31,10 +31,8 @@ import type { useRosterPrice } from './useRosterPrice'
 // oxlint-disable react/refs, react/set-state-in-effect, react/memo-dependencies
 
 /**
- * Every edit the builder makes to its picks, and the telemetry each one reports.
- *
- * Adds wait in a queue for the price that describes the list they are added to,
- * because only that price says whether the roster's limits leave room for them.
+ * Adds wait in a queue for the price that describes the list they are added to, because only that price says whether the
+ * roster's limits leave room for them.
  */
 export function useRosterEdits({
   picks,
@@ -115,8 +113,7 @@ export function useRosterEdits({
   useEffect(() => {
     if (pricedOtherPicks) posthog.captureException(new Error('A roster price names picks this list lacks'), { operation: 'roster_embarks' })
   }, [pricedOtherPicks])
-  // Details that arrive are judged in a later render that input can interrupt, so the cards draw and scroll first and
-  // the embark choices follow a moment after; until then the last judgement stays on screen.
+  // Deferred so the cards draw and scroll first, with the last judgement on screen until the embark choices follow.
   const judgedDetails = useDeferredValue(battleDetails)
   const embarksPending = pricePending || battleDetailsPending || pricedOtherPicks || judgedDetails !== battleDetails
   // The picks the last judgement described, so the next one knows which units the player has since changed.
@@ -138,8 +135,8 @@ export function useRosterEdits({
   const shownEmbarks = useRef(currentEmbarks)
   if (currentEmbarks) shownEmbarks.current = currentEmbarks
   const frozenEmbarks = useMemo(() => (frozen ? embarkCards(frozen.units).cards : null), [frozen])
-  // An edit that leaves a unit unable to start in its transport, such as a larger squad, puts it back on the battlefield.
-  // No details at all means the army data could not be read, which says nothing about what fits.
+  // An edit that leaves a unit unable to start in its transport puts it back on the battlefield, but no details at all
+  // means the army data could not be read, which says nothing about what fits.
   const going = useMemo(
     () => (currentEmbarks && battleDetails?.length ? putBacks(currentEmbarks.dropped, picks) : []),
     [battleDetails?.length, currentEmbarks, picks],
@@ -157,10 +154,8 @@ export function useRosterEdits({
   const editor = useRef(edit)
   const listed = useRef({ picks, pickUnits })
   /**
-   * What an edit reports is the list it leaves behind, read once the edit has landed.
-   * The size of a list is not the number of picks in it, so no edit is a reliable
-   * step of one: duplicating an attached character adds a pick to a unit that was
-   * already there, and dropping the unit it joined leaves it standing on its own.
+   * Read once the edit has landed, since no edit is a reliable step of a list's size: duplicating an attached character
+   * adds a pick to a unit already there, and dropping the unit it joined leaves it standing alone.
    */
   const reporting = useRef<{
     event: 'roster_unit_added' | 'roster_unit_removed' | 'roster_unit_restored' | 'roster_unit_duplicated'
@@ -176,7 +171,7 @@ export function useRosterEdits({
     if (report.event === 'roster_unit_added') advanceOnboarding('roster', 'roster-add', 'roster-list')
   }, [edit, picks, pickUnits])
   const [requestRefusal, setRequestRefusal] = useState<string | null>(null)
-  // The messages offering a removed unit back. They go with the builder, and with the numbering their units are known by.
+  // They go with the builder, and with the numbering their units are known by.
   const undoable = useRef(new Set<string>())
   useEffect(() => {
     const offered = undoable.current

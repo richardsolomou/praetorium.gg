@@ -38,15 +38,11 @@ export const CombatResults = memo(function CombatResults({
   ranged?: CombatResult
   melee?: CombatResult
   combined?: CombatResult
-  /** The same matchup without its Command Re-roll, to show what spending it changes. */
   without?: { ranged?: CombatResult; melee?: CombatResult; combined?: CombatResult }
   /** What each weapon in a phase's breakdown is, by its place in that phase's calculation. */
   weapons?: Record<CombatPhase, WeaponNames>
-  /** What the attacks do for their points; a figure is absent where its side has none. */
   efficiency?: { damage?: number; removed?: number }
-  /** What the defender's destroyed models do to the attacker, one line for each rule that lets them. */
   fightsBack?: readonly RetaliationLine[]
-  /** What each unit adds when several attack in turn, which `combined` and `without` are then the whole of. */
   attackers?: readonly AttackerShare[]
   /** The first of several attackers, whose phases are its own, with its shooting and melee together. */
   alone?: { name: string; combined?: CombatResult }
@@ -115,7 +111,6 @@ export const CombatResults = memo(function CombatResults({
               )}
               {efficiency?.damage === undefined ? null : (
                 <PointsFigure title="Wounds lost per 100 points" body={DAMAGE_PER_POINTS_EXPLANATION} muted={muted}>
-                  {/* Beside damage that doesn't stop at the target's wounds, the figure says which of the two it counts. */}
                   {efficiency.damage.toFixed(2)} {uncapped ? 'wounds ' : ''}per 100 pts
                 </PointsFigure>
               )}
@@ -262,10 +257,6 @@ const STEPS = [
   ['unsaved', 'Unsaved'],
 ] as const
 
-/**
- * Where each weapon's attacks stop in a phase on its own, on average: each step stands as high as the attacks still
- * going, so the drop between two is what that roll lost, and the wounds the target loses stand apart in their own unit.
- */
 function WeaponSteps({
   phase,
   breakdown,
@@ -346,7 +337,6 @@ function WeaponSteps({
   )
 }
 
-/** What each unit adds, in the order they attack, with its part of the whole as a bar. */
 function AttackerShares({ attackers, muted }: { attackers: readonly AttackerShare[]; muted: boolean }) {
   const total = attackers.reduce((sum, { damage }) => sum + damage, 0)
   return (
@@ -399,7 +389,6 @@ function AttackerShares({ attackers, muted }: { attackers: readonly AttackerShar
   )
 }
 
-/** A headline figure, which rises into place as it changes. */
 function HeadlineValue({ className, ...value }: ComponentProps<typeof CombatValue>) {
   return (
     <CombatValue
@@ -410,7 +399,6 @@ function HeadlineValue({ className, ...value }: ComponentProps<typeof CombatValu
   )
 }
 
-/** What a headline figure comes to in points, under the figure it is worked out from. */
 function PointsFigure({ title, body, muted, children }: { title: string; body: string; muted: boolean; children: ReactNode }) {
   return (
     <div className="mt-0.5 flex">

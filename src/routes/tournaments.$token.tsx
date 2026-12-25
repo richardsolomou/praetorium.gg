@@ -9,7 +9,7 @@ import { parseBattlesSearch, type BattlesSearch } from '../client/features/battl
 type TournamentSearch = { event?: string; start?: boolean; choose?: boolean } & Omit<BattlesSearch, 'view'>
 
 export const Route = createFileRoute('/tournaments/$token')({
-  // The battle list narrows the way the battles page does, so it reads the same address.
+  // The battle list reads the same address as the battles page.
   validateSearch: (search: Record<string, unknown>): TournamentSearch => {
     const { view: _view, ...battles } = parseBattlesSearch(search)
     return {
@@ -29,7 +29,7 @@ export const Route = createFileRoute('/tournaments/$token')({
       return sealedEvent.tournament
         ? { preview: tournamentPreview(sealedEvent.tournament, sealedEvent.entries), visibility: sealedEvent.tournament.visibility }
         : null
-    // Anything else is a link from elsewhere: a retired host's, now its group's, a hidden-list game's, or one naming its event.
+    // Anything else is a retired host's link, a hidden-list game's, or one naming its event.
     const address = await eventAddress({ data: { token: params.token, eventToken: deps.event } })
     const { event: _event, ...search } = location.search as TournamentSearch
     if (address?.kind === 'tournament')
@@ -46,7 +46,7 @@ export const Route = createFileRoute('/tournaments/$token')({
     if (address?.kind === 'group') throw redirect({ to: '/groups/$token', params: { token: address.groupToken }, replace: true })
     throw notFound()
   },
-  // Anyone holding a tournament's link sees it, but only a public one is for search engines.
+  // Anyone holding the link sees it, but only a public one is for search engines.
   head: ({ loaderData, match, params }) => {
     if (!loaderData) return {}
     const { preview, visibility } = loaderData

@@ -15,21 +15,21 @@ const messageSchema = z.object({
   created_at: z.string(),
   content: z.string().nullish(),
 })
-// Results drop fields this build does not read, so PostHog adding one changes nothing here.
+// Unknown fields are dropped, so PostHog adding one changes nothing here.
 const messagePageSchema = z.object({ next: z.string().nullish(), results: z.array(messageSchema) })
-/** Bounds the read of one conversation's messages, whose pages run oldest first. */
+/** Pages run oldest first. */
 const MAX_MESSAGE_PAGES = 20
 
 export type SupportTicket = z.infer<typeof ticketSchema>
 
 /**
- * Whether PostHog checked the identity hash on this widget conversation, so its distinct id is the account that wrote it.
- * A browser can open a conversation that only claims an account's distinct id; PostHog marks that one unverified.
+ * A browser can open a conversation that only claims an account's distinct id, which PostHog marks unverified, so only
+ * a verified one was written by that account.
  */
 export const verifiedTicket = (ticket: SupportTicket) => ticket.channel_source === 'widget' && ticket.identity_verified === true
 export type SupportTicketMessage = z.infer<typeof messageSchema>
 
-/** Reads one Support ticket and its messages with a key scoped to reading tickets; undefined where none is configured. */
+/** Undefined where no key is configured; it needs only the scope that reads tickets. */
 export function posthogSupportTickets(environment: NodeJS.ProcessEnv = process.env) {
   const key = environment.POSTHOG_SUPPORT_API_KEY
   const host = environment.POSTHOG_HOST
@@ -60,7 +60,7 @@ export function posthogSupportTickets(environment: NodeJS.ProcessEnv = process.e
   }
 }
 
-/** What proves to PostHog Support that a distinct id is the signed-in account, so its conversations follow the player. */
+/** Proves to PostHog Support that a distinct id is the signed-in account, so its conversations follow the player. */
 export const supportIdentityHash = (secret: string, userId: string) => createHmac('sha256', secret).update(userId).digest('hex')
 
 const widgetConfigSchema = z.object({
@@ -80,9 +80,8 @@ const widgetTicketPageSchema = z.object({ count: z.number(), results: z.array(wi
 const widgetMessagesSchema = z.object({ messages: z.array(z.object({ content: z.string().nullish() })) })
 
 /**
- * Starts and lists a signed-in player's Support conversations from the server, through the same widget API and identity
- * proof the browser SDK uses, so they appear beside the ones sent from the form; undefined where this instance proves no
- * identities to Support.
+ * Uses the same widget API and identity proof as the browser SDK, so conversations appear beside the ones sent from the
+ * form; undefined where this instance proves no identities to Support.
  */
 export function posthogSupportInbox(environment: NodeJS.ProcessEnv = process.env) {
   const secret = environment.POSTHOG_SUPPORT_IDENTITY_SECRET
@@ -136,12 +135,10 @@ export function posthogSupportInbox(environment: NodeJS.ProcessEnv = process.env
   }
 
   return {
-    /** Opens a new conversation as the player, with the page it is about when there is one. */
     start: (userId: string, message: string, pageUrl?: string) =>
       send(userId, message, null, pageUrl ? { current_url: pageUrl } : undefined),
-    /** Adds the player's message to one of their conversations, as the app's reply box does. */
     reply: (userId: string, ticketId: string, message: string) => send(userId, message, ticketId),
-    /** The player's conversations, newest activity first, with each one's opening message. */
+    /** Newest activity first, with each one's opening message. */
     async conversations(userId: string, page: { limit: number; offset: number }) {
       const query = { ...identity(userId), limit: String(page.limit), offset: String(page.offset) }
       const { count, results } = widgetTicketPageSchema.parse(await call('tickets', { method: 'GET', query }))

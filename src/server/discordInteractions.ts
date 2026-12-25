@@ -8,9 +8,8 @@ import { publicOrigin } from './origins'
 import { fixedWindowLimit } from './rateLimit'
 import { reportServerFailure } from './serverTelemetry'
 
-/** An interaction is a few kilobytes: the member, the command and its options. */
 const BODY_LIMIT = 64 * 1024
-/** How far a signed request's time may be from now, so a captured one cannot be sent again later. */
+/** So a captured request cannot be sent again later. */
 const SIGNED_WITHIN_MS = 5 * 60_000
 
 // Discord's interaction and callback types, as its API numbers them.
@@ -31,7 +30,7 @@ const interactionSchema = z.discriminatedUnion('type', [
     guild_id: id.optional(),
     member: z.object({ user: z.object({ id }) }).optional(),
     user: z.object({ id }).optional(),
-    /** Who added the bot, by install: `0` for the server, `1` for the account. */
+    /** `0` for a server install, `1` for an account one. */
     authorizing_integration_owners: z.record(z.string(), z.unknown()).optional(),
     data: z.object({
       name: z.enum(DISCORD_COMMAND_NAMES),
@@ -45,8 +44,8 @@ const interactionSchema = z.discriminatedUnion('type', [
 type CommandInteraction = Extract<z.infer<typeof interactionSchema>, { data: unknown }>
 
 /**
- * The rules bot's public key, as the Discord developer portal shows it, or null where none is set or it is not one. The bot
- * holds no secret: Discord proves itself with a signature, and every answer is the response to its request.
+ * Null where none is set or it is not a key; the bot holds no secret, as Discord proves itself with a signature and
+ * every answer is the response to its request.
  */
 export function discordRulesKey(environment: Record<string, string | undefined> = process.env): KeyObject | null {
   const key = environment.DISCORD_RULES_PUBLIC_KEY?.trim() ?? ''
@@ -54,7 +53,6 @@ export function discordRulesKey(environment: Record<string, string | undefined> 
   return createPublicKey({ format: 'jwk', key: { kty: 'OKP', crv: 'Ed25519', x: Buffer.from(key, 'hex').toString('base64url') } })
 }
 
-/** Whether Discord signed exactly these bytes, recently. */
 function signedByDiscord(request: Request, body: Buffer, key: KeyObject, now: number) {
   const signature = request.headers.get('x-signature-ed25519') ?? ''
   const timestamp = request.headers.get('x-signature-timestamp') ?? ''
@@ -63,14 +61,14 @@ function signedByDiscord(request: Request, body: Buffer, key: KeyObject, now: nu
   return verify(null, Buffer.concat([Buffer.from(timestamp), body]), key, Buffer.from(signature, 'hex'))
 }
 
-// Every request arrives from Discord, so an address says nothing: a person and a server are limited by their Discord ids,
-// which stay in this process's memory. Completing a name asks once per keystroke, so it counts apart from the commands.
+// Every request arrives from Discord, so an address says nothing and limits go by Discord ids; completing a name asks
+// once per keystroke, so it counts apart from the commands.
 const limits = {
   [COMMAND]: { user: fixedWindowLimit('too many commands', 20), guild: fixedWindowLimit('too many commands', 120) },
   [AUTOCOMPLETE]: { user: fixedWindowLimit('too many completions', 120), guild: fixedWindowLimit('too many completions', 600) },
 }
 
-/** Whether this person or server is past its limit. Someone past their own no longer uses up their server's. */
+/** Someone past their own limit no longer uses up their server's. */
 function limited({ type, guild_id: guild, member, user }: CommandInteraction) {
   const person = member?.user.id ?? user?.id ?? 'unknown'
   return Boolean(limits[type].user(person) ?? (guild ? limits[type].guild(guild) : null))
@@ -82,7 +80,7 @@ type Deps = { key: KeyObject; capture: (event: DiscordEvent) => void; now?: () =
 const reply = (body: unknown) => Response.json(body, { headers: { 'cache-control': 'no-store' } })
 const refused = (status: number) => new Response(null, { status, headers: { 'cache-control': 'no-store' } })
 
-/** An answer as Discord posts it: to the channel when it is one, else to whoever asked. No text in it can notify anyone. */
+/** To the channel when the answer is one, else to whoever asked; no text in it can notify anyone. */
 const message = (answer: DiscordAnswer) => ({
   type: MESSAGE,
   data: {
@@ -93,8 +91,8 @@ const message = (answer: DiscordAnswer) => ({
 })
 
 /**
- * Answers Discord's interaction webhook. Discord sends unsigned and wrongly signed requests on purpose and drops an endpoint
- * that accepts one or answers it with anything but a 401, so nothing is limited before the signature is checked.
+ * Discord sends unsigned and wrongly signed requests on purpose and drops an endpoint that answers one with anything
+ * but a 401, so nothing is limited before the signature is checked.
  */
 export async function discordInteractionResponse(request: Request, { key, capture, now = Date.now }: Deps): Promise<Response> {
   const body = await boundedBody(request, BODY_LIMIT)
@@ -142,5 +140,5 @@ async function commanded(interaction: CommandInteraction, origin: string, captur
   }
 }
 
-/** One command's event: which command and how it went, with no person, server or anything they typed. */
+/** Never a person, a server or anything they typed. */
 export const discordCommandEvent = (event: DiscordEvent) => anonymousEvent('discord_command_answered', event)

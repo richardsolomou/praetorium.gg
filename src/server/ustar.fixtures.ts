@@ -1,6 +1,6 @@
 import { hash } from 'node:crypto'
 
-/** A ustar archive of `entries`, each a name, its contents, and its type flag. */
+/** Each entry is a name, its contents and its type flag. */
 export function ustar(entries: [string, string, string?][]) {
   const blocks = entries.flatMap(([name, text, type = '0']) => {
     const body = new TextEncoder().encode(text)

@@ -11,7 +11,6 @@ import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Problem } from '../../components/Problem'
 import { SettingsSection } from './SettingsSection'
 
-/** The address a calendar app subscribes to for the player's league and tournament dates, and replacing or turning it off. */
 export function CalendarFeedSettings() {
   const { data: token } = useQuery(calendarFeedQuery())
   const origin = useOrigin()

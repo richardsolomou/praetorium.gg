@@ -3,7 +3,7 @@ import { Heart } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 
-/** Public support shows the badge; private support counts but only the player sees it. */
+/** `private` support counts, but only the player sees it. */
 export type SupportState = 'public' | 'private' | 'none'
 
 const HEART_COLOUR: Record<SupportState, string> = {
@@ -12,11 +12,7 @@ const HEART_COLOUR: Record<SupportState, string> = {
   none: 'text-faint hover:text-bone',
 }
 
-/**
- * A heart beside a sign-in method's action that opens where the player's
- * support through it stands. Filled once the profile shows the Supporter badge.
- * A popover rather than a tooltip, so a tap on a phone opens it too.
- */
+/** A popover rather than a tooltip, so a tap on a phone opens it too. */
 export function SupporterStatus({ label, state, children }: { label: string; state: SupportState; children: ReactNode }) {
   return (
     <Popover>

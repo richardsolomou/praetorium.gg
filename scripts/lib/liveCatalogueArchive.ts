@@ -11,7 +11,6 @@ const TARGET = /^(?:production|staging)$/
 
 type Store = { client: { fetch: (url: string, init?: RequestInit) => Promise<Response> }; base: string }
 
-/** The catalogue authoring configuration an archive was materialized with, and its live revision's source key. */
 type LiveCatalogueVersion = { authoring: string; sources: string }
 
 function liveObject(target: string, r2: Store | null) {
@@ -30,9 +29,8 @@ const sameVersion = (left: LiveCatalogueVersion | null, right: LiveCatalogueVers
   Boolean(left && right && left.authoring === right.authoring && left.sources === right.sources)
 
 /**
- * Publishes a live catalogue to the catalogue bucket, where a release's new replica starts from it. `base` is the version
- * it was refreshed from: when another refresh has replaced that version since, the archive is left alone rather than
- * risk putting older sources over newer ones.
+ * When another refresh has replaced `base` since, the archive is left alone rather than risk putting older sources over newer
+ * ones.
  */
 export async function publishLiveCatalogue(
   directory: string,
@@ -73,10 +71,7 @@ export async function publishLiveCatalogue(
   }
 }
 
-/**
- * The version of a target's published live catalogue, or null when it has none (or one published without a version).
- * The catalogue is unpacked into `directory` only when it was materialized with `authoring`.
- */
+/** Null when there is none, or one published without a version; unpacked only when it was materialized with `authoring`. */
 export async function fetchLiveCatalogue(target: string, directory: string, authoring: string, r2: Store | null = catalogueR2Client()) {
   const object = liveObject(target, r2)
   const response = await object.fetch(object.url, { signal: AbortSignal.timeout(600_000) })

@@ -13,11 +13,9 @@ const SECOND_MS = 1_000
 const STALL_MS = 2_000
 
 /**
- * Reports process memory, CPU, event-loop delay and garbage-collection pauses once per interval.
- *
- * CPU counts every thread, including V8's background collector, as a share of one core; the busiest second shows
- * short spikes that a per-interval average hides. `onStall` hears each time the per-second sample arrives two seconds
- * or more late, as soon as the loop runs again, so the caller can name the work then in flight.
+ * CPU counts every thread, V8's background collector included, as a share of one core; `onStall` hears a per-second
+ * sample that arrives two seconds or more late as soon as the loop runs again, so the caller can name the work in
+ * flight.
  */
 export function reportRuntimeMetrics(
   gauge: Gauge,

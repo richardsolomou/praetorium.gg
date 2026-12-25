@@ -17,13 +17,11 @@ import type { useReminderEditor } from './useReminderEditor'
 type DatasheetProps = Parameters<typeof DatasheetPanel>[0]
 
 type Props = {
-  /** The list's own book, whichever book the unit is read with (`unitCatalogueId`), as an allied unit's is. */
   catalogueId: string
   unitCatalogueId: string
   unit: LoadoutUnit | null
   loading: boolean
   selected: number | null
-  /** The selected pick's customisation, none of it for a unit without one. */
   custom: RosterPick['custom']
   picks: readonly RosterPick[]
   detachmentIds: readonly string[]
@@ -47,8 +45,8 @@ type Props = {
 } & Pick<DatasheetProps, 'detachmentRules' | 'detachmentRuleOwners' | 'scoutsFor'>
 
 /**
- * The selected unit's loadout, with the rest of its datasheet below. Memoised: once it has drawn a unit, the builder draws
- * again for the pane's history entry and for the bases and reference page the loadout reports, none of which it shows.
+ * Memoised: the builder redraws for the pane's history entry and the bases and reference page the loadout reports, none
+ * of which this shows.
  */
 export const SelectedLoadout = memo(function SelectedLoadout({
   catalogueId,

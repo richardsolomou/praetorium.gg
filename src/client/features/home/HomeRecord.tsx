@@ -10,13 +10,11 @@ import { ResultLetter } from '../battles/BattleLines'
 import type { ReactNode } from 'react'
 import { Flame, TrendingDown, TrendingUp } from 'lucide-react'
 
-/** The player's record as their profile counts it, and their overall leaderboard place if they have one. */
 export type HomeRecordData = {
   record: Pick<ServiceRecord, 'battles' | 'won' | 'lost' | 'drawn' | 'rate' | 'currentStreak'>
   rank: { place: number; of: number } | null
 }
 
-/** What the player's latest finished games say beside the record: how they went, newest first, the army in most of them, and how far they moved the player's rating. */
 export type HomeForm = {
   outcomes: readonly BattleOutcome[]
   main: { faction: FactionPresentation; battles: number } | null
@@ -24,14 +22,7 @@ export type HomeForm = {
   rating: { change: number; games: number } | null
 }
 
-/**
- * The player's standing inside the greeting band, as the same facts a profile opens with: their record, win rate,
- * how their rating moved, their place, their latest results and the army they bring most.
- *
- * The facts sit straight on the band between hairlines, a cell each, two to a row on a phone and one row from `lg`.
- * Each fact opens where it is broken down. A skeleton of the same height holds the
- * part while the record is folded, so the band does not jump when it arrives.
- */
+/** A skeleton of the same height holds the part while the record is folded, so the band does not jump when it arrives. */
 export function HomeRecord({
   userId,
   data,
@@ -147,14 +138,13 @@ export function HomeRecord({
 }
 
 /**
- * A cell of the part: its own right and bottom hairline, sharing the row's width from `lg`. Two to a row on a phone,
- * where the part runs to the screen's edges, so a row's outer side of each cell takes the bleed as its padding to put its text on the gutter.
+ * On a phone the part runs to the screen's edges, so a row's outer cells take the bleed as padding to put their text on the
+ * gutter.
  */
 const CELL =
   'flex min-w-0 flex-col gap-0.5 border-r border-b border-edge px-3 py-3.5 max-sm:odd:pl-(--phone-bleed) max-sm:even:pr-(--phone-bleed) sm:px-4 lg:flex-auto'
 const FACT = cn(CELL, 'transition-colors hover:bg-raised/60')
 
-/** One labelled figure in the part, with a faint qualifier after it. */
 function Fact({ label, after, children }: { label: string; after?: string; children: ReactNode }) {
   return (
     <>
@@ -167,7 +157,6 @@ function Fact({ label, after, children }: { label: string; after?: string; child
   )
 }
 
-/** The record as a split bar: won, drawn and lost in their colours, each by its share of the games. */
 function RecordBar({ won, drawn, lost }: { won: number; drawn: number; lost: number }) {
   return (
     <span aria-hidden className="flex h-1 gap-0.5 overflow-hidden rounded-full">
@@ -178,7 +167,6 @@ function RecordBar({ won, drawn, lost }: { won: number; drawn: number; lost: num
   )
 }
 
-/** The win rate as a filled share of a hairline track. */
 function RateBar({ rate }: { rate: number }) {
   return (
     <span aria-hidden className="h-1 overflow-hidden rounded-full bg-edge">

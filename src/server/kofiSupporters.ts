@@ -10,9 +10,8 @@ const DONATION_DAYS = 30
 const MEMBERSHIP_DAYS = 35
 
 /**
- * The part of Ko-fi's webhook payload a supporter is read from. Ko-fi posts it
- * form-encoded as JSON in a `data` field and sends `discord_userid` when the
- * supporter connected Discord on Ko-fi.
+ * Ko-fi posts the payload form-encoded as JSON in a `data` field, with `discord_userid` when the supporter connected
+ * Discord there.
  */
 const paymentSchema = z.object({
   verification_token: z.string(),
@@ -32,19 +31,15 @@ const DISCORD_ID = /^\d{1,20}$/
 const BODY_LIMIT = 64 * 1024
 
 /**
- * Shop orders and commissions buy something; every other payment is support. Ko-fi's sample payload says `Donation` where
- * its pages say tip, and it lists no other values, so a type it renames or adds counts unless it reads as a purchase: a
- * badge too many is better than a supporter who paid and got nothing.
+ * Every payment that doesn't read as a purchase is support: Ko-fi documents no list of types, and a badge too many
+ * beats a supporter who paid and got nothing.
  */
 const PURCHASE_TYPE = /shop|order|commission/i
 
 /** `paidAt` orders payments, since Ko-fi may deliver them out of order or again on a retry. */
 export type KofiSupporter = { discordId: string; public: boolean; paidAt: number; expiresAt: number }
 
-/**
- * What became of one delivery, for telemetry. It never carries who paid, how much, their message, their Discord ID or the
- * token. Only a delivery that proved it came from Ko-fi names its type.
- */
+/** For telemetry, so it never carries who paid, how much, their message, their Discord ID or the token. */
 export type KofiDelivery =
   | { outcome: 'stored'; type: string; public: boolean }
   | { outcome: 'no_discord' | 'not_support' | 'store_failed'; type: string }
@@ -53,22 +48,20 @@ export type KofiDelivery =
 
 export type KofiWebhookDeps = {
   token: string
-  /** Stores the payment, keeping the later of the stored and the new expiry. */
+  /** Keeps the later of the stored and the new expiry. */
   record: (supporter: KofiSupporter) => Promise<void>
-  /** Told once how each delivery ended. */
   report: (delivery: KofiDelivery) => void
 }
 
 const isPurchase = (payment: z.infer<typeof paymentSchema>) => PURCHASE_TYPE.test(payment.type) || Boolean(payment.shop_items?.length)
 
-/** A type's name as telemetry keeps it: letters and spaces only, so a changed payload cannot slip an ID or an amount in. */
+/** Letters and spaces only, so a changed payload cannot slip an ID or an amount into telemetry. */
 const typeName = (type: string) =>
   type
     .replace(/[^\p{L} ]/gu, '')
     .trim()
     .slice(0, 40)
 
-/** The supporter a payment makes, or why it makes none. */
 function supporterFromPayment(payment: z.infer<typeof paymentSchema>): KofiSupporter | 'no_discord' | 'not_support' {
   if (isPurchase(payment)) return 'not_support'
   if (!payment.discord_userid || !DISCORD_ID.test(payment.discord_userid)) return 'no_discord'
@@ -77,10 +70,7 @@ function supporterFromPayment(payment: z.infer<typeof paymentSchema>): KofiSuppo
   return { discordId: payment.discord_userid, public: payment.is_public, paidAt, expiresAt: paidAt + days * DAY_MS }
 }
 
-/**
- * Answers Ko-fi's payment webhook. Ko-fi retries anything but a 200, so a
- * payment that is valid but makes no supporter is still acknowledged.
- */
+/** Ko-fi retries anything but a 200, so a payment that is valid but makes no supporter is still acknowledged. */
 export async function kofiWebhookResponse(request: Request, { token, record, report }: KofiWebhookDeps): Promise<Response> {
   const ended = (status: number, delivery: KofiDelivery) => {
     report(delivery)
@@ -112,5 +102,4 @@ export async function kofiWebhookResponse(request: Request, { token, record, rep
   return ended(200, { outcome: 'stored', type, public: supporter.public })
 }
 
-/** One delivery's event, tied to nobody. */
 export const kofiDeliveryEvent = (delivery: KofiDelivery) => anonymousEvent('kofi_payment_received', delivery)

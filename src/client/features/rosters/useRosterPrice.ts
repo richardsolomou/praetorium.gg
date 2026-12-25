@@ -9,10 +9,8 @@ import { type KeyedPick, unitsByPick } from './rosterPicks'
 const NO_UNITS = [] as const
 
 /**
- * The server's price and legality for the list as it stands.
- *
- * The answer also says how many of each datasheet the list may hold, and settles
- * which unit is the Warlord once the units it judged are known.
+ * The answer also says how many of each datasheet the list may hold, and settles which unit is the Warlord once the
+ * units it judged are known.
  */
 export function useRosterPrice({
   setup,
@@ -36,7 +34,7 @@ export function useRosterPrice({
   settles?: boolean
 }) {
   const priceRequest = setupPriceQuery(frozen ? { ...setup, fielded: frozen } : setup, positioned, editable)
-  /** An earlier answer with whatever the list has since let go of taken out of it, or nothing where it priced another setup. */
+  /** Takes out whatever the list has since let go of, or nothing where the answer priced another setup. */
   const standIn = <T extends { units: readonly { key: number }[] }>(previous: T | null | undefined, previousKey?: readonly unknown[]) => {
     if (!previous || !samePriceContext(previousKey, priceRequest.queryKey)) return undefined
     const kept = survivingUnits(previousKey?.at(-1), positioned)
@@ -44,8 +42,6 @@ export function useRosterPrice({
     const units = keptUnits(previous.units, kept)
     return units === previous.units ? previous : { ...previous, units: [...units] }
   }
-  // A frozen list already carries its cards and its total; the price is only the
-  // applied datasheet behind a unit somebody opened.
   const enabled = Boolean(setup.catalogueId) && (!frozen || selected !== null)
   const {
     data: answer,
@@ -58,31 +54,27 @@ export function useRosterPrice({
     ...priceRequest,
     enabled,
     /**
-     * The last answer, with whatever the list has since let go of taken out of it.
-     *
-     * The total stays as it was until the new one lands, the same way an added unit
-     * is not counted until then: a number one request behind corrects itself, and a
-     * number this page worked out for itself could be wrong in ways it cannot know.
+     * The total stays until the new one lands: a number one request behind corrects itself, while one this page worked
+     * out could be wrong in ways it cannot know.
      */
     placeholderData: (previous, previousQuery) => standIn(previous, previousQuery?.queryKey),
   })
-  // Reconnecting asks again for a list without an answer of its own, as one that failed offline. The app's queries run
-  // whatever the connection, which turns the query's own reconnect refetch off, and a refetch joins a read under way
-  // unless the query holds data, so one begun offline, which can wait on the device's rules with no end, is cancelled first.
+  // The app's queries run whatever the connection, which turns the query's own reconnect refetch off, and a refetch
+  // joins a read under way, so one begun offline, which can wait on the device's rules with no end, is cancelled first.
   const queryClient = useQueryClient()
   const askAgain = useEffectEvent(() => {
     if (!enabled || (answer && !isPlaceholderData)) return
     void queryClient.cancelQueries({ queryKey: priceRequest.queryKey, exact: true }).then(() => retryPrice())
   })
-  // The browser's own event, as React Query's online state starts online in every page and hears the connection only
-  // while something listens, so a builder opened offline would never hear it come back.
+  // The browser's own event, as React Query's online state hears the connection only while something listens, so a
+  // builder opened offline would never hear it come back.
   useEffect(() => {
     const online = () => askAgain()
     window.addEventListener('online', online)
     return () => window.removeEventListener('online', online)
   }, [])
-  // A failed price drops its placeholder, so the last answer is held here: a list that can't be priced, as offline before
-  // the rules download, keeps its cards at their last price, which is marked out of date, rather than reading as empty.
+  // A failed price drops its placeholder, so the last answer is held here to keep the cards, marked out of date, rather
+  // than reading as empty.
   const [last, setLast] = useState<{ answer: NonNullable<typeof answer>; key: readonly unknown[] }>()
   if (answer && !isPlaceholderData && last?.answer !== answer) setLast({ answer, key: priceRequest.queryKey })
   // A price settles as null where the service can't price the list, as without its army's catalogue, which is failing too.
@@ -108,8 +100,8 @@ export function useRosterPrice({
   const evaluatedAt = useRef(0)
   const evaluatedFor = useRef<typeof priced>(undefined)
   useLayoutEffect(() => {
-    // A list the cache already priced, as one returned to by giving a VS pick's Warlord up, answers at its earlier time with
-    // its own answer, so it is settled; a settling that changes nothing keeps the same answer, so it is not settled again.
+    // A list the cache already priced answers at its earlier time with its own answer, so it is settled, while a
+    // settling that changes nothing keeps the same answer and is not settled again.
     if (!settles || !priced || pricePending || (pricedAt <= evaluatedAt.current && evaluatedFor.current === priced)) return
     const regrouped = picks.length !== evaluatedPicks.current.size || picks.some((pick) => !evaluatedPicks.current.has(pick.key))
     evaluatedAt.current = Math.max(evaluatedAt.current, pricedAt)

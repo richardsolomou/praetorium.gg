@@ -3,7 +3,7 @@ import { posthogSupportInbox, posthogSupportTickets } from '../../adapters/posth
 import { app } from '../../server/app'
 import { supportEmailReplyResponse, supportEmailReplySettings } from '../../server/supportEmailReplies'
 
-/** Called by the Email Worker (`workers/support-email`) with each message sent to a conversation's reply address. */
+/** Called by the Email Worker (`workers/support-email`). */
 export const Route = createFileRoute('/api/support-email-replies')({
   server: {
     handlers: {

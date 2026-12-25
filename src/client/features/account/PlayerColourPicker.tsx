@@ -3,10 +3,7 @@ import type { ReactNode } from 'react'
 import { PLAYER_COLOURS, playerColour, sideColour, type PlayerColour } from '../../../core/playerColours'
 import { PlayerAvatar } from '../../components/PlayerAvatar'
 
-/**
- * The colour that is a player's own: their name and their side in battles. Previewed
- * as both, because a deep colour shows its name lighter than its swatch.
- */
+/** Previewed as both a name and a side, because a deep colour shows its name lighter than its swatch. */
 export function PlayerColourPicker({
   userId,
   name,

@@ -28,13 +28,10 @@ type Props = {
   pending: boolean
   send: (command: Command) => void
   writtenFor: (key: string) => StratagemText | undefined
-  /** Absent when no earlier moment can take a missed action. */
   onRecordMissed?: (key: string) => void
-  /** Whether the reader may ask for the ones not playable now; across the table only what could answer them matters. */
   showUnplayable?: boolean
 }
 
-/** Only what can be played right now, unless the player asks for the rest; the rest show why they cannot be played. */
 export function Stratagems({ side, phase, coreKeys, pending, send, writtenFor, onRecordMissed, showUnplayable = true }: Props) {
   const [showAll, setShowAll] = useState(false)
   // An older pool's New Orders card is played as the tactical mission rule beside the secondary missions, never here.
@@ -42,14 +39,9 @@ export function Stratagems({ side, phase, coreKeys, pending, send, writtenFor, o
   const hidden = hiddenNow(stratagems, phase, side.isActive)
 
   return (
-    // The rule that separates these from the missions belongs to the layout that
-    // stacks them, so the panel draws it at the widths that need it.
     <section className="space-y-3">
-      {/*
-       * Said once, above the headings it explains: a pooled side plays both allies'
-       * detachments out of one pool, and the rules on those cards still belong to the
-       * army that brought them.
-       */}
+      {/* A pooled side plays both allies' detachments out of one pool, and the rules on those cards still
+          belong to the army that brought them. */}
       {pooledDetachments(stratagems, coreKeys) > 1 ? (
         <p className="border-l-2 border-edge pl-2.5 text-2xs text-dim">
           Each detachment’s rules affect the army that brought it and the enemy — not your ally’s units.
@@ -106,7 +98,6 @@ export function Stratagems({ side, phase, coreKeys, pending, send, writtenFor, o
   )
 }
 
-/** The name opens what the stratagem is for; the button spends the CP. */
 function StratagemCard({
   stratagem,
   written,
@@ -191,7 +182,6 @@ function StratagemCard({
   )
 }
 
-/** What the stratagem is for: the same card from the tracker and from the battle events. */
 export function StratagemDetails({
   stratagem,
   written,
@@ -230,7 +220,6 @@ export function StratagemDetails({
   )
 }
 
-/** A stratagem's price, read as a figure. */
 function CpCost({ cp }: { cp: number }) {
   return (
     <span className="shrink-0 whitespace-nowrap">
@@ -246,13 +235,8 @@ export function costChoices(printed: number) {
 }
 
 /**
- * The pool, split the way its cards are actually owned.
- *
- * One detachment is one heading. A side of allies pools two, and their rules do not
- * pool with them — each ally's detachment affects their own army and the enemy, not
- * their ally's — so a pooled side is given a heading per detachment rather than one
- * list that reads as everyone's. A pool recorded before detachments were named keeps
- * the single heading it was written with.
+ * Each ally's detachment affects their own army and the enemy, not their ally's, so a pooled side gets a
+ * heading per detachment; a pool recorded before detachments were named keeps its single heading.
  */
 function groups(stratagems: readonly ViewStratagem[], coreKeys: ReadonlySet<string>) {
   const detachment = stratagems.filter((stratagem) => !coreKeys.has(stratagem.key))
@@ -269,7 +253,6 @@ function groups(stratagems: readonly ViewStratagem[], coreKeys: ReadonlySet<stri
   )
 }
 
-/** Whether the side's pool holds more than one ally's detachment. */
 function pooledDetachments(stratagems: readonly ViewStratagem[], coreKeys: ReadonlySet<string>) {
   return new Set(stratagems.flatMap((stratagem) => (!coreKeys.has(stratagem.key) && stratagem.detachment ? [stratagem.detachment] : [])))
     .size

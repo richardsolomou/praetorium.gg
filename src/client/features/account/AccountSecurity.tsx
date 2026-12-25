@@ -451,11 +451,7 @@ function DeleteAccountForm({ hasPassword }: { hasPassword: boolean }) {
   )
 }
 
-/**
- * When an app last reached Praetorium for this player, in the reader's own terms
- * once the page is live. Apps connected before uses were recorded read as not used
- * until their next call.
- */
+/** Apps connected before uses were recorded read as not used until their next call. */
 function LastUsed({ at }: { at: Date | null }) {
   const hydrated = useHydrated()
   const { date } = useDateFormatting()
@@ -474,7 +470,6 @@ function MethodRow({
   name: string
   linked: boolean
   available: boolean
-  /** Why an action beside the row is unavailable. */
   note?: string
   action: ReactNode
 }) {

@@ -37,7 +37,6 @@ export type CombatRoster = {
   saved?: { source: SessionRosterSource; name: string }
   /** Fields only the unit at `pickIndex`, with what is attached to it, when a comparison would take the whole roster. */
   only?: boolean
-  /** Whose list this is, when a comparison fields more than one roster on a side. */
   owner?: RosterOwner
   battle?: {
     /** The army's units, each at its pick's place, with the second half of each split one after them. */
@@ -61,10 +60,7 @@ export type CombatRoster = {
     }[]
     /** A retired rules version's army names the faction its battle froze, which the catalogue no longer answers for. */
     faction?: ReturnType<typeof frozenFaction>
-    /**
-     * The battle and seat whose army this is, and the attachment shown (`rosterSeq`), whose units the server answers as
-     * the battle froze them. It changes only with the list, so a battle's scoring never restarts a comparison.
-     */
+    /** `rosterSeq` changes only with the list, so a battle's scoring never restarts a comparison. */
     army?: { token: string; playerId: string; rosterSeq: number }
   }
 }
@@ -80,8 +76,8 @@ const currentRules = (rules: Record<string, number>) =>
   )
 
 /**
- * The picks as the simulator fields them: a custom unit's abilities are simulator rules (`customAbilityRules`), which the
- * priced picks leave out (`pricedCustom`), so a pick with any takes its whole customisation from `annotated`.
+ * A custom unit's abilities are simulator rules (`customAbilityRules`), which the priced picks leave out
+ * (`pricedCustom`), so a pick with any takes its whole customisation from `annotated`.
  */
 export const fieldedPicks = (positioned: readonly RosterPick[], annotated: readonly RosterPick[]): RosterPick[] =>
   positioned.map((pick, at) => {
@@ -373,7 +369,6 @@ export function useCombatant(roster?: CombatRoster, initial?: SessionSide | null
     /** The battle's rules version retired and this device no longer holds it, so the unit cannot be shown. */
     retired: price.error instanceof RetiredRulesVersion || sheets.error instanceof RetiredRulesVersion,
     detachmentIds,
-    /** Undefined while the faction is loading. */
     detachmentOptions,
     detachmentNames: detachmentIds.flatMap((id) => detachmentOptions?.find((option) => option.id === id)?.name ?? []),
     limit,

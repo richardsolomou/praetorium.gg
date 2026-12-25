@@ -32,12 +32,11 @@ import {
   territoryBoundary,
 } from './terrainGeometry'
 
-/** What a detailed board measures terrain to; `published` is the layout diagram's own distances, which some layouts run to objective centres. */
+/** `published` is the layout diagram's own distances, which some layouts run to objective centres. */
 export type MeasurementSource = 'terrain' | 'lines' | 'published' | 'mat'
 
 const publishedOnly: MeasurementSource[] = ['published']
 
-/** One colour per measurement option, so the board shows which distance comes from which. */
 export const measurementColours = {
   terrain: {
     border: 'data-[pressed]:border-measure-terrain',

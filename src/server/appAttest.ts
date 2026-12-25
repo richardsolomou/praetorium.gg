@@ -19,7 +19,7 @@ CgYIKoZIzj0EAwMDaAAwZQIwQgFGnByvsiVbpTKwSga0kP0e8EeDS4+sQmTvb7vn
 oyFraWVIyd/dganmrduC1bmTBGwD
 -----END CERTIFICATE-----`
 
-/** Which App Attest service signed a key: Xcode and development-signed builds use `development`, TestFlight and the store `production`. */
+/** Xcode and development-signed builds use `development`, TestFlight and the store `production`. */
 export type AppAttestEnvironment = 'development' | 'production'
 
 const AAGUID: Record<AppAttestEnvironment, Buffer> = {
@@ -40,8 +40,8 @@ const same = (left: Uint8Array, right: Uint8Array) => left.length === right.leng
 type Cbor = number | string | boolean | null | Buffer | Cbor[] | { [key: string]: Cbor }
 
 /**
- * Reads the CBOR that App Attest sends, which needs only integers, byte and text strings, arrays, maps with text keys and
- * the simple values; anything else, a truncated item or trailing bytes refuse the whole object.
+ * Reads only the CBOR App Attest sends (integers, byte and text strings, arrays, text-keyed maps and simple values);
+ * anything else, a truncated item or trailing bytes refuse the whole object.
  */
 export function decodeCbor(input: Uint8Array): Cbor {
   const bytes = Buffer.from(input)
@@ -100,7 +100,6 @@ export function decodeCbor(input: Uint8Array): Cbor {
 
 type Der = { tag: number; content: Buffer; next: number }
 
-/** One DER element at `offset`: its tag, its content and where the next element starts. */
 function der(bytes: Buffer, offset: number): Der {
   if (offset + 2 > bytes.length) throw new Error('DER ends early')
   const tag = bytes[offset]!
@@ -127,7 +126,6 @@ function derChildren(content: Buffer) {
   return children
 }
 
-/** The nonce Apple wrote into the credential certificate, or null when it carries none. */
 function certificateNonce(certificate: X509Certificate) {
   const [tbs] = derChildren(der(certificate.raw, 0).content)
   const extensions = tbs && derChildren(tbs.content).find((child) => child.tag === 0xa3)
@@ -145,7 +143,7 @@ function certificateNonce(certificate: X509Certificate) {
   return null
 }
 
-/** The uncompressed P-256 point Apple's key identifier is the SHA-256 of. */
+/** Apple's key identifier is the SHA-256 of this point. */
 function uncompressedPoint(key: KeyObject) {
   const jwk = key.export({ format: 'jwk' })
   if (jwk.kty !== 'EC' || jwk.crv !== 'P-256' || !jwk.x || !jwk.y) throw new Error('App Attest key is not P-256')
@@ -170,10 +168,9 @@ const isMap = (value: Cbor | undefined): value is { [key: string]: Cbor } =>
 export type AttestedKey = { keyId: string; publicKey: string; counter: number }
 
 /**
- * Checks a key attestation as Apple describes (https://developer.apple.com/documentation/devicecheck/validating-apps-that-connect-to-your-server):
- * the certificate chain ends at Apple's root, the credential certificate's nonce is the SHA-256 of the authenticator data
- * and the challenge's hash, its key is the one named, and the authenticator data names this app, a zero counter, the
- * expected environment and the same key. Returns the key to keep, or null for any attestation that fails.
+ * Follows Apple's steps
+ * (https://developer.apple.com/documentation/devicecheck/validating-apps-that-connect-to-your-server) and returns the
+ * key to keep, or null for any attestation that fails one.
  */
 export function verifyAppAttestation(input: {
   appId: string
@@ -233,9 +230,8 @@ export function verifyAppAttestation(input: {
 }
 
 /**
- * Checks an assertion from a key this server attested: the authenticator data names this app, its counter has moved past
- * the one kept, and the key signed the SHA-256 of the authenticator data and the client data's hash. Returns the new
- * counter, which the caller must store only if nothing moved it meanwhile, or null for an assertion that fails.
+ * Returns the new counter, which the caller must store only if nothing moved it meanwhile, or null for an assertion
+ * that fails.
  */
 export function verifyAppAssertion(input: { appId: string; assertion: string; clientData: string; key: AttestedKey }) {
   try {

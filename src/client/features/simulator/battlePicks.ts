@@ -16,9 +16,8 @@ type RuledCombatant = (Combatants[number] & { rules: readonly CombatRule[] }) | 
 export type BattleUnitPicks = Record<string, Record<string, string[]>>
 
 /**
- * Every unit's options of its army-wide rules as the battle recorded them, read as its datasheet reads them
- * (`readUnitPick`): the army's pick, and in its place or beside it the unit's own, another unit's or a Stratagem's. A rule
- * a unit has no option of is left out, so it starts as it does outside a battle.
+ * Read as the unit's datasheet reads them (`readUnitPick`); a rule a unit has no option of is left out, so
+ * it starts as it does outside a battle.
  */
 export function battleUnitPicks(
   view: Pick<BattleView, 'status' | 'round' | 'phase' | 'activePlayerId' | 'firstPlayerId' | 'resumePlayerId' | 'players'>,
@@ -54,14 +53,14 @@ export function battleUnitPicks(
 }
 
 /**
- * A choice without the options another rule keeps active, as this read is of the list as fielded, where a fallen leader's
- * rules still count: the simulator reads the unit's standing rules and adds those itself (`activeCombatRules`).
+ * Leaves out the options another rule keeps active, as this read is of the list as fielded, where a fallen
+ * leader's rules still count, and the simulator adds the standing ones itself (`activeCombatRules`).
  */
 const pickedAlone = ({ together: _together, ...choice }: BattleChoice): BattleChoice => choice
 
 /**
- * The options as the rule names them: one an older use recorded as several together, as "Both · Transcendent Cogitation",
- * is each of them, whose effects it holds.
+ * An older use recorded several options together, as "Both · Transcendent Cogitation", which is each of
+ * them.
  */
 function eachOption({ options }: BattleChoice, active: readonly string[]) {
   const named = active.flatMap((label) => {
@@ -76,10 +75,8 @@ function eachOption({ options }: BattleChoice, active: readonly string[]) {
 }
 
 /**
- * Each player's units' recorded options (`battleUnitPicks`), by player. An army that recorded none asks for nothing,
- * unless its list holds options active with nothing recorded, as Harbingers of Dread's Deathly Terror, which its
- * datasheets show; one still loading, or whose read failed, has none yet. Every use is one the view already shows this
- * viewer.
+ * An army that recorded none asks for nothing, unless its list holds options active with nothing recorded,
+ * as Harbingers of Dread's Deathly Terror; one still loading, or whose read failed, has none yet.
  */
 export function useBattleUnitPicks(view: BattleView): Record<string, BattleUnitPicks> {
   const armies = view.players.filter(
@@ -93,8 +90,8 @@ export function useBattleUnitPicks(view: BattleView): Record<string, BattleUnitP
       armyCombatantsQuery({ roster: player.roster, playerId: player.id, rosterSeq: player.rosterSeq }, view.token),
     ),
   })
-  // Only a unit's datasheet read carries its army's Stratagems' picks, the same for every unit, so one unit's serves, and
-  // only a unit's own use can be a Stratagem's.
+  // Only a unit's datasheet read carries its army's Stratagems' picks, the same for every unit, so one
+  // unit's serves.
   const stratagems = useQueries({
     queries: armies.map(({ roster, choiceUses }) => {
       const { catalogueId, detachmentIds, picks } = roster!.built!

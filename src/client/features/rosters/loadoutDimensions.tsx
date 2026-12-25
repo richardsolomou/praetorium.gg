@@ -9,7 +9,6 @@ import { wargearKey } from '../../../core/wargearNames'
 import type { NonMatchedPlayKind } from '../../../core/name'
 import type { SearchableGroup } from '../../components/SearchableSelect'
 
-/** A datasheet the Unit filter offers, under the army it was offered for. */
 export type OfferedUnit = {
   id: string
   catalogueId: string
@@ -23,7 +22,6 @@ export type OfferedUnit = {
   search: { keywords: readonly string[] } | null
 }
 
-/** Every unit an army offers, priced as one list, which says what each can be set to. */
 type PricedUnit = AttachmentParty & {
   entryId: string
   size: { min: number; max: number; options?: readonly number[] }
@@ -69,7 +67,6 @@ export function loadoutNames(
 
 const spelled = (slug: string) => slug.charAt(0).toUpperCase() + slug.slice(1).replaceAll('-', ' ')
 
-/** What a loadout value asks for beyond its datasheet, part by part. */
 export function loadoutParts(text: string, unitName: (id: string) => string | undefined, names: ReadonlyMap<string, string>) {
   const like = parseUnitLike(text)
   if (!like) return []
@@ -89,7 +86,6 @@ export function loadoutParts(text: string, unitName: (id: string) => string | un
   ]
 }
 
-/** The Unit filter's datasheets, each followed by the loadouts of it the filter asks for, which read as the datasheet's name and what they ask for. */
 export function withLoadouts(groups: readonly SearchableGroup[], values: readonly string[], partsOf: (text: string) => string[]) {
   return groups.map((group) => ({
     ...group,

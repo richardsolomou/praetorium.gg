@@ -22,7 +22,7 @@ const read =
   (args: { data: ConstructionReadData<K> & { catalogueId?: string }; signal?: AbortSignal }) =>
     constructionRead(name, args.data, (signal) => online({ ...args, signal }), args.data.catalogueId, args.signal, serverTimeoutMs)
 
-/** A unit's loadouts as a stream of candidate batches, searched on this device when it has the data, otherwise by the server. */
+/** Searched on this device when it has the data, otherwise by the server. */
 export const loadoutSearch = async (
   input: {
     catalogueId: string
@@ -41,7 +41,6 @@ export const loadoutSearch = async (
     body: JSON.stringify(input),
   })
 
-/** Prepares a faction's units on the device ahead of the roster that will list them. */
 export const prepareFactionUnits = (catalogueId: string) => prepareDeviceConstruction(catalogueId, true)
 
 export const priceRoster = read('priceRoster', (args) => server.priceRoster(args))
@@ -75,9 +74,8 @@ function unitsFor(catalogueId: string | undefined) {
   return held
 }
 /**
- * A combatant read, answered by the server, which joins VS Data's saves itself, or else on this device, whose answer
- * this joins them to. A battle's army asks the server first, which answers it as the battle froze it, so the device
- * answers it only when the server can't.
+ * The server joins VS Data's saves itself, while a device's answer is joined to them here; a battle's army asks the
+ * server first, as only it has the army the battle froze.
  */
 const SERVED = Symbol('served')
 const combatantRead =
@@ -100,16 +98,16 @@ const combatantRead =
       ? { answer: answer[SERVED], local: false }
       : { answer: answer as T, local: true }
   }
-// The server says whether the battle's freeze of the army is still to come apart from the units (`freezeStatus`), where
-// this tab asks; a server older than that, as one replica of a rolling deploy can be, and the device answer them bare.
+// `freezeStatus` asks whether the battle's freeze is still to come; an older server in a rolling deploy, and the
+// device, answer the units bare.
 const readCombatant = combatantRead('combatantDatasheet', (args) =>
   server.combatantDatasheet({ ...args, data: { ...args.data, freezeStatus: true } }),
 )
 const withStatus = (answer: Awaited<ReturnType<typeof server.combatantDatasheet>>) =>
   answer && typeof answer === 'object' && 'combatant' in answer ? answer : { combatant: answer, pending: undefined }
 /**
- * A combatant read with whether it is a battle's army this device answered for the server, which a reader keeps only
- * briefly, and whether the server said the battle's freeze of it is still to come (`pending`), which only it knows.
+ * `pending`, that the battle's freeze is still to come, is only the server's to say; a device's answer for a battle's
+ * army is one a reader keeps only briefly.
  */
 export const combatantDatasheetRead = async (args: Parameters<typeof readCombatant>[0]) => {
   const { answer, local } = await readCombatant(args)

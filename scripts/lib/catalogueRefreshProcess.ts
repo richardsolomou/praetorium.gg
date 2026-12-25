@@ -8,10 +8,7 @@ import { holdCatalogueCache, retainedCatalogueCache, pruneCatalogueCaches } from
 
 const execute = promisify(execFile)
 
-/**
- * Resolves once a first catalogue is live, failing after `firstCatalogueMs`. With `followUpstream`, later refreshes follow
- * the sources' upstream branches in the background; without it, the first catalogue, the checkout's pin, is the only one.
- */
+/** Without `followUpstream` the first catalogue, the checkout's pin, is the only one. */
 export async function startCatalogueRefresh(
   buildDirectory: string,
   dataDirectory: string,

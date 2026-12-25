@@ -22,14 +22,14 @@ const battleSnapshot = z.object({
       operationId: z.uuid().optional(),
     }),
   ),
-  /** Set only on a battle read by its token that an administrator keeps off the leaderboard. */
+  /** Set only on a battle read by its token. */
   keptOff: z.literal(true).optional(),
-  /** Set only on a battle read by its token that came from another tracker. */
+  /** Set only on a battle read by its token. */
   imported: z.literal(true).optional(),
 })
 /**
- * A log `battleLog` has just read in this process, which parsed every stored command and left out any it couldn't. Only for
- * answers that come straight from it: a saved action's can come from its stored receipt, so those are parsed.
+ * `battleLog` in this process has already parsed every command; only for answers straight from it, since a saved action's can
+ * come from its stored receipt.
  */
 const readLog = z.custom<LoggedCommand[]>(Array.isArray, 'battle log')
 const readSnapshot = battleSnapshot.extend({ log: readLog })
@@ -56,7 +56,7 @@ const battleFeedResult = z.object({
       seats: battleSnapshot.shape.seats,
       digest: battleDigestRow,
       at: z.number().int(),
-      /** Its `battle_changes` revision (`battleChangesRevision`); absent from a page the previous release cached. */
+      /** Absent from a page an earlier release cached. */
       revision: z.number().int().nonnegative().optional(),
     }),
   ),
@@ -86,7 +86,6 @@ export function withBattles<B extends ProductBase>(Base: B) {
       return this.read('battle_changes', [after], z.object({ cursor: z.number().int().nonnegative(), battleIds: z.array(z.string()) }))
     }
 
-    /** The revision every battle change moves (`battleChanges`). */
     async battleChangesRevision() {
       return this.read('battle_changes_revision_now', [], z.number().int().nonnegative())
     }
@@ -103,7 +102,7 @@ export function withBattles<B extends ProductBase>(Base: B) {
       )
     }
 
-    /** Each battle's revision `playedBattlesForOperator` would give now, for those whose stored summary tells. */
+    /** For the battles whose stored summary tells, the revision `playedBattlesForOperator` would give now. */
     async playedRevisionsForOperator(battleIds: readonly string[], viewerId: string | null) {
       return this.read(
         'played_revisions_for_operator',
@@ -181,17 +180,14 @@ export function withBattles<B extends ProductBase>(Base: B) {
       )
     }
 
-    /** Stores the freeze cache's copy of an army fielded without a freeze; see `store_combat_freeze`. */
     async storeCombatFreeze(battleId: string, rosterSeq: number, frozen: FrozenCombat) {
       return this.read('store_combat_freeze', [battleId, rosterSeq, JSON.stringify(frozen)], z.enum(['stored', 'skipped', 'over-budget']))
     }
 
-    /** Refuses a pending freeze for good; see `refuse_combat_freeze`. */
     async refuseCombatFreeze(battleId: string, rosterSeq: number) {
       await this.call('refuse_combat_freeze', [battleId, rosterSeq])
     }
 
-    /** The freeze cache's row for the army fielded at `rosterSeq`: its status and, once stored, its freeze; or null. */
     async combatFreeze(battleId: string, rosterSeq: number) {
       const row = await this.read(
         'combat_freeze',
@@ -201,7 +197,6 @@ export function withBattles<B extends ProductBase>(Base: B) {
       return row && { status: row.status, frozen: row.body === null ? null : frozenCombatSchema.parse(JSON.parse(row.body)) }
     }
 
-    /** The pending freezes after the key `after`, or one battle's; see `pending_combat_freezes`. */
     async pendingCombatFreezes(page: { after?: string; limit?: number; battleId?: string }) {
       return this.read(
         'pending_combat_freezes',
@@ -210,7 +205,6 @@ export function withBattles<B extends ProductBase>(Base: B) {
       )
     }
 
-    /** Puts off a pending freeze this worker's catalogue can't do, refusing it a day on; see `defer_combat_freeze`. */
     async deferCombatFreeze(battleId: string, rosterSeq: number, now: number) {
       return this.read('defer_combat_freeze', [battleId, rosterSeq, now], z.enum(['deferred', 'refused', 'skipped']))
     }
@@ -223,7 +217,7 @@ export function withBattles<B extends ProductBase>(Base: B) {
       return (await this.read('battle_by_invite', [link], battleSnapshot.nullable())) ?? undefined
     }
 
-    /** The battle a guest seat's link was made for, which the link now opens to watch since guests no longer join. */
+    /** Guests no longer join, so the link opens the battle to watch. */
     async battleTokenByGuestInvite(link: string) {
       return (await this.read('guest_seat_by_invite', [link], z.object({ token: z.string() }).nullable()))?.token ?? null
     }
@@ -241,8 +235,8 @@ export function withBattles<B extends ProductBase>(Base: B) {
     }
 
     /**
-     * Creates a battle copied from another tracker, or settles the player into the copy another
-     * import of the same game already made: `imported`, else `claimImportedBattle`'s answer.
+     * Settles the player into the copy another import of the same game already made, answering as `claimImportedBattle` does, or
+     * `imported` for a new one.
      */
     async importBattle(input: {
       id: string
@@ -261,8 +255,8 @@ export function withBattles<B extends ProductBase>(Base: B) {
     }
 
     /**
-     * `expectedLink`, when given, refuses the link unless `externalAccountLinkState` still reads exactly that.
-     * Returns the ids on `source` of the copied battles the link seated the player in.
+     * `expectedLink`, when given, refuses the link unless `externalAccountLinkState` still reads exactly that; returns the ids on
+     * `source` of the copied battles the link seated the player in.
      */
     async linkExternalAccount(input: {
       source: ImportSource
@@ -274,7 +268,6 @@ export function withBattles<B extends ProductBase>(Base: B) {
       return this.read('link_external_account', [JSON.stringify(input)], z.array(z.string()))
     }
 
-    /** The account's link revision, who holds it, which account on `source` `userId` holds, each null for none, and that one's revision. */
     async externalAccountLinkState(source: ImportSource, playerId: string, userId: string): Promise<ExternalLinkState> {
       return this.read('external_account_link_state', [source, playerId, userId], externalLinkState, false)
     }
@@ -287,7 +280,6 @@ export function withBattles<B extends ProductBase>(Base: B) {
       )
     }
 
-    /** A battle's seats without its log. */
     async battleSeatsByToken(token: string) {
       return (await this.read('battle_seats_by_token', [token], battleSnapshot.pick({ battle: true, seats: true }).nullable())) ?? undefined
     }
@@ -340,7 +332,7 @@ export function withBattles<B extends ProductBase>(Base: B) {
       return this.read('battle_cards_for_operator', [battleIds], battleFeedResult.shape.battles)
     }
 
-    /** Any battle, whoever opened it; the creator check in `deleteBattle` is the player's rule, not an administrator's. */
+    /** The creator check in `deleteBattle` is the player's rule, not an administrator's. */
     async deleteBattleForOperator(battleId: string) {
       return this.read('delete_battle_for_operator', [battleId], z.boolean())
     }
@@ -361,7 +353,10 @@ export function withBattles<B extends ProductBase>(Base: B) {
         recordedAt?: number
         /** The battle as the caller already read it; the product database still checks the sequence when it appends. */
         snapshot?: Pick<z.infer<typeof battleSnapshot>, 'seats' | 'log'>
-        /** Whether the caller believes `userId` runs the battle's event; it only names a refusal, and the product database decides. */
+        /**
+         * Whether the caller believes `userId` runs the battle's event; it only names a refusal, and the product database
+         * decides.
+         */
         organizer?: boolean
       },
       validateState?: (state: ReturnType<typeof reduceBattle>) => Refusal | null,
@@ -395,8 +390,7 @@ export function withBattles<B extends ProductBase>(Base: B) {
         ...(freezePending ? { freezePending } : {}),
       }
       if (result.outcome !== 'refused') return { result, log, ...application }
-      // The product database answers with a message only, so the code is read from the
-      // same rules over the log it refused against, before the resolver touched any state.
+      // The product database answers with a message only, so the code comes from the same rules over the log it refused against.
       const queued = queuedOperation(input.operationId ? { fingerprint: input.fingerprint } : undefined, input.expectedSeq, command.kind)
       const code =
         (result.reason === FIXTURE_GROUP_LOCKED ? 'league-group-locked' : undefined) ??

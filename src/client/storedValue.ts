@@ -2,17 +2,13 @@ import { useSyncExternalStore } from 'react'
 import type { z } from 'zod'
 
 const STORED_VALUE_EVENT = 'praetorium-stored-value'
-/** What this page wrote, which stays readable when browser storage refuses a write. */
+/** Stays readable when browser storage refuses a write. */
 const written = new Map<string, string | null>()
 
-/** Keys this page keeps to itself rather than browser storage, so a reload forgets them. */
 const pageOnly = new Set<(key: string) => boolean>()
 const keptInPage = (key: string) => [...pageOnly].some((test) => test(key))
 
-/**
- * Keeps every key `test` accepts in this page's memory alone, never in browser storage, so a reload forgets them. The
- * returned function forgets them sooner, such as when the screen writing them starts over.
- */
+/** Never written to browser storage, so a reload forgets them; the returned function forgets them sooner. */
 export function keepInPage(test: (key: string) => boolean) {
   pageOnly.add(test)
   return () => {
@@ -31,10 +27,7 @@ export function readStoredValue(key: string) {
   }
 }
 
-/**
- * Stores `value`, or removes the entry for null, and says whether it was kept as asked: false only when browser storage
- * refused it. A key `keepInPage` holds is kept as asked, in this page alone, so its callers warn of nothing.
- */
+/** Null removes the entry; false only when browser storage refused it, while a `keepInPage` key counts as kept. */
 export function writeStoredValue(key: string, value: string | null) {
   written.set(key, value)
   let kept = true
@@ -52,7 +45,7 @@ export function writeStoredValue(key: string, value: string | null) {
   return kept
 }
 
-/** Calls `changed` after any stored value changes, in this tab or another. */
+/** In this tab or another. */
 export function subscribeStoredValues(changed: () => void) {
   const fromOtherTab = (event: StorageEvent) => {
     if (event.key !== null) written.delete(event.key)
@@ -66,7 +59,7 @@ export function subscribeStoredValues(changed: () => void) {
   }
 }
 
-/** A browser storage entry as rendering state: null on the server and while hydrating, then current in every tab. */
+/** Null on the server and while hydrating. */
 export function useStoredValue(key: string) {
   return useSyncExternalStore(
     subscribeStoredValues,
@@ -75,7 +68,7 @@ export function useStoredValue(key: string) {
   )
 }
 
-/** A stored JSON value that `schema` accepts, or null when it is missing, malformed or of another shape. */
+/** Null when the value is missing, malformed or of another shape. */
 export function parseStored<Schema extends z.ZodType>(schema: Schema, raw: string | null): z.output<Schema> | null {
   if (raw === null) return null
   try {
@@ -86,7 +79,7 @@ export function parseStored<Schema extends z.ZodType>(schema: Schema, raw: strin
   }
 }
 
-/** A value stored for this tab, or null on the server or when storage refuses to be read. */
+/** Null on the server or when storage refuses to be read. */
 export function readSessionValue(key: string) {
   if (typeof window === 'undefined') return null
   try {
@@ -96,7 +89,7 @@ export function readSessionValue(key: string) {
   }
 }
 
-/** Stores a value for this tab, or removes it for null; a refused write only costs the tab that memory. */
+/** Null removes the entry; a refused write only costs the tab that memory. */
 export function writeSessionValue(key: string, value: string | null) {
   try {
     if (value === null) sessionStorage.removeItem(key)

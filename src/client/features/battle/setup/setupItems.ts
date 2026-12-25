@@ -14,20 +14,17 @@ export type SetupItem = {
   /** Names its row, and the dialog the row opens. */
   id: string
   kind: 'place' | 'army' | 'missions' | 'battlefield' | 'attacker' | DeployStep
-  /** The side whose card holds it on a wide screen; absent for what the table shares. */
   side?: number
-  /** Whose army it is. */
   playerId?: string
   done: boolean
   /** What has to be in before it can be answered, as the row reads it. */
   waits?: string
-  /** The table has to settle something first, as the row reads it. */
   owed?: string
 }
 
 /**
- * What the battle has and may still take. A view an older server drew, or a device cached before the field existed, says
- * less, so it is read as that server's rules had it: everything open until the battle begins, and nothing after.
+ * A view from an older server, or cached before the field existed, is read as that server's rules had it:
+ * everything open until the battle begins, and nothing after.
  */
 export function setupStanding(view: SetupView, table: readonly Side[]): BattleSetupStanding {
   if (view.setup) return view.setup
@@ -94,7 +91,6 @@ export const scoredByHandForNow = (view: Pick<BattleView, 'settings'>) => view.s
 /** Said wherever the missions wait on an army's rules, which the Missions dialog loads again. */
 export const RULES_FAILED = 'The armies’ rules didn’t load, so the mission cards can’t be dealt yet'
 
-/** What a side has to settle before its missions can be dealt, as its row reads it. */
 function missionsOwed(standing: BattleSetupStanding, table: readonly Side[], picksPrimary: boolean, primaryShared: boolean) {
   const named = (index: number) => sideName(table.find((side) => side.index === index) ?? { armies: [] })
   const undecided = standing.sides.find((side) => side.disposition === 'missing' && side.maySetDisposition)
@@ -109,8 +105,8 @@ function missionsOwed(standing: BattleSetupStanding, table: readonly Side[], pic
 }
 
 /**
- * Everything the battle can still use, in the order the table fills it in: each side's players and armies, then what both
- * share. A battle that plays no mission pack is scored by hand for good, so it asks for no missions, map or attacker.
+ * In the order the table fills it in; a battle that plays no mission pack is scored by hand for good, so
+ * it asks for no missions, map or attacker.
  */
 export function setupItems(
   view: SetupView,
@@ -130,7 +126,6 @@ export function setupItems(
     battlefieldMoved?: boolean
     /** Each side picks its primary itself, as on Combat Patrol. */
     picksPrimary?: boolean
-    /** The twist gives both sides one primary nobody has settled yet. */
     primaryShared?: boolean
     /** This device chose to keep scoring by hand, so missions that could be dealt are nothing left to do. */
     handScoring?: boolean
@@ -154,8 +149,8 @@ export function setupItems(
     )
     const open = held.filter((seat) => seat.playerId === null).length
     const duel = !view.settings.teamBattle
-    // In a duel the opponent is a part of its own beside their army; an ally or a team's opponents bring theirs as they join,
-    // and a reader with no side of their own, as a referee, has no opponent.
+    // An ally or a team's opponents bring their armies as they join, and a reader with no side, as a
+    // referee, has no opponent.
     const place: SetupItem[] =
       open || (duel && yours && side !== viewerSide) ? [{ id: `place-${side}`, kind: 'place', side, done: !open }] : []
     const unseated: SetupItem[] =
@@ -204,5 +199,4 @@ export function setupItems(
 
 export const leftToSetUp = (items: readonly SetupItem[]) => items.filter((item) => !item.done).length
 
-/** The first thing the table can answer now, which the screen marks as next. */
 export const nextItem = (items: readonly SetupItem[]) => items.find((item) => !item.done && !item.waits)

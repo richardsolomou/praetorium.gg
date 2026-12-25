@@ -1,17 +1,12 @@
 import type { OnboardingTarget } from '../onboardingTargets'
 
-/** One option card. `count` and `detail` are both optional: some choices need neither. */
 export type ChoiceOption<T extends string> = { value: T; name: string; count?: string; detail?: string }
 
 const COLUMNS: Record<number, string> = { 1: 'grid-cols-1', 2: 'grid-cols-2', 3: 'grid-cols-3' }
 const WIDE_COLUMNS: Record<number, string> = { 2: 'sm:grid-cols-2', 3: 'sm:grid-cols-3' }
 
 /**
- * A small set of options laid out as cards, one of them pressed, or none while `value` is null and nothing is chosen yet.
- *
- * By default the whole set sits across one row from `sm` and stacks below it, so a set
- * of three is never two cards and an orphan. `columns` fixes the grid at every width
- * instead, for cards short enough to sit across a phone, or one per row for a narrow column.
+ * One row from `sm` by default so three cards never leave an orphan; `columns` fixes the grid at every width instead.
  */
 export function Choice<T extends string>({
   label,

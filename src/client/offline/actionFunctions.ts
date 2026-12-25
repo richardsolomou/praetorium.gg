@@ -62,17 +62,16 @@ export const wishlistSuggestions = () => cachedRead(wishlistSuggestionsKey(), ()
 export const ownRosterSuggestions = () => cachedRead(ownRosterSuggestionsKey(), () => server.ownRosterSuggestions())
 export const recentMatchups = () => accountRead(recentMatchupsKey(), () => server.recentMatchups())
 export const abilityReminders = () => accountRead(abilityRemindersKey(), () => server.abilityReminders())
-/** The alerts a list fielded on this device carries: the ones it last read or set, and none if it never read them. */
+/** None if this device never read them. */
 export const savedAbilityReminders = async () => (await localDocument<AbilityReminder[]>(queryResource(abilityRemindersKey()))) ?? []
 export const playerDefaults = () => accountRead(playerDefaultsKey(), () => server.playerDefaults())
-/** This device's saved tags, or, when it saved only folders before tags, those folders as tags. */
+/** A device that saved only folders, before tags, reads those as tags. */
 const savedRosterTags = async () => {
   const tags = await localDocument<RosterTags>(queryResource(rosterTagsKey()))
   if (tags) return tags
   const folders = await localDocument<unknown>(queryResource(['roster-folders']))
   return folders ? tagsFromFolders(folders) : undefined
 }
-/** A failed read answers this account's saved tags when the device holds them, so the library keeps its tags. */
 export const rosterTags = async () => {
   try {
     return await accountRead(rosterTagsKey(), () => server.rosterTags())
@@ -160,7 +159,7 @@ function deferredForAccount(waitForSync = true) {
   }
 }
 
-/** Queues an edit to an account document, made on whatever this device holds of it when the edit is stored. */
+/** The change is made on whatever this device holds of the document when the edit is stored. */
 async function queueEdit<Saved>(
   defer: ReturnType<typeof deferredForAccount>,
   kind: OfflineActionKind,
@@ -254,7 +253,7 @@ export async function setCollectionWanted(
   if (!localEngine()) return server.setCollectionWanted(args)
   await queueEdit(defer, 'setCollectionWanted', args.data, collectionWishesKey(), collectionWishes, (saved) => withWanted(saved, args.data))
 }
-/** Moves wanted models onto the shelf as one saved action, refused here when it would lose a model as the server refuses it. */
+/** Refused here when it would lose a model, as the server refuses it. */
 export async function moveCollectionWishes(
   args: Parameters<typeof server.moveCollectionWishes>[0],
 ): ReturnType<typeof server.moveCollectionWishes> {
@@ -271,8 +270,8 @@ export async function moveCollectionWishes(
   const onShelf = owned.includes(input.entryId) ? (counts[input.entryId] ?? 1) : 0
   const moved = wishMove({ onShelf, wanted: wishes[input.entryId] ?? 0 }, input.models)
   if ('refusal' in moved) throw new Error(moved.refusal)
-  // Queued on the wishlist so later wishlist edits, built on the lowered count, wait behind it and go with it when it is
-  // discarded. That order needs no field an older mobile shell would drop from the saved queue.
+  // Queued on the wishlist so later wishlist edits wait behind it and are discarded with it, an order that needs no
+  // field an older mobile shell would drop.
   await queueLocal('moveCollectionWishes', { input, identifiers: {} }, wishesResource, {
     owner,
     update: (current) => withWanted((current as typeof wishes | undefined) ?? wishes, { entryId: input.entryId, wanted: moved.wanted }),
@@ -356,7 +355,7 @@ export async function changeRosterTags(args: Parameters<typeof server.changeRost
   const change = offlineActionSchemas.changeRosterTags.parse(input)
   const resource = queryResource(rosterTagsKey())
   const saved = (await savedRosterTags()) ?? NO_ROSTER_TAGS
-  // The server applies the change to what it holds then, so the tags kept here only show it until the next read.
+  // The server applies the change to what it holds then, so these tags only show it until the next read.
   await defer('changeRosterTags', change, resource, undefined, {
     update: (current) => applyRosterTagChange((current as RosterTags | undefined) ?? saved, change),
   })
@@ -639,7 +638,7 @@ export async function sealedEventBattleOptions(
     try {
       return await server.sealedEventBattleOptions(args)
     } catch {
-      /* Fall back to the saved copies. */
+      /* The saved copies below answer instead. */
     }
   const owner = localOwner()!
   const sealedEvents = await listSealedEvents()

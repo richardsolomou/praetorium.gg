@@ -2,11 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { build } from 'vite'
 
-/**
- * The repository files each of `entries` imports, directly or through other repository files,
- * relative to `root`. Packages are left out, so only the repository's own graph is resolved.
- * A file in `stop` is left out along with whatever only it imports.
- */
+/** Relative to `root`, without packages; a file in `stop` is left out along with whatever only it imports. */
 export async function importClosures(directory: string, entries: readonly string[], stop: ReadonlySet<string> = new Set()) {
   // Resolved ids follow symlinks, as from `/tmp` to `/private/tmp`.
   const root = fs.realpathSync(directory)

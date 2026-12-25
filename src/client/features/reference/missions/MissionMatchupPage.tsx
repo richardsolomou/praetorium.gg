@@ -65,11 +65,7 @@ export function MissionMatchupPage({ packId, you, opponent }: { packId: string; 
         <BackLink to="/missions/$packId" params={{ packId }}>
           {pack.name}
         </BackLink>
-        {/*
-         * Each side's actions sit in its own column under its own scoring: a matchup's two
-         * missions can ask for the same action, and an action shown under the wrong side is
-         * worse than one a player has to look across the page for.
-         */}
+        {/* Each side's actions sit under its own scoring, because both missions can ask for the same action. */}
         <div className="grid items-start gap-6 md:grid-cols-2">
           {sides.map((side) => (
             <section key={side.seat} id={`mission-${side.mission.id}`} className="scroll-mt-header space-y-3">
@@ -160,11 +156,9 @@ type LayoutTile = {
   label: string
 }
 
-/** A layout's tile: a button that opens it full size, here and in the roster's deployment planner. */
 export const TERRAIN_LAYOUT_TILE =
   'group flex h-full w-full flex-col border-b border-edge bleed-px-0 py-3 text-left focus-visible:ring-2 focus-visible:ring-info focus-visible:outline-none'
 
-/** What a layout's tile shows: its letter, its deployment and the board at a glance. */
 export function TerrainLayoutFace({ layout, deployment, templates, label, description }: LayoutTile & { description: string }) {
   return (
     <>

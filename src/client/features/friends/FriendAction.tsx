@@ -6,10 +6,7 @@ import { acceptFriend, requestFriend } from '../../functions'
 import { friendshipsQuery } from '../../queries'
 import { refreshFriends } from './refreshFriends'
 
-/**
- * The one step towards being friends with someone the player just played: ask, answer their request, or see it is
- * already asked. Nothing once they are friends, or while the connections are still loading.
- */
+/** Nothing once they are friends, or while the connections are still loading. */
 export function FriendAction({ person, event }: { person: { id: string; name: string }; event: string }) {
   const queryClient = useQueryClient()
   const { data } = useQuery(friendshipsQuery())

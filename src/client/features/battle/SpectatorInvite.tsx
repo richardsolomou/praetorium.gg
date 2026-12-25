@@ -16,11 +16,8 @@ import { dismissSpectatorInvite, spectatorInviteOffer, spectatorInviteSuppressed
 const ACTION = 'max-sm:h-11'
 
 /**
- * A way into the product for someone watching a battle they are not seated in.
- *
- * It sits in the page flow, so it never covers the scoreboard or the timeline. The
- * server draws it for a signed-out reader, who is most of the audience, so it does
- * not push the page down after hydration; a dismissal is read in the browser only.
+ * In the page flow and drawn by the server for a signed-out reader, most of the audience, so it never
+ * covers the scoreboard nor pushes the page down after hydration; a dismissal is read in the browser only.
  */
 export function SpectatorInvite({ view, className }: { view: BattleView; className?: string }) {
   const seated = takesPart(view)
@@ -68,7 +65,6 @@ export function SpectatorInvite({ view, className }: { view: BattleView; classNa
               Start a battle
             </Link>
           ) : null}
-          {/* Creating a battle needs an account, so a signed-out reader signs up on the way to it. */}
           {me ? null : (
             <Link
               to="/sign-in"

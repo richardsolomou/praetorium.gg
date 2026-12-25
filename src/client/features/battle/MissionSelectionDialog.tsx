@@ -117,9 +117,9 @@ export function MissionSelectionDialog({
     ...(maintainControl ? (centralObjectives ?? manualObjectives) : [...(placementCopy?.terrain ? [] : objectives), ...manualObjectives]),
   ].filter((candidate) => !marked.has(candidate.key) && (maintainControl || !ownHomeObjectives.has(candidate.key)))
   const consecrating = choice.kind === 'consecrate'
-  // A battlefield chosen without a Defender has zones but no owner for them, so nothing is left out as a home objective
-  // and a note asks the player to skip their own. While the deployment reference is still loading the player can name
-  // objectives by hand, so the note stays until a loaded deployment shows no zones.
+  // A battlefield chosen without a Defender has zones but no owner, so nothing is left out as a home
+  // objective; while the reference loads the player can name objectives by hand, so the note stays until a
+  // loaded deployment shows no zones.
   const homeZoneUnknown = Boolean(
     !attacker &&
     view.deploymentId &&

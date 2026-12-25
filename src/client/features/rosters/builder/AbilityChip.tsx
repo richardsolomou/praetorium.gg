@@ -9,9 +9,8 @@ const CHIP =
   'chip inline-flex min-h-6 max-w-full items-center gap-1 py-0.5 text-left leading-none whitespace-normal outline-none focus-visible:ring-2 focus-visible:ring-primary'
 
 /**
- * An ability while its player customises the unit or the weapon that has it: a tap takes it away, and one taken away stays
- * struck through where it was, to put back. One button in both states, so it keeps the focus. `added` marks one the
- * datasheet doesn't print.
+ * One button in both states so it keeps the focus, with one taken away staying struck through in place; `added` marks
+ * one the datasheet doesn't print.
  */
 export function AbilityChip({
   name,
@@ -47,9 +46,8 @@ export function printedAbilities({ abilities, removedAbilities = [] }: Pick<Data
 }
 
 /**
- * How a unit's printed abilities read as its player's customisation has them: which are taken away, and while customising
- * (`onChange`) a chip in place of each name that can be. While customising, a tap shows from the customisation itself,
- * before the datasheet is read again; to a reader, from the sheet.
+ * While customising (`onChange`), read from the customisation itself, so a tap shows before the datasheet is read again;
+ * to a reader, from the sheet.
  */
 export function abilityRemoval(
   written: { custom: CustomUnit; onChange?: (custom: CustomUnit) => void } | undefined,

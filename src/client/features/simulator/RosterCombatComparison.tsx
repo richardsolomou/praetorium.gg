@@ -36,9 +36,7 @@ export type RosterCombatSource = {
   id: string
   label: string
   catalogueId?: string
-  /** Whose lists these are, shown by face in the pickers. */
   owners?: readonly RosterOwner[]
-  /** The picker heading it is listed under, when it is not one of the player's own. */
   group?: string
   load: (signal: AbortSignal) => Promise<readonly CombatRoster[]>
 }
@@ -78,18 +76,15 @@ export function RosterCombatComparison({
   /** Keeps the benchmark targets in page memory, under a key the sample battle forgets. */
   ephemeral?: boolean
   /**
-   * A unit-against-unit matchup, shown in place of the table while neither side holds more than one unit. Either side
-   * can field one unit on its own, from any datasheet or roster; the unit matchup's own pickers choose each side, so the
-   * sides row is left out of it.
+   * Shown in place of the table while neither side holds more than one unit; the unit matchup's own
+   * pickers choose each side, so the sides row is left out of it.
    */
   units: {
     matchup: ReactNode
     active: boolean
     onActiveChange: (active: boolean) => void
     fielding: UnitSources & {
-      /** The unit each side fields in the unit matchup, or the empty single unit. */
       sides: readonly [string, string]
-      /** Shows the unit matchup with these units. */
       field: (attacker: string, defender: string) => void
     }
   }
@@ -384,8 +379,8 @@ export function RosterCombatComparison({
   const waitingForAccount = me.isPending
   const benchmarkIndex = usingCatalogue ? catalogue.data : undefined
   const waitingForBenchmarks = usingBenchmarks && !targetsLoaded
-  // The saved list arriving restarts a run only when it holds a chosen roster, so a matchup without one is not computed twice.
-  // A held roster, such as the one being edited, is fielded as given, so its saved copy changing restarts nothing.
+  // The saved list arriving restarts a run only when it holds a chosen roster, so a matchup without one is
+  // not computed twice; a held roster is fielded as given, so its saved copy changing restarts nothing.
   const heldKeys = new Set(context?.rosters.flatMap(({ key, roster }) => (roster ? [key] : [])))
   const savedVersions = JSON.stringify(
     (saved.data ?? [])
@@ -393,9 +388,8 @@ export function RosterCombatComparison({
       .map((source) => [source.id, source.updatedAt]),
   )
   /*
-   * A change to the matchup's inputs shows that matchup again: from the cache while browsing, or computed while a
-   * battle's lists are live. The reset happens while rendering, as React describes for state that follows other
-   * values, and the effect below only starts the work.
+   * Reset while rendering, as React describes for state that follows other values: from the cache while
+   * browsing, or computed while a battle's lists are live.
    */
   const restoreInputs = [
     liveKey,

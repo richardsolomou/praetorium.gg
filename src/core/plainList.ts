@@ -1,11 +1,11 @@
 import { GAME_SIZES } from './battleFormat'
 import { addCountedPieces, defaultListName, listedPieces, WTC_SECTION, type TextRoster, type TextRosterUnit } from './textRoster'
 
-/** The official app's unit sections in French, with or without their accents. */
+/** With or without their accents. */
 const FRENCH_SECTION =
   /^(?:UNIT[ÉE]S ATTACH[ÉE]ES?|PERSONNAGES?|H[ÉE]ROS [ÉE]PIQUES?|LIGNE|TRANSPORTS? ASSIGN[ÉE]S?|AUTRES UNIT[ÉE]S?|AUTRES FICHES TECHNIQUES?|UNIT[ÉE]S ALLI[ÉE]ES?)$/iu
 const detachmentHeading = /^D[ÉE]TACHE?MENTS?(?: ?:)?$/iu
-/** Each battle size by the names players write it under, in English and French. */
+/** Under the names players write, in English and French. */
 const SIZE_NAMES: readonly [RegExp, (typeof GAME_SIZES)[number]['name']][] = [
   [/^King of the Colosseum$/i, 'King of the Colosseum'],
   [/^Incursion$/i, 'Incursion'],
@@ -45,15 +45,8 @@ function battleSize(text: string) {
 }
 
 /**
- * A list a player typed by hand, or had written for them, under the official app's unit sections in English or French,
- * as shared in a message: "CHARACTERS" over "- Lokhust Lord (Warlord) – 80 pts", with its enhancement and counted
- * wargear on deeper bullets or its wargear after a dash, as "Tomb Blades (5) – 4 Particle beamers". Above the units it
- * can name its faction and detachment, as "NECRONS – PANTHEON OF WOE" or a line each, a "DETACHMENT" heading over the
- * detachment, and its battle size with its points or force disposition, as "Force de frappe – Take and Hold". Names can be
- * French, which the importer matches through the catalogue's translations.
- *
- * A list with no section heading is read too, where a battle size stands above units that each print their points in
- * brackets, as "20 Termagants (120 points)". An unpriced line among those is the unit's above it, or is reported.
+ * A list typed by hand under the official app's section headings, or with none where a battle size stands above units that
+ * print their points in brackets; French names are matched through the catalogue's translations.
  */
 export function fromPlainListText(input: string): TextRoster | null {
   const lines = input
@@ -156,19 +149,17 @@ export function fromPlainListText(input: string): TextRoster | null {
   }
 }
 
-/** A battle size line split at its first spaced dash, its points read alike in brackets, as "Strike Force (2000 Points)". */
+/** Points in brackets read alike, as "Strike Force (2000 Points)". */
 const sizeParts = (text: string) => splitAtDash(text.replace(bracketedPrice, ' – $1 pts'))
 
-/** A line split at its first spaced dash, or whole. */
 function splitAtDash(text: string, separator = dash): [string, string | undefined] {
   const at = text.search(separator)
   return at < 0 ? [text, undefined] : [text.slice(0, at), text.slice(at + 3)]
 }
 
 /**
- * "Immortals (10) – 140 pts", "Lokhust Lord (Warlord)", "Tomb Blades (5) – 4 Particle beamers, 1 Shield vanes" or both,
- * as "Tomb Blades (5) – 125 pts – 4 Particle beamers", or an enhancement after the price, as "Lokhust Lord – 80 pts –
- * Enhancement: Demanding Leader". A number before the name, as "20 Termagants" or "2 Exocrine", is left as `count`.
+ * Reads "Tomb Blades (5) – 125 pts – 4 Particle beamers" with any part missing, or an enhancement after the price; a number
+ * before the name, as "20 Termagants" or "2 Exocrine", is left as `count`, since it may be models or units.
  */
 function unitOf(line: string): TextRosterUnit | null {
   const priced = line.match(trailingPrice)
@@ -208,13 +199,12 @@ function unitOf(line: string): TextRosterUnit | null {
   return unit
 }
 
-/** The enhancement a text names, as "Amélioration : Demanding Leader – 10 pts", without its cost. */
 function enhancementOf(text: string) {
   const named = text.match(enhancement)?.[1]
   return named ? { name: `Enhancements: ${named.replace(enhancementCost, '').trim()}`, count: 1 } : null
 }
 
-/** Reads a line under a unit, its enhancement, its counted wargear or that it is the Warlord; false for anything else. */
+/** False for a line that is no enhancement, counted wargear or Warlord mark. */
 function underUnit(unit: TextRosterUnit, line: string) {
   const enhanced = enhancementOf(line)
   if (enhanced) unit.selections.push(enhanced)
@@ -224,10 +214,7 @@ function underUnit(unit: TextRosterUnit, line: string) {
   return true
 }
 
-/**
- * Listed wargear, each piece's count read with or without its "x", as "4x Multi-meltas and 1x Shield vanes". French joins a
- * counted piece with "et", as "4 multi-rayonneurs et 1 Ailettes de bouclier", which only a number after it splits.
- */
+/** Counts read with or without an "x"; French joins pieces with "et", which only a number after it splits. */
 const pieces = (text: string) =>
   listedPieces(text)
     .flatMap((part) => part.split(/\s+et\s+(?=\d)/i))

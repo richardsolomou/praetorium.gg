@@ -22,7 +22,6 @@ type Props = {
   label: string
 }
 
-/** A table's battlefield: what everyone sees ahead of the game, and where the organizer picks or rolls it. */
 export function TableBattlefield({ sealedEvent, token, round, table, canChange, label }: Props) {
   const [open, setOpen] = useState(false)
   const { defaultMissionPackId: missionPackId } = useStartBattle()

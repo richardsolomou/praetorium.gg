@@ -14,10 +14,7 @@ import { type ReadRoster, sheetRuleOwner, usePhaseSheet } from './useRosterReadi
 
 const NO_ENTRIES: readonly SheetEntry[] = []
 
-/**
- * The phase sheet on paper, through the battle reference pack's page. Paper opens no row, so a rule its few words don't
- * hold whole prints its summary, once: a later phase that names it again points back to where it is.
- */
+/** Paper opens no row, so a rule its few words don't hold prints its summary once, and a later phase that names it points back. */
 export function PhaseSheetPrint({
   roster,
   title,
@@ -27,7 +24,6 @@ export function PhaseSheetPrint({
 }: {
   roster: ReadRoster
   title: string
-  /** The list in a line: its faction, Detachments and points. */
   facts: string
   warning?: string
   onClose: () => void

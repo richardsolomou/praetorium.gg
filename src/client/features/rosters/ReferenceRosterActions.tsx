@@ -23,7 +23,6 @@ import { Problem } from '../../components/Problem'
 const NO_DETACHMENTS: string[] = []
 const loadRosterSetup = () => import('./RosterSetupDialog').then((module) => module.RosterSetupDialog)
 
-/** The roster setup with a reference page's faction, and maybe its detachment, already chosen. */
 function StartRosterDialog({
   open,
   onOpenChange,
@@ -70,10 +69,7 @@ function StartRosterDialog({
   )
 }
 
-/**
- * A faction or detachment page's way into the builder: a new roster with this faction, and maybe this detachment, already chosen.
- * `closing` is the offer at the end of a page, counted apart from the one in its header.
- */
+/** `closing` is the offer at the end of a page, counted apart from the one in its header. */
 export function StartRoster({
   faction,
   detachmentId,
@@ -113,12 +109,8 @@ export function StartRoster({
 }
 
 /**
- * A datasheet page's way into the builder: a roster that can take the unit, or a new one.
- * `closing` is the offer at the end of the page, counted apart from the one in its header.
- *
- * Which rosters can take it is the picker's answer for each roster's book, so a
- * Space Marines datasheet offers a Blood Angels list too. The builder then adds the
- * unit under that roster's own limits, and says so when it cannot.
+ * Which rosters can take the unit is the picker's answer for each roster's book, so a Space Marines datasheet offers a
+ * Blood Angels list too; `closing` counts the offer at the page's end apart from its header's.
  */
 export function AddToRoster({
   faction,

@@ -10,7 +10,6 @@ import { withRosters } from './productOperator/rosters'
 import { withSocial } from './productOperator/social'
 import { withStandings } from './productOperator/standings'
 
-/** Each operation family lives in `./productOperator/`; this class composes them over one connection. */
 export class ProductOperator extends withGroupsAndTournaments(
   withNotifications(withPreferences(withCollection(withRosters(withSocial(withAchievements(withStandings(withBattles(ProductClient)))))))),
 ) {
@@ -22,7 +21,6 @@ export class ProductOperator extends withGroupsAndTournaments(
     await this.call('expire_roster_engagement', [])
   }
 
-  /** Refolds every battle summary that is missing or from another digest version, a batch per transaction. */
   async refreshBattleSummaries() {
     let refreshed
     do refreshed = await this.read('refresh_battle_summaries', [100], z.number().int().nonnegative())

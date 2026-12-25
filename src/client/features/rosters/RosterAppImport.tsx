@@ -20,16 +20,12 @@ type RosterAppSearch = { app: 'battlebase' } | { app: 'newrecruit'; links: strin
 const matched = (found: Found): found is Extract<Found, { kind: 'read' }> & { imported: MatchedImport } =>
   found.kind === 'read' && isMatchedImport(found.imported)
 const complete = (imported: MatchedImport) => !imported.unknown.length && !imported.unplaced.length
-/**
- * Outcomes already counted this page load, by outcome and list, so a link whose outcome changes counts again but a
- * search repeated after any edit of the pasted text, which mounts a new picker, does not.
- */
+/** Counted this page load, by outcome and list, so a repeated search, which mounts a new picker, doesn't count again. */
 const counted = new Set<string>()
 
 /**
- * Lists another app holds, found by player or by link and read the way pasted text is. A list that
- * matched completely can be imported with others in one go; any other opens the usual review first.
- * `onImport` saves the chosen lists, or is absent where only one list may be kept, as for a visitor.
+ * A list that matched completely can be imported with others in one go, any other opens the review; `onImport` is absent
+ * where only one list may be kept.
  */
 export function RosterAppImport({
   search,
@@ -116,8 +112,8 @@ export function RosterAppImport({
       // A New Recruit list counts once a page load, as when found; a BattleBase list counts on its first review here.
       if (app === 'newrecruit') countReview(key, imported)
       else if (!reported.current.has(key)) captureReview(imported)
-      // Only a review files the report, so a search of many links sends no burst of them.
-      // A New Recruit link is the player's own live list, as when pasted; a BattleBase player's public list can predate a data update.
+      // Only a review files the report, so a search of many links sends no burst; a BattleBase list can predate a data
+      // update, a New Recruit link is live.
       if (!reported.current.has(key)) {
         reported.current.add(key)
         if (app === 'newrecruit')

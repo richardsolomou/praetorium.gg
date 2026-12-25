@@ -15,25 +15,18 @@ import { combatAtHealth } from './combatSurvivors'
 import type { CombatMember } from './combatUnit'
 import { weaponPhase } from './datasheetStructure'
 
-/**
- * What a defender's rule does to its attackers once its models are destroyed: the attacks of models that stay in play to
- * make them, or mortal wounds on the unit that destroyed one.
- */
+/** The attacks of models that stay in play to make them, or mortal wounds on the unit that destroyed one. */
 export type CombatRetaliation = {
   rule: string
-  /** When the models attack: once their attackers have finished, or as their own unit fights. */
+  /** Once their attackers have finished, or as their own unit fights. */
   when: 'after-attacker' | 'with-unit'
-  /** How many of the defender's models the rule holds for: losing none of them is what counts as nothing. */
+  /** How many of the defender's models the rule holds for. */
   models: number
   /** The player switched the rule on (`ActiveCombatRule.switchedOn`), so it is answered for even where it does nothing. */
   switchedOn?: true
-  /**
-   * What the attackers lose, over every outcome of the attack: one that destroys no model the rule holds for counts as
-   * losing nothing, as the attack's own averages count one that does no damage.
-   */
+  /** What the attackers lose, counting an outcome that destroys no model the rule holds for as losing nothing. */
   result: CombatResult
 }
-/** A rule whose answer can't be worked out, and why. */
 export type RefusedRetaliation = { rule: string; error: string }
 
 type Member = { unit: CombatMember; rules: readonly ActiveCombatRule[] }
@@ -44,12 +37,12 @@ const chooses = (total: number, taken: number) => {
   for (let at = 1; at <= taken; at++) ways = (ways * (total - taken + at)) / at
   return ways
 }
-/** How many of `fallen` models stay, each on its own roll. */
+/** Each on its own roll. */
 const staying = (fallen: number, chance: number): Weights =>
   Array.from({ length: fallen + 1 }, (_, stay) => chooses(fallen, stay) * chance ** stay * (1 - chance) ** (fallen - stay))
 const rollChance = (min: number | undefined) => (min ? (7 - min) / 6 : 1)
 
-/** The member with only the weapons it can use in the phase, as models that carry the same ones there fight alike. */
+/** Models that carry the same weapons for the phase fight alike there. */
 function armedFor(member: CombatMember, phase: CombatPhase): CombatMember {
   const used = member.sheet.profiles.filter((profile) => weaponPhase(profile.type) === phase)
   const ids = new Set(used.map((profile) => profile.id))
@@ -68,10 +61,7 @@ const reaches = (effect: CombatRuleEffect, member: CombatMember) =>
   !effect.modelKeywords ||
   effect.modelKeywords.some((phrase) => combatKeywordPhraseMatches(combatTextKey(phrase), member.sheet.keywords.map(combatTextKey)))
 
-/**
- * How many models each member loses for every number the attack destroys, as attacks are allocated: the groups in order,
- * `members[group]` naming the member each belongs to.
- */
+/** As attacks are allocated: the groups in order, `members[group]` naming the member each belongs to. */
 function lossesByMember(groups: CombatInput['target']['groups'], members: readonly number[], count: number) {
   return (kills: number) => {
     const lost = Array.from({ length: count }, () => 0)
@@ -86,7 +76,7 @@ function lossesByMember(groups: CombatInput['target']['groups'], members: readon
 }
 
 const NOTHING: CombatResult = { damage: [1], kills: [1], meanDamage: 0, meanKills: 0, wipe: 0 }
-/** The outcomes of several calculations on one target, each as likely as its weight; what is left over loses nothing. */
+/** Each as likely as its weight; what is left over loses nothing. */
 function mixed(parts: readonly { weight: number; result: CombatResult }[]): CombatResult {
   const cells = (field: 'damage' | 'kills') => {
     const total: Weights = Array.from({ length: Math.max(...parts.map(({ result }) => result[field].length)) }, () => 0)
@@ -100,11 +90,9 @@ function mixed(parts: readonly { weight: number; result: CombatResult }[]): Comb
 }
 
 /**
- * What the defender's rules do to the attackers once the attack has destroyed models, worked out from the exact chance of
- * each number destroyed (`struck`, the phase alone). Models that fight again are the ones that fell, in allocation order,
- * against the attackers as they stand, each number of them with the melee weapon that does most, in the order of the
- * weapons' characteristics; their attacks are counted alone, never with those of models still standing. A rule whose fallen
- * models carry different weapons is refused, as which of them fell is the player's to say.
+ * Worked out from the exact chance of each number destroyed (`struck`, the phase alone). Fallen models fight in allocation order with the
+ * melee weapon that does most, counted apart from models still standing, and a rule whose fallen models carry different weapons is
+ * refused, as which of them fell is the player's to say.
  */
 export function combatRetaliations(
   attacker: CombatantSnapshot,
@@ -121,7 +109,7 @@ export function combatRetaliations(
   const members: Member[] = [unit, ...(unit.companions ?? [])].map((member) => ({ unit: member, rules: member.rules ?? [] }))
   const lossesOf = lossesByMember(target.target.groups, target.members, members.length)
   const outcomes = struck.kills.flatMap((chance, kills) => (chance > 0 && kills > 0 ? [{ chance, lost: lossesOf(kills) }] : []))
-  /** What `standing` models of each member do to the attackers with their best weapons, or why it can't be worked out. */
+  /** With their best weapons, or why it can't be worked out. */
   const strike = (standing: readonly number[]): CombatResult | string => {
     const left = members.flatMap(({ unit: member }, at) => {
       if (!standing[at]) return []
@@ -131,7 +119,7 @@ export function combatRetaliations(
     if (left.some((member) => member.allocationRequired)) return 'Its models carry different weapons, so which ones fell is unknown.'
     const [first, ...companions] = left
     const inputs: CombatInput[] = []
-    /** Every choice of weapon and weapon mode, each taken as the ones before it reveal it; why not, where one can't be built. */
+    /** Each choice is taken as the ones before it reveal it; returns why, where one can't be built. */
     const extend = (preferences: Record<string, string>): string | undefined => {
       const matchup = combatMatchup({ ...first!, companions }, attacker, { preferences, excluded: noExclusions(), allocation: [] })
       const open = matchup.plans[phase]?.choices.find(
@@ -168,7 +156,7 @@ export function combatRetaliations(
     const covered = members.reduce((total, { unit: member }, at) => total + (holds[at] ? member.models : 0), 0)
     try {
       if (effect.mortalWounds?.onDestroyer) {
-        /** The chance of each number of the rule's own models destroyed, every one of which rolls. */
+        /** Every one of the rule's own models destroyed rolls. */
         const fallen = new Map<number, number>()
         for (const { chance, lost } of outcomes) {
           const own = lost.reduce((total, models, at) => total + (holds[at] ? models : 0), 0)

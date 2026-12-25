@@ -45,14 +45,14 @@ import {
 export const factionQuery = (catalogueId: string) => referenceQuery(factionKey(catalogueId), () => faction({ data: { catalogueId } }))
 export const factionIndexQuery = () => referenceQuery(factionIndexKey(), () => factionIndex())
 
-/** A faction this client already read, by id or route slug, whichever key it was read under. */
+/** By id or route slug, whichever key it was read under. */
 export function cachedFaction(client: QueryClient, catalogueId: string) {
   const factions = client.getQueriesData<Awaited<ReturnType<typeof faction>>>({ queryKey: factionKeys() }).flatMap(([, data]) => data ?? [])
   return factionFor({ factions }, catalogueId)
 }
 
 export async function loadReferenceFaction(client: QueryClient, catalogueId: string) {
-  // The index comes along so a link the page renders to another faction, by its ID, finds that faction's path on the server too.
+  // Read together so a link to another faction, by its ID, finds that faction's path on the server too.
   const [, loaded] = await Promise.all([
     client.query({ ...factionIndexQuery(), staleTime: 'static' }),
     client.query({ ...factionQuery(catalogueId), staleTime: 'static' }),
@@ -78,7 +78,7 @@ export const favouriteDetachmentsQuery = () =>
     queryFn: () => favouriteDetachments(),
     staleTime: SSR_STALE_TIME,
   })
-/** Startup data the server may not have read yet, asked for every second until it answers. */
+/** For startup data the server may not have read yet. */
 const untilLoaded = {
   staleTime: ({ state }: { state: { data: unknown } }) => (state.data ? referenceStaleTime() : 0),
   refetchInterval: ({ state }: { state: { data: unknown } }) => (state.data ? false : 1_000),
@@ -130,8 +130,8 @@ export const datasheetHomeQuery = (catalogueId: string, slug: string) =>
     queryFn: () => datasheetHome({ data: { catalogueId, slug } }),
   })
 /**
- * The Stratagems of the Detachments an army bought, by the names it was fielded with; a battle army also sends its list's
- * stored selections (`built.detachmentIds`), which pick each one's VS Data record. The print pack names them alone.
+ * `detachmentIds`, a battle army's stored selections, pick each Stratagem's VS Data record; the print pack has only
+ * names.
  */
 export const detachmentRulesQuery = (catalogueId: string, detachmentNames: readonly string[], detachmentIds: readonly string[] = []) =>
   queryOptions({
@@ -148,7 +148,7 @@ export const detachmentRulesQuery = (catalogueId: string, detachmentNames: reado
     enabled: Boolean(catalogueId && detachmentNames.length),
     staleTime: Infinity,
   })
-/** The patrol a Combat Patrol list or army takes, by its Detachment (`patrolIdOf`), whole: its faction only counts its units. */
+/** Whole, as its faction only counts its units; the id is its Detachment's (`patrolIdOf`). */
 export const combatPatrolQuery = (catalogueId: string, patrolId: string | null) =>
   queryOptions({
     queryKey: ['combat-patrol', catalogueId, patrolId],
@@ -170,20 +170,18 @@ export const ruleSectionQuery = (documentId: string, sectionId: string) =>
     ...referenceQuery(['rule-section', RULE_OUTLINE, documentId, sectionId], () => ruleSection({ data: { documentId, sectionId } })),
     enabled: Boolean(documentId && sectionId),
   })
-/** The upstream work the served summaries adapt. */
 export const ruleSummaryCreditsQuery = () => referenceQuery(['rule-summary-credits'], () => ruleSummaryCredits())
-/** What a datasheet shows of each unit from VS Data, by BSData entry id, for one rules version (the current one where null). */
+/** By BSData entry id, for one rules version (the current one where null). */
 export const ruleUnitsQuery = (edition: string | null) =>
   // With no part asked for, the answer is the whole.
   referenceQuery(['rule-units', edition], () => ruleUnits({ data: { edition } }) as Promise<VsDataUnits>)
-/** One part of those (`vsDataPart`): the index, which says whose each unit and alias is, or a faction's units and abilities. */
+/** The index, which says whose each unit and alias is, or a faction's units and abilities (`vsDataPart`). */
 export const ruleUnitsPartQuery = (edition: string | null, part: string) =>
   referenceQuery<VsDataUnits | VsDataUnitIndex>(['rule-units', edition, part], () => ruleUnits({ data: { edition, part } }))
-/** The weapon and core ability summaries keyword tooltips show. */
 export const ruleAbilitySummariesQuery = () => referenceQuery(['rule-ability-summaries'], () => ruleAbilitySummaries())
-/** The summary of one whole core rule, by `core-rule:id`, which an ability chip names where no ability summary does. */
+/** Keyed `core-rule:id`, for a chip no ability summary answers. */
 export const ruleCoreSummaryQuery = (key: string) => referenceQuery(['rule-core-summary', key], () => ruleCoreSummary({ data: { key } }))
-/** The mission pack's or the rules documents' summaries; a failed read only leaves them unsummarised, so it is not retried. */
+/** A failed read only leaves the rules unsummarised, so it is not retried. */
 export const ruleSummariesQuery = (file: typeof MISSION_SUMMARIES | typeof RULE_SUMMARIES) =>
   queryOptions({
     ...referenceQuery(['rule-summary-records', file], () => ruleSummaryRecords({ data: { file } })),

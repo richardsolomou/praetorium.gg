@@ -85,7 +85,7 @@ export function useCollectionCountMutation() {
   })
 }
 
-/** An edit to one datasheet's entry in a per-datasheet record, shown at once and put back if the server refuses it. */
+/** Shown at once and put back if the server refuses it. */
 function useEntryMutation<Value, Input>(
   queryKey: readonly unknown[],
   save: (input: Input) => Promise<unknown>,
@@ -132,7 +132,7 @@ export const useCollectionWantedMutation = () =>
     withWanted,
   )
 
-/** Moves wanted models onto the shelf in one write: the shelf, its counts and the wishlist change together or not at all. */
+/** One write, so the shelf, its counts and the wishlist change together or not at all. */
 export function useCollectionWishMove() {
   const queryClient = useQueryClient()
   const queryKeys = [collectionQuery().queryKey, collectionCountsQuery().queryKey, collectionWishesQuery().queryKey]
@@ -162,7 +162,7 @@ function useInvalidatePhotos() {
     ])
 }
 
-/** Adds a photo, and with it the datasheet to the collection; photos need a connection, so they are never queued. */
+/** Also adds the datasheet to the collection; photos need a connection, so they are never queued. */
 export function useCollectionPhotoUpload() {
   const onSettled = useInvalidatePhotos()
   return useMutation({

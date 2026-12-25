@@ -12,7 +12,6 @@ const KINDS = [
 ] as const
 const NAMED = 6
 
-/** A line's facet once a name is pressed: each narrows to the lists that also take it, and a second press lets it go. */
 export function pressedFacet(facet: Facet | undefined, pressed: string): Facet {
   const { in: chosen = [], out = [] } = facet ?? {}
   if (chosen.includes(pressed)) {
@@ -25,11 +24,8 @@ export function pressedFacet(facet: Facet | undefined, pressed: string): Facet {
 }
 
 /**
- * What most of the lists shown take, a line for each kind under the filters it presses. A list has one faction, so that
- * line leaves once one is chosen; it can take several Detachments and units, so those stay to be added to, each then
- * counted among the lists that take what is chosen. Too few lists for a share say how many take each name instead. So does
- * a Detachment or a unit with no faction chosen, since a share of every army's lists would mostly say how many play its
- * faction.
+ * A list has one faction, so that line leaves once one is chosen, while Detachments and units stay to be added to; too
+ * few lists for a share, or a Detachment or unit with no faction chosen, shows counts instead.
  */
 export function MostTaken({
   dimensions,
@@ -43,8 +39,7 @@ export function MostTaken({
   onPressStart?: (key: string, facet: Facet) => void
   onChange: (key: string, facet: Facet) => void
 }) {
-  // What a line showed as a name in it was pressed, so none moves out from under the pointer. It holds for the choices that
-  // press made; any made elsewhere start the line afresh.
+  // What a line showed as a name in it was pressed, so none moves from under the pointer; choices made elsewhere start the line afresh.
   const [held, setHeld] = useState<Readonly<Record<string, { chosen: string; names: readonly string[] }>>>({})
   if (!dimensions.some(({ shares }) => shares)) return null
   const across = !value.faction?.in.length

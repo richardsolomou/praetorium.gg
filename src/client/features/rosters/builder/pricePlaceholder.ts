@@ -19,9 +19,8 @@ const samePick = (previous: unknown, current: RosterPick | undefined) =>
   ('catalogueId' in previous ? previous.catalogueId : undefined) === current?.catalogueId
 
 /**
- * Which old priced unit stands for each pick until the list is repriced, as the leading run that still matches the draft.
- * A pick with no match further on that copies an earlier one exactly, as a duplicate does, borrows that unit so the cards
- * after it stay; any other ends the run, since later cards may describe different picks.
+ * The leading run still matching the draft, where an exact duplicate borrows the unit it copies so the cards after it
+ * stay, and any other mismatch ends the run, since later cards may describe different picks.
  */
 export function survivingUnits(previous: unknown, current: readonly RosterPick[]): number[] | null {
   if (!Array.isArray(previous)) return null
@@ -55,10 +54,7 @@ export function pricedPicksOf(previous: readonly RosterPick[], current: readonly
 export const pricedAs = (priced: RosterPick | undefined, pick: RosterPick) =>
   priced !== undefined && sameLoadout(priced, normalisePicks([pick])[0]!)
 
-/**
- * The old priced units the kept picks stand for, each keyed by its pick's place now, or the old units themselves when no
- * pick moved; a saved pick the old price could not build had no unit, so keys rather than positions say which is which.
- */
+/** Keyed by each pick's place now, as a saved pick the old price could not build had no unit. */
 export function keptUnits<T extends { key: number }>(units: readonly T[], kept: readonly number[]): readonly T[] {
   if (kept.length === units.length && kept.every((at, index) => at === index) && units.every((unit) => unit.key < kept.length)) return units
   const byKey = new Map(units.map((unit) => [unit.key, unit]))

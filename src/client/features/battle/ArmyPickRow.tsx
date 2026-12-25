@@ -20,7 +20,6 @@ import { ArmyPickParts } from './ArmyPickParts'
 import type { Army } from '../../sides'
 import type { SendCommand } from './useCommand'
 
-/** The fields of a `use-army-choice` for the army that a row sends. */
 export type ArmyPickFields = Omit<Extract<Command, { kind: 'use-army-choice' }>, 'kind' | 'rule' | 'unitKey' | 'playerId'>
 /** What a later step of a pick sent as several commands relies on, and what the player is told if it doesn't land. */
 export type PickStep = Pick<NonNullable<Parameters<SendCommand>[1]>, 'holds' | 'failed'>
@@ -30,10 +29,8 @@ const rounds = (marks: readonly number[]) => marks.map((round) => `R${round}`).j
 const and = (items: readonly string[]) => (items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}` : (items[0] ?? ''))
 
 /**
- * The army's line of one army-wide pick whose list froze its limits, as the authority reads it (`armyChoiceStanding`):
- * spent options struck with the round they were used, the extra uses left, a pick that holds for the battle on one
- * line, picks that build up above what is left to add, the Choose / Rolled switch where the rule has dice, and what
- * synced over the limit. A rule its list froze no limits for keeps the row it always had (`unlimited`).
+ * The army's line of one army-wide pick whose list froze its limits, read as the authority reads it
+ * (`armyChoiceStanding`); a rule its list froze no limits for shows `unlimited`.
  */
 export function ArmyPickRow({
   army,
@@ -49,22 +46,20 @@ export function ArmyPickRow({
   army: Army
   choice: BattleChoice
   battle: ChoiceBattle
-  /** Whether this device can't record: it doesn't play the army, or the battle isn't running. Its actions are hidden. */
   disabled: boolean
   /**
-   * Whether a command is on its way: every control stays where it is, disabled, so Completed and Correct don't vanish
-   * and come back on each press.
+   * Whether a command is on its way: every control stays in place, disabled, so Completed and Correct
+   * don't vanish and come back on each press.
    */
   pending?: boolean
   groupLabel: string
   onSend: SendPick
   className?: string
-  /** The row as it always was, for a rule its list froze no limits for. */
   unlimited: ReactNode
 }) {
   const clock = armyChoiceClock(battle, army.playerId)
   const inert = disabled || pending
-  // The switch is set for one moment: the next starts on Choose again, as the mock-up's rounds do.
+  // The switch is set for one moment: the next starts on Choose again.
   const moment = clock ? clock.order(clock.now) : null
   const [rolledAt, setRolledAt] = useState<number | null>(null)
   const rolled = moment !== null && rolledAt === moment
@@ -72,7 +67,6 @@ export function ArmyPickRow({
   const rule = choice.rule.name
   const limit = choiceLimitOf(limits, rule)
   if (!clock || !limit || (!limit.selection && !limit.allActive)) return unlimited
-  // A pick made of parts, as Code Chivalric's Deed and Quality, has a row of its own.
   if (limit.selection?.parts && !limit.allActive)
     return (
       <ArmyPickParts
@@ -98,18 +92,16 @@ export function ArmyPickRow({
   const nameOf = (label: string) => choice.options.find((option) => option.label === label)?.name ?? label
   const uses = armyChoiceUsesOf(army.choiceUses, rule)
   const usesOf = (label: string) => uses.filter((use) => savedBattleChoice(choice, [use.option])[0] === label)
-  // What is active as every reader of the army's pick shows it (`armyChoiceActive`): a pick synced over the limit stays
-  // marked red rather than lit, where the rule holds one pick at a time.
+  // A pick synced over the limit stays marked red rather than lit, where the rule holds one pick at a time.
   const active = new Set(savedBattleChoice(choice, armyChoiceActive(limits, rule, army.choiceUses, clock, labels) ?? []))
   const thisRound = (label: string) => usesOf(label).some((use) => use.round === battle.round && use.completed === undefined)
   const overLimit = (label: string) => usesOf(label).some((use) => use.overLimit)
   const press = (label: string) => armyChoicePress(limits, choice, army.choiceUses, clock, label, how)
   const send = (label: string) => onSend(press(label).change)
   const once = selection?.repeat === 'once-per-battle'
-  // Why a held option holds: until it is completed; for the battle where the battle locks it or the rule picks only
-  // in the first battle round or before it, as round 1's Gift under Final Ingredient alone, whose lock the added pick
-  // lifts; else it is the only one standing of a rule that picks again, as Manifold Maladies' Gift, and comes off once
-  // another stands beside it.
+  // Round 1's Gift under Final Ingredient alone is locked for the battle until the added pick lifts it;
+  // Manifold Maladies' Gift holds only while it is the sole one standing, and comes off once another stands
+  // beside it.
   const heldFor =
     selection?.lasts === 'until-completed'
       ? 'held until completed'
@@ -118,14 +110,13 @@ export function ArmyPickRow({
         : 'held until another is picked'
 
   /**
-   * An option as a chip: pressed where used this round, struck where spent, dimmed while this moment is full. Only the
-   * rounds it was used in are written on it; why it can't be pressed is in its name, and a full moment or a pick synced
-   * over the limit gets one line under the row, so no chip grows onto a line of its own.
+   * Why an option can't be pressed is in its accessible name, and a full moment or a pick over the limit
+   * gets one line under the row, so no chip grows onto a line of its own.
    */
   const chip = (label: string, history: boolean) => {
     const pressed = thisRound(label)
-    // A pressed option is asked too: one only carried into this round, as round 1's Gift held for the battle beside the
-    // one Final Ingredient added, can't be taken off, so it reads held.
+    // A pressed option is asked too: one only carried into this round, as round 1's Gift beside the one
+    // Final Ingredient added, can't be taken off, so it reads held.
     const blocked = press(label).blocked
     // A roll that spends nothing, as Combat Drugs', leaves the option open: its rounds read "Rolled", not "Used".
     const earlier = history ? usesOf(label).filter((use) => use.round < battle.round) : []
@@ -136,7 +127,6 @@ export function ArmyPickRow({
       .filter(Boolean)
       .join(' · ')
     const over = overLimit(label)
-    // Its name also says this round's use, as every pick row's does, though the chip shows it only as pressed.
     const current = pressed ? usesOf(label).filter((use) => use.round === battle.round && use.completed === undefined) : []
     // A copy carried into this round names the round its option was picked in, the latest one not carried before it.
     const pickedIn = (use: ArmyChoiceUse) =>
@@ -163,8 +153,8 @@ export function ArmyPickRow({
     ]
       .filter(Boolean)
       .join(', ')
-    // A held option that stands can't change: it reads as the active chips of a pick that builds up do, with nothing to
-    // press. One held but not lit, as a Contract a later one synced over the limit replaced (`armyChoiceActive`), stays a disabled chip.
+    // A held option that stands reads as an active chip with nothing to press; one held but not lit, as a
+    // Contract replaced by one synced over the limit, stays a disabled chip.
     if (blocked === 'locked' && (pressed || active.has(label)))
       return (
         <HeldPick key={label} name={name} over={over} mark={mark}>
@@ -179,8 +169,6 @@ export function ArmyPickRow({
         aria-pressed={pressed || active.has(label)}
         aria-label={name}
         disabled={inert || Boolean(blocked)}
-        // A blocked option keeps its look, so a spent one reads struck and an active one lit; one left over in a full
-        // moment dims, as any disabled button does.
         className={cn(
           pressedClass,
           'gap-1.5',
@@ -198,8 +186,8 @@ export function ArmyPickRow({
     )
   }
 
-  // Every option kept active by another rule, as Paragons of Terror keeps every Dread ability, or by this one from the
-  // start: nothing to press. A rule whose picks made every option active keeps its row, so the latest can be taken back.
+  // Options kept active by another rule, as Paragons of Terror keeps every Dread ability, have nothing to
+  // press; a rule whose own picks made every option active keeps its row, so the latest can be taken back.
   if (!selection || armyPickFixed(limit, choice))
     return (
       <fieldset aria-label={groupLabel} className={cn('m-0 border-0 p-0 flex min-w-0 flex-wrap gap-1.5', className)}>
@@ -232,10 +220,8 @@ export function ArmyPickRow({
             `${left} extra use${left > 1 ? 's' : ''}${options ? ` of ${and(options.map((option) => short.get(savedBattleChoice(choice, [option])[0]!) ?? option))}` : ''} left, from ${source}`,
         )
     : []
-  // A rule that picks only in some rounds, as Harbingers of Dread, says when the next opens; its options stay pressable,
-  // as a pick recorded late is never refused.
+  // Options stay pressable between a rule's pick rounds, as a pick recorded late is never refused.
   const next = nextPickRound(selection, battle.round)
-  // This moment holds as many picks as it can: one line says so, in place of a reason on every option left over.
   const full = labels.some((label) => !thisRound(label) && press(label).blocked === 'at-once')
   const count = how && selection.roll ? selection.roll.count : selection.choose
   const kind = selection.roll ? (how ? 'rolled ' : 'chosen ') : ''
@@ -274,8 +260,8 @@ export function ArmyPickRow({
       </p>
     ))
 
-  // A pick that holds for the battle, or until it is completed, reads as one line once made, with each open use: one a
-  // device synced over the limit shows beside the pick it couldn't take the place of.
+  // Every open use shows: one a device synced over the limit sits beside the pick it couldn't take the
+  // place of.
   if (standing.locked) {
     const held = labels.filter((label) => active.has(label) || usesOf(label).some((use) => use.completed === undefined))
     return (
@@ -304,7 +290,6 @@ export function ArmyPickRow({
       </div>
     ) : null
 
-  // Picks that build up, as Harbingers of Dread: what stays on above what is left to add this round.
   if (selection.stacks) {
     const on = labels.filter((label) => active.has(label))
     const left = labels.filter((label) => !active.has(label))

@@ -24,9 +24,8 @@ const configuration = z
   .loose()
 
 /**
- * The Dokploy Traefik configuration with `/assets/` left to the web replicas, which serve their own release's files and
- * read other releases' from the bucket's API (`bucketAssets`), instead of a route through the bucket's public domain,
- * whose first read of each new file from hera's Cloudflare edge can take minutes.
+ * The bucket's public domain can take minutes on the first read of a new file from hera's Cloudflare edge, so web replicas serve
+ * `/assets/` themselves (`bucketAssets`).
  */
 export function withoutBucketAssetRoute(source: string, host: string) {
   const config = configuration.parse(parse(source))

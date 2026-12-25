@@ -5,14 +5,10 @@ import { gateArguments } from './lib/gateArguments'
 import { newlyUnresolved, savedBattles, type Unresolved, unresolvedBattlefields } from './lib/savedBattlefields'
 
 /**
- * The battlefields gate: every saved battle in a local production copy (`scripts/fetchProductionCopy.ts`) with its layout,
- * deployment and saved objectives found as the battle screen finds them, at the battle's own size and deployment. It names
- * each one that isn't found, without saying how many battles hold it, and writes them to `--out` by a hash of the battle's
- * ID. Run it on a base checkout and on a branch from the same copy, then pass the base's file as `--against` to the
- * branch's run: it names only what the base still found.
- *
- * `--gate` is the form a public CI log can carry: the base run prints nothing, since a log can hold an ID no catalogue
- * knows, and the comparing run exits 1 when it names anything. Delete the copy and both files afterwards.
+ * The battlefields gate: which saved layouts, deployments and objectives of a local production copy
+ * (`scripts/fetchProductionCopy.ts`) the battle screen wouldn't find, written to `--out` under a hash of each battle's ID. Run
+ * it on a base checkout and a branch from one copy, passing the base's file as `--against`; under `--gate` the base run prints
+ * nothing, since a log can hold an ID no catalogue knows. Delete the copy and both files afterwards.
  *
  *   pnpm exec tsx scripts/savedBattlefields.ts [catalogue directory] [list copy] --out data-dev/saved-battlefields.json [--against file] [--gate]
  */

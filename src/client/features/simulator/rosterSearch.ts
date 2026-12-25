@@ -26,7 +26,6 @@ export function loadRosterSource(queryClient: QueryClient, source: SimulatorRost
   return loading.catch(() => null)
 }
 
-/** A roster's address, or a list's address in a battle, pasted from anywhere the app runs. */
 export function linkedRosterSource(text: string): SimulatorRosterSource | null {
   // Anything pasted is read here on every keystroke, so text that is not a usable address reads as no link rather than throwing.
   try {
@@ -41,9 +40,8 @@ export function linkedRosterSource(text: string): SimulatorRosterSource | null {
 }
 
 /**
- * Rosters a picker finds beyond the ones it lists: public rosters and armies from finished battles matching what was
- * typed, or the roster a pasted link opens, which also reaches unlisted rosters and lists in a running battle.
- * `listed` keys are left out, since the picker already offers them.
+ * A pasted link also reaches unlisted rosters and lists in a running battle; `listed` keys are left out,
+ * since the picker already offers them.
  */
 export function useRosterSearch(listed: ReadonlySet<string>, enabled: boolean) {
   const [typed, setTyped] = useState('')
@@ -109,7 +107,6 @@ export function useRosterSearch(listed: ReadonlySet<string>, enabled: boolean) {
   const searching = typed.trim() !== text || linkedRoster.isFetching || linkedBattle.isFetching || rosters.isFetching || armies.isFetching
   return {
     groups,
-    /** What a searchable picker passes its list, so the reader learns what typing finds and what a link adds. */
     props: {
       onSearchChange: setTyped,
       searchPlaceholder: 'Search rosters or players, or paste a link…',

@@ -10,7 +10,7 @@ export const Route = createFileRoute('/api/previews/battles/join/$invite')({
       GET: ({ params }) =>
         previewResponse(async () => {
           if (!battleInviteSchema.safeParse(params).success) return null
-          // No viewer: who is at the table and what is open is what the join page shows before anyone signs in.
+          // No viewer, as the join page shows this before anyone signs in.
           const invitation = await app().service.battleInvitation(params.invite, null)
           return invitation ? { card: battleInvitePreview(invitation).card, maxAge: 0 } : null
         }),

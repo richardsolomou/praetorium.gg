@@ -8,15 +8,15 @@ type BattleSummary = {
   armies: readonly (string | null)[]
   factions?: readonly (StandingFaction | null)[]
   detachments: readonly string[][]
-  /** Each seat's primary mission by name; a feed answer cached before it was added has none. */
+  /** A feed answer cached before this field existed has none. */
   missions?: readonly (string | null)[]
-  /** Each seat's force disposition by id; a feed answer cached before it was added has none. */
+  /** Ids; a feed answer cached before this field existed has none. */
   dispositions?: readonly (string | null)[]
-  /** The same dispositions by name, from a read that had the rules; absent, the reader names them from the game references. */
+  /** Absent when the read had no rules, so the reader names them from the game references. */
   dispositionNames?: readonly (string | null)[]
   scores: readonly number[]
   sides: readonly number[]
-  /** How far the battle moved each player's leaderboard rating, by player id. */
+  /** By player id. */
   ratingChanges?: Readonly<Record<string, number>>
 }
 
@@ -30,20 +30,17 @@ export type SummarySide = {
     army: string | null
     faction: StandingFaction | null
     detachments: string[]
-    /** The primary mission this seat plays, which differs between the two sides of a matchup. */
     mission: string | null
-    /** The id of the force disposition this seat's side plays. */
     disposition: string | null
-    /** Its name, when the battle came with it; `undefined` leaves the reader to look it up. */
+    /** `undefined` leaves the reader to look it up. */
     dispositionName?: string | null
-    /** How far this battle moved the player's leaderboard rating; null when it did not count or the list does not say. */
+    /** Null when the battle did not count or the list does not say. */
     ratingChange: number | null
   }[]
-  /** The side's score, which the seat holding its resources carries. */
   score: number
 }
 
-/** Fold list rows by side, not seat order: a 2v1 creator can sit beside an ally in the first two seats. */
+/** Folded by side, not seat order: a 2v1 creator can sit beside an ally in the first two seats. */
 export function summarySides(battle: BattleSummary): SummarySide[] {
   const indexes = [...new Set(battle.sides)].toSorted((left, right) => left - right)
   return indexes.map((index) => {

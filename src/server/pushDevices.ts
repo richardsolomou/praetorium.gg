@@ -6,11 +6,8 @@ import type { pushDeviceSchema } from '../contracts/schemas'
 import type { WebPushSubscription } from '../core/notifications'
 
 /**
- * Bind this device to the signed-in account for as long as this session lasts.
- *
- * Takes the request rather than reaching for it, so the WebView's own headers can
- * be put through the same origin and session checks in a test. The page calls it
- * with `fetch`, which carries an `Origin`, so it keeps the ordinary mutation check.
+ * Takes the request rather than reaching for it, so a test can put the WebView's own headers through the same origin
+ * and session checks.
  */
 export function registerPushDeviceRequest(request: Request, device: z.infer<typeof pushDeviceSchema>) {
   return mutationRpc(async () => {
@@ -23,9 +20,8 @@ export function registerPushDeviceRequest(request: Request, device: z.infer<type
 }
 
 /**
- * Stop this device receiving the account's notices: the device with `token`, and whichever device this session
- * registered, so a device that can no longer read its own token, such as one whose notifications were turned off,
- * can still be forgotten.
+ * Also forgets whichever device this session registered, since one whose notifications were turned off can no longer
+ * read its own token.
  */
 export function unregisterPushDeviceRequest(request: Request, token?: string) {
   return mutationRpc(async () => {
@@ -35,7 +31,6 @@ export function unregisterPushDeviceRequest(request: Request, token?: string) {
   }, request)
 }
 
-/** Bind this browser to the signed-in account, under the same rules as an app device. */
 export function registerWebPushRequest(request: Request, subscription: WebPushSubscription) {
   return mutationRpc(async () => {
     const player = await requireUser(request)

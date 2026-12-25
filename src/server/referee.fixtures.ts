@@ -1,7 +1,3 @@
-/**
- * A group with an organizer, two members they referee, and a product database that validates and appends battle
- * commands as the server does. Imported only by tests.
- */
 import { type Command, type LoggedCommand, reduceBattle, validate } from '../core/battle'
 import { builtRoster } from '../core/battle.fixtures'
 import { battleFoldArgs, sameLoggedCommand } from '../core/offlineBattle'
@@ -18,14 +14,13 @@ export const DAN = 'dan'
 const NAMED = new Map([REFEREE, ANNA, BEN, CARA, DAN, 'member', 'stranger'].map((id) => [id, { id, name: id.toUpperCase(), image: null }]))
 
 /**
- * A product database for one group, which validates and appends commands as the server does: by the sender the service
- * names, refusing anything `validate` refuses for that sender. Like `submit_battle`, an offline command's retry answers
- * with the sequence its operation already holds and appends nothing.
+ * Commands come from the sender the service names, and like `submit_battle` an offline command's retry answers with the
+ * sequence its operation already holds and appends nothing.
  */
 export function groupTable({ admins = [REFEREE], members = [REFEREE, ANNA, BEN, CARA, DAN, 'member'] } = {}) {
   const organizers = new Set(admins)
   const battles = new Map<string, { battle: { id: string; token: string; createdAt: number }; players: object[]; log: LoggedCommand[] }>()
-  // The payload fingerprint each offline operation was appended with, which `submit_battle` keeps in the stored body.
+  // `submit_battle` keeps these fingerprints in the stored body.
   const fingerprints = new Map<string, string>()
   const append = (token: string, by: string, command: Command, operationId?: string) => {
     const history = battles.get(token)!
@@ -97,8 +92,8 @@ export function groupTable({ admins = [REFEREE], members = [REFEREE, ANNA, BEN, 
       resolve: (state: ReturnType<typeof reduceBattle>, command: Command) => Command = (_, command) => command,
     ) => {
       const { operationId, fingerprint, recordedAt } = input
-      // The operator stores an offline command's metadata under `$sync`, and `submit_battle` refuses the whole command
-      // before reading the battle when that metadata misses its fingerprint or time.
+      // `submit_battle` refuses the whole command before reading the battle when its `$sync` metadata misses its
+      // fingerprint or time.
       if (operationId && !battleSyncSchema.safeParse({ operationId, fingerprint, at: recordedAt, reportApplied: true }).success)
         throw new Error('Invalid battle command')
       const [token, history] = [...battles].find(([, candidate]) => candidate.battle.id === input.battleId)!
@@ -132,7 +127,6 @@ export function groupTable({ admins = [REFEREE], members = [REFEREE, ANNA, BEN, 
   return { service, battles }
 }
 
-/** A battle the referee set up between Anna and Ben. */
 export async function refereed() {
   const table = groupTable()
   const { token } = await table.service.refereeBattle(REFEREE, { groupToken: 'group', sides: [[ANNA], [BEN]], missionPackId: null })
@@ -140,8 +134,8 @@ export async function refereed() {
 }
 
 /**
- * A battle the referee set up between Anna and Ben and began, in its first battle round with no side's additional command
- * point gained yet, so the domain would append an exempt or ordinary +1 CP.
+ * In the first battle round with no side's additional command point gained yet, so the domain would append an exempt or
+ * ordinary +1 CP.
  */
 export async function begun() {
   const table = await refereed()

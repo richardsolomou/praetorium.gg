@@ -15,7 +15,6 @@ import { CATALOGUE_COMPOSITION_FILE, PRICES_FILE } from './pricesRevisions'
  * history, never composed again (`composeCatalogue` refuses it).
  */
 const sourceNames = ['definitions'] as const
-/** Adds the MFM fork's `points` and Game Datacards' `datacards`, which an earlier published composition may overlay. */
 const overlaySourceNames = [...sourceNames, 'points', 'datacards'] as const
 const relativeFile = z.string().max(240).refine(isSafeRelativePath, 'expected a relative file path')
 const overlaySchema = z
@@ -82,10 +81,7 @@ export type CatalogueComposition = z.infer<typeof catalogueCompositionSchema>
 export type CatalogueOverlay = CatalogueComposition['overlays'][number]
 /** Sources no price or verdict reads, left out of every prices revision. */
 const UNPRICED = new Set(['icons', 'translations', 'battlemaster', 'images'])
-/**
- * What a snapshot's root holds beside the base rules version's own data: the other versions, every version's release
- * (each version's added back by name) and what is derived from or describes the sources.
- */
+/** What a snapshot's root holds beside the base rules version's own data. */
 const SNAPSHOT_ONLY = new Set([
   'editions',
   'summaries',
@@ -106,16 +102,12 @@ function* filesUnder(directory: string, relative = ''): Generator<string> {
   for (const name of fs.readdirSync(target).sort()) yield* filesUnder(directory, path.join(relative, name))
 }
 
-/** The frozen ID maps a rules version's prices read (`vsDataPoints.ts`), each as `idsIn` resolves it for that version. */
 const PRICED_ID_MAPS = ['books', 'detachments', 'enhancements', 'units']
 
 /**
- * A hash of what a rules version prices and is judged from: the bytes of every file in its own data under the snapshot
- * root `directory` but sources no price reads (`UNPRICED`), its VS Data release files and those of the release its
- * `summaries` names, and, from the `catalogue/` configuration it was composed with, each frozen ID map as that version
- * reads it, the entries it defines (`defined-entries.json`) with the frozen name each answers to there
- * (`legacy-ids/{datasheet,entry}-names.json`) and, for the base version, the options map its shell reads.
- * Anything else, as another version's release or entry, leaves it as it was.
+ * A hash of only what a rules version prices and is judged from: its priced sources, its VS Data release and the one
+ * its `summaries` names, and each frozen ID map, defined entry and frozen name as that version reads it, so another
+ * version's change leaves it as it was.
  */
 export function pricesRevisionOf(directory: string, entry: CatalogueComposition['editions'][number], configuration: string) {
   const digest = createHash('sha256')
@@ -142,9 +134,8 @@ export function pricesRevisionOf(directory: string, entry: CatalogueComposition[
   const defined = json(path.join(configuration, 'defined-entries.json')) as { versions?: Record<string, unknown> } | null
   const listed = defined?.versions?.[entry.edition.id]
   add('defined-entries.json', JSON.stringify(listed ?? null))
-  // Pricing reads a datasheet or Enhancement option at a VS Data price only by its frozen name, so each defined entry's
-  // name, as `frozenNameIn` reads it for this version, is hashed too. A version that defines none reads no name, and
-  // hashes nothing for them, so its revision, and the stored summaries under it, stay as they were.
+  // Pricing reads a datasheet or Enhancement option at a VS Data price only by its frozen name, so those names are
+  // hashed too; a version that defines none hashes nothing, which keeps its revision and stored summaries as they were.
   const entries = Array.isArray(listed) ? [...new Set(listed.map(String))].sort() : []
   if (entries.length) {
     const names = (file: string) => {
@@ -171,17 +162,12 @@ export function readCatalogueComposition(directory: string): CatalogueCompositio
   return catalogueCompositionSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8')))
 }
 
-/** Where an edition's data lives: the base catalogue's own directory when it aliases the base, else its own under `editions/`. */
 export function editionDirectory(directory: string, entry: CatalogueComposition['editions'][number]) {
   return entry.base ? directory : path.join(directory, 'editions', entry.edition.id)
 }
 
 const releaseRulesVersionSchema = z.object({ rulesVersion: z.object({ update: z.string().min(1) }) })
 
-/**
- * Each rules version's MFM, as the VS Data release it reads names it (`rulesVersion.update`, which
- * `checkVsDataRelease` binds to the rules version of that name), from the snapshot `directory`.
- */
 export function editionMfmVersions(directory: string, composition: CatalogueComposition | null) {
   return new Map(
     (composition?.editions ?? [])
@@ -195,10 +181,9 @@ export function editionMfmVersions(directory: string, composition: CatalogueComp
 }
 
 /**
- * A published rules version is one MFM version: fixes, codexes and GW's dated builds within it
- * advance its sources in place, and only a new MFM version needs a new rules version. Retired
- * versions keep their sources for the rosters and battles that still read them, until
- * `catalogue/edition-migrations.json` folds every one of their books into another version.
+ * A published rules version is one MFM version: fixes, codexes and dated builds within it advance its sources in place,
+ * and retired versions keep their sources until `catalogue/edition-migrations.json` folds every one of their books into
+ * another version.
  */
 export function validateEditionContinuity(
   previous: CatalogueComposition | null,
