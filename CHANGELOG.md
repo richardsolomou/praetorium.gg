@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.369.1 (2026-12-25)
+
+### Patch Changes
+
+- 7698bfd: [app] Fixed a check that could refuse Google, Discord and GitHub sign-in in the Android app on a genuine phone.
+
 ## 0.369.0 (2026-12-25)
 
 ### Minor Changes
