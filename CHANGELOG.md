@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.370.4 (2026-12-25)
+
+### Patch Changes
+
+- 95f75ee: [app] In the phone app, saving a lot of offline work no longer holds up your next tap for as long.
+
 ## 0.370.3 (2026-12-25)
 
 ### Patch Changes
