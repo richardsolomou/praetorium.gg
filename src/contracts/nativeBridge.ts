@@ -20,6 +20,9 @@ export function nativePlatform(userAgent: string | null): 'ios' | 'android' {
   return /\b(?:Android|Linux)\b/.test(userAgent ?? '') ? 'android' : 'ios'
 }
 
+/** The app update a shell runs, as the event properties that both the shell and the page it shows send. */
+export type AppUpdate = { app_update: string; app_update_at: string }
+
 /** Events the native shell dispatches on `window` for the web application. */
 export const NATIVE_EVENTS = {
   appBack: 'praetorium-app-back',

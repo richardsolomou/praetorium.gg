@@ -2,7 +2,13 @@ import demo from '../../mobile/watch/demo-battle.json'
 import { describe, expect, it, vi } from 'vitest'
 import { emptyLocalState } from '../../src/contracts/localState'
 import { NATIVE_EVENTS } from '../../src/contracts/nativeBridge'
-import { NATIVE_BRIDGE_SCRIPT, nativeAnswerScript, nativeCapabilityScript, parseNativeActionRequest } from './nativeActions'
+import {
+  NATIVE_BRIDGE_SCRIPT,
+  nativeAnswerScript,
+  nativeCapabilityScript,
+  nativeUpdateScript,
+  parseNativeActionRequest,
+} from './nativeActions'
 
 describe('parseNativeActionRequest', () => {
   it('accepts an account snapshot and its explicit removal', () => {
@@ -236,6 +242,18 @@ describe('NATIVE_BRIDGE_SCRIPT', () => {
     expect(click.preventDefault).toHaveBeenCalledOnce()
     expect(click.stopImmediatePropagation).toHaveBeenCalledOnce()
   })
+})
+
+it('names the running update to the page and keeps it as capabilities change', () => {
+  const update = { app_update: '01a2ae11-4191-761d-a6a9-e6028daf57d2', app_update_at: '2026-12-25T16:38:00.000Z' }
+  const shown = (running: typeof update | null) => {
+    const window = { PraetoriumNative: { bridgeVersion: 3, capabilities: ['share'] }, dispatchEvent: vi.fn() }
+    // oxlint-disable-next-line typescript/no-implied-eval -- Execute the fixed bridge scripts as the WebView does.
+    new Function('window', `${nativeUpdateScript(running)}\n${nativeCapabilityScript('watch-battle', true)}`)(window)
+    return window.PraetoriumNative
+  }
+  expect(shown(update)).toEqual({ bridgeVersion: 3, capabilities: ['share', 'watch-battle'], update })
+  expect(shown(null)).toEqual({ bridgeVersion: 3, capabilities: ['share', 'watch-battle'] })
 })
 
 describe('watch bridge', () => {

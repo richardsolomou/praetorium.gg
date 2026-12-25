@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react'
 import type { AppSnapshot } from '../contracts/appSnapshot'
 import type { WatchBattle } from '../contracts/watchBattle'
 import type { HomeWidget } from '../contracts/homeWidget'
-import { NATIVE_EVENTS, type Haptic, type NativeEvent, type NativePushAnswer } from '../contracts/nativeBridge'
+import { NATIVE_EVENTS, type AppUpdate, type Haptic, type NativeEvent, type NativePushAnswer } from '../contracts/nativeBridge'
 
 export type { NativePushAnswer }
 
@@ -35,6 +35,8 @@ declare global {
     PraetoriumNative?: {
       bridgeVersion: number
       capabilities?: readonly NativeCapability[]
+      /** Absent in shells from before they named it, and in development. */
+      update?: AppUpdate
     }
     ReactNativeWebView?: { postMessage(message: string): void }
   }
@@ -42,6 +44,10 @@ declare global {
 
 export function nativeBridgeVersion() {
   return typeof window === 'undefined' ? undefined : window.PraetoriumNative?.bridgeVersion
+}
+
+export function nativeAppUpdate() {
+  return typeof window === 'undefined' ? undefined : window.PraetoriumNative?.update
 }
 
 function supports(capability: NativeCapability) {

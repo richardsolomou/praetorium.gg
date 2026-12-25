@@ -60,6 +60,7 @@ import {
   NATIVE_BRIDGE_SCRIPT,
   nativeCapabilityScript,
   nativeAnswerScript,
+  nativeUpdateScript,
   parseNativeActionRequest,
   type NativeActionRequest,
 } from './src/nativeActions'
@@ -80,6 +81,8 @@ import { runVerifiedSignIn } from './src/verifiedSignIn'
 import { openVerifiedAuth, VERIFIED_AUTH_CAPABILITY, verifiedAuthDevice } from './src/verifiedAuthDevice'
 import { notificationNoticeId, notificationUrl } from './src/notifications'
 import { pushAnswer } from './src/pushDevice'
+import { RUNNING_UPDATE } from './src/runningUpdate'
+import { firstSaveReports } from './src/saveReports'
 import { NATIVE_USER_AGENT } from './src/version'
 import { isNativeAuthCallback, NATIVE_AUTH_CALLBACK_URL } from '../src/contracts/nativeAuth'
 import { deleteSecureValue, getSecureValue, setSecureValue } from './src/secureStorage'
@@ -95,6 +98,7 @@ const ACTIVE_BATTLE_KEEP_AWAKE_TAG = 'praetorium-active-battle'
 const alertProviderRetry = () => Alert.alert('Sign-in did not finish', 'Return to Praetorium and try the provider again.')
 const POSTHOG_OPTIONS = {
   host: process.env.EXPO_PUBLIC_POSTHOG_HOST,
+  customAppProperties: (properties) => ({ ...properties, ...RUNNING_UPDATE }),
   // Browser replay provides DOM-aware masking; native screenshot replay cannot
   // redact the WebView's contents without masking the whole view.
   enableSessionReplay: false,
@@ -111,6 +115,8 @@ function captureNativeException(operation: string, cause?: unknown) {
   const exception = cause instanceof Error ? cause : new Error(`Praetorium ${operation.replaceAll('_', ' ')} failed`, { cause })
   posthog?.captureException(exception, { operation })
 }
+
+const reportSave = firstSaveReports((report) => posthog?.capture('native_save_finished', report))
 
 async function systemCanOpen(url: string) {
   try {
@@ -406,6 +412,7 @@ function AppShell() {
           answer = { saved: false, error: 'Changes could not be saved on this device.' }
         }
         webView.current?.injectJavaScript(nativeAnswerScript(NATIVE_EVENTS.localState, { id: action.id, ...answer }))
+        if (action.state && !('error' in answer)) reportSave('local_state_save', answer.saved)
         break
       }
       case 'home-widget':
@@ -423,6 +430,7 @@ function AppShell() {
           captureNativeException('app_snapshot_save', error)
         }
         webView.current?.injectJavaScript(nativeAnswerScript(NATIVE_EVENTS.appSnapshot, { id: action.id, saved }))
+        if (saved && action.snapshot) reportSave('app_snapshot_save', saved)
         break
       }
       case 'offline-save': {
@@ -435,6 +443,7 @@ function AppShell() {
           captureNativeException('offline_reference_save', error)
         }
         webView.current?.injectJavaScript(nativeAnswerScript(NATIVE_EVENTS.offline, { id: action.id, saved }))
+        if (saved) reportSave('offline_reference_save', saved)
         break
       }
       case 'back-gesture':
@@ -649,7 +658,7 @@ function AppShell() {
   const [mountedSnapshot, setMountedSnapshot] = useState(() => ({ key: webViewKey, script: appSnapshotScript() }))
   if (mountedSnapshot.key !== webViewKey) setMountedSnapshot({ key: webViewKey, script: appSnapshotScript() })
 
-  const bridgeScript = `${NATIVE_BRIDGE_SCRIPT}\n${nativeCapabilityScript('watch-battle', watchAvailable)}\n${nativeCapabilityScript('battle-activity', activityEnabled)}\n${nativeCapabilityScript('home-widget', homeWidgetAvailable)}\n${nativeCapabilityScript('screen-cover', canGateBackSwipe)}\n${nativeCapabilityScript(VERIFIED_AUTH_CAPABILITY, true)}`
+  const bridgeScript = `${NATIVE_BRIDGE_SCRIPT}\n${nativeUpdateScript(RUNNING_UPDATE)}\n${nativeCapabilityScript('watch-battle', watchAvailable)}\n${nativeCapabilityScript('battle-activity', activityEnabled)}\n${nativeCapabilityScript('home-widget', homeWidgetAvailable)}\n${nativeCapabilityScript('screen-cover', canGateBackSwipe)}\n${nativeCapabilityScript(VERIFIED_AUTH_CAPABILITY, true)}`
   const refreshCapabilities = () =>
     webView.current?.injectJavaScript(
       `${nativeCapabilityScript('watch-battle', isWatchCompanionAvailable())}\n${nativeCapabilityScript('battle-activity', activityEnabled)}`,

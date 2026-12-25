@@ -4,7 +4,7 @@ import { MAX_APP_SNAPSHOT_BYTES, parseAppSnapshot, type AppSnapshot } from '../.
 import { scriptJson } from '../../src/contracts/embeddedReference'
 import { MAX_LOCAL_STATE_BYTES, parseLocalState, parseUnmeasuredState, type LocalState } from '../../src/contracts/localState'
 
-import { HAPTICS, NATIVE_EVENTS, type Haptic, type NativeEvent } from '../../src/contracts/nativeBridge'
+import { HAPTICS, NATIVE_EVENTS, type AppUpdate, type Haptic, type NativeEvent } from '../../src/contracts/nativeBridge'
 import { NOTICE_ID, NOTICES_PER_USER } from '../../src/core/notificationConfig'
 import { MAX_WATCH_MESSAGE_BYTES, parseWatchBattle, type WatchBattle } from '../../src/contracts/watchBattle'
 import { MAX_HOME_WIDGET_BYTES, parseHomeWidget, type HomeWidget } from '../../src/contracts/homeWidget'
@@ -203,6 +203,11 @@ export const NATIVE_BRIDGE_SCRIPT = `(() => {
     window.ReactNativeWebView.postMessage(JSON.stringify({ version: 3, type: 'native-print', html: '<!DOCTYPE html>' + root.outerHTML }));
   };
 })(); true;`
+
+/** Tells the page which app update it runs in, for its telemetry. Runs after `NATIVE_BRIDGE_SCRIPT`. */
+export function nativeUpdateScript(update: AppUpdate | null) {
+  return update ? `window.PraetoriumNative = Object.freeze({ ...window.PraetoriumNative, update: ${scriptJson(update)} }); true;` : ''
+}
 
 /** Adds or removes a capability that depends on what this device or build has, such as a paired watch. */
 export function nativeCapabilityScript(
