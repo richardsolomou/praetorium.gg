@@ -116,14 +116,21 @@ export async function requestNativeLocalState(
   const answer = await askNative(
     'local-state',
     NATIVE_EVENTS.localState,
-    { type: 'native-local-state', owner, ...write },
+    { type: 'native-local-state', owner, ...write, ...(write?.state ? { brief: true } : {}) },
     10_000,
-    (detail) => detail as NativeLocalState & { error?: string },
+    (detail) => detail as NativeLocalState & { error?: string; revision?: number },
   )
   if (answer === 'timeout') throw new Error('This device did not confirm saving your changes.')
   if (answer === 'unsent') throw new Error('Device storage is unavailable.')
-  if (write?.state && answer.saved && !answer.error && typeof answer.epoch === 'string' && holdsAll(answer.state, write.state))
-    return { ...answer, state: write.state }
+  if (
+    write?.state &&
+    answer.saved &&
+    !answer.error &&
+    typeof answer.epoch === 'string' &&
+    // A shell that kept all of it answers briefly, with the revision alone; an older one sends its whole copy back.
+    (answer.state === undefined ? answer.revision === write.state.revision : holdsAll(answer.state, write.state))
+  )
+    return { epoch: answer.epoch, saved: true, state: write.state }
   if (
     answer.error ||
     typeof answer.epoch !== 'string' ||

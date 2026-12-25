@@ -14,14 +14,15 @@ const generations = (root: Directory) =>
     .sort()
     .toReversed()
 
-export function readSavedState<T>(name: string, limit: number, parse: (value: unknown) => T | null): T | null {
+/** Reads the newest copy that `parse` accepts, telling it whether that is the newest there is or one before it. */
+export function readSavedState<T>(name: string, limit: number, parse: (value: unknown, newest: boolean) => T | null): T | null {
   const root = directory(name)
   if (!root.exists) return null
-  for (const entry of generations(root)) {
+  for (const [age, entry] of generations(root).entries()) {
     try {
       const file = new File(root, entry)
       if (file.size > limit) continue
-      const value = parse(JSON.parse(file.textSync()))
+      const value = parse(JSON.parse(file.textSync()), age === 0)
       if (value) return value
     } catch {
       // A prior generation remains readable after an interrupted replacement.
@@ -35,7 +36,7 @@ export function writeSavedState(
   value: unknown,
   id: string,
   limit: number,
-  { retainPrevious = true, readBack = true }: { retainPrevious?: boolean; readBack?: boolean } = {},
+  { retainPrevious = true }: { retainPrevious?: boolean } = {},
 ) {
   const serialized = JSON.stringify(value)
   const size = new TextEncoder().encode(serialized).byteLength
@@ -47,7 +48,8 @@ export function writeSavedState(
   const file = new File(root, `${id}.tmp`)
   try {
     file.writeSync(serialized)
-    if (file.size !== size || (readBack && file.textSync() !== serialized)) throw new Error('Incomplete saved-data write')
+    // The size catches a short write. Reading the copy back would hold everything in memory twice and block the page meanwhile.
+    if (file.size !== size) throw new Error('Incomplete saved-data write')
     // Expo's overwriting move deletes the destination first, so each verified write takes a new generation name.
     file.moveSync(new File(root, `${generation}-${id}.json`))
   } finally {

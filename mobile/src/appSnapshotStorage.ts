@@ -18,6 +18,6 @@ export function storeAppSnapshot(snapshot: AppSnapshot | null, id: string) {
   writeSavedState('app-state', snapshot, id, MAX_APP_SNAPSHOT_BYTES)
 }
 
-export function appSnapshotScript(snapshot = readAppSnapshot()) {
-  return `window.PraetoriumAppSnapshot=${scriptJson(snapshot)};`
+export function appSnapshotScript() {
+  return `window.PraetoriumAppSnapshot=${scriptJson(readAppSnapshot())};`
 }
