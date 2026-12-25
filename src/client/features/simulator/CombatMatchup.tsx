@@ -1,3 +1,5 @@
+import { combatRetaliations } from '../../../core/combatRetaliation'
+import { retaliationLines } from './retaliationLines'
 import { invalidWeaponChoices } from './combatPreferences'
 import { useCallback, useDeferredValue, useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { Button } from '@/components/ui/button'
@@ -329,6 +331,12 @@ export function CombatMatchup({
         : undefined,
     [outcome, rerolled, several, sequence],
   )
+  // Worked out from the melee's own result, for one attacker alone: with several, a later one meets what the first leaves.
+  const struck = several ? undefined : currentOutcome?.answer.melee?.result
+  const fightsBack = useMemo(
+    () => (struck && attacker && defender ? combatRetaliations(attacker, defender, 'melee', struck, { allocation }) : []),
+    [struck, attacker, defender, allocation],
+  )
   // Names and points read beside a result still shown while the next one is calculated stay those it was calculated for.
   const view = useStableValue({
     weapons: { ranged: matchup.weaponNames('ranged'), melee: matchup.weaponNames('melee') },
@@ -336,6 +344,7 @@ export function CombatMatchup({
     points,
     groups: target?.target?.groups.map(({ models }) => ({ models })) ?? [],
     members: target?.members ?? [],
+    fightsBack: retaliationLines(fightsBack),
   })
   const [shown, setShown] = useState(view)
   if (!resultsUpdating && shown !== view) setShown(view)
@@ -486,6 +495,7 @@ export function CombatMatchup({
         without={without}
         weapons={shown.weapons}
         efficiency={efficiency}
+        fightsBack={shown.fightsBack}
         attackers={sequence?.shares}
         alone={several ? { name: shown.attacker ?? 'Attacker', combined: own } : undefined}
         refused={several ? combinedProblem : undefined}

@@ -211,7 +211,14 @@ export type CombatRuleEffect = {
     perModel?: boolean
     perToughness?: boolean
     sacrifice?: number
+    /** On a defender's effect: the unit whose attacks destroyed the rule's model suffers them (`combatRetaliations`). */
+    onDestroyer?: true
   }
+  /**
+   * On a defender's effect: a destroyed model stays to attack, on this D6 result where the rule needs one, once its
+   * attackers have finished or as its own unit fights (`combatRetaliations`).
+   */
+  afterDestroyed?: { min?: number; when: 'after-attacker' | 'with-unit' }
   damageReroll?: 'ones' | 'any'
   damageReduction?: number
   /**
@@ -371,6 +378,15 @@ const actsBesideDamage = ({ reading }: CombatRule) =>
     !reading.legacy.length &&
     reading.shown?.choices.some((choice) => choice.effects.length),
   )
+
+/** Whether an effect is what a destroyed model does to its attackers, which `combatRetaliations` alone works out. */
+export const fightsBack = (effect: CombatRuleEffect) =>
+  effect.role === 'defender' && Boolean(effect.afterDestroyed || effect.mortalWounds?.onDestroyer)
+/** Whether that is all a rule does, so an answer without its retaliation leaves the whole rule out. */
+export const onlyFightsBack = (rule: CombatRule) => {
+  const effects = combatRuleChoices(rule).flatMap((choice) => choice.effects)
+  return effects.length > 0 && effects.every(fightsBack)
+}
 
 /**
  * Whether a rule does something for one of `roles` that the simulator recognises but cannot apply: nothing counts it in

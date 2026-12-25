@@ -145,7 +145,14 @@ export async function compareUnits(input: CompareUnitsInput, reader: PrivateRost
         pair,
       )
       const outcome = phaseOutcome(result, phase)
-      const notCalculated = [...new Set([...result.attacker.notCalculated, ...result.defender.notCalculated].map((rule) => rule.name))]
+      // A row holds only what the attacker does, so a rule that lets the defender's destroyed models answer is left out of it.
+      const answers = 'fightsBack' in result.melee ? (result.melee.fightsBack ?? []) : []
+      const notCalculated = [
+        ...new Set([
+          ...[...result.attacker.notCalculated, ...result.defender.notCalculated].map((rule) => rule.name),
+          ...answers.map(({ rule }) => rule),
+        ]),
+      ]
       // The warnings simulate_combat gives with every answer, so a row never reads as including a modifier or keyword effect
       // the simulator left out.
       const notModelled = [

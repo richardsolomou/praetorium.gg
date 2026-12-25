@@ -28,6 +28,7 @@ export function CombatBuffControls({
   combatant,
   opponent,
   distance,
+  several,
   headed = true,
 }: {
   side: string
@@ -35,6 +36,8 @@ export function CombatBuffControls({
   opponent: Combatant
   /** The inches between the units, where the player set them, which decide what a rule limited by range does. */
   distance?: number
+  /** Whether more than one unit attacks. */
+  several?: boolean
   /** Whether to name the side, which a list under its own unit has no need to. */
   headed?: boolean
 }) {
@@ -176,7 +179,7 @@ export function CombatBuffControls({
                         ? 'Attached'
                         : '',
                   // What the distance makes of a rule that is on, so one that changes nothing never looks as if it did.
-                  choices.flatMap((choice) => (choice.value === selected ? (ruleReach(choice, distance, ranged) ?? []) : []))[0],
+                  choices.flatMap((choice) => (choice.value === selected ? (ruleReach(choice, distance, ranged, several) ?? []) : []))[0],
                 ]
                   .filter(Boolean)
                   .join(' · ')

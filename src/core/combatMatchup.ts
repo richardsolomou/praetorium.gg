@@ -182,7 +182,7 @@ export function inSequence(unit: CombatantSnapshot | null): CombatantSnapshot | 
 }
 
 /** Whether a choice picks which weapon or weapon profile attacks, rather than how the unit shoots or what it has already spent. */
-const weaponChoice = (key: string) => key !== SHOOTING_TYPE_KEY && !/:(?:group|one-shot)$/.test(key)
+export const weaponChoice = (key: string) => key !== SHOOTING_TYPE_KEY && !/:(?:group|one-shot)$/.test(key)
 
 /** The weapon a melee model fights with, from `combatPlan`, under its member's `attachedProfilePrefix` in an attached unit. */
 const FOUGHT_WITH = /^(?:attached:\d+:)?melee:\d+:weapon$/
@@ -190,7 +190,7 @@ const FOUGHT_WITH = /^(?:attached:\d+:)?melee:\d+:weapon$/
 const memberOf = (key: string) => /^attached:\d+:/.exec(key)?.[0] ?? ''
 
 /** Open choices making up to this many combinations are settled together, every combination scored. */
-const JOINT_COMBINATIONS = 16
+export const JOINT_COMBINATIONS = 16
 
 /**
  * The given weapon choices, with each one left open set to the option that does most against the defender, and each
