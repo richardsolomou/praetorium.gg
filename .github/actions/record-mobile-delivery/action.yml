@@ -1,5 +1,5 @@
 name: Record a mobile delivery
-description: Record a delivered mobile binary or update as a GitHub deployment, so the next plan can compare against it.
+description: Record a delivered mobile binary, update or listing sync as a GitHub deployment, so the next plan can compare against it.
 inputs:
   platform:
     description: ios or android.
@@ -8,11 +8,14 @@ inputs:
     description: canary or stable.
     required: true
   kind:
-    description: binary or update.
+    description: binary, update or metadata.
     required: true
   plan:
     description: The channel's plan step outputs, as JSON.
     required: true
+  pending:
+    description: Whether the store could not take the delivery yet, so the next plan tries it again.
+    default: 'false'
 runs:
   using: composite
   steps:
@@ -25,4 +28,5 @@ runs:
         PLATFORM: ${{ inputs.platform }}
         CHANNEL: ${{ inputs.channel }}
         KIND: ${{ inputs.kind }}
+        MOBILE_PENDING: ${{ inputs.pending }}
       run: pnpm exec tsx scripts/mobileDeliveryPlan.ts record "$PLATFORM" "$CHANNEL" "$KIND"
