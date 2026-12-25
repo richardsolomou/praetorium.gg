@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { LISTHAMMER_FACTIONS, listhammerEvents, listhammerLists, listhammerRows } from './listhammerLists'
+import { LISTHAMMER_FACTIONS, listhammerEvents, listhammerLists } from './listhammerLists'
 import { factionPage } from './listhammerLists.fixtures'
 
 // The pauses between requests are real time the tests have no use for.
@@ -74,6 +74,14 @@ it('keeps what it holds and reports the failure when a page changes shape', asyn
 
   expect(ofFirst(after)).toEqual(ofFirst(before))
   expect(after.failure).toBeInstanceOf(Error)
-  expect(() => listhammerRows(factionPage([{ renamed: true }]))).toThrow()
-  expect(listhammerRows(factionPage([row('good', '2026-12-19'), { renamed: true }]))).toHaveLength(1)
+})
+
+it('adds what it can read beside a list it can’t, and drops none it holds', async () => {
+  serve(new Response(factionPage([row('held', '2026-12-12')])))
+  const before = await read()
+  serve(new Response(factionPage([row('held', '2026-12-12', { numberOfPlayers: null }), row('older', '2026-11-01')])))
+  const after = await read(before.pages.lists)
+
+  expect(ofFirst(after).map(({ event }) => event.date)).toEqual(['2026-12-12', '2026-11-01'])
+  expect(after.failure).toBeInstanceOf(Error)
 })

@@ -94,17 +94,13 @@ function nuxtData(html: string): unknown {
   return read(0, 0)
 }
 
-/**
- * The lists a faction page shows, newest event first. A page in another shape, or whose every row is, is an error rather
- * than an empty faction; one odd row costs only itself.
- */
-export function listhammerRows(html: string): Row[] {
+/** The lists a faction page shows, newest event first, and how many more it holds in a shape this can't read. */
+export function listhammerRows(html: string) {
   const page = z.object({ data: z.record(z.string(), z.unknown()) }).parse(nuxtData(html))
   const recent = Object.entries(page.data).find(([key]) => key.startsWith('recentLists-40k-'))?.[1]
   const { result } = z.object({ result: z.array(z.unknown()) }).parse(recent)
   const rows = result.flatMap((entry) => row.safeParse(entry).data ?? [])
-  if (result.length && !rows.length) throw new Error('Listhammer page holds lists in a shape this cannot read')
-  return rows
+  return { rows, unread: result.length - rows.length }
 }
 
 /** An event's own address where its ID says which platform ran it, so the same event from another source is recognised. */
@@ -133,8 +129,9 @@ export async function listhammerLists(
     try {
       const response = await fetchWithRetry(`${LISTHAMMER}/factions/${faction}`, { headers: HEADERS })
       if (!response.ok) throw new Error(`Listhammer answered ${response.status} for ${faction}`)
-      const rows = listhammerRows(await response.text())
-      const oldest = rows.map(({ startDate }) => startDate).toSorted()[0]
+      const { rows, unread } = listhammerRows(await response.text())
+      // An unreadable row could be any held list, so nothing counts as gone from its page.
+      const oldest = unread ? undefined : rows.map(({ startDate }) => startDate).toSorted()[0]
       for (const [id, entry] of lists) if (oldest && entry.faction === faction && entry.event.date > oldest) lists.delete(id)
       for (const found of rows) {
         const text = found.listText.trim()
@@ -155,6 +152,7 @@ export async function listhammerLists(
           },
         })
       }
+      if (unread) throw new Error(`${unread} lists are in a shape this can't read`)
     } catch (error) {
       failure ??= new Error(`Listhammer's ${faction} page could not be read`, { cause: error })
     }
