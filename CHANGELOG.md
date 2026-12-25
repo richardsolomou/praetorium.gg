@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.369.0 (2026-12-25)
+
+### Minor Changes
+
+- 8e23e2d: [battles] **Don't forget** and **Watch out for** say in a few words what an ability does to enemy units, such as −2" Move until your next turn or Desperate Escape tests when they Fall Back, in each phase it counts in.
+
 ## 0.368.1 (2026-12-25)
 
 ### Patch Changes
