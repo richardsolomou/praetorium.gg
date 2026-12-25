@@ -141,10 +141,12 @@ async function factionRows(faction: string, since: string | null) {
   const rows = [...newest.rows]
   let { unread } = newest
   const short = (page: typeof newest) => since !== null && page.full && (oldestOf(page.rows) ?? since) >= since
-  if (short(newest))
-    for (const detachment of newest.names?.detachmentNames ?? []) {
+  if (short(newest)) {
+    if (!newest.names?.detachmentNames.length) throw new Error(`Listhammer names no Detachments to read ${faction} by`)
+    const { detachmentNames, dispositionNames } = newest.names
+    for (const detachment of detachmentNames) {
       const taking = await readFactionPage(faction, { detachment })
-      const narrower = short(taking) ? (newest.names?.dispositionNames ?? []) : []
+      const narrower = short(taking) ? dispositionNames : []
       const pages = [taking]
       for (const disposition of narrower) pages.push(await readFactionPage(faction, { detachment, disposition }))
       for (const page of pages) {
@@ -153,6 +155,7 @@ async function factionRows(faction: string, since: string | null) {
         unread += page.unread
       }
     }
+  }
   return { rows, unread, oldest: oldestOf(newest.rows) }
 }
 
