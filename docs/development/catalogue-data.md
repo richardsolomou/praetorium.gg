@@ -42,6 +42,7 @@ Chapter Approved and Combat Patrol battlefields come from VS Data's terrain reco
 
   It never takes a branch whose PR merged before, and never reopens one closed unmerged. Pushing to a `chore/vs-data-*` PR moves its head off its verdict, so it waits for the owner's review unless a new verdict is recorded on the new head.
 
+- When a pin PR's tests fail on something a fix on main solves, close the PR and reopen it at once, wait until the parents of the commit at `refs/pull/<number>/merge` include the new main, then turn the PR into a draft and mark it ready: the run the reopening starts can still test the old merge commit, as a rerun does, while the one marking it ready starts tests the new one, and the verdict stays valid, as the head doesn't move. Then dispatch VS Data live once more, since the draft turned the automatic merge off.
 - To see what it would do while `VS_DATA_LIVE` is off, dispatch it from `main`, the only branch its job runs on, with `dry_run_branch` set to an open pin PR's branch: it reads everything and logs the comment, rerun or merge it would make, making none.
 - Rollback: set `VS_DATA_LIVE` to `false`, then revert the pin's merge on main, and keep it off until VS Data publishes a newer release within the MAJOR, which rolls forward. A pin branch is named by main's catalogue and pins, so the revert alone names the merged branch again, which VS Data live skips, but any later catalogue change names a new one that would pin the reverted release again.
 
