@@ -202,6 +202,16 @@ export type TextFacts = {
    * or gives a status, none of which changes an attack by itself: the rule that names the Order or status does.
    */
   armyState?: true
+  /**
+   * Set where VS Data's `enemyChanges`, or a `movement` entry on enemy units that Fall Back, says what the rule does to
+   * enemy units outside attacks: their moves, rolls, tests, Leadership, Objective Control or detection range.
+   */
+  enemyChanges?: true
+  /**
+   * Set where VS Data's `extraAttacks` or `targeting` gives the rule's unit attacks out of its turn, or limits who can
+   * target it: a fight can turn on either, and the simulator calculates neither, so the rule stays listed.
+   */
+  uncalculated?: true
   /** The unmodified Hit rolls the rule has its unit's Fire Overwatch attacks hit on, in place of Snap Shooting's 6. */
   overwatchHits?: OverwatchHit[]
   /** Null where the words take no part in combat. */

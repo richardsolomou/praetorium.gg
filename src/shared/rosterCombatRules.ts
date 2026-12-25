@@ -898,6 +898,8 @@ function rosterNeighbours(
  * from one whose block VS Data holds back, which reads `UNREAD_COMBAT` itself.
  */
 const UNRECORDED_COMBAT: CombatFacts = { ...UNREAD_COMBAT }
+/** What a record without a combat block reads: a data gap, unless it states in another block what the simulator leaves out. */
+const unstatedCombat = (facts: TextFacts) => (facts.uncalculated ? UNREAD_COMBAT : UNRECORDED_COMBAT)
 
 /**
  * A unit's own VS Data ability by its record, told apart as the army's rules are: one VS Data never wrote, or wrote no
@@ -910,7 +912,7 @@ const ownRecordFacts = (facts: TextFacts | undefined): TextFacts =>
   !facts
     ? { combat: UNRECORDED_COMBAT }
     : !facts.combat && !facts.noCombat && !facts.weaponUpgrade && !actsOutsideCombat(facts)
-      ? { ...facts, combat: UNRECORDED_COMBAT }
+      ? { ...facts, combat: unstatedCombat(facts) }
       : facts
 
 /** VS Data's record of the Fire Overwatch Stratagem, which shoots as Snap Shooting (Core Rules 15.08 and 15.09). */
@@ -1267,7 +1269,7 @@ function rosterCombatRules(
       if (actsOutsideCombat(facts) || grantsHeld(facts)) return null
       return {
         ...facts,
-        combat: facts.combat ? withUnreadPlacements(facts.combat) : facts.noCombat ? UNREAD_COMBAT : UNRECORDED_COMBAT,
+        combat: facts.combat ? withUnreadPlacements(facts.combat) : facts.noCombat ? UNREAD_COMBAT : unstatedCombat(facts),
       }
     }
     // A unit's own copy of a record stands in for the record only where the record states a combat block, which the copy

@@ -965,6 +965,101 @@ it('leaves out a rule that only issues Orders, gains or spends a resource, or gi
   ])
 })
 
+// What a rule does to enemy units outside attacks (vs-data#540) is no part of a fight. Attacks out of turn and limits on who
+// can target a unit are (vs-data#534), and the simulator calculates neither, so a rule with either stays listed.
+it('leaves out a rule that only changes enemy units outside attacks, and lists one with extra attacks or a targeting limit', () => {
+  const pinned = {
+    units: 'hit',
+    after: 'shooting',
+    weapon: 'doomweaver',
+    select: 'one',
+    excludedKeywords: ['MONSTER'],
+    roll: { min: 4 },
+    changes: { move: -2, charge: -2 },
+    lasts: 'next-own-turn',
+    state: 'PINNED',
+  }
+  const picked = { units: 'selected', withinInches: 12, visible: true, when: { phase: 'movement', turn: 'own' }, lasts: 'turn' }
+  const changes = [pinned, { ...picked, changes: { detectionRange: 3 } }, { units: 'engaged', changes: { objectiveControlDivisor: 2 } }]
+  const fallBack = {
+    kind: 'fall-back',
+    to: 'enemy',
+    must: 'desperate-escape',
+    engaged: true,
+    asBattleShocked: true,
+    battleShockedModifier: -1,
+  }
+  const held = { kind: 'fall-back', to: 'enemy', must: 'remain-stationary', withinInches: 6, unlessTest: 'leadership', conditional: true }
+  const stays = { kind: 'after-destroyed', attack: 'fight', to: 'unit', when: 'after-attacker', destroyedBy: 'melee', roll: { min: 3 } }
+  const attacked = { to: 'friendly', withinInches: 6, recipientKeywords: ['KROOT INFANTRY'], destroyed: true }
+  const answers = {
+    kind: 'reaction',
+    attack: 'shoot',
+    to: 'bearer',
+    after: 'enemy-attacked',
+    attacked,
+    onlyTriggering: true,
+    limit: 'turn',
+  }
+  const targeting = [{ to: 'unit', attacks: ['ranged'], onlyWithinInches: 18, detectionRange: -3 }]
+  const read = (blocks: object) => {
+    const facts = textFactsOfVsData(blocks as Record<string, unknown>)
+    return [actsOutsideCombat(facts), facts.uncalculated ?? false]
+  }
+  expect([{ enemyChanges: changes }, { movement: [fallBack, held] }].map(read)).toEqual([
+    [true, false],
+    [true, false],
+  ])
+  expect([{ extraAttacks: [stays, answers] }, { targeting }, { enemyChanges: changes, targeting }].map(read)).toEqual([
+    [false, true],
+    [false, true],
+    [false, true],
+  ])
+  // A value Praetorium does not know holds the block back, so the rule is listed.
+  expect(
+    [
+      { enemyChanges: [{ ...pinned, changes: { attacks: -1 } }] },
+      { movement: [{ ...fallBack, must: 'surrender' }] },
+      { extraAttacks: [{ ...stays, when: 'at-once' }] },
+    ].map(read),
+  ).toEqual([
+    [false, false],
+    [false, false],
+    [false, false],
+  ])
+})
+
+// Mortal wounds outside the attacks, or for each unit around the target, and a changed Deadly Demise roll are typed but not
+// calculated: the reading is listed whole, even beside an effect the simulator applies.
+it('reads the new mortal wound recipients and Deadly Demise roll without calculating them', () => {
+  const outcomes = [{ min: 5, max: 6, damage: { dice: 1, sides: 3, bonus: 0 } }]
+  const mortals = (wounds: object) => ({ mortalWounds: { timing: 'outside-attacks', rolls: 1, outcomes, ...wounds } })
+  const reading = (role: 'attacker' | 'defender', effect: object, ...others: object[]) => {
+    const effects = [effect, ...others].map((given) => ({ role, attacks: ['ranged'], ...given }))
+    const read = textFactsOfVsData({
+      combat: {
+        contexts: { 'own.one.known': 0 },
+        readings: [{ choices: [{ conditions: [], effects }], default: 1, roles: [role] }],
+        trees: [[{ reading: 0 }]],
+      },
+    })
+    return read.combat?.leaves.map(({ compiled, roles }) => [compiled, roles])
+  }
+  const around = mortals({ to: 'around-target', timing: 'after', withinInches: 3, enemyOnly: true })
+  expect([
+    reading('attacker', around),
+    reading('attacker', around, { rolls: { hitModifier: 1 } }),
+    reading('attacker', mortals({ to: 'each-enemy-within', withinInches: 6 })),
+    reading('defender', mortals({ to: 'destroyer' })),
+    reading('defender', { deadlyDemise: { min: 4 } }),
+  ]).toEqual([[[null, ['attacker']]], [[null, ['attacker']]], [[null, ['attacker']]], [[null, ['defender']]], [[null, ['defender']]]])
+  // A recipient Praetorium does not know holds the block back, as does one VS Data measures a distance for that gives none.
+  expect([reading('attacker', mortals({ to: 'bystanders' })), reading('attacker', mortals({ to: 'each-enemy-within' }))]).toEqual([
+    [[null, ['attacker', 'defender']]],
+    [[null, ['attacker', 'defender']]],
+  ])
+})
+
 it('reads the weapon a rule gives of one mode, and none it has in place of its own or with several modes', () => {
   const blade = { range: 'melee', attacks: 4, skill: 2, strength: 5, armourPenetration: -2, damage: 2, keywords: ['lance'] }
   const given = (block: object) => textFactsOfVsData({ givenWeapon: { weapon: 'Blade', ...block } }).givenWeapon
