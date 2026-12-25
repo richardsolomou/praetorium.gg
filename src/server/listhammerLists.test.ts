@@ -32,7 +32,7 @@ function serve(first: Response) {
     return new Response(factionPage([row(pathname, '2026-12-01')]))
   })
 }
-const read = (held: Parameters<typeof listhammerLists>[0] = []) => listhammerLists(held, async () => undefined)
+const read = (lists: Parameters<typeof listhammerLists>[0]['lists'] = []) => listhammerLists({ lists, readOn: {} }, async () => undefined)
 const ofFirst = ({ pages }: Awaited<ReturnType<typeof read>>) => pages.lists.filter(({ faction }) => faction === LISTHAMMER_FACTIONS[0])
 
 afterEach(() => {
@@ -76,6 +76,14 @@ it('keeps what it holds and reports the failure when a page changes shape', asyn
   expect(after.failure).toBeInstanceOf(Error)
 })
 
+it('passes over a player who submitted no list', async () => {
+  serve(new Response(factionPage([row('listed', '2026-12-19'), row('none', '2026-12-19', { listId: null, listText: null })])))
+  const found = await read()
+
+  expect(ofFirst(found)).toHaveLength(1)
+  expect(found.failure).toBeNull()
+})
+
 it('adds what it can read beside a list it can’t, and drops none it holds', async () => {
   serve(new Response(factionPage([row('held', '2026-12-12')])))
   const before = await read()
@@ -84,4 +92,34 @@ it('adds what it can read beside a list it can’t, and drops none it holds', as
 
   expect(ofFirst(after).map(({ event }) => event.date)).toEqual(['2026-12-12', '2026-11-01'])
   expect(after.failure).toBeInstanceOf(Error)
+})
+
+it('reads each Detachment, then its Force dispositions, only where the pages above don’t reach back far enough', async () => {
+  const [faction] = LISTHAMMER_FACTIONS
+  const full = (name: string, date: string) => Array.from({ length: 25 }, (_, index) => row(`${name}-${index}`, date))
+  const names = { detachmentNames: ['Busy', 'Quiet'], dispositionNames: ['Disruption'] }
+  const pages: Record<string, object[]> = {
+    ' ': full('newest', '2026-12-19'),
+    'Busy ': full('busy', '2026-12-12'),
+    'Busy Disruption': [row('deep', '2026-12-01'), row('too-old', '2026-10-01')],
+    'Quiet ': [row('quiet', '2026-12-05')],
+  }
+  const asked: string[] = []
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const { pathname, searchParams } = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)
+    if (pathname !== `/factions/${faction}`) return new Response(factionPage([]))
+    const filter = `${searchParams.get('detachment') ?? ''} ${searchParams.get('disposition') ?? ''}`
+    asked.push(filter)
+    return new Response(factionPage(pages[filter]!, names))
+  })
+  const run = (held: Parameters<typeof listhammerLists>[0], now: string) =>
+    listhammerLists(held, async () => undefined, { now: new Date(now), catchUp: true })
+
+  const caughtUp = await run({ lists: [], readOn: {} }, '2026-12-25')
+  expect(asked.splice(0)).toEqual([' ', 'Busy ', 'Busy Disruption', 'Quiet '])
+  expect(caughtUp.pages.lists).toHaveLength(52)
+  // The newest page now reaches past the last read, so nothing is read twice, and the older lists stay.
+  const next = await run({ ...caughtUp.pages, readOn: { [faction]: '2026-12-25' } }, '2026-12-26')
+  expect(asked).toEqual([' '])
+  expect(next.pages.lists).toHaveLength(52)
 })
