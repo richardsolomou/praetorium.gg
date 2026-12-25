@@ -68,8 +68,8 @@ export function laneNeeded(lane: Lane, files: readonly string[], reached: Readon
   return files.some((file) => affects(lane, file, reached))
 }
 
-/** Specs to run for a change: those of the specs it edits, the client features it changes, or its catalogue data. */
-export type Selection = { anyFeature: string[]; catalogue: string[]; features: Record<string, string[] | 'all'> }
+/** Specs to run for a change: the specs it edits and those of the client features it changes. */
+export type Selection = { anyFeature: string[]; features: Record<string, string[] | 'all'> }
 
 const featureOf = (file: string) => /^src\/client\/features\/([^/]+)\//.exec(file)?.[1]
 
@@ -106,9 +106,8 @@ export function browserSpecs(
         if (listed === undefined || listed === 'all') return 'all'
         for (const name of [...listed, ...selection.anyFeature]) specs.add(name)
       }
-    } else if (catalogueData.test(file)) {
-      for (const name of selection.catalogue) specs.add(name)
     } else {
+      // Catalogue data too: any spec can wait for a name or number the snapshot holds.
       return 'all'
     }
   }
