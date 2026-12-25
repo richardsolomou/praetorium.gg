@@ -114,8 +114,13 @@ it('runs every browser spec for a feature the selection does not list', () => {
   expect(browserSpecs(['src/client/features/newThing/Page.tsx'], closures, selection)).toBe('all')
 })
 
-it('runs the catalogue specs for catalogue data', () => {
-  expect(browserSpecs(['catalogue/patches/rules.json', 'catalogue.json'], closures, selection)).toEqual(['faction-rules.spec.ts'])
+it('runs the catalogue specs for a catalogue patch', () => {
+  expect(browserSpecs(['catalogue/patches/rules.json'], closures, selection)).toEqual(['faction-rules.spec.ts'])
+})
+
+// A pin that only recased a Stratagem's name passed on the catalogue specs and failed another one on main.
+it('runs every browser spec for a moved catalogue pin', () => {
+  expect(browserSpecs(['catalogue.json', 'catalogue/sources.json'], closures, selection)).toBe('all')
 })
 
 it('runs every browser spec when a dependency changes', () => {
