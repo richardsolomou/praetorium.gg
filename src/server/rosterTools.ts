@@ -251,7 +251,7 @@ const patrolStats = ({ profiles, keywords, modelKeywords, abilities, attachments
   profiles: profiles.map(({ name, type, count, values }) => ({ name, type, ...(count === undefined ? {} : { count }), values })),
   keywords,
   ...(modelKeywords ? { modelKeywords } : {}),
-  coreAbilities: abilities.map(({ name }) => name),
+  abilities: abilities.map(({ name }) => name),
   ...(attachments.length ? { leads: attachments.map(({ name }) => name) } : {}),
 })
 

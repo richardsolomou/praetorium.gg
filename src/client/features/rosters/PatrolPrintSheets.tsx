@@ -7,7 +7,8 @@ export function PatrolPrintSheets({ catalogueId, units }: { catalogueId: string;
   const sheets = units.flatMap((unit) => (unit.patrolUnit?.sheet ? [{ unit, sheet: unit.patrolUnit.sheet }] : []))
   if (!sheets.length) return null
   return (
-    <div data-battle-reference-pack className="hidden print:block">
+    // On the list's own page: the pack's has other margins, and a browser lays a page of another width out cut off.
+    <div data-battle-reference-pack className="hidden print:block" style={{ page: 'auto' }}>
       {sheets.map(({ unit, sheet }, index) => (
         <article key={unit.key} className="pack-sheet" data-print-datasheet={unit.name}>
           <header>
