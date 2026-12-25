@@ -26,6 +26,8 @@ function token(header: object, claims: object, key: Parameters<typeof sign>[2]) 
   return `${content}.${sign('sha256', Buffer.from(content), key).toString('base64url')}`
 }
 
+class QuotaError extends Error {}
+
 /**
  * Reads one JSON answer, or nothing from an empty one. A failure names only the address, the status and
  * whether a quota refused it, so nothing else from an answer reaches the public log.
@@ -34,8 +36,8 @@ async function json(url: URL, init: RequestInit) {
   const response = await fetch(url, { ...init, signal: AbortSignal.timeout(30_000) })
   // Google also answers 403 when a quota is used up, so say which it was.
   if (!response.ok) {
-    const reason = /quota/i.test(await response.text()) ? ' for a used-up quota' : ''
-    throw new Error(`${url.origin}${url.pathname} answered HTTP ${response.status}${reason}`)
+    const refusal = `${url.origin}${url.pathname} answered HTTP ${response.status}`
+    throw /quota/i.test(await response.text()) ? new QuotaError(`${refusal} for a used-up quota`) : new Error(refusal)
   }
   const body = (await response.text()).trim()
   return body ? (JSON.parse(body) as unknown) : undefined
@@ -98,8 +100,9 @@ const playReleases = z.object({
 })
 
 /**
- * The releases on each of those Play tracks, read without opening an edit, which would end one that is open. A track that cannot
- * be read says so in its row and fails the step, so it never hides the others.
+ * The releases on each track in `playTracks`, read without opening an edit, which would end one that is open. A track
+ * that cannot be read says so in its row, so it never hides the others, and fails the step. Only a used-up quota is a
+ * mere warning: several deliveries within an hour reach the one Google keeps for this call.
  */
 async function androidReleases() {
   const account = z
@@ -118,6 +121,7 @@ async function androidReleases() {
       body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion }),
     }),
   )
+  const overQuota: string[] = []
   const tracks = await Promise.all(
     playTracks.map(async (track) => {
       const url = new URL(
@@ -128,8 +132,11 @@ async function androidReleases() {
         // Google answers 200 with an empty body for a track that holds no release.
         releases = playReleases.parse((await json(url, { headers: { authorization: `Bearer ${bearer}` } })) ?? {}).releases
       } catch (error) {
-        console.error(`Could not read the ${track} track: ${String(error)}`)
-        process.exitCode = 1
+        if (error instanceof QuotaError) overQuota.push(track)
+        else {
+          console.error(`Could not read the ${track} track: ${String(error)}`)
+          process.exitCode = 1
+        }
         return [[track, 'not read', 'not read', 'not read']]
       }
       return releases.length
@@ -142,6 +149,10 @@ async function androidReleases() {
         : [[track, 'none', 'none', 'none']]
     }),
   )
+  if (overQuota.length)
+    console.log(
+      `::warning title=Google Play tracks not read::Google's quota for listing releases is used up, so these were not read: ${overQuota.sort().join(', ')}`,
+    )
   return tracks.flat()
 }
 
