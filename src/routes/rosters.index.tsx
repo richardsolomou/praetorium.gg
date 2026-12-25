@@ -16,12 +16,12 @@ import {
   DISCOVERY_FACETS,
   LIBRARY_FACETS,
   ROSTER_VIEWS,
-  WINNING_FACETS,
   type RostersSearch,
   UNTAGGED,
 } from '../client/features/rosters/rosterSearch'
 import { RostersRoute } from '../client/features/rosters/RostersRoute'
 import { ROSTER_SEARCH_MAX_LENGTH } from '../core/rosterDiscovery'
+import { WINNING_FACETS } from '../core/winningListCounts'
 import { ROSTER_SORTS } from '../core/rosterSort'
 import {
   discoveredRostersQuery,
@@ -32,8 +32,8 @@ import {
   playedArmiesQuery,
   savedListsQuery,
   trendingRostersQuery,
+  tournamentListsQuery,
   unitsQuery,
-  winningListsQuery,
 } from '../client/queries'
 import { referencePageHead, rosterLibraryPreview } from '../client/linkPreview'
 import { PageLoading } from '../client/components/PageState'
@@ -75,7 +75,12 @@ export const Route = createFileRoute('/rosters/')({
   loader: async ({ context, location }) => {
     const { view, sort, ...address } = rostersSearch(location.search)
     const me = await context.queryClient.query({ ...meQuery(), staleTime: 'static' })
-    if (view) {
+    if (view === 'tournament-lists')
+      await Promise.all([
+        context.queryClient.query({ ...factionIndexQuery(), staleTime: 'static' }),
+        context.queryClient.infiniteQuery({ ...tournamentListsQuery(address), staleTime: 'static' }),
+      ])
+    else if (view) {
       const index = await context.queryClient.query({ ...factionIndexQuery(), staleTime: 'static' })
       const factions = index?.factions ?? []
       const [{ chosenFactionsOf, discoverSources, discoveryFilter, playedFilter, tournamentFilter, trendingFilters }, { unitAddressing }] =
@@ -111,8 +116,7 @@ export const Route = createFileRoute('/rosters/')({
         ])
       } else if (view === 'saved') {
         if (me) await context.queryClient.infiniteQuery({ ...savedListsQuery(), staleTime: 'static' })
-      } else if (view === 'tournament-lists') await context.queryClient.query({ ...winningListsQuery(), staleTime: 'static' })
-      else if (view === 'played')
+      } else if (view === 'played')
         await context.queryClient.infiniteQuery({ ...playedArmiesQuery(playedFilter(search, factions)), staleTime: 'static' })
       else
         await context.queryClient.infiniteQuery({

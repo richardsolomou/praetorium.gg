@@ -1,9 +1,10 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
+import { narrowing } from '../../../core/winningListCounts'
 import { countedDimension } from '../../components/FilterBar'
 import { ungrouped } from '../../components/SearchableSelect'
-import { MostTaken, narrowing, pressedFacet } from './MostTaken'
+import { MostTaken, pressedFacet } from './MostTaken'
 import { tournamentShares } from './tournamentShares'
 
 it('narrows to lists that take every name pressed, and lets one go on a second press', () => {

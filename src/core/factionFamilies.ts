@@ -1,4 +1,4 @@
-import { editionFamilyId } from '../../../core/catalogueEdition'
+import { editionFamilyId } from './catalogueEdition'
 
 /** One entry per faction, named by its current rules where it has them, whatever versions its lists use. */
 export function factionFamilies<T extends { id: string; isDefault?: boolean }>(factions: readonly T[]) {
