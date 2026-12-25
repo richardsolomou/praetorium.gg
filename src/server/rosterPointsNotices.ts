@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { hash } from 'node:crypto'
 import { onEarlierRulesVersion } from '../core/armySummaries'
 import { chunks } from '../core/collections'
 import { ROSTER_POINTS_MARKS_MAX, rosterPointsChanges } from '../core/rosterPointsMarks'
@@ -48,9 +48,7 @@ export async function noticeRosterPointsChanges(
   // replaced, which stores nothing and sends no notice: a prices revision moves with the frozen ID maps, which the
   // snapshot's own revision does not.
   const pricedFrom = [...new Set(factionIndex.factions.map(({ id }) => reads.pricesRevision(id) ?? ''))].sort()
-  const revision = createHash('sha256')
-    .update(JSON.stringify([factionIndex.revision, pricedFrom]))
-    .digest('hex')
+  const revision = hash('sha256', JSON.stringify([factionIndex.revision, pricedFrom]))
   // A list on an earlier released rules version is priced only once its version's prices revision moved past its mark,
   // as a correction moves it, since pricing it loads that version; a preview still changes, so its lists are priced as
   // the current version's are. Without a prices revision an earlier version's lists are left unpriced.

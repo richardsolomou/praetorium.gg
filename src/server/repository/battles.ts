@@ -170,8 +170,6 @@ export function withBattles<B extends RepositoryBase>(Base: B) {
       return this.feed({ scope: 'friends', userId, before: page.before, order: page.order, limit: page.limit })
     }
 
-    /** The battles whose log or seats changed after a revision, deleted ones included, and the revision read up to. */
-
     /** Those of these battles still held, as a list reads them, at most 500. */
     async battleCardsByIds(battleIds: readonly string[]): Promise<BattleCard[]> {
       const rows = await this.product.battleCardsForOperator(battleIds)
@@ -186,8 +184,10 @@ export function withBattles<B extends RepositoryBase>(Base: B) {
       return snapshots.map((row) => ({ battle: row.battle, players: row.seats.map((seat) => seatPlayer(profiles, seat)), log: row.log }))
     }
 
-    /** Those of these battles the public feed still shows `viewerId` as played, rechecked as their logs are read, at most 500. */
-    /** With each battle's `battle_changes` revision, read with its log. */
+    /**
+     * Those of these battles the public feed still shows `viewerId` as played, rechecked as their logs are read, at most 500,
+     * each with its `battle_changes` revision.
+     */
     async playedBattlesByIds(battleIds: readonly string[], viewerId: string | null): Promise<(BattleHistory & { revision: number })[]> {
       const snapshots = await this.product.playedBattlesForOperator(battleIds, viewerId)
       const profiles = await this.seatProfiles(snapshots)

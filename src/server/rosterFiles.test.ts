@@ -8,7 +8,7 @@ import {
   importRosterCatalogueId,
   matchesImportFaction,
   assumeWarlord,
-  groupHosts,
+  groupHostCandidates,
   importReachOf,
   pricedRosterExport,
   sealedTextFacts,
@@ -868,7 +868,7 @@ describe('a Warlord a list leaves unnamed', () => {
   })
 })
 
-describe('groupHosts', () => {
+describe('groupHostCandidates', () => {
   const canJoin: Record<string, string[]> = {
     ogryns: ['command'],
     command: ['shocks'],
@@ -878,19 +878,22 @@ describe('groupHosts', () => {
   const joins = (member: string, host: string) => (canJoin[member] ?? []).includes(host)
 
   it('joins each unit to the one other unit it can join', () => {
-    expect(Object.fromEntries(groupHosts(['command', 'shocks', 'ogryns'], joins))).toEqual({ ogryns: 'command', command: 'shocks' })
+    expect(Object.fromEntries(groupHostCandidates(['command', 'shocks', 'ogryns'], joins))).toEqual({
+      ogryns: ['command'],
+      command: ['shocks'],
+    })
   })
 
   it('joins a unit that can join several to the one nothing else takes it to', () => {
-    expect(groupHosts(['techmarine', 'tacticals', 'servitors'], joins).get('servitors')).toBe('tacticals')
+    expect(groupHostCandidates(['techmarine', 'tacticals', 'servitors'], joins).get('servitors')).toEqual(['tacticals'])
   })
 
   it("joins a unit that can join none to the group's one bodyguard", () => {
     expect(
-      groupHosts(['captain', 'intercessors', 'lieutenant'], (member, host) => member === 'captain' && host === 'intercessors').get(
+      groupHostCandidates(['captain', 'intercessors', 'lieutenant'], (member, host) => member === 'captain' && host === 'intercessors').get(
         'lieutenant',
       ),
-    ).toBe('intercessors')
+    ).toEqual(['intercessors'])
   })
 
   it('is held on the model a VS pick names', () => {

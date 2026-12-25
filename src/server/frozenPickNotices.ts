@@ -128,8 +128,8 @@ export async function tellOwnersOnce<List extends { userId: string }>(
 }
 
 /**
- * Tells each owner, once, which of their active lists hold units that read from the record `scripts/freezeSavedPicks.ts`
- * kept, because the data no longer builds them: one `roster-units-to-reselect` notice an owner. An owner who already
+ * Tells each owner, once, which of their active lists hold units that read from their kept record
+ * (`FrozenPick`), because the data no longer builds them: one `roster-units-to-reselect` notice an owner. An owner who already
  * holds one is skipped, so a rerun sends none; Praetorium keeps a notice up to 90 days and 50 newer ones, so a rerun after
  * that could tell them again. Without `send` it only counts. It sends in batches and checks `stop` before each.
  */

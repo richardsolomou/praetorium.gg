@@ -32,8 +32,8 @@ import { objectsIn, privateR2Client } from './r2Client'
  */
 export const savedPicksPin = savedPicksPinSchema.parse(rawPin)
 /**
- * The pinned translations of the armies battles fielded, apart from the saved lists', as their own gate decides them
- * (`scripts/translateBattlePicks.ts`); null until they are published.
+ * The pinned translations of the armies battles fielded, apart from the saved lists', as their own gate decided them;
+ * null until they are published.
  */
 export const battlePicksPin = savedPicksPinSchema.nullable().parse(rawBattlePin)
 
@@ -47,15 +47,14 @@ function translationStore<T>(pin: z.infer<typeof savedPicksPinSchema>, objectKey
   let loading: Promise<unknown> | undefined
   let loaded: T | undefined
   let retryAt = 0
-  async function bytesOf(dataDirectory = process.env.DATA_DIR ?? '/data'): Promise<Uint8Array> {
-    const file = path.join(path.resolve(dataDirectory), objectKey(pin.sha256))
+  async function bytesOf(): Promise<Uint8Array> {
+    const file = path.join(path.resolve(process.env.DATA_DIR ?? '/data'), objectKey(pin.sha256))
     const verified = (bytes: Uint8Array) => hash('sha256', bytes) === pin.sha256
     if (fs.existsSync(file)) {
       const bytes = fs.readFileSync(file)
       if (verified(bytes)) return bytes
       fs.rmSync(file)
     }
-    // A local stack reads its own object store, where `scripts/publishBattlePicks.ts` publishes to it.
     const objects = objectsIn(process.env, privateR2Client)
     if (!objects) throw new Error(`${objectKey(pin.sha256)} is unavailable without the private bucket`)
     const bytes = await objects.get(objectKey(pin.sha256))
@@ -76,14 +75,11 @@ function translationStore<T>(pin: z.infer<typeof savedPicksPinSchema>, objectKey
         .finally(() => (loading = undefined))
     return loaded
   }
-  return { bytesOf, current, loading: () => loading }
+  return { current, loading: () => loading }
 }
 
 const savedStore = translationStore(savedPicksPin, savedPicksKey, savedPickTranslations)
 const battleStore = battlePicksPin && translationStore(battlePicksPin, battlePicksKey, (raw) => battlePicksSchema.parse(raw).armies)
-
-/** The pinned saved-list translations' bytes, verified against the pin. */
-export const savedPicksBytes = savedStore.bytesOf
 
 /** The saved-list translations once loaded, else none while they load (`translationStore`). */
 export const savedPicks = savedStore.current
@@ -94,19 +90,6 @@ export async function loadedSavedPicks() {
   if (!savedPicks()) await savedStore.loading()
   const loaded = savedPicks()
   if (!loaded) throw new Error(`${savedPicksKey(savedPicksPin.sha256)} did not load`)
-  return loaded
-}
-
-/**
- * The battle translations once loaded, waiting for their load, for a script that must read battles as players are served
- * them; null while none is pinned.
- */
-export async function loadedBattlePicks() {
-  if (!battleStore || !battlePicksPin) return null
-  // As in `loadedSavedPicks`: reading first starts the load the wait then reads.
-  if (!battleStore.current()) await battleStore.loading()
-  const loaded = battleStore.current()
-  if (!loaded) throw new Error(`${battlePicksKey(battlePicksPin.sha256)} did not load`)
   return loaded
 }
 
@@ -258,13 +241,13 @@ export function servedBattleLog<T extends LoggedCommand>(battleId: string, log: 
  * The army command `seq` of `battleId` fielded, as `servedBattleLog` serves it from `armies`, the battle translations:
  * `built` itself where they keep none for it or it no longer reads as the gate read it.
  */
-export function servedBuilt<B extends Pick<BuiltRoster, 'catalogueId' | 'detachmentIds' | 'picks' | 'printedDefaults'>>(
-  armies: BattlePicks['armies'] | null | undefined,
+function servedBuilt<B extends Pick<BuiltRoster, 'catalogueId' | 'detachmentIds' | 'picks' | 'printedDefaults'>>(
+  armies: BattlePicks['armies'],
   battleId: string,
   seq: number,
   built: B,
 ): B {
-  const army = armies?.[battleArmyKey(battleId, seq)]
+  const army = armies[battleArmyKey(battleId, seq)]
   const picks = army && fieldedPicks(built)
   if (!army || !built.picks || !picks) return built
   if (armyReadDigest(historyList({ catalogueId: built.catalogueId, detachmentIds: built.detachmentIds ?? [], picks })) !== army.of)

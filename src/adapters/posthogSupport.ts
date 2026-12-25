@@ -79,8 +79,6 @@ const widgetTicketSchema = z.object({
 const widgetTicketPageSchema = z.object({ count: z.number(), results: z.array(widgetTicketSchema) })
 const widgetMessagesSchema = z.object({ messages: z.array(z.object({ content: z.string().nullish() })) })
 
-export type SupportConversation = z.infer<typeof widgetTicketSchema>
-
 /**
  * Starts and lists a signed-in player's Support conversations from the server, through the same widget API and identity
  * proof the browser SDK uses, so they appear beside the ones sent from the form; undefined where this instance proves no

@@ -10,6 +10,7 @@ import { commandSchema } from '../../../core/commands'
 import { standingsViewQuery, compareStandings, currentRating } from '../../../core/standings'
 import { isGuestSeat } from '../../../core/newBattle'
 import { claimedLog } from '../../../core/guestSession'
+import { battleFoldArgs } from '../../../core/offlineBattle'
 import { groupBy, remember } from '../../../core/collections'
 import { historyCopy } from '../../../core/historyIds'
 import { IMPORT_SOURCES } from '../../../core/importSources'
@@ -51,7 +52,6 @@ import {
   pageCursorInput,
   removeBattlePlayerIn,
   safeNumber,
-  seatPlayerIn,
   stopBattleInviteIn,
   touchBattle,
   touchProduct,
@@ -130,13 +130,7 @@ export function battleLog(
 /** A battle's seats and log with the state they fold to. */
 export async function battleState(ctx: Context, battleId: string, seated?: BattleSeats) {
   const { seats, log } = await battleData(ctx, battleId, seated)
-  const state = reduceBattle(
-    seats.map((seat) => seat.id),
-    log,
-    seats.map((seat) => seat.side),
-    seats.filter((seat) => seat.automated).map((seat) => seat.id),
-  )
-  return { seats, log, state }
+  return { seats, log, state: reduceBattle(...battleFoldArgs(seats, log)) }
 }
 
 /** Drops every scoring draft of the battle, except those written for `keep`, so a draft never outlives its prompt. */
@@ -163,7 +157,7 @@ export async function appendOrganizerCommand(
     battleId,
     seq,
     userId: by,
-    at: nowMs(ctx),
+    at: ctx.now,
     body: JSON.stringify(command),
   })
   signalBattle(ctx, battleId, 'log', seq)
@@ -334,8 +328,6 @@ export const newBattle = z.strictObject({
 })
 
 export const createBattle = procedure({ payload: t.string() }, (tx, { payload }) => createBattleIn(tx, [payload]))
-
-export const seatBattlePlayer = procedure({ payload: t.string() }, (tx, { payload }) => seatPlayerIn(tx, [payload]))
 
 export const removeBattlePlayer = procedure({ battleId: t.string(), by: t.string(), userId: t.string() }, (tx, input) =>
   removeBattlePlayerIn(tx, [input.battleId, input.by, input.userId]),
@@ -562,7 +554,7 @@ export const battleFeed = readProcedure({ payload: t.string() }, async (tx, { pa
           : undefined,
         feed
           ? or(
-              gte(battleSummaries.at, nowMs(tx) - BigInt(UNSTARTED_FEED_MS)),
+              gte(battleSummaries.at, tx.now - BigInt(UNSTARTED_FEED_MS)),
               battleSummaries.begun,
               exists(
                 tx.sql
@@ -601,7 +593,7 @@ async function changeRevisions(ctx: Context, battleIds: readonly string[]) {
 }
 
 /** The highest revision `battle_changes` holds, which every battle change moves. */
-async function battleChangesRevision(ctx: Context) {
+export async function battleChangesRevision(ctx: Context) {
   const [row] = await ctx.sql.execute<{ value: string }>(sql`select coalesce(max(revision), 0) as value from battle_changes`)
   return BigInt(row!.value)
 }
@@ -671,14 +663,7 @@ async function playedInPublicAmong(ctx: Context, battleIds: readonly string[]) {
   const commandsOf = groupBy(commandRows, (row) => row.battleId)
   return candidates.flatMap(({ stored, ...seated }) => {
     const log = battleLog(commandsOf.get(seated.battle.id) ?? [], seated.rows)
-    const finished = stored
-      ? stored.finishedAt !== undefined
-      : reduceBattle(
-          seated.seats.map((seat) => seat.id),
-          log,
-          seated.seats.map((seat) => seat.side),
-          seated.seats.filter((seat) => seat.automated).map((seat) => seat.id),
-        ).status === 'finished'
+    const finished = stored ? stored.finishedAt !== undefined : reduceBattle(...battleFoldArgs(seated.seats, log)).status === 'finished'
     return finished ? [{ ...seated, log, revision: revisions.get(seated.battle.id) ?? 0 }] : []
   })
 }
@@ -759,15 +744,11 @@ export async function derivedState(ctx: Context, name: string) {
   return created
 }
 
-export function nowMs(ctx: Context) {
-  return ctx.now
-}
-
 /** The standings state, refusing a server that no longer holds the refresh, and holding it a while longer for one that does. */
 export async function heldStandings(ctx: Context, holder: string) {
   const state = await derivedState(ctx, STANDINGS)
   if (!holder || state.holder !== holder) throw new SenderError('Standings refresh not held')
-  const held = { ...state, heldUntil: nowMs(ctx) + STANDINGS_HOLD_MS }
+  const held = { ...state, heldUntil: ctx.now + STANDINGS_HOLD_MS }
   await ctx.db.derivedState.name.update(held)
   return held
 }
@@ -943,7 +924,7 @@ export const claimStandingsRefresh = procedure({ holder: t.string(), results: t.
   const state = await derivedState(tx, STANDINGS)
   const standings = await standingsRevision(tx)
   if (standingsAreFresh(state, standings, input)) return { state: 'fresh', standings }
-  const now = nowMs(tx)
+  const now = tx.now
   const generation = (version: string) => Number(version.split(':')[0]) || 0
   const armies = (version: string) => version.split(':')[1] ?? ''
   const outdated =
@@ -1113,7 +1094,7 @@ export const finishStandingsRefresh = procedure(
       seen: input.seen,
       version: input.results,
       ratings: input.ratings,
-      versionsAt: versioned ? nowMs(tx) : state.versionsAt,
+      versionsAt: versioned ? tx.now : state.versionsAt,
       ratingsFrom: input.replayed && state.replays === input.replays ? undefined : state.ratingsFrom,
       holder: '',
       heldUntil: 0n,
@@ -1153,7 +1134,7 @@ export const standingRow = (
 /** Every table's players who played since `activeSince`, best first, the first `limit` of each, and how many seats each table has rated. */
 export const leaderboard = readProcedure({ activeSince: t.u64(), limit: t.u32() }, async (tx, input) => {
   const tables = new Map<string, { seats: number; rows: ReturnType<typeof standingRow>[] }>()
-  const now = safeNumber(nowMs(tx))
+  const now = safeNumber(tx.now)
   for (const row of await tx.db.standings.iter()) {
     const held = tables.get(row.table) ?? { seats: 0, rows: [] }
     tables.set(row.table, held)
@@ -1172,7 +1153,7 @@ export const playerStandings = readProcedure(
 )
 
 export async function playerStandingsFor(tx: Context, input: { userId: string; activeSince: bigint }) {
-  const now = safeNumber(nowMs(tx))
+  const now = safeNumber(tx.now)
   const places = []
   for (const own of await tx.db.standings.playerId.filter(input.userId)) {
     if (own.finishedAt < input.activeSince) continue

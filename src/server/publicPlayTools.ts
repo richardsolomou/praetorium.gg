@@ -5,18 +5,16 @@ import { rosterDiscoveryCursorSchema, ROSTER_SEARCH_MAX_LENGTH } from '../core/r
 import { ROSTER_SORTS } from '../core/rosterSort'
 import { agentBattle, facet, myBattlesSchema } from './accountMcp'
 import { reportAfter, reportPage, REPORT_PAGING } from './battleTools'
-import { READ_ONLY_TOOL, structured, toolError, type AgentTools } from './agentTools'
+import { READ_ONLY_TOOL, armyDataUnavailable, structured, toolError, type AgentTools } from './agentTools'
 import { app } from './app'
 import { withFactionSlugs } from '../shared/factionNames'
-import { CombatRefusal, detachmentId } from './combatTools'
+import { combatRefusalError, detachmentId } from './combatTools'
 import { activeReferenceCorpus } from './referenceApi'
 import { referenceFaction } from './referenceService'
 import { listFactionsFor } from './listFactions'
 import { discoverRosterPage } from './rosterDiscoveryPage'
 import { reusableRoster, rosterSummary } from './rosterTools'
 import { BATTLES_PAGE } from './services/battleFeedService'
-
-const unavailable = () => toolError('unavailable', 'Praetorium army data is temporarily unavailable.')
 
 const publicBattlesSchema = myBattlesSchema.extend({
   filter: myBattlesSchema.shape.filter
@@ -115,7 +113,7 @@ export function registerPublicPlayTools(server: AgentTools) {
     },
     async ({ faction, detachment, battleSize, q, legalOnly, sort, before }) => {
       const corpus = await activeReferenceCorpus()
-      if (!corpus) return unavailable()
+      if (!corpus) return armyDataUnavailable()
       const found = faction ? referenceFaction(corpus, faction) : null
       if (faction && !found)
         return toolError('not_found', `No faction is named ${faction}. Use a faction id, slug, or name from list_factions.`)
@@ -123,12 +121,11 @@ export function registerPublicPlayTools(server: AgentTools) {
       let wanted: string | undefined
       if (found && detachment) {
         const loaded = await app().catalogueFor(found.id)
-        if (!loaded) return unavailable()
+        if (!loaded) return armyDataUnavailable()
         try {
           wanted = detachmentId(loaded, found.id, detachment)
         } catch (error) {
-          if (error instanceof CombatRefusal) return toolError(error.type, error.reasons.join(' '))
-          throw error
+          return combatRefusalError(error)
         }
       }
       const only = (value: string | undefined) => (value ? { in: [value], out: [] } : undefined)

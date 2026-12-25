@@ -131,9 +131,8 @@ export const discoverableRostersByIds = readProcedure({ ids: t.array(t.string())
   return (await rostersInOrder(tx, ids)).filter((row) => row.visibility === 'public' && !row.hasCustomUnits && !takesPatrol(row))
 })
 
-/** A stored price's revision is the one its catalogue prices under now, read from `revisions` by its catalogue's ID. */
-const currentRevision = (revisions: PriceRevisions) =>
-  eq(rosterPrices.revision, sql`(${JSON.stringify(revisions)}::jsonb ->> ${rosterPrices.catalogueId})`)
+/** The revision a stored price's catalogue prices under now, read from `revisions` by its catalogue's ID. */
+const currentRevision = (revisions: PriceRevisions) => sql`(${JSON.stringify(revisions)}::jsonb ->> ${rosterPrices.catalogueId})`
 
 /**
  * The public rosters whose stored price answers for their current version and picks under their catalogue's current
@@ -153,7 +152,7 @@ async function outsidePointsRange(tx: Context, revisions: PriceRevisions) {
     .where(
       and(
         eq(rosters.visibility, 'public'),
-        currentRevision(revisions),
+        eq(rosterPrices.revision, currentRevision(revisions)),
         or(isNull(rosterPrices.points), sql`${points} * 10 < ${cap} * 9`, sql`${points} * 10 > ${cap} * 11`),
       ),
     )
@@ -265,7 +264,7 @@ export const deleteOrphanRosterPrices = procedure({}, async (tx) => {
  */
 export const unpricedRosters = readProcedure({ query: t.string() }, async (tx, input) => {
   const { revisions, publicOnly, after, limit } = decodePayload(unpricedRostersSchema, input.query, 'Invalid roster query')
-  const current = sql`(${JSON.stringify(revisions)}::jsonb ->> ${rosterPrices.catalogueId})`
+  const current = currentRevision(revisions)
   const found = await tx.sql
     .select({ id: rosters.id })
     .from(rosters)
@@ -493,7 +492,7 @@ export async function saveRosterIn(tx: Context, sent: ReturnType<typeof parseRos
     limit: input.limit,
     pointsBudget: savedPointsBudget(current, input) ?? undefined,
     picks: input.picks,
-    prep: (await adoptRosterReminders(tx, input.userId, input.prep, now, 'save')) ?? undefined,
+    prep: (await adoptRosterReminders(tx, input.userId, input.prep, now)) ?? undefined,
     tags: input.tags,
     waivedRules: input.waivedRules,
     optionalRules: input.optionalRules,
@@ -522,7 +521,6 @@ export async function saveRosterIn(tx: Context, sent: ReturnType<typeof parseRos
     copiedFromRosterId: input.copiedFromRosterId ?? undefined,
     locked: false,
     archived: false,
-    sharingDeclined: undefined,
     ...fields,
   })
   await touchProduct(tx, input.userId, 'rosters', 'onboarding')
@@ -945,9 +943,9 @@ export async function addCollectionPhoto(
   if (shows !== entryId && !(await ctx.db.collection.key.find(key))?.countsAs?.includes(shows))
     throw new SenderError('Choose a datasheet these models can also be')
   await addToCollectionIn(ctx, [userId, entryId, input.at])
-  if ((await ctx.db.collectionPhotos.row.filter(key)).length >= MAX_DATASHEET_PHOTOS)
+  if ((await ctx.db.collectionPhotos.key.filter(key)).length >= MAX_DATASHEET_PHOTOS)
     throw new SenderError(`You can add up to ${MAX_DATASHEET_PHOTOS} photos of a datasheet`)
-  await ctx.db.collectionPhotos.insert({ photoId, key, userId, entryId: shows, at: input.at, likes: 0, review: undefined })
+  await ctx.db.collectionPhotos.insert({ photoId, key, userId, entryId: shows, at: input.at, likes: 0 })
   await touchCollection(ctx, userId)
   touchAdmin(ctx)
 }
@@ -1125,13 +1123,12 @@ export const clearCollectionPhotoDeletions = procedure({ photoIds: t.array(t.str
 })
 
 /**
- * A collection row's photos, oldest first; absent rather than empty when there are none, because `productJson` writes
- * undefined fields as null. Only the owner sees a held photo.
+ * Reads the photos of all these collection rows at once and gives each row its own, oldest first; absent rather than empty
+ * when there are none, because `productJson` writes undefined fields as null. Only the owner sees a held photo.
  */
-/** Reads the photos of all these collection rows at once, returning each row's photo fields. */
 export async function collectionPhotoFields(ctx: Context, rows: readonly { key: string }[], owner = true) {
   const byRow = new Map<string, RowOf<typeof schema.collectionPhotos>[]>()
-  for (const photo of await ctx.db.collectionPhotos.row.filterAny(rows.map((row) => row.key)))
+  for (const photo of await ctx.db.collectionPhotos.key.filterAny(rows.map((row) => row.key)))
     byRow.set(photo.key, [...(byRow.get(photo.key) ?? []), photo])
   return (row: { key: string; entryId: string }) => {
     const photos = (byRow.get(row.key) ?? [])
@@ -1147,13 +1144,13 @@ export async function collectionPhotoFields(ctx: Context, rows: readonly { key: 
 /** Drops a photo and its likes, leaving its id for the web server to delete the stored object. */
 export async function dropCollectionPhoto(ctx: Context, photo: { photoId: string }) {
   await ctx.db.collectionPhotos.photoId.delete(photo.photoId)
-  for (const like of await ctx.db.collectionPhotoLikes.photoId.filter(photo.photoId)) await ctx.db.collectionPhotoLikes.key.delete(like.key)
+  await ctx.db.collectionPhotoLikes.photoId.delete(photo.photoId)
   await ctx.db.collectionPhotoDeletions.insert({ photoId: photo.photoId })
   touchAdmin(ctx)
 }
 
 export async function dropCollectionRowPhotos(ctx: Context, key: string) {
-  for (const photo of await ctx.db.collectionPhotos.row.filter(key)) await dropCollectionPhoto(ctx, photo)
+  for (const photo of await ctx.db.collectionPhotos.key.filter(key)) await dropCollectionPhoto(ctx, photo)
 }
 
 export const lookUpArmySummaries = readProcedure({ lookups: t.string() }, async (tx, input) => {

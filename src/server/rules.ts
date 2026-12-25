@@ -133,7 +133,6 @@ export function* loadRulesSteps(
 
   return {
     factionKeys: factions.factionKeys,
-    factionParents: factions.factionParents,
     byDetachment: factions.byDetachment,
     unfiledStratagems: unfiledStratagems(
       releases.map((release) => release.stratagems),

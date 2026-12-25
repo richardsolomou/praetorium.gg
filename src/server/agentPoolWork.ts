@@ -1,11 +1,11 @@
 /** Agents send several heavy calls at once when comparing units or lists, so a few wait their turn before any is refused. */
-const MAX_WAITING = 4
+const AGENT_WORK_WAITING = 4
 
 /**
- * Lets `running` pieces of work run at once and queues up to four more in arrival order; `acquire` resolves false when
- * the queue is full too, and `release` hands the slot straight to the next waiting caller.
+ * Lets `running` pieces of work run at once and queues up to `maxWaiting` more in arrival order; `acquire` resolves false
+ * when the queue is full too, and `release` hands the slot straight to the next waiting caller.
  */
-export function workSlots(running: number) {
+export function workSlots(running: number, maxWaiting = AGENT_WORK_WAITING) {
   let active = 0
   const waiting: (() => void)[] = []
   const acquire = async () => {
@@ -13,7 +13,7 @@ export function workSlots(running: number) {
       active++
       return true
     }
-    if (waiting.length >= MAX_WAITING) return false
+    if (waiting.length >= maxWaiting) return false
     await new Promise<void>((resolve) => waiting.push(resolve))
     return true
   }

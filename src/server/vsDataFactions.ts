@@ -57,7 +57,6 @@ export function factionsFromVsData({
     factionNames: new Map(),
     factionIcons: factionIcons(iconDirectory),
     factionKeys: new Map(),
-    factionParents: new Map(),
     detachmentReferences: new Map(),
     detachmentDetails: new Map(),
     byDetachment: new Map(),
@@ -65,13 +64,14 @@ export function factionsFromVsData({
   if (!definitions) return factions
   const records = definitions.all('faction').filter((faction) => !FACTION_ALIASES.has(faction.id))
   const slugOf = new Map(records.map((faction) => [faction.id, routeSlug(faction.name)]))
+  const parents = new Map<string, string>()
   const parentOf = (faction: Definition<'faction'>) => (faction.data.parent ? definitions.get('faction', faction.data.parent) : undefined)
   for (const faction of records) {
     const slug = slugOf.get(faction.id)!
     factions.factionNames.set(slug, faction.name)
     for (const key of datacardsFactionKeys(faction.name)) factions.factionKeys.set(key, slug)
     const parent = faction.data.parent && slugOf.get(faction.data.parent)
-    if (parent) factions.factionParents.set(slug, parent)
+    if (parent) parents.set(slug, parent)
   }
   // A faction answers to its own name before another's catalogue name for it.
   for (const slug of slugOf.values()) factions.factionKeys.set(slug, slug)
@@ -97,7 +97,7 @@ export function factionsFromVsData({
     string,
     Map<string, unknown>
   >[]) {
-    for (const [child, parent] of factions.factionParents) {
+    for (const [child, parent] of parents) {
       const inherited = maps.get(parent)
       if (!inherited) continue
       const own = within(maps, child)

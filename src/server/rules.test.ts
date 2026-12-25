@@ -5,11 +5,12 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import composition from '../../catalogue/composition.json' with { type: 'json' }
 import { legacyImportIds } from './legacyNames'
 import { loadRules } from './rules'
-import { hasDetachmentSemantics, missionFor } from '../shared/rules'
+import { missionFor } from '../shared/rules'
 import type { PointsSnapshot, VsDataConstruction } from '../core/vsDataConstruction'
 import type { VsDataMissionPack, VsDataStratagem, VsDataSummariesFile, VsDataTerrain } from '../shared/vsData'
 import { missionPack } from './vsData.fixtures'
 import { vsOnlyLoaded } from './vsOnly.fixtures'
+import { record } from '../core/vsRecord.fixtures'
 
 let directory: string
 const write = (file: string, value: unknown) => {
@@ -18,7 +19,6 @@ const write = (file: string, value: unknown) => {
 }
 
 type Records = VsDataConstruction['definitions']
-const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
 /** The rules version's VS Data records and points, beside the seed's Space Marines (`vsOnlyLoaded`). */
 let vs: { definitions: Records; factions: PointsSnapshot['factions'] }
 /** Adds VS Data records and points to the rules version's. */
@@ -520,12 +520,12 @@ it('shows a Stratagem’s turn for each of its phases on its detachment’s refe
   ])
 })
 
-it('recognizes a detachment whose slug contains an accented name', () => {
+it('files a detachment with an accented name under its plain slug', () => {
   recorded({
     faction: { 'leagues-of-votann': record('Leagues of Votann') },
     detachment: { 'leagues-of-votann.delve-assault-shift': record('Dêlve Assault Shift', { faction: 'leagues-of-votann' }) },
   })
-  expect(hasDetachmentSemantics(rules(), { faction: 'Leagues of Votann', name: 'Dêlve Assault Shift' })).toBe(true)
+  expect(rules().byDetachment.get('leagues-of-votann')?.has('delve-assault-shift')).toBe(true)
 })
 
 it('finds the primary from its declared force disposition pairing', () => {

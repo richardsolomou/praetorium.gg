@@ -208,7 +208,6 @@ export async function insertBattle(
       side: seat.side,
       joinedAt: BigInt(now + index),
       guestName: seat.guestName,
-      claimedSeat: undefined,
     })
     await touchProduct(ctx, seat.id, 'battles', 'onboarding')
   }
@@ -342,10 +341,7 @@ export const importBattle = procedure({ payload: t.string() }, async (tx, { payl
 
 export async function removeBattleIn(tx: Context, args: unknown[]) {
   const [battleId, userId] = z.tuple([textArg, textArg]).parse(args)
-  const opener = (await tx.db.battleUsers.battleId.filter(battleId))
-    .filter((seat) => seat.side === 0)
-    .sort((left, right) => (left.joinedAt > right.joinedAt ? 1 : left.joinedAt < right.joinedAt ? -1 : 0))[0]
-  if (!opener || opener.userId !== userId) return false
+  if ((await battleOpener(tx, battleId)) !== userId) return false
   // Deleting a tournament result changes the standings as reopening it does, so the same lock holds once a later round
   // is paired. A league pairs every round at once, and its players replay a fixture by deleting it.
   const link = (await finishedAt(tx, battleId)) === null ? undefined : await tx.db.eventBattles.battleId.find(battleId)
@@ -402,9 +398,8 @@ export const seatPlayer = z.strictObject({
 })
 
 /** Seats an account in one of a battle's open places, or says why not. */
-export async function seatPlayerIn(tx: Context, args: unknown[]) {
-  const [payload] = z.tuple([textArg]).parse(args)
-  const input = decodePayload(seatPlayer, payload, 'Invalid seat')
+export const seatBattlePlayer = procedure({ payload: t.string() }, async (tx, { payload }) => {
+  const input = decodePayload(seatPlayer, textArg.parse(payload), 'Invalid seat')
   if (isGuestSeat(input.userId)) throw new SenderError('Invalid user ID')
   if (!(await tx.db.battles.id.find(input.battleId))) return 'missing'
   if (input.by === input.userId) {
@@ -422,8 +417,6 @@ export async function seatPlayerIn(tx: Context, args: unknown[]) {
     userId: input.userId,
     side: input.side,
     joinedAt: BigInt(input.now),
-    guestName: undefined,
-    claimedSeat: undefined,
   })
   const invite = await tx.db.battleInvites.battleId.find(input.battleId)
   if (invite?.invitedIds.includes(input.userId))
@@ -437,7 +430,7 @@ export async function seatPlayerIn(tx: Context, args: unknown[]) {
   await touchBattle(tx, input.battleId)
   await settleDraft(tx, input.battleId)
   return 'joined'
-}
+})
 
 /**
  * The opener takes a player back out of a battle that has not started, leaving their place open again. A battle
@@ -497,7 +490,6 @@ export async function requestFriendIn(tx: Context, args: unknown[]) {
     requesterId,
     addresseeId,
     requestedAt: now,
-    acceptedAt: undefined,
   })
   await touchFriends(tx, requesterId, addresseeId)
   return true
@@ -588,24 +580,14 @@ export async function acceptFriendInviteIn(tx: Context, args: unknown[]) {
 export async function updateOnboardingIn(tx: Context, args: unknown[]) {
   const [userId, operation, task] = z.tuple([textArg, textArg, textArg]).parse(args)
   if (!validId(userId)) throw new SenderError('Invalid user ID')
-  if (operation === 'welcome') {
-    const current = await tx.db.userOnboarding.userId.find(userId)
-    if (current) await tx.db.userOnboarding.userId.update({ ...current, welcomed: true })
-    else await tx.db.userOnboarding.insert({ userId, welcomed: true })
-  } else if (!isRetiredTourTask(task)) {
+  if (operation !== 'complete') throw new SenderError('Invalid onboarding operation')
+  if (!isRetiredTourTask(task)) {
     if (!(onboardingTaskIds as readonly string[]).includes(task)) throw new SenderError('Invalid onboarding task')
-    if (operation === 'complete' && !(tourTaskIds as readonly string[]).includes(task)) {
-      throw new SenderError('Invalid onboarding completion')
-    }
+    if (!(tourTaskIds as readonly string[]).includes(task)) throw new SenderError('Invalid onboarding completion')
     const key = JSON.stringify([userId, task])
-    const current = await tx.db.userOnboardingTasks.key.find(key)
-    if (operation === 'restore') {
-      if (current?.state === 'skipped') await tx.db.userOnboardingTasks.key.delete(key)
-    } else if (operation === 'skip' || operation === 'complete') {
-      const row = { key, userId, task, state: operation === 'skip' ? 'skipped' : 'completed' }
-      if (current) await tx.db.userOnboardingTasks.key.update(row)
-      else await tx.db.userOnboardingTasks.insert(row)
-    } else throw new SenderError('Invalid onboarding operation')
+    const row = { key, userId, task, state: 'completed' }
+    if (await tx.db.userOnboardingTasks.key.find(key)) await tx.db.userOnboardingTasks.key.update(row)
+    else await tx.db.userOnboardingTasks.insert(row)
   }
   await touchProduct(tx, userId, 'onboarding')
   return await onboardingData(tx, userId)
@@ -635,7 +617,7 @@ export async function addToCollectionIn(ctx: Context, args: unknown[]) {
   await moveHeartsToFavourites(ctx, userId)
   const key = JSON.stringify([userId, entryId])
   if (!(await ctx.db.collection.key.find(key))) {
-    await ctx.db.collection.insert({ key, userId, entryId, at, models: 1, built: undefined, painted: undefined, countsAs: undefined })
+    await ctx.db.collection.insert({ key, userId, entryId, at, models: 1 })
     await touchCollection(ctx, userId)
   }
 }
@@ -661,7 +643,7 @@ export async function setCollectionModelsIn(ctx: Context, args: unknown[]) {
       models,
       ...boundedProgress(models, { built: current.built ?? 0, painted: current.painted ?? 0 }),
     })
-  else await ctx.db.collection.insert({ key, userId, entryId, at, models, built: undefined, painted: undefined, countsAs: undefined })
+  else await ctx.db.collection.insert({ key, userId, entryId, at, models })
   await touchCollection(ctx, userId)
 }
 
@@ -720,9 +702,6 @@ export async function moveCollectionWishesIn(ctx: Context, args: unknown[]) {
       entryId,
       at,
       models: moved.onShelf,
-      built: undefined,
-      painted: undefined,
-      countsAs: undefined,
     })
   if (wish && moved.wanted) await ctx.db.collectionWishes.key.update({ ...wish, wanted: moved.wanted })
   else await ctx.db.collectionWishes.key.delete(key)

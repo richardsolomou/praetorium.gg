@@ -35,9 +35,9 @@ import {
   patrolWargear,
 } from '../core/combatPatrol'
 import { listPatrol } from '../shared/combatPatrols'
-import { READ_ONLY_TOOL, structured, toolError, type AgentTools } from './agentTools'
+import { READ_ONLY_TOOL, armyDataUnavailable, structured, toolError, type AgentTools } from './agentTools'
 import { app } from './app'
-import { CombatRefusal, detachmentId, namedUnit } from './combatTools'
+import { combatRefusalError, detachmentId, namedUnit } from './combatTools'
 import { activeReferenceCorpus } from './referenceApi'
 import { withRecordSummary } from './referenceSummaries'
 import {
@@ -374,8 +374,6 @@ const rosterInput = {
   patch: rosterPatchSchema.optional(),
 }
 
-const unavailable = () => toolError('unavailable', 'Praetorium army data is temporarily unavailable.')
-
 const MAX_OPTION_UNITS = 12
 const unitOptionsInput = {
   faction: z.string().trim().min(1).max(160).describe('Faction id, URL slug, or display name from list_reference or list_units.'),
@@ -496,7 +494,7 @@ function unitOptions(unit: PricedUnit, summarized: <T extends object>(option: T,
 /** The named units priced together as one list, so detachment costs and army-wide limits shape their options. */
 export async function unitOptionsFor({ faction, units, battleSize, detachment }: z.output<z.ZodObject<typeof unitOptionsInput>>) {
   const corpus = await activeReferenceCorpus()
-  if (!corpus) return unavailable()
+  if (!corpus) return armyDataUnavailable()
   try {
     const named = await Promise.all(units.map((wanted) => namedUnit(corpus, faction, wanted.unit)))
     const { faction: found, loaded, rules } = named[0]!
@@ -519,7 +517,7 @@ export async function unitOptionsFor({ faction, units, battleSize, detachment }:
       loaded,
       rules,
     )
-    if (!priced) return unavailable()
+    if (!priced) return armyDataUnavailable()
     const summarized = <T extends object>(option: T, record: string | undefined) =>
       withRecordSummary(corpus.summaries, found.id, option, record)
     return structured({
@@ -538,8 +536,7 @@ export async function unitOptionsFor({ faction, units, battleSize, detachment }:
       }),
     })
   } catch (error) {
-    if (error instanceof CombatRefusal) return toolError(error.type, error.reasons.join(' '))
-    throw error
+    return combatRefusalError(error)
   }
 }
 
@@ -557,7 +554,9 @@ export function registerRosterTools(server: AgentTools, reader: PrivateRosterRea
       const read = await rosterFromSource(source, patch, reader)
       if ('refusal' in read) return read.refusal
       const summary = await rosterSummary(read.roster, read.written)
-      return summary ? structured({ summary, ...(await rosterReadFacts(read)) }, { problems: summary.problems.length }) : unavailable()
+      return summary
+        ? structured({ summary, ...(await rosterReadFacts(read)) }, { problems: summary.problems.length })
+        : armyDataUnavailable()
     },
   )
   server.registerTool(

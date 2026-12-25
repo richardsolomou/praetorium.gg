@@ -1,7 +1,8 @@
-import { createHash, randomUUID, timingSafeEqual } from 'node:crypto'
 import { z } from 'zod'
 import { DAY_MS } from '../core/listFilter'
+import { anonymousEvent } from './anonymousEvent'
 import { boundedText } from './boundedBody'
+import { sameSecret } from './sameSecret'
 
 /** A one-off tip lasts as long as a one-time GitHub sponsorship. */
 const DONATION_DAYS = 30
@@ -58,9 +59,6 @@ export type KofiWebhookDeps = {
   report: (delivery: KofiDelivery) => void
 }
 
-const sameToken = (given: string, expected: string) =>
-  timingSafeEqual(createHash('sha256').update(given).digest(), createHash('sha256').update(expected).digest())
-
 const isPurchase = (payment: z.infer<typeof paymentSchema>) => PURCHASE_TYPE.test(payment.type) || Boolean(payment.shop_items?.length)
 
 /** A type's name as telemetry keeps it: letters and spaces only, so a changed payload cannot slip an ID or an amount in. */
@@ -101,7 +99,7 @@ export async function kofiWebhookResponse(request: Request, { token, record, rep
   }
   const payment = paymentSchema.safeParse(json)
   if (!payment.success) return ended(400, { outcome: 'unreadable', reason: 'not_a_payment' })
-  if (!sameToken(payment.data.verification_token, token)) return ended(401, { outcome: 'refused_token' })
+  if (!sameSecret(payment.data.verification_token, token)) return ended(401, { outcome: 'refused_token' })
   const type = typeName(payment.data.type)
   const supporter = supporterFromPayment(payment.data)
   if (typeof supporter === 'string') return ended(200, { outcome: supporter, type })
@@ -115,8 +113,4 @@ export async function kofiWebhookResponse(request: Request, { token, record, rep
 }
 
 /** One delivery's event, tied to nobody. */
-export const kofiDeliveryEvent = (delivery: KofiDelivery) => ({
-  distinctId: randomUUID(),
-  event: 'kofi_payment_received',
-  properties: { ...delivery, $process_person_profile: false, $geoip_disable: true },
-})
+export const kofiDeliveryEvent = (delivery: KofiDelivery) => anonymousEvent('kofi_payment_received', delivery)

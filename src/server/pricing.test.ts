@@ -4,9 +4,8 @@ import { checkRoster } from 'vs-data/roster'
 import type { OptionalRuleId } from '../core/battle'
 import type { FixtureEntry as SelectionEntry } from './catalogue.fixtures'
 import { calculateRosterPrice, findEnhancementDescription, savedRosterPriceInput, resolveDisposition } from '../shared/pricing'
-import { heldWargear } from '../shared/heldWargear'
 import { deploymentRules } from '../shared/rosterDeployment'
-import { isCatalogueSelfContradiction, kotcViolations } from '../shared/formatRestrictions'
+import { kotcViolations } from '../shared/formatRestrictions'
 import { descriptionKey } from '../shared/datacards'
 import { vsRosterData, vsRosterDefinitions } from '../shared/vsDataLegality'
 import { bookOf, categories, enhancement, points as pointsCost, shelfOf } from './catalogue.fixtures'
@@ -17,6 +16,7 @@ import type { RosterPick } from '../core/roster'
 import { type VsPointsIndex, vsPointsIndex } from '../shared/vsDataPoints'
 import { routeSlug } from '../core/slug'
 import { normalisePicks } from '../client/features/rosters/rosterPicks'
+import { record } from '../core/vsRecord.fixtures'
 
 // VS Data's own checker, which one test makes refuse every Enhancement limit.
 vi.mock('vs-data/roster', async (importOriginal) => {
@@ -391,7 +391,6 @@ describe('enhancement descriptions', () => {
 })
 
 describe('an Enhancement option the frozen maps file under a VS Data record', () => {
-  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   /** The cards of the book's Detachments, each printing the Enhancements and upgrades named, by Detachment name. */
   const cardsOf = (cards: Record<string, { enhancements?: string[]; upgrades?: string[] }>) => {
     const printed = (name: string) => ({ name, points: 10, description: `${name}.`, eligibility: { anyOf: [[]], excluded: [] } })
@@ -569,7 +568,6 @@ describe('catalogue-backed deployment rules', () => {
   })
 
   describe('a Detachment VS Data names its rules for', () => {
-    const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
     // Its one Enhancement, which the frozen maps file the catalogue's option under.
     const master = 'orks.flyboyz.master-of-manoeuvre'
     const vsRosterNaming = (rules: string[]) =>
@@ -912,264 +910,6 @@ describe('King of the Colosseum army construction', () => {
   })
 })
 
-/**
- * Some community catalogues cap an entry at fewer than their own squad composition
- * puts in the squad. A player given no choice in the matter should not be shown that
- * as their mistake.
- */
-describe('a limit the catalogue breaks itself', () => {
-  const composed = new Map([['exchange-rifle', 'Decimus Kill Team']])
-
-  it('is not the player’s to answer for when the catalogue built the unit', () => {
-    expect(isCatalogueSelfContradiction({ entryId: 'exchange-rifle', limit: { max: 1, measured: 2 } }, composed)).toBe(true)
-  })
-
-  it('still counts against a unit the player composed', () => {
-    expect(isCatalogueSelfContradiction({ entryId: 'sternguard-rifle', limit: { max: 9, measured: 10 } }, composed)).toBe(false)
-  })
-
-  it('leaves every other kind of complaint alone', () => {
-    expect(isCatalogueSelfContradiction({ entryId: 'exchange-rifle' }, composed)).toBe(false)
-  })
-
-  /**
-   * The map holds what the catalogue puts in a unit by itself. An enhancement the
-   * player chose is inside that unit too, and one relic in two armies' worth of
-   * characters is theirs to answer for, so it must never be in the map to begin with.
-   */
-  it('still counts against an enhancement the player chose', () => {
-    expect(isCatalogueSelfContradiction({ entryId: 'destroyer-ankh', limit: { max: 1, measured: 2 } }, composed)).toBe(false)
-  })
-})
-
-/** The roster card and the loadout panel answer the same question, so the card counts the model kinds. */
-describe('what a unit is carrying', () => {
-  const kind = (over: Partial<Parameters<typeof heldWargear>[0][number]>) => ({
-    name: 'Veteran',
-    fixed: [],
-    members: [{ id: 'veteran', choiceKey: null, baseCount: 0 }],
-    rows: [],
-    ...over,
-  })
-
-  it('gives every model of a kind what that kind always carries', () => {
-    const models = [kind({ fixed: [{ name: 'Bolt pistol' }], members: [{ id: 'veteran', choiceKey: null, baseCount: 4 }] })]
-    expect(heldWargear(models, [], [])).toEqual([{ name: 'Bolt pistol', count: 4 }])
-  })
-
-  it('counts a choosable weapon as the squad divided it', () => {
-    const models = [kind({ rows: [{ name: 'Combi-weapon', choiceKey: 'models', optionId: 'combi' }] })]
-    const choices = [{ key: 'models', options: [{ id: 'combi', count: 3 }] }]
-    expect(heldWargear(models, choices, [])).toEqual([{ name: 'Combi-weapon', count: 3 }])
-  })
-
-  it('adds the same weapon selected through more than one choice', () => {
-    const models = [
-      kind({
-        rows: [
-          {
-            name: 'Accursed weapon',
-            choiceKey: 'pistol',
-            optionId: 'pistol-accursed',
-            alternatives: [{ choiceKey: 'bolter', optionId: 'bolter-accursed' }],
-          },
-        ],
-      }),
-    ]
-    const choices = [
-      { key: 'pistol', options: [{ id: 'pistol-accursed', count: 1 }] },
-      { key: 'bolter', options: [{ id: 'bolter-accursed', count: 1 }] },
-    ]
-
-    expect(heldWargear(models, choices, [])).toEqual([{ name: 'Accursed weapon', count: 2 }])
-  })
-
-  it('adds up one weapon carried by more than one kind of model', () => {
-    const models = [
-      kind({ name: 'Veteran', fixed: [{ name: 'Bolt pistol' }], members: [{ id: 'veteran', choiceKey: null, baseCount: 4 }] }),
-      kind({ name: 'Sergeant', fixed: [{ name: 'Bolt pistol' }], members: [{ id: 'sergeant', choiceKey: null, baseCount: 1 }] }),
-    ]
-    expect(heldWargear(models, [], [])).toEqual([{ name: 'Bolt pistol', count: 5 }])
-  })
-
-  it('keeps what the kinds never mention, such as an enhancement', () => {
-    const models = [kind({ fixed: [{ name: 'Bolt pistol' }], members: [{ id: 'veteran', choiceKey: null, baseCount: 1 }] })]
-    expect(
-      heldWargear(
-        models,
-        [],
-        [
-          { name: 'Bolt pistol', count: 1 },
-          { name: 'Artificer Armour', count: 1 },
-        ],
-      ),
-    ).toEqual([
-      { name: 'Bolt pistol', count: 1 },
-      { name: 'Artificer Armour', count: 1 },
-    ])
-  })
-
-  it('includes selected nested wargear that shares a name with a model row', () => {
-    const models = [
-      kind({
-        rows: [{ name: 'Power fist', choiceKey: 'models', optionId: 'terminator' }],
-      }),
-    ]
-    const choices = [
-      { key: 'models', options: [{ id: 'terminator', count: 3 }] },
-      { key: 'sergeant-weapon', options: [{ id: 'fist', name: 'Power fist', count: 1 }] },
-    ]
-
-    expect(heldWargear(models, choices, [{ name: 'Power fist', count: 4 }])).toEqual([{ name: 'Power fist', count: 4 }])
-  })
-
-  it('does not restore catalogue defaults that the drawn models replaced', () => {
-    const models = [
-      kind({
-        fixed: [{ name: 'Plague knives' }],
-        members: [{ id: 'specialist', choiceKey: 'models', baseCount: 0 }],
-        rows: [{ name: 'Boltgun', choiceKey: 'guns', optionId: 'boltgun' }],
-      }),
-    ]
-    const choices = [
-      { key: 'models', options: [{ id: 'specialist', count: 4 }] },
-      { key: 'guns', options: [{ id: 'boltgun', count: 0 }] },
-    ]
-
-    expect(
-      heldWargear(models, choices, [
-        { name: 'Plague knives', count: 5 },
-        { name: 'Boltgun', count: 1 },
-      ]),
-    ).toEqual([{ name: 'Plague knives', count: 4 }])
-  })
-
-  it('does not count a fixed-size composition choice as extra wargear', () => {
-    const models = [kind({ fixed: [{ name: 'Heavy thunder hammer' }], members: [{ id: 'veteran', choiceKey: null, baseCount: 1 }] })]
-    const choices = [
-      {
-        key: 'composition',
-        name: 'Unit composition',
-        options: [{ id: 'five-models', count: 1, pieceCounts: [{ name: 'Heavy thunder hammer', count: 1 }] }],
-      },
-    ]
-
-    expect(heldWargear(models, choices, [{ name: 'Heavy thunder hammer', count: 1 }])).toEqual([{ name: 'Heavy thunder hammer', count: 1 }])
-  })
-
-  it('counts the pieces selected by one composite model row', () => {
-    const models = [
-      kind({
-        rows: [
-          {
-            name: 'Power weapon and Astartes shield',
-            choiceKey: 'weapon',
-            optionId: 'sword-and-shield',
-            pieces: ['Power weapon', 'Astartes shield'],
-          },
-        ],
-      }),
-    ]
-    const choices = [{ key: 'weapon', options: [{ id: 'sword-and-shield', count: 1 }] }]
-
-    expect(heldWargear(models, choices, [])).toEqual([
-      { name: 'Power weapon', count: 1 },
-      { name: 'Astartes shield', count: 1 },
-    ])
-  })
-
-  /**
-   * A pairing a player takes by name is what opens a choice for each weapon in it, and
-   * each of those is drawn as a row of its own below. The row below is where the count
-   * comes from, and counting the pairing as well armed one Nob like two.
-   */
-  it('counts a weapon once when a pairing and the choice it opens both name it', () => {
-    const models = [
-      kind({
-        name: 'Nob',
-        members: [{ id: 'nob', choiceKey: null, baseCount: 1 }],
-        rows: [
-          {
-            name: 'Kustom Choppa and Kombi-skorcha',
-            choiceKey: 'nob/weapons',
-            optionId: 'pairing',
-            pieces: ['Kustom Choppa', 'Kombi-skorcha'],
-          },
-          { name: 'Kustom Choppa', choiceKey: 'nob/weapons/pairing/choppa', optionId: 'kustom-choppa' },
-          { name: 'Power Klaw', choiceKey: 'nob/weapons/pairing/choppa', optionId: 'power-klaw' },
-          { name: 'Kombi-skorcha', choiceKey: 'nob/weapons/pairing/skorcha', optionId: 'kombi-skorcha' },
-        ],
-      }),
-    ]
-    const choices = [
-      { key: 'nob/weapons', options: [{ id: 'pairing', count: 1 }] },
-      {
-        key: 'nob/weapons/pairing/choppa',
-        options: [
-          { id: 'kustom-choppa', count: 1 },
-          { id: 'power-klaw', count: 0 },
-        ],
-      },
-      { key: 'nob/weapons/pairing/skorcha', options: [{ id: 'kombi-skorcha', count: 1 }] },
-    ]
-
-    expect(
-      heldWargear(models, choices, [
-        { name: 'Kustom Choppa', count: 1 },
-        { name: 'Kombi-skorcha', count: 1 },
-      ]),
-    ).toEqual([
-      { name: 'Kustom Choppa', count: 1 },
-      { name: 'Kombi-skorcha', count: 1 },
-    ])
-  })
-
-  it('takes the weapon the opened choice settled on rather than the pairing’s own name for it', () => {
-    const models = [
-      kind({
-        name: 'Nob',
-        members: [{ id: 'nob', choiceKey: null, baseCount: 1 }],
-        rows: [
-          {
-            name: 'Kustom Choppa and Kombi-skorcha',
-            choiceKey: 'nob/weapons',
-            optionId: 'pairing',
-            pieces: ['Kustom Choppa', 'Kombi-skorcha'],
-          },
-          { name: 'Kustom Choppa', choiceKey: 'nob/weapons/pairing/choppa', optionId: 'kustom-choppa' },
-          { name: 'Power Klaw', choiceKey: 'nob/weapons/pairing/choppa', optionId: 'power-klaw' },
-          { name: 'Kombi-skorcha', choiceKey: 'nob/weapons/pairing/skorcha', optionId: 'kombi-skorcha' },
-        ],
-      }),
-    ]
-    const choices = [
-      { key: 'nob/weapons', options: [{ id: 'pairing', count: 1 }] },
-      {
-        key: 'nob/weapons/pairing/choppa',
-        options: [
-          { id: 'kustom-choppa', count: 0 },
-          { id: 'power-klaw', count: 1 },
-        ],
-      },
-      { key: 'nob/weapons/pairing/skorcha', options: [{ id: 'kombi-skorcha', count: 1 }] },
-    ]
-
-    expect(
-      heldWargear(models, choices, [
-        { name: 'Power Klaw', count: 1 },
-        { name: 'Kombi-skorcha', count: 1 },
-      ]),
-    ).toEqual([
-      { name: 'Power Klaw', count: 1 },
-      { name: 'Kombi-skorcha', count: 1 },
-    ])
-  })
-
-  it('falls back to the catalogue for a unit with no kinds at all', () => {
-    expect(heldWargear([], [], [{ name: 'Relic blade', count: 1 }])).toEqual([{ name: 'Relic blade', count: 1 }])
-  })
-})
-
 describe('saved roster price input', () => {
   const saved = {
     catalogueId: 'necrons',
@@ -1290,7 +1030,6 @@ describe('a datasheet VS Data prices', () => {
 })
 
 describe('a pick saved in an earlier rules version its list no longer holds', () => {
-  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   /** One rules version's VS Data, its squad fielding `model` at `points`. */
   const version = (update: string, model: string, points: number) =>
     vsRosterData(
@@ -1366,7 +1105,6 @@ describe('a pick saved in an earlier rules version its list no longer holds', ()
 })
 
 describe('a Detachment that needs a particular Warlord, held by a VS pick', () => {
-  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   // As Devoted of Ynnead's error until Yvraine holds the Warlord: it counts her Warlord across the roster, which VS Data's
   // pick holds in its own stead while its tree leaves the catalogue's evaluation.
   const loaded = bookOf({
@@ -1491,7 +1229,6 @@ describe('a Detachment that needs a particular Warlord, held by a VS pick', () =
 
 // Only another unit that must be the Warlord frees one, as two SUPREME COMMANDERs do; beside any other it still must be.
 describe('a unit that must be the Warlord beside a Warlord only VS Data defines', () => {
-  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const loaded = bookOf({ selectionEntries: [{ id: 'primarch', name: 'Primarch', type: 'unit', costs: pointsCost(300) }] })
   const vsRoster = vsRosterData(
     {
@@ -1539,7 +1276,6 @@ describe('a unit that must be the Warlord beside a Warlord only VS Data defines'
 
 // A Warlord a Detachment requires is no SUPREME COMMANDER, so the toggle and the problem list both keep one bound beside it.
 describe('a unit that must be the Warlord beside one its Detachment requires', () => {
-  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const loaded = bookOf({ selectionEntries: [{ id: 'primarch', name: 'Primarch', type: 'unit', costs: pointsCost(300) }] })
   const tier = (points: number) => [{ copies: { from: 1 }, costs: [{ models: 1, points }] }]
   const vsRoster = vsRosterData(
@@ -1604,7 +1340,6 @@ describe('a unit that must be the Warlord beside one its Detachment requires', (
 
 // The SUPREME COMMANDER rule reads the Warlord a unit only VS Data defines holds, which has no catalogue tree to hold it.
 describe('a unit that must be the Warlord beside a Warlord with no catalogue tree', () => {
-  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const loaded = bookOf({ selectionEntries: [{ id: 'primarch', name: 'Primarch', type: 'unit', costs: pointsCost(300) }] })
   const vsRoster = vsRosterData(
     {
@@ -1674,7 +1409,6 @@ describe('a unit that must be the Warlord beside a Warlord with no catalogue tre
 
 // King of the Colosseum is no VS Data battle size, so its own cap has to count as VS Data's checker counts elsewhere.
 describe('the Enhancements a King of the Colosseum list holds', () => {
-  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const kinds = ['commander', 'ethereal', 'captain', 'scout'] as const
   const each = <T>(of: (kind: (typeof kinds)[number]) => [string, T]) => Object.fromEntries(kinds.map(of))
   const vsRoster = vsRosterData(

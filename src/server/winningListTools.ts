@@ -1,9 +1,9 @@
 import { z } from 'zod'
 import { groupBy } from '../core/collections'
 import { takenBy } from '../core/listPopularity'
-import { READ_ONLY_TOOL, structured, toolError, type AgentTools } from './agentTools'
+import { READ_ONLY_TOOL, armyDataUnavailable, structured, toolError, type AgentTools } from './agentTools'
 import { app } from './app'
-import { CombatRefusal, detachmentId } from './combatTools'
+import { combatRefusalError, detachmentId } from './combatTools'
 import { changeLogPage } from './catalogueChangePages'
 import { activeReferenceCorpus } from './referenceApi'
 import type { ReferenceCorpus } from './referenceCorpus'
@@ -18,8 +18,6 @@ const tallied = (names: readonly string[]) =>
   [...groupBy(names, (name) => name)]
     .map(([name, copies]) => ({ name, lists: copies.length }))
     .toSorted((left, right) => right.lists - left.lists || left.name.localeCompare(right.name))
-
-const unavailable = () => toolError('unavailable', 'Praetorium army data is temporarily unavailable.')
 
 const STILL_CHECKING =
   'Praetorium is still checking which lists import cleanly under today’s army data, so these lists and counts are partial. Ask again in a few minutes for the full set.'
@@ -75,17 +73,16 @@ export function registerWinningListTools(server: AgentTools) {
     },
     async ({ faction, detachment, battleSize, since, includeNoLongerLegal, count }) => {
       const corpus = await activeReferenceCorpus()
-      if (!corpus) return unavailable()
+      if (!corpus) return armyDataUnavailable()
       const found = referenceFaction(corpus, faction)
       if (!found) return toolError('not_found', `No faction is named ${faction}. Use a faction id, slug, or name from list_factions.`)
       const [loaded, rules] = await Promise.all([app().catalogueFor(found.id), app().rulesFor(found.id)])
-      if (!loaded) return unavailable()
+      if (!loaded) return armyDataUnavailable()
       let wanted: string | undefined
       try {
         wanted = detachment ? detachmentId(loaded, found.id, detachment) : undefined
       } catch (error) {
-        if (error instanceof CombatRefusal) return toolError(error.type, error.reasons.join(' '))
-        throw error
+        return combatRefusalError(error)
       }
       const { lists, checking } = app().winningLists.lists(true)
       const matched = matchingLists(lists ?? [], found.id, { detachmentId: wanted, battleSize, includeNoLongerLegal }).filter(
@@ -137,7 +134,7 @@ export function registerWinningListTools(server: AgentTools) {
         app().rulesFor(found.list.catalogueId),
         rosterSummary(found.draft),
       ])
-      if (!corpus || !summary) return unavailable()
+      if (!corpus || !summary) return armyDataUnavailable()
       return structured({ list: finishSummary(corpus, rules?.dispositions, found.list), text: found.text, draft: found.draft, summary })
     },
   )

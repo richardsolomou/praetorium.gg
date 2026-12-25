@@ -1,4 +1,4 @@
-import { createHash, generateKeyPairSync } from 'node:crypto'
+import { hash, generateKeyPairSync } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { nativeAttestation, resetPlayQuotaPause, verifiedNativePlatforms, type AppAttestKeys } from './nativeAttestation'
 import { PlayDecodeFailed, PlayQuotaSpent, type PlayVerdict } from './playIntegrity'
@@ -61,7 +61,7 @@ describe('verified start proofs', () => {
     tokenPayloadExternal: {
       requestDetails: {
         requestPackageName: 'gg.praetorium',
-        requestHash: createHash('sha256').update(start).digest('hex'),
+        requestHash: hash('sha256', start),
         timestampMillis: Date.now(),
       },
       appIntegrity: {

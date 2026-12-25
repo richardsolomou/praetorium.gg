@@ -650,10 +650,7 @@ function productWithRosters(rosters: Map<string, number>) {
     productStats: async (ids: readonly string[]) => {
       if (ids.length > 100) throw new Error('Invalid product stats query')
       return new Map(
-        ids.map((id) => [
-          id,
-          { userId: id, rosterCount: rosters.get(id) ?? 0, battleCount: 0, sealedEventCount: 0, friendCount: 0, practiceOpponent: false },
-        ]),
+        ids.map((id) => [id, { userId: id, rosterCount: rosters.get(id) ?? 0, battleCount: 0, sealedEventCount: 0, friendCount: 0 }]),
       )
     },
   }

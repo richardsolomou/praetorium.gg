@@ -76,7 +76,6 @@ import {
   MAX_ID_LENGTH,
   namedHost,
   noticeAboutEvent,
-  nowMs,
   openFixture,
   pairingFinished,
   pastHiddenListGame,
@@ -219,11 +218,6 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
           groupId: group.id,
           seed: league.seed,
           createdAt,
-          publishedAt: undefined,
-          deadlines: undefined,
-          remindedDeadlines: undefined,
-          clockLimitMinutes: undefined,
-          completionNotice: undefined,
         })
       } else
         for (const { game } of await hiddenListGameHosts(tx, group))
@@ -234,7 +228,6 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
         creatorId: input.ownerId,
         createdAt,
         timeZone,
-        supersededAt: undefined,
         leagueId: league?.id,
       })
     }
@@ -249,18 +242,12 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
       playsAt: input.schedule.playsAt === null ? undefined : BigInt(input.schedule.playsAt),
       sealBy: input.schedule.sealBy === null ? undefined : BigInt(input.schedule.sealBy),
       createdAt,
-      revealedAt: undefined,
-      revealedBy: undefined,
       soloPoints: input.soloPoints ?? undefined,
       allyPoints: input.allyPoints ?? undefined,
-      remindedAt: undefined,
-      roundEndsAt: undefined,
-      scheduleFirst: undefined,
       clockLimitMinutes: input.clockLimitMinutes ?? undefined,
       sharedPoints: input.sharedPoints || undefined,
       teamSize: input.teams?.size,
       teamScoring: input.teams?.scoring,
-      sideLocks: undefined,
     })
     if (input.ownerPlays) await insertSealedEventEntry(tx, input.eventId, input.ownerId, 'accepted', input.now)
     await touchEventById(tx, input.eventId)
@@ -538,7 +525,7 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
     await tx.db.sealedEvents.id.update({ ...event, roundEndsAt: undefined })
     for (const [index, [aId, bId]] of input.pairs.entries()) {
       const seat = { key: JSON.stringify([event.id, input.round, index + 1]), eventId: event.id, round: input.round, table: index + 1 }
-      if (event.teamSize === undefined) await tx.db.roundPairings.insert({ ...seat, aId, bId: bId ?? undefined, battleId: undefined })
+      if (event.teamSize === undefined) await tx.db.roundPairings.insert({ ...seat, aId, bId: bId ?? undefined })
       else await tx.db.squadMatches.insert({ ...seat, aId, bId: bId ?? undefined })
     }
     await touchEvent(tx, host)
@@ -635,7 +622,6 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
             table: seat,
             aId,
             bId,
-            battleId: undefined,
           })
         }
     }
@@ -1134,7 +1120,7 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
     if (event.revealedAt === undefined) return 'not-revealed'
     const entry = await tx.db.sealedEventEntries.key.find(JSON.stringify([event.id, input.userId]))
     if (!entry || entry.status !== 'accepted' || entry.rosterSnapshot === undefined) return 'missing'
-    await tx.db.sealedEventEntries.key.update({ ...entry, ...UNSEALED, unsealedAt: nowMs(tx) })
+    await tx.db.sealedEventEntries.key.update({ ...entry, ...UNSEALED, unsealedAt: tx.now })
     // A table's layouts depend on its armies, so a table yet to sit down chooses again around the replacement.
     const tables =
       event.rounds === undefined
@@ -1393,7 +1379,7 @@ export const syncProduct = procedure({ payload: t.string() }, async (tx, { paylo
     const result: unknown = JSON.parse(prior.result)
     return input.reportApplied ? { result, applied: false } : result
   }
-  const now = safeNumber(nowMs(tx))
+  const now = safeNumber(tx.now)
   if (input.createdAt < now - SYNC_RETENTION_MS || input.createdAt > now + 5 * 60_000)
     throw new SenderError('Saved action expired; review it before sending it again')
   const receipts = await tx.db.syncReceipts.owner.filter(input.owner)

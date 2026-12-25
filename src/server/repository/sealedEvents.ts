@@ -301,8 +301,6 @@ export function withSealedEvents<B extends RepositoryBase>(Base: B) {
       })
     }
 
-    /** The saved list each of the player's sealed entries came from, by event and by host; never shown to anyone else. */
-
     async friendSealedEventRosters(viewerId: string) {
       const rows = await this.product.friendSealedEventRosters(viewerId)
       const owners = await this.accounts.profilesByIds(rows.map((row) => row.userId))

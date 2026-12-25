@@ -2,7 +2,8 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 import PostalMime, { addressParser, type Email } from 'postal-mime'
 import { verifiedTicket, type SupportTicket } from '../adapters/posthogSupport'
 import { FEEDBACK_MESSAGE_MAX_LENGTH } from '../contracts/feedback'
-import { sameSecret } from './supportReplies'
+import { boundedBody } from './boundedBody'
+import { sameSecret } from './sameSecret'
 
 /**
  * Answering support replies by email runs only where both secrets are set: one signs each conversation's reply address,
@@ -150,12 +151,6 @@ export type SupportEmailReplyDeps = {
  */
 const refused = () => new Response(null, { status: 403 })
 
-async function bodyWithin(request: Request, limit: number) {
-  if (Number(request.headers.get('content-length') ?? 0) > limit) return null
-  const body = new Uint8Array(await request.arrayBuffer())
-  return body.byteLength > limit ? null : body
-}
-
 /**
  * Adds an emailed answer to the player's conversation. The Email Worker sends each message to a reply address here. It is
  * added only when this server signed the address, PostHog verified that the account opened the conversation, and the
@@ -165,7 +160,7 @@ export async function supportEmailReplyResponse(request: Request, deps: SupportE
   if (!sameSecret(request.headers.get('x-praetorium-email-secret') ?? '', deps.workerSecret)) return new Response(null, { status: 401 })
   const ticketId = ticketFromReplyAddress(deps.addressSecret, deps.domain, request.headers.get('x-praetorium-email-to') ?? '')
   if (!ticketId) return refused()
-  const raw = await bodyWithin(request, SUPPORT_EMAIL_MAX_BYTES)
+  const raw = await boundedBody(request, SUPPORT_EMAIL_MAX_BYTES)
   if (!raw) return refused()
   const email = await PostalMime.parse(raw).catch(() => null)
   const from = email && fromAddress(email)

@@ -32,13 +32,9 @@ export interface Index<Row, Value> {
 
 export type TableApi<T extends PgTable> = {
   insert(row: InsertOf<T>): Promise<RowOf<T>>
-  /** Deletes the row with this row's primary key. */
-  delete(row: RowOf<T>): Promise<boolean>
   iter(): Promise<RowOf<T>[]>
   count(): Promise<bigint>
-} & { [C in keyof RowOf<T>]-?: Index<RowOf<T>, Exclude<RowOf<T>[C], undefined>> } & (T extends typeof schema.collectionPhotos
-    ? { row: Index<RowOf<T>, string> }
-    : unknown)
+} & { [C in keyof RowOf<T>]-?: Index<RowOf<T>, Exclude<RowOf<T>[C], undefined>> }
 
 type View<Row> = { iter(): Promise<Row[]> } & {
   [C in keyof Row]-?: Pick<Index<Row, Exclude<Row[C], undefined>>, 'find' | 'filter' | 'filterAny'>
@@ -54,9 +50,6 @@ export type Db = { [K in keyof Tables]: TableApi<Tables[K]> } & {
 
 /** Drizzle over the transaction's own connection, for the few statements the table API cannot express. */
 export type Transaction = PostgresJsDatabase
-
-/** Named indexes that are not a column's own name. */
-const indexAliases: Partial<Record<keyof Tables, Record<string, string>>> = { collectionPhotos: { row: 'key' } }
 
 // Read-only views of a table without its widest columns, for reads that scan many rows and show few in full.
 const views = {
@@ -94,8 +87,6 @@ function toDatabase(
   const values: Record<string, unknown> = {}
   for (const [key, column] of Object.entries(columns)) {
     const value = row[key]
-    // An identity column inserted as 0n or left out takes the next value.
-    if (inserting && column.generatedIdentity && (value === undefined || value === 0n)) continue
     if (value === undefined && inserting && column.hasDefault) continue
     values[key] = value === undefined ? null : value
   }
@@ -117,7 +108,6 @@ function compiled(tableKey: keyof Tables, table: PgTable, without: readonly stri
     name,
     columns,
     derive: derivedColumns[tableKey],
-    primary: entries.find(([, column]) => column.primary)?.[0],
     select,
     count: `select count(*) as rows from "${name}"`,
     decode: (raw: Record<string, unknown>) => {
@@ -156,8 +146,7 @@ const compiledTables = new Map([
 function tableApi(
   raw: TransactionSql,
   sql: Transaction,
-  { table, name, columns, primary, select, count, decode, readsOf, derive }: ReturnType<typeof compiled>,
-  aliases: Record<string, string> = {},
+  { table, name, columns, select, count, decode, readsOf, derive }: ReturnType<typeof compiled>,
 ) {
   const query = async (text: string, parameters: unknown[] = []) =>
     (await raw.unsafe(text, parameters as never[], { prepare: true })).map((row) => decode(row as Record<string, unknown>))
@@ -193,10 +182,6 @@ function tableApi(
             .returning(),
         )
       )[0],
-    delete: async (row: Record<string, unknown>) => {
-      if (!primary) throw new Error(`${name} has no primary key`)
-      return (await sql.delete(table).where(eq(columns[primary]!, row[primary])).returning()).length > 0
-    },
     iter: () => query(select),
     count: async () => BigInt((await raw.unsafe(count, [], { prepare: true }))[0]?.rows as number),
   }
@@ -204,9 +189,8 @@ function tableApi(
   return new Proxy(api, {
     get: (target, property: string) => {
       if (target[property]) return target[property]
-      const key = aliases[property] ?? property
-      let found = indexes.get(key)
-      if (!found) indexes.set(key, (found = index(key)))
+      let found = indexes.get(property)
+      if (!found) indexes.set(property, (found = index(property)))
       return found
     },
   })
@@ -220,7 +204,7 @@ function tableDatabase(raw: TransactionSql, sql: Transaction): Db {
       const table = compiledTables.get(name)
       if (!table) return undefined
       let api = built.get(name)
-      if (!api) built.set(name, (api = tableApi(raw, sql, table, indexAliases[name as keyof Tables])))
+      if (!api) built.set(name, (api = tableApi(raw, sql, table)))
       return api
     },
   })

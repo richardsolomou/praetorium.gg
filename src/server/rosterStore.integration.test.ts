@@ -1366,7 +1366,7 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
   })
 
   describe('a record as last built through a save', () => {
-    // A unit allied in from another book on a preview rules version, as the capture keeps it (`scripts/freezeSavedPicks.ts`).
+    // A unit allied in from another book on a preview rules version.
     const allied: RosterPick = {
       entryId: 'captain-entry',
       catalogueId: 'preview~allied-book',

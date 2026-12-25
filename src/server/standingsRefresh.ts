@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { hash, randomUUID } from 'node:crypto'
 import { reduceBattle } from '../core/battle'
 import { battleDigest } from '../core/battleDigest'
 import { byId } from '../core/collections'
@@ -237,7 +237,7 @@ export class StandingsRefresh {
 function ratingsVersion(factions: readonly BattleFaction[]) {
   if (!factions.length) return `${RATINGS_VERSION}:`
   const armies = factions.map(({ id, displayName }) => [id, displayName]).toSorted(([one], [other]) => one!.localeCompare(other!))
-  return `${RATINGS_VERSION}:${createHash('sha256').update(JSON.stringify(armies)).digest('hex').slice(0, 16)}`
+  return `${RATINGS_VERSION}:${hash('sha256', JSON.stringify(armies)).slice(0, 16)}`
 }
 
 function storedResult(history: BattleHistory) {

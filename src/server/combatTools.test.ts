@@ -64,7 +64,6 @@ const loaded = vsOnlyProfiled({
 // A rules version with nothing filed: the army's rules are VS Data's records alone.
 const rules: LoadedRules = {
   factionKeys: new Map(),
-  factionParents: new Map(),
   byDetachment: new Map(),
   detachmentReferences: new Map(),
   detachmentDetails: new Map(),

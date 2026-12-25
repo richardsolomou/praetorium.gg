@@ -391,7 +391,6 @@ export class SealedEventService {
     throw new Response('the roster could not be sealed; check your entry and roster, then try again', { status: 409 })
   }
 
-  /** Records the one Force Disposition a fixed pair plays, before reveal shows them the other side. */
   /**
    * The list as it is sealed, with the card the entrant chose. An event fixes a lone list's card at sealing, so one that
    * offers several must name it; a pair's lists may leave theirs to the pair.
@@ -412,6 +411,7 @@ export class SealedEventService {
     return { ...snapshot, built: { ...built, disposition: chosen } }
   }
 
+  /** Records the one Force Disposition a fixed pair plays, before reveal shows them the other side. */
   async setSealedEventTeamDisposition(token: string, userId: string, disposition: string, eventToken?: string) {
     const result = await this.repository.setSealedEventTeamDisposition(token, userId, disposition, this.clock(), eventToken)
     if (result.outcome === 'chosen') return

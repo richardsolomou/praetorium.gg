@@ -85,7 +85,6 @@ import {
   leaveLeague,
   MAX_ID_LENGTH,
   namedHost,
-  nowMs,
   ownedRoster,
   pastHiddenListGame,
   playedPairs,
@@ -161,9 +160,9 @@ function meetingsPaired(
 }
 
 export async function clearSquads(ctx: Context, eventId: string) {
-  for (const row of await ctx.db.eventSquads.eventId.filter(eventId)) await ctx.db.eventSquads.id.delete(row.id)
-  for (const row of await ctx.db.squadMatches.eventId.filter(eventId)) await ctx.db.squadMatches.key.delete(row.key)
-  for (const row of await ctx.db.squadPicks.eventId.filter(eventId)) await ctx.db.squadPicks.key.delete(row.key)
+  await ctx.db.eventSquads.eventId.delete(eventId)
+  await ctx.db.squadMatches.eventId.delete(eventId)
+  await ctx.db.squadPicks.eventId.delete(eventId)
 }
 
 /** A bye is done as soon as it is paired; a table once its battle has ended or a player at it has dropped. */
@@ -234,7 +233,7 @@ export async function eventsOn(ctx: Context, hosts: readonly EventHost[]) {
   )
   const games = hosts.filter((host) => host.kind === 'group')
   const pastAt = await gamesPastAt(ctx, games)
-  const now = safeNumber(nowMs(ctx))
+  const now = safeNumber(ctx.now)
   const past = new Set(games.flatMap(({ event }) => (hiddenListGameOpen({ pastAt: pastAt.get(event.id) ?? null }, now) ? [] : [event.id])))
   const started = await ctx.db.eventBattles.eventId.filterAny([...past])
   const finishes = await finishesOf(
@@ -871,13 +870,6 @@ export async function insertSealedEventEntry(ctx: Context, eventId: string, user
     userId,
     status,
     joinedAt: BigInt(now),
-    ...UNSEALED,
-    requiredLimit: undefined,
-    teamId: undefined,
-    droppedAt: undefined,
-    checkedInAt: undefined,
-    squadId: undefined,
-    unsealedAt: undefined,
   })
 }
 
@@ -1189,9 +1181,8 @@ export async function insertGroupMember(ctx: Context, groupId: string, userId: s
  */
 const touchMembership = (ctx: Context, userId: string) => touchProduct(ctx, userId, 'groups', 'sealed-events')
 
-export async function groupCommandIn(tx: Context, args: unknown[]) {
-  const [payload] = z.tuple([textArg]).parse(args)
-  const input = decodePayload(groupCommandInput, payload, 'Invalid group command')
+export const groupCommand = procedure({ payload: t.string() }, async (tx, { payload }) => {
+  const input = decodePayload(groupCommandInput, textArg.parse(payload), 'Invalid group command')
   if (input.op === 'create') {
     await tx.db.groups.insert({
       id: input.id,
@@ -1317,11 +1308,6 @@ export async function groupCommandIn(tx: Context, args: unknown[]) {
         groupId: group.id,
         seed: input.seed,
         createdAt: BigInt(input.now),
-        publishedAt: undefined,
-        deadlines: undefined,
-        remindedDeadlines: undefined,
-        clockLimitMinutes: undefined,
-        completionNotice: undefined,
       })
     await touchGroup(tx, group.id)
     return 'drawn'
@@ -1357,7 +1343,6 @@ export async function groupCommandIn(tx: Context, args: unknown[]) {
           table: at + 1,
           aId,
           bId: bId ?? undefined,
-          battleId: undefined,
         })
     await tx.db.groupLeagues.id.update({ ...league, publishedAt: BigInt(input.now), completionNotice: 'pending' })
     await touchGroup(tx, group.id)
@@ -1431,11 +1416,7 @@ export async function groupCommandIn(tx: Context, args: unknown[]) {
       groupId: group.id,
       seed: input.seed,
       createdAt: BigInt(input.now),
-      publishedAt: undefined,
-      deadlines: undefined,
-      remindedDeadlines: undefined,
       clockLimitMinutes: league.clockLimitMinutes,
-      completionNotice: undefined,
     })
     // A league that sealed lists seals again on the same terms, and its players join by sealing new ones.
     if (sealed && input.eventId !== undefined && input.eventToken !== undefined) {
@@ -1482,9 +1463,7 @@ export async function groupCommandIn(tx: Context, args: unknown[]) {
   }
   await touchGroup(tx, group.id)
   return { added }
-}
-
-export const groupCommand = procedure({ payload: t.string() }, (tx, { payload }) => groupCommandIn(tx, [payload]))
+})
 
 /**
  * Takes every league round whose deadline reminder is due and records it as sent in the same transaction, so a reminder
@@ -1492,7 +1471,7 @@ export const groupCommand = procedure({ payload: t.string() }, (tx, { payload })
  * played. A round with nobody left to remind is still recorded.
  */
 export const claimLeagueDeadlineReminders = procedure({}, async (tx, _input) => {
-  const now = safeNumber(nowMs(tx))
+  const now = safeNumber(tx.now)
   const reminders: { groupToken: string; round: number; recipientIds: string[] }[] = []
   for (const league of await tx.db.groupLeagues.iter()) {
     if (league.publishedAt === undefined || league.deadlines === undefined) continue

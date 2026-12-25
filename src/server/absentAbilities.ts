@@ -1,6 +1,5 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { abilityKey } from '../shared/vsDataAbilities'
 import type { VsDataSummariesFile } from '../shared/vsData'
 import { readCatalogueComposition } from './catalogueComposition'
 
@@ -62,10 +61,4 @@ export function absentDetachmentRuleKeys(release: ReleaseAbsences): (faction: st
     const own = marked.get(`${faction}.${detachment}`)
     return own && held ? new Set([...own, ...held]) : (own ?? held ?? none)
   }
-}
-
-/** Whether a rules version marks a Detachment's rule absent, as `absentDetachmentRuleKeys` reads its releases. */
-export function absentDetachmentRule(release: ReleaseAbsences): (faction: string, detachment: string, rule: string) => boolean {
-  const keys = absentDetachmentRuleKeys(release)
-  return (faction, detachment, rule) => keys(faction, detachment).has(abilityKey(rule))
 }

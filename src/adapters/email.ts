@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { hash } from 'node:crypto'
 import { PostHog } from 'posthog-node'
 
 /** The PostHog transactional email templates this build sends; each one's description lists the variables it reads. */
@@ -87,7 +87,7 @@ export function authEmails(delivery: EmailDelivery) {
         to: user.email,
         distinctId: user.id,
         data: { url },
-        idempotencyKey: `${template}:${createHash('sha256').update(token).digest('hex')}`,
+        idempotencyKey: `${template}:${hash('sha256', token)}`,
       })
   return { sendResetPassword: send('resetPassword'), sendVerificationEmail: send('verifyEmail') }
 }

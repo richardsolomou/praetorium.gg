@@ -1,7 +1,8 @@
-import { createHash } from 'node:crypto'
+import { hash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import type { CombatAnswer, CombatRequest } from '../core/combatMatchup'
+import { replaceFile } from './replaceFile'
 
 type Saved = [CombatRequest, CombatAnswer]
 
@@ -13,7 +14,7 @@ type Saved = [CombatRequest, CombatAnswer]
  * written is skipped. Saving starts once `load` has settled, because trimming replaces the file.
  */
 export function combatAnswerStore(directory: string, engineFile: string, onError: (error: unknown) => void = () => undefined) {
-  const engine = createHash('sha256').update(fs.readFileSync(engineFile)).digest('hex').slice(0, 16)
+  const engine = hash('sha256', fs.readFileSync(engineFile)).slice(0, 16)
   const file = path.join(directory, `${engine}.jsonl`)
   let loaded = false
   let output: fs.WriteStream | null | undefined
@@ -43,9 +44,7 @@ export function combatAnswerStore(directory: string, engineFile: string, onError
     })
     // Only an oversized file is rewritten: a replica still appending keeps writing to the copy a rewrite replaces.
     if (kept.length < lines.length) {
-      const trimmed = `${file}.${process.pid}`
-      await fs.promises.writeFile(trimmed, saved.map((entry) => `${JSON.stringify(entry)}\n`).join(''))
-      await fs.promises.rename(trimmed, file)
+      await replaceFile(file, (temporary) => fs.promises.writeFile(temporary, saved.map((entry) => `${JSON.stringify(entry)}\n`).join('')))
     }
     return saved
   }

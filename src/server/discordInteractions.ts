@@ -1,6 +1,7 @@
-import { createPublicKey, randomUUID, verify, type KeyObject } from 'node:crypto'
+import { createPublicKey, verify, type KeyObject } from 'node:crypto'
 import { z } from 'zod'
 import { DISCORD_COMMAND_NAMES } from '../contracts/discordCommands'
+import { anonymousEvent } from './anonymousEvent'
 import { boundedBody } from './boundedBody'
 import { discordAnswer, discordChoices, type DiscordAnswer, type DiscordOptions, type DiscordOutcome } from './discordAnswers'
 import { publicOrigin } from './origins'
@@ -142,8 +143,4 @@ async function commanded(interaction: CommandInteraction, origin: string, captur
 }
 
 /** One command's event: which command and how it went, with no person, server or anything they typed. */
-export const discordCommandEvent = (event: DiscordEvent) => ({
-  distinctId: randomUUID(),
-  event: 'discord_command_answered',
-  properties: { ...event, $process_person_profile: false, $geoip_disable: true },
-})
+export const discordCommandEvent = (event: DiscordEvent) => anonymousEvent('discord_command_answered', event)

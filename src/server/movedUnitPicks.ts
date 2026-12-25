@@ -7,9 +7,8 @@ import { legacyUnitIds } from './vsDataPoints'
 
 /**
  * Damned Legionnaires [Legends], saved before the builder used VS Data. MFM 1.7 first left the unit out, so no frozen
- * translation holds it (`translateSavedPicks.ts`), and VS Data v1.9.0 brought it back under an ID of its own. The
- * armies that can't take the Space Marines unit of its name read the saved ID as the returned unit, by their book's rows
- * of `units.json` and `options.json`.
+ * translation holds it, and VS Data v1.9.0 brought it back under an ID of its own. The armies that can't take the
+ * Space Marines unit of its name read the saved ID as the returned unit, by their book's rows of `units.json` and `options.json`.
  */
 const LEGIONNAIRES = {
   entryId: 'de04-7058-de9d-d8b8',

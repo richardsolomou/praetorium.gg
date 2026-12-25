@@ -21,12 +21,10 @@ import {
   battleChoicePicksSchema,
   battleChoiceScopeSchema,
 } from '../../../core/battleChoicePicks'
-import { isGroupOrganizer } from '../../../core/group'
 import {
   ABILITY_REMINDERS_MAX,
   abilityReminderSchema,
   abilityRemindersFromRosters,
-  currentAbilityReminder,
   legacyAbilityKey,
   ROSTER_REMINDERS_MAX,
   rosterReminderSchema,
@@ -49,13 +47,12 @@ import {
   eventHosts,
   eventTitle,
   forgetMatchupIn,
-  groupMemberRows,
+  groupOrganizerIds,
   hostOrganizerIds,
   idInput,
   moveHeartsToFavourites,
   namedHost,
   nextVersion,
-  nowMs,
   recentMatchupsOf,
   recheckAchievements,
   rememberMatchupIn,
@@ -120,7 +117,7 @@ export const saveList = procedure({ userId: t.string(), list: t.string() }, asyn
   if (deleted) throw new SenderError('Invalid user ID')
   if (await ctx.db.savedLists.key.find(key)) return 'already'
   if ((await ctx.db.savedLists.userId.filter(userId)).length >= SAVED_LISTS_MAX) return 'full'
-  await ctx.db.savedLists.insert({ key, userId, listKey, list: JSON.stringify(list), savedAt: nowMs(ctx) })
+  await ctx.db.savedLists.insert({ key, userId, listKey, list: JSON.stringify(list), savedAt: ctx.now })
   await touchProduct(ctx, userId, 'saved-lists')
   return 'saved'
 })
@@ -227,7 +224,7 @@ export const saveDeploymentPlan = procedure(
       return 'refused'
     const units = rosterUnits(roster.picks)
     if (plan.rosterUnits !== units) return 'changed'
-    const now = nowMs(ctx)
+    const now = ctx.now
     const row = {
       id: plan.id,
       userId: input.userId,
@@ -320,34 +317,12 @@ export async function writeAbilityReminder(tx: Context, userId: string, reminder
   return true
 }
 
-/** An alert the player has since set again under its current key keeps that newer one. */
-export async function migrateAbilityReminder(tx: Context, key: string) {
-  const row = await tx.db.abilityReminders.key.find(key)
-  const parsed = row && abilityReminderSchema.safeParse(JSON.parse(row.reminder))
-  if (!row || !parsed?.success) return false
-  const reminder = currentAbilityReminder(parsed.data)
-  if (reminder === parsed.data) return false
-  await tx.db.abilityReminders.key.delete(key)
-  const current = JSON.stringify([row.userId, reminder.key])
-  if (!(await tx.db.abilityReminders.key.find(current)))
-    await tx.db.abilityReminders.insert({ ...row, key: current, reminder: JSON.stringify(reminder) })
-  await touchProduct(tx, row.userId, 'settings')
-  return true
-}
-
 /**
- * A roster's prep without the per-unit alerts older builds kept in it, which become the owner's ability alerts. A
- * migration also replaces an account alert set before the roster was saved at `savedAt`; a save only adds alerts the
- * account lacks, since an older tab or a queued offline save can carry alerts the player has since changed. Alerts the
- * full account refuses stay in the prep for a later save or migration to adopt.
+ * A roster's prep without the per-unit alerts older builds kept in it, which become the owner's ability alerts. Only
+ * alerts the account lacks are added, since an older tab or a queued offline save can carry alerts the player has since
+ * changed. Alerts the full account refuses stay in the prep for a later save to adopt.
  */
-export async function adoptRosterReminders(
-  tx: Context,
-  userId: string,
-  prep: string | null | undefined,
-  savedAt: bigint,
-  mode: 'migrate' | 'save',
-) {
+export async function adoptRosterReminders(tx: Context, userId: string, prep: string | null | undefined, savedAt: bigint) {
   if (!prep) return undefined
   const { reminders, ...rest } = z.record(z.string(), z.unknown()).parse(JSON.parse(prep))
   if (reminders === undefined) return prep
@@ -355,8 +330,7 @@ export async function adoptRosterReminders(
   if (!kept.success) return JSON.stringify(rest)
   const refused = new Set<string>()
   for (const reminder of abilityRemindersFromRosters([{ updatedAt: 0, reminders: kept.data }])) {
-    const current = await tx.db.abilityReminders.key.find(JSON.stringify([userId, reminder.key]))
-    if (current && (mode === 'save' || current.updatedAt >= savedAt)) continue
+    if (await tx.db.abilityReminders.key.find(JSON.stringify([userId, reminder.key]))) continue
     if (!(await writeAbilityReminder(tx, userId, reminder, savedAt))) refused.add(reminder.key)
   }
   const left = kept.data.filter((reminder) => refused.has(legacyAbilityKey(reminder)))
@@ -567,9 +541,7 @@ export const unregisterPushToken = procedure(
 
 /** Forgets every device of the account, whether or not the session that registered it is still live. */
 export const forgetPushDevices = procedure({ userId: t.string() }, async (ctx, { userId }) => {
-  const devices = await ctx.db.pushTokens.userId.filter(userId)
-  for (const device of devices) await ctx.db.pushTokens.token.delete(device.token)
-  if (devices.length) await recheckAchievements(ctx, userId, true)
+  if (await ctx.db.pushTokens.userId.delete(userId)) await recheckAchievements(ctx, userId, true)
 })
 
 export const deletePushTokens = procedure({ tokens: t.array(t.string()) }, async (ctx, { tokens }) => {
@@ -684,7 +656,7 @@ export const convertRetiredRosters = procedure({ rows: t.string() }, async (tx, 
     const current = await tx.db.rosters.id.find(row.rosterId)
     if (current?.userId !== row.userId || current.updatedAt !== BigInt(row.updatedAt)) continue
     if (await tx.db.rosterConversions.rosterId.find(row.rosterId)) continue
-    const now = nowMs(tx)
+    const now = tx.now
     // A new version also stops the save date reading the plain book ID as the retired rules it was saved under.
     await tx.db.rosters.id.update({
       ...current,
@@ -915,7 +887,7 @@ export const storeNotices = procedure({ payload: t.string() }, async (tx, { payl
     for (const userId of noticeRecipients({ ...notice, recipientIds })) {
       if (isGuestSeat(userId) || (await tx.db.practiceOpponents.userId.find(userId))) continue
       if (++rows > NOTICE_ROWS_PER_WRITE) throw new SenderError('Too many notices')
-      byRecipient[userId] = String((await tx.db.notices.insert({ id: 0n, userId, notice: stored, at: now, readAt: undefined })).id)
+      byRecipient[userId] = String((await tx.db.notices.insert({ userId, notice: stored, at: now })).id)
       recipients.add(userId)
     }
     ids.push(byRecipient)
@@ -986,7 +958,7 @@ export async function resolveNotices(
     let moved = false
     for (const row of await ctx.db.notices.userId.filter(userId)) {
       if (row.readAt !== undefined || !(await matches(JSON.parse(row.notice) as StoredNotice))) continue
-      await ctx.db.notices.id.update({ ...row, readAt: nowMs(ctx) })
+      await ctx.db.notices.id.update({ ...row, readAt: ctx.now })
       moved = true
     }
     if (moved) await touchProduct(ctx, userId, 'notifications')
@@ -1019,11 +991,9 @@ export async function retireBattleInvite(ctx: Context, battleId: string) {
 
 /** Answers, for every organizer, these players' requests to join the group. */
 export async function resolveGroupRequests(ctx: Context, group: GroupRow, requesterIds: readonly string[]) {
-  const members = await groupMemberRows(ctx, group)
-  const organizers = members.filter((member) => isGroupOrganizer(group, members, member.userId)).map((member) => member.userId)
   await resolveNotices(
     ctx,
-    organizers,
+    await groupOrganizerIds(ctx, group),
     (notice) => notice.kind === 'group-member-requested' && notice.groupToken === group.token && requesterIds.includes(notice.actorId),
   )
 }

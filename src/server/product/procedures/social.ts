@@ -12,12 +12,12 @@ import { migrateStoredRoster } from '../../../core/savedRosterMigrations'
 import { currentRosterIds } from '../../../core/retiredCatalogueIds'
 import type { RosterPick } from '../../../core/roster'
 import { scoringMoment } from '../../../core/scoringDraft'
-import { commandSchema, frozenArmyRulesSchema, frozenCombatSchema, type FrozenCombat } from '../../../core/commands'
+import { commandSchema, frozenArmyRulesSchema, frozenCombatSchema } from '../../../core/commands'
 import { FIXTURE_GROUP_LOCKED } from '../../../core/group'
 import { swissResultLocked } from '../../../core/swiss'
 import { isGuestSeat } from '../../../core/newBattle'
 import { externalPlayerKey, IMPORT_SOURCES, type ImportSource } from '../../../core/importSources'
-import { guestClaimRefusal, guestSessionCurrent } from '../../../core/guestSession'
+import { guestClaimRefusal } from '../../../core/guestSession'
 import { PROFILE_NAME_MAX_LENGTH } from '../../../core/profileName'
 import { SenderError, t, type Context, type RowOf, procedure, readProcedure } from '../runtime'
 import { sameLoggedCommand } from '../../../core/offlineBattle'
@@ -110,47 +110,13 @@ export const storeCombatFreeze = procedure({ battleId: t.string(), rosterSeq: t.
   const row = await tx.db.battleCombatFreezes.key.find(key)
   if (row?.status !== 'pending') return 'skipped'
   const { log } = await battleState(tx, input.battleId)
-  if (!(await withinFreezeBudgets(tx, input.battleId, key, log, frozen))) {
+  const bytes = frozenCombatBytes(frozen)
+  const held = loggedFrozenBytes(log) + (await cachedFrozenBytes(tx, input.battleId, key))
+  if (bytes > FROZEN_ARMY_BYTES || held + bytes > FROZEN_BATTLE_BYTES) {
     await tx.db.battleCombatFreezes.key.update({ ...row, status: 'refused' })
     return 'over-budget'
   }
   await tx.db.battleCombatFreezes.key.update({ ...row, status: 'stored', body: JSON.stringify(frozen) })
-  return 'stored'
-})
-
-/** Whether `frozen` fits an army's budget and the battle's, counting what its log and its freeze cache, less `key`'s row, hold. */
-async function withinFreezeBudgets(
-  tx: Context,
-  battleId: string,
-  key: string,
-  log: Parameters<typeof loggedFrozenBytes>[0],
-  frozen: FrozenCombat,
-) {
-  const bytes = frozenCombatBytes(frozen)
-  const held = loggedFrozenBytes(log) + (await cachedFrozenBytes(tx, battleId, key))
-  return bytes <= FROZEN_ARMY_BYTES && held + bytes <= FROZEN_BATTLE_BYTES
-}
-
-/**
- * Stores what the simulator reads today of an army its fielding command holds no freeze of, where the freeze cache has no
- * row for it or refused it, for `scripts/backfillCombatFreezes.ts` alone: armies fielded before battles froze, or whose
- * background freeze gave up. Unlike the background freeze it freezes today's catalogue, the one such an army reads now,
- * which the script checks reads alike first. It writes nothing past either budget, and leaves a `pending` row to the
- * background freeze and a `stored` one as it is. It adds no command, so nothing folds otherwise.
- */
-export const backfillCombatFreeze = procedure({ battleId: t.string(), rosterSeq: t.u32(), body: t.string() }, async (tx, input) => {
-  if (input.body.length > 1_000_000) throw new SenderError('Frozen army is too large')
-  const frozen = decodePayload(frozenCombatSchema, input.body, 'Invalid frozen army')
-  const key = JSON.stringify([input.battleId, input.rosterSeq])
-  const row = await tx.db.battleCombatFreezes.key.find(key)
-  if (row && row.status !== 'refused') return 'skipped'
-  const { log } = await battleState(tx, input.battleId)
-  const command = log.find((entry) => entry.seq === input.rosterSeq)?.command
-  if (command?.kind !== 'attach-roster' || !command.roster.built || command.roster.frozenCombat) return 'skipped'
-  if (!(await withinFreezeBudgets(tx, input.battleId, key, log, frozen))) return 'over-budget'
-  const body = JSON.stringify(frozen)
-  if (row) await tx.db.battleCombatFreezes.key.update({ ...row, status: 'stored', body })
-  else await tx.db.battleCombatFreezes.insert({ key, battleId: input.battleId, rosterSeq: input.rosterSeq, status: 'stored', body })
   return 'stored'
 })
 
@@ -324,107 +290,12 @@ export const submitBattle = procedure(
   },
 )
 
-export async function guestSeatIn(ctx: Context, battleId: string, seatId: string) {
-  const seat = await ctx.db.battleUsers.key.find(JSON.stringify([battleId, seatId]))
-  if (seat?.guestName === undefined) throw new SenderError('Invalid guest seat')
-  return seat
-}
-
-/** The link a host shares for a guest seat, made the first time it is asked for and kept until the host replaces it. */
-export const guestInvite = procedure({ battleId: t.string(), seatId: t.string(), invite: t.string() }, async (tx, input) => {
-  await guestSeatIn(tx, input.battleId, input.seatId)
-  const current = await tx.db.guestSeats.seatId.find(input.seatId)
-  if (current) return current.invite
-  if (!validId(input.invite)) throw new SenderError('Invalid invite')
-  await tx.db.guestSeats.insert({
-    seatId: input.seatId,
-    battleId: input.battleId,
-    invite: input.invite,
-    deviceHash: undefined,
-    joinedAt: undefined,
-  })
-  return input.invite
-})
-
-/** A new link that retires the old one and any device that joined through it, so the table plays the seat again. */
-export const replaceGuestInvite = procedure({ battleId: t.string(), seatId: t.string(), invite: t.string() }, async (tx, input) => {
-  await guestSeatIn(tx, input.battleId, input.seatId)
-  if (!validId(input.invite)) throw new SenderError('Invalid invite')
-  await tx.db.guestSeats.seatId.delete(input.seatId)
-  await tx.db.guestSeats.insert({
-    seatId: input.seatId,
-    battleId: input.battleId,
-    invite: input.invite,
-    deviceHash: undefined,
-    joinedAt: undefined,
-  })
-  await touchBattleSeats(tx, input.battleId)
-  return input.invite
-})
-
+/** The battle an old guest seat link was made for. */
 export const guestSeatByInvite = readProcedure({ invite: t.string() }, async (tx, { invite }) => {
   const row = await tx.db.guestSeats.invite.find(invite)
   const battle = row && (await tx.db.battles.id.find(row.battleId))
-  if (!row || !battle) return null
-  const seats = await tx.db.battleUsers.battleId.filter(row.battleId)
-  return {
-    battleId: battle.id,
-    token: battle.token,
-    seatId: row.seatId,
-    guestName: seats.find((seat) => seat.userId === row.seatId)?.guestName ?? '',
-    hostId: seats.find((seat) => seat.side === 0 && seat.guestName === undefined)?.userId ?? null,
-    joined: row.deviceHash !== undefined,
-  }
+  return battle ? { token: battle.token } : null
 })
-
-/** The first device to open a link takes the seat; a second device finds it taken until the host shares a new link. */
-export const joinGuestSeat = procedure({ invite: t.string(), deviceHash: t.string(), now: t.u64() }, async (tx, input) => {
-  if (!/^[0-9a-f]{64}$/.test(input.deviceHash)) throw new SenderError('Invalid guest device')
-  const row = await tx.db.guestSeats.invite.find(input.invite)
-  const battle = row && (await tx.db.battles.id.find(row.battleId))
-  if (!row || !battle) return 'missing'
-  if (row.deviceHash !== undefined) return 'taken'
-  await tx.db.guestSeats.seatId.update({ ...row, deviceHash: input.deviceHash, joinedAt: input.now })
-  await touchBattleSeats(tx, row.battleId)
-  return { battleId: battle.id, token: battle.token, seatId: row.seatId }
-})
-
-export const guestDevice = readProcedure({ seatId: t.string() }, async (tx, { seatId }) => {
-  const row = await tx.db.guestSeats.seatId.find(seatId)
-  const battle = row && (await tx.db.battles.id.find(row.battleId))
-  if (!row?.deviceHash || row.joinedAt === undefined || !battle) return null
-  return { battleId: battle.id, token: battle.token, deviceHash: row.deviceHash, joinedAt: safeNumber(row.joinedAt) }
-})
-
-/**
- * Seats the account the guest signed up with in a finished battle's guest seat. The log keeps the seat it was written
- * with and `battleData` reads it as the account, so the battle folds as one between accounts. The device must still
- * hold the seat, so only the guest can claim it.
- */
-export const claimGuestSeat = procedure(
-  { battleId: t.string(), seatId: t.string(), userId: t.string(), deviceHash: t.string(), now: t.u64() },
-  async (tx, input) => {
-    if (!validId(input.userId) || isGuestSeat(input.userId)) throw new SenderError('Invalid user ID')
-    const seat = await guestSeatIn(tx, input.battleId, input.seatId)
-    const device = await tx.db.guestSeats.seatId.find(input.seatId)
-    if (
-      !device?.deviceHash ||
-      device.deviceHash !== input.deviceHash ||
-      device.joinedAt === undefined ||
-      !guestSessionCurrent(safeNumber(device.joinedAt), safeNumber(input.now))
-    )
-      return 'this device is not playing that seat'
-    const { seats, state } = await battleState(tx, input.battleId)
-    const refusal = guestClaimRefusal(
-      state,
-      seats.map((one) => one.id),
-      input.userId,
-    )
-    if (refusal) return refusal
-    await claimSeat(tx, seat, input.userId, seats)
-    return 'claimed'
-  },
-)
 
 /** Puts an account on a guest seat for good: the log keeps the seat, which every read names as the account. */
 export async function claimSeat(ctx: Context, seat: RowOf<typeof schema.battleUsers>, userId: string, seats: readonly { id: string }[]) {
@@ -498,7 +369,6 @@ export const productStats = readProcedure({ userIds: t.array(t.string()) }, asyn
         ...(await tx.db.friendships.requesterId.filter(userId)),
         ...(await tx.db.friendships.addresseeId.filter(userId)),
       ].filter((row) => row.acceptedAt !== undefined).length,
-      practiceOpponent: Boolean(await tx.db.practiceOpponents.userId.find(userId)),
     })
   }
   return stats
@@ -820,7 +690,6 @@ export async function onboardingData(ctx: Context, userId: string) {
     ctx.db.sealedEntryHeaders.userId.find(userId),
   ])
   return {
-    welcomed: (await ctx.db.userOnboarding.userId.find(userId))?.welcomed ?? false,
     tasks,
     facts: {
       roster: built.length > 0,

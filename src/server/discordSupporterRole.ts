@@ -1,5 +1,5 @@
-import { randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { anonymousEvent } from './anonymousEvent'
 import { fetchWithRetry } from './fetch'
 
 const DISCORD_API = 'https://discord.com/api/v10'
@@ -91,11 +91,7 @@ export type DiscordRoleSyncResult = {
 }
 
 /** One sync's event, tied to nobody. */
-export const discordRoleSyncEvent = (result: DiscordRoleSyncResult) => ({
-  distinctId: randomUUID(),
-  event: 'discord_supporter_role_synced',
-  properties: { ...result, $process_person_profile: false, $geoip_disable: true },
-})
+export const discordRoleSyncEvent = (result: DiscordRoleSyncResult) => anonymousEvent('discord_supporter_role_synced', result)
 
 export type DiscordRoleSync = { configured: boolean; sync: () => Promise<void> }
 

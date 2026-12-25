@@ -13,6 +13,7 @@ import {
   outcomeRank,
   phaseOutcome,
   rosterCorpora,
+  round,
   savedRosters,
   simulateCombatInputSchema,
   type Combatant,
@@ -49,7 +50,6 @@ const compareUnitsInputSchema = z.object({
 type CompareUnitsInput = z.infer<typeof compareUnitsInputSchema>
 type SideInput = CompareUnitsInput['attackers'][number]
 
-const round = (value: number) => Math.round(value * 10_000) / 10_000
 const textOf = (error: ReturnType<typeof toolError>) => error.content.map((item) => item.text).join(' ')
 const sideName = (side: SideInput) => side.unit ?? `Entry ${side.entry}`
 

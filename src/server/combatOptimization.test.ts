@@ -2,8 +2,9 @@ import { expect, it } from 'vitest'
 import type { FixtureEntry as SelectionEntry } from './catalogue.fixtures'
 import { applyOptimizedLoadout } from '../core/combatLoadouts'
 import { bookOf } from './catalogue.fixtures'
-import { combatLoadoutSpace, loadoutStates, withoutEmptyEntries } from '../shared/combatLoadouts'
+import { combatLoadoutSpace, loadoutStates } from '../shared/combatLoadouts'
 import { vsRosterData } from '../shared/vsDataLegality'
+import { record } from '../core/vsRecord.fixtures'
 
 function unit(id: string, name: string, kind?: 'Leader' | 'Support'): SelectionEntry {
   return {
@@ -120,17 +121,6 @@ it('counts the ways a squad can split a weapon choice among its models', () => {
   expect(loadoutStates([split as never])).toBe(9)
 })
 
-it('keys a trimmed request’s loadout as the same state as one requested exactly', () => {
-  const weapon = (id: string, count: number) => ({ id, count })
-  const trimmed = { id: 'squad', count: 1, selections: [{ id: 'model', count: 5, selections: [weapon('bolter', 5), weapon('melta', 0)] }] }
-  expect(withoutEmptyEntries(trimmed)).toEqual({
-    id: 'squad',
-    count: 1,
-    selections: [{ id: 'model', count: 5, selections: [weapon('bolter', 5)] }],
-  })
-})
-
-const vsRecord = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 // The squad as VS Data fields it: its one model carries the weak weapon, and an option swaps it for the strong one. The
 // pair's two models may each swap a blade for an axe, all of them or none.
 const pair: SelectionEntry = {
@@ -166,18 +156,18 @@ const vsBook = {
       unavailable: [],
       points: [],
       definitions: {
-        faction: { host: vsRecord('Host', {}) },
-        detachment: { 'host.guard': vsRecord('Guard', { faction: 'host' }) },
+        faction: { host: record('Host', {}) },
+        detachment: { 'host.guard': record('Guard', { faction: 'host' }) },
         unit: {
-          'host.squad': vsRecord('Squad', { faction: 'host', keywords: [], sizes: [1] }),
-          'host.pair': vsRecord('Pair', { faction: 'host', keywords: [], sizes: [2] }),
+          'host.squad': record('Squad', { faction: 'host', keywords: [], sizes: [1] }),
+          'host.pair': record('Pair', { faction: 'host', keywords: [], sizes: [2] }),
         },
         model: {
-          'host.squad.model': vsRecord('Squad', { unit: 'host.squad', min: 1, max: 1, wargear: { 'host.squad.weak': 1 } }),
-          'host.pair.model': vsRecord('Pair', { unit: 'host.pair', min: 2, max: 2, wargear: { 'host.pair.blade': 1 } }),
+          'host.squad.model': record('Squad', { unit: 'host.squad', min: 1, max: 1, wargear: { 'host.squad.weak': 1 } }),
+          'host.pair.model': record('Pair', { unit: 'host.pair', min: 2, max: 2, wargear: { 'host.pair.blade': 1 } }),
         },
         'roster-option': {
-          'host.squad.weapon': vsRecord('Weapon', {
+          'host.squad.weapon': record('Weapon', {
             unit: 'host.squad',
             carrier: 'host.squad.model',
             per: 'carrier',
@@ -185,7 +175,7 @@ const vsBook = {
             replaces: { 'host.squad.weak': 1 },
             choices: ['host.squad.strong'],
           }),
-          'host.pair.weapon': vsRecord('Weapon', {
+          'host.pair.weapon': record('Weapon', {
             unit: 'host.pair',
             carrier: 'host.pair.model',
             per: 'carrier',
@@ -196,10 +186,10 @@ const vsBook = {
           }),
         },
         wargear: {
-          'host.squad.weak': vsRecord('Squad weak', {}),
-          'host.squad.strong': vsRecord('Squad strong', {}),
-          'host.pair.blade': vsRecord('Pair blade', {}),
-          'host.pair.axe': vsRecord('Pair axe', {}),
+          'host.squad.weak': record('Squad weak', {}),
+          'host.squad.strong': record('Squad strong', {}),
+          'host.pair.blade': record('Pair blade', {}),
+          'host.pair.axe': record('Pair axe', {}),
         },
       },
     },

@@ -27,7 +27,7 @@ import { calculateRosterPrice } from '../shared/pricing'
 import { combatantSnapshot, unitTotal } from '../shared/combatSnapshots'
 import { rosterCombatantSteps } from '../shared/rosterCombatants'
 import { variantUnitName } from '../shared/variantNames'
-import { READ_ONLY_TOOL, structured, toolError, type AgentTools } from './agentTools'
+import { READ_ONLY_TOOL, armyDataUnavailable, structured, toolError, type AgentTools } from './agentTools'
 import { app } from './app'
 import { agentPoolWork } from './agentPoolWork'
 import { completeStepsCooperatively } from './canonicalCatalogue'
@@ -453,7 +453,7 @@ export async function compareRosters(input: Input, signal: AbortSignal) {
       )
   }
   if (!passiveAttackers || !passiveDefenders || passiveAttackers === 'unknown' || passiveDefenders === 'unknown')
-    return toolError('unavailable', 'Praetorium army data is temporarily unavailable.')
+    return armyDataUnavailable()
   if (!passiveAttackers.length || !passiveDefenders.length) return toolError('refused', 'Both rosters need at least one unit.')
   const attackerReach = input.attackerRules && withChosenRules(passiveAttackers, input.attackerRules, 'attacker')
   const defenderReach = input.defenderRules && withChosenRules(passiveDefenders, input.defenderRules, 'defender')

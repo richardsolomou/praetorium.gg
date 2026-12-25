@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { hash } from 'node:crypto'
 import editionMigrations from '../../catalogue/edition-migrations.json' with { type: 'json' }
 import bookDatasheets from '../../catalogue/legacy-ids/book-datasheets.json' with { type: 'json' }
 import bookNames from '../../catalogue/legacy-ids/book-names.json' with { type: 'json' }
@@ -29,9 +29,11 @@ export const pricingFingerprint = (
   roster: Parameters<typeof savedRosterPriceInput>[0] & { pointsBudget?: number | null },
   revision: string | null,
 ) =>
-  createHash('sha256')
-    .update(JSON.stringify([ASSESSMENT_VERSION, savedRosterPriceInput(roster), roster.catalogueId, roster.pointsBudget ?? null, revision]))
-    .digest('base64url')
+  hash(
+    'sha256',
+    JSON.stringify([ASSESSMENT_VERSION, savedRosterPriceInput(roster), roster.catalogueId, roster.pointsBudget ?? null, revision]),
+    'base64url',
+  )
 
 /**
  * What a stored price or a finished battle's army's stored summary answers under for a list on a rules version whose
@@ -49,23 +51,23 @@ export const priceRevision = (prices: string | null, every: string | null) =>
  * rule records BSData IDs stand for, and the frozen names. A corrected map moves no prices revision; this moves instead.
  * `pricesRevisionOf` hashes the other maps pricing reads, and `pricingFingerprint.test.ts` fails on one neither does.
  */
-const ID_MAPS = createHash('sha256')
-  .update(
-    JSON.stringify([
-      retiredIds,
-      rosterMigrations,
-      editionMigrations,
-      bookNames,
-      bookDatasheets,
-      nativeUnits,
-      sharedOptions,
-      bsdataRecords,
-      datasheetNames,
-      detachmentNames,
-      entryNames,
-    ]),
-  )
-  .digest('base64url')
+const ID_MAPS = hash(
+  'sha256',
+  JSON.stringify([
+    retiredIds,
+    rosterMigrations,
+    editionMigrations,
+    bookNames,
+    bookDatasheets,
+    nativeUnits,
+    sharedOptions,
+    bsdataRecords,
+    datasheetNames,
+    detachmentNames,
+    entryNames,
+  ]),
+  'base64url',
+)
 
 /**
  * What a roster's stored summary is kept under while its rules version is the current one: its pricing input, `revision`
@@ -82,8 +84,4 @@ export const currentFingerprint = (roster: Parameters<typeof pricingFingerprint>
  * reading the log. Null with no `revision`, when the army is priced but never stored.
  */
 export const playedFingerprint = (army: { revision: number; catalogueId: string }, revision: string | null) =>
-  revision === null
-    ? null
-    : createHash('sha256')
-        .update(JSON.stringify(['played', army.revision, ID_MAPS, army.catalogueId, revision]))
-        .digest('base64url')
+  revision === null ? null : hash('sha256', JSON.stringify(['played', army.revision, ID_MAPS, army.catalogueId, revision]), 'base64url')

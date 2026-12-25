@@ -241,6 +241,12 @@ export class CombatRefusal extends Error {
   }
 }
 
+/** A caught `CombatRefusal` as another tool's answer, without the simulator's wording; anything else still throws. */
+export function combatRefusalError(error: unknown) {
+  if (error instanceof CombatRefusal) return toolError(error.type, error.reasons.join(' '))
+  throw error
+}
+
 function refused(reasons: readonly string[], type: ToolErrorType) {
   const unique = [...new Set(reasons)]
   return toolError(type, `The simulator cannot estimate this matchup: ${unique.join(' ')}`, { refused: unique })
@@ -1919,6 +1925,7 @@ export {
   outcomeRank,
   phaseOutcome,
   rosterCorpora,
+  round,
   savedRosters,
   outcome as combatOutcome,
   refused as combatRefused,

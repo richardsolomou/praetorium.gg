@@ -1,4 +1,4 @@
-import { count, eq, inArray, max, sql } from 'drizzle-orm'
+import { count, eq, inArray, max } from 'drizzle-orm'
 import { z } from 'zod'
 import {
   discoverListSchema,
@@ -17,6 +17,7 @@ import type * as schema from '../../../db/schema'
 import { battles, eventBattles, groupBattles, hiddenListGames } from '../../../db/schema'
 import { SenderError, t, type Context, type ProductScope, type PublicScope, type RowOf, procedure, readProcedure } from '../runtime'
 import {
+  battleChangesRevision,
   battleInvitees,
   battleState,
   clearSquads,
@@ -30,7 +31,6 @@ import {
   groupMemberRows,
   holdToSide,
   newBattle,
-  nowMs,
   pairingFinished,
   pairingViews,
   practiceChanged,
@@ -127,7 +127,7 @@ export const recordRosterEngagement = procedure(
     if (!engagementKey.safeParse(listKey).success || !engagementKey.safeParse(reader).success || list.length > 400)
       throw new SenderError('Invalid roster engagement')
     decodePayload(discoverListSchema, list, 'Invalid discovery list')
-    const at = nowMs(ctx)
+    const at = ctx.now
     const key = JSON.stringify([listKey, reader, kept])
     const held = await ctx.db.rosterEngagement.key.find(key)
     if (held) await ctx.db.rosterEngagement.key.update({ ...held, at })
@@ -142,7 +142,7 @@ export const deleteRosterEngagement = procedure({ reader: t.string() }, async (c
 
 /** Deletes engagement older than the window; the web server calls it hourly. */
 export const expireRosterEngagement = procedure({}, async (ctx) => {
-  const cutoff = nowMs(ctx) - engagementWindow
+  const cutoff = ctx.now - engagementWindow
   const expired = (await ctx.db.rosterEngagement.iter()).filter((row) => row.at <= cutoff)
   for (const row of expired) await ctx.db.rosterEngagement.key.delete(row.key)
   if (expired.length) await touchPublic(ctx, 'discover-activity')
@@ -151,7 +151,7 @@ export const expireRosterEngagement = procedure({}, async (ctx) => {
 export const rosterEngagementCounts = readProcedure({ keys: t.array(t.string()) }, async (tx, { keys }) => {
   if (keys.length > ROSTER_ACTIVITY_BATCH_SIZE || keys.some((key) => !engagementKey.safeParse(key).success))
     throw new SenderError('Invalid roster engagement keys')
-  const cutoff = nowMs(tx) - engagementWindow
+  const cutoff = tx.now - engagementWindow
   const counts: ({ keeps: number; opens: number } | null)[] = []
   for (const key of keys) {
     let keeps = 0
@@ -168,7 +168,7 @@ export const rosterEngagementCounts = readProcedure({ keys: t.array(t.string()) 
 
 export const rankedRosterActivity = readProcedure({ before: t.string() }, async (tx, { before }) => {
   const cursor = decodePayload(trendingCursor.nullable(), before, 'Invalid roster activity cursor')
-  const at = nowMs(tx)
+  const at = tx.now
   const asOf = cursor ? Math.min(cursor.asOf, safeNumber(at)) : safeNumber(at)
   // The table holds little beyond the window, as expired rows are deleted hourly, so a scan costs about what a range would.
   const since = BigInt(asOf) - engagementWindow
@@ -195,8 +195,7 @@ export async function touchBattle(ctx: Context, battleId: string) {
   await touchPublic(ctx, 'battles')
   // Allocated inside the serializable transaction, not from a sequence, so revisions commit in order without gaps and a
   // `battleChanges` reader that has read up to revision n never sees a smaller one commit later; concurrent writers retry.
-  const revision =
-    BigInt((await ctx.sql.execute<{ value: string }>(sql`select coalesce(max(revision), 0) as value from battle_changes`))[0]!.value) + 1n
+  const revision = (await battleChangesRevision(ctx)) + 1n
   await ctx.db.battleChanges.battleId.delete(battleId)
   await ctx.db.battleChanges.insert({ battleId, revision })
   resummarize(ctx, battleId)
@@ -369,11 +368,11 @@ export async function deleteBattle(ctx: Context, battleId: string) {
   touchAdmin(ctx)
   if (eventBattle) await touchEventById(ctx, eventBattle.eventId)
   await dropScoringDrafts(ctx, battleId)
-  for (const row of await ctx.db.commands.battleId.filter(battleId)) await ctx.db.commands.key.delete(row.key)
+  await ctx.db.commands.battleId.delete(battleId)
   await dropBattleSummaries(ctx, battleId)
   signalBattle(ctx, battleId, 'log')
   for (const seat of seats) await ctx.db.battleUsers.key.delete(seat.key)
-  for (const row of await ctx.db.guestSeats.battleId.filter(battleId)) await ctx.db.guestSeats.seatId.delete(row.seatId)
+  await ctx.db.guestSeats.battleId.delete(battleId)
   // A deleted table battle frees its pairing, so the two players can start it again.
   if (eventBattle)
     for (const pairing of await ctx.db.roundPairings.eventId.filter(eventBattle.eventId))
@@ -383,7 +382,7 @@ export async function deleteBattle(ctx: Context, battleId: string) {
   await ctx.db.battleImports.battleId.delete(battleId)
   await ctx.db.leaderboardExclusions.key.delete(exclusionKey('battle', battleId))
   await ctx.db.leaderboardReviews.battleId.delete(battleId)
-  for (const row of await ctx.db.importedSeats.battleId.filter(battleId)) await ctx.db.importedSeats.key.delete(row.key)
+  await ctx.db.importedSeats.battleId.delete(battleId)
   await ctx.db.battleDrafts.battleId.delete(battleId)
   await ctx.db.battleInvites.battleId.delete(battleId)
   await ctx.db.battles.id.delete(battleId)
@@ -393,18 +392,18 @@ export async function deleteBattle(ctx: Context, battleId: string) {
 export async function deleteHost(ctx: Context, host: EventHost) {
   await touchEvent(ctx, host)
   const eventId = host.event.id
-  for (const row of await ctx.db.sealedEventRosterSharing.eventId.filter(eventId)) await ctx.db.sealedEventRosterSharing.key.delete(row.key)
-  for (const row of await ctx.db.sealedEventEntries.eventId.filter(eventId)) await ctx.db.sealedEventEntries.key.delete(row.key)
+  await ctx.db.sealedEventRosterSharing.eventId.delete(eventId)
+  await ctx.db.sealedEventEntries.eventId.delete(eventId)
   await clearTeamPicks(ctx, eventId)
-  for (const row of await ctx.db.eventBattles.eventId.filter(eventId)) await ctx.db.eventBattles.battleId.delete(row.battleId)
-  for (const row of await ctx.db.roundPairings.eventId.filter(eventId)) await ctx.db.roundPairings.key.delete(row.key)
+  await ctx.db.eventBattles.eventId.delete(eventId)
+  await ctx.db.roundPairings.eventId.delete(eventId)
   await clearSquads(ctx, eventId)
   await ctx.db.sealedEvents.id.delete(eventId)
   if (host.kind === 'group') {
     await ctx.db.hiddenListGames.eventId.delete(eventId)
     return
   }
-  for (const row of await ctx.db.tournamentAdmins.tournamentId.filter(host.tournament.id)) await ctx.db.tournamentAdmins.key.delete(row.key)
+  await ctx.db.tournamentAdmins.tournamentId.delete(host.tournament.id)
   await ctx.db.tournaments.id.delete(host.tournament.id)
 }
 
@@ -498,7 +497,7 @@ export async function gamesPastAt(ctx: Context, hosts: readonly GameHost[]) {
 }
 
 export async function pastHiddenListGame(ctx: Context, host: EventHost) {
-  return host.kind === 'group' && !hiddenListGameOpen({ pastAt: await gamePastAt(ctx, host) }, safeNumber(nowMs(ctx)))
+  return host.kind === 'group' && !hiddenListGameOpen({ pastAt: await gamePastAt(ctx, host) }, safeNumber(ctx.now))
 }
 
 /** How many battles each of these groups has, counted as `groupBattleIds` lists them, and when the latest began; one without any is left out. */
@@ -611,8 +610,8 @@ export async function deleteGroup(ctx: Context, group: GroupRow) {
     await ctx.db.pastGroupLeagues.id.delete(past.id)
   }
   await touchGroup(ctx, group.id)
-  for (const row of await ctx.db.groupMembers.groupId.filter(group.id)) await ctx.db.groupMembers.key.delete(row.key)
-  for (const row of await ctx.db.groupBattles.groupId.filter(group.id)) await ctx.db.groupBattles.battleId.delete(row.battleId)
+  await ctx.db.groupMembers.groupId.delete(group.id)
+  await ctx.db.groupBattles.groupId.delete(group.id)
   await ctx.db.groups.id.delete(group.id)
 }
 
@@ -628,8 +627,8 @@ export async function leaguePlayers(ctx: Context, leagueId: string) {
 }
 
 export async function deleteLeagueFixtures(ctx: Context, leagueId: string) {
-  for (const row of await ctx.db.eventBattles.eventId.filter(leagueId)) await ctx.db.eventBattles.battleId.delete(row.battleId)
-  for (const row of await ctx.db.roundPairings.eventId.filter(leagueId)) await ctx.db.roundPairings.key.delete(row.key)
+  await ctx.db.eventBattles.eventId.delete(leagueId)
+  await ctx.db.roundPairings.eventId.delete(leagueId)
 }
 
 /** A published league that ends is kept with its fixtures so its table can still be read; a draft has nothing to keep. */
@@ -639,10 +638,10 @@ export async function endLeague(ctx: Context, league: LeagueRow) {
     id: league.id,
     groupId: league.groupId,
     publishedAt: league.publishedAt,
-    endedAt: nowMs(ctx),
+    endedAt: ctx.now,
     players: JSON.stringify((await leaguePlayers(ctx, league.id)).map((row) => ({ userId: row.userId, withdrawn: row.withdrawn }))),
   })
-  for (const row of await ctx.db.groupLeaguePlayers.leagueId.filter(league.id)) await ctx.db.groupLeaguePlayers.key.delete(row.key)
+  await ctx.db.groupLeaguePlayers.leagueId.delete(league.id)
   await ctx.db.groupLeagues.id.delete(league.id)
 }
 
@@ -651,7 +650,7 @@ export async function deleteLeague(ctx: Context, league: LeagueRow) {
   const group = await ctx.db.groups.id.find(league.groupId)
   const game = group && (await leagueGameHost(ctx, group, league.id))
   if (game) await deleteHost(ctx, game)
-  for (const row of await ctx.db.groupLeaguePlayers.leagueId.filter(league.id)) await ctx.db.groupLeaguePlayers.key.delete(row.key)
+  await ctx.db.groupLeaguePlayers.leagueId.delete(league.id)
   await deleteLeagueFixtures(ctx, league.id)
   await ctx.db.groupLeagues.id.delete(league.id)
 }
@@ -773,13 +772,13 @@ export const deleteUserData = procedure({ userId: t.string() }, async (ctx, { us
     await ctx.db.groupMembers.key.delete(row.key)
     await touchGroup(ctx, row.groupId)
   }
-  for (const row of await ctx.db.groupLeaguePlayers.userId.filter(userId)) await ctx.db.groupLeaguePlayers.key.delete(row.key)
+  await ctx.db.groupLeaguePlayers.userId.delete(userId)
   for (const row of await ctx.db.tournamentAdmins.userId.filter(userId)) {
     const tournament = await ctx.db.tournaments.id.find(row.tournamentId)
     if (tournament) await touchEventById(ctx, tournament.eventId)
     await ctx.db.tournamentAdmins.key.delete(row.key)
   }
-  for (const row of await ctx.db.userOnboardingTasks.userId.filter(userId)) await ctx.db.userOnboardingTasks.key.delete(row.key)
+  await ctx.db.userOnboardingTasks.userId.delete(userId)
   for (const row of await ctx.db.externalAccounts.userId.filter(userId)) {
     await ctx.db.externalAccounts.key.delete(row.key)
     // A code still in the freed account's bio, shown while this player held it, proves nothing more.
@@ -801,21 +800,21 @@ export const deleteUserData = procedure({ userId: t.string() }, async (ctx, { us
   for (const row of await ctx.db.leaderboardReviews.reviewedBy.filter(userId))
     await ctx.db.leaderboardReviews.battleId.update({ ...row, reviewedBy: undefined })
   await ctx.db.pushPreferences.userId.delete(userId)
-  for (const row of await ctx.db.notices.userId.filter(userId)) await ctx.db.notices.id.delete(row.id)
+  await ctx.db.notices.userId.delete(userId)
   await ctx.db.playerDefaults.userId.delete(userId)
   await ctx.db.rosterFolders.userId.delete(userId)
   await ctx.db.rosterTags.userId.delete(userId)
-  for (const row of await ctx.db.listFilterPreferences.userId.filter(userId)) await ctx.db.listFilterPreferences.id.delete(row.id)
-  for (const row of await ctx.db.battleChoices.userId.filter(userId)) await ctx.db.battleChoices.key.delete(row.key)
-  for (const row of await ctx.db.sealedEventRosterSharing.userId.filter(userId)) await ctx.db.sealedEventRosterSharing.key.delete(row.key)
+  await ctx.db.listFilterPreferences.userId.delete(userId)
+  await ctx.db.battleChoices.userId.delete(userId)
+  await ctx.db.sealedEventRosterSharing.userId.delete(userId)
   await touchPublic(ctx, 'collection')
-  for (const row of await ctx.db.pushTokens.userId.filter(userId)) await ctx.db.pushTokens.token.delete(row.token)
+  await ctx.db.pushTokens.userId.delete(userId)
   const feed = await ctx.db.calendarFeeds.userId.find(userId)
   if (feed) await ctx.db.calendarFeeds.token.delete(feed.token)
-  for (const row of await ctx.db.webPushSubscriptions.userId.filter(userId)) await ctx.db.webPushSubscriptions.endpoint.delete(row.endpoint)
-  for (const row of await ctx.db.rosterPointsMarks.userId.filter(userId)) await ctx.db.rosterPointsMarks.rosterId.delete(row.rosterId)
-  for (const row of await ctx.db.rosterConversions.userId.filter(userId)) await ctx.db.rosterConversions.rosterId.delete(row.rosterId)
-  for (const row of await ctx.db.armySummaries.userId.filter(userId)) await ctx.db.armySummaries.key.delete(row.key)
+  await ctx.db.webPushSubscriptions.userId.delete(userId)
+  await ctx.db.rosterPointsMarks.userId.delete(userId)
+  await ctx.db.rosterConversions.userId.delete(userId)
+  await ctx.db.armySummaries.userId.delete(userId)
   await ctx.db.rosterPrices.userId.delete(userId)
   for (const row of await ctx.db.friendships.requesterId.filter(userId)) {
     await touchFriends(ctx, row.requesterId, row.addresseeId)
@@ -853,25 +852,25 @@ export const deleteUserData = procedure({ userId: t.string() }, async (ctx, { us
   for (const eventId of affectedEvents) await touchEventById(ctx, eventId)
   for (const row of await ctx.db.collectionPhotos.userId.filter(userId)) await dropCollectionPhoto(ctx, row)
   for (const row of await ctx.db.collectionPhotoLikes.userId.filter(userId)) await setLike(ctx, row.photoId, userId, false, 0n)
-  for (const row of await ctx.db.collection.userId.filter(userId)) await ctx.db.collection.key.delete(row.key)
-  for (const row of await ctx.db.collectionWishes.userId.filter(userId)) await ctx.db.collectionWishes.key.delete(row.key)
-  for (const row of await ctx.db.collectionStock.userId.filter(userId)) await ctx.db.collectionStock.key.delete(row.key)
-  for (const row of await ctx.db.favouriteFactions.userId.filter(userId)) await ctx.db.favouriteFactions.key.delete(row.key)
-  for (const row of await ctx.db.favouriteDetachments.userId.filter(userId)) await ctx.db.favouriteDetachments.key.delete(row.key)
-  for (const row of await ctx.db.favouriteDatasheets.userId.filter(userId)) await ctx.db.favouriteDatasheets.key.delete(row.key)
-  for (const row of await ctx.db.savedLists.userId.filter(userId)) await ctx.db.savedLists.key.delete(row.key)
+  await ctx.db.collection.userId.delete(userId)
+  await ctx.db.collectionWishes.userId.delete(userId)
+  await ctx.db.collectionStock.userId.delete(userId)
+  await ctx.db.favouriteFactions.userId.delete(userId)
+  await ctx.db.favouriteDetachments.userId.delete(userId)
+  await ctx.db.favouriteDatasheets.userId.delete(userId)
+  await ctx.db.savedLists.userId.delete(userId)
   await ctx.db.deploymentPlans.userId.delete(userId)
-  for (const row of await ctx.db.unitLoadouts.userId.filter(userId)) await ctx.db.unitLoadouts.id.delete(row.id)
-  for (const row of await ctx.db.recentMatchups.userId.filter(userId)) await ctx.db.recentMatchups.key.delete(row.key)
-  for (const row of await ctx.db.abilityReminders.userId.filter(userId)) await ctx.db.abilityReminders.key.delete(row.key)
+  await ctx.db.unitLoadouts.userId.delete(userId)
+  await ctx.db.recentMatchups.userId.delete(userId)
+  await ctx.db.abilityReminders.userId.delete(userId)
   if (await ctx.db.practiceOpponents.userId.delete(userId)) {
     await practiceChanged(ctx, userId)
     await touchPublic(ctx, 'opponents')
     touchAdmin(ctx)
   }
-  for (const row of await ctx.db.syncReceipts.owner.filter(userId)) await ctx.db.syncReceipts.id.delete(row.id)
-  for (const row of await ctx.db.rosterSync.userId.filter(userId)) await ctx.db.rosterSync.id.delete(row.id)
-  for (const row of await ctx.db.earnedAchievements.userId.filter(userId)) await ctx.db.earnedAchievements.key.delete(row.key)
+  await ctx.db.syncReceipts.owner.delete(userId)
+  await ctx.db.rosterSync.userId.delete(userId)
+  await ctx.db.earnedAchievements.userId.delete(userId)
   await ctx.db.achievementChecks.userId.delete(userId)
 })
 

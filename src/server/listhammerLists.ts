@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { hash } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { z } from 'zod'
 import { groupBy } from '../core/collections'
@@ -210,7 +210,7 @@ export async function listhammerLists(
       for (const found of rows) {
         const text = found.listText?.trim()
         if (!found.listId || !text || !played(found)) continue
-        const list = createHash('sha256').update(`listhammer ${found.listId}`).digest('hex').slice(0, 32)
+        const list = hash('sha256', `listhammer ${found.listId}`).slice(0, 32)
         await writeList(list, text)
         lists.set(list, {
           faction,

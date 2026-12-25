@@ -213,7 +213,6 @@ it('reads product stats carrying a field added after this build', async () => {
     battleCount: 0,
     tournamentCount: 0,
     friendCount: 0,
-    practiceOpponent: false,
     fieldFromALaterRelease: 1,
   }
   const request = vi.fn(async (_name: string, _args: unknown[]) => [stats])

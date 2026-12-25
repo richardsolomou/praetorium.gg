@@ -1,4 +1,4 @@
-import { createHash, createPrivateKey } from 'node:crypto'
+import { hash, createPrivateKey } from 'node:crypto'
 import { and, eq, lt } from 'drizzle-orm'
 import type { NativeAuthPlatform } from '../contracts/nativeAuth'
 import type { AppDatabase } from '../db/database'
@@ -203,7 +203,7 @@ function playIntegrity(environment: NodeJS.ProcessEnv, log: Log, decode?: (token
       // a forged token can take any shape, so this drops only text that no token could be.
       if (!proof.integrityToken || !TOKEN_CHARACTERS.test(proof.integrityToken)) return 'malformed_proof'
       if (playQuotaPaused()) return 'quota_spent'
-      const requestHash = createHash('sha256').update(clientData, 'utf8').digest('hex')
+      const requestHash = hash('sha256', clientData)
       const asked = Date.now()
       try {
         return playVerdictOutcome(await verdictOf(proof.integrityToken), { packageName: APP_ID, requestHash, certificates })

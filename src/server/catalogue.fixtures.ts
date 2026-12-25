@@ -7,14 +7,13 @@
  * tests, so nothing here ships.
  */
 
-import { createHash } from 'node:crypto'
+import { hash } from 'node:crypto'
 import { compareText } from '../core/text'
 import { nonMatchedPlayKind } from '../core/name'
 import { textToken } from '../core/sourceText'
 import type { Definition, DefinitionKind, VsDataConstruction, VsDataDefinitions } from '../core/vsDataConstruction'
 import { DISPOSITIONS, type LoadedCatalogue } from '../shared/catalogueIndex'
 import { routeSlug } from '../core/slug'
-import { unitsIn } from '../shared/cataloguePicker'
 import { type VsCurrent, vsCurrentOf } from '../shared/vsCurrent'
 import { type VsRosterData, vsRosterData } from '../shared/vsDataLegality'
 import type { VsDataIds } from '../shared/vsDataPoints'
@@ -162,9 +161,6 @@ export const onRoster = <T extends object, R extends VsRosterData>(loaded: T, vs
   vs: vsCurrentOf(vsRoster, vsRoster.rulesVersion ?? 'test'),
 })
 
-/** A VS Data record as a release's definitions file it. */
-export const vsRecord = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
-
 /**
  * A test release of VS Data holding the `definitions` of `construction`, which reads the books, Detachments, units and
  * Enhancements `ids` maps by their VS Data IDs, and names each mapped datasheet by `datasheetName`.
@@ -268,10 +264,7 @@ function catalogueVs(books: readonly (FixtureBook & { name: string })[], entries
 }
 
 /** The token a fixture publishes a rules text as, as a snapshot publishes the catalogue's and the cards' texts. */
-export const fixtureToken = (text: string) =>
-  textToken({ file: '0000f17e', transform: 'plain', hash: createHash('sha256').update(text).digest('hex').slice(0, 16) })
-
-export const offered = (loaded: LoadedCatalogue) => unitsIn(loaded, 'cat', '').map((unit) => unit.name)
+export const fixtureToken = (text: string) => textToken({ file: '0000f17e', transform: 'plain', hash: hash('sha256', text).slice(0, 16) })
 
 export const categories = (...names: string[]) =>
   names.map((name, at) => ({ id: `link-${at}`, targetId: `cat-${at}`, name, primary: at === 0 }))

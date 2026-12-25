@@ -1,6 +1,7 @@
 import { PLAYER_SEARCH_MIN_LENGTH } from '../../core/playerSearch'
 import { ROSTER_LIBRARY_BATCH_SIZE, type RosterBatchAction } from '../../core/rosterLibrary'
 import { randomUUID } from 'node:crypto'
+import { chunks } from '../../core/collections'
 import { listUnitCount } from '../../core/attachedUnits'
 import { isCustomPick } from '../../core/customUnits'
 import { isPatrolList } from '../../core/combatPatrol'
@@ -108,13 +109,12 @@ export class RosterService {
   ) {}
 
   /**
-   * Each pick's record as last built (`frozen`), which only `scripts/freezeSavedPicks.ts` issues: a write never takes a
-   * record from the client. A pick off VS Data gets the record stored for its own build (`frozenPickKey`) on the roster
-   * written, or, for a new roster, on the one it was copied from where the player may read it, or, when the picks it copied
-   * held any, on their own lists of the variant group it joins. So a device that read the list before the capture or a
-   * rerun saves the roster's current record, and no client can write one with other points. The save's transaction gives
-   * the roster written its records again as it stores them then (`picksHoldingRecords`), so a capture landing after this
-   * read is kept.
+   * Each pick's record as last built (`frozen`), which a write never takes from the client. A pick off VS Data gets the
+   * record stored for its own build (`frozenPickKey`) on the roster written, or, for a new roster, on the one it was
+   * copied from where the player may read it, or, when the picks it copied held any, on their own lists of the variant
+   * group it joins. So a device that read the list before the capture or a rerun saves the roster's current record, and no
+   * client can write one with other points. The save's transaction gives the roster written its records again as it stores
+   * them then (`picksHoldingRecords`), so a capture landing after this read is kept.
    */
   async withIssuedRecords<Pick extends RosterPick>(
     userId: string,
@@ -143,9 +143,7 @@ export class RosterService {
   /** The player's own lists of a variant group, read in batches `rostersByIds` takes: unique ids, at most a batch each. */
   private async savedGroup(userId: string, baseRosterId: string) {
     const ids = [...new Set([baseRosterId, ...(await this.repository.rosterGroupByUser(userId, baseRosterId)).map(({ id }) => id)])]
-    const batches = Array.from({ length: Math.ceil(ids.length / ROSTER_LIBRARY_BATCH_SIZE) }, (_, at) =>
-      ids.slice(at * ROSTER_LIBRARY_BATCH_SIZE, (at + 1) * ROSTER_LIBRARY_BATCH_SIZE),
-    )
+    const batches = chunks(ids, ROSTER_LIBRARY_BATCH_SIZE)
     return (await Promise.all(batches.map((batch) => this.savedRostersByIds(userId, batch)))).flat()
   }
 

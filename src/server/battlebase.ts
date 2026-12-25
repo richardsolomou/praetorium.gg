@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { hash } from 'node:crypto'
 import { z } from 'zod'
 import { fetchWithRetry } from './fetch'
 
@@ -90,5 +90,5 @@ export async function battlebaseRosters(username: string) {
  * player proves nothing about anyone else's battles.
  */
 export function battlebaseCode(userId: string, username: string) {
-  return `praetorium-${createHash('sha256').update(`${userId}:${username.toLowerCase()}`).digest('hex').slice(0, 10)}`
+  return `praetorium-${hash('sha256', `${userId}:${username.toLowerCase()}`).slice(0, 10)}`
 }

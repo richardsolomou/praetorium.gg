@@ -98,7 +98,6 @@ export const readRevisions = (directory: string, historical = false) =>
   revisionsOf(JSON.parse(fs.readFileSync(path.join(directory, 'revision.json'), 'utf8')), historical)
 
 export type CatalogueSourceConfig = z.infer<typeof catalogueSourcesSchema>
-export type PublishedCatalogueSources = z.infer<typeof publishedSourcesSchema>
 export type ReleaseSource = z.infer<typeof releaseSourceSchema>
 export { releasesOf } from './releasePins.ts'
 

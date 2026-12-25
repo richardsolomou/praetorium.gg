@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { hash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import type { VsDataMissionPack } from '../shared/vsData'
@@ -72,7 +72,7 @@ export function vsDataReleaseFiles(
     `localisation/${language}.json`,
     JSON.stringify({ formatVersion: 1, language, rulesVersion, entries: named }),
   ])
-  const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
+  const sha256 = (text: string) => hash('sha256', text)
   const manifest = JSON.stringify({
     formatVersion: 1,
     release: '0.1.0',

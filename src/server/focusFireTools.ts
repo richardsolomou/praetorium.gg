@@ -22,6 +22,7 @@ import {
   combatRefused,
   combatRuleSummary,
   rosterCorpora,
+  round,
   savedRosters,
   simulateCombatInputSchema,
   type Combatant,
@@ -53,8 +54,6 @@ const focusFireInputSchema = z.object({
   defender: simulateCombatInputSchema.shape.defender,
 })
 type FocusFireInput = z.infer<typeof focusFireInputSchema>
-
-const round = (value: number) => Math.round(value * 10_000) / 10_000
 
 /** What the attacks so far have done to the defender. */
 const sofar = (result: CombatResult) => ({

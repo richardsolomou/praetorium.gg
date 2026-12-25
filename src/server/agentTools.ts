@@ -102,6 +102,9 @@ export function toolError(type: ToolErrorType, text: string, structuredContent?:
   }
 }
 
+/** The answer while the catalogue a tool reads army data from is not loaded. */
+export const armyDataUnavailable = () => toolError('unavailable', 'Praetorium army data is temporarily unavailable.')
+
 /** A refused HTTP-style answer as a tool error; server faults keep their detail out of the result. */
 export async function responseToolError(response: Response) {
   const { status } = response

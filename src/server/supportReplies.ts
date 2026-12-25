@@ -1,10 +1,10 @@
-import { createHash, timingSafeEqual } from 'node:crypto'
 import { z } from 'zod'
 import type { EmailMessage } from '../adapters/email'
 import { verifiedTicket, type SupportTicket, type SupportTicketMessage } from '../adapters/posthogSupport'
 import { readTicketMessage, ticketSubject } from '../contracts/feedback'
 import { escapeHtml } from './escapeHtml'
 import { markdownEmailHtml, markdownEmailText } from './markdownEmail'
+import { sameSecret } from './sameSecret'
 
 /** What a PostHog Workflow posts for each public reply we send on a Support ticket. */
 const replySchema = z.object({ ticket_id: z.string().min(1).max(100) })
@@ -23,10 +23,6 @@ export type SupportReplyDeps = {
    */
   replyAddress?: (ticketId: string) => string | undefined
 }
-
-/** Compares a shared secret in constant time, whatever either length. */
-export const sameSecret = (given: string, expected: string) =>
-  timingSafeEqual(createHash('sha256').update(given).digest(), createHash('sha256').update(expected).digest())
 
 /**
  * Whether this reply is the first we sent since the player last wrote, so a run of replies is one email and their next

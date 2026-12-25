@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { hash } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -92,8 +92,7 @@ const listOf = (lists: readonly { label: string; text: string }[], player: strin
   lists.find(({ label }) => label === player || label.startsWith(`${player} - `))?.text
 
 /** A stable id in the shape 40k Stats' list ids take, so both sources share one cache and one address. */
-const listId = (slug: string, ranking: number) =>
-  createHash('sha256').update(`miniheadquarters ${slug} ${ranking}`).digest('hex').slice(0, 32)
+const listId = (slug: string, ranking: number) => hash('sha256', `miniheadquarters ${slug} ${ranking}`).slice(0, 32)
 
 const daysBefore = (now: Date, days: number) => new Date(now.getTime() - days * 86_400_000).toISOString().slice(0, 10)
 
