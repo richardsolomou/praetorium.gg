@@ -339,7 +339,8 @@ describe('a write to a list saved before the copy', () => {
 it('keeps what the public maps read out of every write, though the list is served it', async () => {
   // Damned Legionnaires in an Adepta Sororitas list, which `movedUnitVs` reads on every open.
   const moved = { ...row(before), catalogueId: 'b39e-4401-8f3e-fdf7', picks: JSON.stringify([{ entryId: 'de04-7058-de9d-d8b8' }]) }
-  expect(servedRoster(rosterFromRow(moved)).picks[0]?.translatedVs).toBeDefined()
+  const served: readonly RosterPick[] = servedRoster(rosterFromRow(moved)).picks
+  expect(served[0]?.translatedVs).toBeDefined()
   expect(await storedWithTranslations(moved)).toBeNull()
 })
 
