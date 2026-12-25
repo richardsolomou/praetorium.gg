@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.373.3 (2026-12-25)
+
+### Patch Changes
+
+- 4911569: [rosters] A list saved with the old Damned Legionnaires opens with the returned Legends unit, its size and its weapons in every army that can't take the Space Marines unit of the same name.
+
 ## 0.373.2 (2026-12-25)
 
 ### Patch Changes
