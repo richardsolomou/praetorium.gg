@@ -33,7 +33,7 @@ function token(header: object, claims: object, key: Parameters<typeof sign>[2]) 
 async function json(url: URL, init: RequestInit) {
   const response = await fetch(url, { ...init, signal: AbortSignal.timeout(30_000) })
   if (!response.ok) throw new Error(`${url.origin}${url.pathname} answered HTTP ${response.status}`)
-  const body = await response.text()
+  const body = (await response.text()).trim()
   return body ? (JSON.parse(body) as unknown) : undefined
 }
 
