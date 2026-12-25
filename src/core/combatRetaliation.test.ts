@@ -82,11 +82,13 @@ describe('what destroyed models do to their attackers', () => {
     const outcomes = [{ min: 1, max: 6, damage: { dice: 0, sides: 6 as const, bonus: 1 } }]
     const effect = { mortalWounds: { timing: 'after' as const, rolls: 1, outcomes, onDestroyer: true as const } }
     // Three models no attack leaves standing give back one wound each, and a most of one caps each of them alone.
-    const doomed = (limit?: number) =>
-      unit('Doomed', 3, { T: '1', Sv: '7+', W: '1' }, ghostswords, { mortalWounds: { ...effect.mortalWounds, limit } })
+    const doomed = (limit?: number, models = 3) =>
+      unit('Doomed', models, { T: '1', Sv: '7+', W: '1' }, ghostswords, { mortalWounds: { ...effect.mortalWounds, limit } })
     const [[, wounds]] = figures(doomed()) as [[string, number]]
     const [[, capped]] = figures(doomed(1)) as [[string, number]]
     expect([wounds, capped]).toEqual([3, 3])
+    // More models than the engine takes separate abilities for are refused in words.
+    expect(answered(doomed(1, 25))).toEqual([{ rule: 'Last Stand', error: 'Too many of its models can be destroyed to work out.' }])
   })
   it('refuses models carrying different weapons, as which of them fell is the player’s to say', () => {
     const squad = unit('Squad', 5, wraithblades, ghostswords, { afterDestroyed: { when: 'after-attacker' } })

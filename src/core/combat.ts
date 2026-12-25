@@ -4,6 +4,8 @@ import { RecentlyUsed, remember, sameSet } from './collections'
 export const MAX_COMBAT_MODELS = 100
 /** Units attacking one target in turn: each adds a weapon-choice search's matchups, so a sequence takes a handful. */
 export const MAX_FOCUS_FIRE_ATTACKERS = 6
+/** Separate mortal wound abilities one phase takes. */
+export const MAX_MORTAL_ABILITIES = 20
 export const COMBAT_PHASES = ['ranged', 'melee'] as const
 export type CombatPhase = (typeof COMBAT_PHASES)[number]
 
@@ -135,7 +137,7 @@ export const combatSchema = z.object({
     )
     .min(0)
     .max(60),
-  mortalWounds: z.array(mortalWoundsSchema).max(20).optional(),
+  mortalWounds: z.array(mortalWoundsSchema).max(MAX_MORTAL_ABILITIES).optional(),
   options: z.object({
     phase: z.enum(COMBAT_PHASES),
     cover: z.boolean(),

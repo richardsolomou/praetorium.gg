@@ -1,4 +1,11 @@
-import { calculateCombat, type CombatInput, type CombatPhase, type CombatResult, type CombatWorkBudget } from './combat'
+import {
+  calculateCombat,
+  type CombatInput,
+  type CombatPhase,
+  type CombatResult,
+  type CombatWorkBudget,
+  MAX_MORTAL_ABILITIES,
+} from './combat'
 import { combatKeywordPhraseMatches } from './combatKeywords'
 import { carriedCount, type CombatCarrier } from './combatLoadout'
 import { combatMatchup, type CombatantSnapshot, JOINT_COMBINATIONS, noExclusions, weaponChoice } from './combatMatchup'
@@ -164,6 +171,8 @@ export function combatRetaliations(
           const own = lost.reduce((total, models, at) => total + (holds[at] ? models : 0), 0)
           if (own) fallen.set(own, (fallen.get(own) ?? 0) + chance)
         }
+        if ([...fallen.keys()].some((own) => own > MAX_MORTAL_ABILITIES))
+          return { rule: name, error: 'Too many of its models can be destroyed to work out.' }
         const matchup = combatMatchup(unit, attacker, { preferences: {}, excluded: noExclusions(), allocation: [] })
         const defences = matchup.defencesIn(phase, {})
         if (!defences) return { rule: name, error: 'The attackers’ defences could not be read.' }
