@@ -47,6 +47,15 @@ const rules = {
 } as unknown as LoadedRules
 
 const card = (key: string) => ({ key, name: key.toUpperCase() })
+const award = {
+  vp: 5,
+  per: null,
+  max: null,
+  mode: null,
+  group: null,
+  criteria: 'Held.',
+  trigger: { timing: 'end-of-turn', phase: null, playerTurn: null, roundMin: null, roundMax: null },
+}
 const configure = (settings: Partial<Extract<Command, { kind: 'configure-battle' }>> = {}): Command => ({
   kind: 'configure-battle',
   limit: 2000,
@@ -231,6 +240,80 @@ describe.skipIf(!process.env.DATABASE_URL)('appending a command through the serv
       synced: synced.result.outcome,
       kept: kept.kind === 'draw-secondary' && kept.secondary.key,
     }).toEqual({ random: ['d', 'c'], selected: ['p', 'q'], synced: 'appended', kept: 'a' })
+  })
+
+  it('logs a drawn card as the loaded rules print it, though its deck was stored without them', async () => {
+    const { ids, send, last, begun } = await accounts()
+    const battle = await begun()
+    // Stored with no rules loaded, the deck's cards carry only the names the device gave them and no awards.
+    await send(battle, ids.Alice, deck('a', 'b', 'c'), null)
+    const printed = { ...rules, secondaries: [{ key: 'c', name: 'Area Denial', awards: [award] }] } as LoadedRules
+    const drawn = []
+    for (const loaded of [printed, null]) {
+      expect((await send(battle, ids.Alice, { kind: 'draw-secondary', secondary: card('a') }, loaded)).result.outcome).toBe('appended')
+      drawn.push(await last(battle))
+    }
+    expect(drawn.map((command) => command.kind === 'draw-secondary' && command.secondary)).toEqual([
+      { key: 'c', name: 'Area Denial', awards: [award] },
+      { key: 'b', name: 'B' },
+    ])
+  })
+
+  it('appends a draw or a list chosen before the opponent’s unrelated command, and nothing whose reads changed', async () => {
+    const { service, ids, log, send, last, armies, begun } = await accounts()
+    type Battle = Awaited<ReturnType<typeof begun>>
+    /** Alice's command as she worked it out at `seq`, whatever the battle logged since. */
+    const at = async (battle: Battle, seq: number, command: Command, loaded: LoadedRules | null = rules, rebase?: boolean) =>
+      (await service.submit(battle.token, ids.Alice, seq, command, loaded, undefined, rebase)).result
+    const draw: Command = { kind: 'draw-secondaries', secondaries: [card('a'), card('b')] }
+    const dealt = async () => {
+      const battle = await begun()
+      await send(battle, ids.Alice, deck('a', 'b', 'c', 'd'), null)
+      const seen = (await log(battle.id)).length
+      // Bob repairs his own deck, which the draw from Alice's never reads.
+      await send(battle, ids.Bob, deck('p', 'q'), null)
+      return { battle, seen }
+    }
+    const drew = await dealt()
+    const rebased = await at(drew.battle, drew.seen, draw)
+    const hand = await last(drew.battle)
+    // A second device sending the same draw from the same moment meets the hand the first one drew.
+    const again = await at(drew.battle, drew.seen, draw)
+    const held = await dealt()
+    const before = await log(held.battle.id)
+    const unrebased = await at(held.battle, held.seen, draw, rules, false)
+    const sync = { operationId: randomUUID(), fingerprint: 'd'.repeat(64), recordedAt: Date.now() }
+    const synced = (await service.submit(held.battle.token, ids.Alice, held.seen, draw, rules, sync)).result
+    const setup = await armies()
+    const chose = (await log(setup.id)).length
+    await send(setup, ids.Bob, { kind: 'set-painted', painted: false }, null)
+    const attached = await at(setup, chose, builtRoster('Necrons', ['Immortals']), null)
+    const listed = await last(setup)
+    const changed = (await log(setup.id)).length
+    await send(setup, ids.Bob, builtRoster('Orks', ['Nobz']), null)
+    // Alice chose against Bob's earlier list, so her choice no longer means what she saw.
+    const unseen = await at(setup, changed, builtRoster('Necrons', ['Lychguard']), null)
+    expect({
+      rebased,
+      hand: hand.kind === 'draw-secondaries' && hand.secondaries.map((secondary) => secondary.key),
+      again,
+      unrebased,
+      synced,
+      held: (await log(held.battle.id)).length - before.length,
+      attached,
+      listed: listed.kind === 'attach-roster' && listed.roster.text,
+      unseen,
+    }).toEqual({
+      rebased: { outcome: 'appended', seq: drew.seen + 2 },
+      hand: ['d', 'c'],
+      again: { outcome: 'stale', seq: drew.seen + 2 },
+      unrebased: { outcome: 'stale', seq: held.seen + 1 },
+      synced: { outcome: 'stale', seq: held.seen + 1 },
+      held: 0,
+      attached: { outcome: 'appended', seq: chose + 2 },
+      listed: 'Immortals',
+      unseen: { outcome: 'stale', seq: changed + 1 },
+    })
   })
 
   it('refuses a group some player is not in, and the commands only the server writes, before appending', async () => {

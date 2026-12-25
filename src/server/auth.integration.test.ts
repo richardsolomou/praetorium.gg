@@ -1284,10 +1284,12 @@ it('takes the longest integrity token a start allows, and reports the steps answ
   // Two nonces are spent of the address's twenty.
   const nonces: number[] = []
   for (let asked = 0; asked < 19; asked += 1) nonces.push((await post('nonce', {})).status)
-  const refused = events.map(({ properties }) => properties).filter(({ outcome }) => outcome === 'refused')
+  const progress = events.map(({ properties }) => properties)
+  const refused = progress.filter(({ outcome }) => outcome === 'refused')
 
   expect([longest, tooLong, nonces.at(-2), nonces.at(-1)]).toEqual([200, 400, 200, 429])
   const shell = { outcome: 'refused', platform: 'android', app_version: '1.6.3' }
+  expect(progress).toContainEqual({ ...shell, outcome: 'verified', token_dots: 0, token_kilobytes: INTEGRITY_TOKEN_MAX / 1024 })
   expect(refused).toEqual([
     { ...shell, reason: 'invalid_request' },
     { ...shell, reason: 'rate_limited' },
@@ -1313,10 +1315,11 @@ it.each([
     requestSignUp: false,
     challenge: 'c'.repeat(43),
     nonce,
-    integrityToken: 'token',
+    integrityToken: 'secret.token',
   })
   expect([refused.status, (await refused.text()).includes(reason)]).toEqual([status, false])
-  expect(events.at(-1)?.properties).toEqual({ outcome: 'refused', reason, platform: 'android', app_version: '1.6.3' })
+  const shape = { token_dots: 1, token_kilobytes: 1 }
+  expect(events.at(-1)?.properties).toEqual({ outcome: 'refused', reason, platform: 'android', app_version: '1.6.3', ...shape })
 })
 
 it.each([

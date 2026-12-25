@@ -137,6 +137,7 @@ export function describeDatasheetAbilities(
       kind: describedAbilityKind(ability, upgradeNames),
       description,
       ...(reminder ? { reminder } : {}),
+      ...(vsFacts?.enemyEffects ? { enemyEffects: vsFacts.enemyEffects } : {}),
     }
   }
   const abilities = visibleAbilities.map((ability) => describeAbility(ability))

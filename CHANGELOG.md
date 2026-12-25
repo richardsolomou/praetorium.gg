@@ -1,5 +1,23 @@
 # praetorium
 
+## 0.369.1 (2026-12-25)
+
+### Patch Changes
+
+- 7698bfd: [app] Fixed a check that could refuse Google, Discord and GitHub sign-in in the Android app on a genuine phone.
+
+## 0.369.0 (2026-12-25)
+
+### Minor Changes
+
+- 8e23e2d: [battles] **Don't forget** and **Watch out for** say in a few words what an ability does to enemy units, such as −2" Move until your next turn or Desperate Escape tests when they Fall Back, in each phase it counts in.
+
+## 0.368.1 (2026-12-25)
+
+### Patch Changes
+
+- 4e44194: [rosters] On Tournament lists, the lists for a choice you make inside a filter show sooner after you pick it.
+
 ## 0.368.0 (2026-12-25)
 
 ### Minor Changes

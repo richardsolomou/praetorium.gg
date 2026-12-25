@@ -18,6 +18,7 @@ import type {
   OverwatchHit,
 } from '../core/textFacts'
 import type { CoreAbility } from '../core/vsDataConstruction'
+import type { EnemyEffect } from '../core/enemyEffects'
 import type { ChoiceMoment, ChoiceSelection } from '../core/battleChoices'
 import { titleCaseAbility } from './catalogueAbilityGrants'
 
@@ -943,7 +944,9 @@ const enemyChangesSchema = z
       after: z.enum(['shooting', 'fighting']).optional(),
       weapon: z.string().min(1).optional(),
       roll: rollNeededSchema.optional(),
-      lasts: z.enum(['turn', 'next-own-turn', 'next-own-movement-phase', 'next-own-shooting-phase', 'next-opponent-turn-end']).optional(),
+      lasts: z
+        .enum(['phase', 'turn', 'next-own-turn', 'next-own-movement-phase', 'next-own-shooting-phase', 'next-opponent-turn-end'])
+        .optional(),
       state: keyword.optional(),
       changes: z.strictObject({
         move: z.int().optional(),
@@ -1920,6 +1923,10 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
   const restores = blockOf(blocks, 'restores')
   const coreStratagems = blockOf(blocks, 'coreStratagems')
   const enemyChanges = blockOf(blocks, 'enemyChanges')
+  const enemyEffects: EnemyEffect[] = [
+    ...(enemyChanges ?? []).map((change) => ({ kind: 'change' as const, ...change })),
+    ...(blockOf(blocks, 'movement') ?? []).flatMap((entry) => (entry.kind === 'fall-back' ? [entry] : [])),
+  ]
   const targeting = blockOf(blocks, 'targeting')
   const extraAttacks = blockOf(blocks, 'extraAttacks')
   // One rule states one of the two, never beside a combat block of its own.
@@ -2072,7 +2079,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
     ...(restores ? { modelReturns: true } : {}),
     ...(coreStratagems ? { coreStratagemChanges: true } : {}),
     ...(blockOf(blocks, 'orders') || blockOf(blocks, 'resources') || blockOf(blocks, 'statuses') ? { armyState: true } : {}),
-    ...(enemyChanges || blockOf(blocks, 'movement')?.some((entry) => entry.kind === 'fall-back') ? { enemyChanges: true } : {}),
+    ...(enemyEffects.length ? { enemyEffects } : {}),
     // A detection range decides who can be targeted, the rule's own unit (`targeting`) and an enemy unit alike.
     ...((extraAttacks && !statedCombat) ||
     (targeting && !statedCombat) ||
@@ -2168,7 +2175,7 @@ const OUTSIDE_COMBAT = new Set<keyof TextFacts>([
   'modelReturns',
   'coreStratagemChanges',
   'armyState',
-  'enemyChanges',
+  'enemyEffects',
   'overwatchHits',
   'cpGain',
   'cpGainEvent',

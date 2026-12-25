@@ -67,7 +67,13 @@ export function refusalAnswer(reason: NativeSignInRefusal) {
  */
 export type NativeSignInProgress = { outcome: 'started' | 'verified' | 'succeeded' } | { outcome: 'refused'; reason: NativeSignInRefusal }
 
-export type NativeSignInEvent = NativeSignInProgress & { platform: NativeAuthPlatform; app_version: string }
+/** What an event may say of a Play Integrity token: its dots and its length, rounded up to a kilobyte, never any of its text. */
+export type IntegrityTokenShape = { token_dots?: number; token_kilobytes?: number }
+
+export const integrityTokenShape = (token: string | undefined): IntegrityTokenShape =>
+  token ? { token_dots: token.split('.').length - 1, token_kilobytes: Math.ceil(token.length / 1024) } : {}
+
+export type NativeSignInEvent = NativeSignInProgress & IntegrityTokenShape & { platform: NativeAuthPlatform; app_version: string }
 
 /** The refusal a provider's answer names, from the `error` a callback carried instead of a code. */
 export const providerRefusal = (error: unknown): NativeSignInRefusal =>

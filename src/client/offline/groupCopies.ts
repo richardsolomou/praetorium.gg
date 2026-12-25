@@ -46,7 +46,8 @@ async function inBatches<T>(all: Iterable<T>, ask: (one: T) => Promise<void>) {
 async function closedEvents(client: QueryClient) {
   const unknown = new Map<string, EventNames>()
   for (const query of client.getQueryCache().getAll()) {
-    if (!EVENT_READS.has(String(query.queryKey[0])) || isEvent(query)) continue
+    // A page of a list no event holds still has the read for one, switched off, with no token to ask about.
+    if (!EVENT_READS.has(String(query.queryKey[0])) || isEvent(query) || query.state.data === undefined) continue
     const event = eventIn(query.queryKey)
     if (!heldEvent(client, event)) unknown.set(eventId(event), event)
   }
