@@ -84,6 +84,8 @@ export const listhammerPages = z.object({
   lists: z.array(heldList),
   /** The day each faction was last read back to the read before, by its address. */
   readOn: z.record(z.string(), z.iso.date()).default({}),
+  /** The day each was last caught up with, whether or not every page answered. */
+  triedOn: z.record(z.string(), z.iso.date()).default({}),
 })
 export type ListhammerPages = z.infer<typeof listhammerPages>
 
@@ -146,27 +148,27 @@ async function factionRows(faction: string, since: string | null) {
   const newest = await readFactionPage(faction)
   const rows = [...newest.rows]
   let unread = newest.unread.length
-  let failure: unknown = null
+  let failed: unknown = null
   const short = (page: typeof newest) => since !== null && page.full && (oldestOf(page.rows) ?? since) >= since
   // A quiet Detachment's newest go back months further than was asked for.
   const inReach = (day: string | null) => day === null || (since !== null && day >= since)
   const readNarrowed = async (filter: Record<string, string>) => {
-    const page = await readFactionPage(faction, filter)
+    const page = await readFactionPage(faction, filter).catch((error: unknown) => {
+      failed ??= error
+      return null
+    })
+    if (!page) return false
     rows.push(...page.rows.filter(({ startDate }) => inReach(startDate)))
     unread += page.unread.filter(inReach).length
-    return page
+    return short(page)
   }
-  if (short(newest))
-    try {
-      if (!newest.names?.detachmentNames.length) throw new Error('It names no Detachments to read it by')
-      for (const detachment of newest.names.detachmentNames)
-        if (short(await readNarrowed({ detachment })))
-          for (const disposition of newest.names.dispositionNames) await readNarrowed({ detachment, disposition })
-    } catch (error) {
-      failure = error
-    }
-  if (unread) failure ??= new Error(`${unread} lists are in a shape this can't read`)
-  return { rows, failure, oldest: newest.unread.length ? undefined : oldestOf(newest.rows) }
+  if (short(newest)) {
+    if (!newest.names?.detachmentNames.length) failed = new Error('It names no Detachments to read it by')
+    for (const detachment of newest.names?.detachmentNames ?? [])
+      if (await readNarrowed({ detachment }))
+        for (const disposition of newest.names?.dispositionNames ?? []) await readNarrowed({ detachment, disposition })
+  }
+  return { rows, failed, unread, oldest: newest.unread.length ? undefined : oldestOf(newest.rows) }
 }
 
 /** An event's own address where its ID says which platform ran it, so the same event from another source is recognised. */
@@ -188,12 +190,13 @@ const daysBefore = (day: Date, days: number) => new Date(day.getTime() - days * 
  * page, which can take hundreds of requests the first time.
  */
 export async function listhammerLists(
-  held: Pick<ListhammerPages, 'lists' | 'readOn'>,
+  held: Omit<ListhammerPages, 'fetchedAt'>,
   writeList: (id: string, text: string) => Promise<void>,
   { now = new Date(), catchUp = false }: { now?: Date; catchUp?: boolean } = {},
 ): Promise<{ pages: ListhammerPages; failure: unknown }> {
   const lists = new Map(held.lists.map((entry) => [entry.list, entry]))
   const readOn = { ...held.readOn }
+  const triedOn = { ...held.triedOn }
   const today = daysBefore(now, 0)
   let failure: unknown = null
   for (const faction of LISTHAMMER_FACTIONS) {
@@ -201,8 +204,8 @@ export async function listhammerLists(
       const last = readOn[faction]
       const since = last ? daysBefore(new Date(last), OVERLAP_DAYS) : daysBefore(now, CATCH_UP_DAYS)
       // Once a day, as a busy weekend keeps a faction's newest page short for days after.
-      const reading = catchUp && last !== today
-      const { rows, failure: missed, oldest } = await factionRows(faction, reading ? since : null)
+      const reading = catchUp && triedOn[faction] !== today
+      const { rows, failed, unread, oldest } = await factionRows(faction, reading ? since : null)
       if (oldest) for (const [id, entry] of lists) if (entry.faction === faction && entry.event.date > oldest) lists.delete(id)
       for (const found of rows) {
         const text = found.listText?.trim()
@@ -223,14 +226,17 @@ export async function listhammerLists(
           },
         })
       }
-      if (missed) throw missed
-      if (reading) readOn[faction] = today
+      if (reading) triedOn[faction] = today
+      // Reading a list again that can't be read gains nothing, so only a page that failed holds the day back.
+      if (reading && !failed) readOn[faction] = today
+      if (failed) throw failed
+      if (unread) throw new Error(`${unread} lists are in a shape this can't read`)
     } catch (error) {
       failure ??= new Error(`Listhammer's ${faction} page could not be read`, { cause: error })
     }
   }
   // A read that failed part way leaves the lists stale, so the next refresh tries again whoever runs it.
-  return { pages: { fetchedAt: failure ? 0 : now.getTime(), lists: [...lists.values()], readOn }, failure }
+  return { pages: { fetchedAt: failure ? 0 : now.getTime(), lists: [...lists.values()], readOn, triedOn }, failure }
 }
 
 /** The held lists as the events they were played at, naming no player. */

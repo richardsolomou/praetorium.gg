@@ -228,10 +228,14 @@ export async function refreshWinningLists(directory: string, objects?: WinningLi
     miniHeadquartersEvents(directory, writeList),
     fresh
       ? { pages: held, failure: null }
-      : listhammerLists({ lists: (held?.lists ?? []).filter(({ event }) => inWindow(event)), readOn: held?.readOn ?? {} }, writeList, {
-          now,
-          catchUp: options.publish,
-        }),
+      : listhammerLists(
+          { lists: (held?.lists ?? []).filter(({ event }) => inWindow(event)), readOn: held?.readOn ?? {}, triedOn: held?.triedOn ?? {} },
+          writeList,
+          {
+            now,
+            catchUp: options.publish,
+          },
+        ),
   ])
   if (!fresh) await writeWhole(listhammerFile(directory), JSON.stringify(listhammer.pages))
   const snapshots = await readJson(listhammerSnapshotsFile(directory), z.object({ events }))

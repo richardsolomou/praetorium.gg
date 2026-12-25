@@ -32,7 +32,8 @@ function serve(first: Response) {
     return new Response(factionPage([row(pathname, '2026-12-01')]))
   })
 }
-const read = (lists: Parameters<typeof listhammerLists>[0]['lists'] = []) => listhammerLists({ lists, readOn: {} }, async () => undefined)
+const read = (lists: Parameters<typeof listhammerLists>[0]['lists'] = []) =>
+  listhammerLists({ lists, readOn: {}, triedOn: {} }, async () => undefined)
 const ofFirst = ({ pages }: Awaited<ReturnType<typeof read>>) => pages.lists.filter(({ faction }) => faction === LISTHAMMER_FACTIONS[0])
 
 afterEach(() => {
@@ -116,7 +117,7 @@ it('catches up once a day by Detachment, then its Force dispositions, only where
   const run = (held: Parameters<typeof listhammerLists>[0], now: string) =>
     listhammerLists(held, async () => undefined, { now: new Date(now), catchUp: true })
 
-  const caughtUp = await run({ lists: [], readOn: {} }, '2026-12-25')
+  const caughtUp = await run({ lists: [], readOn: {}, triedOn: {} }, '2026-12-25')
   expect(asked.splice(0)).toEqual([' ', 'Busy ', 'Busy Disruption', 'Quiet '])
   expect(caughtUp.pages.lists).toHaveLength(52)
   expect(caughtUp.failure).toBeNull()
@@ -126,17 +127,25 @@ it('catches up once a day by Detachment, then its Force dispositions, only where
   expect(next.pages.lists).toHaveLength(52)
 })
 
-it('keeps the lists read before a Detachment page fails, and catches up again next time', async () => {
+it('reads on past a Detachment page that fails, and catches up again the next day, not the next run', async () => {
   const full = Array.from({ length: 25 }, (_, index) => row(`newest-${index}`, '2026-12-19'))
-  const names = { detachmentNames: ['Busy'], dispositionNames: [] }
+  const names = { detachmentNames: ['Broken', 'Quiet'], dispositionNames: [] }
+  const asked: (string | null)[] = []
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-    const { searchParams } = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)
-    return searchParams.has('detachment') ? new Response(null, { status: 404 }) : new Response(factionPage(full, names))
+    const { pathname, searchParams } = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)
+    if (pathname !== `/factions/${LISTHAMMER_FACTIONS[0]}`) return new Response(factionPage([]))
+    const detachment = searchParams.get('detachment')
+    asked.push(detachment)
+    if (detachment === 'Broken') return new Response(null, { status: 404 })
+    return new Response(factionPage(detachment ? [row('quiet', '2026-12-05')] : full, names))
   })
-  const { pages, failure } = await listhammerLists({ lists: [], readOn: {} }, async () => undefined, {
-    now: new Date('2026-12-25'),
-    catchUp: true,
-  })
+  const run = (held: Parameters<typeof listhammerLists>[0], now: string) =>
+    listhammerLists(held, async () => undefined, { now: new Date(now), catchUp: true })
 
-  expect([pages.lists.length, pages.readOn, failure instanceof Error]).toEqual([25, {}, true])
+  const first = await run({ lists: [], readOn: {}, triedOn: {} }, '2026-12-25')
+  expect([first.pages.lists.length, first.failure instanceof Error]).toEqual([26, true])
+  const later = await run(first.pages, '2026-12-25T18:00:00Z')
+  expect(asked.splice(0)).toEqual([null, 'Broken', 'Quiet', null])
+  await run(later.pages, '2026-12-26')
+  expect(asked).toEqual([null, 'Broken', 'Quiet'])
 })
