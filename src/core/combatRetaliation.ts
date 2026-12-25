@@ -174,7 +174,8 @@ export function combatRetaliations(
           target: defences,
           weapons: [],
           options,
-          mortalWounds: [{ ...ability, rolls: ability.rolls * own, withAttacks: true }],
+          // One ability for each model, as a most the rule sets caps what each inflicts, not all of them together.
+          mortalWounds: Array.from({ length: own }, () => ({ ...ability, withAttacks: true as const })),
         })
         const parts = [...fallen].map(([own, weight]) => ({ weight, result: calculateCombat(rolled(own), maxWork) }))
         return { rule: name, when: 'after-attacker', models: covered, result: parts.length ? mixed(parts) : NOTHING }
