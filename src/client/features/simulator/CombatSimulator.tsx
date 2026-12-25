@@ -1,3 +1,4 @@
+import type { CombatAdjustments } from '../../../core/combatAdjustments'
 import { noExclusions } from '../../../core/combatMatchup'
 import { GuideHelp } from '../onboarding/GuideHelp'
 import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -650,6 +651,8 @@ export function CombatSimulatorMatchup({
     target?.scrollIntoView({ block: 'nearest' })
   }, [joined])
   const joining = joined.flatMap(({ report, phases }) => (report?.joining ? [{ ...report.joining, phases }] : []))
+  const { ranged: shooting, all: everyPhase }: CombatAdjustments = matchup.adjustments
+  const distance = shooting?.distance ?? everyPhase?.distance
   const linkedOthers = joined.length ? { others: joined.map((slot) => ({ side: otherSide(slot), phases: slot.phases })) } : {}
   const state = JSON.stringify({ v: 1, sides: [first.shared, second.shared], swapped: reversed, matchup, ...linkedOthers })
   const attackerPoints = combatantPoints(attacker)
@@ -832,10 +835,13 @@ export function CombatSimulatorMatchup({
           side={joined.length ? 'Attacker 1' : 'Attacker'}
           combatant={attacker}
           opponent={defender}
+          distance={distance}
           headed={!joined.length}
         />
       }
-      defenderBuffs={<CombatBuffControls side="Defender" combatant={defender} opponent={attacker} headed={!joined.length} />}
+      defenderBuffs={
+        <CombatBuffControls side="Defender" combatant={defender} opponent={attacker} distance={distance} headed={!joined.length} />
+      }
     />
   )
 }

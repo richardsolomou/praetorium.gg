@@ -25,6 +25,9 @@ const mortalWoundsSchema = z
     /** The most mortal wounds all the rolls together can inflict. */
     limit: z.int().min(1).max(100).optional(),
     psychic: z.boolean().optional(),
+    /** They come of attacking the target, whose attacks reach `range` inches: a target farther away suffers none. */
+    withAttacks: z.literal(true).optional(),
+    range: z.int().min(1).max(999).optional(),
     outcomes: z
       .array(z.object({ min: z.int().min(1).max(6), max: z.int().min(1).max(6), damage: diceSchema }))
       .min(1)
@@ -146,6 +149,8 @@ export const combatSchema = z.object({
      * never re-rolled or a Critical Hit, and the target is within `SNAP_SHOOTING.range`.
      */
     snapShooting: rollTarget.optional(),
+    /** The most inches a model can be from the target to make ranged attacks against it, by the target's own rule. */
+    targetableWithin: z.int().min(1).max(200).optional(),
     halfRange: z.boolean(),
     /** Inches to the target: weapons that cannot reach it stay out, and each weapon is within half range on its own Range. */
     distance: z.int().min(1).max(200).optional(),
@@ -426,10 +431,19 @@ export function atHalfRange(weapon: CombatWeapon, options: CombatOptions) {
   return options.distance !== undefined && weapon.range !== undefined && options.distance * 2 <= weapon.range
 }
 
-export const inRange = (weapon: CombatWeapon, options: CombatOptions) =>
+export const inRange = (weapon: Pick<CombatWeapon, 'range'>, options: CombatOptions) =>
   options.phase !== 'ranged' ||
   options.distance === undefined ||
-  options.distance <= Math.min(weapon.range ?? Infinity, options.snapShooting ? SNAP_SHOOTING.range : Infinity)
+  options.distance <=
+    Math.min(weapon.range ?? Infinity, options.targetableWithin ?? Infinity, options.snapShooting ? SNAP_SHOOTING.range : Infinity)
+
+/** Whether anything in a phase's calculation reaches the target: a weapon, or mortal wounds that come with attacks or apart. */
+export const reachesTarget = ({ weapons, mortalWounds = [], options }: CombatInput) =>
+  weapons.some((weapon) => inRange(weapon, options)) || mortalWounds.some((ability) => !ability.range || inRange(ability, options))
+
+/** Whether the target's own rule stops every ranged attack at the distance set. */
+export const beyondTargeting = (options: Pick<CombatOptions, 'phase' | 'distance' | 'targetableWithin'>) =>
+  options.phase === 'ranged' && (options.distance ?? 0) > (options.targetableWithin ?? Infinity)
 
 export function halfRangeMatters(input: CombatInput) {
   return input.weapons.some((weapon) => maximum(weapon.rapidFire) > 0 || maximum(weapon.melta) > 0 || weapon.conversion)
@@ -1293,16 +1307,34 @@ function workOf(input: CombatInput, layout: Allocation) {
   }, mortalWork)
 }
 
+/**
+ * Whether a unit sharing its Feel No Pain can fall while a model it protects still stands. Attacks are allocated to the
+ * groups in order, so one that falls last, as a Character leading the unit, protects the rest for as long as they stand.
+ */
+const sharedProtectionEnds = (groups: CombatInput['target']['groups']) =>
+  groups.some((group, at) => group.feelNoPainSources?.some((source) => groups.findLastIndex((owner) => owner.unit === source.unit) < at))
+
 function checkedCombat(scenario: CombatInput) {
   const parsed = combatSchema.parse(scenario)
-  const input = { ...parsed, weapons: parsed.weapons.filter((weapon) => inRange(weapon, parsed.options)) }
+  const input = {
+    ...parsed,
+    weapons: parsed.weapons.filter((weapon) => inRange(weapon, parsed.options)),
+    // Only those that come with attacks have a range to miss by.
+    ...(parsed.mortalWounds
+      ? { mortalWounds: parsed.mortalWounds.filter((ability) => !ability.range || inRange(ability, parsed.options)) }
+      : {}),
+  }
   if (
     input.target.groups.some((group) =>
       group.feelNoPainSources?.some((source) => !input.target.groups.some((owner) => owner.unit === source.unit)),
     )
   )
     throw new Error('The source of a shared Feel No Pain ability is missing from the target.')
-  if (input.target.groups.some((group) => group.feelNoPainSources?.length) && input.mortalWounds?.length)
+  // Mortal wounds that come with attacks are worked out wherever the shared roll holds throughout; any other is refused.
+  if (
+    input.target.groups.some((group) => group.feelNoPainSources?.length) &&
+    input.mortalWounds?.some((ability) => !ability.withAttacks || sharedProtectionEnds(input.target.groups))
+  )
     throw new Error('Shared Feel No Pain source changes during separate mortal-wound abilities are not yet supported.')
   if (input.target.groups.some((group, index) => (group.damage ?? 0) + (index === 0 ? (input.target.damage ?? 0) : 0) >= group.wounds))
     throw new Error('The wounded model must have at least one wound remaining.')

@@ -12,8 +12,11 @@ import {
 import { battleChipLabels, battleChoices } from '../../../core/battleChoices'
 import { combatTextKey } from '../../../core/combatRuleCompiler'
 import { combatReadingFor } from '../../../core/combatReading'
+import { carriedCount } from '../../../core/combatLoadout'
+import { combatWeapons } from '../../../core/combatProfiles'
 import type { LoadoutUnit } from '../rosters/builder/loadoutModel'
 import { CombatRuleLabel } from './CombatRuleLabel'
+import { ruleReach } from './ruleReach'
 import { datasheetUnit } from '../../components/UnitFromVsData'
 import { Choice, Toggle } from './CombatControls'
 import type { Combatant } from './useCombatant'
@@ -24,11 +27,14 @@ export function CombatBuffControls({
   side,
   combatant,
   opponent,
+  distance,
   headed = true,
 }: {
   side: string
   combatant: Combatant
   opponent: Combatant
+  /** The inches between the units, where the player set them, which decide what a rule limited by range does. */
+  distance?: number
   /** Whether to name the side, which a list under its own unit has no need to. */
   headed?: boolean
 }) {
@@ -70,6 +76,12 @@ export function CombatBuffControls({
   const holderOf = (rule: CombatRule) => members.find(({ sheet }) => sheet?.name === rule.source) ?? members[0]
   const unitOf = (holder: (typeof members)[number] | undefined) =>
     holder?.sheet ? datasheetUnit(combatant.picks.positioned[holder.index]?.catalogueId ?? combatant.catalogueId, holder.sheet.id) : null
+  const fielded = combatant.snapshot ? [combatant.snapshot, ...(combatant.snapshot.companions ?? [])] : []
+  const ranged = fielded.flatMap(({ sheet, carriers }) =>
+    combatWeapons(sheet, opposingKeywords ?? [], 'ranged').flatMap(({ profile, weapon }) =>
+      weapon?.range && carriers.some((carrier) => carriedCount(carrier, profile) > 0) ? [{ name: profile.name, range: weapon.range }] : [],
+    ),
+  )
   const rules = combatant.allRules
     .filter((rule) => combatRuleAppliesTo(rule, role, opposingKeywords))
     .map((rule) => {
@@ -163,6 +175,8 @@ export function CombatBuffControls({
                       : rule.scope === 'attached'
                         ? 'Attached'
                         : '',
+                  // What the distance makes of a rule that is on, so one that changes nothing never looks as if it did.
+                  choices.flatMap((choice) => (choice.value === selected ? (ruleReach(choice, distance, ranged) ?? []) : []))[0],
                 ]
                   .filter(Boolean)
                   .join(' · ')

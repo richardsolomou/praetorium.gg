@@ -1,5 +1,12 @@
 import { z } from 'zod'
-import { inRange, MAX_FOCUS_FIRE_ATTACKERS, type CombatPhase, type CombatResult, type CombatWorkBudget } from '../core/combat'
+import {
+  inRange,
+  MAX_FOCUS_FIRE_ATTACKERS,
+  reachesTarget,
+  type CombatPhase,
+  type CombatResult,
+  type CombatWorkBudget,
+} from '../core/combat'
 import type { CombatAdjustments } from '../core/combatAdjustments'
 import { ignoredAdjustments, type IgnoredAdjustment } from '../core/combatAdjustmentEffects'
 import { focusFireOrderProblems, focusFireSequence, type FocusFireStep } from '../core/combatFocusFire'
@@ -176,8 +183,7 @@ export async function simulateFocusFire(input: FocusFireInput, reader: PrivateRo
       ...otherPhaseModifiers(adjustments, phase),
     ]
     const result = calculated.results[at]
-    const noAttacks =
-      calculation && !calculation.weapons.some((weapon) => inRange(weapon, calculation.options)) && !calculation.mortalWounds?.length
+    const noAttacks = calculation && !reachesTarget(calculation)
     const status = result
       ? { status: noAttacks ? ('no attacks' as const) : ('estimated' as const), sofar: sofar(result) }
       : refusals[at]!.length

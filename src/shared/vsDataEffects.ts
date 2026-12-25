@@ -123,6 +123,8 @@ const effectSchema = z.strictObject({
     .refine((wounds) => !wounds.to || wounds.to === 'around-target' || wounds.timing === 'outside-attacks')
     .refine((wounds) => AROUND.has(wounds.to) === (wounds.withinInches !== undefined))
     .refine((wounds) => !wounds.enemyOnly || wounds.to === 'around-target')
+    // Rolled once for each unit near the target, never for each attacking model.
+    .refine((wounds) => !wounds.perModel || wounds.to !== 'around-target')
     .optional(),
   /**
    * A destroyed model's Deadly Demise, which no attack reads: the results the player picks it from, in place of rolling, or
@@ -1080,12 +1082,11 @@ const ROLLED = new Set(['attacks', 'damage'])
  * Whether an effect changes something the simulator cannot apply: a save re-roll for some models alone (the engine
  * re-rolls a whole unit's saves), dice, multiplying or dividing for a characteristic other than Attacks and Damage, or
  * Toughness or Wounds changed through a unit characteristic rather than their own fields, or a change scaled by unit size
- * other than an attacker's whole-number addition, or mortal wounds rolled for each unit around the target. Its reading is
- * not calculated rather than calculated without that part.
+ * other than an attacker's whole-number addition. Its reading is not calculated
+ * rather than calculated without that part.
  */
 function unappliable({ characteristic, unitStat, rolls, ...effect }: VsDataEffect) {
   return (
-    effect.mortalWounds?.to === 'around-target' ||
     Boolean(rolls?.saveReroll && (effect.modelKeywords || effect.excludedModelKeywords || effect.bearerOnly)) ||
     // The simulator counts the attacking unit's models alone, for a whole-number change.
     Boolean(
@@ -1367,18 +1368,26 @@ function effectOf(effect: VsDataEffect): CombatRuleEffect | null {
     ...(characteristic ? { characteristic: (({ name, ...change }) => ({ kind: name, ...change }))(characteristic) } : {}),
     ...(mortalWounds
       ? {
-          mortalWounds: (({ max, timing, to: _to, withinInches: _within, enemyOnly: _enemyOnly, ...wounds }) => ({
+          // Rolled for each unit around the target on its own, so the target's own roll is the whole of what it suffers.
+          mortalWounds: (({ max, timing, to, withinInches: _within, enemyOnly: _enemyOnly, ...wounds }) => ({
             ...wounds,
             timing: timing as 'before' | 'after',
             ...(max ? { limit: max } : {}),
+            ...(to === 'around-target' ? { withAttacks: true as const } : {}),
           }))(mortalWounds),
         }
       : {}),
   }
 }
 
+/** Says what the simulator leaves out of mortal wounds rolled for each unit around the target: every other unit's. */
+const TARGET_ROLL_ONLY = 'Target’s roll only'
+
 function choiceOf(choice: z.infer<typeof choiceSchema>): CombatRuleChoice {
-  const label = choice.conditions.map((condition) => (condition.kind === 'option' ? choice.option! : conditionLabel(condition))).join(' · ')
+  const label = [
+    ...choice.conditions.map((condition) => (condition.kind === 'option' ? choice.option! : conditionLabel(condition))),
+    ...(choice.effects.some((effect) => effect.mortalWounds?.to === 'around-target') ? [TARGET_ROLL_ONLY] : []),
+  ].join(' · ')
   const units = choice.conditions.find(
     (condition): condition is Extract<typeof condition, { kind: 'for-models' | 'for-units' }> => condition.kind === 'for-units',
   )
@@ -1557,6 +1566,41 @@ function combatOf(combat: z.infer<typeof combatSchema>): CombatFacts {
     },
     readings,
     leaves,
+  }
+}
+
+const PLACEMENTS = ['1:1', '1:0', '0:1', '0:0']
+/**
+ * What a rule that limits how far away a unit can be targeted from does in a fight: past that distance, no ranged attack is
+ * made. It holds for the rule's own unit, for the unit its model leads, or, once the player says so, for a friendly unit in
+ * range of it, the rule's own among them. Null for a rule the simulator can't read whole so: one that changes a detection range, as nothing in a
+ * matchup is hidden, one with several limits, or one on melee attacks alone, which are made far closer than any limit.
+ */
+function targetingCombatOf(entries: z.infer<typeof targetingSchema>): CombatFacts | null {
+  const [entry, ...others] = entries
+  if (!entry || others.length || entry.detectionRange !== undefined || !entry.onlyWithinInches || !entry.attacks?.includes('ranged'))
+    return null
+  const { to, onlyWithinInches: within, conditional, recipientKeywords } = entry
+  const scopes = { unit: ['unit', 'attached'], 'led-unit': ['attached'], friendly: ['unit', 'nearby'] }[to]
+  const label = `Targetable only within ${within}"`
+  return {
+    judging: {
+      ...(to === 'led-unit' ? { leading: true } : {}),
+      ...(to === 'friendly' ? { recipient: true } : { reachesAttached: true }),
+      target: recipientKeywords ? targetOf({ anyOf: recipientKeywords.map((selector) => [selector]) }) : null,
+    },
+    readings: Object.fromEntries(scopes.flatMap((scope) => PLACEMENTS.map((placement) => [`${scope}:${placement}`, [0]]))),
+    leaves: [
+      {
+        compiled: {
+          choices: [{ label, effects: [{ role: 'defender', phases: ['ranged'], options: { targetableWithin: within } }] }],
+          defaultChoice: to === 'friendly' || conditional ? 0 : 1,
+        },
+        legacy: [],
+        legacyDefault: 0,
+        roles: ['defender'],
+      },
+    ],
   }
 }
 
@@ -1838,6 +1882,8 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
   const restores = blockOf(blocks, 'restores')
   const coreStratagems = blockOf(blocks, 'coreStratagems')
   const enemyChanges = blockOf(blocks, 'enemyChanges')
+  const targeting = blockOf(blocks, 'targeting')
+  const targetingCombat = targeting && !blocks.combat ? targetingCombatOf(targeting) : null
   const overwatchHits = overwatchHitsOf(coreStratagems ?? [])
   // A rule's own reminder says when a player acts on it; the moves and Battle-shock tests it states say so where it has none.
   const implied = uniqueBy(
@@ -1983,7 +2029,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
     ...(enemyChanges || blockOf(blocks, 'movement')?.some((entry) => entry.kind === 'fall-back') ? { enemyChanges: true } : {}),
     // A detection range decides who can be targeted, the rule's own unit (`targeting`) and an enemy unit alike.
     ...(blockOf(blocks, 'extraAttacks') ||
-    blockOf(blocks, 'targeting') ||
+    (targeting && !targetingCombat) ||
     enemyChanges?.some(({ changes: given }) => given.detectionRange !== undefined)
       ? { uncalculated: true }
       : {}),
@@ -2060,7 +2106,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
           ? combatOf(combat)
           : unreadCombat
             ? UNREAD_COMBAT
-            : null,
+            : targetingCombat,
   }
 }
 

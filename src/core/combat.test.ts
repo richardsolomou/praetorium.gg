@@ -5,6 +5,7 @@ import {
   combatOpenings,
   combatSchema,
   diceExpression,
+  reachesTarget,
   woundTarget,
   type CombatInput,
 } from './combat'
@@ -153,6 +154,25 @@ describe('combat', () => {
       return calculateCombat(scenario).meanDamage
     }
     it('leaves out a weapon that cannot reach the target', () => expect(rapidFire({ distance: 25 })).toBe(0))
+    it('leaves out every weapon farther away than the target can be targeted from', () => {
+      expect(rapidFire({ distance: 19, targetableWithin: 18 })).toBe(0)
+      expect(rapidFire({ distance: 18, targetableWithin: 18 })).toBe(rapidFire({ distance: 18 }))
+      expect(rapidFire({ targetableWithin: 18 })).toBe(rapidFire({}))
+    })
+    it('leaves the target alone past the range of the attacks its mortal wounds come with, but not of ones apart', () => {
+      const outcomes = [{ min: 1, max: 6, damage: { dice: 0, sides: 6 as const, bonus: 1 } }]
+      const reached = (ability: object) => {
+        const scenario = input()
+        Object.assign(scenario.weapons[0]!, { range: 24 })
+        Object.assign(scenario.options, { distance: 30 })
+        return reachesTarget({ ...scenario, mortalWounds: [{ timing: 'after', rolls: 1, outcomes, ...ability }] })
+      }
+      expect([reached({ withAttacks: true, range: 24 }), reached({ withAttacks: true, range: 48 }), reached({})]).toEqual([
+        false,
+        true,
+        true,
+      ])
+    })
     it("applies half-range abilities within half the weapon's own range", () =>
       expect(rapidFire({ distance: 12 })).toBe(rapidFire({ halfRange: true })))
     it("withholds half-range abilities beyond half the weapon's own range", () =>
@@ -1528,5 +1548,22 @@ describe('Snap Shooting', () => {
     expect(hits({ range: 48 }, { snapShooting: 6, distance: 24 })).toBeCloseTo(2, 9)
     expect(hits({ range: 48 }, { snapShooting: 6, distance: 25 })).toBeUndefined()
     expect(hits({ range: 48 }, { distance: 25 })).toBeCloseTo(8, 9)
+  })
+})
+
+// A Character leading a unit falls last, so the Feel No Pain it shares holds for every model still standing.
+describe('mortal wounds that come with attacks on a unit sharing a Feel No Pain', () => {
+  const outcomes = [{ min: 1, max: 6, damage: { dice: 0, sides: 6 as const, bonus: 3 } }]
+  const struck = (order: ['Squad', 'Leader'] | ['Leader', 'Squad'], ability: object = { withAttacks: true }) => {
+    const scenario = input()
+    const group = { models: 2, toughness: 4, save: 7, invulnerable: null, wounds: 2 }
+    const shared = { ...group, unit: 'Squad', feelNoPainSources: [{ unit: 'Leader', value: 5 }] }
+    scenario.target.groups = order.map((unit) => (unit === 'Squad' ? shared : { ...group, unit }))
+    return calculateCombat({ ...scenario, weapons: [], mortalWounds: [{ timing: 'after', rolls: 1, outcomes, ...ability }] })
+  }
+  it('rolls it against each while its source falls last', () => expect(struck(['Squad', 'Leader']).meanDamage).toBeCloseTo(2, 9))
+  it('refuses where the source can fall first, and any that come apart from attacks', () => {
+    expect(() => struck(['Leader', 'Squad'])).toThrow('Shared Feel No Pain')
+    expect(() => struck(['Squad', 'Leader'], {})).toThrow('Shared Feel No Pain')
   })
 })
