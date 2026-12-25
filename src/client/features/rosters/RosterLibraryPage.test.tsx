@@ -43,6 +43,8 @@ const NECRONS = {
   isDefault: true,
   detachments: [{ id: 'awakened', name: 'Awakened Dynasty' }],
 }
+/** A faction named after "Unknown faction", so a list on no known faction is last by its rank and not its name. */
+const VOTANN = { ...NECRONS, id: 'votann', slug: 'votann', name: 'Votann', displayName: 'Votann', detachments: [] }
 const DAY_MS = 24 * 60 * 60 * 1_000
 /** The reads that fail while the server draws the page; they answer the browser afterwards. */
 const failing = vi.hoisted(() => new Set<string>())
@@ -74,7 +76,7 @@ vi.mock('../../functions', async (importOriginal) => {
     // A book the index leaves out, which the server cannot name either.
     faction: answer('book', () => null),
     rosterTags: answer('tags', () => ({ tagged: {} })),
-    factionIndex: answer('factions', () => ({ revision: 'rules', battleSizes: {}, factions: [NECRONS] })),
+    factionIndex: answer('factions', () => ({ revision: 'rules', battleSizes: {}, factions: [NECRONS, VOTANN] })),
     gameReferences: answer('references', () => ({ dispositions: [] })),
   }
 })
@@ -222,6 +224,7 @@ describe('grouping', () => {
     held.rosters = [
       listed('Awakened', { detachmentIds: ['awakened'] }),
       listed('Bare'),
+      listed('Hold', { catalogueId: 'votann' }),
       listed('Lost', { catalogueId: 'gone' }),
       listed('Lost · 2', { catalogueId: 'gone', baseRosterId: 'Lost', automaticName: true, createdAt: 2 }),
     ]
@@ -232,9 +235,12 @@ describe('grouping', () => {
   })
 
   it.each<{ grouping: RosterGrouping; headings: string[] }>([
-    { grouping: 'faction', headings: ['Necrons2', 'Unknown faction2'] },
-    { grouping: 'detachment', headings: ['Necrons · Awakened Dynasty1', 'Necrons · No detachment1', 'Unknown faction · No detachment2'] },
-    { grouping: 'play', headings: ['Not played yet2', 'Played in the last 8 weeks1', 'Played before1'] },
+    { grouping: 'faction', headings: ['Necrons2', 'Votann1', 'Unknown faction2'] },
+    {
+      grouping: 'detachment',
+      headings: ['Necrons · Awakened Dynasty1', 'Necrons · No detachment1', 'Votann · No detachment1', 'Unknown faction · No detachment2'],
+    },
+    { grouping: 'play', headings: ['Not played yet3', 'Played in the last 8 weeks1', 'Played before1'] },
   ])('by $grouping heads each group with its name and lists, in order', async ({ grouping, headings }) => {
     await open({ grouping })
     await settled(() => expect(texts('h3 > button')).toEqual(headings))
