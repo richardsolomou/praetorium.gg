@@ -29,6 +29,7 @@ import { recordedCombatText, type CombatFacts } from '../core/combatReading'
 import {
   type CombatRule,
   type CombatRuleJudge,
+  type CombatTarget,
   combatRuleChoices,
   combatRuleProjected,
   judgedCombatRule,
@@ -899,7 +900,7 @@ function rosterNeighbours(
  */
 const UNRECORDED_COMBAT: CombatFacts = { ...UNREAD_COMBAT }
 /** What a record without a combat block reads: a data gap, unless it states in another block what the simulator leaves out. */
-const unstatedCombat = (facts: TextFacts) => (facts.uncalculated ? UNREAD_COMBAT : UNRECORDED_COMBAT)
+const unstatedCombat = (facts: TextFacts) => (facts.uncalculated || facts.statesElsewhere ? UNREAD_COMBAT : UNRECORDED_COMBAT)
 
 /**
  * A unit's own VS Data ability by its record, told apart as the army's rules are: one VS Data never wrote, or wrote no
@@ -914,6 +915,11 @@ const ownRecordFacts = (facts: TextFacts | undefined): TextFacts =>
     : !facts.combat && !facts.noCombat && !facts.weaponUpgrade && !actsOutsideCombat(facts)
       ? { ...facts, combat: unstatedCombat(facts) }
       : facts
+
+const targeted = new WeakMap<CombatTarget, CombatFacts>()
+/** A Stratagem's combat for the units its record's typed target names, the same object at each read, as a unit's rules are kept by it. */
+const forTarget = (combat: CombatFacts, target: CombatTarget) =>
+  remember(targeted, target, () => ({ ...combat, judging: { ...combat.judging, target } }))
 
 /** VS Data's record of the Fire Overwatch Stratagem, which shoots as Snap Shooting (Core Rules 15.08 and 15.09). */
 const FIRE_OVERWATCH = 'core.fire-overwatch'
@@ -1253,13 +1259,13 @@ function rosterCombatRules(
           ? sheet.keywords.some((keyword) => same(keyword, given))
           : sheet.abilities.some((ability) => same(ability.name, given))
       })
-    const recorded = (facts: TextFacts | undefined): (TextFacts & { combat: CombatFacts }) | null => {
+    // `leftOut` says which rule takes no part. A Stratagem is one only by VS Data's own word (`noCombat`): one that slows or
+    // exposes an enemy unit stays listed as not calculated, so the player knows of it.
+    const recorded = (facts: TextFacts | undefined, leftOut = actsOutsideCombat): (TextFacts & { combat: CombatFacts }) | null => {
       if (!facts) return { combat: UNRECORDED_COMBAT }
-      if (actsOutsideCombat(facts) || grantsHeld(facts)) return null
-      return {
-        ...facts,
-        combat: facts.combat ? withUnreadPlacements(facts.combat) : facts.noCombat ? UNREAD_COMBAT : unstatedCombat(facts),
-      }
+      if (leftOut(facts) || grantsHeld(facts)) return null
+      const combat = facts.combat ? withUnreadPlacements(facts.combat) : facts.noCombat ? UNREAD_COMBAT : unstatedCombat(facts)
+      return { ...facts, combat: facts.stratagemTarget ? forTarget(combat, facts.stratagemTarget) : combat }
     }
     // A unit's own copy of a record stands in for the record only where the record states a combat block, which the copy
     // then reads (`heldRecordCombat`), never its words.
@@ -1364,7 +1370,7 @@ function rosterCombatRules(
     for (const stratagem of [...written, ...core]) {
       // A Stratagem reads its combat by its VS Data record alone, as its rules do: one VS Data states takes no part is left
       // out, one it holds no reading for is not calculated. Its card gives its name and cost.
-      const recordedFacts = recorded(stratagemFacts(stratagem.vsDataId))
+      const recordedFacts = recorded(stratagemFacts(stratagem.vsDataId), (facts) => Boolean(facts.noCombat) && actsOutsideCombat(facts))
       if (recordedFacts === null) continue
       // A record's Stratagem fights in the phases its own effects reach, whatever phase its card is used in, as Black
       // Crusade, used in the Movement phase, keeps its shooting effects. One that states no effect is listed in both.

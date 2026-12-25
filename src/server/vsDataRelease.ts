@@ -15,6 +15,7 @@ import { statedOption, vsOptionStatements } from '../shared/vsDataOptionLimits'
 import { servedOptions } from '../shared/vsDataServedOptions'
 import {
   EFFECT_BLOCKS,
+  STATE_NO_EFFECT,
   triggeredBattleShockBlock,
   untriggeringBattleShockBlock,
   type VsDataEffectsFile,
@@ -410,6 +411,7 @@ const optionsMembersSchema = z.record(z.string(), z.unknown())
 const namingRulesSchema = z.array(z.looseObject({ rule: refSchema }))
 /** A Stratagem's facts whose When VS Data types, its `after` too where it has one, as one an untriggered Battle-shock entry may take. */
 const typedWhenSchema = z.object({ when: z.object({ at: z.string().min(1), after: z.string().min(1).optional() }) })
+const targetedSchema = z.object({ target: z.record(z.string(), z.unknown()) })
 function effectsOf(released: readonly unknown[], update: string, identity: readonly Entry[]) {
   const names = new Map(identity.flatMap((entry) => (entry.name ? [[vsDataKey(entry), entry.name] as const] : [])))
   const effects: VsDataEffectsFile['effects'] = {}
@@ -430,6 +432,11 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
     )
     if (unread.length) blocks.unread = unread
     Object.assign(blocks, detailConditionsOf(facts.data.fields.detail))
+    const acts = EFFECT_BLOCKS.some((block) => !STATE_NO_EFFECT.has(block) && blocks[block] !== undefined)
+    // Whom a Stratagem can be used on, which its effects leave to it, so one without a combat block is offered to no other
+    // unit. A target on the enemy's side says nothing of the player's own units.
+    const target = acts && !blocks.combat ? targetedSchema.safeParse(facts.data.fields.stratagem).data?.target : undefined
+    if (target && !('unresolved' in target) && target.side !== 'enemy') blocks.stratagemTarget = target
     if (!Object.keys(blocks).length) continue
     const references = z.array(refSchema).optional().parse(blocks.references)
     if (references) blocks.references = [...new Set(references.flatMap((reference) => names.get(vsDataKey(reference)) ?? []))]

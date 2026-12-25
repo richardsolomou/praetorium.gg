@@ -2,9 +2,10 @@ import type { EnemyEffect } from './enemyEffects'
 import type { AttachmentClaim } from './attach'
 import type { ChoiceExtraUse, ChoiceOverride, ChoicePick, ChoiceRestriction, ChoiceSelection, StatedAllowance } from './battleChoices'
 import type { CombatFacts } from './combatReading'
+import type { CombatTarget } from './combatRules'
 import type { ReminderSuggestion } from './reminders'
 import type { SplitsUnit } from './unitSplit'
-import type { FrozenCpGain, FrozenEventCpGain } from './abilityCp'
+import type { CpGainTerms, FrozenCpGain, FrozenEventCpGain } from './abilityCp'
 import type { CoreAbility, WeaponProfileData } from './vsDataConstruction'
 import { hasTextTokens, textKey, textTokensIn, withoutText } from './sourceText'
 
@@ -154,10 +155,11 @@ export type TextFacts = {
   /** The 1 CP the rule gains each time an event happens, by VS Data's `cpGain`, which a list whose Detachment has it freezes. */
   cpGainEvent?: Omit<FrozenEventCpGain, 'ability'>
   /**
-   * Set where VS Data leaves the rule's `cpGain` unresolved, as a roll, an event or a choice decides it: a list holding the
-   * rule freezes it for its side to claim by name.
+   * Set where a roll, an event or a choice decides the rule's 1 CP, whether VS Data types it or leaves its `cpGain`
+   * unresolved: a list holding the rule freezes it for its side to claim by name, with what VS Data types of it.
    */
   cpGainClaim?: true
+  cpGainTerms?: CpGainTerms
   /** The units the text adds to its army, and the movement it allows. */
   unitGeneration?: UnitGeneration[]
   movementTools?: string[]
@@ -224,12 +226,23 @@ export type TextFacts = {
    */
   noCombat?: true
   /**
-   * The blocks beside `noCombat` that can still act in a fight, as a Detachment rule's grants of Fights First or an
-   * invulnerable save, of any shape. They keep the rule listed rather than left out (`actsOutsideCombat`).
+   * The blocks beside `noCombat` that can still act in a fight, as a Detachment rule's grants of Fights First, an
+   * invulnerable save, or a Stratagem's destroyed models that fight, of any shape. They keep the rule listed rather than
+   * left out (`actsOutsideCombat`).
    */
-  fightBlocks?: ('grants' | 'invulnerableSave')[]
+  fightBlocks?: ('grants' | 'invulnerableSave' | 'extraAttacks')[]
   /** Set where VS Data states an effect Praetorium cannot read, an unresolved block or a field it does not know. */
   unreadEffects?: true
+  /**
+   * Set where VS Data states no combat block but types a move, a Battle-shock test, a heal or a change to enemy units or core
+   * Stratagems: the simulator doesn't calculate the rule, but its record is no gap.
+   */
+  statesElsewhere?: true
+  /**
+   * The units a Stratagem without a combat block is for, by its typed target, where all it does is done by or to the unit it
+   * targets: the simulator offers it to no other.
+   */
+  stratagemTarget?: CombatTarget
 }
 
 export type WeaponAbilityGrant = { keyword: string; recipients: string; exclusions?: string; profileTypes: string[] }

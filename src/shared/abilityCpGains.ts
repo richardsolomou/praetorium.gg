@@ -2,6 +2,7 @@ import {
   CLAIM_CP_GAINS_MAX,
   CP_GAINS_MAX,
   EVENT_CP_GAINS_MAX,
+  mergedClaims,
   type FrozenClaimCpGain,
   type FrozenCpGain,
   type FrozenEventCpGain,
@@ -25,17 +26,17 @@ import { vsOnlyArmyRules } from './vsOnlySheet'
 type GainRoster = { catalogueId: string; detachmentIds: readonly string[]; picks: readonly RosterPick[] }
 
 /**
- * What one pick freezes of the CP its abilities gain, the names of those whose gain a roll, an event or a choice decides
- * (`claims`), and the alert keys of the army rules among them only a Warlord gains by.
+ * What one pick freezes of the CP its abilities gain, those whose gain a roll, an event or a choice decides (`claims`),
+ * and the alert keys of the army rules among them only a Warlord gains by.
  */
-export type PickCpGains = { gains: FrozenCpGain[]; claims: string[]; warlordArmyRules: string[]; warlord: boolean }
+export type PickCpGains = { gains: FrozenCpGain[]; claims: FrozenClaimCpGain[]; warlordArmyRules: string[]; warlord: boolean }
 
 /**
  * Each pick's typed CP gains, by its place in the list: the `cpGain` of every VS Data record a pick holds. A pick holds
  * the abilities VS Data's links give it (`vsHeldAbilities`), the army rules its sheet lists (`vsOnlyArmyRules`), and a
  * `shared.*` record VS Data names its unit in, as Strategic Commander is one record for every unit with it. Words never decide it, and a pick no typed link proves holds nothing. Each record freezes once
- * a pick. A record whose `cpGain` VS Data leaves unresolved (`cpGainClaim`) is held the same way, by name, for its side to
- * claim.
+ * a pick. A record whose gain a roll, an event or a choice decides (`cpGainClaim`) is held the same way, by name, for its
+ * side to claim; one that also comes at a fixed moment is held both ways.
  */
 export const pickCpGains = (loaded: LoadedCatalogue, roster: GainRoster): Map<number, PickCpGains> => readCpGains(loaded, roster).found
 
@@ -91,16 +92,14 @@ function readCpGains(loaded: LoadedCatalogue, roster: GainRoster, recordsOf = he
     if (!held) continue
     const seen = new Set<string>()
     const gains: FrozenCpGain[] = []
-    const claims: string[] = []
+    const claims: FrozenClaimCpGain[] = []
     const warlordArmyRules: string[] = []
     for (const { record, name, kind } of held) {
-      const { cpGain: gain, cpGainClaim: claim } = facts[record] ?? {}
+      const { cpGain: gain, cpGainClaim: claim, cpGainTerms: terms } = facts[record] ?? {}
       if ((!gain && !claim) || seen.has(record)) continue
       seen.add(record)
-      if (!gain) {
-        claims.push(name)
-        continue
-      }
+      if (claim) claims.push({ ability: name, ...(terms ? { terms } : {}) })
+      if (!gain) continue
       gains.push({ ability: name.slice(0, ROSTER_NAME_MAX_LENGTH), ...gain })
       if (gain.condition === 'warlord' && kind === 'faction') warlordArmyRules.push(reminderKey({ kind, name }))
     }
@@ -124,7 +123,7 @@ function* detachmentRules(loaded: LoadedCatalogue, roster: Pick<GainRoster, 'cat
  * The CP the rules of the Detachments a list buys gain each time an event happens, as Heroes of Legend's for completing an
  * Oath's Deed: the `cpGain` of each rule VS Data gives the Detachment, read by the rule's own ID (`vsDetachmentRules`),
  * never by its card's words, one per rule. A rule's gain at a fixed moment has no holder in the army to reach that moment
- * with, so it is left out, and an `{ unresolved }` one is claimed by name instead (`detachmentClaimCpGains`).
+ * with, so it is claimed by name instead, as an `{ unresolved }` one is (`detachmentClaimCpGains`).
  */
 export function detachmentEventCpGains(
   loaded: LoadedCatalogue,
@@ -138,15 +137,25 @@ export function detachmentEventCpGains(
   return gains.slice(0, EVENT_CP_GAINS_MAX)
 }
 
-/** The names of the Detachment rules a list buys whose `cpGain` VS Data leaves unresolved (`cpGainClaim`), one per rule. */
+/**
+ * The Detachment rules a list buys whose gain a roll, an event or a choice decides (`cpGainClaim`), one per rule, and those
+ * at a fixed moment, which no unit holds to be asked about at.
+ */
 const detachmentClaimCpGains = (loaded: LoadedCatalogue, roster: Pick<GainRoster, 'catalogueId' | 'detachmentIds'>) =>
-  [...detachmentRules(loaded, roster)].flatMap(({ ability, facts }) => (facts?.cpGainClaim ? [ability] : []))
+  [...detachmentRules(loaded, roster)].flatMap(({ ability, facts }) =>
+    facts?.cpGainClaim || facts?.cpGain
+      ? [{ ability, ...(facts.cpGainTerms || facts.cpGain ? { terms: facts.cpGainTerms ?? facts.cpGain } : {}) }]
+      : [],
+  )
 
 /** The claims a list freezes, its Detachments' rules first and then its picks' abilities in list order, one per name. */
-function claimCpGains(detachmentClaims: readonly string[], picks: ReadonlyMap<number, PickCpGains>): FrozenClaimCpGain[] {
+function claimCpGains(detachmentClaims: readonly FrozenClaimCpGain[], picks: ReadonlyMap<number, PickCpGains>): FrozenClaimCpGain[] {
   const byPick = [...picks].toSorted(([left], [right]) => left - right).flatMap(([, held]) => held.claims)
-  const names = [...detachmentClaims, ...byPick].map((name) => name.slice(0, ROSTER_NAME_MAX_LENGTH).trim()).filter(Boolean)
-  return [...new Set(names)].slice(0, CLAIM_CP_GAINS_MAX).map((ability) => ({ ability }))
+  const named = [...detachmentClaims, ...byPick].map((claim) => ({
+    ...claim,
+    ability: claim.ability.slice(0, ROSTER_NAME_MAX_LENGTH).trim(),
+  }))
+  return mergedClaims(named.filter((claim) => claim.ability)).slice(0, CLAIM_CP_GAINS_MAX)
 }
 
 /**

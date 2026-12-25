@@ -1194,3 +1194,150 @@ it('leaves no uncalculated reading beside a weapon upgrade, whose own line holds
   // One VS Data holds back may do more than the gain, so it stays uncalculated.
   expect(textFactsOfVsData({ weaponUpgrade, combat: { unresolved: 'Not read' } }).combat).not.toBeNull()
 })
+
+// What VS Data types of a CP gain since vs-data#551. One the battle can't tell stays a claim, so a rule VS Data left
+// unresolved before keeps the claim it had; only one that comes by itself at a fixed moment is asked about alone.
+it('keeps a CP gain a roll, an event or a condition decides for its side to claim, with what decides it', () => {
+  const read = (cpGain: object) => {
+    const { cpGain: asked, cpGainEvent, cpGainClaim, cpGainTerms, reminder } = textFactsOfVsData({ cpGain })
+    return { asked, event: cpGainEvent?.event, claim: cpGainClaim, terms: cpGainTerms, reminder: reminder?.timings }
+  }
+  const ends = { moment: 'phase-end', phase: 'command', turn: 'your-turn' }
+  const timing = { at: 'phase-end', phase: 'command', turn: 'own' }
+  const needs = { roll: { min: 4, bonus: 1 }, conditional: true }
+  expect([
+    read({ timing, condition: 'on-battlefield' }),
+    read({ timing, ...needs }),
+    read({ when: { phase: 'command', turn: 'own' }, roll: { min: 7, dice: 2 } }),
+    read({ event: 'stratagem-target', subject: 'friendly', withinInches: 6, recipientKeywords: ['GROT'], roll: { min: 5 } }),
+    read({ event: 'enemy-model-destroyed', subject: 'bearer', targetKeywords: ['CHARACTER'] }),
+    read({ event: 'oath-deed-completed' }),
+  ]).toEqual([
+    { asked: { timing: ends, condition: 'on-battlefield' } },
+    { asked: { timing: ends, ...needs }, claim: true, terms: { timing: ends, ...needs } },
+    {
+      claim: true,
+      terms: { during: { phase: 'command', turn: 'your-turn' }, roll: { min: 7, dice: 2 } },
+      reminder: [{ moment: 'phase-start', phase: 'command', turn: 'your-turn' }],
+    },
+    { claim: true, terms: { event: 'stratagem-target', subject: 'friendly', withinInches: 6, recipients: ['GROT'], roll: { min: 5 } } },
+    { claim: true, terms: { event: 'enemy-model-destroyed', subject: 'bearer', targets: ['CHARACTER'] } },
+    { event: 'oath-deed-completed' },
+  ])
+})
+
+// Forms of vs-data#550 and #551 no screen shows yet: each is read whole, and reminds of the phase it names.
+it('reads the newer heals, Battle-shock tests and moves, with the phase each names', () => {
+  const heal = { kind: 'model', wounds: 'all', to: 'bearer', conditional: true }
+  const read = (block: Record<string, unknown>) => {
+    const { unreadEffects, statesElsewhere, reminder } = textFactsOfVsData(block)
+    return [unreadEffects, statesElsewhere, reminder?.timings.map(({ moment, phase, turn }) => [moment, phase, turn].join(' '))]
+  }
+  expect([
+    read({ heals: { entries: [{ ...heal, when: { phase: 'fight', turn: 'any', end: true } }] } }),
+    read({ heals: { entries: [{ ...heal, after: 'enemy-model-destroyed', excludedTargetKeywords: ['PSYKER'] }] } }),
+    read({ battleShock: { tests: [{ to: 'within', withinInches: 12, visible: true, when: { phase: 'shooting', turn: 'own' } }] } }),
+    read({ battleShock: { tests: [{ to: 'hit', weapon: 'Tremor Shells', after: 'shooting', conditional: true }] } }),
+    read({ movement: [{ kind: 'fight-move', to: 'unit', moves: ['pile-in'], distance: 6 }] }),
+    read({
+      movement: [
+        {
+          kind: 'extra-move',
+          to: 'unit',
+          move: 'normal',
+          distance: { dice: 1, sides: 6, bonus: 0 },
+          distanceInstead: { distance: 6, conditions: [{ kind: 'stated' }] },
+          when: 'stratagem-used',
+        },
+      ],
+    }),
+    read({ enemyChanges: [{ units: 'selected', withinInches: 12, after: 'stratagem-used', lasts: 'phase', changes: { charge: -1 } }] }),
+    read({ coreStratagems: [{ stratagem: 'fire-overwatch', target: 'enemy', denied: true, lasts: 'turn' }] }),
+  ]).toEqual([
+    [undefined, true, ['phase-end fight either']],
+    [undefined, true, undefined],
+    [undefined, true, ['phase-start shooting your-turn']],
+    [undefined, true, ['phase-end shooting your-turn']],
+    [undefined, true, ['phase-start fight either']],
+    [undefined, true, undefined],
+    [undefined, true, undefined],
+    [undefined, true, undefined],
+  ])
+  // Two moments can't both be when a test is taken, nor two distances how far a unit piles in.
+  const both = { to: 'engaged', after: 'fighting', when: { phase: 'fight', turn: 'any' } }
+  expect(vsDataEffectBlocksSchema.shape.battleShock.safeParse({ tests: [both] }).success).toBe(false)
+  const move = { kind: 'fight-move', to: 'unit', moves: ['pile-in'], distance: 6, add: 3 }
+  expect(vsDataEffectBlocksSchema.shape.movement.safeParse([move]).success).toBe(false)
+})
+
+// A Stratagem's destroyed models that fight (vs-data#550), even where its record says no attack changes: off until the
+// player uses it, for the units it can target, on the roll the unit's keywords or the player's pick give.
+it('works out what a Stratagem lets destroyed models do, for the units it can be used on', () => {
+  const entry = { kind: 'after-destroyed', attack: 'fight', to: 'unit', when: 'after-attacker', lasts: 'phase', roll: { min: 4 } }
+  const target = { keywords: ['HERETIC ASTARTES'], anyOf: [{ keywords: ['INFANTRY'] }, { keywords: ['MOUNTED'] }] }
+  const read = (extra: object, stratagemTarget: object | undefined = target) =>
+    textFactsOfVsData({ extraAttacks: [{ ...entry, ...extra }], combat: null, ...(stratagemTarget ? { stratagemTarget } : {}) })
+  const choices = (facts: ReturnType<typeof read>, keywords: string[]) => {
+    const rule = { id: 's', name: 'S', source: '1 CP', description: '', scope: 'stratagem' as const, phases: ['melee' as const], keywords }
+    const { compiled } = combatReadingFor(facts.combat!, rule)!
+    return [compiled!.defaultChoice, ...compiled!.choices.map(({ label }) => label)]
+  }
+  const instead = (condition: object) => ({ rollInstead: { min: 3, conditions: [condition] } })
+  const khorne = read(instead({ kind: 'for-units', keywords: ['KHORNE'] }))
+  const usual = 'Destroyed models fight on 4+, once the attackers finish'
+  const better = 'Destroyed models fight on 3+, once the attackers finish'
+
+  expect(khorne.combat!.judging.target).toEqual({
+    allowed: [
+      ['heretic astartes', 'infantry'],
+      ['heretic astartes', 'mounted'],
+    ],
+    excluded: [],
+  })
+  expect([choices(khorne, ['INFANTRY']), choices(khorne, ['INFANTRY', 'KHORNE'])]).toEqual([
+    [0, usual],
+    [0, better],
+  ])
+  expect(choices(read(instead({ kind: 'own-status', status: 'RILED UP' })), [])).toEqual([0, usual, `This unit is riled up · ${better}`])
+  // Some models' own roll, a target VS Data doesn't type and an answer to an enemy's shooting stay listed.
+  const shot = textFactsOfVsData({
+    extraAttacks: [{ kind: 'reaction', attack: 'shoot', to: 'unit', after: 'stratagem-used', onlyTriggering: true }],
+    combat: null,
+  })
+  const listed = [read(instead({ kind: 'for-models', keywords: ['CHARACTER'] })), read({}, { unresolved: 'Not typed.' }), shot]
+  expect(listed.map((facts) => [facts.uncalculated, facts.combat, actsOutsideCombat(facts)])).toEqual(listed.map(() => [true, null, false]))
+})
+
+// A Stratagem without a combat block has only its record's target to say which units it is for (vs-data#550).
+it('gives a Stratagem its target’s units where all it does is done by or to that unit', () => {
+  const scouts = { keywords: ['PHOBOS'], excludedKeywords: ['MONSTER'] }
+  const move = { kind: 'extra-move', to: 'unit', move: 'normal', distance: 6, when: 'stratagem-used' }
+  const units = (movement: object[], stratagemTarget: object = scouts, beside: object = {}) =>
+    textFactsOfVsData({ movement, stratagemTarget, ...beside }).stratagemTarget
+  expect([
+    units([move]),
+    units([move], { oneOf: [scouts, { keywords: ['WYCHES'] }] }),
+    units([move], { count: 1 }),
+    units([{ ...move, move: 'embark' }]),
+    units([{ ...move, to: 'friendly', withinInches: 6 }]),
+    units([move], scouts, { combat: { unresolved: 'Not read.' } }),
+    units([move], scouts, { targeting: { unresolved: 'Not read.' } }),
+    units([move], { unresolved: 'Not typed.' }),
+  ]).toEqual([
+    { allowed: [['phobos']], excluded: ['monster'] },
+    { allowed: [['phobos'], ['wyches']], excluded: [] },
+    { allowed: [], excluded: [] },
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+  ])
+  const heals = { entries: [{ kind: 'model', wounds: 1, to: 'friendly', when: { phase: 'command', turn: 'own' } }] }
+  expect(units([move], scouts, { heals })).toBeUndefined()
+  // A target the reader can't read is never one that names no keyword, which any unit answers.
+  const unread = [{ oneOf: [{ unresolved: 'Not typed.' }, scouts] }, { oneOf: [{ oneOf: [scouts] }, scouts] }, { anyOf: [] }]
+  const enemies = [{ side: 'enemy', ...scouts }, { oneOf: [scouts, { side: 'enemy', keywords: ['WYCHES'] }] }]
+  const read = [...unread, ...enemies].filter((target) => units([move], target))
+  expect(read).toEqual([])
+})

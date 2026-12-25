@@ -1,7 +1,7 @@
 import { BellRing } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import type { CpGainCondition } from '../../../core/abilityCp'
+import type { CpGainCondition, CpGainRoll } from '../../../core/abilityCp'
 import type { DueCpGain } from '../../../core/battle'
 import { DialogBody, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { DropdownMenuItem } from '../../components/Menu'
@@ -17,6 +17,9 @@ const CONDITION_HINTS: Record<CpGainCondition, string> = {
   'on-battlefield': 'Available while this unit is on the battlefield.',
   warlord: 'Available while this unit is your Warlord.',
 }
+
+const rollHint = ({ min, dice, bonus }: CpGainRoll) =>
+  `Roll ${dice ? `${dice}D6` : 'a D6'} first: a ${min}+ gains the CP.${bonus ? ` Its rule says when to add ${bonus}.` : ''}`
 
 /** The dismissal key a side's typed CP gain is skipped under, kept with the battle's reminder dismissals. */
 export const cpGainDismissalKey = (side: number, ability: string) => `cp-gain|${side}|${ability}`
@@ -40,7 +43,11 @@ export function CpGainDialog({
   send: SendCommand
   onSkip: (scope: CpGainSkip) => void
 }) {
-  const hint = due.condition ? CONDITION_HINTS[due.condition] : null
+  const hints = [
+    due.condition ? CONDITION_HINTS[due.condition] : '',
+    due.roll ? rollHint(due.roll) : '',
+    due.conditional ? 'The rule has a condition to check first.' : '',
+  ].filter(Boolean)
   return (
     <BattlePromptDialog open minimizedLabel="Command point gain">
       <BattleDialogContent showCloseButton={false}>
@@ -55,7 +62,11 @@ export function CpGainDialog({
           <article className="phone-bleed border-y border-edge bleed-px-0 py-3">
             <h3 className="text-sm font-semibold text-bone">{due.ability}</h3>
             <p className="mt-0.5 text-xs text-dim">{due.unit}</p>
-            {hint ? <p className="mt-2 text-xs">{hint}</p> : null}
+            {hints.map((hint) => (
+              <p key={hint} className="mt-2 text-xs">
+                {hint}
+              </p>
+            ))}
           </article>
         </DialogBody>
 

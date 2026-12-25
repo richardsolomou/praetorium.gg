@@ -83,6 +83,7 @@ function loadedRelease() {
       rule(`host.test.${profile}`, name, { cpGain }, profile === 'unproven' ? [] : [`bsdata.${profile}`]),
     ),
     rule('host.test.cunning', 'Labyrinthine Cunning', { cpGain: { unresolved: 'the player chooses the CP' } }),
+    rule('host.test.vigilance', 'Ceaseless Vigilance', { cpGain: { timing: { at: 'round-start' } } }),
   ])
   return onRoster(
     bookOf({
@@ -103,7 +104,10 @@ function loadedRelease() {
             unit: { 'host.warrior': definition('Warrior', { faction: 'host', keywords: [], sizes: [1] }) },
             model: { 'host.warrior.model': definition('Warrior', { unit: 'host.warrior', min: 1, max: 1, wargear: {} }) },
             detachment: {
-              'host.companions': definition('Companions', { faction: 'host', rules: ['host.test.oath', 'host.test.cunning'] }),
+              'host.companions': definition('Companions', {
+                faction: 'host',
+                rules: ['host.test.oath', 'host.test.cunning', 'host.test.vigilance'],
+              }),
             },
           },
         },
@@ -113,16 +117,26 @@ function loadedRelease() {
         () => undefined,
       ),
       facts,
-      abilities: { records, names: { 'host.test.oath': 'Heroes of Legend', 'host.test.cunning': 'Labyrinthine Cunning' } },
+      abilities: {
+        records,
+        names: {
+          'host.test.oath': 'Heroes of Legend',
+          'host.test.cunning': 'Labyrinthine Cunning',
+          'host.test.vigilance': 'Ceaseless Vigilance',
+        },
+      },
     },
   )
 }
 
-// As a VS-only Space Marine Captain's datasheet prints Transhuman Strategist, an army rule VS Data lists among the unit's
-// rules (`armyRules`) and not among its own abilities.
-it('freezes the CP gain of an army rule a unit only VS Data defines prints, as its sheet shows it', () => {
+/**
+ * The list of a VS-only Space Marine Captain holding a rule of each name with its `cpGain`, as a battle fields it, stored
+ * and read back as the log keeps it. His datasheet prints each as Transhuman Strategist, an army rule VS Data lists among
+ * the unit's rules (`armyRules`) and not among its own abilities.
+ */
+function captainAttach(held: Record<string, unknown>): Command {
   const captain = 'space-marines.test-captain'
-  const strategist = 'space-marines.transhuman-strategist'
+  const ids = Object.keys(held).map((name) => `space-marines.${name.toLowerCase().replaceAll(' ', '-')}`)
   const definition = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const loaded = vsOnlyCatalogue(
     vsOnlyLoaded({
@@ -134,7 +148,7 @@ it('freezes the CP gain of an army rule a unit only VS Data defines prints, as i
             factionKeywords: ['ADEPTUS ASTARTES'],
             keywords: ['CHARACTER', 'INFANTRY', 'ADEPTUS ASTARTES'],
             sizes: [1],
-            armyRules: [strategist],
+            armyRules: ids,
           }),
         },
         model: { [`${captain}.captain`]: definition('Test Captain', { unit: captain, min: 1, max: 1, wargear: {} }) },
@@ -146,7 +160,7 @@ it('freezes the CP gain of an army rule a unit only VS Data defines prints, as i
           units: [{ id: captain, name: 'Test Captain', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 80 }] }] }],
         },
       ],
-      rules: [rule(strategist, 'Transhuman Strategist', { cpGain: blocks.transhuman!.cpGain })],
+      rules: Object.entries(held).map(([name, cpGain], at) => rule(ids[at]!, name, { cpGain })),
     }),
   )
   const entryId = `vs:${captain}`
@@ -166,8 +180,11 @@ it('freezes the CP gain of an army rule a unit only VS Data defines prints, as i
       units: [{ key: '0-captain', entryId, name: 'Test Captain', points: 80, models: 1 }],
     },
   }
-  // Stored and read back as the log keeps it.
-  const command = commandSchema.parse(JSON.parse(JSON.stringify({ kind: 'attach-roster', roster: withFrozenCpGains(fielded, loaded) })))
+  return commandSchema.parse(JSON.parse(JSON.stringify({ kind: 'attach-roster', roster: withFrozenCpGains(fielded, loaded) })))
+}
+
+it('freezes the CP gain of an army rule a unit only VS Data defines prints, as its sheet shows it', () => {
+  const command = captainAttach({ 'Transhuman Strategist': blocks.transhuman!.cpGain })
   expect(reduceBattle(['alice'], [{ seq: 1, by: 'alice', at: 0, command }]).players[0]!.units[0]?.cpGains).toEqual([
     { ability: 'Transhuman Strategist', timing: { moment: 'round-start', phase: null, turn: 'either' }, condition: 'warlord' },
   ])
@@ -247,6 +264,38 @@ const companionsBattle = (attach: Command, ...after: [string, Command][]) =>
     [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
     ...after,
   )
+
+it('claims a gain VS Data types as it claimed it unresolved, with its terms, and asks about one at a fixed moment too', () => {
+  // Typed since vs-data#551: a roll each time a Stratagem targets its unit, and one at a fixed moment that needs a roll too.
+  const attach = captainAttach({
+    'Rolled Fortune': { unresolved: 'the CP needs a roll' },
+    'Command Uplink': { event: 'stratagem-target', subject: 'unit', roll: { min: 5 } },
+    'Coordinated Leadership': { timing: { at: 'phase-end', phase: 'command', turn: 'own' }, roll: { min: 4 } },
+  })
+  const state = reduceBattle(PLAYERS, companionsBattle(attach))
+  const ends = { moment: 'phase-end', phase: 'command', turn: 'your-turn' }
+  expect(claimAbilityCpGains(state, 0)).toEqual([
+    { ability: 'Rolled Fortune' },
+    { ability: 'Command Uplink', terms: { event: 'stratagem-target', subject: 'unit', roll: { min: 5 } } },
+    { ability: 'Coordinated Leadership', terms: { timing: ends, roll: { min: 4 } } },
+  ])
+  expect(state.players[0]!.units[0]!.cpGains).toContainEqual({ ability: 'Coordinated Leadership', timing: ends, roll: { min: 4 } })
+  expect(validate(state, ALICE, { kind: 'adjust-cp', delta: 1, claim: 'Command Uplink' })).toBeNull()
+  // Terms a later version words leave the claim, never the list, out of reach of this one.
+  const later = JSON.parse(JSON.stringify(attach).replaceAll('stratagem-target', 'a-later-event').replaceAll('"min":4', '"min":"later"'))
+  const read = reduceBattle(PLAYERS, companionsBattle(commandSchema.parse(later)))
+  expect(claimAbilityCpGains(read, 0).slice(1)).toEqual([{ ability: 'Command Uplink' }, { ability: 'Coordinated Leadership' }])
+  expect(read.players[0]!.units[0]!.cpGains).toContainEqual({ ability: 'Coordinated Leadership', timing: ends })
+})
+
+// No unit holds a Detachment's rule, so none is asked about its moment.
+it('claims a Detachment rule’s gain at a fixed moment by name, as it claims one a choice decides', () => {
+  const state = reduceBattle(PLAYERS, companionsBattle(companionsAttach(true)))
+  expect(claimAbilityCpGains(state, 0)).toEqual([
+    { ability: 'Labyrinthine Cunning' },
+    { ability: 'Ceaseless Vigilance', terms: { timing: { moment: 'round-start', phase: null, turn: 'either' } } },
+  ])
+})
 
 // As an older server stores the list, and an older client reads a newer log, with no claims frozen.
 it('folds a log without frozen claims as before, a claim logged against one still crediting its 1 CP', () => {

@@ -2,6 +2,7 @@ import { memo } from 'react'
 import { EllipsisVertical } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { cpGainTermsWords } from '../../../core/abilityCp'
 import { MAX_EXEMPT_CP } from '../../../core/battle'
 import { DropdownMenuItem, MenuSection } from '../../components/Menu'
 import { cn } from '@/lib/utils'
@@ -241,7 +242,7 @@ export function GainCp({ side, pending, send, className }: Pick<Props, 'side' | 
   const events = side.eventCpGains
   const claims = side.claimCpGains
   const named = events.length > 0 || claims.length > 0
-  const claim = (name: string, field: 'ability' | 'claim', hint?: string) => (
+  const claim = (name: string, field: 'ability' | 'claim', hint?: string, terms?: string) => (
     <DropdownMenuItem
       key={name}
       disabled={pending || !side.canGainCp}
@@ -250,7 +251,10 @@ export function GainCp({ side, pending, send, className }: Pick<Props, 'side' | 
         send({ kind: 'adjust-cp', delta: 1, playerId: side.captain.id, ...(field === 'claim' ? { claim: name } : { ability: name }) })
       }
     >
-      Gain 1 CP from {name}
+      <span className="min-w-0">
+        Gain 1 CP from {name}
+        {terms ? <span className="block text-xs text-dim">{terms}</span> : null}
+      </span>
     </DropdownMenuItem>
   )
   return (
@@ -281,7 +285,14 @@ export function GainCp({ side, pending, send, className }: Pick<Props, 'side' | 
               ) : null}
               {claims.length ? (
                 <MenuSection label="Roll, event or choice">
-                  {claims.map((gain) => claim(gain.ability, 'claim', 'Check the rule: a roll, an event or a choice decides this CP'))}
+                  {claims.map((gain) =>
+                    claim(
+                      gain.ability,
+                      'claim',
+                      'Check the rule: a roll, an event or a choice decides this CP',
+                      gain.terms && cpGainTermsWords(gain.terms),
+                    ),
+                  )}
                 </MenuSection>
               ) : null}
               <MenuSection label="Exempt from the limit">{exempt}</MenuSection>

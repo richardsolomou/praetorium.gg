@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { combatRuleRecord } from '../core/combatRules'
+import { combatRuleChoices, combatRuleDefault, combatRuleRecord } from '../core/combatRules'
 import type { CombatFacts } from '../core/combatReading'
 import { bookOf, categories } from './catalogue.fixtures'
 import type { LoadedRules } from '../shared/rules'
@@ -66,7 +66,7 @@ describe("the rules a list's army, its bought Detachment and their Stratagems br
           [gladiusTaskForce.id]: record('Gladius Task Force', {
             faction: army,
             rules: [ruleOf('agenda'), ruleOf('muster'), ruleOf('brood')],
-            stratagems: [ruleOf('volley'), ruleOf('feint'), ruleOf('withdraw'), ruleOf('ambush')],
+            stratagems: ['volley', 'feint', 'withdraw', 'ambush', 'snare', 'defiance', 'vow', 'dash'].map(ruleOf),
           }),
         },
       },
@@ -89,8 +89,17 @@ describe("the rules a list's army, its bought Detachment and their Stratagems br
   // Oath, Muster and Withdraw act wholly outside a fight, Feint's record holds no facts yet, and Ambush's holds its combat
   // block back. Of the core Stratagems, Rapid Ingress's record writes no combat, and nor does Fire Overwatch's, which shoots
   // all the same. Brood fights,
-  // but only under another Army Faction than this list's.
+  // but only under another Army Faction than this list's. Snare only slows an enemy unit. Defiance lets this squad's
+  // destroyed models fight, though its record says it changes no attack, and Vow only a unit this squad is not, as Dash
+  // moves only such a unit.
   const outside = textFactsOfVsData({ combat: null })
+  const slowed = { units: 'selected', withinInches: 12, after: 'stratagem-used', lasts: 'phase', changes: { move: -2 } }
+  const stays = (keywords: string[]) =>
+    textFactsOfVsData({
+      combat: null,
+      extraAttacks: [{ kind: 'after-destroyed', attack: 'fight', to: 'unit', when: 'with-unit', lasts: 'phase', roll: { min: 4 } }],
+      stratagemTarget: { count: 1, keywords },
+    })
   const vsRoster = released.vsRoster!
   const loaded = vsOnlyProfiled({
     ...released,
@@ -105,6 +114,13 @@ describe("the rules a list's army, its bought Detachment and their Stratagems br
         [`ability:${ruleOf('volley')}`]: shooting,
         [`ability:${ruleOf('withdraw')}`]: outside,
         [`ability:${ruleOf('ambush')}`]: textFactsOfVsData({ combat: { unresolved: 'Not read yet.' } }),
+        [`ability:${ruleOf('snare')}`]: textFactsOfVsData({ enemyChanges: [slowed], stratagemTarget: { keywords: ['INFANTRY'] } }),
+        [`ability:${ruleOf('defiance')}`]: stays(['INFANTRY']),
+        [`ability:${ruleOf('vow')}`]: stays(['TERMINATOR']),
+        [`ability:${ruleOf('dash')}`]: textFactsOfVsData({
+          movement: [{ kind: 'extra-move', to: 'unit', move: 'normal', distance: 6, when: 'stratagem-used' }],
+          stratagemTarget: { keywords: ['TERMINATOR'] },
+        }),
         'ability:core.command-re-roll': shooting,
         'ability:core.rapid-ingress': textFactsOfVsData({}),
       },
@@ -119,6 +135,10 @@ describe("the rules a list's army, its bought Detachment and their Stratagems br
           [ruleOf('feint')]: 'Feint',
           [ruleOf('withdraw')]: 'Withdraw',
           [ruleOf('ambush')]: 'Ambush',
+          [ruleOf('snare')]: 'Snare',
+          [ruleOf('defiance')]: 'Defiance',
+          [ruleOf('vow')]: 'Vow',
+          [ruleOf('dash')]: 'Dash',
         },
       },
     },
@@ -166,6 +186,8 @@ describe("the rules a list's army, its bought Detachment and their Stratagems br
       ['Volley', '1 CP'],
       ['Feint', 'Stratagem'],
       ['Ambush', 'Stratagem'],
+      ['Snare', 'Stratagem'],
+      ['Defiance', 'Stratagem'],
       ['Command Re-roll', '1 CP'],
       ['Fire Overwatch', '1 CP'],
     ]))
@@ -179,6 +201,17 @@ describe("the rules a list's army, its bought Detachment and their Stratagems br
     const read = fought()
     const feint = read.find((rule) => rule.name === 'Feint')
     expect([feint?.phases, combatRuleRecord([read], {}).unsupported.includes('Feint')]).toEqual([['ranged', 'melee'], true])
+  })
+
+  it('offers a Stratagem that lets destroyed models fight, off until the player uses it, and lists one that only slows an enemy', () => {
+    const read = fought()
+    const defiance = read.find((rule) => rule.name === 'Defiance')!
+    expect([combatRuleDefault(defiance), combatRuleChoices(defiance).map(({ label }) => label), defiance.phases]).toEqual([
+      0,
+      ['Destroyed models fight on 4+, as their unit does'],
+      ['melee'],
+    ])
+    expect(combatRuleRecord([read], {}).unsupported).toContain('Snare')
   })
 
   it('marks Feint, whose record holds no facts, as unrecorded, but not Ambush, whose record holds its combat back', () =>

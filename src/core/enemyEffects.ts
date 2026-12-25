@@ -9,7 +9,7 @@ type EnemyChange = Narrowed & {
   visible?: true
   select?: 'one'
   when?: { phase: 'command' | 'movement' | 'shooting' | 'charge' | 'fight'; turn: 'own' | 'opponent' | 'any' }
-  after?: 'shooting' | 'fighting'
+  after?: 'shooting' | 'fighting' | 'stratagem-used'
   weapon?: string
   roll?: { min: number }
   lasts?: 'phase' | 'turn' | 'next-own-turn' | 'next-own-movement-phase' | 'next-own-shooting-phase' | 'next-opponent-turn-end'
