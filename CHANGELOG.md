@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.373.0 (2026-12-25)
+
+### Minor Changes
+
+- 722b218: [battles] The **⋮** beside **+1 CP** says when each rule gives its CP and what to roll, and an ability that needs a roll at a fixed moment tells you the roll when the battle asks about it.
+- 722b218: [simulator] Stratagems that let destroyed models fight show what they do to the attackers once you turn them on for the defender.
+
 ## 0.372.0 (2026-12-25)
 
 ### Minor Changes
