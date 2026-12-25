@@ -1,6 +1,6 @@
 import { downloadOfflineAppAtOnce, waitForOfflineApp } from './offline'
 import { PHONE, desktopContext, buildFaction, openSetupPart } from './account'
-import { expect, test, type Locator, type Page } from './test'
+import { expect, test, type Page } from './test'
 import { add, expectNoHorizontalOverflow } from './builder.harness'
 import { screenshot } from './screenshots'
 
@@ -13,13 +13,13 @@ test('Custodes codex presentation', async ({ page, context }) => {
   await page.goto('/rosters/new')
   await buildFaction(page, 'Adeptus Custodes')
   let setup = await openSetupPart(page, 'Detachments')
-  await expectSetup(setup)
+  await expectSetup(page)
   await setup.getByRole('button', { name: 'Select Aquilan Shield', exact: true }).click()
   for (const viewport of [desktopContext.viewport, phone]) {
     await page.setViewportSize(viewport)
     // Its sheet on a phone is another element than the popover, holding the same choice.
     setup = await openSetupPart(page, 'Detachments')
-    if (viewport === phone) await expectSetup(setup)
+    if (viewport === phone) await expectSetup(page)
     await screenshot(page, `custodes-setup-${viewport.width}.png`)
   }
   await page.setViewportSize(desktopContext.viewport)
@@ -121,8 +121,8 @@ const storedPick = (page: Page) =>
         | undefined,
   )
 
-async function expectSetup(setup: Locator) {
-  await expect(setup.locator('[data-faction-mark]')).toHaveCSS('background-color', 'rgb(191, 155, 48)')
+async function expectSetup(page: Page) {
+  await expect(page.locator('[data-slot="roster-setup-bar"] [data-faction-mark]')).toHaveCSS('background-color', 'rgb(191, 155, 48)')
 }
 
 async function expectLoadout(page: Page) {

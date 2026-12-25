@@ -116,7 +116,6 @@ test('Prosecutor Squad fixed weapons remain visible through resizing, reload and
   const name = 'Prosecutor Squad'
   await page.setViewportSize({ width: 1440, height: 900 })
   await addFromDatasheet(page, '/factions/adeptus-custodes/datasheets/prosecutor-squad')
-  await createFromSetup(page, 'Aquilan Shield')
   const card = page.locator(`[data-unit="${name}"]`)
   await card.getByRole('button', { name, exact: true }).click()
   // Building, each carried weapon is a row with its count; reading, its profile is headed with it.
@@ -151,7 +150,6 @@ test(`Eradicator melta profiles remain visible through reload and view`, async (
   // As its source spells it: BSData's Eradicator Squad with Melta Rifles, VS Data's with melta rifles.
   const name = await addFromDatasheet(page, '/factions/space-marines/datasheets/eradicator-squad-with-melta-rifles')
   expect(name).toMatch(/^Eradicator Squad with melta rifles$/i)
-  await createFromSetup(page, 'Assault Brethren')
   const card = page.locator(`[data-unit="${name}"]`)
   await card.getByRole('button', { name, exact: true }).click()
   const rifles = page.getByRole('listitem', { name: /Melta rifle/i }).first()
