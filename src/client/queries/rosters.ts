@@ -28,8 +28,8 @@ import {
   discoverPlayedArmies,
   discoverTournamentLists,
   discoverTrendingRosters,
-  topFourUnitCounts,
-  topFourUnitLists,
+  topFinishUnitCounts,
+  topFinishUnitLists,
   tournamentListComparison,
   winningList,
   tournamentLists,
@@ -133,7 +133,7 @@ export const discoverCountsQuery = (filter: DiscoverCountsFilter) =>
   })
 
 /**
- * Recent tournament placings whose lists import cleanly, a page at a time, newest event first; null lists while the server
+ * Recent tournament finishes whose lists import cleanly, a page at a time, newest event first; null lists while the server
  * is still reading them. The first page also holds the filters' choices and counts, over every list.
  */
 export const tournamentListsQuery = (search: WinningSearch) => {
@@ -196,19 +196,19 @@ export const TOURNAMENT_LIST_SOURCES = [
   { name: 'Mini Headquarters', url: 'https://miniheadquarters.com/tournaments/individual/' },
 ] as const
 
-/** How many of a faction's top-four lists field each datasheet; null while the server is still reading them. */
-export const topFourUnitCountsQuery = (catalogueId: string) =>
+/** How many of a faction's top finishes field each datasheet; null while the server is still reading them. */
+export const topFinishUnitCountsQuery = (catalogueId: string) =>
   queryOptions({
-    queryKey: ['top-four-unit-counts', catalogueId],
-    queryFn: () => topFourUnitCounts({ data: { catalogueId } }),
+    queryKey: ['top-finish-unit-counts', catalogueId],
+    queryFn: () => topFinishUnitCounts({ data: { catalogueId } }),
     staleTime: SSR_STALE_TIME,
   })
 
-/** A faction's top-four lists that field one datasheet, newest first; null while the server is still reading them. */
-export const topFourUnitListsQuery = (catalogueId: string, entryId: string) =>
+/** A faction's top finishes that field one datasheet, newest first; null while the server is still reading them. */
+export const topFinishUnitListsQuery = (catalogueId: string, entryId: string) =>
   queryOptions({
-    queryKey: ['top-four-unit-lists', catalogueId, entryId],
-    queryFn: () => topFourUnitLists({ data: { catalogueId, entryId } }),
+    queryKey: ['top-finish-unit-lists', catalogueId, entryId],
+    queryFn: () => topFinishUnitLists({ data: { catalogueId, entryId } }),
     staleTime: SSR_STALE_TIME,
   })
 

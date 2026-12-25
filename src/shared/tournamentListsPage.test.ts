@@ -27,8 +27,7 @@ const lists = Array.from({ length: 60 }, (_, at) => {
     points: 2000,
     reportedPoints: null,
     problem: null,
-    placing: 1 + (at % 2),
-    record: '5–0',
+    record: `W5 L${at % 2} D0`,
     event: { name: 'Open', url: null, date: '2026-12-01', rounds: 5, players: 40, source: '40kstats' },
   } satisfies TournamentList
 })
@@ -45,7 +44,11 @@ it('pages the lists a filter keeps in order, and counts them all with the first 
     lists.filter(({ catalogueId }) => catalogueId === 'orks').map(({ id }) => id),
   )
   // The other faction's lists still count under the faction filter itself, and nowhere else.
-  expect(first.tally?.counts).toMatchObject({ faction: { orks: 40, necrons: 20 }, placing: { 1: 20, 2: 20 }, unit: { 'orks-unit': 40 } })
+  expect(first.tally?.counts).toMatchObject({
+    faction: { orks: 40, necrons: 20 },
+    record: { undefeated: 20, 'one-loss': 20 },
+    unit: { 'orks-unit': 40 },
+  })
   expect(first.choices).toEqual({
     detachments: [['war-horde', 'War Horde', ['orks']]],
     units: [['orks-unit', 'orks unit', ['orks']]],

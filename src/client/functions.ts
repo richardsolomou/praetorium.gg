@@ -253,10 +253,10 @@ export const playerBattles = (args: Parameters<typeof server.playerBattles>[0]) 
       )
     : cachedPage(playerBattlesKey(args.data.userId), args.data.before, () => server.playerBattles(args))
 export const winningList = (args: Parameters<typeof server.winningList>[0]) => server.winningList(args)
-export const topFourUnitCounts = (args: Parameters<typeof server.topFourUnitCounts>[0]) => server.topFourUnitCounts(args)
+export const topFinishUnitCounts = (args: Parameters<typeof server.topFinishUnitCounts>[0]) => server.topFinishUnitCounts(args)
 export const tournamentListComparison = (args: Parameters<typeof server.tournamentListComparison>[0]) =>
   server.tournamentListComparison(args)
-export const topFourUnitLists = (args: Parameters<typeof server.topFourUnitLists>[0]) => server.topFourUnitLists(args)
+export const topFinishUnitLists = (args: Parameters<typeof server.topFinishUnitLists>[0]) => server.topFinishUnitLists(args)
 export const standings = () => cachedRead(standingsKey(), () => server.standings())
 export const playerRosters = (args: Parameters<typeof server.playerRosters>[0]) =>
   cachedRead(playerRostersKey(args.data.userId), () => server.playerRosters(args))

@@ -19,8 +19,8 @@ export const DISCOVER_SOURCES = [
 ] as const
 
 export function discoverSources(search: DiscoverSearch) {
-  const { source, placing, players, result, against } = facetsOf(search, DISCOVER_FACETS)
-  const tournamentOnly = placing?.in.length || players?.in.length
+  const { source, record, players, result, against } = facetsOf(search, DISCOVER_FACETS)
+  const tournamentOnly = record?.in.length || players?.in.length
   const playedOnly = result?.in.length || against?.in.length
   return {
     community: facetMatches(source, ['community']) && !tournamentOnly && !playedOnly,
@@ -30,8 +30,8 @@ export function discoverSources(search: DiscoverSearch) {
 }
 
 export function tournamentFilter(search: DiscoverSearch, factions: IndexedFactions): TournamentDiscoveryFilter {
-  const { placing, players } = facetsOf(search, DISCOVER_FACETS)
-  return { ...discoveryFilter(search, factions), placing, players }
+  const { record, players } = facetsOf(search, DISCOVER_FACETS)
+  return { ...discoveryFilter(search, factions), record, players }
 }
 
 export function trendingFilters(search: DiscoverSearch, factions: IndexedFactions): TrendingFilters {
@@ -72,11 +72,11 @@ export const chosenFactionsOf = (filter: RosterDiscoveryFilter, factions: Indexe
 
 /** Every filter Discover's address holds, for counting what each choice would leave. */
 export function discoverCountsFilter(search: DiscoverSearch, factions: IndexedFactions): DiscoverCountsFilter {
-  const { source, placing, players } = facetsOf(search, DISCOVER_FACETS)
+  const { source, record, players } = facetsOf(search, DISCOVER_FACETS)
   return {
     ...playedFilter(search, factions),
     ...(source ? { source } : {}),
-    ...(placing ? { placing } : {}),
+    ...(record ? { record } : {}),
     ...(players ? { players } : {}),
   }
 }

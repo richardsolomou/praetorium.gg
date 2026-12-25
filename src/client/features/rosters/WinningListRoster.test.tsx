@@ -27,7 +27,6 @@ const found: Awaited<ReturnType<typeof winningList>> = {
     points: 90,
     reportedPoints: null,
     problem: null,
-    placing: 1,
     record: '5-0',
     event: { name: 'Grand Tournament', url: null, date: '2026-11-01', rounds: 5, players: null, source: '40kstats' },
   },

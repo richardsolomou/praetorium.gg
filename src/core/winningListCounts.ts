@@ -2,7 +2,7 @@ import { countedOutOf, countFacets } from './facetCounts'
 import { facetMatches, type Facet } from './listFilter'
 
 /** The Tournament lists tab's filters: detachments by slug, so one shared by several chapters is one choice; units by datasheet id. */
-export const WINNING_FACETS = ['faction', 'detachment', 'unit', 'disposition', 'placing', 'players', 'legality'] as const
+export const WINNING_FACETS = ['faction', 'detachment', 'unit', 'disposition', 'record', 'players', 'legality'] as const
 
 type WinningFacet = (typeof WINNING_FACETS)[number]
 export type WinningFilters = Partial<Record<WinningFacet, Facet>>

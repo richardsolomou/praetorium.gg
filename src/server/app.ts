@@ -146,7 +146,7 @@ export type App = {
   githubSponsors: GithubSponsorRefresh
   /** Stores a Ko-fi payment's supporter, then brings the Discord Supporter role up to date. */
   recordKofiSupporter: (supporter: KofiSupporter) => Promise<void>
-  /** Recent tournament placings whose lists import cleanly, cached from 40k Stats, Mini Headquarters, and Listhammer. */
+  /** Recent tournament finishes whose lists import cleanly, cached from 40k Stats, Mini Headquarters, and Listhammer. */
   winningLists: WinningListsStore
   /** Resolves after installed catalogue data has paid its one-time preparation cost, and rejects while it fails to load. */
   ready: () => Promise<void>

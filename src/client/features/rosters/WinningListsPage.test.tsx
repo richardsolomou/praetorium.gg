@@ -45,7 +45,6 @@ const list = (id: string, catalogueId: string) => ({
   points: 2000,
   reportedPoints: null,
   problem: null,
-  placing: 1,
   record: '5–0',
   event: { name: 'Open', url: null, date: '2026-12-01', rounds: 5, players: 40, source: '40kstats' },
 })

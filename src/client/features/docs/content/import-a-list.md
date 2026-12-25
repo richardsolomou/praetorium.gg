@@ -26,9 +26,9 @@ You can bring in several lists at once from these apps.
 
 ## Import a tournament list
 
-In [Rosters → Discover](/rosters?view=discover&source=tournament), choose **Tournament lists** under **Source** to see the published lists that Praetorium can import. Discover shows up to tenth place at tournaments with at least 16 players, and up to fourth place at smaller events. Each card shows the placing and record. A list that a points rise or rules change has made illegal stays discoverable, marked **Over limit** or **Not legal**, since it still shows what was winning before the change; its card says what the player reported it at. The trophies in the unit picker use top-four lists that are legal today. Many published lists leave out the Warlord. When that happens, the list takes the character that leaves it legal, or failing that the first one listed.
+In [Rosters → Discover](/rosters?view=discover&source=tournament), choose **Tournament lists** under **Source** to see the published lists that Praetorium can import. Discover shows every list those sites publish, whether it won or lost: the most from Mini Headquarters events, the undefeated and one-loss lists Listhammer collects, and the top four from 40k Stats. Each card shows the record as wins–losses, with draws last when there were any. A list that a points rise or rules change has made illegal stays discoverable, marked **Over limit** or **Not legal**, since it still shows what was winning before the change; its card says what the player reported it at. The trophies in the unit picker use lists that are legal today and went undefeated or lost one game, with at least three wins, at tournaments of 16 or more players. Many published lists leave out the Warlord. When that happens, the list takes the character that leaves it legal, or failing that the first one listed.
 
-1. Filter by faction, detachment, unit, placing, event size or legality, or search for a list, event or unit.
+1. Filter by faction, detachment, unit, record, event size or legality, or search for a list, event or unit.
 2. Choose a list to read it in full, unit by unit, without saving anything.
 3. Choose **Duplicate** to keep a copy as your own roster. It opens in the builder straight away.
 

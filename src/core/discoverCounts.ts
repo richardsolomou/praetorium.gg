@@ -23,7 +23,7 @@ export const discoverCountsSchema = rosterDiscoveryFilterSchema.extend({
   source: facetSchema,
   result: facetSchema,
   against: facetSchema,
-  placing: facetSchema,
+  record: facetSchema,
   players: facetSchema,
   ...periodFields,
 })
@@ -48,7 +48,7 @@ export const DISCOVER_COUNT_FACETS = [
   'points',
   'result',
   'against',
-  'placing',
+  'record',
   'players',
 ] as const
 type CountFacet = (typeof DISCOVER_COUNT_FACETS)[number]
@@ -73,7 +73,8 @@ export type DiscoverRow = {
   result?: string
   /** Opposing faction families. */
   against?: readonly string[]
-  placing?: number
+  /** A tournament list's `recordBand`. */
+  record?: readonly string[]
   /** `tournamentEventSize`. */
   players?: string
   /** Only a battle has a date the period filter reads. */
@@ -130,8 +131,8 @@ function valuesOf(
       return row.result ? [row.result] : []
     case 'against':
       return row.against ?? []
-    case 'placing':
-      return row.placing ? [String(row.placing)] : []
+    case 'record':
+      return row.record ?? []
     case 'players':
       return row.players ? [row.players] : []
   }
