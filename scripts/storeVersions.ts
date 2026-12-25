@@ -26,11 +26,15 @@ function token(header: object, claims: object, key: Parameters<typeof sign>[2]) 
   return `${content}.${sign('sha256', Buffer.from(content), key).toString('base64url')}`
 }
 
-/** Reads one JSON answer. A failure names only the address and status, so nothing from a request reaches the public log. */
+/**
+ * Reads one JSON answer, or nothing from an empty one. A failure names only the address and status, so nothing from a
+ * request reaches the public log.
+ */
 async function json(url: URL, init: RequestInit) {
   const response = await fetch(url, { ...init, signal: AbortSignal.timeout(30_000) })
   if (!response.ok) throw new Error(`${url.origin}${url.pathname} answered HTTP ${response.status}`)
-  return (await response.json()) as unknown
+  const body = await response.text()
+  return body ? (JSON.parse(body) as unknown) : undefined
 }
 
 const appStoreVersions = z.object({
@@ -89,7 +93,10 @@ const playReleases = z.object({
     .default([]),
 })
 
-/** The releases on every Play track, read without opening an edit, which would end one that is open. */
+/**
+ * The releases on every Play track, read without opening an edit, which would end one that is open. A track that cannot
+ * be read says so in its row and fails the step, so it never hides the others.
+ */
 async function androidReleases() {
   const account = z
     .object({ client_email: z.string(), private_key: z.string() })
@@ -112,7 +119,15 @@ async function androidReleases() {
       const url = new URL(
         `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${packageName}/tracks/${track}/releases`,
       )
-      const { releases } = playReleases.parse(await json(url, { headers: { authorization: `Bearer ${bearer}` } }))
+      let releases
+      try {
+        // Google answers 200 with an empty body for a track that holds no release.
+        releases = playReleases.parse((await json(url, { headers: { authorization: `Bearer ${bearer}` } })) ?? {}).releases
+      } catch (error) {
+        console.error(`Could not read the ${track} track: ${String(error)}`)
+        process.exitCode = 1
+        return [[track, 'not read', 'not read', 'not read']]
+      }
       return releases.length
         ? releases.map(({ releaseName, releaseLifecycleState, activeArtifacts }) => [
             track,

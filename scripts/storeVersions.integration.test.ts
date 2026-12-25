@@ -54,7 +54,9 @@ globalThis.fetch = async (input, init) => {
   }
   const track = /^\\/androidpublisher\\/v3\\/applications\\/gg\\.praetorium\\/tracks\\/(\\w+)\\/releases$/.exec(url.pathname)?.[1]
   if (method === 'GET' && url.host === 'androidpublisher.googleapis.com' && track) {
-    return bearer === 'play-token' ? answer(tracks[track] ? { releases: tracks[track] } : {}) : answer({}, 401)
+    if (bearer !== 'play-token' || tracks[track] === 'refused') return answer({}, 401)
+    // Google sends no body at all for a track without releases.
+    return tracks[track] ? answer({ releases: tracks[track] }) : new Response('')
   }
   return answer({}, 404)
 }
@@ -142,8 +144,20 @@ test('shows which version code each Google Play track holds', () => {
       ],
     },
   })
+  expect(run.status).toBe(0)
   expect(run.summary).toContain('| production | none | none | none |')
   expect(run.summary).toContain('| alpha | 1.6.3 | 301 | IN_REVIEW |\n| alpha | 1.6.2 | 299 | PUBLISHED |')
+})
+
+test('shows the other Google Play tracks when one cannot be read, and fails', () => {
+  const internal = [
+    { releaseName: '1.6.3', releaseLifecycleState: 'RELEASE_LIFECYCLE_STATE_PUBLISHED', activeArtifacts: [{ versionCode: 300 }] },
+  ]
+  const run = storeVersions('android', { tracks: { beta: 'refused', internal } })
+  expect(run.summary).toContain('| beta | not read | not read | not read |')
+  expect(run.summary).toContain('| internal | 1.6.3 | 300 | PUBLISHED |')
+  expect(run.stderr).toContain('Could not read the beta track')
+  expect(run.status).toBe(1)
 })
 
 test('reports a refused Google Play read by its address and status alone', () => {
