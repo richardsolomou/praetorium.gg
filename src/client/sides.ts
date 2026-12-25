@@ -232,16 +232,6 @@ export function takesPart(view: Pick<BattleView, 'players' | 'refereeing'>): boo
   return view.refereeing === true || view.players.some((player) => player.isViewer)
 }
 
-/** Any player at the table may settle setup choices for either side. */
-export function canWritePrep(view: Pick<BattleView, 'players' | 'viewerId' | 'refereeing'>): boolean {
-  return view.refereeing === true || view.players.some((player) => player.id === view.viewerId)
-}
-
-/** A fixed hand short of its cards, which is the side's own to finish rather than cards still being recorded. */
-export function fixedHandShort(side: Pick<Side, 'secondaryMode' | 'secondaries'>): boolean {
-  return side.secondaryMode === 'fixed' && side.secondaries.length < FIXED_SECONDARIES
-}
-
 /** A side the viewer plays whose running battle has lost its mission cards, which the table restores without asking. */
 export function lostMissionCards(
   side: Pick<Side, 'played' | 'mission' | 'secondaryMode' | 'secondaryDeckReady' | 'remainingSecondaries' | 'secondaries'>,

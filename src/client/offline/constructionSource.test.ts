@@ -60,7 +60,7 @@ it('reads the rest of a download whose import names part cannot be read', async 
 })
 
 it('reads the VS Data of a download published before it named its rules version as the base rules version', () => {
-  const vsRoster = { books: {}, detachments: {}, units: {}, enhancements: {}, attachments: {}, attachmentHosts: [] }
+  const vsRoster = { books: {}, detachments: {}, units: {}, enhancements: {}, attachments: {} }
   const source = { ...catalogue, rules: {}, vsRoster } as never
   const edition = { id: 'mfm-1-6', name: 'MFM 1.6', status: 'released' }
   const data = { ...catalogue, rules: {}, vsRoster, editions: [{ base: true, version: 1, revision: 'base', edition }] } as never
@@ -80,7 +80,6 @@ it('reads VS Data record facts alike from a download holding each distinct facts
     units: {},
     enhancements: {},
     attachments: {},
-    attachmentHosts: [],
     facts: held,
   })
   const base = { id: 'mfm-1-6', name: 'MFM 1.6', status: 'released' }

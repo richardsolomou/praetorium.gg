@@ -2,7 +2,6 @@ import { createContext, type ReactNode, useContext, useMemo } from 'react'
 import Markdown, { type Components } from 'react-markdown'
 import { Separator } from '@/components/ui/separator'
 import { cn } from '@/lib/utils'
-import type { RuleLinks } from '../ruleLinks'
 import { Keyword, type KeywordRule } from './Keyword'
 import { RuleMarkup } from './RuleMarkup'
 import { RuleSummarySkeleton, RuleSummaryText } from './RuleSummaryText'
@@ -86,8 +85,6 @@ export function ruleSegments(text: string): RuleSegment[] {
   prose(text.length)
   return segments
 }
-
-const noLinks: RuleLinks = new Map()
 
 /**
  * A rule as a reader sees it. Praetorium never shows a source's own wording: a rule the source prints, which
@@ -200,7 +197,7 @@ function RuleTextBody({ text, rules, className }: { text: string; rules: Keyword
       <div className={cn('mt-2 space-y-2 font-rules text-sm text-dim', className)}>
         {segments.map((segment, at) => {
           const key = `${segment.kind}-${at}`
-          if (segment.kind === 'table') return <RuleMarkup key={key} markup={segment.text} links={noLinks} />
+          if (segment.kind === 'table') return <RuleMarkup key={key} markup={segment.text} />
           return (
             <Markdown key={key} components={components}>
               {segment.text}

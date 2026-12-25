@@ -36,7 +36,7 @@ import { ROSTER_VISIBILITIES, type RosterVisibility } from '../../../core/savedR
 import { VISIBILITY_NAME, visibilityDetail, visibilityReach } from './visibility'
 import { factionQuery } from '../../queries'
 import { advanceOnboarding } from '../onboarding/onboarding'
-import { SearchableSelect, type SearchableGroup } from '../../components/SearchableSelect'
+import { SearchableSelect, type SearchableGroup, ungrouped } from '../../components/SearchableSelect'
 import { PointsTotalError, PointsTotalInput } from '../../components/PointsTotalInput'
 import { OptionalRulesDialog } from './OptionalRulesDialog'
 import { dispositionsFor, dispositionTag } from '../../components/rosterSetup'
@@ -125,10 +125,10 @@ type Props = {
 
 const PATROL_CHOICE = { label: COMBAT_PATROL, value: PATROL_SIZE_KEY }
 const POINTS_CHOICES = GAME_SIZES.map((size) => ({ label: battleSizeOptionLabel(size), value: String(size.limit) }))
-const POINTS_SIZES: SearchableGroup[] = [{ label: '', items: POINTS_CHOICES }]
-const ALL_SIZES: SearchableGroup[] = [{ label: '', items: [PATROL_CHOICE, ...POINTS_CHOICES] }]
+const POINTS_SIZES: SearchableGroup[] = ungrouped(POINTS_CHOICES)
+const ALL_SIZES: SearchableGroup[] = ungrouped([PATROL_CHOICE, ...POINTS_CHOICES])
 /** A saved patrol stays one: its units are its own, so another size would have none of them to keep. */
-const PATROL_SIZE: SearchableGroup[] = [{ label: '', items: [PATROL_CHOICE] }]
+const PATROL_SIZE: SearchableGroup[] = ungrouped([PATROL_CHOICE])
 
 export function RosterSetupDialog({
   open,
@@ -333,16 +333,13 @@ export function RosterSetupDialog({
               placeholder="Choose a rules version"
               popupClassName="min-w-80 max-w-[calc(100vw-2rem)]"
               value={draft.catalogueId}
-              groups={[
-                {
-                  label: '',
-                  items: editions.map((entry) => ({
-                    value: entry.id,
-                    label: rulesVersionLabel(entry),
-                    content: <RulesVersionLabel faction={entry} />,
-                  })),
-                },
-              ]}
+              groups={ungrouped(
+                editions.map((entry) => ({
+                  value: entry.id,
+                  label: rulesVersionLabel(entry),
+                  content: <RulesVersionLabel faction={entry} />,
+                })),
+              )}
               onValueChange={(catalogueId) => changeDraft({ ...draft, catalogueId })}
               className="mt-1 h-11"
             />

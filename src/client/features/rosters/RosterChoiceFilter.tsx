@@ -14,13 +14,7 @@ import { factionIndexQuery } from '../../queries'
 import { facetsOf } from '../../searchParams'
 import { countLabel, matchesSearch } from '../../text'
 import type { LentRoster } from './LentRosters'
-import {
-  NO_MATCHES_BESIDE_FILTERS,
-  RosterSortMenu,
-  ROSTER_ASSESSMENT_DIMENSIONS,
-  rosterDetachmentDimension,
-  rosterFactionDimension,
-} from './RosterFilters'
+import { NO_MATCHES_BESIDE_FILTERS, RosterSortMenu, ROSTER_ASSESSMENT_DIMENSIONS, rosterArmyDimensions } from './RosterFilters'
 import type { SavedRoster } from './rosterLibrary'
 import { useRosterPages } from './rosterPages'
 import { rosterTitle } from './RosterSummary'
@@ -88,14 +82,8 @@ export function useRosterChoiceFilter({ rosters, lent }: { rosters: readonly Sav
     ],
     facets,
   )
-  // Each list under the faction it is filed under now, so one saved on an older book still finds its faction.
-  const filed = all.map((roster) => ({
-    catalogueId: factionOf(roster)?.id ?? roster.catalogueId,
-    detachmentIds: roster.detachmentIds,
-  }))
   const dimensions: FilterDimension[] = [
-    rosterFactionDimension(filed, factions, favourites),
-    rosterDetachmentDimension(filed, factions),
+    ...rosterArmyDimensions(all, factionOf, factions, favourites),
     {
       key: 'size',
       label: 'Battle size',

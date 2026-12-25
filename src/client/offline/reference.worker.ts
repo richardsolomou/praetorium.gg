@@ -1,5 +1,6 @@
 import '../polyfills'
 import { MAX_REFERENCE_PART_BYTES, queryIndex } from '../../contracts/offlineReference'
+import { RecentlyUsed } from '../../core/collections'
 import { savedAnswer } from '../../shared/vsDataParts'
 import { readPart } from './referenceStore'
 
@@ -7,22 +8,15 @@ import { readPart } from './referenceStore'
 export type ReferenceWorkerRequest = { id: number; asset: string; key: string; network: boolean; part?: string }
 export type ReferenceWorkerAnswer = { id: number; value?: unknown; error?: string }
 
-/** Parts decoded last, least recently read first; pages read a handful at a time. */
-const parts = new Map<string, Promise<Map<string, unknown>>>()
-const MAX_PARTS = 6
+/** Parts decoded last; pages read a handful at a time. */
+const parts = new RecentlyUsed<string, Promise<Map<string, unknown>>>(6)
 
 function part(asset: string, network: boolean) {
-  let decoded = parts.get(asset)
-  if (decoded) parts.delete(asset)
-  else {
-    decoded = readPart(asset, MAX_REFERENCE_PART_BYTES, network).then(queryIndex)
-    decoded.catch(() => parts.get(asset) === decoded && parts.delete(asset))
-  }
+  const held = parts.get(asset)
+  if (held) return held
+  const decoded = readPart(asset, MAX_REFERENCE_PART_BYTES, network).then(queryIndex)
+  decoded.catch(() => parts.get(asset) === decoded && parts.delete(asset))
   parts.set(asset, decoded)
-  for (const oldest of parts.keys()) {
-    if (parts.size <= MAX_PARTS) break
-    parts.delete(oldest)
-  }
   return decoded
 }
 

@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import { ChevronLeft, Crosshair, ScrollText } from 'lucide-react'
-import { SearchableSelect } from '../../components/SearchableSelect'
+import { SearchableSelect, ungrouped } from '../../components/SearchableSelect'
 import { UnitPicker } from '../../components/UnitPicker'
 import { priceQuery } from '../../queries'
 import type { SessionSide } from './simulatorSession'
@@ -283,12 +283,7 @@ export function RosterUnits({
       }
       groups={[
         ...(onWhole
-          ? [
-              {
-                label: '',
-                items: [{ value: WHOLE, label: 'The whole roster', icon: <ScrollText className="size-4 text-info" aria-hidden /> }],
-              },
-            ]
+          ? ungrouped([{ value: WHOLE, label: 'The whole roster', icon: <ScrollText className="size-4 text-info" aria-hidden /> }])
           : []),
         { label: 'Roster units', items },
       ]}

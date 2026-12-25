@@ -6,7 +6,7 @@ import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { Problem } from '../../components/Problem'
-import { SearchableSelect } from '../../components/SearchableSelect'
+import { SearchableSelect, ungrouped } from '../../components/SearchableSelect'
 import { setRoundTimer, swapTableSeats } from '../../functions'
 import { useSecond } from '../battle/Elapsed'
 import { useSealedEventRefresh } from './sealedEvent'
@@ -115,7 +115,7 @@ export function SwapSeats({
       setOpen(false)
     },
   })
-  const groups = [{ label: '', items: players }]
+  const groups = ungrouped(players)
   return (
     <>
       <Button size="sm" variant="ghost" onClick={() => (swap.reset(), setOpen(true))}>

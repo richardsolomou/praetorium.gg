@@ -12,7 +12,8 @@ import {
   type LoadoutModel,
   loadoutFixedCount,
   loadoutRowCount,
-  loadoutInstructions,
+  matchedInstructions,
+  optionContradictions,
   viewedWeapons,
   modelCount,
   ordered,
@@ -470,66 +471,61 @@ it('shows an equipped enhancement weapon outside the model loadout without repea
   ).toEqual(["Imperium's Sword", 'Accelerator (Heavy Bolt Pistol)'])
 })
 
-describe('loadout instructions', () => {
-  const carried = ['Rifle', 'Blade', 'Cannon', 'Plasma gun', 'Meltagun', 'Icon'].map((name) => ({ name }))
-  const trooper: LoadoutModel = { name: 'Trooper', fixed: carried, members: [], rows: [] }
-  const unit = { choices: [], models: 5 }
+const offer = (choices: string[], carrier?: string) => ({ choose: { min: 0, max: 1 }, choices, ...(carrier ? { carrier } : {}) })
+
+describe('the options a row’s wargear comes from', () => {
+  const trooper: LoadoutModel = { name: 'Trooper', fixed: [], members: [], rows: [] }
   const leader: LoadoutModel = { ...trooper, name: 'Leader' }
-  const offer = (choices: string[], carrier?: string) => ({ choose: { min: 0, max: 1 }, choices, ...(carrier ? { carrier } : {}) })
 
   it('uses the option for the complete pair rather than another sharing its blade', () => {
     const pair = offer(['Rifle and Blade'])
     expect(
-      loadoutInstructions(
-        { name: 'Rifle and Blade', pieces: ['Rifle', 'Blade'] },
-        trooper,
-        [trooper],
-        [pair, offer(['Cannon and Blade'])],
-        unit,
-      ),
+      matchedInstructions({ name: 'Rifle and Blade', pieces: ['Rifle', 'Blade'] }, trooper, [trooper], [pair, offer(['Cannon and Blade'])]),
     ).toEqual([pair])
   })
 
   it('keeps a leader option off the same weapon offered to ordinary troops', () => {
     const troops = offer(['Plasma gun', 'Meltagun'], 'Trooper')
-    expect(
-      loadoutInstructions({ name: 'Plasma gun' }, trooper, [trooper, leader], [offer(['Plasma gun'], 'Leader'), troops], unit),
-    ).toEqual([troops])
+    expect(matchedInstructions({ name: 'Plasma gun' }, trooper, [trooper, leader], [offer(['Plasma gun'], 'Leader'), troops])).toEqual([
+      troops,
+    ])
   })
 
   it('shows a leader option on the leader', () => {
     const own = offer(['Plasma gun'], 'Leader')
-    expect(loadoutInstructions({ name: 'Plasma gun' }, leader, [trooper, leader], [own, offer(['Plasma gun'], 'Trooper')], unit)).toEqual([
-      own,
-    ])
+    expect(matchedInstructions({ name: 'Plasma gun' }, leader, [trooper, leader], [own, offer(['Plasma gun'], 'Trooper')])).toEqual([own])
   })
 
   it('matches a wargear ability with a source suffix', () => {
     const icon = offer(['Icon (Aura)'])
-    expect(loadoutInstructions({ name: 'Rifle and Icon', pieces: ['Rifle', 'Icon'] }, trooper, [trooper], [icon], unit)).toEqual([icon])
+    expect(matchedInstructions({ name: 'Rifle and Icon', pieces: ['Rifle', 'Icon'] }, trooper, [trooper], [icon])).toEqual([icon])
+  })
+})
+
+describe('an option its steppers contradict', () => {
+  const trooper: LoadoutModel = { name: 'Trooper', fixed: [{ name: 'Rifle' }, { name: 'Plasma gun' }], members: [], rows: [] }
+
+  it('says nothing of an option the steppers agree with', () => {
+    expect(optionContradictions({ ...offer(['Plasma gun']), replaces: [['Rifle', 1]] }, trooper, [trooper], [], 5)).toEqual([])
   })
 
-  it('hides an option offering a piece no stepper of the unit offers', () => {
-    expect(loadoutInstructions({ name: 'Plasma gun' }, trooper, [trooper], [offer(['Plasma gun', 'Lascannon'])], unit)).toEqual([])
+  it('names a piece no stepper of the unit offers', () => {
+    expect(optionContradictions(offer(['Plasma gun', 'Lascannon']), trooper, [trooper], [], 5)).toEqual([
+      'offers Lascannon, which no stepper offers',
+    ])
   })
 
-  it('hides an option replacing a piece the model does not carry', () => {
-    expect(
-      loadoutInstructions({ name: 'Plasma gun' }, trooper, [trooper], [{ ...offer(['Plasma gun']), replaces: [['Bolter', 1]] }], unit),
-    ).toEqual([])
+  it('names a replaced piece the model does not carry', () => {
+    expect(optionContradictions({ ...offer(['Plasma gun']), replaces: [['Bolter', 1]] }, trooper, [trooper], [], 5)).toEqual([
+      'replaces Bolter, which this model does not carry',
+    ])
   })
 
-  it('hides an option whose cap its steppers cannot reach', () => {
-    const gun = option('plasma', 0, 1)
-    const row = { name: 'Plasma gun', choiceKey: 'weapons', optionId: 'plasma' }
-    const armed: LoadoutModel = { ...trooper, rows: [row] }
+  it('names a cap its steppers cannot reach', () => {
+    const armed: LoadoutModel = { ...trooper, rows: [{ name: 'Plasma gun', choiceKey: 'weapons', optionId: 'plasma' }] }
     const capped = { ...offer(['Plasma gun']), caps: [{ choices: ['Plasma gun'], max: 1, perModels: 5 }] }
-    expect(
-      loadoutInstructions(row, armed, [armed], [capped], {
-        choices: [{ ...choice([{ ...gun, name: 'Plasma gun' }], 2), key: 'weapons' }],
-        models: 10,
-      }),
-    ).toEqual([])
+    const weapons = { ...choice([{ ...option('plasma', 0, 1), name: 'Plasma gun' }], 2), key: 'weapons' }
+    expect(optionContradictions(capped, armed, [armed], [weapons], 10)).toEqual(['caps Plasma gun at 2 where the steppers stop at 1'])
   })
 })
 

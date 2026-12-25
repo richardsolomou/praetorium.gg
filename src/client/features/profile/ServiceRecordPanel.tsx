@@ -27,7 +27,7 @@ import {
 } from '../../components/Dialog'
 import { FactionMark } from '../../components/FactionMark'
 import { PlayerAvatar } from '../../components/PlayerAvatar'
-import { SearchableSelect } from '../../components/SearchableSelect'
+import { SearchableSelect, ungrouped } from '../../components/SearchableSelect'
 import { percentLabel, countLabel } from '../../text'
 import { nameColour } from '../../playerName'
 
@@ -150,22 +150,17 @@ function RecordFilters({
               <Label className="eyebrow block">{dimension.label}</Label>
               <SearchableSelect
                 ariaLabel={dimension.label}
-                groups={[
-                  {
-                    label: '',
-                    items: [
-                      { label: 'All', value: ALL },
-                      ...facets[dimension.facet].map((facet) => ({
-                        label: `${facet.label} (${facet.battles})`,
-                        value: facet.value,
-                        icon:
-                          dimension.key === 'opponentId' ? (
-                            <PlayerAvatar name={facet.label} image={facet.image} className="size-6 text-3xs" />
-                          ) : undefined,
-                      })),
-                    ],
-                  },
-                ]}
+                groups={ungrouped([
+                  { label: 'All', value: ALL },
+                  ...facets[dimension.facet].map((facet) => ({
+                    label: `${facet.label} (${facet.battles})`,
+                    value: facet.value,
+                    icon:
+                      dimension.key === 'opponentId' ? (
+                        <PlayerAvatar name={facet.label} image={facet.image} className="size-6 text-3xs" />
+                      ) : undefined,
+                  })),
+                ])}
                 value={filter[dimension.key] === undefined ? ALL : String(filter[dimension.key])}
                 onValueChange={(chosen) =>
                   onFilter({

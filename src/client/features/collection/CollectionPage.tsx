@@ -1,17 +1,10 @@
-import {
-  boundedProgress,
-  collectionDatasheets,
-  MAX_COLLECTION_MODELS,
-  usableDatasheets,
-  type CollectionEntry as ShelfEntry,
-} from '../../../core/collection'
+import { boundedProgress, collectionDatasheets, usableDatasheets, type CollectionEntry as ShelfEntry } from '../../../core/collection'
 import { useQuery } from '@tanstack/react-query'
 import { Boxes, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { HobbyKitCard } from '../../components/HobbyKitCard'
-import { ModelCounter } from '../../components/ModelCounter'
 import { PageContent, PageHeader } from '../../components/Page'
 import { PageState } from '../../components/PageState'
 import { SectionHeading } from '../../components/SectionHeading'
@@ -42,6 +35,7 @@ import { CollectionExchange } from './CollectionExchange'
 import { CountsAsDialog } from './CollectionCountsAs'
 import { RemoveFromCollection } from './RemoveFromCollection'
 import { ShelfLine } from './ShelfLine'
+import { WantedCounter } from './WantedCounter'
 import { WishToCollection } from './WishToCollection'
 import { groupBy } from '../../../core/collections'
 import { countLabel, percentLabel } from '../../text'
@@ -331,14 +325,11 @@ export function CollectionPage() {
                       {wanted[entryId] ? (
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="text-xs text-info">Wanted</span>
-                          <ModelCounter
-                            count={wanted[entryId]}
+                          <WantedCounter
+                            entryId={entryId}
+                            wanted={wanted[entryId]}
                             label="wanted models of this datasheet"
                             inputLabel="Models of this datasheet wanted"
-                            min={0}
-                            max={MAX_COLLECTION_MODELS}
-                            blocked={`Up to ${MAX_COLLECTION_MODELS.toLocaleString()} models`}
-                            onChange={(next) => want.mutateAsync({ entryId, wanted: next })}
                           />
                           <WishToCollection
                             entryId={entryId}

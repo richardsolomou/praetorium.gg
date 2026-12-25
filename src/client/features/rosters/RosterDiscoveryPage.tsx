@@ -15,6 +15,7 @@ import { detachmentRefusal } from '../../components/rosterSetup'
 import { GAME_SIZES, battleSizeOptionLabel } from '../../../core/battle'
 import { tallyOf } from '../../../core/facetCounts'
 import { PageContent, PageHeader } from '../../components/Page'
+import { LoadFailed } from '../../components/LoadFailed'
 import { PageState } from '../../components/PageState'
 import { ungrouped } from '../../components/SearchableSelect'
 import { copyPlayedArmy, copyRoster, recordDiscoveryCopy, recordDiscoveryOpen } from '../../functions'
@@ -41,7 +42,7 @@ import {
 import { useListFactions } from '../../listFactions'
 import { errorMessage } from '../../queryClient'
 import { showsOptionalDatasheet, useHiddenDatasheetSources } from '../../datasheetSources'
-import { factionSelectGroups } from './builder/factions'
+import { factionSlugGroups } from './builder/factions'
 import { CreateRoster } from './CreateRoster'
 import { DiscoverSortMenu, NO_MATCHES_BESIDE_FILTERS, RosterSortMenu, ROSTER_ASSESSMENT_DIMENSIONS } from './RosterFilters'
 import { factionFamilies } from '../../../core/factionFamilies'
@@ -170,10 +171,7 @@ export function RosterDiscoveryPage({
   const families = factionFamilies(factions)
   const details = useQueries({ queries: chosenFactions.map((faction) => factionQuery(faction.id)) })
   // Each faction's detachments with what its own data says they cost, and the battle sizes that price them.
-  const factionGroups = factionSelectGroups(
-    families.map((faction) => ({ ...faction, id: faction.slug })),
-    new Set(families.filter((faction) => favourites.has(faction.id)).map((faction) => faction.slug)),
-  )
+  const factionGroups = factionSlugGroups(families, favourites)
   const severalArmies = new Set(chosenFactions.map((faction) => editionFamilyId(faction.id))).size > 1
   const emblems = new Map(factionGroups.flatMap(({ items }) => items.map(({ value, faction }) => [value, faction] as const)))
   const offeredDetachments = byId(
@@ -597,15 +595,10 @@ export function RosterDiscoveryPage({
                     }
                   />
                 ) : result.isError && !shown.length ? (
-                  <PageState
-                    headingLevel={2}
+                  <LoadFailed
                     title="Could not load rosters"
                     explanation={`The ${listed} could not be loaded. Try again.`}
-                    action={
-                      <Button variant="outline" onClick={() => void result.refetch()} disabled={result.isFetching}>
-                        Try again
-                      </Button>
-                    }
+                    result={result}
                   />
                 ) : result.isPending ? (
                   <div aria-busy="true" className={BLED_ROWS}>
@@ -1061,16 +1054,7 @@ function SavedLists({
           }
         />
       ) : result.isError && !rows.length ? (
-        <PageState
-          headingLevel={2}
-          title="Could not load saved lists"
-          explanation="Your saved lists could not be loaded. Try again."
-          action={
-            <Button variant="outline" onClick={() => void result.refetch()} disabled={result.isFetching}>
-              Try again
-            </Button>
-          }
-        />
+        <LoadFailed title="Could not load saved lists" explanation="Your saved lists could not be loaded. Try again." result={result} />
       ) : result.isPending ? (
         <div aria-busy="true" className={BLED_ROWS}>
           <output className="sr-only">Loading saved lists…</output>
@@ -1213,15 +1197,10 @@ function PlayedArmies({
       </p>
       <div className="mt-3 space-y-3">
         {result.isError && !armies.length ? (
-          <PageState
-            headingLevel={2}
+          <LoadFailed
             title="Could not load played armies"
             explanation="The played armies could not be loaded. Try again."
-            action={
-              <Button variant="outline" onClick={() => void result.refetch()} disabled={result.isFetching}>
-                Try again
-              </Button>
-            }
+            result={result}
           />
         ) : result.isPending ? (
           <div aria-busy="true" className={BLED_ROWS}>

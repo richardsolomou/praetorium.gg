@@ -10,6 +10,7 @@ import { PageState } from '../../components/PageState'
 import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { useDateFormatting, useMoment } from '../../dates'
 import { groupArmiesQuery, groupsQuery, homeGroupsQuery, meQuery, type QueryData } from '../../queries'
+import { chunks } from '../../../core/collections'
 import { HOME_GROUPS_SHOWN } from '../../../core/group'
 import { SEALED_EVENT_CARD, SEALED_EVENT_ROWS } from '../sealedEvents/SealedEventActions'
 import { GroupSettingsDialog } from './GroupSettingsDialog'
@@ -29,10 +30,10 @@ export function GroupIndex() {
   const publicGroups = groups.filter((group) => !group.ownMember)
   const accepted = mine.filter((group) => group.ownMember?.status === 'accepted').map((group) => group.token)
   // Each read takes a few groups at a time, as home asks for them, so a long list asks in batches.
-  const summaries = useQueries({ queries: batches(accepted).map((tokens) => homeGroupsQuery(tokens)) })
+  const summaries = useQueries({ queries: chunks(accepted, HOME_GROUPS_SHOWN).map((tokens) => homeGroupsQuery(tokens)) })
   // Every other line, a public group or one the reader has only asked to join, still shows what its latest games played.
   const others = groups.filter((group) => group.ownMember?.status !== 'accepted' && group.battleCount).map((group) => group.token)
-  const armies = useQueries({ queries: batches(others).map((tokens) => groupArmiesQuery(tokens)) })
+  const armies = useQueries({ queries: chunks(others, HOME_GROUPS_SHOWN).map((tokens) => groupArmiesQuery(tokens)) })
   const standing = new Map<string, Standing>([
     ...armies.flatMap(({ data }) => data ?? []).map((line) => [line.token, { ...line, place: null, fixture: null }] as const),
     ...summaries.flatMap(({ data }) => data ?? []).map((summary) => [summary.token, summary] as const),
@@ -73,11 +74,6 @@ export function GroupIndex() {
     </main>
   )
 }
-
-const batches = (tokens: readonly string[]) =>
-  Array.from({ length: Math.ceil(tokens.length / HOME_GROUPS_SHOWN) }, (_, index) =>
-    tokens.slice(index * HOME_GROUPS_SHOWN, (index + 1) * HOME_GROUPS_SHOWN),
-  )
 
 /** What the groups read says about the reader in one of their groups; a group they aren't in carries its armies alone. */
 type Standing = {

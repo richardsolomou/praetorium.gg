@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { Textarea } from '@/components/ui/textarea'
+import { toggled } from '../../../../core/collections'
 import { CUSTOM_MODIFIER, type CustomUnit } from '../../../../core/customUnits'
 import { ConfirmDialog } from '../../../components/ConfirmDialog'
 import { ModifiedMark } from '../../../components/DatasheetProfiles'
@@ -258,12 +259,7 @@ export function useWrittenAbilities(written: { custom: CustomUnit; onChange?: (c
   }
   const editId = (position: number) => `${id}-edit-${position}`
   const toggle = (position: number, open: boolean) => {
-    setEditing((before) => {
-      const next = new Set(before)
-      if (open) next.add(position)
-      else next.delete(position)
-      return next
-    })
+    setEditing((before) => toggled(before, position, open))
     focus.current = { id: open ? nameId(position) : editId(position), count: abilities.length }
   }
   return {

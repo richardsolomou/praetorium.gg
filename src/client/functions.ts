@@ -125,7 +125,6 @@ export const renameUnitLoadout = rosters('renameUnitLoadout')
 export const deleteUnitLoadout = rosters('deleteUnitLoadout')
 export const setRosterLocked = rosters('setRosterLocked')
 export const setRosterArchived = rosters('setRosterArchived')
-export const declineRosterSharing = rosters('declineRosterSharing')
 export const splitRosterVariant = rosters('splitRosterVariant')
 export const changeRosters = rosters('changeRosters')
 export const savedRosterLoadoutDatasheets = rosters('savedRosterLoadoutDatasheets')
@@ -220,43 +219,26 @@ export const collectionUnits = () =>
   referenceRead(collectionUnitsKey(), () => server.collectionUnits(), undefined, undefined, combatUnitsKey())
 
 /** `perspective` is whose seat a result is read from when it is not the device owner's, as on a profile. */
-const filteredBattles = <T extends Parameters<typeof matchesBattle>[0] & { lastActivity: number }>(
+const battleFeed = <T extends Parameters<typeof matchesBattle>[0] & { lastActivity: number }>(
   key: unknown[],
-  filter: BattleFilter,
+  { filter, before }: { filter?: unknown; before?: unknown },
   online: () => Promise<{ battles: T[]; nextCursor: BattlesCursor | null }>,
   perspective?: string,
-) =>
-  filteredPage<T>(key, online, (battle, viewerId) =>
-    matchesBattle(battle, filter, perspective ?? viewerId, battle.lastActivity, Date.now()),
+) => {
+  const wanted = filter as BattleFilter | undefined
+  if (!battleFilterActive(wanted)) return cachedPage(key, before, online)
+  return filteredPage<T>(key, online, (battle, viewerId) =>
+    matchesBattle(battle, wanted, perspective ?? viewerId, battle.lastActivity, Date.now()),
   ) as ReturnType<typeof online>
+}
 export const publicBattles = (args: Parameters<typeof server.publicBattles>[0]) =>
-  battleFilterActive(args.data.filter as BattleFilter | undefined)
-    ? filteredBattles(publicBattlesKey(), args.data.filter as BattleFilter, () => server.publicBattles(args))
-    : cachedPage(publicBattlesKey(), args.data.before, () => server.publicBattles(args))
+  battleFeed(publicBattlesKey(), args.data, () => server.publicBattles(args))
 export const friendBattles = (args: Parameters<typeof server.friendBattles>[0]) =>
-  battleFilterActive(args.data.filter as BattleFilter | undefined)
-    ? filteredBattles(friendBattlesKey(), args.data.filter as BattleFilter, () => server.friendBattles(args))
-    : cachedPage(friendBattlesKey(), args.data.before, () => server.friendBattles(args))
+  battleFeed(friendBattlesKey(), args.data, () => server.friendBattles(args))
 export const listSealedEventBattles = (args: Parameters<typeof server.listSealedEventBattles>[0]) =>
-  battleFilterActive(args.data.filter as BattleFilter | undefined)
-    ? filteredBattles(sealedEventBattlesKey(args.data.token, args.data.eventToken), args.data.filter as BattleFilter, () =>
-        server.listSealedEventBattles(args),
-      )
-    : cachedPage(sealedEventBattlesKey(args.data.token, args.data.eventToken), args.data.before, () => server.listSealedEventBattles(args))
+  battleFeed(sealedEventBattlesKey(args.data.token, args.data.eventToken), args.data, () => server.listSealedEventBattles(args))
 export const playerBattles = (args: Parameters<typeof server.playerBattles>[0]) =>
-  battleFilterActive(args.data.filter as BattleFilter | undefined)
-    ? filteredBattles(
-        playerBattlesKey(args.data.userId),
-        args.data.filter as BattleFilter,
-        () => server.playerBattles(args),
-        args.data.userId,
-      )
-    : cachedPage(playerBattlesKey(args.data.userId), args.data.before, () => server.playerBattles(args))
-export const winningList = (args: Parameters<typeof server.winningList>[0]) => server.winningList(args)
-export const topFinishUnitCounts = (args: Parameters<typeof server.topFinishUnitCounts>[0]) => server.topFinishUnitCounts(args)
-export const tournamentListComparison = (args: Parameters<typeof server.tournamentListComparison>[0]) =>
-  server.tournamentListComparison(args)
-export const topFinishUnitLists = (args: Parameters<typeof server.topFinishUnitLists>[0]) => server.topFinishUnitLists(args)
+  battleFeed(playerBattlesKey(args.data.userId), args.data, () => server.playerBattles(args), args.data.userId)
 export const standings = () => cachedRead(standingsKey(), () => server.standings())
 export const playerRosters = (args: Parameters<typeof server.playerRosters>[0]) =>
   cachedRead(playerRostersKey(args.data.userId), () => server.playerRosters(args))

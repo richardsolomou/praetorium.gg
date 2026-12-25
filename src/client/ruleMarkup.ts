@@ -1,12 +1,12 @@
-/** Parse only the source’s supported tags and Markdown; leave unknown angle-bracket text literal and resolve rule references on the page. */
+/** Parse only the source’s supported tags and Markdown; leave unknown angle-bracket text literal. */
 export type RuleInline =
   | { kind: 'text'; text: string }
   | { kind: 'strong'; children: RuleInline[] }
   | { kind: 'emphasis'; children: RuleInline[] }
   | { kind: 'underline'; children: RuleInline[] }
   | { kind: 'keyword'; children: RuleInline[] }
-  /** `(10.05)`, as printed, beside the number on its own so a page can link it. */
-  | { kind: 'reference'; code: string; text: string }
+  /** The number of another rule, `(10.05)`, as printed. */
+  | { kind: 'reference'; text: string }
 
 type RuleTableCell = { header: boolean; content: RuleInline[] }
 export type RuleMarkupBlock =
@@ -19,10 +19,7 @@ const INLINE_TAGS: Record<string, InlineKind> = { b: 'strong', i: 'emphasis', u:
 /** Every tag the source writes. `appref` and `tbody` say nothing a reader can see. */
 const READABLE_TAGS = new Set(['b', 'i', 'u', 'k', 'ul', 'li', 'table', 'tbody', 'tr', 'td', 'th', 'appref'])
 const TAG = /<(\/?)([a-z]+)>/g
-const QUOTED_RULE = /\((\d{2}(?:\.\d{2})+)\)/g
-
-/** Every rule number a text quotes, once each, in the order it quotes them. */
-export const quotedRuleCodes = (text: string) => [...new Set(Array.from(text.matchAll(QUOTED_RULE), (match) => match[1]!))]
+const QUOTED_RULE = /\(\d{2}(?:\.\d{2})+\)/g
 
 export function parseRuleMarkup(markup: string): RuleMarkupBlock[] {
   return blocksOf(treeOf(markup))
@@ -223,7 +220,7 @@ function quotedRules(text: string): RuleInline[] {
   for (const match of text.matchAll(QUOTED_RULE)) {
     const before = text.slice(read, match.index)
     if (before) inlines.push({ kind: 'text', text: before })
-    inlines.push({ kind: 'reference', code: match[1]!, text: match[0] })
+    inlines.push({ kind: 'reference', text: match[0] })
     read = match.index + match[0].length
   }
   const after = text.slice(read)

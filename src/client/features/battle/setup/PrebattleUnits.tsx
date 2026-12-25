@@ -2,6 +2,7 @@ import { Check } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { attachedUnitList, joinedWith, type AttachedUnit } from '../../../../core/attachedUnits'
 import { canTransport, transportLabel } from '../../../../core/battle'
+import { toggled } from '../../../../core/collections'
 import { formatList } from '../../../../core/text'
 import { FilterChip } from '../../../components/FilterChip'
 import { type Army, NO_UNITS, type Side, sideName, unitless } from '../../../sides'
@@ -107,8 +108,7 @@ export function DeployUnits({
   const placed = new Set(parseStored(placedSchema, useStoredValue(storageKey)))
   const [shown, setShown] = useState<Shown>('all')
   const toggle = (id: string) => {
-    const next = new Set(placed)
-    if (!next.delete(id)) next.add(id)
+    const next = toggled(placed, id)
     writeStoredValue(storageKey, next.size ? JSON.stringify([...next]) : null)
     onPlaced(next.has(id))
   }

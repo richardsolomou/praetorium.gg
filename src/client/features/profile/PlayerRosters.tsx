@@ -12,13 +12,7 @@ import type { QueryData, factionIndexQuery } from '../../queries'
 import { facetsOf } from '../../searchParams'
 import { PLAYER_ROSTER_FACETS, type PlayerRosterSearch } from './profileSearch'
 import { countLabel, matchesSearch } from '../../text'
-import {
-  NO_MATCHES_BESIDE_FILTERS,
-  RosterSortMenu,
-  ROSTER_POINTS_DIMENSION,
-  rosterDetachmentDimension,
-  rosterFactionDimension,
-} from '../rosters/RosterFilters'
+import { NO_MATCHES_BESIDE_FILTERS, RosterSortMenu, ROSTER_POINTS_DIMENSION, rosterArmyDimensions } from '../rosters/RosterFilters'
 import { ROSTER_ROW, rosterCardStyle, ROSTER_ROW_LINK, ROSTER_ROWS, RosterSummary, rosterTitle } from '../rosters/RosterSummary'
 import type { SavedRoster } from '../rosters/rosterLibrary'
 import { savedRosterCounts } from '../rosters/savedRosterCounts'
@@ -85,14 +79,8 @@ export function PlayerRosters({
     })),
     facets,
   )
-  // Each list under the faction it is filed under now, so one saved on an older book still finds its faction.
-  const filed = rosters.map((roster) => ({
-    catalogueId: factionOf(roster)?.id ?? roster.catalogueId,
-    detachmentIds: roster.detachmentIds,
-  }))
   const dimensions: FilterDimension[] = [
-    rosterFactionDimension(filed, factions, favourites),
-    rosterDetachmentDimension(filed, factions),
+    ...rosterArmyDimensions(rosters, factionOf, factions, favourites),
     {
       key: 'size',
       label: 'Battle size',

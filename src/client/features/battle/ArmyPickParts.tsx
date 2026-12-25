@@ -15,10 +15,8 @@ import { type BattleChoice, battleChipLabels, savedBattleChoice } from '../../..
 import { pressedClass } from '../../components/pressedClass'
 import type { Army } from '../../sides'
 import type { SendPick } from './ArmyPickRow'
+import { ChooseOrRolled, HeldPick, PickMark } from './ArmyPickControls'
 import { armyPickCorrectable, CorrectArmyPick } from './CorrectArmyPick'
-
-const HELD = 'inline-flex items-center gap-1.5 rounded-md border border-primary bg-primary/15 text-primary'
-const MARK = 'text-[0.6875rem] opacity-75'
 
 /**
  * The army's line of a pick made of parts, as Code Chivalric's Oath is a Deed and a Quality: one band with each part
@@ -79,17 +77,16 @@ export function ArmyPickParts({
     [use?.rolled ? 'Rolled' : '', round && use ? `R${use.round}` : ''].filter(Boolean).join(' ')
   /** A chip that stands with nothing to press: a held pick, or one a part keeps on. */
   const held = (chip: string, use: ArmyChoiceUse | undefined, how: string, round?: boolean) => {
-    const mark = marks(use, round)
     const over = overLimit(chip)
     return (
-      <span
+      <HeldPick
         key={chip}
-        aria-label={[nameOf(chip), how, use?.rolled ? 'rolled' : '', over ? 'recorded over the limit' : ''].filter(Boolean).join(', ')}
-        className={cn(pressedClass, HELD, over && 'border-destructive/50 text-destructive')}
+        name={[nameOf(chip), how, use?.rolled ? 'rolled' : '', over ? 'recorded over the limit' : ''].filter(Boolean).join(', ')}
+        over={over}
+        mark={marks(use, round)}
       >
         {short.get(chip)}
-        {mark ? <span className={MARK}>{mark}</span> : null}
-      </span>
+      </HeldPick>
     )
   }
   /** A pick completed by now, as a fulfilled Deed: dashed, not struck, as it was done rather than spent. */
@@ -100,7 +97,7 @@ export function ArmyPickParts({
       className={cn(pressedClass, 'inline-flex items-center gap-1.5 rounded-md border border-dashed border-edge text-faint')}
     >
       {short.get(chip)}
-      <span className={MARK}>Completed R{use.completed}</span>
+      <PickMark>Completed R{use.completed}</PickMark>
     </span>
   )
 
@@ -131,21 +128,14 @@ export function ArmyPickParts({
       </>
     )
     const switcher = part.roll ? (
-      <fieldset className="m-0 inline-flex min-w-0 overflow-hidden rounded-md border border-edge p-0">
-        <legend className="sr-only">How {part.name} is picked this time</legend>
-        {[false, true].map((value) => (
-          <button
-            key={String(value)}
-            type="button"
-            aria-pressed={rolled === value}
-            disabled={disabled || pending}
-            className="min-h-8 px-2.5 text-xs text-dim aria-pressed:bg-primary/15 aria-pressed:text-primary"
-            onClick={() => setRolledAt((current) => ({ ...current, [part.name]: value ? moment : -Infinity }))}
-          >
-            {value ? `Rolled ${part.roll!.count}` : `Choose ${part.choose}`}
-          </button>
-        ))}
-      </fieldset>
+      <ChooseOrRolled
+        choose={part.choose}
+        roll={part.roll.count}
+        rolled={rolled}
+        legend={`How ${part.name} is picked this time`}
+        disabled={disabled || pending}
+        onChange={(value) => setRolledAt((current) => ({ ...current, [part.name]: value ? moment : -Infinity }))}
+      />
     ) : null
     const pickable = (chip: string) => {
       const blocked = press(chip).blocked

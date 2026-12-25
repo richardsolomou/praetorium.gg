@@ -163,7 +163,7 @@ describe('a number one rule quotes in another', () => {
       kind: 'paragraph',
       content: [
         { kind: 'text', text: 'Units can shoot using assault shooting ' },
-        { kind: 'reference', code: '10.05', text: '(10.05)' },
+        { kind: 'reference', text: '(10.05)' },
         { kind: 'text', text: '.' },
       ],
     })
@@ -171,7 +171,7 @@ describe('a number one rule quotes in another', () => {
 
   it('marks a clarification’s longer number too', () => {
     const [block] = parseRuleMarkup('See rules sequencing (01.03.02).')
-    expect(block).toMatchObject({ content: [{}, { kind: 'reference', code: '01.03.02' }, {}] })
+    expect(block).toMatchObject({ content: [{}, { kind: 'reference', text: '(01.03.02)' }, {}] })
   })
 
   it('leaves a bracketed number that is not a rule alone', () => {

@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery, type QueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { rosterSourceKey, type SimulatorRosterSource } from '../../../contracts/simulatorState'
 import { ROSTER_SEARCH_MAX_LENGTH } from '../../../core/rosterDiscovery'
 import { battleQuery, discoveredRostersQuery, playedArmiesQuery, sealedEventRosterQuery, sharedRosterQuery } from '../../queries'
@@ -8,6 +8,7 @@ import { fieldedCombatRoster, sealedCombatRoster } from './rosterCombat'
 import type { CombatRoster } from './useCombatant'
 import { formatAgo } from '../../dates'
 import { formatList } from '../../text'
+import { useSettled } from '../../useSettled'
 
 const SEARCH_DELAY_MS = 300
 const SEARCH_MIN_LENGTH = 2
@@ -46,11 +47,7 @@ export function linkedRosterSource(text: string): SimulatorRosterSource | null {
  */
 export function useRosterSearch(listed: ReadonlySet<string>, enabled: boolean) {
   const [typed, setTyped] = useState('')
-  const [text, setText] = useState('')
-  useEffect(() => {
-    const wait = setTimeout(() => setText(typed.trim()), SEARCH_DELAY_MS)
-    return () => clearTimeout(wait)
-  }, [typed])
+  const text = useSettled(typed.trim(), SEARCH_DELAY_MS)
   const linked = linkedRosterSource(text)
   const query = !linked && text.length >= SEARCH_MIN_LENGTH ? text.slice(0, ROSTER_SEARCH_MAX_LENGTH) : null
   // Before anything is typed, the newest few are listed, so a reader with no rosters of their own still has some to pick.

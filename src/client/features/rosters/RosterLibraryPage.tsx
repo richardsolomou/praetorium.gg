@@ -44,8 +44,7 @@ import {
   RosterGroupMenu,
   RosterSortMenu,
   ROSTER_ASSESSMENT_DIMENSIONS,
-  rosterDetachmentDimension,
-  rosterFactionDimension,
+  rosterArmyDimensions,
 } from './RosterFilters'
 import { countedDimension, FilterBar, type FilterDimension } from '../../components/FilterBar'
 import { NoFilterMatches } from '../../components/NoFilterMatches'
@@ -1091,14 +1090,8 @@ function RosterLibraryFilters({
   const references = drawn ? loaded : undefined
   // The choices are what the library holds, and each says how many lists it would leave beside the other filters.
   const held = new Set(rosters.flatMap((roster) => roster.disposition ?? []))
-  // Each list under the faction it is filed under now, so one saved on an older book still finds its faction.
-  const filed = rosters.map((roster) => ({
-    catalogueId: factionOf(roster)?.id ?? roster.catalogueId,
-    detachmentIds: roster.detachmentIds,
-  }))
   const dimensions: FilterDimension[] = [
-    rosterFactionDimension(filed, factions, favourites),
-    rosterDetachmentDimension(filed, factions),
+    ...rosterArmyDimensions(rosters, factionOf, factions, favourites),
     {
       key: 'limit',
       label: 'Battle size',

@@ -11,12 +11,13 @@ import { PageContent, PageHeader } from '../../components/Page'
 import { SearchField } from '../../components/SearchField'
 import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { SignInRequired } from '../../components/SignInRequired'
-import { friendshipsQuery, meQuery, opponentsQuery, playerProfileQuery, playerSearchKey, playerSearchQuery } from '../../queries'
+import { friendshipsQuery, meQuery, playerProfileQuery, playerSearchKey, playerSearchQuery } from '../../queries'
 import { useSettled } from '../../useSettled'
 import { acceptFriend, rejectFriend, removeFriend, requestFriend } from '../../functions'
 import { PLAYER_SEARCH_MAX_LENGTH, PLAYER_SEARCH_MIN_LENGTH } from '../../../core/playerSearch'
 import type { OnboardingTarget } from '../../onboardingTargets'
 import { InviteQr, useFriendInvite } from './friendInvite'
+import { refreshFriends } from './refreshFriends'
 import { useNativeShare } from '../../nativeBridge'
 import { shareButtonLabel } from '../../useShareLink'
 import { Problem } from '../../components/Problem'
@@ -43,11 +44,7 @@ export function FriendsPage() {
   const { data: matches = [], isFetching } = useQuery({ ...search, placeholderData: keepPreviousData })
   const queryClient = useQueryClient()
   const refresh = async () => {
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: friendshipsQuery().queryKey }),
-      queryClient.invalidateQueries({ queryKey: opponentsQuery().queryKey }),
-      queryClient.invalidateQueries({ queryKey: playerSearchKey() }),
-    ])
+    await Promise.all([refreshFriends(queryClient), queryClient.invalidateQueries({ queryKey: playerSearchKey() })])
   }
   const request = useMutation({ mutationFn: (userId: string) => requestFriend({ data: { userId } }), onSuccess: refresh })
   const accept = useMutation({ mutationFn: (userId: string) => acceptFriend({ data: { userId } }), onSuccess: refresh })

@@ -20,7 +20,6 @@ export type OfferedUnit = {
   attachment?: Attachment | null
   attachmentLimits?: AttachmentLimits
   attachmentCategories?: readonly string[]
-  unattachable?: true
   search: { keywords: readonly string[] } | null
 }
 

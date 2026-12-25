@@ -1,6 +1,7 @@
 import { ArrowLeftRight } from 'lucide-react'
 import type { ComponentProps, ReactNode } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { countBy } from '../../../core/collections'
 import { type NamedRosterDifferences, sameRoster } from '../../../core/rosterDifferences'
 import { dispositionTone } from '../../components/rosterSetup'
 import { type ChangeTone, type SummaryPart, shownSummary, summaryWords } from '../../../core/variantSummary'
@@ -18,11 +19,7 @@ export type VariantSetup = {
 }
 
 /** Each id once, with how many times it appears. */
-function countedIds(ids: readonly string[]) {
-  const counts = new Map<string, number>()
-  for (const id of ids) counts.set(id, (counts.get(id) ?? 0) + 1)
-  return [...counts].map(([id, count]) => ({ id, count }))
-}
+const countedIds = (ids: readonly string[]) => [...countBy(ids, (id) => id)].map(([id, count]) => ({ id, count }))
 
 const counted = ({ name, count }: UnitChange) => (count > 1 ? `${name} ×${count}` : name)
 const total = (changes: readonly UnitChange[]) => changes.reduce((sum, change) => sum + change.count, 0)
@@ -134,34 +131,6 @@ export function RosterDifferenceChips({ differences, setup }: { differences: Nam
       {chips.length ? chips.flatMap((chip, index) => (index ? [' ', chip] : [chip])) : null}
       {sameRoster(differences) ? <span className="text-xs text-dim">No changes</span> : null}
     </span>
-  )
-}
-
-/** Every datasheet added and removed, which the chips only count. */
-export function RosterDifferenceList({ differences }: { differences: NamedRosterDifferences }) {
-  return (
-    <div className="space-y-3 text-xs">
-      {differences.added.length ? <UnitList title="Added" sign="+" changes={differences.added} /> : null}
-      {differences.removed.length ? <UnitList title="Removed" sign="−" changes={differences.removed} /> : null}
-    </div>
-  )
-}
-
-function UnitList({ title, sign, changes }: { title: string; sign: '+' | '−'; changes: readonly UnitChange[] }) {
-  return (
-    <section className="space-y-1">
-      <h3 className="eyebrow">{title}</h3>
-      <ul className="space-y-0.5">
-        {changes.map((change) => (
-          <li key={change.name} className="flex gap-1.5">
-            <span aria-hidden className={sign === '+' ? 'text-achieved' : 'text-destructive'}>
-              {sign}
-            </span>
-            {counted(change)}
-          </li>
-        ))}
-      </ul>
-    </section>
   )
 }
 

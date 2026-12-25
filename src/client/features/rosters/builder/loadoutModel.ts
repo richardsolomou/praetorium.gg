@@ -133,22 +133,9 @@ type UnitOption = VsDataUnit['options'][number]
 
 /**
  * The options a row's wargear comes from, as VS Data writes them: those offering most of its pieces, of the model the
- * option names where the unit has a model of that name, so a leader's option stays off the same weapon its troops take,
- * and none whose wording its steppers contradict.
+ * option names where the unit has a model of that name, so a leader's option stays off the same weapon its troops take.
+ * `optionContradictions` says which of them the steppers disagree with.
  */
-export function loadoutInstructions(
-  row: Pick<ModelRow, 'name' | 'pieces'>,
-  model: LoadoutModel,
-  models: readonly LoadoutModel[],
-  options: readonly UnitOption[],
-  unit: { choices: readonly LoadoutChoice[]; models: number },
-): UnitOption[] {
-  return matchedInstructions(row, model, models, options).filter(
-    (option) => !optionContradictions(option, model, models, unit.choices, unit.models).length,
-  )
-}
-
-/** The options a row's wargear comes from, as `loadoutInstructions` finds them, whether or not the steppers agree. */
 export function matchedInstructions(
   row: Pick<ModelRow, 'name' | 'pieces'>,
   model: LoadoutModel,

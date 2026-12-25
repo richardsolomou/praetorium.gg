@@ -24,16 +24,16 @@ function shelve<T extends { name: string }>(factions: readonly T[]): FactionShel
     }))
 }
 
-export function factionSelectGroups<
-  T extends {
-    id: string
-    name: string
-    slug?: string
-    displayName?: string
-    icon?: string | null
-    edition?: FactionPresentation['edition']
-  },
->(factions: readonly T[], favourites: ReadonlySet<string>) {
+type SelectableFaction = {
+  id: string
+  name: string
+  slug?: string
+  displayName?: string
+  icon?: string | null
+  edition?: FactionPresentation['edition']
+}
+
+export function factionSelectGroups<T extends SelectableFaction>(factions: readonly T[], favourites: ReadonlySet<string>) {
   const option = (entry: T) => ({
     label: shortName(entry.name),
     value: entry.id,
@@ -53,3 +53,13 @@ export function factionSelectGroups<
   }))
   return favourite.length ? [{ label: 'Favourites', items: favourite.map(option) }, ...groups] : groups
 }
+
+/** The same groups, each faction chosen by its slug, as an address names it; `favourites` are still IDs. */
+export const factionSlugGroups = <T extends SelectableFaction & { slug: string }>(
+  factions: readonly T[],
+  favourites: ReadonlySet<string>,
+) =>
+  factionSelectGroups(
+    factions.map((faction) => ({ ...faction, id: faction.slug })),
+    new Set(factions.filter((faction) => favourites.has(faction.id)).map((faction) => faction.slug)),
+  )

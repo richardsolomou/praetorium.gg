@@ -4,7 +4,7 @@ import { alliedSealedEventRosterLimit, type SealedEventEntryStatus } from '../..
 import { TABLE_SHAPE_LABELS, type TableShape } from '../../../core/tableShape'
 import { BattleChooserDialog } from '../../components/BattleChooserDialog'
 import { PlayerAvatar } from '../../components/PlayerAvatar'
-import { SearchableSelect } from '../../components/SearchableSelect'
+import { SearchableSelect, ungrouped } from '../../components/SearchableSelect'
 import { SeatMatchup, SeatRows, seatLabel, seatOption } from '../../components/Seats'
 import { entrantLabels } from '../../playerLabels'
 import { seatedPlayers, seatsFor, type Seat } from '../../seats'
@@ -56,7 +56,7 @@ export function OneOnOneBattleChooser({
         <SearchableSelect
           id="sealed-event-opponent"
           className="h-11"
-          groups={[{ label: '', items: options }]}
+          groups={ungrouped(options)}
           value={chosen ?? ''}
           onValueChange={(id) => {
             onIntentChange()
@@ -229,7 +229,7 @@ export function DoublesBattleChooser({
         <SearchableSelect
           id="sealed-event-doubles-opponents"
           className="h-11"
-          groups={[{ label: '', items: options }]}
+          groups={ungrouped(options)}
           value={chosen ?? ''}
           onValueChange={(id) => {
             onIntentChange()

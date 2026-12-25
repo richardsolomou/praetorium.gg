@@ -3,18 +3,16 @@ import { memo } from 'react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
-import { MAX_COLLECTION_MODELS } from '../../../core/collection'
 import type { FactionPresentation } from '../../components/FactionMark'
 import { FactionReferenceLink } from '../../components/FactionReferenceLink'
 import { DropdownMenuItem } from '../../components/Menu'
-import { ModelCounter } from '../../components/ModelCounter'
 import type { SourceTaggedDatasheet } from '../../datasheetSources'
-import { useCollectionWantedMutation } from '../../useCollection'
 import { CollectionCountsAs } from './CollectionCountsAs'
 import { CollectionEntryCounts, EntryCountsText } from './CollectionEntryCounts'
 import { CollectionPhoto, PhotoSquare } from './CollectionPhoto'
 import { ShelfLine } from './ShelfLine'
 import { useDrawnControls } from './useDrawnControls'
+import { WantedCounter } from './WantedCounter'
 import { WishToCollection } from './WishToCollection'
 
 export type Datasheet = SourceTaggedDatasheet & {
@@ -143,7 +141,6 @@ function EntryMenu({ name, onCountsAs, onRemove }: { name: string; onCountsAs: (
  * how many. The counter and the move to the shelf open from it, as the same rows the army's wishlist shows.
  */
 function WantMore({ entryId, name, wanted, onShelf }: { entryId: string; name: string; wanted: number | null; onShelf: number | null }) {
-  const mutation = useCollectionWantedMutation()
   return (
     <Popover>
       <PopoverTrigger
@@ -167,15 +164,7 @@ function WantMore({ entryId, name, wanted, onShelf }: { entryId: string; name: s
         <PopoverTitle className="text-sm">{name} you want</PopoverTitle>
         <p className="text-xs text-dim">Counted apart from those on your shelf.</p>
         <div className="flex flex-wrap items-center gap-2">
-          <ModelCounter
-            count={wanted}
-            label={`wanted ${name}`}
-            inputLabel={`${name} models wanted`}
-            min={0}
-            max={MAX_COLLECTION_MODELS}
-            blocked={`Up to ${MAX_COLLECTION_MODELS.toLocaleString()} models`}
-            onChange={(next) => mutation.mutateAsync({ entryId, wanted: next })}
-          />
+          <WantedCounter entryId={entryId} wanted={wanted} label={`wanted ${name}`} inputLabel={`${name} models wanted`} />
           {wanted ? <WishToCollection entryId={entryId} name={name} wanted={wanted} onShelf={onShelf} labelled /> : null}
         </div>
       </PopoverContent>

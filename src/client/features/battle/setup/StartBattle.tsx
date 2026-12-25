@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -9,6 +9,7 @@ import { battleQuery } from '../../../queries'
 import { errorMessage } from '../../../queryClient'
 import { sideName, sideOf } from '../../../sides'
 import { useHydrated } from '../../../useClientValue'
+import { useHeightVariable } from '../../../useHeightVariable'
 import { PrebattleMoves } from './PrebattleUnits'
 import { SetupSideChoice } from './SetupSideChoice'
 import type { BattleSetup } from './useBattleSetup'
@@ -29,17 +30,7 @@ export function StartBattle({ setup, className }: { setup: BattleSetup; classNam
   const block = startBlock(setup)
   const section = useRef<HTMLElement>(null)
   // Phone toasts stand on top of it, as on the turn control.
-  useLayoutEffect(() => {
-    const element = section.current
-    if (!element) return
-    const root = document.documentElement.style
-    const observer = new ResizeObserver(() => root.setProperty('--turn-control-height', `${element.offsetHeight}px`))
-    observer.observe(element)
-    return () => {
-      observer.disconnect()
-      root.removeProperty('--turn-control-height')
-    }
-  }, [])
+  useHeightVariable(section, '--turn-control-height')
   return (
     <section
       ref={section}

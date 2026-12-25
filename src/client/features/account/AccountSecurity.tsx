@@ -29,7 +29,7 @@ import {
   DialogTitle,
 } from '../../components/Dialog'
 import { SettingRow } from '../../components/SettingRow'
-import { PageState } from '../../components/PageState'
+import { LoadFailed } from '../../components/LoadFailed'
 import { Problem } from '../../components/Problem'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { useCopyText } from '../../useCopyText'
@@ -79,15 +79,10 @@ export function AccountSecurity({ me, preferences }: { me: AccountIdentity; pref
   if (methodsResult.isError) {
     return (
       <div className="grid gap-6">
-        <PageState
-          headingLevel={2}
+        <LoadFailed
           title="Could not load sign-in methods"
           explanation="Your security settings could not be loaded. Try again."
-          action={
-            <Button variant="outline" onClick={() => void methodsResult.refetch()} disabled={methodsResult.isFetching}>
-              Try again
-            </Button>
-          }
+          result={methodsResult}
         />
         {preferences}
       </div>

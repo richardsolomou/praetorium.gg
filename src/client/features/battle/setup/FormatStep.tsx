@@ -1,20 +1,18 @@
 import { Label } from '@/components/ui/label'
 import { battleSizeOptionLabel, GAME_SIZES, isKotcLimit } from '../../../../core/battle'
 import { Choice } from '../../../components/Choice'
-import { SearchableSelect, type SearchableGroup } from '../../../components/SearchableSelect'
+import { SearchableSelect, type SearchableGroup, ungrouped } from '../../../components/SearchableSelect'
 import { patrolPlayable } from './patrol'
 import type { BattleSetup } from './useBattleSetup'
 
 /** Every matched-play size, named and priced, for the one control that asks for it; King of the Colosseum is a duel. */
-const sizeOptions = (teamBattle: boolean): SearchableGroup[] => [
-  {
-    label: '',
-    items: GAME_SIZES.filter((size) => !teamBattle || !isKotcLimit(size.limit)).map((size) => ({
+const sizeOptions = (teamBattle: boolean): SearchableGroup[] =>
+  ungrouped(
+    GAME_SIZES.filter((size) => !teamBattle || !isKotcLimit(size.limit)).map((size) => ({
       label: battleSizeOptionLabel(size),
       value: String(size.limit),
     })),
-  },
-]
+  )
 
 /** The one control that asks for a battle size, for the table's and for a faction-only army's where the table sets none. */
 export function BattleSizeSelect({

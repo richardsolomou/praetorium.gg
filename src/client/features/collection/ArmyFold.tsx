@@ -3,14 +3,12 @@ import { type CSSProperties, type ReactNode, useState } from 'react'
 import { z } from 'zod'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { MAX_COLLECTION_MODELS } from '../../../core/collection'
 import { DisclosureChevron } from '../../components/DisclosureChevron'
 import { FactionReferenceLink } from '../../components/FactionReferenceLink'
-import { ModelCounter } from '../../components/ModelCounter'
 import { parseStored, readStoredValue, useStoredValue, writeStoredValue } from '../../storedValue'
 import { countLabel } from '../../text'
-import { useCollectionWantedMutation } from '../../useCollection'
 import type { Datasheet } from './CollectionEntry'
+import { WantedCounter } from './WantedCounter'
 import { WishToCollection } from './WishToCollection'
 
 /** Rows sit two to a line once the army's shelf is wide enough for two columns of cards; each row draws its own rule
@@ -146,7 +144,6 @@ function GroupHeading({ title, count, icon }: { title: string; count: number; ic
 
 /** One wanted datasheet: its count at a glance, its counter and the move to the shelf a tap away. */
 function WishRow({ wish: { sheet, wanted, onShelf } }: { wish: Wish }) {
-  const mutation = useCollectionWantedMutation()
   return (
     <Collapsible render={<li data-wish={sheet.name} />} className="border-b border-edge">
       <CollapsibleTrigger className="flex w-full items-center gap-x-1 bleed-px-0 py-2 text-left text-sm">
@@ -167,15 +164,7 @@ function WishRow({ wish: { sheet, wanted, onShelf } }: { wish: Wish }) {
           {/* The counter starts at the fold's left edge too, under the name it counts. */}
           <Lead />
           <div className="ml-1 flex flex-1 flex-wrap items-center gap-2 pr-3">
-            <ModelCounter
-              count={wanted}
-              label={`wanted ${sheet.name}`}
-              inputLabel={`${sheet.name} models wanted`}
-              min={0}
-              max={MAX_COLLECTION_MODELS}
-              blocked={`Up to ${MAX_COLLECTION_MODELS.toLocaleString()} models`}
-              onChange={(next) => mutation.mutateAsync({ entryId: sheet.id, wanted: next })}
-            />
+            <WantedCounter entryId={sheet.id} wanted={wanted} label={`wanted ${sheet.name}`} inputLabel={`${sheet.name} models wanted`} />
             <WishToCollection entryId={sheet.id} name={sheet.name} wanted={wanted} onShelf={onShelf} labelled />
             <FactionReferenceLink
               to="/factions/$catalogueId/datasheets/$entryId"

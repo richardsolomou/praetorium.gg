@@ -3,7 +3,7 @@ import type { Standing, StandingFaction } from '../../../core/standings'
 import { averagePoints, winRate } from '../../../core/standings'
 import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { RankFigure } from '../../components/RankFigure'
-import { SearchableSelect } from '../../components/SearchableSelect'
+import { SearchableSelect, ungrouped } from '../../components/SearchableSelect'
 import { percentLabel } from '../../text'
 import { SectionHeading } from '../../components/SectionHeading'
 import { nameColour } from '../../playerName'
@@ -129,15 +129,10 @@ export function FactionFilter({ factions, selected }: { factions: readonly Stand
   return (
     <SearchableSelect
       ariaLabel="Faction"
-      groups={[
-        {
-          label: '',
-          items: [
-            { label: 'Everyone', value: EVERYONE },
-            ...factions.map((faction) => ({ label: faction.displayName, value: faction.slug, faction })),
-          ],
-        },
-      ]}
+      groups={ungrouped([
+        { label: 'Everyone', value: EVERYONE },
+        ...factions.map((faction) => ({ label: faction.displayName, value: faction.slug, faction })),
+      ])}
       value={selected ?? EVERYONE}
       onValueChange={(chosen) => {
         void navigate({ to: '/leaderboard', search: { faction: chosen === EVERYONE ? undefined : chosen } })

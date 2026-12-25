@@ -15,6 +15,7 @@ import type { ArmyChoiceUse, Command } from '../../../core/battle'
 import { type BattleChoice, battleChipLabels, savedBattleChoice } from '../../../core/battleChoices'
 import { pressedClass } from '../../components/pressedClass'
 import { armyPickCorrectable, CorrectArmyPick } from './CorrectArmyPick'
+import { ChooseOrRolled, HeldPick, PickMark } from './ArmyPickControls'
 import { ArmyPickParts } from './ArmyPickParts'
 import type { Army } from '../../sides'
 import type { SendCommand } from './useCommand'
@@ -166,18 +167,9 @@ export function ArmyPickRow({
     // press. One held but not lit, as a Contract a later one synced over the limit replaced (`armyChoiceActive`), stays a disabled chip.
     if (blocked === 'locked' && (pressed || active.has(label)))
       return (
-        <span
-          key={label}
-          aria-label={name}
-          className={cn(
-            pressedClass,
-            'inline-flex items-center gap-1.5 rounded-md border border-primary bg-primary/15 text-primary',
-            over && 'border-destructive/50 text-destructive',
-          )}
-        >
+        <HeldPick key={label} name={name} over={over} mark={mark}>
           {short.get(label)}
-          {mark ? <span className="text-[0.6875rem] opacity-75">{mark}</span> : null}
-        </span>
+        </HeldPick>
       )
     return (
       <Button
@@ -201,7 +193,7 @@ export function ArmyPickRow({
         <span className={cn(!pressed && !active.has(label) && !blocked && 'text-bone', blocked === 'spent' && 'line-through')}>
           {short.get(label)}
         </span>
-        {mark ? <span className="text-[0.6875rem] opacity-75">{mark}</span> : null}
+        {mark ? <PickMark>{mark}</PickMark> : null}
       </Button>
     )
   }
@@ -212,38 +204,24 @@ export function ArmyPickRow({
     return (
       <fieldset aria-label={groupLabel} className={cn('m-0 border-0 p-0 flex min-w-0 flex-wrap gap-1.5', className)}>
         {labels.map((label) => (
-          <span
-            key={label}
-            aria-label={`${nameOf(label)}, always active${limit.allActive ? `, from ${limit.allActive}` : ''}`}
-            className={cn(pressedClass, 'inline-flex items-center gap-1.5 rounded-md border border-primary bg-primary/15 text-primary')}
-          >
+          <HeldPick key={label} name={`${nameOf(label)}, always active${limit.allActive ? `, from ${limit.allActive}` : ''}`}>
             {short.get(label)}
-          </span>
+          </HeldPick>
         ))}
       </fieldset>
     )
 
   const switcher = selection.roll ? (
-    <fieldset
-      className="m-0 inline-flex min-w-0 self-start overflow-hidden rounded-md border border-edge p-0"
+    <ChooseOrRolled
+      choose={selection.choose}
+      roll={selection.roll.count}
+      rolled={how}
+      legend={`How ${rule} is picked this time${picked ? ', as this pick was; take it back to change it' : ''}`}
       title={picked ? 'Take back this pick to change it' : undefined}
-    >
-      <legend className="sr-only">
-        How {rule} is picked this time{picked ? ', as this pick was; take it back to change it' : ''}
-      </legend>
-      {[false, true].map((value) => (
-        <button
-          key={String(value)}
-          type="button"
-          aria-pressed={how === value}
-          disabled={inert || picked !== null}
-          className="min-h-8 px-2.5 text-xs text-dim aria-pressed:bg-primary/15 aria-pressed:text-primary"
-          onClick={() => setRolledAt(value ? moment : null)}
-        >
-          {value ? `Rolled ${selection.roll!.count}` : `Choose ${selection.choose}`}
-        </button>
-      ))}
-    </fieldset>
+      disabled={inert || picked !== null}
+      className="self-start"
+      onChange={(value) => setRolledAt(value ? moment : null)}
+    />
   ) : null
 
   const extra = once
@@ -340,18 +318,14 @@ export function ArmyPickRow({
                 thisRound(label) ? (
                   chip(label, false)
                 ) : (
-                  <span
+                  <HeldPick
                     key={label}
-                    aria-label={`${nameOf(label)}, active${usesOf(label)[0] ? `, from round ${usesOf(label)[0]!.round}` : ''}${overLimit(label) ? ', recorded over the limit' : ''}`}
-                    className={cn(
-                      pressedClass,
-                      'inline-flex items-center gap-1.5 rounded-md border border-primary bg-primary/15 text-primary',
-                      overLimit(label) && 'border-destructive/50 text-destructive',
-                    )}
+                    name={`${nameOf(label)}, active${usesOf(label)[0] ? `, from round ${usesOf(label)[0]!.round}` : ''}${overLimit(label) ? ', recorded over the limit' : ''}`}
+                    over={overLimit(label)}
+                    mark={usesOf(label)[0] ? `R${usesOf(label)[0]!.round}` : undefined}
                   >
                     {short.get(label)}
-                    {usesOf(label)[0] ? <span className="text-[0.6875rem] opacity-75">R{usesOf(label)[0]!.round}</span> : null}
-                  </span>
+                  </HeldPick>
                 ),
               )}
             </fieldset>

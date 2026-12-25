@@ -4,6 +4,7 @@ import { type ComponentProps, useEffect, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { newHosts, newJoiners } from '../../../core/attachmentOptions'
+import { toggled } from '../../../core/collections'
 import type { DiscoverCountsFilter } from '../../../core/discoverCounts'
 import { ALONE, isLoadout, parseUnitLike, unitLikeText, type Fielded, type UnitLike } from '../../../core/fieldedUnits'
 import { routeSlug } from '../../../core/slug'
@@ -299,7 +300,7 @@ function UnitLikeBuilder({
   const copyLimit = chosen?.limit ?? 3
   const droppable = (id: string) => ({
     asked: !dropped.has(id),
-    ask: (asked: boolean) => setDropped(new Set(asked ? [...dropped].filter((held) => held !== id) : [...dropped, id])),
+    ask: (asked: boolean) => setDropped(toggled(dropped, id, !asked)),
   })
   /** What a member was changed to: a size, wargear it starts without (more of what it starts with only follows its size), Enhancements. */
   const memberParts = (index: number, member: PricedUnit, start: PricedUnit, scope: 'own' | 'partner'): Part[] => {

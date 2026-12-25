@@ -2,7 +2,7 @@ import { CancelledError } from '@tanstack/react-query'
 import { accountRead, favouriteFactions, favouriteDetachments, favouriteDatasheets, onboardingProgress } from './accountReads'
 import { boundedProgress, wishMove, withCountsAs, withProgress, withWanted, type CollectionProgress } from '../../core/collection'
 import { withEntry, withMember } from '../../core/collections'
-import { withFavouriteDetachment, type FavouriteDetachment } from '../../core/favouriteDetachments'
+import { withFavouriteDetachment } from '../../core/favouriteDetachments'
 import { hiddenListGameOpen } from '../../core/group'
 import { sealedEventTitle, sealedEventWarlordRefusal, sealedEventWarlordValid, waivedWarlordRules } from '../../core/sealedEvent'
 import { attemptLocalSync } from './localRuntime'
@@ -46,7 +46,6 @@ import {
   recentMatchupsKey,
   abilityRemindersKey,
 } from '../queries/queryKeys'
-import type { RecentMatchup } from '../../core/recentMatchups'
 import { withAbilityReminder, type AbilityReminder } from '../../core/reminders'
 import { applyRosterTagChange, NO_ROSTER_TAGS, tagsFromFolders, type RosterTags } from '../../core/rosterTags'
 import { withoutRecentMatchup, withRecentMatchup } from '../../contracts/recentMatchups'
@@ -161,6 +160,20 @@ function deferredForAccount(waitForSync = true) {
   }
 }
 
+/** Queues an edit to an account document, made on whatever this device holds of it when the edit is stored. */
+async function queueEdit<Saved>(
+  defer: ReturnType<typeof deferredForAccount>,
+  kind: OfflineActionKind,
+  input: unknown,
+  key: readonly unknown[],
+  read: () => Promise<Saved>,
+  edit: (saved: Saved) => unknown,
+) {
+  const resource = queryResource(key)
+  const saved = (await localDocument<Saved>(resource)) ?? (await read())
+  await defer(kind, input, resource, undefined, { update: (current) => edit((current as Saved | undefined) ?? saved) })
+}
+
 function queuedAction<Args extends { data: object }, Result>(
   online: () => (args: Args) => Promise<Result>,
   kind: OfflineActionKind,
@@ -221,31 +234,25 @@ export async function setCollectionProgress(
 ): ReturnType<typeof server.setCollectionProgress> {
   const defer = deferredForAccount(false)
   if (!localEngine()) return server.setCollectionProgress(args)
-  const progress =
-    (await localDocument<Record<string, CollectionProgress>>(queryResource(collectionProgressKey()))) ?? (await collectionProgress())
-  await defer('setCollectionProgress', args.data, queryResource(collectionProgressKey()), undefined, {
-    update: (current) => withProgress((current as typeof progress | undefined) ?? progress, args.data),
-  })
+  await queueEdit(defer, 'setCollectionProgress', args.data, collectionProgressKey(), collectionProgress, (saved) =>
+    withProgress(saved, args.data),
+  )
 }
 export async function setCollectionCountsAs(
   args: Parameters<typeof server.setCollectionCountsAs>[0],
 ): ReturnType<typeof server.setCollectionCountsAs> {
   const defer = deferredForAccount(false)
   if (!localEngine()) return server.setCollectionCountsAs(args)
-  const saved = (await localDocument<Record<string, string[]>>(queryResource(collectionCountsAsKey()))) ?? (await collectionCountsAs())
-  await defer('setCollectionCountsAs', args.data, queryResource(collectionCountsAsKey()), undefined, {
-    update: (current) => withCountsAs((current as typeof saved | undefined) ?? saved, args.data),
-  })
+  await queueEdit(defer, 'setCollectionCountsAs', args.data, collectionCountsAsKey(), collectionCountsAs, (saved) =>
+    withCountsAs(saved, args.data),
+  )
 }
 export async function setCollectionWanted(
   args: Parameters<typeof server.setCollectionWanted>[0],
 ): ReturnType<typeof server.setCollectionWanted> {
   const defer = deferredForAccount(false)
   if (!localEngine()) return server.setCollectionWanted(args)
-  const wishes = (await localDocument<Record<string, number>>(queryResource(collectionWishesKey()))) ?? (await collectionWishes())
-  await defer('setCollectionWanted', args.data, queryResource(collectionWishesKey()), undefined, {
-    update: (current) => withWanted((current as typeof wishes | undefined) ?? wishes, args.data),
-  })
+  await queueEdit(defer, 'setCollectionWanted', args.data, collectionWishesKey(), collectionWishes, (saved) => withWanted(saved, args.data))
 }
 /** Moves wanted models onto the shelf as one saved action, refused here when it would lose a model as the server refuses it. */
 export async function moveCollectionWishes(
@@ -280,10 +287,9 @@ export async function setFavouriteFaction(
 ): ReturnType<typeof server.setFavouriteFaction> {
   const defer = deferredForAccount(false)
   if (!localEngine()) return server.setFavouriteFaction(args)
-  const favourites = (await localDocument<string[]>(queryResource(favouriteFactionsKey()))) ?? (await favouriteFactions())
-  await defer('setFavouriteFaction', args.data, queryResource(favouriteFactionsKey()), undefined, {
-    update: (current) => withMember((current as typeof favourites | undefined) ?? favourites, args.data.catalogueId, args.data.favourite),
-  })
+  await queueEdit(defer, 'setFavouriteFaction', args.data, favouriteFactionsKey(), favouriteFactions, (saved) =>
+    withMember(saved, args.data.catalogueId, args.data.favourite),
+  )
   return null
 }
 export async function setFavouriteDetachment(
@@ -291,11 +297,9 @@ export async function setFavouriteDetachment(
 ): ReturnType<typeof server.setFavouriteDetachment> {
   const defer = deferredForAccount(false)
   if (!localEngine()) return server.setFavouriteDetachment(args)
-  const favourites =
-    (await localDocument<FavouriteDetachment[]>(queryResource(favouriteDetachmentsKey()))) ?? (await favouriteDetachments())
-  await defer('setFavouriteDetachment', args.data, queryResource(favouriteDetachmentsKey()), undefined, {
-    update: (current) => withFavouriteDetachment((current as typeof favourites | undefined) ?? favourites, args.data),
-  })
+  await queueEdit(defer, 'setFavouriteDetachment', args.data, favouriteDetachmentsKey(), favouriteDetachments, (saved) =>
+    withFavouriteDetachment(saved, args.data),
+  )
   return null
 }
 export async function setFavouriteDatasheet(
@@ -303,29 +307,24 @@ export async function setFavouriteDatasheet(
 ): ReturnType<typeof server.setFavouriteDatasheet> {
   const defer = deferredForAccount(false)
   if (!localEngine()) return server.setFavouriteDatasheet(args)
-  const favourites = (await localDocument<string[]>(queryResource(favouriteDatasheetsKey()))) ?? (await favouriteDatasheets())
-  await defer('setFavouriteDatasheet', args.data, queryResource(favouriteDatasheetsKey()), undefined, {
-    update: (current) => withMember((current as typeof favourites | undefined) ?? favourites, args.data.entryId, args.data.favourite),
-  })
+  await queueEdit(defer, 'setFavouriteDatasheet', args.data, favouriteDatasheetsKey(), favouriteDatasheets, (saved) =>
+    withMember(saved, args.data.entryId, args.data.favourite),
+  )
   return null
 }
 export async function rememberMatchup(args: Parameters<typeof server.rememberMatchup>[0]): ReturnType<typeof server.rememberMatchup> {
   const defer = deferredForAccount(false)
   if (!localEngine()) return server.rememberMatchup(args)
   const input = offlineActionSchemas.rememberMatchup.parse(args.data)
-  const recent = (await localDocument<RecentMatchup[]>(queryResource(recentMatchupsKey()))) ?? (await recentMatchups())
-  await defer('rememberMatchup', input, queryResource(recentMatchupsKey()), undefined, {
-    update: (current) => withRecentMatchup((current as RecentMatchup[] | undefined) ?? recent, input),
-  })
+  await queueEdit(defer, 'rememberMatchup', input, recentMatchupsKey(), recentMatchups, (saved) => withRecentMatchup(saved, input))
   return null
 }
 export async function forgetMatchup(args: Parameters<typeof server.forgetMatchup>[0]): ReturnType<typeof server.forgetMatchup> {
   const defer = deferredForAccount(false)
   if (!localEngine()) return server.forgetMatchup(args)
-  const recent = (await localDocument<RecentMatchup[]>(queryResource(recentMatchupsKey()))) ?? (await recentMatchups())
-  await defer('forgetMatchup', args.data, queryResource(recentMatchupsKey()), undefined, {
-    update: (current) => withoutRecentMatchup((current as RecentMatchup[] | undefined) ?? recent, args.data.shared),
-  })
+  await queueEdit(defer, 'forgetMatchup', args.data, recentMatchupsKey(), recentMatchups, (saved) =>
+    withoutRecentMatchup(saved, args.data.shared),
+  )
   return null
 }
 export async function setAbilityReminder(
@@ -334,10 +333,7 @@ export async function setAbilityReminder(
   const defer = deferredForAccount()
   if (!localEngine()) return server.setAbilityReminder(args)
   const input = offlineActionSchemas.setAbilityReminder.parse(args.data)
-  const saved = (await localDocument<AbilityReminder[]>(queryResource(abilityRemindersKey()))) ?? (await abilityReminders())
-  await defer('setAbilityReminder', input, queryResource(abilityRemindersKey()), undefined, {
-    update: (current) => withAbilityReminder((current as AbilityReminder[] | undefined) ?? saved, input),
-  })
+  await queueEdit(defer, 'setAbilityReminder', input, abilityRemindersKey(), abilityReminders, (saved) => withAbilityReminder(saved, input))
   return null
 }
 export async function removeAbilityReminder(
@@ -345,10 +341,9 @@ export async function removeAbilityReminder(
 ): ReturnType<typeof server.removeAbilityReminder> {
   const defer = deferredForAccount()
   if (!localEngine()) return server.removeAbilityReminder(args)
-  const saved = (await localDocument<AbilityReminder[]>(queryResource(abilityRemindersKey()))) ?? (await abilityReminders())
-  await defer('removeAbilityReminder', args.data, queryResource(abilityRemindersKey()), undefined, {
-    update: (current) => ((current as AbilityReminder[] | undefined) ?? saved).filter((reminder) => reminder.key !== args.data.key),
-  })
+  await queueEdit(defer, 'removeAbilityReminder', args.data, abilityRemindersKey(), abilityReminders, (saved) =>
+    saved.filter((reminder) => reminder.key !== args.data.key),
+  )
   return null
 }
 export async function changeRosterTags(args: Parameters<typeof server.changeRosterTags>[0]): ReturnType<typeof server.changeRosterTags> {

@@ -1,5 +1,5 @@
 import { ArrowLeftRight } from 'lucide-react'
-import { type ReactNode, useLayoutEffect, useRef } from 'react'
+import { type ReactNode, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { PHASES, type Command } from '../../../core/battle'
@@ -10,6 +10,7 @@ import { tint } from './battleTints'
 import { Elapsed } from './Elapsed'
 import { UndoLatest } from './UndoLatest'
 import { useHydrated } from '../../useClientValue'
+import { useHeightVariable } from '../../useHeightVariable'
 
 type Props = {
   view: BattleView
@@ -51,17 +52,7 @@ export function TurnControl({ view, clock, send, pending, blockReason, onAdvance
   const label = !hydrated ? 'Connecting…' : view.phase === 'end' ? 'Pass the turn' : `End the ${view.phase} phase`
   const section = useRef<HTMLElement>(null)
   // Its height changes with a block reason, the clock button and text size, and phone toasts stand on top of it.
-  useLayoutEffect(() => {
-    const element = section.current
-    if (!element) return
-    const root = document.documentElement.style
-    const observer = new ResizeObserver(() => root.setProperty('--turn-control-height', `${element.offsetHeight}px`))
-    observer.observe(element)
-    return () => {
-      observer.disconnect()
-      root.removeProperty('--turn-control-height')
-    }
-  }, [])
+  useHeightVariable(section, '--turn-control-height')
 
   return (
     <section ref={section} data-onboarding="battle-live-turn" data-turn-control className={cn('space-y-2', className)}>

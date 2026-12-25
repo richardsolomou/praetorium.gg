@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BattleView } from '../core/battleView'
-import { canWritePrep, fixedHandShort, lostMissionCards, missionCardsReady, type SideMission, sideName, sides } from './sides'
+import { lostMissionCards, missionCardsReady, type SideMission, sideName, sides } from './sides'
 
 type ViewPlayer = BattleView['players'][number]
 
@@ -150,21 +150,6 @@ describe('battle sides', () => {
   })
 })
 
-describe('writing mission-card setup', () => {
-  const seated = view(
-    [player({ id: 'you', side: 0, isViewer: true }), player({ id: 'them', side: 1 }), player({ id: 'their-ally', side: 1 })],
-    'setup',
-  )
-
-  it('lets a seated player settle either side choices', () => {
-    expect(canWritePrep(seated)).toBe(true)
-  })
-
-  it('keeps setup choices read-only for a spectator', () => {
-    expect(canWritePrep({ ...seated, viewerId: 'spectator' })).toBe(false)
-  })
-})
-
 describe('the order a hand is drawn in', () => {
   const card = (key: string, status: 'active' | 'achieved' | 'discarded' | 'returned') =>
     ({ key, name: key, status, points: 0, rounds: [] }) as ViewPlayer['secondaries'][number]
@@ -245,25 +230,5 @@ describe('the mission a side is held to', () => {
     expect(lostMissionCards(side({ secondaryDeckReady: true }))).toBe(false)
     expect(lostMissionCards(side({ remainingSecondaries: [{ key: 'a', name: 'A' }] }))).toBe(false)
     expect(lostMissionCards(side({ isViewer: false }))).toBe(false)
-  })
-})
-
-describe('a fixed hand short of its cards', () => {
-  const card = (key: string) => ({ key, name: key, points: 0, rounds: [], status: 'active' as const })
-
-  it('is short with no fixed cards chosen', () => {
-    expect(fixedHandShort({ secondaryMode: 'fixed', secondaries: [] })).toBe(true)
-  })
-
-  it('is short with one fixed card chosen', () => {
-    expect(fixedHandShort({ secondaryMode: 'fixed', secondaries: [card('a')] })).toBe(true)
-  })
-
-  it('is complete with both fixed cards chosen', () => {
-    expect(fixedHandShort({ secondaryMode: 'fixed', secondaries: [card('a'), card('b')] })).toBe(false)
-  })
-
-  it('is never short for a tactical side', () => {
-    expect(fixedHandShort({ secondaryMode: 'tactical', secondaries: [] })).toBe(false)
   })
 })

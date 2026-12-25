@@ -612,12 +612,6 @@ export function setRosterArchived(args: Parameters<typeof server.setRosterArchiv
 }
 
 /** Needs a connection: the device keeps no copy of the answer. */
-export function declineRosterSharing(
-  args: Parameters<typeof server.declineRosterSharing>[0],
-): ReturnType<typeof server.declineRosterSharing> {
-  return server.declineRosterSharing(args)
-}
-
 export function splitRosterVariant(args: Parameters<typeof server.splitRosterVariant>[0]): ReturnType<typeof server.splitRosterVariant> {
   return serverAcceptedRoster(args.data.id, 'make this variant its own roster', () => server.splitRosterVariant(args), {
     baseRosterId: null,
