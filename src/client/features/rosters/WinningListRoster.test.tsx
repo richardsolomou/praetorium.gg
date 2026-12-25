@@ -42,7 +42,7 @@ const found: Awaited<ReturnType<typeof winningList>> = {
     pointsBudget: 1950,
     picks: [{ entryId: 'necron-warriors', models: 10 }],
     waivedRules: [],
-    optionalRules: ['borrowed-disposition'],
+    optionalRules: ['kotc-borrowed-disposition'],
     prep: null,
     visibility: 'private',
     source: 'roster-file',
