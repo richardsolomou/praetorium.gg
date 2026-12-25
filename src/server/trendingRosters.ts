@@ -11,8 +11,8 @@ import { discoverListKey, ROSTER_ACTIVITY_BATCH_SIZE, type DiscoverList, type tr
 import { matchesSearch } from '../core/text'
 import { app } from './app'
 import { listedFactions, listFactionsFor } from './listFactions'
+import { pricedPlayedArmy } from './playedArmyPrices'
 import { saveRosterEngagement, signRosterActivityKey } from './rosterEngagement'
-import { cachedRosterAssessmentsFor } from './rosterPrices'
 import { reportServerFailure } from './serverTelemetry'
 import { rosterPricesFor } from './storedRosterPrices'
 import { tournamentDiscoveryPage } from './tournamentDiscoveryPage'
@@ -112,23 +112,9 @@ export async function trendingRosters({ before, ...filters }: z.output<typeof tr
           !matchesPlayedArmy(found, playedFilter, now, (factionOf(found.catalogueId) ?? factionOf(found.copied.catalogueId))?.displayName)
         )
           return null
-        const { points, verdict, fielded } = (
-          await cachedRosterAssessmentsFor([
-            {
-              ...found,
-              ...found.copy,
-              id: `${found.battle}:${found.player.id}`,
-              updatedAt: found.playedAt,
-              optionalRules: [],
-              borrowedDetachmentId: null,
-            },
-          ])
-        )[0]!
-        const problem = verdict.problem
-        const { copied, copy: _copy, ...army } = found
-        return matchesRosterAssessment(playedFilter, { points, problem }) &&
-          fieldsLoadout(playedFilter, fielded, listedEntriesOf(indexed, copied))
-          ? { source: 'played' as const, army: { ...army, points, problem } }
+        const { army, fielded } = await pricedPlayedArmy(found)
+        return matchesRosterAssessment(playedFilter, army) && fieldsLoadout(playedFilter, fielded, listedEntriesOf(indexed, found.copied))
+          ? { source: 'played' as const, army }
           : null
       }
       case 'tournament': {

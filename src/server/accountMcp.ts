@@ -9,6 +9,7 @@ import { factionSlugOf, withFactionSlugs } from '../shared/factionNames'
 import { resultOf, WRITE } from './accountToolResult'
 import { additionalAccountScopes } from './additionalAccountTools'
 import type { McpAccountScope } from '../shared/mcpConsent'
+import { battlePath } from './pagePaths'
 import { rosterActions } from './rosterActions'
 import { reusableRoster, rosterSaveCheck, rosterSummary, unsavedEntries, withSentTranslations } from './rosterTools'
 import { agentSavedRosterSchema } from './rosterSources'
@@ -82,7 +83,7 @@ type BattleSummary = Awaited<ReturnType<PraetoriumService['battleFeedService']['
 export function agentBattle(battle: BattleSummary, userId: string | null) {
   const seat = userId ? battle.playerIds.indexOf(userId) : -1
   return {
-    url: `/battles/${encodeURIComponent(battle.token)}`,
+    url: battlePath(battle.token),
     token: battle.token,
     createdAt: new Date(battle.createdAt).toISOString(),
     lastActivity: new Date(battle.lastActivity).toISOString(),

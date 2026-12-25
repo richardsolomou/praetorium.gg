@@ -433,6 +433,8 @@ export async function readyOrFailed(ready: () => Promise<void>, askEveryMs = 1_0
   }
 }
 
+const hourly = (work: () => unknown) => void setInterval(() => void work(), 60 * 60 * 1000).unref()
+
 const inBackground = (steps: Steps<void>, current: () => boolean, { sliceMs, restMs } = { sliceMs: SLICE_MS, restMs: 0 }) =>
   trackWork('catalogue_build', async () => {
     for (;;) {
@@ -798,11 +800,7 @@ export function app(): App {
     })
     // Not read yet: the warm-up reads it between requests, and takes the state back if it does not serve.
     sync.begin(catalogueDataDirectory, swap, () => catalogueInstalled(catalogueDataDirectory))
-    const catalogueRefresh = setInterval(
-      () => sync.begin(catalogueDataDirectory, swap, () => Boolean(instance.catalogue())),
-      60 * 60 * 1000,
-    )
-    catalogueRefresh.unref()
+    hourly(() => sync.begin(catalogueDataDirectory, swap, () => Boolean(instance.catalogue())))
     // Hourly, because a one-time sponsorship ends without GitHub announcing it.
     const refreshSponsors = () =>
       void githubSponsors.refresh().catch((error: unknown) => {
@@ -810,7 +808,7 @@ export function app(): App {
       })
     if (githubSponsors.configured) {
       refreshSponsors()
-      setInterval(refreshSponsors, 60 * 60 * 1000).unref()
+      hourly(refreshSponsors)
     }
     const missingDiscordSettings = partialDiscordRoleConfig()
     if (missingDiscordSettings.length) {
@@ -819,7 +817,7 @@ export function app(): App {
     // Hourly too, because Ko-fi support ends by expiring, which nothing announces.
     if (discordRole.configured) {
       syncDiscordRole()
-      setInterval(syncDiscordRole, 60 * 60 * 1000).unref()
+      hourly(syncDiscordRole)
     }
     const refreshWinningLists = () =>
       instance.winningLists.refresh().catch((error: unknown) => {
@@ -833,17 +831,17 @@ export function app(): App {
     }
     // Also at start, because deploys can arrive more often than hourly and restart the timer.
     void checkDatabaseBackup()
-    setInterval(() => void checkDatabaseBackup(), 60 * 60 * 1000).unref()
+    hourly(checkDatabaseBackup)
     const sweepDrafts = () =>
       void instance.service.sweepDrafts().catch((error: unknown) => {
         reportServerFailure({ event: 'battle_draft_sweep_failed', error })
       })
-    setInterval(sweepDrafts, 60 * 60 * 1000).unref()
+    hourly(sweepDrafts)
     const expireRosterEngagement = () =>
       void operator.expireRosterEngagement().catch((error: unknown) => {
         reportServerFailure({ event: 'roster_engagement_expiry_failed', error })
       })
-    setInterval(expireRosterEngagement, 60 * 60 * 1000).unref()
+    hourly(expireRosterEngagement)
     // The product database records each reminder as it hands it out, so a restart or a second server never sends one twice; a claim
     // whose answer is lost is never sent, so the first one waits out the startup load rather than risk the call timing out.
     const remindLeagueDeadlines = () =>
@@ -855,7 +853,7 @@ export function app(): App {
           .announceCompleteLeagues()
           .catch((error: unknown) => reportServerFailure({ event: 'league_completion_announcements_failed', error })),
       ])
-    setInterval(() => void remindLeagueDeadlines(), 60 * 60 * 1000).unref()
+    hourly(remindLeagueDeadlines)
     // A crash drops the freezes still queued off the click, so the sweep queues again every army still marked pending, each
     // by its own key, a page at a time in key order. A freeze stored or refused leaves the status index, so the sweep never
     // reads it again; one a worker put off stays pending for the next sweep.
@@ -866,7 +864,7 @@ export function app(): App {
     sweepFreezes()
     // Again once the server this one replaces is gone, for an army it marked after the sweep above and never froze.
     setTimeout(sweepFreezes, FREEZE_SWEEP_AGAIN_MS).unref()
-    setInterval(sweepFreezes, 60 * 60 * 1000).unref()
+    hourly(sweepFreezes)
     let thumbnailsPending = true
     let maintainingPhotos = false
     const maintainPhotos = async () => {
@@ -901,7 +899,7 @@ export function app(): App {
     if (sync.state.status === 'ready') startup.warm()
     atStart('roster_prices_refill', repriceRosters, 'warn')
     // Hourly too, so prices an older release leaves behind while it still serves during a deploy are swept within the hour.
-    setInterval(() => void repriceRosters(), 60 * 60 * 1000).unref()
+    hourly(repriceRosters)
     atStart('league_deadline_reminders', remindLeagueDeadlines)
     atStart('collection_photo_maintenance', maintainPhotos)
     // Hourly as well as at start, since a sync can swap the army data in without a restart.
@@ -919,7 +917,7 @@ export function app(): App {
           })
       }
       atStart('roster_points_notice', noticePointsChanges)
-      setInterval(() => void noticePointsChanges(), 60 * 60 * 1000).unref()
+      hourly(noticePointsChanges)
     }
     const storeSummaries = armySummariesJob()
     const storeArmySummaries = () =>

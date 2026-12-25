@@ -67,6 +67,24 @@ const indices = new WeakMap<ReferenceDocument[], Stepwise<IndexedDocument[]>>()
 
 type RankedReferenceResult = ReferenceSearchResult & { score: number }
 
+const rankedResult = (document: ReferenceDocument, section: ReferenceSection, shown: string, score: number): RankedReferenceResult => ({
+  id: document.id,
+  kind: document.kind,
+  title: document.title,
+  faction: document.faction,
+  url: document.url,
+  section: {
+    id: section.id,
+    title: section.title,
+    url: section.url,
+    ...(section.ruleSummary ? { ruleSummary: section.ruleSummary } : {}),
+  },
+  excerpt: shown,
+  revisions: document.revisions,
+  attribution: document.attribution,
+  score,
+})
+
 /**
  * `catalogue` adds the datasheets and detachments the server's index finds by what an ability or card does, such as a
  * core ability the sheet shows only as a chip, with no section of its own.
@@ -111,23 +129,12 @@ function rankEffectPart(
     const section = document.sections.find((candidate) => matched.has(normalize(candidate.title))) ?? document.sections[0]
     if (!section) return []
     return [
-      {
-        id: document.id,
-        kind: document.kind,
-        title: document.title,
-        faction: document.faction,
-        url: document.url,
-        section: {
-          id: section.id,
-          title: section.title,
-          url: section.url,
-          ...(section.ruleSummary ? { ruleSummary: section.ruleSummary } : {}),
-        },
-        excerpt: `${reasons.map((reason) => `${capitalised(reason.kind)}: ${reason.value}`).join('; ')} says what was searched for.`,
-        revisions: document.revisions,
-        attribution: document.attribution,
-        score: 0,
-      },
+      rankedResult(
+        document,
+        section,
+        `${reasons.map((reason) => `${capitalised(reason.kind)}: ${reason.value}`).join('; ')} says what was searched for.`,
+        0,
+      ),
     ]
   })
 }
@@ -176,25 +183,11 @@ export function rankReferencePart(corpus: ReferenceCorpus, input: ReferenceSearc
       const match = bestSection(indexed, wanted, tokens)
       return match ? [{ document, ...match }] : []
     })
-    .map(({ document, section, score }): RankedReferenceResult => ({
-      id: document.id,
-      kind: document.kind,
-      title: document.title,
-      faction: document.faction,
-      url: document.url,
-      section: {
-        id: section.id,
-        title: section.title,
-        url: section.url,
-        ...(section.ruleSummary ? { ruleSummary: section.ruleSummary } : {}),
-      },
+    .map(({ document, section, score }) =>
       // A section says only its numbers, or nothing where its words are withheld, so its excerpt is VS Data's summary,
       // as its page shows.
-      excerpt: excerpt(section.ruleSummary?.text || section.text, query, tokens),
-      revisions: document.revisions,
-      attribution: document.attribution,
-      score,
-    }))
+      rankedResult(document, section, excerpt(section.ruleSummary?.text || section.text, query, tokens), score),
+    )
 }
 
 /** Lists still use retired rules versions, so they rank behind current rules of equal relevance. */

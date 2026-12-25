@@ -24,7 +24,7 @@ import { sameLoggedCommand } from '../../../core/offlineBattle'
 import { connectedOperationFingerprint, queuedOperation } from '../../connectedOperation'
 import type * as schema from '../../../db/schema'
 import { battleCombatFreezes, battleDrafts, battleUsers, rosters } from '../../../db/schema'
-import { deletedUser, user } from '../../../db/authSchema'
+import { user } from '../../../db/authSchema'
 import { and, asc, eq, gt, isNull, ne, sql } from 'drizzle-orm'
 import {
   dropBattleSummaries,
@@ -46,6 +46,7 @@ import {
   hasScoringDrafts,
   idInput,
   indexGroupBattle,
+  isGroupMember,
   leagueDeadlines,
   MAX_ID_LENGTH,
   practiceChanged,
@@ -62,6 +63,7 @@ import {
   touchProduct,
   touchPublic,
   updateOnboardingIn,
+  userDeleted,
   validId,
   type BattleSync,
   type StoredRoster,
@@ -283,7 +285,7 @@ export const guestSeatByInvite = readProcedure({ invite: t.string() }, async (tx
 })
 
 /** The log keeps the seat's old id, which every read names as the account. */
-export async function claimSeat(ctx: Context, seat: RowOf<typeof schema.battleUsers>, userId: string, seats: readonly { id: string }[]) {
+async function claimSeat(ctx: Context, seat: RowOf<typeof schema.battleUsers>, userId: string, seats: readonly { id: string }[]) {
   await ctx.db.battleUsers.key.delete(seat.key)
   await dropBattleSummaries(ctx, seat.battleId, seat.userId)
   await ctx.db.battleUsers.insert({
@@ -359,11 +361,11 @@ export const productStats = readProcedure({ userIds: t.array(t.string()) }, asyn
   return stats
 })
 
-export const PRACTICE_OPPONENTS_MAX = 100
+const PRACTICE_OPPONENTS_MAX = 100
 
-export const externalPlayer = { source: z.enum(IMPORT_SOURCES), playerId: idInput }
-export const claimImportedInput = z.strictObject({ ...externalPlayer, sourceId: idInput, userId: idInput })
-export const linkExternalInput = z.strictObject({
+const externalPlayer = { source: z.enum(IMPORT_SOURCES), playerId: idInput }
+const claimImportedInput = z.strictObject({ ...externalPlayer, sourceId: idInput, userId: idInput })
+const linkExternalInput = z.strictObject({
   ...externalPlayer,
   userId: idInput,
   name: z.string().trim().min(1).max(PROFILE_NAME_MAX_LENGTH),
@@ -432,8 +434,7 @@ export const linkExternalAccount = procedure({ payload: t.string() }, async (tx,
   // Deleting an account's data records the deletion in its own transaction, so a link racing it conflicts and reads it on retry,
   // leaving nothing behind for nobody.
   const [account] = await tx.sql.select({ id: user.id }).from(user).where(eq(user.id, input.userId)).limit(1)
-  const [deleted] = await tx.sql.select({ id: deletedUser.id }).from(deletedUser).where(eq(deletedUser.id, input.userId)).limit(1)
-  if (!account || deleted) throw new SenderError('Invalid user ID')
+  if (!account || (await userDeleted(tx, input.userId))) throw new SenderError('Invalid user ID')
   const key = externalPlayerKey(input.source, input.playerId)
   // Each field catches a change since the proof was shown that the others miss, such as an account that went and came back, or a
   // replica that never bumps the revision.
@@ -585,7 +586,7 @@ export const calendarFeed = readProcedure({ token: t.string() }, async (tx, { to
     const league = await tx.db.groupLeagues.id.find(player.leagueId)
     if (league?.publishedAt === undefined) continue
     const group = await tx.db.groups.id.find(league.groupId)
-    if (!group || (await tx.db.groupMembers.key.find(JSON.stringify([group.id, userId])))?.status !== 'accepted') continue
+    if (!group || !(await isGroupMember(tx, group.id, userId))) continue
     leagues.push({ groupToken: group.token, groupName: group.name, publishedAt: league.publishedAt, deadlines: leagueDeadlines(league) })
   }
   const tournamentIds = new Set<string>()

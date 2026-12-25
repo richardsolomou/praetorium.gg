@@ -65,19 +65,12 @@ export function withBattles<B extends RepositoryBase>(Base: B) {
     }
 
     async draftsByUser(userId: string): Promise<BattleCard[]> {
-      const rows = await this.product.draftsByUser(userId)
-      const profiles = await this.seatProfiles(rows)
-      return rows.map((row) => ({
-        battle: row.battle,
-        at: row.at,
-        players: row.seats.map((seat) => seatPlayer(profiles, seat)),
-        digest: row.digest,
-      }))
+      return this.withPlayers(await this.product.draftsByUser(userId))
     }
 
     async battleByToken(token: string) {
       const snapshot = await this.product.battleSeatsByToken(token)
-      return snapshot ? this.battleSeats(snapshot) : undefined
+      return snapshot ? (await this.withPlayers([snapshot]))[0] : undefined
     }
 
     async battleHistoryByToken(token: string) {
@@ -85,34 +78,22 @@ export function withBattles<B extends RepositoryBase>(Base: B) {
       return snapshot ? this.battleHistory(snapshot) : undefined
     }
 
-    private async battleSeats(snapshot: Pick<Snapshot, 'battle' | 'seats'>) {
-      const profiles = await this.seatProfiles([snapshot])
-      return { battle: snapshot.battle, players: snapshot.seats.map((seat) => seatPlayer(profiles, seat)) }
-    }
-
-    private seatProfiles(snapshots: readonly Pick<Snapshot, 'seats'>[]) {
-      return this.accounts.profilesByIds(
-        snapshots.flatMap((row) => row.seats.filter((seat) => seat.guestName === undefined).map((seat) => seat.id)),
-      )
-    }
-
     private async battleHistory(snapshot: Snapshot): Promise<BattleHistory> {
-      return {
-        ...(await this.battleSeats(snapshot)),
-        log: snapshot.log,
-        ...(snapshot.keptOff ? { keptOff: true } : {}),
-        ...(snapshot.imported ? { imported: true } : {}),
-      }
+      return (await this.withPlayers([snapshot]))[0]!
+    }
+
+    /** Names each row's seats in one read of the accounts. */
+    private async withPlayers<Row extends Pick<Snapshot, 'seats'>>(rows: readonly Row[]) {
+      const profiles = await this.accounts.profilesByIds(
+        rows.flatMap((row) => row.seats.filter((seat) => seat.guestName === undefined).map((seat) => seat.id)),
+      )
+      return rows.map(({ seats, ...row }) => ({ ...row, players: seats.map((seat) => seatPlayer(profiles, seat)) }))
     }
 
     private async feed(input: Parameters<ProductOperator['battleFeed']>[0], shared = true) {
       const page = await this.product.battleFeed(input, shared)
-      const profiles = await this.seatProfiles(page.battles)
-      const battles: (BattleCard & { revision: number })[] = page.battles.map((row) => ({
-        battle: row.battle,
-        at: row.at,
-        players: row.seats.map((seat) => seatPlayer(profiles, seat)),
-        digest: row.digest,
+      const battles: (BattleCard & { revision: number })[] = (await this.withPlayers(page.battles)).map((row) => ({
+        ...row,
         // A page an earlier release cached names none; -1 matches no stored summary, so its armies are priced live.
         revision: row.revision ?? -1,
       }))
@@ -169,30 +150,19 @@ export function withBattles<B extends RepositoryBase>(Base: B) {
 
     /** At most 500, leaving out battles no longer held. */
     async battleCardsByIds(battleIds: readonly string[]): Promise<BattleCard[]> {
-      const rows = await this.product.battleCardsForOperator(battleIds)
-      const profiles = await this.seatProfiles(rows)
-      return rows.map(({ battle, at, seats, digest }) => ({ battle, at, digest, players: seats.map((seat) => seatPlayer(profiles, seat)) }))
+      return this.withPlayers(await this.product.battleCardsForOperator(battleIds))
     }
 
     /** At most 500, leaving out battles no longer held. */
     async battlesByIds(battleIds: readonly string[]): Promise<BattleHistory[]> {
-      const snapshots = await this.product.battlesForOperator(battleIds)
-      const profiles = await this.seatProfiles(snapshots)
-      return snapshots.map((row) => ({ battle: row.battle, players: row.seats.map((seat) => seatPlayer(profiles, seat)), log: row.log }))
+      return this.withPlayers(await this.product.battlesForOperator(battleIds))
     }
 
     /**
      * At most 500, leaving out battles the public feed no longer shows `viewerId` as played, rechecked as their logs are read.
      */
     async playedBattlesByIds(battleIds: readonly string[], viewerId: string | null): Promise<(BattleHistory & { revision: number })[]> {
-      const snapshots = await this.product.playedBattlesForOperator(battleIds, viewerId)
-      const profiles = await this.seatProfiles(snapshots)
-      return snapshots.map((row) => ({
-        battle: row.battle,
-        players: row.seats.map((seat) => seatPlayer(profiles, seat)),
-        log: row.log,
-        revision: row.revision,
-      }))
+      return this.withPlayers(await this.product.playedBattlesForOperator(battleIds, viewerId))
     }
 
     async battlesSeatedBy(userId: string, limit: number, viewerId: string | null) {

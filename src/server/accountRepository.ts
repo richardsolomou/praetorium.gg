@@ -22,12 +22,11 @@ function contains(query: string) {
 type AdminUserQuery = Partial<Pick<AdminUsersRequest, 'query' | 'role' | 'descending'>>
 type AccountSort = Exclude<AdminUserSort, AdminUserCountSort>
 
+const profileColumns = { id: user.id, name: user.name, image: user.image, colour: user.colour }
+
 const adminUserColumns = {
-  id: user.id,
-  name: user.name,
+  ...profileColumns,
   email: user.email,
-  image: user.image,
-  colour: user.colour,
   role: user.role,
   emailVerified: user.emailVerified,
   twoFactorEnabled: user.twoFactorEnabled,
@@ -58,11 +57,7 @@ export class AccountRepository {
   }
 
   async profileByUserId(id: string) {
-    const [row] = await this.database
-      .select({ id: user.id, name: user.name, image: user.image, colour: user.colour })
-      .from(user)
-      .where(eq(user.id, id))
-      .limit(1)
+    const [row] = await this.database.select(profileColumns).from(user).where(eq(user.id, id)).limit(1)
     return row
   }
 
@@ -190,7 +185,7 @@ export class AccountRepository {
   async profilesByIds(ids: readonly string[]) {
     if (!ids.length) return new Map<string, { id: string; name: string; image: string | null; colour: string | null }>()
     const rows = await this.database
-      .select({ id: user.id, name: user.name, image: user.image, colour: user.colour })
+      .select(profileColumns)
       .from(user)
       .where(inArray(user.id, [...new Set(ids)]))
     return byId(rows)
@@ -274,7 +269,7 @@ export class AccountRepository {
   async searchPlayerRows(userId: string, query: string, after: { name: string; id: string } | null, limit: number) {
     if (limit < 1 || limit > 100) throw new Error('Invalid player search limit')
     return this.database
-      .select({ id: user.id, name: user.name, image: user.image, colour: user.colour })
+      .select(profileColumns)
       .from(user)
       .where(
         and(

@@ -92,7 +92,9 @@ import {
   safeNumber,
   sealedEventCommandIn,
   sealedEventEntriesFor,
+  sealedEventPlayerIds,
   textArg,
+  groupMemberKey,
   touchEvent,
   touchGroup,
   touchProduct,
@@ -102,6 +104,7 @@ import {
   validId,
   type EventHost,
   type GroupRow,
+  type LeagueRow,
   type SealedEventRow,
 } from '.'
 
@@ -109,9 +112,12 @@ export async function roundPairings(ctx: Context, eventId: string) {
   return (await ctx.db.roundPairings.eventId.filter(eventId)).sort((a, b) => a.round - b.round || a.table - b.table)
 }
 
-export async function squadMatchRows(ctx: Context, eventId: string) {
+async function squadMatchRows(ctx: Context, eventId: string) {
   return (await ctx.db.squadMatches.eventId.filter(eventId)).sort((a, b) => a.round - b.round || a.table - b.table)
 }
+
+export const eventEntry = (ctx: Context, eventId: string, userId: string) =>
+  ctx.db.sealedEventEntries.key.find(JSON.stringify([eventId, userId]))
 
 export async function latestSwissRound(ctx: Context, event: SealedEventRow) {
   const rows = event.teamSize === undefined ? await roundPairings(ctx, event.id) : await squadMatchRows(ctx, event.id)
@@ -179,7 +185,7 @@ export async function pairingFinished(
 }
 
 /** Maps each finished Swiss event to when its last battle ended, 0 with none played; an unfinished one is left out. */
-export async function swissEnds(ctx: Context, events: readonly SealedEventRow[]) {
+async function swissEnds(ctx: Context, events: readonly SealedEventRow[]) {
   const swiss = events.filter((event) => event.rounds !== undefined)
   const ids = swiss.map((event) => event.id)
   const [allPairings, allMatches, entrants] = await Promise.all([
@@ -221,7 +227,7 @@ export async function swissEnds(ctx: Context, events: readonly SealedEventRow[])
  * A hidden-list game is on while open or a battle it started is still going, a Swiss tournament until it is over, and other
  * tournaments always.
  */
-export async function eventsOn(ctx: Context, hosts: readonly EventHost[]) {
+async function eventsOn(ctx: Context, hosts: readonly EventHost[]) {
   const ends = await swissEnds(
     ctx,
     hosts.flatMap((host) => (host.kind === 'tournament' ? [host.event] : [])),
@@ -239,7 +245,7 @@ export async function eventsOn(ctx: Context, hosts: readonly EventHost[]) {
   return new Set(hosts.flatMap(({ event: { id } }) => (ends.has(id) || (past.has(id) && !playing.has(id)) ? [] : [id])))
 }
 
-export function hostFields(host: EventHost, adminIds: string[]) {
+function hostFields(host: EventHost, adminIds: string[]) {
   return {
     kind: host.kind,
     token: hostToken(host),
@@ -355,7 +361,7 @@ export const sealedEventAddress = readProcedure({ token: t.string(), eventToken:
 })
 
 /** Tournaments a player owns, helps run or entered, and the hidden-list games they entered or whose group they help run. */
-export async function personalEventIds(ctx: Context, userId: string) {
+async function personalEventIds(ctx: Context, userId: string) {
   const [owned, adminOf, entered, memberships] = await Promise.all([
     ctx.db.tournaments.ownerId.filter(userId),
     ctx.db.tournamentAdmins.userId.filter(userId),
@@ -385,7 +391,7 @@ export async function hasBegun(ctx: Context, battleId: string) {
   return (await battleSummary(ctx, battleId)).begun
 }
 
-export const allFinished = (finishes: readonly (number | null)[]) =>
+const allFinished = (finishes: readonly (number | null)[]) =>
   finishes.length && finishes.every((at) => at !== null) ? Math.max(...(finishes as number[])) : null
 
 /** Reads each kind of row for everything the player has at once, since an active player has hundreds. */
@@ -767,9 +773,9 @@ export const sealedEventRosters = readProcedure(
     const host = await namedHost(tx, token, eventToken)
     if (!host || (await privateReaders(tx, host))?.includes(readerId) === false) return null
     const { event } = host
-    const entry = await tx.db.sealedEventEntries.key.find(JSON.stringify([event.id, userId]))
+    const entry = await eventEntry(tx, event.id, userId)
     if (!entry || entry.status !== 'accepted' || entry.rosterSnapshot === undefined) return null
-    const reader = readerId ? await tx.db.sealedEventEntries.key.find(JSON.stringify([event.id, readerId])) : undefined
+    const reader = readerId ? await eventEntry(tx, event.id, readerId) : undefined
     return { event, entry, reader: reader ?? null }
   },
 )
@@ -778,8 +784,7 @@ export type SealedEventEntryRow = RowOf<typeof schema.sealedEventEntries>
 
 export async function sealedEventRosterSharingState(tx: Context, event: SealedEventRow, userId: string) {
   if (event.revealedAt === undefined) return null
-  const key = JSON.stringify([event.id, userId])
-  const entry = await tx.db.sealedEventEntries.key.find(key)
+  const entry = await eventEntry(tx, event.id, userId)
   if (entry?.status !== 'accepted' || entry.rosterSnapshot === undefined || entry.submittedAt === undefined) return null
   const roster = entry.rosterId ? await tx.db.rosters.id.find(entry.rosterId) : null
   if (!roster || roster.userId !== userId) return null
@@ -897,7 +902,7 @@ export const eventPoints = (event: SealedEventRow) => ({
   sharedPoints: event.sharedPoints ?? false,
 })
 
-export type SealedBuilt = NonNullable<Roster['built']>
+type SealedBuilt = NonNullable<Roster['built']>
 
 /** A pair that shares points is read beside the partner's sealed list. */
 export function teamSeatRefusal(event: SealedEventRow, entry: SealedEventEntryRow, built: SealedBuilt, partner: SealedBuilt | null) {
@@ -910,7 +915,7 @@ export function teamSeatRefusal(event: SealedEventRow, entry: SealedEventEntryRo
   return { refusal, points: pair ? points * 2 - (partner ? pointsSpent(partner) : 0) : points }
 }
 
-export function partnerBuilt(entries: readonly SealedEventEntryRow[], entry: SealedEventEntryRow) {
+function partnerBuilt(entries: readonly SealedEventEntryRow[], entry: SealedEventEntryRow) {
   if (entry.teamId === undefined) return null
   const partner = entries.find(
     (row) => row.userId !== entry.userId && row.teamId === entry.teamId && row.status === 'accepted' && row.rosterSnapshot !== undefined,
@@ -1001,7 +1006,7 @@ export async function revealSealedEvent(tx: Context, event: SealedEventRow, now:
   return { outcome: 'revealed' as const, entrantIds: entries.map((entry) => entry.userId) }
 }
 
-export async function sealedEventRevealEntries(ctx: Context, eventId: string, entries: SealedEventEntryRow[]) {
+async function sealedEventRevealEntries(ctx: Context, eventId: string, entries: SealedEventEntryRow[]) {
   const teams = await eventTeams(ctx, eventId, entries)
   const owing = new Set(teams.flatMap((team) => (team.owed ? team.userIds : [])))
   const leaderless = new Set(teams.flatMap((team) => (team.warlordOwed ? team.userIds : [])))
@@ -1035,15 +1040,13 @@ export async function eventTeams(ctx: Context, eventId: string, entries: SealedE
 export async function setTeamPick(ctx: Context, eventId: string, teamId: string, disposition: string) {
   const key = JSON.stringify([eventId, teamId])
   const row = { key, eventId, teamId, disposition }
-  if (await ctx.db.sealedEventTeams.key.find(key)) await ctx.db.sealedEventTeams.key.update(row)
-  else await ctx.db.sealedEventTeams.insert(row)
+  await ctx.db.sealedEventTeams.key.upsert(row)
 }
 
 export async function setTeamWarlord(ctx: Context, eventId: string, teamId: string, userId: string) {
   const key = JSON.stringify([eventId, teamId])
   const row = { key, eventId, teamId, userId }
-  if (await ctx.db.sealedEventTeamWarlords.key.find(key)) await ctx.db.sealedEventTeamWarlords.key.update(row)
-  else await ctx.db.sealedEventTeamWarlords.insert(row)
+  await ctx.db.sealedEventTeamWarlords.key.upsert(row)
 }
 
 export async function clearTeamPicks(ctx: Context, eventId: string, teamIds?: ReadonlySet<string>) {
@@ -1055,7 +1058,7 @@ export async function clearTeamPicks(ctx: Context, eventId: string, teamIds?: Re
 
 export const sealedEventCommand = procedure({ payload: t.string() }, (tx, { payload }) => sealedEventCommandIn(tx, [payload]))
 
-export const groupDetailsInput = z.object({
+const groupDetailsInput = z.object({
   name: z.string().min(1).max(GROUP_NAME_MAX_LENGTH),
   description: z.string().max(GROUP_DESCRIPTION_MAX_LENGTH),
   visibility: z.enum(SEALED_EVENT_VISIBILITIES),
@@ -1064,7 +1067,7 @@ export const groupDetailsInput = z.object({
 
 export const leagueSeed = z.number().int().min(0).max(GROUP_LEAGUE_SEED_MAX)
 
-export const groupCommandInput = z.discriminatedUnion('op', [
+const groupCommandInput = z.discriminatedUnion('op', [
   groupDetailsInput.extend({ op: z.literal('create'), id: idInput, token: idInput, ownerId: idInput, now: sealedEventTimeInput }),
   groupDetailsInput.extend({ op: z.literal('update'), token: idInput, actorId: idInput }),
   z.object({ op: z.literal('delete'), token: idInput, actorId: idInput }),
@@ -1123,21 +1126,17 @@ export const groupCommandInput = z.discriminatedUnion('op', [
   z.object({ op: z.literal('league-clock'), token: idInput, actorId: idInput, minutes: clockLimitMinutes.nullable() }),
 ])
 
-export async function groupMembersOf(ctx: Context, groupId: string) {
-  return (await ctx.db.groupMembers.groupId.filter(groupId)).sort(byJoined)
-}
-
 export async function groupMemberRows(ctx: Context, group: GroupRow) {
-  return (await groupMembersOf(ctx, group.id)).map(memberOf)
+  return (await ctx.db.groupMembers.groupId.filter(group.id)).sort(byJoined).map(memberOf)
 }
 
 function memberOf(row: RowOf<typeof schema.groupMembers>) {
   return { userId: row.userId, status: row.status as GroupMemberStatus, role: row.role as GroupRole, joinedAt: row.joinedAt }
 }
 
-export async function insertGroupMember(ctx: Context, groupId: string, userId: string, status: GroupMemberStatus, now: number) {
+async function insertGroupMember(ctx: Context, groupId: string, userId: string, status: GroupMemberStatus, now: number) {
   await ctx.db.groupMembers.insert({
-    key: JSON.stringify([groupId, userId]),
+    key: groupMemberKey(groupId, userId),
     groupId,
     userId,
     status,
@@ -1145,6 +1144,9 @@ export async function insertGroupMember(ctx: Context, groupId: string, userId: s
     joinedAt: BigInt(now),
   })
 }
+
+type GroupInput<Op> = Extract<z.infer<typeof groupCommandInput>, { op: Op }>
+type GroupMembers = Awaited<ReturnType<typeof groupMemberRows>>
 
 /** A private group's games are listed to its members alone, which the group's own signal does not refresh. */
 const touchMembership = (ctx: Context, userId: string) => touchProduct(ctx, userId, 'groups', 'sealed-events')
@@ -1169,10 +1171,9 @@ export const groupCommand = procedure({ payload: t.string() }, async (tx, { payl
   const group = await tx.db.groups.token.find(input.token)
   if (!group) return 'missing'
   const members = await groupMemberRows(tx, group)
-  const memberKey = (userId: string) => JSON.stringify([group.id, userId])
 
   if (input.op === 'join') {
-    const existing = await tx.db.groupMembers.key.find(memberKey(input.userId))
+    const existing = await tx.db.groupMembers.key.find(groupMemberKey(group.id, input.userId))
     if (existing) return { status: existing.status, organizerIds: [] }
     if (members.length >= GROUP_MEMBER_MAX) return 'full'
     const status = group.admission === 'automatic' ? 'accepted' : 'pending'
@@ -1185,10 +1186,10 @@ export const groupCommand = procedure({ payload: t.string() }, async (tx, { payl
   }
   if (input.op === 'leave') {
     if (input.userId === group.ownerId) return 'owner'
-    if (!(await tx.db.groupMembers.key.find(memberKey(input.userId)))) return 'missing'
+    if (!(await tx.db.groupMembers.key.find(groupMemberKey(group.id, input.userId)))) return 'missing'
     await touchGroup(tx, group.id)
     await touchMembership(tx, input.userId)
-    await tx.db.groupMembers.key.delete(memberKey(input.userId))
+    await tx.db.groupMembers.key.delete(groupMemberKey(group.id, input.userId))
     await leaveLeague(tx, group.id, input.userId)
     await leaveHiddenListGames(tx, group, input.userId)
     await resolveGroupRequests(tx, group, [input.userId])
@@ -1218,34 +1219,13 @@ export const groupCommand = procedure({ payload: t.string() }, async (tx, { payl
   const owner = input.actorId === group.ownerId
   if (!(input.op === 'delete' || input.op === 'set-admins' ? owner : isGroupOrganizer(group, members, input.actorId))) return 'forbidden'
 
-  if (input.op === 'update') {
-    await tx.db.groups.id.update({
-      ...group,
-      name: input.name,
-      description: input.description,
-      visibility: input.visibility,
-      admission: input.admission,
-    })
-    // Opening the door lets in everyone already waiting at it.
-    const admitted = input.admission === 'automatic' ? members.filter((member) => member.status === 'pending') : []
-    for (const member of admitted) {
-      const row = await tx.db.groupMembers.key.find(memberKey(member.userId))
-      if (row) await tx.db.groupMembers.key.update({ ...row, status: 'accepted' })
-    }
-    await touchGroup(tx, group.id)
-    const admittedIds = admitted.map((member) => member.userId)
-    for (const userId of admittedIds) await touchMembership(tx, userId)
-    // Who may find the group's games changed for everybody, not only for its members.
-    if (input.visibility !== group.visibility) await touchPublic(tx, 'sealed-events')
-    await resolveGroupRequests(tx, group, admittedIds)
-    return { admitted: admittedIds }
-  }
+  if (input.op === 'update') return updateGroup(tx, group, members, input)
   if (input.op === 'delete') {
     await deleteGroup(tx, group)
     return 'deleted'
   }
   if (input.op === 'moderate') {
-    const row = await tx.db.groupMembers.key.find(memberKey(input.userId))
+    const row = await tx.db.groupMembers.key.find(groupMemberKey(group.id, input.userId))
     if (!row || row.status !== 'pending') return 'missing'
     if (input.accept) await tx.db.groupMembers.key.update({ ...row, status: 'accepted' })
     else await tx.db.groupMembers.key.delete(row.key)
@@ -1255,7 +1235,7 @@ export const groupCommand = procedure({ payload: t.string() }, async (tx, { payl
     return input.accept ? 'accepted' : 'rejected'
   }
   if (input.op === 'remove') {
-    const row = await tx.db.groupMembers.key.find(memberKey(input.userId))
+    const row = await tx.db.groupMembers.key.find(groupMemberKey(group.id, input.userId))
     if (!row) return 'missing'
     // Only the owner removes an admin, so admins cannot remove each other.
     if (input.userId === group.ownerId || (row.role === 'admin' && !owner)) return 'forbidden'
@@ -1280,42 +1260,7 @@ export const groupCommand = procedure({ payload: t.string() }, async (tx, { payl
     await touchGroup(tx, group.id)
     return 'drawn'
   }
-  if (input.op === 'league-publish') {
-    if (!league) return 'missing'
-    if (league.publishedAt !== undefined) return 'published'
-    const players = (await leaguePlayers(tx, league.id)).map((row) => row.userId)
-    // What is published is the draw the organizer reviewed, not one a later join or redraw changed.
-    if (input.seed !== league.seed || JSON.stringify(players.toSorted()) !== JSON.stringify(input.playerIds.toSorted())) return 'stale'
-    if (players.length < GROUP_LEAGUE_PLAYERS_MIN) return 'too-few'
-    // Publishing reveals a league's sealed lists, so every player must have one sealed and the reveal must hold.
-    const game = await leagueGameHost(tx, group, league.id)
-    if (game) {
-      const sealed = new Set(
-        (await sealedEventEntriesFor(tx, game.event.id)).flatMap((entry) =>
-          entry.status === 'accepted' && entry.rosterSnapshot !== undefined ? [entry.userId] : [],
-        ),
-      )
-      if (players.some((userId) => !sealed.has(userId))) return 'unsealed'
-      // Only the league's players are revealed: an entry left by a member who never got in, such as a refused seal, is dropped.
-      for (const entry of await sealedEventEntriesFor(tx, game.event.id))
-        if (!players.includes(entry.userId)) await tx.db.sealedEventEntries.key.delete(entry.key)
-      if ((await revealSealedEvent(tx, game.event, input.now, input.actorId)).outcome !== 'revealed') return 'unsealed'
-      await touchEvent(tx, game)
-    }
-    for (const [index, tables] of leagueDraw(players, league.seed).entries())
-      for (const [at, [aId, bId]] of tables.entries())
-        await tx.db.roundPairings.insert({
-          key: JSON.stringify([league.id, index + 1, at + 1]),
-          eventId: league.id,
-          round: index + 1,
-          table: at + 1,
-          aId,
-          bId: bId ?? undefined,
-        })
-    await tx.db.groupLeagues.id.update({ ...league, publishedAt: BigInt(input.now), completionNotice: 'pending' })
-    await touchGroup(tx, group.id)
-    return 'published'
-  }
+  if (input.op === 'league-publish') return publishLeague(tx, group, league, input)
   if (input.op === 'league-deadline') {
     if (league?.publishedAt === undefined) return 'missing'
     const rounds = Math.max(0, ...(await roundPairings(tx, league.id)).map((pairing) => pairing.round))
@@ -1327,30 +1272,7 @@ export const groupCommand = procedure({ payload: t.string() }, async (tx, { payl
     await touchGroup(tx, group.id)
     return 'set'
   }
-  if (input.op === 'league-rounds') {
-    if (league?.publishedAt === undefined) return 'missing'
-    const pairings = await roundPairings(tx, league.id)
-    const rounds = Math.max(0, ...pairings.map((pairing) => pairing.round))
-    const started = new Set(pairings.flatMap((pairing) => (pairing.battleId === undefined ? [] : [pairing.round])))
-    // `order` names rounds by the numbers the page read, so a page another reorder has since changed is refused rather
-    // than applied to rounds it never saw.
-    const roundOf = new Map(pairings.map((pairing) => [pairing.key, pairing.round]))
-    if (input.seen.length !== rounds || input.seen.some((key, at) => roundOf.get(key) !== at + 1)) return 'stale'
-    // Checked against the fixtures as stored now, so a page that read them before a game started can't move its round.
-    if (!leagueRoundOrderHolds(rounds, started, input.order)) return 'locked'
-    const place = new Map(input.order.map((round, at) => [round, at + 1]))
-    // A fixture keeps the key publishing gave it, so a page that read it before the move still names the same two players.
-    for (const pairing of pairings) {
-      const round = place.get(pairing.round)!
-      if (round !== pairing.round) await tx.db.roundPairings.key.update({ ...pairing, round })
-    }
-    // A slot whose games changed hasn't reminded its new players, so its deadline reminds again when due.
-    const reminded = leagueRounds(league.remindedDeadlines)
-    const remindedDeadlines = Array.from({ length: rounds }, (_, at) => (input.order[at] === at + 1 ? (reminded[at] ?? null) : null))
-    await tx.db.groupLeagues.id.update({ ...league, remindedDeadlines: JSON.stringify(remindedDeadlines) })
-    await touchGroup(tx, group.id)
-    return 'reordered'
-  }
+  if (input.op === 'league-rounds') return reorderLeagueRounds(tx, group, league, input)
   if (input.op === 'league-clock') {
     if (!league) return 'missing'
     await tx.db.groupLeagues.id.update({ ...league, clockLimitMinutes: input.minutes ?? undefined })
@@ -1364,54 +1286,141 @@ export const groupCommand = procedure({ payload: t.string() }, async (tx, { payl
     await touchGroup(tx, group.id)
     return 'deleted'
   }
-  if (input.op === 'league-next') {
-    if (league?.publishedAt === undefined) return 'missing'
-    const rows = await leaguePlayers(tx, league.id)
-    const withdrawn = new Set(rows.filter((row) => row.withdrawn).map((row) => row.userId))
-    // Only a complete league moves on, so a stale page cannot end one whose last game has been reopened.
-    for (const pairing of await roundPairings(tx, league.id))
-      if (pairing.bId !== undefined && !withdrawn.has(pairing.aId) && !withdrawn.has(pairing.bId) && !(await pairingFinished(tx, pairing)))
-        return 'unfinished'
-    // The next league opens as a draft, so nothing is played until an organizer reviews and publishes its draw.
-    const players = []
-    for (const row of rows) if (!row.withdrawn && (await isGroupMember(tx, group.id, row.userId))) players.push(row)
-    const sealed = await leagueGameHost(tx, group, league.id)
-    if (sealed && (input.eventId === undefined || input.eventToken === undefined)) return 'missing'
-    await endLeague(tx, league)
-    await tx.db.groupLeagues.insert({
-      id: input.leagueId,
-      groupId: group.id,
-      seed: input.seed,
-      createdAt: BigInt(input.now),
-      clockLimitMinutes: league.clockLimitMinutes,
-    })
-    // A league that sealed lists seals again on the same terms, and its players join by sealing new ones.
-    if (sealed && input.eventId !== undefined && input.eventToken !== undefined) {
-      const createdAt = BigInt(input.now)
-      await tx.db.sealedEvents.insert({
-        ...sealed.event,
-        id: input.eventId,
-        token: input.eventToken,
-        createdAt,
-        revealedAt: undefined,
-        revealedBy: undefined,
-        remindedAt: undefined,
-        roundEndsAt: undefined,
-      })
-      await tx.db.hiddenListGames.insert({
-        ...sealed.game,
-        eventId: input.eventId,
-        creatorId: input.actorId,
-        createdAt,
-        supersededAt: undefined,
-        leagueId: input.leagueId,
-      })
-    } else
-      for (const row of players)
-        await tx.db.groupLeaguePlayers.insert({ ...row, key: leaguePlayerKey(input.leagueId, row.userId), leagueId: input.leagueId })
-    await touchGroup(tx, group.id)
-    return 'drawn'
+  if (input.op === 'league-next') return startNextLeague(tx, group, league, input)
+  return setGroupAdmins(tx, group, members, input)
+})
+
+async function updateGroup(tx: Context, group: GroupRow, members: GroupMembers, input: GroupInput<'update'>) {
+  await tx.db.groups.id.update({
+    ...group,
+    name: input.name,
+    description: input.description,
+    visibility: input.visibility,
+    admission: input.admission,
+  })
+  // Opening the door lets in everyone already waiting at it.
+  const admitted = input.admission === 'automatic' ? members.filter((member) => member.status === 'pending') : []
+  for (const member of admitted) {
+    const row = await tx.db.groupMembers.key.find(groupMemberKey(group.id, member.userId))
+    if (row) await tx.db.groupMembers.key.update({ ...row, status: 'accepted' })
   }
+  await touchGroup(tx, group.id)
+  const admittedIds = admitted.map((member) => member.userId)
+  for (const userId of admittedIds) await touchMembership(tx, userId)
+  // Who may find the group's games changed for everybody, not only for its members.
+  if (input.visibility !== group.visibility) await touchPublic(tx, 'sealed-events')
+  await resolveGroupRequests(tx, group, admittedIds)
+  return { admitted: admittedIds }
+}
+
+async function publishLeague(tx: Context, group: GroupRow, league: LeagueRow | null, input: GroupInput<'league-publish'>) {
+  if (!league) return 'missing'
+  if (league.publishedAt !== undefined) return 'published'
+  const players = (await leaguePlayers(tx, league.id)).map((row) => row.userId)
+  // What is published is the draw the organizer reviewed, not one a later join or redraw changed.
+  if (input.seed !== league.seed || JSON.stringify(players.toSorted()) !== JSON.stringify(input.playerIds.toSorted())) return 'stale'
+  if (players.length < GROUP_LEAGUE_PLAYERS_MIN) return 'too-few'
+  // Publishing reveals a league's sealed lists, so every player must have one sealed and the reveal must hold.
+  const game = await leagueGameHost(tx, group, league.id)
+  if (game) {
+    const sealedIds = await sealedEventPlayerIds(tx, game.event.id)
+    if (players.some((userId) => !sealedIds.includes(userId))) return 'unsealed'
+    // Only the league's players are revealed: an entry left by a member who never got in, such as a refused seal, is dropped.
+    for (const entry of await sealedEventEntriesFor(tx, game.event.id))
+      if (!players.includes(entry.userId)) await tx.db.sealedEventEntries.key.delete(entry.key)
+    if ((await revealSealedEvent(tx, game.event, input.now, input.actorId)).outcome !== 'revealed') return 'unsealed'
+    await touchEvent(tx, game)
+  }
+  for (const [index, tables] of leagueDraw(players, league.seed).entries())
+    for (const [at, [aId, bId]] of tables.entries())
+      await tx.db.roundPairings.insert({
+        key: JSON.stringify([league.id, index + 1, at + 1]),
+        eventId: league.id,
+        round: index + 1,
+        table: at + 1,
+        aId,
+        bId: bId ?? undefined,
+      })
+  await tx.db.groupLeagues.id.update({ ...league, publishedAt: BigInt(input.now), completionNotice: 'pending' })
+  await touchGroup(tx, group.id)
+  return 'published'
+}
+
+async function reorderLeagueRounds(tx: Context, group: GroupRow, league: LeagueRow | null, input: GroupInput<'league-rounds'>) {
+  if (league?.publishedAt === undefined) return 'missing'
+  const pairings = await roundPairings(tx, league.id)
+  const rounds = Math.max(0, ...pairings.map((pairing) => pairing.round))
+  const started = new Set(pairings.flatMap((pairing) => (pairing.battleId === undefined ? [] : [pairing.round])))
+  // `order` names rounds by the numbers the page read, so a page another reorder has since changed is refused rather
+  // than applied to rounds it never saw.
+  const roundOf = new Map(pairings.map((pairing) => [pairing.key, pairing.round]))
+  if (input.seen.length !== rounds || input.seen.some((key, at) => roundOf.get(key) !== at + 1)) return 'stale'
+  // Checked against the fixtures as stored now, so a page that read them before a game started can't move its round.
+  if (!leagueRoundOrderHolds(rounds, started, input.order)) return 'locked'
+  const place = new Map(input.order.map((round, at) => [round, at + 1]))
+  // A fixture keeps the key publishing gave it, so a page that read it before the move still names the same two players.
+  for (const pairing of pairings) {
+    const round = place.get(pairing.round)!
+    if (round !== pairing.round) await tx.db.roundPairings.key.update({ ...pairing, round })
+  }
+  // A slot whose games changed hasn't reminded its new players, so its deadline reminds again when due.
+  const reminded = leagueRounds(league.remindedDeadlines)
+  const remindedDeadlines = Array.from({ length: rounds }, (_, at) => (input.order[at] === at + 1 ? (reminded[at] ?? null) : null))
+  await tx.db.groupLeagues.id.update({ ...league, remindedDeadlines: JSON.stringify(remindedDeadlines) })
+  await touchGroup(tx, group.id)
+  return 'reordered'
+}
+
+async function startNextLeague(tx: Context, group: GroupRow, league: LeagueRow | null, input: GroupInput<'league-next'>) {
+  if (league?.publishedAt === undefined) return 'missing'
+  const rows = await leaguePlayers(tx, league.id)
+  const withdrawn = new Set(rows.filter((row) => row.withdrawn).map((row) => row.userId))
+  // Only a complete league moves on, so a stale page cannot end one whose last game has been reopened.
+  for (const pairing of await roundPairings(tx, league.id))
+    if (pairing.bId !== undefined && !withdrawn.has(pairing.aId) && !withdrawn.has(pairing.bId) && !(await pairingFinished(tx, pairing)))
+      return 'unfinished'
+  // The next league opens as a draft, so nothing is played until an organizer reviews and publishes its draw.
+  const players = []
+  for (const row of rows) if (!row.withdrawn && (await isGroupMember(tx, group.id, row.userId))) players.push(row)
+  const sealed = await leagueGameHost(tx, group, league.id)
+  if (sealed && (input.eventId === undefined || input.eventToken === undefined)) return 'missing'
+  await endLeague(tx, league)
+  await tx.db.groupLeagues.insert({
+    id: input.leagueId,
+    groupId: group.id,
+    seed: input.seed,
+    createdAt: BigInt(input.now),
+    clockLimitMinutes: league.clockLimitMinutes,
+  })
+  // A league that sealed lists seals again on the same terms, and its players join by sealing new ones.
+  if (sealed && input.eventId !== undefined && input.eventToken !== undefined) {
+    const createdAt = BigInt(input.now)
+    await tx.db.sealedEvents.insert({
+      ...sealed.event,
+      id: input.eventId,
+      token: input.eventToken,
+      createdAt,
+      revealedAt: undefined,
+      revealedBy: undefined,
+      remindedAt: undefined,
+      roundEndsAt: undefined,
+    })
+    await tx.db.hiddenListGames.insert({
+      ...sealed.game,
+      eventId: input.eventId,
+      creatorId: input.actorId,
+      createdAt,
+      supersededAt: undefined,
+      leagueId: input.leagueId,
+    })
+  } else
+    for (const row of players)
+      await tx.db.groupLeaguePlayers.insert({ ...row, key: leaguePlayerKey(input.leagueId, row.userId), leagueId: input.leagueId })
+  await touchGroup(tx, group.id)
+  return 'drawn'
+}
+
+async function setGroupAdmins(tx: Context, group: GroupRow, members: GroupMembers, input: GroupInput<'set-admins'>) {
   const userIds = new Set(input.userIds)
   if (
     [...userIds].some(
@@ -1425,12 +1434,21 @@ export const groupCommand = procedure({ payload: t.string() }, async (tx, { payl
     const role = userIds.has(member.userId) ? 'admin' : 'member'
     if (role === member.role) continue
     if (role === 'admin') added.push(member.userId)
-    const row = await tx.db.groupMembers.key.find(memberKey(member.userId))
+    const row = await tx.db.groupMembers.key.find(groupMemberKey(group.id, member.userId))
     if (row) await tx.db.groupMembers.key.update({ ...row, role })
   }
   await touchGroup(tx, group.id)
   return { added }
-})
+}
+
+const activeLeaguePlayers = async (ctx: Context, leagueId: string) =>
+  new Set((await leaguePlayers(ctx, leagueId)).flatMap((row) => (row.withdrawn ? [] : [row.userId])))
+
+async function fixtureStatus(ctx: Context, fixture: RowOf<typeof schema.roundPairings>, playing: ReadonlySet<string>) {
+  const battle =
+    fixture.battleId === undefined ? null : ({ status: (await pairingFinished(ctx, fixture)) ? 'finished' : 'playing' } as const)
+  return leagueFixtureStatus({ aId: fixture.aId, bId: fixture.bId ?? null, battle }, (userId) => playing.has(userId))
+}
 
 /**
  * Records each reminder in the transaction that picks its recipients, so it goes out once however many servers ask, even with
@@ -1447,14 +1465,11 @@ export const claimLeagueDeadlineReminders = procedure({}, async (tx, _input) => 
     if (!due.includes(true)) continue
     const group = await tx.db.groups.id.find(league.groupId)
     if (!group) continue
-    const playing = new Set((await leaguePlayers(tx, league.id)).flatMap((row) => (row.withdrawn ? [] : [row.userId])))
+    const playing = await activeLeaguePlayers(tx, league.id)
     const recipients = new Map<number, string[]>()
     for (const fixture of await roundPairings(tx, league.id)) {
       if (!due[fixture.round - 1]) continue
-      const battle =
-        fixture.battleId === undefined ? null : ({ status: (await pairingFinished(tx, fixture)) ? 'finished' : 'playing' } as const)
-      const status = leagueFixtureStatus({ aId: fixture.aId, bId: fixture.bId ?? null, battle }, (userId) => playing.has(userId))
-      if (leagueFixtureUnfinished(status))
+      if (leagueFixtureUnfinished(await fixtureStatus(tx, fixture, playing)))
         recipients.set(fixture.round, [...(recipients.get(fixture.round) ?? []), fixture.aId, fixture.bId!])
     }
     for (const [round, recipientIds] of recipients) reminders.push({ groupToken: group.token, round, recipientIds })
@@ -1471,15 +1486,9 @@ export const claimCompleteLeagues = procedure({}, async (tx, _input) => {
   const announcements: { groupToken: string; recipientIds: string[] }[] = []
   for (const league of await tx.db.groupLeagues.iter()) {
     if (league.publishedAt === undefined || league.completionNotice === 'sent') continue
-    const playing = new Set((await leaguePlayers(tx, league.id)).flatMap((row) => (row.withdrawn ? [] : [row.userId])))
+    const playing = await activeLeaguePlayers(tx, league.id)
     const fixtures = []
-    for (const fixture of await roundPairings(tx, league.id)) {
-      const battle =
-        fixture.battleId === undefined ? null : ({ status: (await pairingFinished(tx, fixture)) ? 'finished' : 'playing' } as const)
-      fixtures.push({
-        status: leagueFixtureStatus({ aId: fixture.aId, bId: fixture.bId ?? null, battle }, (userId) => playing.has(userId)),
-      })
-    }
+    for (const fixture of await roundPairings(tx, league.id)) fixtures.push({ status: await fixtureStatus(tx, fixture, playing) })
     if (!leagueComplete(fixtures)) {
       if (league.completionNotice === undefined) await tx.db.groupLeagues.id.update({ ...league, completionNotice: 'pending' })
       continue

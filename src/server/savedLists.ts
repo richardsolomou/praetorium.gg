@@ -4,7 +4,7 @@ import { SAVED_LISTS_MAX, SAVED_LISTS_PAGE_SIZE, type SavedListCursor } from '..
 import type { BattleFaction } from '../shared/battleSummary'
 import { app } from './app'
 import { captureWrite } from './mutationTelemetry'
-import { cachedRosterAssessmentsFor } from './rosterPrices'
+import { pricedPlayedArmy } from './playedArmyPrices'
 import { rosterPricesFor } from './storedRosterPrices'
 
 /**
@@ -38,23 +38,8 @@ async function savedRow(list: DiscoverList, viewerId: string, factions: Readonly
       const { points, problem } = (await rosterPricesFor([{ ...priceable, userId: ownerId }], viewerId))[0]!
       return { source: 'community' as const, entry: { roster, owner, points, problem } }
     }
-    case 'played': {
-      const found = read.found
-      const { points, verdict } = (
-        await cachedRosterAssessmentsFor([
-          {
-            ...found,
-            ...found.copy,
-            id: `${found.battle}:${found.player.id}`,
-            updatedAt: found.playedAt,
-            optionalRules: [],
-            borrowedDetachmentId: null,
-          },
-        ])
-      )[0]!
-      const { copied: _copied, copy: _copy, ...army } = found
-      return { source: 'played' as const, army: { ...army, points, problem: verdict.problem } }
-    }
+    case 'played':
+      return { source: 'played' as const, army: (await pricedPlayedArmy(read.found)).army }
     case 'tournament':
       return { source: 'tournament' as const, list: read.found }
   }

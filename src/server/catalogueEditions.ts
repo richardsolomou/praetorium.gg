@@ -51,6 +51,57 @@ type OnDemandVersions = {
   loaded?: (editionId: string) => void
 }
 
+type EditionContext = { catalogue: LoadedCatalogue; rules: LoadedRules | null }
+
+const editionBookIds = ({ id, catalogueIds }: { id: string; catalogueIds: readonly string[] }) =>
+  catalogueIds.map((bookId) => editionCatalogueId(id, bookId))
+
+const byFirst = ([a]: readonly [string, ...unknown[]], [b]: readonly [string, ...unknown[]]) => (a < b ? -1 : a > b ? 1 : 0)
+
+/**
+ * The base catalogue's records beside the versions that replace its books: aliased books go, as their version supplies
+ * them, and replaced books keep their catalogue ID as their route.
+ */
+function baseRecords(
+  primary: CanonicalCatalogue,
+  factions: ReturnType<typeof factionsFor>['factions'],
+  replaced: ReadonlySet<string>,
+  aliased: { has: (catalogueId: string) => boolean },
+): CanonicalCatalogue {
+  const previous = factions.filter((faction) => replaced.has(faction.id))
+  const previousRoutes = new Map(previous.map((faction) => [routeSlug(faction.displayName), faction.id]))
+  const originalLabels = new Map(previous.map((faction) => [faction.id, rulesVersionLabel(faction)]))
+  const previousRoute = <T extends { catalogueId: string }>(route: T | null): T | null =>
+    route ? { ...route, catalogueId: previousRoutes.get(route.catalogueId) ?? route.catalogueId } : null
+  const previousRelationships = (relationships: CanonicalCatalogue['datasheets'][number]['attachments']) =>
+    relationships.map((relationship) => ({ ...relationship, route: previousRoute(relationship.route) }))
+  return {
+    ...primary,
+    datasheets: primary.datasheets
+      .filter((sheet) => !aliased.has(sheet.catalogueId))
+      .map((sheet) => ({
+        ...sheet,
+        faction: replaced.has(sheet.catalogueId) ? `${sheet.faction} · ${originalLabels.get(sheet.catalogueId)}` : sheet.faction,
+        referenceRoute: previousRoute(sheet.referenceRoute),
+        attachments: previousRelationships(sheet.attachments),
+        leaders: previousRelationships(sheet.leaders),
+        supporters: previousRelationships(sheet.supporters),
+      })),
+    detachments: primary.detachments
+      .filter((detachment) => !aliased.has(detachment.catalogueId))
+      .map((detachment) =>
+        replaced.has(detachment.catalogueId)
+          ? {
+              ...detachment,
+              faction: `${detachment.faction} · ${originalLabels.get(detachment.catalogueId)}`,
+              factionSlug: detachment.catalogueId,
+            }
+          : detachment,
+      ),
+    issues: primary.issues.filter((issue) => !aliased.has(issue.catalogueId)),
+  }
+}
+
 export function catalogueEditionLoaders(
   directory: string,
   base: () => LoadedCatalogue | null,
@@ -59,9 +110,9 @@ export function catalogueEditionLoaders(
   onDemand = ON_DEMAND_VERSIONS,
 ) {
   const composition = readCatalogueComposition(directory)
-  type EditionContext = { catalogue: LoadedCatalogue; rules: LoadedRules | null }
+  const versions = composition?.editions ?? []
   const baseEditions = new Map(
-    composition?.editions
+    versions
       .filter(({ base: aliasesBase, edition }) => aliasesBase && edition.default)
       .flatMap(({ edition }) => edition.catalogueIds.map((id) => [id, edition] as const)),
   )
@@ -80,7 +131,7 @@ export function catalogueEditionLoaders(
   const loading = new Map<string, Stepwise<EditionContext>>()
   let prices: Record<string, string> | null | undefined
   let every: string | undefined
-  const configured = (editionId: string | null) => composition?.editions.find(({ edition }) => edition.id === editionId)
+  const configured = (editionId: string | null) => versions.find(({ edition }) => edition.id === editionId)
   function* editionSteps(configuration: NonNullable<ReturnType<typeof configured>>): Steps<EditionContext> {
     const editionId = configuration.edition.id
     const target = editionDirectory(directory, configuration)
@@ -96,8 +147,7 @@ export function catalogueEditionLoaders(
       base: original && baseRules(),
     })
     if (runtime)
-      for (const id of configuration.edition.catalogueIds) {
-        const bookId = editionCatalogueId(editionId, id)
+      for (const bookId of editionBookIds(configuration.edition)) {
         const ready = preparedSummaries().get(bookId)
         if (ready) seedConstructionSummaries(catalogue, bookId, ready)
         yield
@@ -193,14 +243,19 @@ export function catalogueEditionLoaders(
     const editionId = catalogueEditionId(id)
     return editionId ? { id, selected: holding(await requestContext(editionId), id) } : { id, selected: undefined }
   }
-  const defaultEditions = () =>
-    (composition?.editions ?? []).filter(({ edition }) => edition.default).map(({ edition }) => context(edition.id)!)
+  /** The base catalogue, then each default version; none without a base. */
+  const servedVersions = (): EditionContext[] => {
+    const catalogue = base()
+    if (!catalogue) return []
+    const own = versions.filter(({ edition }) => edition.default).map(({ edition }) => context(edition.id)!)
+    return [{ catalogue, rules: baseRules() }, ...own]
+  }
   const allFactions = () => {
     if (runtime) return startup().factions
     if (factions !== undefined) return factions
     const loaded = base()
     if (!loaded) return null
-    const defaults = new Set(composition?.editions.filter(({ edition }) => edition.default).flatMap(({ edition }) => edition.catalogueIds))
+    const defaults = new Set(versions.filter(({ edition }) => edition.default).flatMap(({ edition }) => edition.catalogueIds))
     const original = factionsFor(loaded, baseRules())
     const previousRoutes = new Map(
       original.factions
@@ -208,9 +263,9 @@ export function catalogueEditionLoaders(
         .map((faction) => [faction.slug, faction.id]),
     )
     // One version at a time, so a version that is not the default is held only while its factions are read.
-    const editions = (composition?.editions ?? []).flatMap(({ edition }) => {
+    const editions = versions.flatMap(({ edition }) => {
       const { catalogue, rules } = transient(edition.id)
-      return factionsFor(catalogue, rules, new Set(edition.catalogueIds.map((id) => editionCatalogueId(edition.id, id)))).factions
+      return factionsFor(catalogue, rules, new Set(editionBookIds(edition))).factions
     })
     factions = {
       revision: hash('sha256', JSON.stringify([original.revision, composition])),
@@ -264,10 +319,7 @@ export function catalogueEditionLoaders(
     const catalogueId = resolve(id)
     const editionId = catalogueEditionId(catalogueId)
     const configuration = configured(editionId)
-    if (
-      runtime &&
-      configuration?.edition.catalogueIds.some((bookId) => editionCatalogueId(configuration.edition.id, bookId) === catalogueId)
-    ) {
+    if (runtime && configuration && editionBookIds(configuration.edition).includes(catalogueId)) {
       read(editionId!)
       return remember(runtimeCanonical, editionId!, () => runtime.read(`${editionId}.canonical`))
     }
@@ -288,7 +340,7 @@ export function catalogueEditionLoaders(
     if (!configuration) return null
     const { edition } = configuration
     read(edition.id)
-    const advertised = new Set(edition.catalogueIds.map((bookId) => editionCatalogueId(edition.id, bookId)))
+    const advertised = new Set(editionBookIds(edition))
     const key = `${edition.id}:${advertised.has(catalogueId) ? '' : catalogueId}`
     const ready = editionCanonical.get(key) ?? packagedCanonical(key)
     if (ready) {
@@ -327,13 +379,8 @@ export function catalogueEditionLoaders(
     )
   const combatUnits = () => {
     if (runtime) return startup().combatUnits
-    const loaded = base()
-    if (!loaded) return []
     const ids = defaults()
-    return [
-      ...combatUnitsFor(loaded, baseRules(), ids),
-      ...defaultEditions().flatMap(({ catalogue, rules }) => combatUnitsFor(catalogue, rules, ids)),
-    ]
+    return servedVersions().flatMap(({ catalogue, rules }) => combatUnitsFor(catalogue, rules, ids))
   }
   /**
    * Loads what most requests read, a step at a time: editions first, because a faction list or battle index that reads
@@ -372,20 +419,16 @@ export function catalogueEditionLoaders(
     const originalRules = baseRules()
     yield
     const books: ServedBook[] = original ? original.factions.map((faction) => [original, originalRules, faction.id]) : []
-    for (const { edition } of composition?.editions ?? []) {
+    for (const { edition } of versions) {
       if (!edition.default) continue
       const { catalogue, rules } = yield* stepThrough(contextLoad(edition.id)!)
-      for (const id of edition.catalogueIds) books.push([catalogue, rules, editionCatalogueId(edition.id, id)])
+      for (const id of editionBookIds(edition)) books.push([catalogue, rules, id])
     }
     return books
   }
   /** The catalogue IDs of every rules version that loads only when read, whose records the serving reference cuts to lookups. */
   const onDemandCatalogueIds = () =>
-    new Set(
-      (composition?.editions ?? [])
-        .filter(({ edition }) => !edition.default)
-        .flatMap(({ edition }) => edition.catalogueIds.map((id) => editionCatalogueId(edition.id, id))),
-    )
+    new Set(versions.filter(({ edition }) => !edition.default).flatMap(({ edition }) => editionBookIds(edition)))
   /**
    * Reads a version's own reference without marking the version read, kept only while the version is loaded; one with
    * no packaged copy compiles through `canonicalFor`, which keeps it as a request would.
@@ -403,66 +446,20 @@ export function catalogueEditionLoaders(
     if (held) return held
     const packaged = packagedCanonical(key)
     if (packaged && loaded) editionCanonical.set(key, packaged)
-    return packaged ?? canonicalFor(editionCatalogueId(editionId, configuration.edition.catalogueIds[0]!))
+    return packaged ?? canonicalFor(editionBookIds(configuration.edition)[0]!)
   }
   /** Appended in composition order. */
   const withEditionRecords = (records: CanonicalCatalogue): CanonicalCatalogue => {
     const result = { ...records, datasheets: [...records.datasheets], detachments: [...records.detachments], issues: [...records.issues] }
-    for (const { edition } of composition?.editions ?? []) {
+    for (const { edition } of versions) {
       // A default version's reference is held for good; any other's is read without loading or keeping the version.
-      const own = edition.default ? canonicalFor(editionCatalogueId(edition.id, edition.catalogueIds[0]!))! : peekCanonical(edition.id)!
-      const ids = new Set(edition.catalogueIds.map((id) => editionCatalogueId(edition.id, id)))
+      const own = edition.default ? canonicalFor(editionBookIds(edition)[0]!)! : peekCanonical(edition.id)!
+      const ids = new Set(editionBookIds(edition))
       result.datasheets.push(...own.datasheets.filter((sheet) => ids.has(sheet.catalogueId)))
       result.detachments.push(...own.detachments.filter((detachment) => ids.has(detachment.catalogueId)))
       result.issues.push(...own.issues.filter((issue) => ids.has(issue.catalogueId)))
     }
     return result
-  }
-  const baseRecords = (primary: CanonicalCatalogue): CanonicalCatalogue => {
-    const replaced = new Set(
-      (composition?.editions ?? [])
-        .filter(({ edition, base: aliasesBase }) => edition.default && !aliasesBase)
-        .flatMap(({ edition }) => edition.catalogueIds),
-    )
-    const previousRoutes = new Map(
-      allFactions()!
-        .factions.filter((faction) => replaced.has(faction.id))
-        .map((faction) => [routeSlug(faction.displayName), faction.id]),
-    )
-    const originalLabels = new Map(
-      allFactions()!
-        .factions.filter((faction) => replaced.has(faction.id))
-        .map((faction) => [faction.id, rulesVersionLabel(faction)]),
-    )
-    const previousRoute = <T extends { catalogueId: string }>(route: T | null): T | null =>
-      route ? { ...route, catalogueId: previousRoutes.get(route.catalogueId) ?? route.catalogueId } : null
-    const previousRelationships = (relationships: CanonicalCatalogue['datasheets'][number]['attachments']) =>
-      relationships.map((relationship) => ({ ...relationship, route: previousRoute(relationship.route) }))
-    return {
-      ...primary,
-      datasheets: primary.datasheets
-        .filter((sheet) => !baseEditions.has(sheet.catalogueId))
-        .map((sheet) => ({
-          ...sheet,
-          faction: replaced.has(sheet.catalogueId) ? `${sheet.faction} · ${originalLabels.get(sheet.catalogueId)}` : sheet.faction,
-          referenceRoute: previousRoute(sheet.referenceRoute),
-          attachments: previousRelationships(sheet.attachments),
-          leaders: previousRelationships(sheet.leaders),
-          supporters: previousRelationships(sheet.supporters),
-        })),
-      detachments: primary.detachments
-        .filter((detachment) => !baseEditions.has(detachment.catalogueId))
-        .map((detachment) =>
-          replaced.has(detachment.catalogueId)
-            ? {
-                ...detachment,
-                faction: `${detachment.faction} · ${originalLabels.get(detachment.catalogueId)}`,
-                factionSlug: detachment.catalogueId,
-              }
-            : detachment,
-        ),
-      issues: primary.issues.filter((issue) => !baseEditions.has(issue.catalogueId)),
-    }
   }
   /**
    * Restores every rules version's cut records, in order; the base catalogue's own are held in full under catalogue IDs
@@ -479,14 +476,17 @@ export function catalogueEditionLoaders(
   }
   function fullCatalogue(primary: CanonicalCatalogue | null): CanonicalCatalogue | null {
     if (runtime) return withFullRecords(startup().canonical)
-    if (!primary || !composition?.editions.length) return primary
-    return withEditionRecords(baseRecords(primary))
+    if (!primary || !versions.length) return primary
+    const replaced = new Set(
+      versions.filter(({ edition, base: aliasesBase }) => edition.default && !aliasesBase).flatMap(({ edition }) => edition.catalogueIds),
+    )
+    return withEditionRecords(baseRecords(primary, allFactions()!.factions, replaced, baseEditions))
   }
   return {
     /** For benchmarks and audits. */
     prepare: () => {
       completeSteps(construction())
-      for (const { edition } of composition?.editions ?? []) canonicalFor(editionCatalogueId(edition.id, edition.catalogueIds[0]!))
+      for (const { edition } of versions) canonicalFor(editionBookIds(edition)[0]!)
     },
     *preparation(): Steps<void> {
       if (runtime) yield* timed.steps('prepared reference', stepThrough(prepared))
@@ -498,11 +498,10 @@ export function catalogueEditionLoaders(
     /** For a compiled runtime to carry. */
     constructionSummaries: () => {
       const byBook = new Map(completeSteps(servingBooks()).map(([catalogue, , id]) => [id, constructionSummaries(catalogue, id)]))
-      for (const { edition } of composition?.editions ?? []) {
+      for (const { edition } of versions) {
         if (edition.default) continue
         const { catalogue } = transient(edition.id)
-        for (const id of edition.catalogueIds.map((bookId) => editionCatalogueId(edition.id, bookId)))
-          byBook.set(id, constructionSummaries(catalogue, id))
+        for (const id of editionBookIds(edition)) byBook.set(id, constructionSummaries(catalogue, id))
       }
       return byBook
     },
@@ -524,7 +523,7 @@ export function catalogueEditionLoaders(
      */
     pricesRevision: (catalogueId: string) => {
       prices ??= readPricesRevisions(directory)
-      const editionId = catalogueEditionId(catalogueId) ?? composition?.editions.find((entry) => entry.base)?.edition.id
+      const editionId = catalogueEditionId(catalogueId) ?? versions.find((entry) => entry.base)?.edition.id
       return (editionId && prices?.[editionId]) || null
     },
     /**
@@ -535,8 +534,8 @@ export function catalogueEditionLoaders(
     everyPricesRevision: () => {
       prices ??= readPricesRevisions(directory)
       if (!prices) return null
-      const byId = Object.entries(prices).toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-      const setUp = (composition?.editions ?? [])
+      const byId = Object.entries(prices).toSorted(byFirst)
+      const setUp = versions
         .map(
           (entry) =>
             [
@@ -548,10 +547,10 @@ export function catalogueEditionLoaders(
               entry.edition.catalogueIds,
             ] as const,
         )
-        .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .toSorted(byFirst)
       const retired = (composition?.baseSources?.summaries?.earlier ?? [])
         .map(({ release, revision }) => [release, revision] as const)
-        .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .toSorted(byFirst)
       every ??= hash('sha256', JSON.stringify([byId, setUp, retired]), 'base64url')
       return every
     },
@@ -608,7 +607,7 @@ export function catalogueEditionLoaders(
      * Every record in full, for a build; a server keeps `servingCatalogue` and reads this only while it builds the
      * reference corpus.
      */
-    canonicalCatalogue: (primary: CanonicalCatalogue | null) => fullCatalogue(primary),
+    canonicalCatalogue: fullCatalogue,
     /**
      * `canonicalCatalogue` with the records of each on-demand rules version cut to lookups, so a version that unloads
      * leaves only those behind.
@@ -627,14 +626,10 @@ export function catalogueEditionLoaders(
      */
     searchIndex: () => {
       if (runtime) return startup().searchIndex
-      const loaded = base()
-      if (!loaded) return null
+      if (!base()) return null
       const ids = defaults()
       const searched = completeSteps(vsDataSummariesSteps(directory, baseRules()?.ruleDocuments ?? []))
-      const indexes = [
-        compiledGlobalSearchIndex(loaded, baseRules(), searched, ids),
-        ...defaultEditions().map(({ catalogue, rules }) => compiledGlobalSearchIndex(catalogue, rules, searched, ids)),
-      ]
+      const indexes = servedVersions().map(({ catalogue, rules }) => compiledGlobalSearchIndex(catalogue, rules, searched, ids))
       return {
         ...indexes[0]!,
         factions: indexes.flatMap((index) => index.factions),
@@ -656,13 +651,8 @@ export function catalogueEditionLoaders(
         const shelves = collectionShelvesOf(compiled)
         if (shelves.some(({ units }) => units.length)) return shelves
       }
-      const loaded = base()
-      if (!loaded) return []
-      const editions = defaultEditions()
       const ids = defaults()
-      return [{ catalogue: loaded, rules: baseRules() }, ...editions].flatMap(({ catalogue, rules }) =>
-        collectionUnitsFor(catalogue, rules, ids),
-      )
+      return servedVersions().flatMap(({ catalogue, rules }) => collectionUnitsFor(catalogue, rules, ids))
     },
   }
 }

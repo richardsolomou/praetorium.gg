@@ -391,6 +391,15 @@ const vsField = (key: string) =>
         ? 'vs.allegiance'
         : 'vs.options'
 
+const shownOption = (option: PricedUnit['choices'][number]['options'][number]) => ({
+  name: option.name,
+  id: option.id,
+  ...(option.points ? { points: option.points } : {}),
+  taken: option.count,
+  min: option.min,
+  max: option.max,
+})
+
 const optionRecord = (option: object) => ('vsDataId' in option && typeof option.vsDataId === 'string' ? option.vsDataId : undefined)
 
 /**
@@ -424,14 +433,7 @@ function unitOptions(unit: PricedUnit, summarized: <T extends object>(option: T,
         ...(choice.least ? { least: choice.least } : {}),
         ...(choice.uniform ? { uniform: true } : {}),
         options: choice.options.map((option) => {
-          const shown = {
-            name: option.name,
-            id: option.id,
-            ...(option.points ? { points: option.points } : {}),
-            taken: option.count,
-            min: option.min,
-            max: option.max,
-          }
+          const shown = shownOption(option)
           const special = choice.key === VS_ENHANCEMENT || choice.key === VS_UPGRADE
           return special ? summarized(shown, optionRecord(option) ?? option.id) : shown
         }),
@@ -455,14 +457,7 @@ function unitOptions(unit: PricedUnit, summarized: <T extends object>(option: T,
         room: choice.room,
         ...(choice.least ? { least: choice.least } : {}),
         options: choice.options.map((option) => {
-          const shown = {
-            name: option.name,
-            id: option.id,
-            ...(option.points ? { points: option.points } : {}),
-            taken: option.count,
-            min: option.min,
-            max: option.max,
-          }
+          const shown = shownOption(option)
           return kind === 'enhancement' || kind === 'upgrade' ? summarized(shown, optionRecord(option)) : shown
         }),
       }

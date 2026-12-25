@@ -1,3 +1,4 @@
+import { bareBookId } from '../core/bareBookId'
 import { z } from 'zod'
 import { uniqueBy } from '../core/collections'
 import { routeSlug } from '../core/slug'
@@ -38,7 +39,7 @@ export function collectionUnitsFor(loaded: LoadedCatalogue, rules: LoadedRules |
     const pages = new Map<string, string | undefined>()
     const referenced = vsReferenceUnitsIn(loaded, book.id)
     for (const { entryId, unit } of referenced) if (!pages.has(unit.id)) pages.set(unit.id, slugs.get(entryId))
-    const frozen = filed[book.id.slice(book.id.indexOf('~') + 1)] ?? []
+    const frozen = filed[bareBookId(book.id)] ?? []
     // A unit no frozen entry reads as, such as one a release added since, follows the frozen entries under the ID its
     // page prints by, so they keep their IDs and order.
     const held = new Set(frozen.flatMap((entryId) => loaded.vs?.saved.unit(book.id, entryId) ?? []))

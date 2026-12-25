@@ -62,9 +62,7 @@ import {
 type SeatRow = RowOf<typeof schema.battleUsers>
 
 export function seatedFrom(battle: RowOf<typeof schema.battles>, seatRows: readonly SeatRow[], practiceIds: ReadonlySet<string>) {
-  const rows = [...seatRows].sort(
-    (left, right) => left.side - right.side || (left.joinedAt > right.joinedAt ? 1 : left.joinedAt < right.joinedAt ? -1 : 0),
-  )
+  const rows = [...seatRows].sort((left, right) => left.side - right.side || Number(left.joinedAt - right.joinedAt))
   const seats = rows.map((seat) => ({
     id: seat.userId,
     side: seat.side,
@@ -347,8 +345,7 @@ export const saveScoringDraft = procedure({ battleId: t.string(), userId: t.stri
     // Kept in microseconds, the unit players' saved drafts already carry.
     updatedAt: tx.now * 1_000n,
   }
-  if (await tx.db.scoringDrafts.key.find(key)) await tx.db.scoringDrafts.key.update(row)
-  else await tx.db.scoringDrafts.insert(row)
+  await tx.db.scoringDrafts.key.upsert(row)
   signalBattle(tx, input.battleId, 'drafts')
   return { outcome: 'saved', updatedAt: safeNumber(row.updatedAt) }
 })
@@ -423,7 +420,7 @@ export const battleByToken = readProcedure({ token: t.string() }, async (tx, { t
  * How long an unstarted battle stays in the public and friends feeds after its last command; its players and its event still list
  * it.
  */
-export const UNSTARTED_FEED_MS = 48 * 60 * 60 * 1_000
+const UNSTARTED_FEED_MS = 48 * 60 * 60 * 1_000
 
 export const battleFeedQuery = z.strictObject({
   scope: z.enum(['user', 'sealed-event', 'group', 'group-league', 'public', 'friends', 'profile']),
@@ -674,13 +671,13 @@ export const refreshBattleSummaries = procedure({ limit: t.u32() }, async (tx, {
   return stale.length
 })
 
-export const STANDINGS = 'standings'
+const STANDINGS = 'standings'
 export const ACHIEVEMENTS = 'achievements'
 export const STANDINGS_HOLD_MS = 120_000n
 /** How long ratings another catalogue's armies named are left alone, so two releases serving through a deploy do not take turns replaying. */
-export const VERSIONS_SETTLE_MS = 600_000n
-export const RESULTS_PER_WRITE = 500
-export const STEPS_PER_WRITE = 2_000
+const VERSIONS_SETTLE_MS = 600_000n
+const RESULTS_PER_WRITE = 500
+const STEPS_PER_WRITE = 2_000
 
 export async function derivedState(ctx: Context, name: string) {
   const current = await ctx.db.derivedState.name.find(name)
@@ -701,7 +698,7 @@ export async function derivedState(ctx: Context, name: string) {
   return created
 }
 
-export async function heldStandings(ctx: Context, holder: string) {
+async function heldStandings(ctx: Context, holder: string) {
   const state = await derivedState(ctx, STANDINGS)
   if (!holder || state.holder !== holder) throw new SenderError('Standings refresh not held')
   const held = { ...state, heldUntil: ctx.now + STANDINGS_HOLD_MS }
@@ -710,7 +707,7 @@ export async function heldStandings(ctx: Context, holder: string) {
 }
 
 /** Rises with every write that can change a stored result or rating, so a server can hold one leaderboard read until it moves. */
-export const standingsRevision = async (ctx: Context) => (await ctx.db.publicRevisions.scope.find('standings'))?.revision ?? 0n
+const standingsRevision = async (ctx: Context) => (await ctx.db.publicRevisions.scope.find('standings'))?.revision ?? 0n
 
 /** `replays` tells a refresh that read an earlier ask that another came since. */
 export async function replayRatingsFrom(ctx: Context, from: bigint) {
@@ -760,7 +757,7 @@ export async function recheckAchievements(ctx: Context, userIds: string | Iterab
   if (signal) for (const userId of held) await touchProduct(ctx, userId, 'achievements')
 }
 
-export async function battleAchievers(ctx: Context, battleId: string, seats: readonly string[]) {
+async function battleAchievers(ctx: Context, battleId: string, seats: readonly string[]) {
   const users = new Set(seats)
   const link = await ctx.db.eventBattles.battleId.find(battleId)
   const event = link && (await ctx.db.sealedEvents.id.find(link.eventId))
@@ -779,12 +776,12 @@ export async function battleAchievers(ctx: Context, battleId: string, seats: rea
 }
 
 export const storedResult = z.looseObject({ playerIds: z.array(z.string()) })
-export const resultWrite = z.object({
+const resultWrite = z.object({
   holder: z.string(),
   results: z.array(battleResultWriteSchema).max(RESULTS_PER_WRITE),
   removed: z.array(z.string()).max(RESULTS_PER_WRITE),
 })
-export const stepWrite = z.object({
+const stepWrite = z.object({
   holder: z.string(),
   from: z.number().int().nonnegative(),
   first: z.boolean(),
@@ -809,9 +806,9 @@ export const stepWrite = z.object({
     .max(STEPS_PER_WRITE),
 })
 
-export type RatingStep = RowOf<typeof schema.ratingSteps>
+type RatingStep = RowOf<typeof schema.ratingSteps>
 
-export const laterStep = (one: { finishedAt: bigint; battleId: string }, other: { finishedAt: bigint; battleId: string }) =>
+const laterStep = (one: { finishedAt: bigint; battleId: string }, other: { finishedAt: bigint; battleId: string }) =>
   one.finishedAt > other.finishedAt || (one.finishedAt === other.finishedAt && one.battleId > other.battleId)
 
 /** IDs compare by code point, as `laterStep` does, rather than by the database's language. */
@@ -850,11 +847,7 @@ export function standingOf({ key: _key, change: _change, ...step }: RatingStep) 
   return step
 }
 
-export function standingsAreFresh(
-  state: RowOf<typeof schema.derivedState>,
-  revision: bigint,
-  versions: { results: string; ratings: string },
-) {
+function standingsAreFresh(state: RowOf<typeof schema.derivedState>, revision: bigint, versions: { results: string; ratings: string }) {
   return (
     state.version === versions.results && state.ratings === versions.ratings && state.ratingsFrom === undefined && state.seen === revision
   )
@@ -1082,7 +1075,7 @@ export const playerStandings = readProcedure(
   async (tx, input) => await playerStandingsFor(tx, input),
 )
 
-export async function playerStandingsFor(tx: Context, input: { userId: string; activeSince: bigint }) {
+async function playerStandingsFor(tx: Context, input: { userId: string; activeSince: bigint }) {
   const now = safeNumber(tx.now)
   const places = []
   for (const own of await tx.db.standings.playerId.filter(input.userId)) {
@@ -1106,7 +1099,7 @@ export async function playerStandingsFor(tx: Context, input: { userId: string; a
 
 export const ratingChanges = readProcedure({ tokens: t.array(t.string()) }, async (tx, { tokens }) => await ratingChangesFor(tx, tokens))
 
-export async function ratingChangesFor(tx: Context, tokens: readonly string[]) {
+async function ratingChangesFor(tx: Context, tokens: readonly string[]) {
   if (tokens.length > 500) throw new SenderError('Too many battles')
   const changes = []
   for (const token of tokens) {
@@ -1126,7 +1119,7 @@ export const battleResultsByUser = readProcedure({ userId: t.string() }, async (
 
 export const achievementStatus = readProcedure({ userId: t.string() }, async (tx, { userId }) => await achievementStatusFor(tx, userId))
 
-export async function achievementStatusFor(tx: Context, userId: string) {
+async function achievementStatusFor(tx: Context, userId: string) {
   const check = await tx.db.achievementChecks.userId.find(userId)
   return {
     revision: check?.revision ?? 0n,
@@ -1150,7 +1143,7 @@ export const currentStandingsView = procedure(
   },
 )
 
-export const achievementWrite = z.object({
+const achievementWrite = z.object({
   userId: z.string(),
   revision: z.number().int().nonnegative(),
   definitions: z.string(),

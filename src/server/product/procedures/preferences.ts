@@ -1,7 +1,7 @@
 import { hash } from 'node:crypto'
-import { and, eq, gt, inArray } from 'drizzle-orm'
+import { and, gt, inArray } from 'drizzle-orm'
 import { z } from 'zod'
-import { deletedUser, session } from '../../../db/authSchema'
+import { session } from '../../../db/authSchema'
 import {
   DEFAULT_PUSH_NOTIFICATIONS,
   NOTICE_ID,
@@ -44,6 +44,7 @@ import {
   byJoined,
   changeRosterTagsIn,
   decodePayload,
+  eventEntry,
   eventHosts,
   eventTitle,
   forgetMatchupIn,
@@ -67,6 +68,7 @@ import {
   touchProduct,
   touchPublic,
   validId,
+  userDeleted,
   type EventHost,
   type GroupRow,
 } from '.'
@@ -113,8 +115,7 @@ export const saveList = procedure({ userId: t.string(), list: t.string() }, asyn
   const key = JSON.stringify([userId, listKey])
   // Deleting an account's data records the deletion in its own transaction, so a save racing it conflicts and reads it on retry,
   // leaving no row behind.
-  const [deleted] = await ctx.sql.select({ id: deletedUser.id }).from(deletedUser).where(eq(deletedUser.id, userId)).limit(1)
-  if (deleted) throw new SenderError('Invalid user ID')
+  if (await userDeleted(ctx, userId)) throw new SenderError('Invalid user ID')
   if (await ctx.db.savedLists.key.find(key)) return 'already'
   if ((await ctx.db.savedLists.userId.filter(userId)).length >= SAVED_LISTS_MAX) return 'full'
   await ctx.db.savedLists.insert({ key, userId, listKey, list: JSON.stringify(list), savedAt: ctx.now })
@@ -202,8 +203,7 @@ export const saveDeploymentPlan = procedure(
     const hidden = new Set(decodePayload(hiddenRosterIdsSchema, input.hiddenRosterIds, 'Invalid deployment plan'))
     // Read in this transaction, so a save racing the account's or roster's deletion conflicts and leaves no plan behind, and the
     // units are those it is written against.
-    const [deleted] = await ctx.sql.select({ id: deletedUser.id }).from(deletedUser).where(eq(deletedUser.id, input.userId)).limit(1)
-    if (deleted) throw new SenderError('Invalid user ID')
+    if (await userDeleted(ctx, input.userId)) throw new SenderError('Invalid user ID')
     const roster = await ctx.db.rosters.id.find(plan.rosterId)
     if (!roster) return 'refused'
     const current = await ctx.db.deploymentPlans.id.find(plan.id)
@@ -292,7 +292,7 @@ export async function deleteAbilityReminderIn(tx: Context, args: unknown[]) {
   if (await tx.db.abilityReminders.key.delete(JSON.stringify([userId, key]))) await touchProduct(tx, userId, 'settings')
 }
 
-export async function writeAbilityReminder(tx: Context, userId: string, reminder: z.infer<typeof abilityReminderSchema>, at: bigint) {
+async function writeAbilityReminder(tx: Context, userId: string, reminder: z.infer<typeof abilityReminderSchema>, at: bigint) {
   const key = JSON.stringify([userId, reminder.key])
   const current = await tx.db.abilityReminders.key.find(key)
   const row = { key, userId, reminder: JSON.stringify(reminder), updatedAt: at }
@@ -456,8 +456,7 @@ export const setListFilterPreferences = procedure(
     const preferences = JSON.stringify(decodePayload(listPreferencesSchema, input.preferences, 'Invalid list preferences'))
     const id = `${input.userId}:${input.scope}`
     const row = { id, userId: input.userId, scope: input.scope, preferences, at: input.now }
-    if (await tx.db.listFilterPreferences.id.find(id)) await tx.db.listFilterPreferences.id.update(row)
-    else await tx.db.listFilterPreferences.insert(row)
+    await tx.db.listFilterPreferences.id.upsert(row)
     return true
   },
 )
@@ -473,9 +472,8 @@ export const setBattleChoices = procedure({ userId: t.string(), scope: t.string(
   const picks = JSON.stringify(decodePayload(battleChoicePicksSchema, input.picks, 'Invalid battle choices'))
   const key = JSON.stringify([userId, scope])
   const row = { key, userId, scope, picks, at }
-  if (await ctx.db.battleChoices.key.find(key)) await ctx.db.battleChoices.key.update(row)
-  else await ctx.db.battleChoices.insert(row)
-  const kept = (await ctx.db.battleChoices.userId.filter(userId)).sort((a, b) => (a.at === b.at ? 0 : a.at > b.at ? -1 : 1))
+  await ctx.db.battleChoices.key.upsert(row)
+  const kept = (await ctx.db.battleChoices.userId.filter(userId)).sort((a, b) => Number(b.at - a.at))
   for (const old of kept.slice(BATTLE_CHOICE_SCOPE_LIMIT)) await ctx.db.battleChoices.key.delete(old.key)
 })
 
@@ -506,8 +504,7 @@ export const registerPushToken = procedure(
       await recheckAchievements(ctx, input.userId, true)
     }
     const devices = (await ctx.db.pushTokens.userId.filter(input.userId)).sort(
-      (left, right) =>
-        (right.lastSeenAt > left.lastSeenAt ? 1 : right.lastSeenAt < left.lastSeenAt ? -1 : 0) || right.token.localeCompare(left.token),
+      (left, right) => Number(right.lastSeenAt - left.lastSeenAt) || right.token.localeCompare(left.token),
     )
     for (const device of devices.slice(PUSH_TOKENS_PER_USER)) await ctx.db.pushTokens.token.delete(device.token)
   },
@@ -583,7 +580,7 @@ export const pushRosters = readProcedure({ after: t.string(), limit: t.u32() }, 
 })
 
 /** Records `revision` as the newest when it has never priced any list. */
-export async function newestPointsRevision(ctx: Context, revision: string) {
+async function newestPointsRevision(ctx: Context, revision: string) {
   const revisions = await ctx.db.rosterPointsRevisions.iter()
   const newest = revisions.reduce<(typeof revisions)[number] | undefined>(
     (last, row) => (last && last.order > row.order ? last : row),
@@ -770,9 +767,7 @@ export const registerWebPushSubscription = procedure(
     if (current) await ctx.db.webPushSubscriptions.endpoint.update(row)
     else await ctx.db.webPushSubscriptions.insert(row)
     const browsers = (await ctx.db.webPushSubscriptions.userId.filter(input.userId)).sort(
-      (left, right) =>
-        (right.lastSeenAt > left.lastSeenAt ? 1 : right.lastSeenAt < left.lastSeenAt ? -1 : 0) ||
-        right.endpoint.localeCompare(left.endpoint),
+      (left, right) => Number(right.lastSeenAt - left.lastSeenAt) || right.endpoint.localeCompare(left.endpoint),
     )
     for (const browser of browsers.slice(PUSH_TOKENS_PER_USER)) await ctx.db.webPushSubscriptions.endpoint.delete(browser.endpoint)
   },
@@ -800,9 +795,9 @@ export const webPushTargets = readProcedure({ userIds: t.array(t.string()) }, as
 })
 
 /** Rows one write may add: a reveal tells every entrant of a large tournament at once. */
-export const NOTICE_ROWS_PER_WRITE = 1_000
+const NOTICE_ROWS_PER_WRITE = 1_000
 
-export const noticeWrite = z.object({
+const noticeWrite = z.object({
   now: z.number().int().nonnegative(),
   notices: z
     .array(
@@ -817,13 +812,13 @@ export const noticeWrite = z.object({
     .max(100),
 })
 
-export type NoticeRow = { id: bigint; at: bigint }
+type NoticeRow = { id: bigint; at: bigint }
 
-export function newestNoticeFirst(left: NoticeRow, right: NoticeRow) {
-  return right.at > left.at ? 1 : right.at < left.at ? -1 : right.id > left.id ? 1 : right.id < left.id ? -1 : 0
+function newestNoticeFirst(left: NoticeRow, right: NoticeRow) {
+  return Number(right.at - left.at) || Number(right.id - left.id)
 }
 
-export async function pruneNotices(ctx: Context, userId: string, now: bigint) {
+async function pruneNotices(ctx: Context, userId: string, now: bigint) {
   for (const row of (await heldNotices(ctx, userId, now)).expired) await ctx.db.notices.id.delete(row.id)
 }
 
@@ -1004,5 +999,5 @@ export async function sealedEventEntriesFor(ctx: Context, eventId: string) {
 }
 
 export async function droppedFrom(ctx: Context, eventId: string, userId: string) {
-  return (await ctx.db.sealedEventEntries.key.find(JSON.stringify([eventId, userId])))?.droppedAt !== undefined
+  return (await eventEntry(ctx, eventId, userId))?.droppedAt !== undefined
 }

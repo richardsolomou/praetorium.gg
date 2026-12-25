@@ -25,6 +25,7 @@ import {
   deleteRosterPlans,
   dropCollectionPhoto,
   dropScoringDrafts,
+  eventEntry,
   eventPoints,
   exclusionKey,
   friendshipBetween,
@@ -53,6 +54,11 @@ export function validId(value: string) {
   return idInput.safeParse(value).success
 }
 
+export async function userDeleted(ctx: Context, userId: string) {
+  const [deleted] = await ctx.sql.select({ id: deletedUser.id }).from(deletedUser).where(eq(deletedUser.id, userId)).limit(1)
+  return deleted !== undefined
+}
+
 export const pageCursorInput = z.strictObject({ at: z.number().int().nonnegative(), id: z.string().max(MAX_ID_LENGTH) }).nullable()
 
 export function decodePayload<S extends z.ZodType>(inputSchema: S, text: string, message: string): z.output<S> {
@@ -70,7 +76,7 @@ export function decodePayload<S extends z.ZodType>(inputSchema: S, text: string,
 export const ROSTER_LOANS_PER_ROSTER = 100
 
 /** Scopes whose writes can change a player's medals; battles move them through their stored results instead. */
-export const ACHIEVEMENT_SCOPES = new Set<ProductScope>([
+const ACHIEVEMENT_SCOPES = new Set<ProductScope>([
   'rosters',
   'collection',
   'favourites',
@@ -112,8 +118,8 @@ export const externalRevisionScope = (key: string) => `external-account:${key}`
 /** Counts each change to the account `userId` holds on `source`, so a proof shown before one never links in its place. */
 export const externalUserRevisionScope = (source: ImportSource, userId: string) => `external-user:${JSON.stringify([source, userId])}`
 
-export const engagementKey = z.string().regex(/^[0-9a-f]{64}$/)
-export const engagementWindow = BigInt(ROSTER_ENGAGEMENT_WINDOW)
+const engagementKey = z.string().regex(/^[0-9a-f]{64}$/)
+const engagementWindow = BigInt(ROSTER_ENGAGEMENT_WINDOW)
 
 export const recordRosterEngagement = procedure(
   { listKey: t.string(), reader: t.string(), list: t.string(), kept: t.bool() },
@@ -203,7 +209,7 @@ export async function touchFriends(ctx: Context, leftId: string, rightId: string
   await touchProduct(ctx, rightId, 'friends', 'onboarding')
 }
 
-export type RosterLoan = RowOf<typeof schema.rosterLoans>
+type RosterLoan = RowOf<typeof schema.rosterLoans>
 
 export async function endLoan(ctx: Context, loan: RosterLoan) {
   await ctx.db.rosterLoans.key.delete(loan.key)
@@ -226,8 +232,8 @@ export async function activeLoan(ctx: Context, rosterId: string, borrowerId: str
 }
 
 export type SealedEventRow = RowOf<typeof schema.sealedEvents>
-export type TournamentRow = RowOf<typeof schema.tournaments>
-export type HiddenListGameRow = RowOf<typeof schema.hiddenListGames>
+type TournamentRow = RowOf<typeof schema.tournaments>
+type HiddenListGameRow = RowOf<typeof schema.hiddenListGames>
 export type GroupRow = RowOf<typeof schema.groups>
 
 export type EventHost =
@@ -421,8 +427,10 @@ export async function swissTable(ctx: Context, battleId: string) {
   }
 }
 
+export const groupMemberKey = (groupId: string, userId: string) => JSON.stringify([groupId, userId])
+
 export async function isGroupMember(ctx: Context, groupId: string, userId: string) {
-  return (await ctx.db.groupMembers.key.find(JSON.stringify([groupId, userId])))?.status === 'accepted'
+  return (await ctx.db.groupMembers.key.find(groupMemberKey(groupId, userId)))?.status === 'accepted'
 }
 
 /** Newest first; a league's sealed lists are its own, never one of these. */
@@ -504,7 +512,7 @@ export async function groupActivities(ctx: Context, groupIds: readonly string[])
 }
 
 /** Battles that count for a group: those tagged for it, and those its games started. */
-export async function groupBattleIds(ctx: Context, groupId: string) {
+async function groupBattleIds(ctx: Context, groupId: string) {
   return (await battleIdsByGroup(ctx, [groupId])).get(groupId)!
 }
 
@@ -603,7 +611,7 @@ export async function leaguePlayers(ctx: Context, leagueId: string) {
   return (await ctx.db.groupLeaguePlayers.leagueId.filter(leagueId)).sort(byJoined)
 }
 
-export async function deleteLeagueFixtures(ctx: Context, leagueId: string) {
+async function deleteLeagueFixtures(ctx: Context, leagueId: string) {
   await ctx.db.eventBattles.eventId.delete(leagueId)
   await ctx.db.roundPairings.eventId.delete(leagueId)
 }
@@ -664,7 +672,7 @@ export async function leaveLeague(ctx: Context, groupId: string, userId: string)
 export async function leaveHiddenListGames(ctx: Context, group: GroupRow, userId: string) {
   for (const host of await hiddenListGameHosts(ctx, group)) {
     const { event } = host
-    const entry = await ctx.db.sealedEventEntries.key.find(JSON.stringify([event.id, userId]))
+    const entry = await eventEntry(ctx, event.id, userId)
     if (!entry || event.revealedAt !== undefined) continue
     await holdToSide(ctx, event, entry)
     if (entry.teamId) await clearTeamPicks(ctx, event.id, new Set([entry.teamId]))
@@ -711,10 +719,14 @@ export async function leagueGameView(ctx: Context, group: GroupRow, leagueId: st
     rosterLimit: event.rosterLimit ?? null,
     pointsBudget: event.pointsBudget ?? null,
     revealedAt: event.revealedAt ?? null,
-    sealedIds: (await sealedEventEntriesFor(ctx, event.id)).flatMap((entry) =>
-      entry.status === 'accepted' && entry.rosterSnapshot !== undefined ? [entry.userId] : [],
-    ),
+    sealedIds: await sealedEventPlayerIds(ctx, event.id),
   }
+}
+
+export async function sealedEventPlayerIds(ctx: Context, eventId: string) {
+  return (await sealedEventEntriesFor(ctx, eventId)).flatMap((entry) =>
+    entry.status === 'accepted' && entry.rosterSnapshot !== undefined ? [entry.userId] : [],
+  )
 }
 
 export const leagueRounds = (json: string | undefined) => (json === undefined ? [] : (JSON.parse(json) as (number | null)[]))

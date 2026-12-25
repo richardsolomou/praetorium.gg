@@ -26,16 +26,12 @@ import {
   sealedEventWarlordRefusal,
   readsSealedRoster,
   visibleSealedEventEntries,
-  type SealedEventAdmission,
-  type SealedEventAllowance,
   type SealedEventEntryStatus,
-  type SealedEventVisibility,
 } from '../../core/sealedEvent'
 import type { TableShape } from '../../core/tableShape'
-import type { SquadRule } from '../../core/squad'
 import { teamDisposition } from '../../core/teamDisposition'
 import type { SealedEventSide } from '../../contracts/schemas'
-import type { SealedEventSchedule, RepositoryPort } from '../productRepository'
+import type { EventRuleInput, RepositoryPort, SealedEventSchedule, TournamentDetails } from '../productRepository'
 import { type BattleFaction } from '../../shared/battleSummary'
 import { historyFaction } from '../../core/historyIds'
 import type { Notifier } from '../pushNotifier'
@@ -774,26 +770,6 @@ export class SealedEventService {
 }
 
 type SealedEventNoticeKind = Exclude<Extract<Notice, { sealedEventToken: string }>, { round: number }>['kind']
-
-type TournamentDetails = {
-  name: string
-  description: string
-  visibility: SealedEventVisibility
-  admission: SealedEventAdmission
-  playerLimit: number | null
-}
-
-type EventRuleInput = {
-  format?: TableShape
-  rosterLimit?: number
-  allowances?: readonly SealedEventAllowance[]
-  rounds?: number | null
-  teams?: SquadRule | null
-  pointsBudget?: number | null
-  soloPoints?: number | null
-  allyPoints?: number | null
-  sharedPoints?: boolean
-}
 
 /** Missing allowances stay missing, which an update reads as "leave them as they are". */
 function eventRule(rule: EventRuleInput) {

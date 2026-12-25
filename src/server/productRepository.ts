@@ -10,7 +10,7 @@ import { withSealedEvents } from './repository/sealedEvents'
 import { withStandings } from './repository/standings'
 
 export type { BattleCard, BattleHistory, BattleSeats } from './repository/battles'
-export type { SealedEventSchedule } from './repository/sealedEvents'
+export type { EventRuleInput, SealedEventSchedule, TournamentDetails } from './repository/sealedEvents'
 
 export class ProductRepository extends withStandings(
   withBattles(withCollection(withRosters(withGroups(withSealedEvents(withPreferences(withFriends(withAccounts(RepositoryArea)))))))),

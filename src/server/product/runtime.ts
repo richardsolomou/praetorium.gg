@@ -25,6 +25,8 @@ export interface Index<Row, Value> {
   delete(value: Value): Promise<boolean>
   /** Replaces the row whose column equals the row's own value; the row must exist. */
   update(row: Row): Promise<Row>
+  /** Replaces the row whose column equals the row's own value, or inserts it when there is none. */
+  upsert(row: Row): Promise<Row>
 }
 
 export type TableApi<T extends PgTable> = {
@@ -147,9 +149,18 @@ function tableApi(
   const query = async (text: string, parameters: unknown[] = []) =>
     (await raw.unsafe(text, parameters as never[], { prepare: true })).map((row) => decode(row as Record<string, unknown>))
   const written = async (rows: Promise<Record<string, unknown>[]>) => (await rows).map(fromDatabase)
+  const insert = async (row: Record<string, unknown>) =>
+    (
+      await written(
+        sql
+          .insert(table)
+          .values(toDatabase(columns, row, true, derive))
+          .returning(),
+      )
+    )[0]
   const index = (key: string) => {
     const { column, one, all, any, from } = readsOf(key)
-    return {
+    const found = {
       find: async (value: unknown) => (await query(one, [column.mapToDriverValue(value)]))[0] ?? null,
       filter: (value: unknown) => query(all, [column.mapToDriverValue(value)]),
       filterAny: async (values: unknown[]) => (values.length ? query(any, [values.map((value) => column.mapToDriverValue(value))]) : []),
@@ -167,17 +178,10 @@ function tableApi(
         return updated
       },
     }
+    return { ...found, upsert: async (row: Record<string, unknown>) => ((await found.find(row[key])) ? found.update(row) : insert(row)) }
   }
   const api: Record<string, unknown> = {
-    insert: async (row: Record<string, unknown>) =>
-      (
-        await written(
-          sql
-            .insert(table)
-            .values(toDatabase(columns, row, true, derive))
-            .returning(),
-        )
-      )[0],
+    insert,
     iter: () => query(select),
     count: async () => BigInt((await raw.unsafe(count, [], { prepare: true }))[0]?.rows as number),
   }

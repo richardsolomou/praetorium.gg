@@ -12,6 +12,7 @@ import { combatRefusalError, detachmentId } from './combatTools'
 import { activeReferenceCorpus } from './referenceApi'
 import { referenceFaction } from './referenceService'
 import { listFactionsFor } from './listFactions'
+import { battlePath } from './pagePaths'
 import { discoverRosterPage } from './rosterDiscoveryPage'
 import { reusableRoster, rosterSummary } from './rosterTools'
 import { BATTLES_PAGE } from './services/battleFeedService'
@@ -94,7 +95,7 @@ export function registerPublicPlayTools(server: AgentTools) {
       if (screen?.kind !== 'spectator') return toolError('not_found', 'No battle has this token. Use one from list_public_battles.')
       const { entries, nextAfter } = reportPage(screen.report, after)
       return structured({
-        url: `/battles/${encodeURIComponent(token)}`,
+        url: battlePath(token),
         battle: screen.view,
         missions: screen.missions,
         report: entries,

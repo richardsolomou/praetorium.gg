@@ -33,6 +33,7 @@ import { type AgentTools, READ_ONLY_TOOL, signedInPlayer } from './agentTools'
 import { app } from './app'
 import { shareBattleLink, startDraftBattle } from './mutationTelemetry'
 import { battleInvitePath } from '../core/notifications'
+import { battlePath } from './pagePaths'
 import { submitBattleCommand } from './battleSubmission'
 import { withReminderSummaries } from './servedVsData'
 import { productActions } from './productActions'
@@ -332,6 +333,12 @@ export async function sidePool(view: BattleView, side: number) {
   )
 }
 
+function seatOf(state: BattleState, playerId: string) {
+  const seat = state.players.find((player) => player.id === playerId)
+  if (!seat) throw new Response('that player is not in this battle', { status: 400 })
+  return seat
+}
+
 /** Built from this battle's rules rather than a device's references. */
 async function missionCards(
   owner: string,
@@ -340,8 +347,7 @@ async function missionCards(
   rules: LoadedRules,
 ): Promise<Command> {
   const { screen, state } = await app().service.seatedBattle(token, owner, rules)
-  const seat = state.players.find((player) => player.id === (submitted.playerId ?? owner))
-  if (!seat) throw new Response('that player is not in this battle', { status: 400 })
+  const seat = seatOf(state, submitted.playerId ?? owner)
   const captain = sideCaptain(state, seat.side)
   // A patrol's sides pick their primaries on the battle page and it deals no secondaries.
   const patrol = detachmentPackOf(state.settings, rules)
@@ -450,9 +456,7 @@ export async function agentBattleCommand(owner: string, token: string, sent: obj
   }
   if (submitted.kind === 'draw-secondaries' || submitted.kind === 'use-new-orders') {
     const { state } = await app().service.seatedBattle(token, owner, rules)
-    const seat = state.players.find((player) => player.id === (submitted.playerId ?? owner))
-    if (!seat) throw new Response('that player is not in this battle', { status: 400 })
-    const captain = sideCaptain(state, seat.side)
+    const captain = sideCaptain(state, seatOf(state, submitted.playerId ?? owner).side)
     const deck = undrawnSecondaries(captain)
     if (submitted.kind === 'use-new-orders') {
       const replacement = deck[0]
@@ -759,7 +763,7 @@ export function registerBattleTools(server: AgentTools, userId: string | null) {
             throw new Response('a battle played alone names nobody and takes its size from the lists', { status: 400 })
           const { token } = await startDraftBattle(owner(), data.missionPackId)
           await app().service.playBothSides(token, owner())
-          return { token, url: `/battles/${encodeURIComponent(token)}` }
+          return { token, url: battlePath(token) }
         }
         if (!data.opponentId && !data.opponentIds && !data.allyId && !data.groupToken) {
           // A draft's size follows its lists and its tracking is answered in setup, so nothing here would be kept.
@@ -767,10 +771,10 @@ export function registerBattleTools(server: AgentTools, userId: string | null) {
             throw new Response('a battle started alone takes its size from the lists; choose manual tracking in setup', { status: 400 })
           const { token } = await startDraftBattle(owner(), data.missionPackId)
           const { invite } = await shareBattleLink(owner(), token)
-          return { token, draft: true, url: `/battles/${encodeURIComponent(token)}`, joinUrl: battleInvitePath(invite) }
+          return { token, draft: true, url: battlePath(token), joinUrl: battleInvitePath(invite) }
         }
         const { token } = await productActions.createBattle(owner(), data)
-        return { token, url: `/battles/${encodeURIComponent(token)}` }
+        return { token, url: battlePath(token) }
       }),
   )
   server.registerTool(

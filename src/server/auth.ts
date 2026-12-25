@@ -6,28 +6,19 @@ import { APIError, createAuthMiddleware } from 'better-auth/api'
 import { decryptOAuthToken } from 'better-auth/oauth2'
 import { admin, jwt, oneTimeToken, twoFactor } from 'better-auth/plugins'
 import { mcp } from '@better-auth/mcp'
-import { getOAuthProviderApi, type OAuthClaimExtensionInput } from '@better-auth/oauth-provider'
-import type { JWTPayload } from 'jose'
 import { cimd } from '@better-auth/cimd'
 import { fetchClientMetadataResource } from '@better-auth/cimd/node'
-import { and, desc, eq, gt, isNotNull, lt, ne, or, sql } from 'drizzle-orm'
+import { and, desc, eq, gt, ne, sql } from 'drizzle-orm'
 import type { AppDatabase } from '../db/database'
 import { z } from 'zod'
 import { authEmails, type EmailDelivery } from '../adapters/email'
 import { PASSWORD_MIN_LENGTH, SOCIAL_PROVIDERS, type SocialAuthProvider } from '../authConfig'
 import { account, deletedUser, schema, session as sessionTable, twoFactor as twoFactorTable, user } from '../db/authSchema'
-import {
-  mcpAuthorizationConsent,
-  mcpClientUse,
-  oauthAccessToken,
-  oauthClient,
-  oauthConsent,
-  oauthRefreshToken,
-  oauthSchema,
-} from '../db/oauthSchema'
-import type { AdminConnection, AdminSession } from '../admin'
+import { oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken, oauthSchema } from '../db/oauthSchema'
+import type { AdminSession } from '../admin'
 import { APPLE_AUTH_ORIGIN, appleCredentials, revokeAppleToken } from './appleAuth'
 import { configuredAuthProviderOptions } from './authProviders'
+import { MCP_CONSENT_CLAIM, type McpConnectionEvent, type McpGrant, mcpGrants } from './mcpGrants'
 import { nativeSocialSignInOff } from './nativeSocialSignIn'
 import { nativeAuthToken } from './nativeAuthToken'
 import { databaseAppAttestKeys, nativeAttestation, type NativeAttestation } from './nativeAttestation'
@@ -74,7 +65,7 @@ type AuthOptions = {
   nativeAttestation?: NativeAttestation
 }
 
-type McpConnectionEvent = 'mcp_connected' | 'mcp_disconnected'
+export type { McpGrant }
 
 export function createAuth(database: AppDatabase, secret: string, options: AuthOptions) {
   // Better Auth falls back to a public default secret unless NODE_ENV is production, which a build does not guarantee.
@@ -95,6 +86,10 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
       : undefined
   const configuredApple = appleCredentials(environment)
   const emails = options.email ? authEmails(options.email) : undefined
+
+  const logFailure = async (message: string, error: unknown): Promise<void> => {
+    ;(await auth.$context).logger.error(message, error)
+  }
 
   const createdAccounts = new WeakSet<GenericEndpointContext['context']>()
   const authenticationMethod = (context: Partial<Pick<GenericEndpointContext, 'path' | 'params' | 'body'>> | null) => {
@@ -118,7 +113,7 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
     try {
       await options.captureAuthentication(userId, event, { method })
     } catch (error) {
-      ;(await auth.$context).logger.error('Authentication analytics capture failed', error)
+      await logFailure('Authentication analytics capture failed', error)
     }
   }
 
@@ -135,9 +130,11 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
         write: scopes.includes('mcp:write') || scopes.includes('mcp:manage'),
       })
     } catch (error) {
-      ;(await auth.$context).logger.error('MCP connection analytics capture failed', error)
+      await logFailure('MCP connection analytics capture failed', error)
     }
   }
+
+  const { issuedMcpGrant, ...grants } = mcpGrants(database, mcpResource, { logFailure, captureConnection: captureMcpConnection })
 
   // An administrator viewing as the player is not the player being active.
   const recordSeen = async (row: { userId?: string; updatedAt?: Date; impersonatedBy?: unknown }) => {
@@ -158,7 +155,7 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
           : undefined
       if (token) await revokeAppleToken(configuredApple, token)
     } catch (error) {
-      ;(await auth.$context).logger.error('Apple token revocation failed before account removal', error)
+      await logFailure('Apple token revocation failed before account removal', error)
     }
   }
 
@@ -221,7 +218,7 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
         idToken: created.idToken ?? undefined,
       })
       .catch(async (error: unknown) => {
-        ;(await auth.$context).logger.error('Social profile lookup failed for avatar', error)
+        await logFailure('Social profile lookup failed for avatar', error)
         return null
       })
     if (!info?.user.image) return
@@ -313,13 +310,11 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
             const provider = SOCIAL_PROVIDERS.find((method) => method === created.providerId)
             // An account made in the same request as its player is how they signed up, not a method added later.
             if (provider && !(context && createdAccounts.has(context.context)))
-              await Promise.resolve(options.captureSignInMethodAdded?.(created.userId, provider)).catch(async (error: unknown) =>
-                (await auth.$context).logger.error('Authentication analytics capture failed', error),
+              await Promise.resolve(options.captureSignInMethodAdded?.(created.userId, provider)).catch((error: unknown) =>
+                logFailure('Authentication analytics capture failed', error),
               )
             if (created.providerId === 'github')
-              await options
-                .githubLinked?.()
-                .catch(async (error: unknown) => (await auth.$context).logger.error('GitHub sponsor refresh failed after linking', error))
+              await options.githubLinked?.().catch((error: unknown) => logFailure('GitHub sponsor refresh failed after linking', error))
             if (created.providerId === 'discord') options.discordLinked?.()
           },
         },
@@ -334,7 +329,7 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
             // Push targets already skip an ended session's device, so a failure here only leaves its row for later.
             await options
               .forgetSession?.(deleted.userId, deleted.id)
-              .catch(async (error: unknown) => (await auth.$context).logger.error('Forgetting an ended session failed', error))
+              .catch((error: unknown) => logFailure('Forgetting an ended session failed', error))
           },
         },
       },
@@ -428,7 +423,7 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
                 const query = new URLSearchParams(body.data.oauth_query)
                 const clientId = query.get('client_id')
                 // An accepted consent can still redirect to sign in again without storing a grant.
-                if (clientId && (await mcpGrant(userId, clientId)))
+                if (clientId && (await grants.mcpGrant(userId, clientId)))
                   await captureMcpConnection(userId, 'mcp_connected', clientId, scopeList(body.data.scope ?? query.get('scope')))
               }),
             },
@@ -543,46 +538,6 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
     return true
   }
 
-  const grantedMcpResource = (resources: string[] | null) => Boolean(resources?.includes(mcpResource))
-
-  const mcpConnectionsFor = async (userId: string): Promise<AdminConnection[]> => {
-    const rows = await database
-      .select({
-        id: oauthConsent.id,
-        clientId: oauthConsent.clientId,
-        name: oauthClient.name,
-        scopes: oauthConsent.scopes,
-        resources: oauthConsent.resources,
-        createdAt: oauthConsent.createdAt,
-        lastUsedAt: mcpClientUse.lastUsedAt,
-      })
-      .from(oauthConsent)
-      .innerJoin(oauthClient, eq(oauthClient.clientId, oauthConsent.clientId))
-      // A use row lives only as long as the consent that made the call, so it shows for the app under every consent the
-      // player still holds for it, as two approvals at once can leave two. A row an older server wrote names no consent.
-      .leftJoin(
-        mcpClientUse,
-        and(
-          eq(mcpClientUse.userId, oauthConsent.userId),
-          eq(mcpClientUse.clientId, oauthConsent.clientId),
-          isNotNull(mcpClientUse.consentId),
-        ),
-      )
-      .where(eq(oauthConsent.userId, userId))
-      .orderBy(desc(oauthConsent.createdAt))
-      .limit(100)
-    return rows
-      .filter((row) => grantedMcpResource(row.resources))
-      .map(({ id, clientId, name, scopes, createdAt, lastUsedAt }) => ({
-        id,
-        clientId,
-        name: name || clientId,
-        scopes,
-        createdAt,
-        lastUsedAt,
-      }))
-  }
-
   const deleteAppleAccount = async (subject: string) => {
     const [linked] = await database
       .select({ userId: account.userId })
@@ -594,141 +549,6 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
     const context = await auth.$context
     await context.internalAdapter.deleteUser(linked.userId)
     await context.internalAdapter.deleteUserSessions(linked.userId)
-  }
-
-  /** The newest of the player's consents for the app that lets it call MCP with every one of `scopes`, or null. */
-  const findMcpGrant = async (
-    userId: string,
-    clientId: string,
-    scopes: readonly string[],
-    consentId?: string,
-  ): Promise<McpGrant | null> => {
-    const rows = await database
-      .select({ id: oauthConsent.id, resources: oauthConsent.resources, scopes: oauthConsent.scopes })
-      .from(oauthConsent)
-      .where(
-        and(
-          eq(oauthConsent.userId, userId),
-          eq(oauthConsent.clientId, clientId),
-          consentId === undefined ? undefined : eq(oauthConsent.id, consentId),
-        ),
-      )
-      .orderBy(desc(oauthConsent.createdAt))
-    const granted = rows.find((row) => grantedMcpResource(row.resources) && scopes.every((scope) => row.scopes.includes(scope)))
-    return granted ? { consentId: granted.id, userId, clientId } : null
-  }
-
-  /**
-   * The consent an access token being issued names, or null. Redeeming a code takes the newest of the player's consents
-   * for the app that covers the token's scopes, as two approvals at once can leave two, and records it against the code.
-   * Each refresh of that authorization's tokens names the same consent while it stands, still covers them and still lets
-   * the app refresh, or fails, whatever other consent the app holds by then.
-   */
-  const issuedMcpGrant = async (
-    { ctx, opts, grantType }: OAuthClaimExtensionInput,
-    userId: string,
-    clientId: string,
-    scopes: readonly string[],
-  ): Promise<McpGrant | null> => {
-    const presented = (field: string) => {
-      const value = (ctx.body as Record<string, unknown> | null | undefined)?.[field]
-      return typeof value === 'string' ? value : undefined
-    }
-    // Better Auth stores codes and refresh tokens hashed, so a presented one is found by the key it was stored under.
-    const storedKey = async (value: string, type: 'authorization_code' | 'refresh_token') =>
-      getOAuthProviderApi(ctx, opts).hashToken(value, type)
-    if (grantType === 'authorization_code') {
-      const code = presented('code')
-      const grant = code ? await findMcpGrant(userId, clientId, scopes) : null
-      // The consent's foreign key refuses the row once the consent is gone, which fails the redemption.
-      if (code && grant)
-        await database
-          .insert(mcpAuthorizationConsent)
-          .values({ authorizationCodeId: await storedKey(code, 'authorization_code'), consentId: grant.consentId })
-      return grant
-    }
-    if (grantType !== 'refresh_token') return null
-    const token = presented('refresh_token')
-    const [authorization] = token
-      ? await database
-          .select({ consentId: mcpAuthorizationConsent.consentId })
-          .from(oauthRefreshToken)
-          .innerJoin(mcpAuthorizationConsent, eq(mcpAuthorizationConsent.authorizationCodeId, oauthRefreshToken.authorizationCodeId))
-          .where(
-            and(
-              eq(oauthRefreshToken.token, await storedKey(token, 'refresh_token')),
-              eq(oauthRefreshToken.userId, userId),
-              eq(oauthRefreshToken.clientId, clientId),
-            ),
-          )
-          .limit(1)
-      : []
-    // Approving the app again without offline access updates its consent in place, which ends the refreshes it allowed.
-    const grant = authorization ? await findMcpGrant(userId, clientId, [...scopes, 'offline_access'], authorization.consentId) : null
-    if (!grant) throw new APIError('BAD_REQUEST', { error: 'invalid_grant', error_description: 'invalid refresh token' })
-    return grant
-  }
-
-  /** The player's consent that lets the app call MCP, with `scope` when given, or null. */
-  const mcpGrant = (userId: string, clientId: string, scope?: string) => findMcpGrant(userId, clientId, scope ? [scope] : [])
-
-  /**
-   * The consent an MCP access token was issued under, while it still lets the app call MCP with `scope`, or null. A
-   * signed token outlives its consent, so every call checks that one consent: once it is revoked or an account recovery
-   * removes it, the token fails even though the app may be approved again. A token that names no consent fails too, and
-   * its app refreshes it or signs in again.
-   */
-  const mcpTokenGrant = (claims: JWTPayload, scope?: string) => {
-    const { sub, client_id: clientId, [MCP_CONSENT_CLAIM]: consentId } = claims
-    if (typeof sub !== 'string' || typeof clientId !== 'string' || typeof consentId !== 'string') return Promise.resolve(null)
-    return findMcpGrant(sub, clientId, scope ? [scope] : [], consentId)
-  }
-
-  /**
-   * Records that a connected app just called the MCP server under the given grant. A busy assistant calls many times a
-   * minute, so the row moves only once its stored time is `MCP_USE_PRECISION_MS` old. Never throws: a lost record must
-   * not fail the call.
-   */
-  const recordMcpUse = async ({ consentId, userId, clientId }: McpGrant, at = new Date()) => {
-    try {
-      // A row of another consent (an older server's write, before rows named theirs) moves at once. Writing a consent
-      // that is gone, from a call that passed its check before a revoke or recovery, fails on its foreign key.
-      await database
-        .insert(mcpClientUse)
-        .values({ userId, clientId, consentId, lastUsedAt: at })
-        .onConflictDoUpdate({
-          target: [mcpClientUse.userId, mcpClientUse.clientId],
-          set: { consentId, lastUsedAt: at },
-          setWhere: or(
-            lt(mcpClientUse.lastUsedAt, new Date(at.getTime() - MCP_USE_PRECISION_MS)),
-            sql`${mcpClientUse.consentId} is distinct from ${consentId}`,
-          ),
-        })
-    } catch (error) {
-      ;(await auth.$context).logger.error('MCP use record failed', error)
-    }
-  }
-
-  // Ends every consent the player holds for the app with all its tokens; Better Auth's own consent endpoints are disabled.
-  const revokeMcpConsent = async (userId: string, id: string) => {
-    const revoked = await database.transaction(async (transaction) => {
-      const [consent] = await transaction
-        .select({ clientId: oauthConsent.clientId, scopes: oauthConsent.scopes })
-        .from(oauthConsent)
-        .where(and(eq(oauthConsent.id, id), eq(oauthConsent.userId, userId)))
-        .limit(1)
-      if (!consent) throw new Response('Connection not found.', { status: 404 })
-      await transaction
-        .delete(oauthRefreshToken)
-        .where(and(eq(oauthRefreshToken.userId, userId), eq(oauthRefreshToken.clientId, consent.clientId)))
-      await transaction
-        .delete(oauthAccessToken)
-        .where(and(eq(oauthAccessToken.userId, userId), eq(oauthAccessToken.clientId, consent.clientId)))
-      await transaction.delete(oauthConsent).where(and(eq(oauthConsent.userId, userId), eq(oauthConsent.clientId, consent.clientId)))
-      await transaction.delete(mcpClientUse).where(and(eq(mcpClientUse.userId, userId), eq(mcpClientUse.clientId, consent.clientId)))
-      return consent
-    })
-    await captureMcpConnection(userId, 'mcp_disconnected', revoked.clientId, revoked.scopes)
   }
 
   return Object.assign(auth, {
@@ -743,24 +563,13 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
     markEmailVerified,
     sendVerificationEmailTo,
     sendPasswordResetTo,
-    mcpConnectionsFor,
     deleteAppleAccount,
     revokeAppleTokens,
-    mcpGrant,
-    mcpTokenGrant,
-    recordMcpUse,
-    revokeMcpConsent,
+    ...grants,
   })
 }
 
-/** The consent that authorized an MCP call, which its use is recorded against. */
-export type McpGrant = { consentId: string; userId: string; clientId: string }
-
-/** The access-token claim naming the consent the token was issued under. */
-const MCP_CONSENT_CLAIM = 'consent_id'
-
 const MCP_CLIENT_NAME_MAX = 64
-const MCP_USE_PRECISION_MS = 5 * 60_000
 
 const consentBody = z.object({ accept: z.boolean(), scope: z.string().optional(), oauth_query: z.string().default('') })
 

@@ -188,13 +188,20 @@ export function vsDataReleaseErrors(directory: string): string[] {
   return errors.sort()
 }
 
-/** A release describing an MFM no rules version here plays would show summaries on cards printing other rules. */
-export function checkVsDataRelease(directory: string, editions: readonly { id: string; name: string }[]) {
+function verifiedRulesVersion(directory: string) {
   const errors = vsDataReleaseErrors(directory)
   if (errors.length) throw new Error(`VS Data release failed verification:\n${errors.join('\n')}`)
-  const { rulesVersion } = readVsDataManifest(directory)!
+  return readVsDataManifest(directory)!.rulesVersion
+}
+
+const unplayedRelease = (rulesVersion: VsDataRulesVersion) =>
+  new Error(`VS Data release describes ${describe(rulesVersion)}, which no rules version plays`)
+
+/** A release describing an MFM no rules version here plays would show summaries on cards printing other rules. */
+export function checkVsDataRelease(directory: string, editions: readonly { id: string; name: string }[]) {
+  const rulesVersion = verifiedRulesVersion(directory)
   const edition = vsDataEdition(rulesVersion, editions)
-  if (!edition) throw new Error(`VS Data release describes ${describe(rulesVersion)}, which no rules version plays`)
+  if (!edition) throw unplayedRelease(rulesVersion)
   return edition
 }
 
@@ -204,13 +211,10 @@ export function checkVsDataRelease(directory: string, editions: readonly { id: s
  * line.
  */
 export function retiredVsDataLine(directory: string, editions: readonly { id: string; name: string }[], release: string) {
-  const errors = vsDataReleaseErrors(directory)
-  if (errors.length) throw new Error(`VS Data release failed verification:\n${errors.join('\n')}`)
-  const { rulesVersion } = readVsDataManifest(directory)!
+  const rulesVersion = verifiedRulesVersion(directory)
   if (vsDataEdition(rulesVersion, editions)) return null
   const line = /^rules-([a-z0-9]+(?:-[a-z0-9]+)*)-v\d+\.\d+\.\d+$/.exec(release)?.[1]
-  if (!line || editions.some((edition) => edition.id === line))
-    throw new Error(`VS Data release describes ${describe(rulesVersion)}, which no rules version plays`)
+  if (!line || editions.some((edition) => edition.id === line)) throw unplayedRelease(rulesVersion)
   return line
 }
 

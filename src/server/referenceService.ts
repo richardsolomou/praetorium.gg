@@ -1,3 +1,4 @@
+import { bareBookId } from '../core/bareBookId'
 import type { CanonicalDatasheet, CanonicalDetachment, UnitSummary } from '../contracts/catalogue'
 import {
   datasheetWithSummaries,
@@ -208,10 +209,8 @@ function ownedCopies(loaded: LoadedCatalogue, factionId: string, entryId: string
   const unit = vsUnitIdOf(loaded, factionId, entryId)
   const faction = unit ? vsDefinitionsOf(loaded)?.get('unit', unit)?.data.faction : undefined
   const books = loaded.vsRoster?.books ?? {}
-  return faction ? candidates.filter((sheet) => books[bookId(sheet.catalogueId)] === faction) : []
+  return faction ? candidates.filter((sheet) => books[bareBookId(sheet.catalogueId)] === faction) : []
 }
-
-const bookId = (catalogueId: string) => catalogueId.slice(catalogueId.indexOf('~') + 1)
 
 /**
  * The current rules serve some books under an edition's IDs, as Space Marines, and the rest under their own, so a
@@ -239,7 +238,7 @@ export function referenceFaction(corpus: ReferenceCorpus, faction: string) {
     // A current rules version's book is listed under its book's ID in the current corpus.
     (playing
       ? (factions.find((candidate) => candidate.id === playing.id) ??
-        factions.find((candidate) => current(candidate) && bookId(candidate.id) === bookId(playing.id)))
+        factions.find((candidate) => current(candidate) && bareBookId(candidate.id) === bareBookId(playing.id)))
       : undefined)
   )
 }

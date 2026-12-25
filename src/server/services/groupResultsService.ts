@@ -22,6 +22,11 @@ const STANDINGS_PAGES = 20
 const GROUP_BATTLES_HELD = STANDINGS_PAGES * SEALED_EVENT_RESULTS_BATTLE_LIMIT
 const GROUP_RECENT_BATTLES = 6
 
+type VisibleGroup = NonNullable<Awaited<ReturnType<GroupService['groupWithLeague']>>>
+
+const activePlayerIds = (league: { players: readonly { userId: string; withdrawn: boolean }[] }) =>
+  new Set(league.players.filter((player) => !player.withdrawn).map((player) => player.userId))
+
 export class GroupResultsService {
   private readonly groupBattlesHeld = new Map<
     string,
@@ -40,21 +45,20 @@ export class GroupResultsService {
    * with their record if they rejoin.
    */
   async groupStandings(token: string, viewerId: string | null, factions: readonly BattleFaction[] = []) {
-    const found = await this.groupService.groupWithLeague(token, viewerId)
-    if (!found || hiddenFromViewer(found.group, viewerId)) return null
-    return this.standingsOf(token, found, viewerId, factions)
+    const found = await this.visibleGroup(token, viewerId)
+    return found && this.standingsOf(token, found, viewerId, factions)
   }
 
   /** A league game already started is on the reader's battle list, so only their next unstarted one is given. */
   async homeGroups(tokens: readonly string[], viewerId: string, factions: readonly BattleFaction[] = []) {
     const now = this.clock()
     const read = async (token: string) => {
-      const found = await this.groupService.groupWithLeague(token, viewerId)
-      if (!found || hiddenFromViewer(found.group, viewerId)) return null
+      const found = await this.visibleGroup(token, viewerId)
+      if (!found) return null
       const { group, league } = found
       const { table, recent } = await this.standingsOf(token, found, viewerId, factions)
       const place = table.rows.findIndex((row) => row.id === viewerId)
-      const playing = new Set(league?.players.filter((player) => !player.withdrawn).map((player) => player.userId))
+      const playing = league ? activePlayerIds(league) : new Set<string>()
       const next = league?.publishedAt
         ? league.fixtures
             .filter((fixture) => (fixture.aId === viewerId || fixture.bId === viewerId) && fixture.battleToken === null)
@@ -82,17 +86,22 @@ export class GroupResultsService {
 
   async groupArmies(tokens: readonly string[], viewerId: string | null, factions: readonly BattleFaction[] = []) {
     const read = async (token: string) => {
-      const found = await this.groupService.groupWithLeague(token, viewerId)
-      if (!found || hiddenFromViewer(found.group, viewerId)) return null
+      const found = await this.visibleGroup(token, viewerId)
+      if (!found) return null
       const { recent } = await this.standingsOf(token, found, viewerId, factions)
       return { token, armies: latestArmies(recent) }
     }
     return (await Promise.all(tokens.map(read))).filter((entry) => entry !== null)
   }
 
+  private async visibleGroup(token: string, viewerId: string | null) {
+    const found = await this.groupService.groupWithLeague(token, viewerId)
+    return found && !hiddenFromViewer(found.group, viewerId) ? found : null
+  }
+
   private async standingsOf(
     token: string,
-    { id, group, battlesRevision }: NonNullable<Awaited<ReturnType<GroupService['groupWithLeague']>>>,
+    { id, group, battlesRevision }: VisibleGroup,
     viewerId: string | null,
     factions: readonly BattleFaction[],
   ) {
@@ -188,8 +197,8 @@ export class GroupResultsService {
     page: { before?: BattlesCursor | null; filter?: BattleFilter; order?: BattleOrder },
     factions: readonly BattleFaction[] = [],
   ) {
-    const { id, group } = (await this.groupService.groupWithLeague(token, viewerId)) ?? {}
-    if (!id || !group || hiddenFromViewer(group, viewerId)) return { battles: [], nextCursor: null, games: {} }
+    const { id, group } = (await this.visibleGroup(token, viewerId)) ?? {}
+    if (!id || !group) return { battles: [], nextCursor: null, games: {} }
     const gameOf = new Map<string, string>()
     const found = await this.battleFeedService.filteredFeed(
       (read) => this.groupFeed({ ...group, id }, read, gameOf),
@@ -208,8 +217,8 @@ export class GroupResultsService {
 
   /** Null to a reader the group hides its battles from, or past one count's walk. */
   async groupBattleCounts(token: string, viewerId: string | null, filter: BattleFilter, factions: readonly BattleFaction[] = []) {
-    const { id, group } = (await this.groupService.groupWithLeague(token, viewerId)) ?? {}
-    if (!id || !group || hiddenFromViewer(group, viewerId)) return null
+    const { id, group } = (await this.visibleGroup(token, viewerId)) ?? {}
+    if (!id || !group) return null
     return this.battleFeedService.feedCounts((read) => this.groupFeed({ ...group, id }, read, new Map()), filter, viewerId, null, factions)
   }
 
@@ -220,13 +229,13 @@ export class GroupResultsService {
 
   /** Only organizers see a draft's fixtures, which are theirs to review. */
   async groupLeague(token: string, viewerId: string | null, factions: readonly BattleFaction[] = []) {
-    const { group, league } = (await this.groupService.groupWithLeague(token, viewerId)) ?? {}
-    if (!group || !league || hiddenFromViewer(group, viewerId)) return null
+    const { group, league } = (await this.visibleGroup(token, viewerId)) ?? {}
+    if (!group || !league) return null
     const published = league.publishedAt !== null
     const histories = published ? await this.repository.battlesByLeague(token) : []
     const battles = this.battleFeedService.battleSummaries(histories, viewerId, null, factions)
     const byToken = new Map(battles.map((battle) => [battle.token, battle]))
-    const playing = new Set(league.players.filter((player) => !player.withdrawn).map((player) => player.userId))
+    const playing = activePlayerIds(league)
     const drawn = published
       ? league.fixtures
       : group.organizer
@@ -271,18 +280,13 @@ export class GroupResultsService {
     }
   }
 
-  private async visiblePastLeagues(token: string, viewerId: string | null) {
-    const found = await this.groupService.groupWithLeague(token, viewerId)
-    if (!found || hiddenFromViewer(found.group, viewerId)) return null
-    return { leagues: found.group.pastLeagues, battlesRevision: found.battlesRevision }
-  }
-
   /** The leagues' battles count for the group too, so the winners come from its held battles rather than a read per league. */
   async groupPastLeagues(token: string, viewerId: string | null) {
-    const found = await this.visiblePastLeagues(token, viewerId)
+    const found = await this.visibleGroup(token, viewerId)
     if (!found) return null
-    const held = found.leagues.length ? (await this.heldGroupBattles(token, found.battlesRevision)).battles : []
-    return found.leagues.map((league) => {
+    const { pastLeagues } = found.group
+    const held = pastLeagues.length ? (await this.heldGroupBattles(token, found.battlesRevision)).battles : []
+    return pastLeagues.map((league) => {
       const tokens = new Set(league.fixtures.map((fixture) => fixture.battleToken))
       const battles = held.filter((card) => tokens.has(card.battle.token))
       return {
@@ -300,21 +304,21 @@ export class GroupResultsService {
   }
 
   async groupPastLeague(token: string, leagueId: string, viewerId: string | null, factions: readonly BattleFaction[] = []) {
-    const league = (await this.visiblePastLeagues(token, viewerId))?.leagues.find((candidate) => candidate.id === leagueId)
+    const league = (await this.visibleGroup(token, viewerId))?.group.pastLeagues.find((candidate) => candidate.id === leagueId)
     if (!league) return null
     const battles = await this.repository.battlesByLeague(token, leagueId)
     return { players: league.players, game: league.game, table: this.pastLeagueTable(league, battles, viewerId, factions) }
   }
 
   private pastLeagueTable(
-    league: NonNullable<Awaited<ReturnType<GroupResultsService['visiblePastLeagues']>>>['leagues'][number],
+    league: VisibleGroup['group']['pastLeagues'][number],
     histories: BattleCard[],
     viewerId: string | null,
     factions: readonly BattleFaction[] = [],
   ) {
     const battles = this.battleFeedService.battleSummaries(histories, viewerId, null, factions)
     const byToken = new Map(battles.map((battle) => [battle.token, battle]))
-    const playing = new Set(league.players.filter((player) => !player.withdrawn).map((player) => player.userId))
+    const playing = activePlayerIds(league)
     const fixtures = league.fixtures.filter((fixture) => {
       const battle = fixture.battleToken ? (byToken.get(fixture.battleToken) ?? null) : null
       return !['void', 'bye'].includes(leagueFixtureStatus({ ...fixture, battle }, (userId) => playing.has(userId)))

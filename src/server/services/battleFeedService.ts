@@ -107,21 +107,19 @@ export class BattleFeedService {
     page?: { limit?: number; before?: BattlesCursor | null; filter?: BattleFilter; order?: BattleOrder },
     factions?: readonly BattleFaction[],
   ) {
+    return this.feedPage((read) => this.repository.publicBattles({ ...read, viewerId }), viewerId, rules, page, factions)
+  }
+
+  private async feedPage(
+    read: FeedRead,
+    viewerId: string | null,
+    rules?: BattleMissionRules | null,
+    page?: { limit?: number; before?: BattlesCursor | null; filter?: BattleFilter; order?: BattleOrder },
+    factions?: readonly BattleFaction[],
+  ) {
     const limit = page?.limit ?? PUBLIC_BATTLES_PAGE
-    if (battleFilterActive(page?.filter))
-      return this.filteredFeed(
-        (read) => this.repository.publicBattles({ ...read, viewerId }),
-        { ...page, limit },
-        viewerId,
-        rules,
-        factions,
-      )
-    const { battles: histories, nextCursor } = await this.repository.publicBattles({
-      limit,
-      before: page?.before,
-      order: page?.order,
-      viewerId,
-    })
+    if (battleFilterActive(page?.filter)) return this.filteredFeed(read, { ...page, limit }, viewerId, rules, factions)
+    const { battles: histories, nextCursor } = await read({ limit, before: page?.before, order: page?.order })
     return { battles: this.battleSummaries(histories, viewerId, rules, factions), nextCursor }
   }
 
@@ -334,15 +332,7 @@ export class BattleFeedService {
     page?: { limit?: number; before?: BattlesCursor | null; filter?: BattleFilter; order?: BattleOrder },
     factions?: readonly BattleFaction[],
   ) {
-    const limit = page?.limit ?? PUBLIC_BATTLES_PAGE
-    if (battleFilterActive(page?.filter))
-      return this.filteredFeed((read) => this.repository.battlesByFriends(userId, read), { ...page, limit }, userId, rules, factions)
-    const { battles: histories, nextCursor } = await this.repository.battlesByFriends(userId, {
-      limit,
-      before: page?.before,
-      order: page?.order,
-    })
-    return { battles: this.battleSummaries(histories, userId, rules, factions), nextCursor }
+    return this.feedPage((read) => this.repository.battlesByFriends(userId, read), userId, rules, page, factions)
   }
 
   async withRatingChanges<T extends { token: string; status: string }>(

@@ -74,7 +74,7 @@ export const rostersByUser = readProcedure(
     if (!validId(userId) || limit < 1 || limit > 1_000) throw new SenderError('Invalid roster query')
     const rows = (await tx.db.rosterHeaders.userId.filter(userId))
       .filter((row) => !publicOnly || row.visibility === 'public')
-      .sort((left, right) => (right.createdAt > left.createdAt ? 1 : right.createdAt < left.createdAt ? -1 : 0))
+      .sort((left, right) => Number(right.createdAt - left.createdAt))
     if (!publicOnly && rows.length > limit) throw new SenderError('Roster list exceeds the supported limit')
     return rostersInOrder(
       tx,
@@ -290,7 +290,7 @@ export const rosterSummariesByUser = readProcedure({ userId: t.string() }, async
   if (!validId(userId)) throw new SenderError('Invalid roster query')
   const rows = await tx.db.rosterHeaders.userId.filter(userId)
   if (rows.length > 1_000) throw new SenderError('Roster list exceeds the supported limit')
-  rows.sort((left, right) => (right.createdAt > left.createdAt ? 1 : right.createdAt < left.createdAt ? -1 : 0))
+  rows.sort((left, right) => Number(right.createdAt - left.createdAt))
   return rows.map(rosterSummary)
 })
 
@@ -325,10 +325,7 @@ export const homeRostersByUser = readProcedure({ userId: t.string() }, async (tx
   const listed = headers
     .filter((row) => !row.archived)
     .sort(
-      (left, right) =>
-        (left.updatedAt !== right.updatedAt ? (left.updatedAt > right.updatedAt ? -1 : 1) : 0) ||
-        left.name.localeCompare(right.name) ||
-        left.id.localeCompare(right.id),
+      (left, right) => Number(right.updatedAt - left.updatedAt) || left.name.localeCompare(right.name) || left.id.localeCompare(right.id),
     )
   return {
     count: listed.length,
@@ -356,7 +353,7 @@ export async function deleteRosterPlans(ctx: Context, rosterId: string) {
   await ctx.db.deploymentPlans.rosterId.delete(rosterId)
 }
 
-export async function deleteRosterRow(ctx: Context, roster: StoredRoster) {
+async function deleteRosterRow(ctx: Context, roster: StoredRoster) {
   await endLoans(ctx, roster.id)
   await ctx.db.rosterPointsMarks.rosterId.delete(roster.id)
   await ctx.db.rosterConversions.rosterId.delete(roster.id)
@@ -388,13 +385,13 @@ export async function updateOwnedRoster(
 }
 
 /** A save that does not state a budget keeps the stored one where its battle size still allows it. */
-export function savedPointsBudget(current: StoredRoster | null, input: ReturnType<typeof parseRoster>) {
+function savedPointsBudget(current: StoredRoster | null, input: ReturnType<typeof parseRoster>) {
   if (input.pointsBudget !== undefined) return input.pointsBudget
   const stored = current?.pointsBudget ?? null
   return pointsBudgetError(input.limit, stored) ? null : customPointsBudget(input.limit, stored)
 }
 
-export function lockedEdit(current: StoredRoster | null, input: ReturnType<typeof parseRoster>) {
+function lockedEdit(current: StoredRoster | null, input: ReturnType<typeof parseRoster>) {
   return current?.locked
     ? lockedRosterRefusal(
         { ...storedRosterContent(migrateStoredRoster(current)), locked: current.locked },
@@ -404,7 +401,7 @@ export function lockedEdit(current: StoredRoster | null, input: ReturnType<typeo
 }
 
 /** A group outlives its deleted base, so a device may still name it by the id its remaining members store. */
-export async function variantGroupOf(tx: Context, userId: string, baseRosterId: string) {
+async function variantGroupOf(tx: Context, userId: string, baseRosterId: string) {
   const base = await tx.db.rosters.id.find(baseRosterId)
   if (base) return base.userId === userId ? (base.baseRosterId ?? base.id) : null
   return (await tx.db.rosters.userId.filter(userId)).some((row) => row.baseRosterId === baseRosterId) ? baseRosterId : null
@@ -442,7 +439,7 @@ function withStoredRecords(current: StoredRoster | null, input: ReturnType<typeo
   return { ...input, picks: input.removedAbilities ? picks : picksKeepingRemoved(picks, current.picks, input.catalogueId) }
 }
 
-export async function saveRosterIn(tx: Context, sent: ReturnType<typeof parseRoster>) {
+async function saveRosterIn(tx: Context, sent: ReturnType<typeof parseRoster>) {
   const current = await tx.db.rosters.id.find(sent.id)
   if (current?.userId !== undefined && current.userId !== sent.userId) return 'forbidden'
   const input = withStoredRecords(current, sent)
@@ -811,7 +808,7 @@ export const moveCollectionWishes = procedure(
 )
 
 export const countsAsId = z.string().min(1).max(64)
-export const importedCollectionRow = z.object({
+const importedCollectionRow = z.object({
   entryId: countsAsId,
   models: z.number().int().min(0).max(MAX_COLLECTION_MODELS),
   built: z.number().int().min(0).max(MAX_COLLECTION_MODELS),
@@ -892,10 +889,7 @@ export const setCollectionPhotoAs = procedure(
   (ctx, input) => addCollectionPhoto(ctx, input),
 )
 
-export async function addCollectionPhoto(
-  ctx: Context,
-  input: { userId: string; entryId: string; shows: string; photoId: string; at: bigint },
-) {
+async function addCollectionPhoto(ctx: Context, input: { userId: string; entryId: string; shows: string; photoId: string; at: bigint }) {
   const { userId, entryId, shows, photoId } = z
     .object({ userId: idInput, entryId: z.string().min(1).max(2_000_000), shows: z.string().min(1).max(64), photoId: z.uuid() })
     .parse(input)
@@ -928,7 +922,7 @@ export const collectionPhotoForAdmin = readProcedure({ photoId: t.string() }, as
   return row ? { userId: row.userId, entryId: row.entryId } : null
 })
 
-export function photoShown(row: { userId: string; review?: string }, viewerId: string | undefined) {
+function photoShown(row: { userId: string; review?: string }, viewerId: string | undefined) {
   return row.userId === viewerId || row.review !== 'held'
 }
 
@@ -1024,7 +1018,7 @@ export const adminCollectionPhotos = readProcedure({ payload: t.string() }, asyn
   return { photos, nextCursor: rows.length > input.limit && last ? { at: last.at, id: last.photoId } : null }
 })
 
-export function awaitsReview(row: { review?: string }) {
+function awaitsReview(row: { review?: string }) {
   return row.review === 'held' || row.review === 'flagged'
 }
 
@@ -1078,7 +1072,7 @@ export const clearCollectionPhotoDeletions = procedure({ photoIds: t.array(t.str
  * Absent rather than empty without photos, because `productJson` writes undefined fields as null; only the owner sees a held
  * photo.
  */
-export async function collectionPhotoFields(ctx: Context, rows: readonly { key: string }[], owner = true) {
+async function collectionPhotoFields(ctx: Context, rows: readonly { key: string }[], owner = true) {
   const byRow = new Map<string, RowOf<typeof schema.collectionPhotos>[]>()
   for (const photo of await ctx.db.collectionPhotos.key.filterAny(rows.map((row) => row.key)))
     byRow.set(photo.key, [...(byRow.get(photo.key) ?? []), photo])
@@ -1138,7 +1132,6 @@ export const storeArmySummaries = procedure({ rows: t.string() }, async (tx, inp
       problem: problem ?? undefined,
       fielded: JSON.stringify(fielded),
     }
-    if (await tx.db.armySummaries.key.find(row.key)) await tx.db.armySummaries.key.update(next)
-    else await tx.db.armySummaries.insert(next)
+    await tx.db.armySummaries.key.upsert(next)
   }
 })

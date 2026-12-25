@@ -184,7 +184,7 @@ export const timestampArg = z.preprocess(
   z.number().int().nonnegative().transform(BigInt),
 )
 
-export type BattleSeat = { id: string; side: number; guestName?: string }
+type BattleSeat = { id: string; side: number; guestName?: string }
 
 export async function insertBattle(
   ctx: Context,
@@ -342,14 +342,14 @@ export async function removeBattleIn(tx: Context, args: unknown[]) {
   return true
 }
 
-export async function battleOpener(ctx: Context, battleId: string) {
+async function battleOpener(ctx: Context, battleId: string) {
   return (await ctx.db.battleUsers.battleId.filter(battleId))
     .filter((seat) => seat.side === 0)
-    .sort((left, right) => (left.joinedAt > right.joinedAt ? 1 : left.joinedAt < right.joinedAt ? -1 : 0))[0]?.userId
+    .sort((left, right) => Number(left.joinedAt - right.joinedAt))[0]?.userId
 }
 
 /** Starting another draft reuses one with the same settings and nothing done to it, rather than piling them up. */
-export async function untouchedDraft(ctx: Context, userId: string, initialCommands: readonly Command[]) {
+async function untouchedDraft(ctx: Context, userId: string, initialCommands: readonly Command[]) {
   const opening = initialCommands.map((command) => JSON.stringify(command))
   for (const { battleId } of await ctx.db.battleDrafts.userId.filter(userId)) {
     const seats = await ctx.db.battleUsers.battleId.filter(battleId)
@@ -372,7 +372,7 @@ export async function settleDraft(ctx: Context, battleId: string) {
 }
 
 /** A seat the table plays never shares a battle's link. */
-export async function seatedAccount(ctx: Context, battleId: string, userId: string) {
+async function seatedAccount(ctx: Context, battleId: string, userId: string) {
   const seat = await ctx.db.battleUsers.key.find(JSON.stringify([battleId, userId]))
   return Boolean(seat && seat.guestName === undefined && !(await ctx.db.practiceOpponents.userId.find(userId)))
 }
@@ -570,17 +570,13 @@ export async function updateOnboardingIn(tx: Context, args: unknown[]) {
     if (!(tourTaskIds as readonly string[]).includes(task)) throw new SenderError('Invalid onboarding completion')
     const key = JSON.stringify([userId, task])
     const row = { key, userId, task, state: 'completed' }
-    if (await tx.db.userOnboardingTasks.key.find(key)) await tx.db.userOnboardingTasks.key.update(row)
-    else await tx.db.userOnboardingTasks.insert(row)
+    await tx.db.userOnboardingTasks.key.upsert(row)
   }
   await touchProduct(tx, userId, 'onboarding')
   return await onboardingData(tx, userId)
 }
 
-export async function migrateCollectionHeart(
-  ctx: Context,
-  row: { key: string; userId: string; entryId: string; at: bigint; models?: number },
-) {
+async function migrateCollectionHeart(ctx: Context, row: { key: string; userId: string; entryId: string; at: bigint; models?: number }) {
   if (row.models !== undefined) return false
   const key = JSON.stringify([row.userId, row.entryId])
   if (!(await ctx.db.favouriteDatasheets.key.find(key)))
@@ -734,7 +730,7 @@ export async function removeFavouriteDatasheetIn(ctx: Context, args: unknown[]) 
 }
 
 export async function recentMatchupsOf(ctx: Context, userId: string) {
-  return (await ctx.db.recentMatchups.userId.filter(userId)).sort((a, b) => (a.at === b.at ? 0 : a.at > b.at ? -1 : 1))
+  return (await ctx.db.recentMatchups.userId.filter(userId)).sort((a, b) => Number(b.at - a.at))
 }
 
 async function samePairingRows(ctx: Context, userId: string, pairing: string, previews: readonly string[]) {
@@ -756,8 +752,7 @@ export async function rememberMatchupIn(ctx: Context, args: unknown[]) {
   // A pairing saved under other IDs it reads as gives way to this one, so it takes no second slot and trims no other pairing.
   for (const same of await samePairingRows(ctx, userId, pairing, previews))
     if (same.key !== key) await ctx.db.recentMatchups.key.delete(same.key)
-  if (await ctx.db.recentMatchups.key.find(key)) await ctx.db.recentMatchups.key.update(row)
-  else await ctx.db.recentMatchups.insert(row)
+  await ctx.db.recentMatchups.key.upsert(row)
   for (const old of (await recentMatchupsOf(ctx, userId)).slice(RECENT_MATCHUP_LIMIT)) await ctx.db.recentMatchups.key.delete(old.key)
   await touchProduct(ctx, userId, 'simulator')
 }
@@ -796,10 +791,7 @@ export async function removeFavouriteDetachmentIn(ctx: Context, args: unknown[])
 export async function setPushEnabledIn(tx: Context, args: unknown[]) {
   const [userId, enabled, now] = z.tuple([textArg, z.boolean(), timestampArg]).parse(args)
   if (!validId(userId)) throw new SenderError('Invalid user ID')
-  const current = await tx.db.pushPreferences.userId.find(userId)
-  const row = { userId, enabled, at: now }
-  if (current) await tx.db.pushPreferences.userId.update(row)
-  else await tx.db.pushPreferences.insert(row)
+  await tx.db.pushPreferences.userId.upsert({ userId, enabled, at: now })
   await touchProduct(tx, userId, 'settings')
   return enabled
 }
@@ -817,10 +809,9 @@ export const storedRosterTags = async (tx: Context, userId: string, groups?: Rea
   return liveRosterTags(tags, groups ?? new Set((await rosterGroups(tx, userId)).values()))
 }
 
-export async function saveRosterTags(tx: Context, userId: string, tags: RosterTags, now: bigint) {
+async function saveRosterTags(tx: Context, userId: string, tags: RosterTags, now: bigint) {
   const row = { userId, tags: productJson(tags), at: now }
-  if (await tx.db.rosterTags.userId.find(userId)) await tx.db.rosterTags.userId.update(row)
-  else await tx.db.rosterTags.insert(row)
+  await tx.db.rosterTags.userId.upsert(row)
   await touchProduct(tx, userId, 'settings')
   return tags
 }
@@ -859,8 +850,7 @@ export async function setPlayerDefaultsIn(tx: Context, args: unknown[]) {
     .parse(args)
   if (!validId(userId) || !isPlayerDefaults({ rosterVisibility, battleSize })) throw new SenderError('Invalid player defaults')
   const row = { userId, rosterVisibility, battleSize, at: now }
-  if (await tx.db.playerDefaults.userId.find(userId)) await tx.db.playerDefaults.userId.update(row)
-  else await tx.db.playerDefaults.insert(row)
+  await tx.db.playerDefaults.userId.upsert(row)
   await touchProduct(tx, userId, 'settings')
   return { rosterVisibility: row.rosterVisibility, battleSize: row.battleSize }
 }

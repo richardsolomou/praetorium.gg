@@ -2,6 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { z } from 'zod'
+import { fieldedUnitSchema } from '../core/armySummaries'
 import { listUnitCount } from '../core/attachedUnits'
 import { fieldedUnits } from '../core/fieldedUnits'
 import { editionFamilyId, listFamilyId } from '../core/catalogueEdition'
@@ -76,14 +77,6 @@ const events = z.array(
 )
 type Events = z.infer<typeof events>
 
-/** What importing one list found under one catalogue revision; null for a list with anything to fix. */
-const fieldedUnitSchema = z.object({
-  entryId: z.string(),
-  models: z.number().int().nullable(),
-  wargear: z.record(z.string(), z.number()),
-  enhancements: z.array(z.string()),
-  unit: z.number().int(),
-})
 const verdictFields = {
   name: z.string(),
   catalogueId: z.string(),
@@ -99,6 +92,7 @@ const verdictFields = {
   /** Why today's points and rules would not field it, usually a points rise since the event; null for a list legal today. */
   problem: z.enum(['over-limit', 'not-legal']).nullable(),
 }
+/** What importing one list found under one catalogue revision; null for a list with anything to fix. */
 const verdictSchema = z.object(verdictFields).nullable()
 type Verdict = z.infer<typeof verdictSchema>
 const verdicts = z.object({ revision: z.string(), lists: z.record(z.string(), verdictSchema) })
