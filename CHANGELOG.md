@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.372.0 (2026-12-25)
+
+### Minor Changes
+
+- 7643e2f: [rosters] Discover now includes undefeated and one-loss lists from one-day tournaments.
+
 ## 0.371.0 (2026-12-25)
 
 ### Minor Changes
