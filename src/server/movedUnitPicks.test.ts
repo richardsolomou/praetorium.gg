@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { RosterPick } from '../core/roster'
 import { movedUnitVs } from './movedUnitPicks'
-import { servedLoadout, servedRoster, storedWithTranslations } from './savedPicks'
-import { rosterRow } from './rosterPersistence'
-import { saveRosterSchema } from '../contracts/schemas'
+import { servedLoadout, servedRoster } from './savedPicks'
 import { spaceMarines } from './vsOnly.fixtures'
 
 const entryId = 'de04-7058-de9d-d8b8'
@@ -62,11 +60,5 @@ describe('Damned Legionnaires saved before the builder used VS Data', () => {
     expect(pick).toEqual({ ...roster.picks[0], translatedVs: movedUnitVs(sisters, old()) })
     const loadout = { catalogueId: sisters, pick: old(), createdAt: roster.updatedAt }
     expect(servedLoadout(loadout).pick.translatedVs).toEqual(movedUnitVs(sisters, old()))
-  })
-
-  it('are never written to a list a write only touches', async () => {
-    const saved = saveRosterSchema.parse({ name: '', ...roster, disposition: null, limit: 2000, prep: null, printedDefaults: true })
-    const row = { ...rosterRow(saved), id: 'roster', userId: 'player', updatedAt: Date.parse('2026-11-01') }
-    expect(await storedWithTranslations(row as unknown as Parameters<typeof storedWithTranslations>[0], 0)).toBeNull()
   })
 })

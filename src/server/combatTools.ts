@@ -46,7 +46,7 @@ import { vsPickReadIn } from '../core/vsPickUpgrade'
 import { battleSizesOf, vsDefinitionsOf, vsUnitIdOf } from '../shared/vsDataBuild'
 import { vsOfferedPickOf } from '../shared/vsDataPicks'
 import { listedAsIn } from '../shared/vsDataOffers'
-import { vsMfmDetachment } from '../shared/vsDataPoints'
+import { pickBookOf, vsMfmDetachment } from '../shared/vsDataPoints'
 import type { UnavailableSelection } from '../core/rosterSelections'
 import { combatAtHealth, lineSurvivors } from '../core/combatSurvivors'
 import { combatTarget, keywordEffectsNotModelled } from '../core/combatProfiles'
@@ -381,10 +381,10 @@ function refuseIllegalLoadouts(
   detachmentIds: string[],
   picks: readonly RosterPick[],
 ) {
-  // A VS pick's loadout is VS Data's to check, unit by unit.
+  // A VS pick's loadout is VS Data's to check, unit by unit, each as the list's own book reads it, as `buildPick` does.
   const definitions = vsDefinitionsOf(loaded)
   const vsReasons = picks.flatMap((pick) => {
-    const saved = pick.vs && definitions ? vsUnitIdOf(loaded, pick.catalogueId ?? catalogueId, pick.entryId) : undefined
+    const saved = pick.vs && definitions ? vsUnitIdOf(loaded, pickBookOf(catalogueId, pick.catalogueId), pick.entryId) : undefined
     if (!pick.vs || !definitions || !saved) return []
     // As `buildPick` reads it, so a saved unit of a datasheet split since is checked as the one it is built as.
     const { unit, vs } = vsPickReadIn(definitions, saved, pick.vs) ?? { unit: saved, vs: pick.vs }

@@ -4,8 +4,10 @@ import { withHeldVs } from '../src/core/savedPicks'
 import { servedRoster } from '../src/server/savedPicks'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { pickerUnitsFor } from '../src/shared/pickerUnits'
+import { withFreeWargear } from '../src/shared/combatLoadouts'
 import { calculateRosterPrice, savedRosterPriceInput } from '../src/shared/pricing'
 import type { LoadedRules } from '../src/shared/rules'
+import { vsFirstPickOf } from '../src/shared/vsDataPicks'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 import { holdsVsData } from './lib/vsSnapshotPicks'
 
@@ -38,7 +40,7 @@ describe.skipIf(!holdsVsData(directory))('lists saved with Damned Legionnaires',
     const detachmentIds = (loaded.detachments.get(catalogueId)?.options ?? []).slice(0, 1).map((option) => option.id)
     return { catalogueId, detachmentIds, disposition: null, limit: 2000 }
   }
-  /** The one unit a saved list opens with, as its editor prices it, and what the list's checks say of it. */
+  /** The one unit a saved list opens with, as its editor prices it, and what the list's checks say of that unit. */
   const opened = (book: string, pick: RosterPick) => {
     const served = servedRoster({ ...listOf(book), picks: [pick], updatedAt: 1 })
     const roster = { ...served, picks: served.picks.map(withHeldVs) }
@@ -46,7 +48,7 @@ describe.skipIf(!holdsVsData(directory))('lists saved with Damned Legionnaires',
     return {
       unit: price?.units[0]?.vsUnit ?? null,
       points: price?.points,
-      errors: price?.errors.filter((error) => error.entryId !== 'warlord').map((error) => error.message),
+      errors: price?.errors.filter((error) => error.entryId === pick.entryId).map((error) => error.message),
     }
   }
 
@@ -67,9 +69,15 @@ describe.skipIf(!holdsVsData(directory))('lists saved with Damned Legionnaires',
     )
   })
 
-  it('count the same points in a Space Marine army when filed under the Agents of the Imperium', { timeout: 60_000 }, () => {
+  it('read the same in a Space Marine army when filed under the Agents of the Imperium', { timeout: 60_000 }, () => {
     const book = 'Imperium - Adeptus Astartes - Space Marines'
     const allied = { entryId, models: 5, catalogueId: 'b00-cd86-4b4c-97ba' }
     expect(opened(book, allied).points).toBe(opened(book, { entryId, models: 5 }).points)
+    const { catalogueId, detachmentIds } = listOf(book)
+    const pick = { entryId, vs: vsFirstPickOf(loaded, { catalogueId, detachmentIds }, entryId)! }
+    const list = { catalogueId, detachmentIds, disposition: null, limit: 2000, units: [pick] }
+    const choice = calculateRosterPrice(list, loaded, rules)!.units[0]!.choices[0]!
+    const edited = (held: RosterPick) => withFreeWargear(loaded, catalogueId, held, 10, choice, choice.options.at(-1)!).vs
+    expect(edited({ ...pick, catalogueId: allied.catalogueId })).toEqual(edited(pick))
   })
 })

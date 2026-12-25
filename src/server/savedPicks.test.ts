@@ -12,7 +12,15 @@ import { sealedEventRosterFixture } from './sealedEventRoster.fixtures'
 import { gladiusTaskForce } from './vsOnly.fixtures'
 import { rosterFromRow, rosterRow } from './rosterPersistence'
 import { rosterForUse } from './rosterUsage'
-import { battlePicksPin, savedPicks, servedBattleLog, servedLoadout, servedRoster, servedSealedRoster } from './savedPicks'
+import {
+  battlePicksPin,
+  savedPicks,
+  servedBattleLog,
+  servedLoadout,
+  servedRoster,
+  servedSealedRoster,
+  storedWithTranslations,
+} from './savedPicks'
 import { RosterService } from './services/rosterService'
 import { SealedEventService } from './services/sealedEventService'
 import type { RepositoryPort } from './productRepository'
@@ -326,6 +334,13 @@ describe('a write to a list saved before the copy', () => {
     const saved = { ...saveRoster.mock.calls[0]![0], automaticName: stored.automaticName }
     expect(lockedRosterRefusal({ ...storedRosterContent(written), locked: true }, storedRosterContent(saved))).toBeNull()
   })
+})
+
+it('keeps what the public maps read out of every write, though the list is served it', async () => {
+  // Damned Legionnaires in an Adepta Sororitas list, which `movedUnitVs` reads on every open.
+  const moved = { ...row(before), catalogueId: 'b39e-4401-8f3e-fdf7', picks: JSON.stringify([{ entryId: 'de04-7058-de9d-d8b8' }]) }
+  expect(servedRoster(rosterFromRow(moved)).picks[0]?.translatedVs).toBeDefined()
+  expect(await storedWithTranslations(moved)).toBeNull()
 })
 
 it('waits for translations still loading before a write moves a list past them', async () => {

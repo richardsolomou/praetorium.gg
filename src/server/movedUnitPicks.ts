@@ -31,7 +31,7 @@ const legacyOptions = legacyOptionsSchema.parse(rawOptions).units
  */
 export function movedUnitVs(catalogueId: string, pick: RosterPick): VsPick | undefined {
   const { entryId, unit, rulesVersion, sergeant, legionnaires, sizes, squad, specialists } = LEGIONNAIRES
-  if (pick.vs || pick.translatedVs || pick.entryId !== entryId) return undefined
+  if (pick.vs || pick.entryId !== entryId) return undefined
   const key = bookKey(catalogueId, entryId)
   const entry = legacyOptions[key]
   if (legacyUnitIds[key] !== unit || entry?.unit !== unit || (catalogueEditionId(catalogueId) ?? rulesVersion) !== rulesVersion)
