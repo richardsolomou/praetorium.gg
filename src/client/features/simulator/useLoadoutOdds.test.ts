@@ -38,7 +38,7 @@ const odds: LoadoutOdds = { estimates: new Map(), profiles: new Map() }
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 let root: Root
 let found: LoadoutOdds | null
-const keep = (odds: LoadoutOdds | null) => void (found = odds)
+const keep = (current: LoadoutOdds | null) => void (found = current)
 const Odds = ({ models, enabled }: { models: number; enabled: boolean }) => (
   keep(useLoadoutOdds({ space: enabled ? space : null, scoring: { ...scoring, models }, expected })),
   null

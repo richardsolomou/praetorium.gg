@@ -31,7 +31,7 @@ const unit = (
 const attackers = unit('Attackers', 10, { T: '5', Sv: '3+', W: '2' }, { A: '4', WS: '3+', S: '5', AP: '-1', D: '1' })
 const answered = (defender: CombatantSnapshot) => {
   const matchup = combatMatchup(attackers, defender, { preferences: {}, excluded: noExclusions(), allocation: [] })
-  return combatRetaliations(attackers, defender, 'melee', resolveCombatRequest(matchup.request({})).melee!.result!)
+  return combatRetaliations(attackers, defender, resolveCombatRequest(matchup.request({})).melee!.result!)
 }
 const figures = (defender: CombatantSnapshot) =>
   answered(defender).map((entry) =>

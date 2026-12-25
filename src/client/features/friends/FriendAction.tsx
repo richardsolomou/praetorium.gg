@@ -7,12 +7,12 @@ import { friendshipsQuery } from '../../queries'
 import { refreshFriends } from './refreshFriends'
 
 /** Nothing once they are friends, or while the connections are still loading. */
-export function FriendAction({ person, event }: { person: { id: string; name: string }; event: string }) {
+export function FriendAction({ person }: { person: { id: string; name: string } }) {
   const queryClient = useQueryClient()
   const { data } = useQuery(friendshipsQuery())
   const connect = useMutation({
     mutationFn: (incoming: boolean) => (incoming ? acceptFriend : requestFriend)({ data: { userId: person.id } }),
-    onSuccess: (_, incoming) => posthog.capture(event, { accepted: incoming }),
+    onSuccess: (_, incoming) => posthog.capture('battle_friend_requested', { accepted: incoming }),
     // Both players see this at once, so a refused request usually means theirs arrived first and is now to accept.
     onSettled: () => refreshFriends(queryClient),
   })

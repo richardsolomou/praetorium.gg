@@ -1327,7 +1327,7 @@ async function builtSimulation(
   const struck = answer.melee?.result
   const retaliations =
     struck && phase('melee').status === 'estimated'
-      ? combatRetaliations(attacker.snapshot, defender.snapshot, 'melee', struck, { maxWork: COMBAT_TOOL_MAX_WORK })
+      ? combatRetaliations(attacker.snapshot, defender.snapshot, struck, { maxWork: COMBAT_TOOL_MAX_WORK })
       : []
   const answered = retaliations.flatMap((entry) =>
     'result' in entry

@@ -168,7 +168,7 @@ describe('battle size from saved rosters', () => {
 describe('team battle points', () => {
   const teamBattle = (limit: number | null, armyPoints?: number[]) =>
     ({ ...configure(limit), teamBattle: true, playerCount: 3, ...(armyPoints ? { armyPoints } : {}) }) as Command
-  const list = (playerId: string, limit: number, units: number, waivedRules?: string[]) =>
+  const list = (playerId: string, limit: number, units: number, waivedRules?: BuiltRoster['waivedRules']) =>
     army(limit, playerId, { units, ...(waivedRules ? { waivedRules } : {}) })
   const table = (...commands: Command[]) =>
     reduceBattle([ALICE, BOB, CAROL], log(...commands.map((command) => [ALICE, command] as [string, Command])), [0, 1, 1])

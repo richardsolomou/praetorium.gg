@@ -60,7 +60,7 @@ export function AfterBattle({ view }: { view: BattleView }) {
       </div>
       <div className="flex flex-wrap gap-2 max-sm:[&>button]:h-11">
         {strangers.map((person) => (
-          <FriendAction key={person.id} person={person} event="battle_friend_requested" />
+          <FriendAction key={person.id} person={person} />
         ))}
         {friend ? (
           <Button

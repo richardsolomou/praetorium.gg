@@ -1,11 +1,4 @@
-import {
-  calculateCombat,
-  type CombatInput,
-  type CombatPhase,
-  type CombatResult,
-  type CombatWorkBudget,
-  MAX_MORTAL_ABILITIES,
-} from './combat'
+import { calculateCombat, type CombatInput, type CombatResult, type CombatWorkBudget, MAX_MORTAL_ABILITIES } from './combat'
 import { combatKeywordPhraseMatches } from './combatKeywords'
 import { carriedCount, type CombatCarrier } from './combatLoadout'
 import { combatMatchup, type CombatantSnapshot, JOINT_COMBINATIONS, noExclusions, weaponChoice } from './combatMatchup'
@@ -42,9 +35,9 @@ const staying = (fallen: number, chance: number): Weights =>
   Array.from({ length: fallen + 1 }, (_, stay) => chooses(fallen, stay) * chance ** stay * (1 - chance) ** (fallen - stay))
 const rollChance = (min: number | undefined) => (min ? (7 - min) / 6 : 1)
 
-/** Models that carry the same weapons for the phase fight alike there. */
-function armedFor(member: CombatMember, phase: CombatPhase): CombatMember {
-  const used = member.sheet.profiles.filter((profile) => weaponPhase(profile.type) === phase)
+/** Models that carry the same melee weapons fight alike. */
+function armedForMelee(member: CombatMember): CombatMember {
+  const used = member.sheet.profiles.filter((profile) => weaponPhase(profile.type) === 'melee')
   const ids = new Set(used.map((profile) => profile.id))
   const carrying = (carrier: CombatCarrier): CombatCarrier => ({
     ...carrier,
@@ -90,14 +83,13 @@ function mixed(parts: readonly { weight: number; result: CombatResult }[]): Comb
 }
 
 /**
- * Worked out from the exact chance of each number destroyed (`struck`, the phase alone). Fallen models fight in allocation order with the
+ * Worked out from the exact chance of each number destroyed (`struck`, melee alone). Fallen models fight in allocation order with the
  * melee weapon that does most, counted apart from models still standing, and a rule whose fallen models carry different weapons is
  * refused, as which of them fell is the player's to say.
  */
 export function combatRetaliations(
   attacker: CombatantSnapshot,
   defender: CombatantSnapshot,
-  phase: CombatPhase,
   struck: CombatResult,
   { allocation = [], maxWork }: { allocation?: readonly string[]; maxWork?: number | CombatWorkBudget } = {},
 ): (CombatRetaliation | RefusedRetaliation)[] {
@@ -113,7 +105,7 @@ export function combatRetaliations(
   const strike = (standing: readonly number[]): CombatResult | string => {
     const left = members.flatMap(({ unit: member }, at) => {
       if (!standing[at]) return []
-      const { companions: _companions, ...alone } = armedFor(member, phase)
+      const { companions: _companions, ...alone } = armedForMelee(member)
       return [combatAtHealth(alone, { models: standing[at], startingModels: member.startingModels ?? member.models, damage: 0 })]
     })
     if (left.some((member) => member.allocationRequired)) return 'Its models carry different weapons, so which ones fell is unknown.'
@@ -122,7 +114,7 @@ export function combatRetaliations(
     /** Each choice is taken as the ones before it reveal it; returns why, where one can't be built. */
     const extend = (preferences: Record<string, string>): string | undefined => {
       const matchup = combatMatchup({ ...first!, companions }, attacker, { preferences, excluded: noExclusions(), allocation: [] })
-      const open = matchup.plans[phase]?.choices.find(
+      const open = matchup.plans.melee?.choices.find(
         (choice) => !(choice.key in preferences) && choice.options.length > 1 && weaponChoice(choice.key),
       )
       if (open)
@@ -130,8 +122,8 @@ export function combatRetaliations(
           (failed, option) => failed ?? extend({ ...preferences, [open.key]: option.value }),
           undefined,
         )
-      const input = matchup.scenario(phase, {})
-      if (!input) return matchup.plans[phase]?.errors[0] ?? matchup.target?.error ?? 'Its attacks could not be built.'
+      const input = matchup.scenario('melee', {})
+      if (!input) return matchup.plans.melee?.errors[0] ?? matchup.target?.error ?? 'Its attacks could not be built.'
       return inputs.push(input) > JOINT_COMBINATIONS ? 'Its models have too many weapon choices.' : undefined
     }
     const failed = extend({})
@@ -144,7 +136,7 @@ export function combatRetaliations(
   for (const { rules: held } of members)
     for (const rule of held)
       rule.effects.forEach((effect, at) => {
-        if (fightsBack(effect) && effect.phases.includes(phase))
+        if (fightsBack(effect) && effect.phases.includes('melee'))
           rules.set(`${rule.name}\0${at}`, { name: rule.name, effect, on: rule.switchedOn ? { switchedOn: true } : {} })
       })
   return [...rules.values()].map(({ name, effect, on }): CombatRetaliation | RefusedRetaliation => {
@@ -165,11 +157,11 @@ export function combatRetaliations(
         if ([...fallen.keys()].some((own) => own > MAX_MORTAL_ABILITIES))
           return { rule: name, error: 'Too many of its models can be destroyed to work out.' }
         const matchup = combatMatchup(unit, attacker, { preferences: {}, excluded: noExclusions(), allocation: [] })
-        const defences = matchup.defencesIn(phase, {})
+        const defences = matchup.defencesIn('melee', {})
         if (!defences) return { rule: name, error: 'The attackers’ defences could not be read.' }
         const { onDestroyer: _onDestroyer, ...ability } = effect.mortalWounds
         // They come of the attack that destroyed the model, so a Feel No Pain the attackers share holds as it does for one.
-        const options = matchup.options(phase, {})
+        const options = matchup.options('melee', {})
         const rolled = (own: number): CombatInput => ({
           target: defences,
           weapons: [],
