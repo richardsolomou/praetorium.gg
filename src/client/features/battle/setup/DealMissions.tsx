@@ -5,7 +5,7 @@ import { type Side, sideName } from '../../../sides'
 import { asSentence, formatList } from '../../../text'
 import { tint } from '../battleTints'
 import { SideNames } from '../PlayerName'
-import { WarlordToggle } from './ArmySetup'
+import { WarlordToggles } from './ArmySetup'
 import { useDispositionNames } from './chrome'
 import { PickPrimary, useSidePrep } from './Prep'
 import type { SetupItem } from './setupItems'
@@ -72,11 +72,7 @@ function Offer({ setup, item, sides }: { setup: BattleSetup; item: SetupItem; si
       {leaderless.map((side) => (
         <div key={side.index} className="flex flex-wrap items-center gap-2">
           <span className="text-sm text-dim">Warlord for {sideName(side)}</span>
-          {side.armies
-            .filter((army) => side.warlordChoices.includes(army.playerId))
-            .map((army) => (
-              <WarlordToggle key={army.playerId} side={side} army={army} busy={setup.busy} send={(command) => send?.(command)} />
-            ))}
+          <WarlordToggles side={side} busy={setup.busy} send={(command) => send?.(command)} />
         </div>
       ))}
       {patrol && !setup.packProblem

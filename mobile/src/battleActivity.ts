@@ -2,7 +2,7 @@ import type { WatchBattle } from '../../src/contracts/watchBattle'
 import { APP_URL } from './navigation'
 
 /** The Live Activity's content state on iOS. */
-export type BattleActivity = {
+type BattleActivity = {
   battleId: string
   url: string
   state: {

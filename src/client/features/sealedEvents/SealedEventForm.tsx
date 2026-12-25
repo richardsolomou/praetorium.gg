@@ -19,10 +19,10 @@ import {
 import { pointsBudgetError } from '../../../core/battle'
 import type { TableShape } from '../../../core/tableShape'
 import { AdminsField, type AdminPerson } from '../../components/AdminsField'
-import { Choice } from '../../components/Choice'
 import { ClockLimitChoice } from '../../components/ClockLimitChoice'
 import { inputMoment, momentFromInput } from '../../dates'
 import { friendshipsQuery } from '../../queries'
+import { AccessFields } from './AccessFields'
 import { SealedEventRuleFields, GROUP_ROSTER_RULE, ROSTER_RULE } from './SealedEventRuleFields'
 import { sealedEventAllowances } from './sealedEvent'
 import type { SquadRule } from '../../../core/squad'
@@ -200,27 +200,11 @@ export function SealedEventFormFields({
                 </p>
               ) : null}
             </div>
-            <Choice
-              label="Who can find it"
-              value={value.visibility}
-              columns={2}
-              options={[
-                { value: 'public', name: 'Public', detail: 'Listed on the tournaments page.' },
-                { value: 'private', name: 'Private link', detail: 'Only people you send it to.' },
-              ]}
+            <AccessFields
+              value={value}
+              listed="Listed on the tournaments page."
               disabled={disabled}
-              onChange={(visibility) => onChange({ ...value, visibility })}
-            />
-            <Choice
-              label="Who gets in"
-              value={value.admission}
-              columns={2}
-              options={[
-                { value: 'automatic', name: 'Anyone who joins' },
-                { value: 'approval', name: 'You approve' },
-              ]}
-              disabled={disabled}
-              onChange={(admission) => onChange({ ...value, admission })}
+              onChange={(access) => onChange({ ...value, ...access })}
             />
             {admins ? <SealedEventAdminsField idPrefix={idPrefix} admins={admins} disabled={disabled} /> : null}
           </div>

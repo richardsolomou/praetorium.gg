@@ -1,7 +1,7 @@
 import { createFileRoute, notFound, redirect, useNavigate } from '@tanstack/react-router'
 import { SealedEventPage } from '../client/features/sealedEvents/SealedEventPage'
 import { eventAddress } from '../client/functions'
-import { pageHead, previewImage, tournamentPreview } from '../client/linkPreview'
+import { pageHead, sharedPage, tournamentPreview } from '../client/linkPreview'
 import { deploymentsQuery, sealedEventQuery } from '../client/queries'
 import { searchFlag, searchText } from '../client/searchParams'
 import { parseBattlesSearch, type BattlesSearch } from '../client/features/battles/battleSearch'
@@ -52,10 +52,7 @@ export const Route = createFileRoute('/tournaments/$token')({
     const { preview, visibility } = loaderData
     const path = `/tournaments/${params.token}`
     return pageHead(match.context.origin, {
-      title: preview.title,
-      description: preview.description,
-      path,
-      image: previewImage(path, preview.title),
+      ...sharedPage(preview, path),
       noindex: visibility !== 'public',
     })
   },

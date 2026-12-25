@@ -9,7 +9,7 @@ import {
   gameReferencesQuery,
   terrainReferencesQuery,
 } from '../client/queries'
-import { hiddenBattle, pageMeta, previewImage } from '../client/linkPreview'
+import { hiddenBattle, pageMeta, sharedPage } from '../client/linkPreview'
 
 export const Route = createFileRoute('/battles/$token')({
   loader: async ({ context, params }) => {
@@ -62,12 +62,7 @@ export const Route = createFileRoute('/battles/$token')({
     const preview = loaderData?.preview
     const path = `/battles/${params.token}`
     return {
-      meta: pageMeta(
-        match.context.origin,
-        preview
-          ? { title: preview.title, description: preview.description, path, image: previewImage(path, preview.title) }
-          : { ...hiddenBattle, path },
-      ),
+      meta: pageMeta(match.context.origin, preview ? sharedPage(preview, path) : { ...hiddenBattle, path }),
     }
   },
   component: BattleRoute,

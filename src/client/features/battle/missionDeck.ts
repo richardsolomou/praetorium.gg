@@ -2,7 +2,7 @@ import type { gameReferences } from '../../functions'
 import { routeSlug } from '../../../core/slug'
 import { uniqueBy } from '../../../core/collections'
 
-type GameReferences = Awaited<ReturnType<typeof gameReferences>> | undefined
+export type GameReferences = Awaited<ReturnType<typeof gameReferences>> | undefined
 
 export const secondaryCards = (references: GameReferences) => references?.secondaries ?? []
 

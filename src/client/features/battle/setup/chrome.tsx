@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import type { ReactNode } from 'react'
 import { gameReferencesQuery } from '../../../queries'
-import { sideName, type Side } from '../../../sides'
+import { type Army, sideName, type Side } from '../../../sides'
 import { tint } from '../battleTints'
 import { SidePlayers } from '../PlayerName'
 import { dispositionTag } from '../../../components/rosterSetup'
@@ -108,3 +108,13 @@ export function DispositionChip({ disposition, className = '' }: { disposition: 
 }
 
 export const formationLabel = (value: string) => capitalised(value.replaceAll('-', ' '))
+
+/** An army's list, with whose it is where its side fields several. */
+export function ArmyName({ army, multiple }: { army: Army; multiple: boolean }) {
+  return (
+    <span className="min-w-0">
+      <span className="block break-words text-sm font-semibold">{army.roster?.name ?? 'No army chosen'}</span>
+      {multiple ? <span className="block text-3xs text-dim">{army.playerName}</span> : null}
+    </span>
+  )
+}

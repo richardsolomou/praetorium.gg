@@ -27,7 +27,7 @@ import { printedWeaponName, wargearKey } from '../../core/wargearNames'
 type Profile = Datasheet['profiles'][number]
 
 /** `invulnerable` false leaves the save to `InvulnerableSaves`, which shows VS Data's. */
-export function UnitProfile({ profile, invulnerable: showInvulnerable = true }: { profile: Profile; invulnerable?: boolean }) {
+function UnitProfile({ profile, invulnerable: showInvulnerable = true }: { profile: Profile; invulnerable?: boolean }) {
   const invulnerable = showInvulnerable ? invulnerableSaveOf(profile.values) : undefined
   const values = statlineValues(profile.values)
   return (

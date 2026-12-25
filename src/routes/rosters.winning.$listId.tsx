@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { PageLoading } from '../client/components/PageState'
 import { WinningListRoster } from '../client/features/rosters/WinningListRoster'
-import { pageHead, previewImage, winningListPreview } from '../client/linkPreview'
+import { pageHead, sharedPage, winningListPreview } from '../client/linkPreview'
 import { factionIndexQuery, winningListQuery } from '../client/queries'
 
 export const Route = createFileRoute('/rosters/winning/$listId')({
@@ -25,12 +25,7 @@ export const Route = createFileRoute('/rosters/winning/$listId')({
     const preview = loaderData?.preview
     if (!preview) return { meta: [{ name: 'robots', content: 'noindex' }] }
     const path = `/rosters/winning/${params.listId}`
-    return pageHead(match.context.origin, {
-      title: preview.title,
-      description: preview.description,
-      path,
-      image: previewImage(path, preview.title),
-    })
+    return pageHead(match.context.origin, sharedPage(preview, path))
   },
   component: () => <WinningListRoster id={Route.useParams().listId} />,
 })

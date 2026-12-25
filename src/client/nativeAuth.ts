@@ -24,7 +24,7 @@ type NativeAuthRequest = {
  * `custom-scheme` is the hand-back through `/native-auth`, kept until the cutover for shells or servers that can't do
  * the verified flow so no build loses provider sign-in.
  */
-export type NativeAuthRoute = 'browser' | 'verified' | 'custom-scheme'
+type NativeAuthRoute = 'browser' | 'verified' | 'custom-scheme'
 
 export function nativeAuthRoute(verifiedOnServer: boolean | undefined): NativeAuthRoute {
   if (!hasNativeAuthBridge()) return 'browser'

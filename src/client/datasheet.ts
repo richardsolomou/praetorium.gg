@@ -133,7 +133,7 @@ type AttachmentSheet = Pick<Datasheet, 'attachments' | 'leadsBeside' | 'leaders'
 const orList = (items: readonly string[]) => new Intl.ListFormat('en-GB', { type: 'disjunction' }).format(items)
 
 /** The Leader rule: a unit joins these bodyguards even with one other Leader attached, never two of itself. */
-export const leadsBesideNotes = (sheet: Pick<Datasheet, 'leadsBeside'>) =>
+const leadsBesideNotes = (sheet: Pick<Datasheet, 'leadsBeside'>) =>
   (sheet.leadsBeside ?? []).map(({ hosts, beside }) =>
     beside?.length
       ? `Can join ${orList(hosts)} even if one other Leader is attached, if that Leader is ${orList(beside)}.`

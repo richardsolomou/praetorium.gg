@@ -22,7 +22,7 @@ const dateOptions = { day: 'numeric', month: 'short', year: 'numeric' } as const
 export const formatDate = formatter(undefined, dateOptions)
 
 const timeOptions = { hour: '2-digit', minute: '2-digit' } as const
-export const formatTime = formatter([], timeOptions)
+const formatTime = formatter([], timeOptions)
 
 const ago = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })
 const UNITS = [

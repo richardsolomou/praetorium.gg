@@ -74,7 +74,7 @@ export function parseVerifiedAuthRequest(message: string): VerifiedAuthRequest |
   }
 }
 
-export function iosHasHttpsCallback(version: string | number) {
+function iosHasHttpsCallback(version: string | number) {
   const [major = 0, minor = 0] = String(version).split('.').map(Number)
   return major > IOS_HTTPS_CALLBACK[0]! || (major === IOS_HTTPS_CALLBACK[0] && minor >= IOS_HTTPS_CALLBACK[1]!)
 }

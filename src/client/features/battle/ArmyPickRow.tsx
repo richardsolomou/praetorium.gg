@@ -1,7 +1,6 @@
 import { type ReactNode, useState } from 'react'
-import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { armyChoiceActive, armyChoiceStanding, armyChoiceUsesOf, choiceLimitOf, picksOnlyAtStart } from '../../../core/armyChoiceLimits'
+import { armyChoiceActive, armyChoiceStanding, choiceLimitOf, picksOnlyAtStart } from '../../../core/armyChoiceLimits'
 import {
   armyChoiceClock,
   armyChoiceCompletion,
@@ -12,10 +11,9 @@ import {
   nextPickRound,
 } from '../../../core/armyChoicePress'
 import type { ArmyChoiceUse, Command } from '../../../core/battle'
-import { type BattleChoice, battleChipLabels, savedBattleChoice } from '../../../core/battleChoices'
-import { pressedClass } from '../../components/pressedClass'
+import { type BattleChoice, savedBattleChoice } from '../../../core/battleChoices'
 import { armyPickCorrectable, CorrectArmyPick } from './CorrectArmyPick'
-import { ChooseOrRolled, HeldPick, PickMark } from './ArmyPickControls'
+import { ChooseOrRolled, CompletePick, HeldPick, PickGroup, PickNotes, PickOption, readPickOptions } from './ArmyPickControls'
 import { ArmyPickParts } from './ArmyPickParts'
 import type { Army } from '../../sides'
 import type { SendCommand } from './useCommand'
@@ -63,8 +61,7 @@ export function ArmyPickRow({
   const moment = clock ? clock.order(clock.now) : null
   const [rolledAt, setRolledAt] = useState<number | null>(null)
   const rolled = moment !== null && rolledAt === moment
-  const limits = army.roster?.built?.choiceLimits
-  const rule = choice.rule.name
+  const { rule, limits, labels, short, nameOf, labelOf, usesOf, overLimit } = readPickOptions(army, choice)
   const limit = choiceLimitOf(limits, rule)
   if (!clock || !limit || (!limit.selection && !limit.allActive)) return unlimited
   if (limit.selection?.parts && !limit.allActive)
@@ -83,21 +80,14 @@ export function ArmyPickRow({
       />
     )
   const selection = limit.selection
-  const labels = choice.options.map(({ label }) => label)
   // Chosen and rolled options never mix at one moment, so once this moment has a pick the switch shows how it came.
   const picked = selection?.roll ? momentPickRolled(army.choiceUses, rule, selection, clock) : null
   const how = picked ? picked.rolled === true : rolled
   const standing = armyChoiceStanding(limits, rule, army.choiceUses, clock, labels)
-  const short = battleChipLabels(rule, choice.options)
-  const nameOf = (label: string) => choice.options.find((option) => option.label === label)?.name ?? label
-  const uses = armyChoiceUsesOf(army.choiceUses, rule)
-  const usesOf = (label: string) => uses.filter((use) => savedBattleChoice(choice, [use.option])[0] === label)
   // A pick synced over the limit stays marked red rather than lit, where the rule holds one pick at a time.
   const active = new Set(savedBattleChoice(choice, armyChoiceActive(limits, rule, army.choiceUses, clock, labels) ?? []))
   const thisRound = (label: string) => usesOf(label).some((use) => use.round === battle.round && use.completed === undefined)
-  const overLimit = (label: string) => usesOf(label).some((use) => use.overLimit)
   const press = (label: string) => armyChoicePress(limits, choice, army.choiceUses, clock, label, how)
-  const send = (label: string) => onSend(press(label).change)
   const once = selection?.repeat === 'once-per-battle'
   // Round 1's Gift under Final Ingredient alone is locked for the battle until the added pick lifts it;
   // Manifold Maladies' Gift holds only while it is the sole one standing, and comes off once another stands
@@ -162,27 +152,22 @@ export function ArmyPickRow({
         </HeldPick>
       )
     return (
-      <Button
+      <PickOption
         key={label}
-        variant="outline"
-        size="sm"
-        aria-pressed={pressed || active.has(label)}
-        aria-label={name}
-        disabled={inert || Boolean(blocked)}
+        name={name}
+        pressed={pressed || active.has(label)}
+        blocked={Boolean(blocked)}
+        spent={blocked === 'spent'}
+        disabled={inert}
         className={cn(
-          pressedClass,
-          'gap-1.5',
           blocked && blocked !== 'at-once' && 'disabled:opacity-100',
-          blocked === 'spent' && 'border-dashed bg-transparent text-faint',
           over && 'border-destructive/50 text-destructive aria-pressed:border-destructive/50 aria-pressed:text-destructive',
         )}
-        onClick={() => send(label)}
+        mark={mark}
+        onPick={() => onSend(press(label).change)}
       >
-        <span className={cn(!pressed && !active.has(label) && !blocked && 'text-bone', blocked === 'spent' && 'line-through')}>
-          {short.get(label)}
-        </span>
-        {mark ? <PickMark>{mark}</PickMark> : null}
-      </Button>
+        {short.get(label)}
+      </PickOption>
     )
   }
 
@@ -190,13 +175,13 @@ export function ArmyPickRow({
   // press; a rule whose own picks made every option active keeps its row, so the latest can be taken back.
   if (!selection || armyPickFixed(limit, choice))
     return (
-      <fieldset aria-label={groupLabel} className={cn('m-0 border-0 p-0 flex min-w-0 flex-wrap gap-1.5', className)}>
+      <PickGroup label={groupLabel} className={className}>
         {labels.map((label) => (
           <HeldPick key={label} name={`${nameOf(label)}, always active${limit.allActive ? `, from ${limit.allActive}` : ''}`}>
             {short.get(label)}
           </HeldPick>
         ))}
-      </fieldset>
+      </PickGroup>
     )
 
   const switcher = selection.roll ? (
@@ -217,7 +202,7 @@ export function ArmyPickRow({
         .filter(({ left }) => left > 0)
         .map(
           ({ source, options, left }) =>
-            `${left} extra use${left > 1 ? 's' : ''}${options ? ` of ${and(options.map((option) => short.get(savedBattleChoice(choice, [option])[0]!) ?? option))}` : ''} left, from ${source}`,
+            `${left} extra use${left > 1 ? 's' : ''}${options ? ` of ${and(options.map((option) => short.get(labelOf(option)) ?? option))}` : ''} left, from ${source}`,
         )
     : []
   // Options stay pressable between a rule's pick rounds, as a pick recorded late is never refused.
@@ -237,28 +222,12 @@ export function ArmyPickRow({
   // A Contract not yet completed can be marked so in any round, the one it was picked in too.
   const completion = selection.lasts === 'until-completed' && !disabled ? armyChoiceCompletion(army.choiceUses, rule) : null
   const completed = (place: string) =>
-    completion ? (
-      <Button
-        variant="ghost"
-        size="sm"
-        className={cn('h-8 px-2 text-xs text-parchment', place)}
-        disabled={pending}
-        onClick={() => onSend(completion)}
-      >
-        Completed
-      </Button>
-    ) : null
+    completion ? <CompletePick completion={completion} pending={pending} onSend={onSend} className={place} /> : null
   // Correct is the player's own: the opponent and spectators read the row only.
   const correct = (place: string) =>
     disabled || !armyPickCorrectable(army, choice, battle, clock) ? null : (
       <CorrectArmyPick army={army} choice={choice} battle={battle} clock={clock} onSend={onSend} className={place} disabled={pending} />
     )
-  const lines = (texts: readonly string[]) =>
-    texts.map((text) => (
-      <p key={text} className="text-xs text-dim">
-        {text}
-      </p>
-    ))
 
   // Every open use shows: one a device synced over the limit sits beside the pick it couldn't take the
   // place of.
@@ -267,14 +236,12 @@ export function ArmyPickRow({
     return (
       <div className={cn('flex min-w-0 flex-col gap-1.5', className)}>
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
-          <fieldset aria-label={groupLabel} className="m-0 border-0 p-0 flex min-w-0 flex-wrap gap-1.5">
-            {held.map((label) => chip(label, false))}
-          </fieldset>
+          <PickGroup label={groupLabel}>{held.map((label) => chip(label, false))}</PickGroup>
           <span className="text-xs text-dim">{selection.lasts === 'until-completed' ? 'Until completed' : 'All battle'}</span>
           {completed('ml-auto')}
           {correct(completion ? '' : 'ml-auto')}
         </div>
-        {lines(overNote)}
+        <PickNotes notes={overNote} />
       </div>
     )
   }
@@ -284,7 +251,9 @@ export function ArmyPickRow({
   const foot =
     notes.length || done || fix ? (
       <div className="flex items-start gap-2">
-        <div className="flex min-w-0 flex-col gap-1">{lines(notes)}</div>
+        <div className="flex min-w-0 flex-col gap-1">
+          <PickNotes notes={notes} />
+        </div>
         {done}
         {fix}
       </div>
@@ -298,7 +267,7 @@ export function ArmyPickRow({
         {on.length ? (
           <div className="flex flex-col gap-1.5">
             <p className="text-xs text-dim">{selection.lasts === 'battle' ? 'Active all battle' : 'Active'}</p>
-            <fieldset aria-label={`${groupLabel}, active`} className="m-0 border-0 p-0 flex min-w-0 flex-wrap gap-1.5">
+            <PickGroup label={`${groupLabel}, active`}>
               {on.map((label) =>
                 thisRound(label) ? (
                   chip(label, false)
@@ -313,7 +282,7 @@ export function ArmyPickRow({
                   </HeldPick>
                 ),
               )}
-            </fieldset>
+            </PickGroup>
           </div>
         ) : null}
         {left.length ? (
@@ -322,9 +291,7 @@ export function ArmyPickRow({
               <p className="text-xs text-dim">Add this round</p>
               {switcher ? <div className="ml-auto">{switcher}</div> : null}
             </div>
-            <fieldset aria-label={groupLabel} className="m-0 border-0 p-0 flex min-w-0 flex-wrap gap-1.5">
-              {left.map((label) => chip(label, true))}
-            </fieldset>
+            <PickGroup label={groupLabel}>{left.map((label) => chip(label, true))}</PickGroup>
           </div>
         ) : null}
         {foot}
@@ -335,9 +302,7 @@ export function ArmyPickRow({
   return (
     <div className={cn('flex min-w-0 flex-col gap-2.5', className)}>
       {switcher}
-      <fieldset aria-label={groupLabel} className="m-0 border-0 p-0 flex min-w-0 flex-wrap gap-1.5">
-        {labels.map((label) => chip(label, once))}
-      </fieldset>
+      <PickGroup label={groupLabel}>{labels.map((label) => chip(label, once))}</PickGroup>
       {foot}
     </div>
   )

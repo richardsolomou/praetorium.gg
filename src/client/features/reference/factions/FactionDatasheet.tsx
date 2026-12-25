@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { useReferenceFaction } from './useReferenceFaction'
+import { ChipRow } from '../../../components/ChipRow'
 import { FactionReferenceLink } from '../../../components/FactionReferenceLink'
 import { useQuery } from '@tanstack/react-query'
 import { MessageSquareWarning } from 'lucide-react'
@@ -154,7 +155,12 @@ export function FactionDatasheet() {
                 catalogueId={faction.id}
                 summaries={sheet.abilitySummaries}
                 keywords={
-                  <UnitKeywords id="keyword-rules" className="min-w-0" sheet={sheet} heading={<h3 className={ROW_LABEL}>Keywords:</h3>} />
+                  <UnitKeywords
+                    id="keyword-rules"
+                    className="min-w-0"
+                    sheet={sheet}
+                    heading={<h3 className="eyebrow mr-1">Keywords:</h3>}
+                  />
                 }
               />
               <ProfileRules profiles={sheet.profiles} rules={sheet.keywordRules} />
@@ -184,17 +190,6 @@ export function FactionDatasheet() {
 type DisplayAbility = Datasheet['abilities'][number]
 type AbilityKind = DisplayAbility['kind']
 const noAnchorIds: readonly string[] = []
-
-const ROW_LABEL = 'eyebrow mr-1'
-
-function ChipRow({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex flex-wrap items-center gap-1">
-      <h3 className={ROW_LABEL}>{label}</h3>
-      {children}
-    </div>
-  )
-}
 
 /** The kinds that keep a section of their own after the Abilities block, as in the roster editor's datasheet. */
 const SEPARATE_ABILITY_KINDS = ['rule', 'upgrade', 'wargear'] as const

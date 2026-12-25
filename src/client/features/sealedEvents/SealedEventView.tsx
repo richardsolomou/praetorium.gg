@@ -31,9 +31,6 @@ import { battlesFrom, sealedEventBattlesQuery, sealedEventResultsQuery } from '.
 import { TournamentBattles } from './TournamentBattles'
 import type { BattleListSearch, BattlesSearch } from '../battles/battleSearch'
 import type { BattleOrder } from '../../../core/battleFilter'
-
-export type TournamentBattlesSearch = Omit<BattlesSearch, 'view'>
-const battleListOf = ({ order: _order, ...search }: TournamentBattlesSearch): BattleListSearch => search
 import type { SavedRoster } from '../rosters/rosterLibrary'
 import { DoublesBattleChooser, SealedEventBattleChooser, OneOnOneBattleChooser, startBattleLabel } from './SealedEventBattleChoosers'
 import { EntrantGroup, EntrantList, EntrantRow, sealStatus, useEntrantGroups, ViewRosterButton } from './SealedEventEntrants'
@@ -70,6 +67,9 @@ import { Problem } from '../../components/Problem'
 import { formatList } from '../../text'
 import { useStartBattle } from '../battles/useStartBattle'
 import { useMoment } from '../../dates'
+
+export type TournamentBattlesSearch = Omit<BattlesSearch, 'view'>
+const battleListOf = ({ order: _order, ...search }: TournamentBattlesSearch): BattleListSearch => search
 
 type ClickAction = {
   label: string
@@ -120,8 +120,6 @@ export function SealedEventView({
   const { data: results } = useQuery({ ...sealedEventResultsQuery(token, sealedEvent.eventToken), enabled: revealed })
   const moment = useMoment()
   const now = useNow(sealedEvent.sealBy)
-  const [choosing, setChoosing] = useState(Boolean(chooseRoster))
-  const [sealing, setSealing] = useState<SavedRoster | null>(null)
   const [choosingBattle, setChoosingBattle] = useState(Boolean(startBattle))
   const [simulating, setSimulating] = useState<string | null>(null)
   const [revealing, setRevealing] = useState(false)
@@ -131,16 +129,6 @@ export function SealedEventView({
     mutationFn: () => joinSealedEvent({ data: { token, eventToken: sealedEvent.eventToken } }),
     onSuccess: async () => {
       setChooseOnEntry(true)
-      await refresh()
-    },
-  })
-  const submit = useMutation({
-    mutationFn: async ({ rosterId, disposition }: { rosterId: string; disposition?: string }) => {
-      await afterPaint()
-      return submitSealedEventRoster({ data: { token, eventToken: sealedEvent.eventToken, rosterId, disposition } })
-    },
-    onSuccess: async () => {
-      setChoosing(false)
       await refresh()
     },
   })
@@ -158,10 +146,6 @@ export function SealedEventView({
   useEffect(() => {
     if (choosingBattle) posthog.capture('battle_creation_started', { source: 'sealed-event' })
   }, [choosingBattle])
-  const openRosterChooser = () => {
-    submit.reset()
-    setChoosing(true)
-  }
   const openBattleChooser = () => {
     battle.reset()
     setChoosingBattle(true)
@@ -173,16 +157,13 @@ export function SealedEventView({
 
   const eventBattles = battlesFrom(battleHistory.data)
   const ownEntry = viewerId ? sealedEvent.entries.find((entry) => entry.userId === viewerId) : undefined
-  const seatPoints = ownEntry ? sealedEventEntryPoints(sealedEvent, ownEntry) : null
-  const sealCard = useSealDisposition(ownEntry ? sealedEventPlaysAlone(sealedEvent, ownEntry) : false, (rosterId, disposition) =>
-    submit.mutate({ rosterId, disposition }),
-  )
+  const seal = useSealRoster({ sealedEvent, token, ownEntry, revealed, startOpen: Boolean(chooseRoster), refresh })
   const entryStatusNow = ownEntry?.status
   // A duel needs nothing from the organizer before a roster, so a new entrant's next step opens straight away.
   const duel = !isTeamFormat(sealedEvent.format)
   if (chooseOnEntry && entryStatusNow === 'accepted') {
     setChooseOnEntry(false)
-    if (duel && !revealed) setChoosing(true)
+    if (duel && !revealed) seal.show()
   }
   const accepted = sealedEvent.entries.filter((entry) => entry.status === 'accepted')
   const sealedEntrants = accepted.filter((entry) => entry.submitted)
@@ -252,7 +233,7 @@ export function SealedEventView({
     alone,
     join: () => join.mutate(),
     joining: join.isPending,
-    choose: openRosterChooser,
+    choose: seal.open,
     play: swissOpponent ? () => battle.mutate({ opponentId: swissOpponent }) : openBattleChooser,
     playLabel: swissOpponent ? `Start your round ${swissProgressNow.round} battle` : undefined,
     resume,
@@ -324,15 +305,6 @@ export function SealedEventView({
             sealedEvent,
           )
         : null
-  const startSealedEventBattle = (players: Parameters<typeof battle.mutate>[0]) =>
-    battle.mutate(players, { onSuccess: () => setChoosingBattle(false) })
-  const chooser = {
-    open: choosingBattle,
-    pending: battle.isPending,
-    error: battle.error,
-    onIntentChange: () => battle.reset(),
-    onClose: closeBattleChooser,
-  }
   const aside = isOrganizer ? <aside className="space-y-3">{!revealed ? <InvitePanel sealedEvent={sealedEvent} /> : null}</aside> : null
 
   return (
@@ -464,107 +436,186 @@ export function SealedEventView({
               }
             />
           ) : null}
-          {results?.teams && sealedEvent.squadMatches.length ? (
-            <SealedEventResults
-              event={eventName(sealedEvent)}
-              rows={results.teams}
-              format={sealedEvent.teams?.scoring === 'points' ? 'teamPoints' : 'teamGames'}
-              partial={results.partial}
-              entries={sealedEvent.squads.map((squad) => ({ userId: squad.id, name: squad.name, image: null }))}
-              label={(squad) => squad.name}
-              title="Team results"
-            />
-          ) : null}
-          {results?.swiss && sealedEvent.pairings.length ? (
-            <SealedEventResults
-              event={eventName(sealedEvent)}
-              rows={results.swiss}
-              format="swiss"
-              partial={results.partial}
-              entries={accepted}
-              label={label}
-            />
-          ) : results?.rows.some((result) => result.played) ? (
-            <SealedEventResults
-              event={eventName(sealedEvent)}
-              rows={results.rows}
-              partial={results.partial}
-              entries={accepted}
-              label={label}
-            />
-          ) : null}
+          {results ? <EventResults sealedEvent={sealedEvent} results={results} accepted={accepted} label={label} /> : null}
           {entrants}
         </div>
         <div className="lg:col-start-2">{aside}</div>
       </div>
 
       {revealReady ? <RevealRostersDialog sealedEvent={sealedEvent} token={token} open={revealing} onOpenChange={setRevealing} /> : null}
-      <RosterChooser
-        open={choosing}
-        pending={submit.isPending}
-        error={submit.error}
-        failedRosterId={submit.variables?.rosterId ?? null}
-        requiredLimit={seatPoints === null ? (ownEntry?.requiredLimit ?? null) : sealedEvent.rosterLimit}
-        pointsBudget={sealedEvent.pointsBudget}
-        seatPoints={seatPoints}
-        shared={ownEntry ? sealedEventSharesPoints(sealedEvent, ownEntry) : false}
-        revealed={revealed}
-        onClose={() => {
-          if (submit.isPending) return
-          submit.reset()
-          setChoosing(false)
-        }}
-        onChoose={(roster) => {
-          submit.reset()
-          // An event that records its allowances answers for every waiver itself: it seals the allowed ones and refuses the rest.
-          if (sealedEvent.allowances === null && rosterWaivers(roster).length) setSealing(roster)
-          else void sealCard.choose(roster)
-        }}
-      />
-      <WaiverConfirmDialog
-        roster={sealing}
-        noun="roster"
-        consequence="this roster may not be legal here. The organizer and every opponent see what it waives at reveal."
-        confirmLabel="Seal it anyway"
-        pending={submit.isPending}
-        onCancel={() => setSealing(null)}
-        onConfirm={(roster) => {
-          void sealCard.choose(roster)
-          setSealing(null)
-        }}
-      />
-      {sealCard.dialog}
-      {battleFormat === '1v1' && ownEntry?.status === 'accepted' ? (
-        <OneOnOneBattleChooser
+      {seal.element}
+      {ownEntry?.status === 'accepted' ? (
+        <OwnBattleChooser
           key={sealedEvent.eventToken}
-          {...chooser}
-          ownUserId={ownEntry.userId}
-          entries={oneOnOneEntrants}
-          onStart={(opponentId) => startSealedEventBattle({ opponentId })}
-        />
-      ) : null}
-      {sealedEvent.format === '2v1' && ownEntry?.status === 'accepted' && sealedEvent.rosterLimit ? (
-        <SealedEventBattleChooser
-          key={sealedEvent.eventToken}
-          {...chooser}
-          ownUserId={ownEntry.userId}
-          ownRequiredLimit={ownEntry.requiredLimit}
-          rosterLimit={sealedEvent.rosterLimit}
-          entries={sealedEntrants}
-          onStart={startSealedEventBattle}
-        />
-      ) : null}
-      {sealedEvent.format === '2v2' && ownEntry?.status === 'accepted' ? (
-        <DoublesBattleChooser
-          key={sealedEvent.eventToken}
-          {...chooser}
-          ownUserId={ownEntry.userId}
-          entries={accepted}
-          onStart={(opponentId) => startSealedEventBattle({ opponentId })}
+          sealedEvent={sealedEvent}
+          ownEntry={ownEntry}
+          accepted={accepted}
+          oneOnOneEntrants={oneOnOneEntrants}
+          open={choosingBattle}
+          pending={battle.isPending}
+          error={battle.error}
+          onIntentChange={() => battle.reset()}
+          onClose={closeBattleChooser}
+          onStart={(players) => battle.mutate(players, { onSuccess: () => setChoosingBattle(false) })}
         />
       ) : null}
     </>
   )
+}
+
+/** `show` opens the chooser during a render, `open` from a press. */
+function useSealRoster({
+  sealedEvent,
+  token,
+  ownEntry,
+  revealed,
+  startOpen,
+  refresh,
+}: {
+  sealedEvent: SealedEvent
+  token: string
+  ownEntry: SealedEventEntryView | undefined
+  revealed: boolean
+  startOpen: boolean
+  refresh: () => Promise<void>
+}) {
+  const [choosing, setChoosing] = useState(startOpen)
+  const [sealing, setSealing] = useState<SavedRoster | null>(null)
+  const submit = useMutation({
+    mutationFn: async ({ rosterId, disposition }: { rosterId: string; disposition?: string }) => {
+      await afterPaint()
+      return submitSealedEventRoster({ data: { token, eventToken: sealedEvent.eventToken, rosterId, disposition } })
+    },
+    onSuccess: async () => {
+      setChoosing(false)
+      await refresh()
+    },
+  })
+  const seatPoints = ownEntry ? sealedEventEntryPoints(sealedEvent, ownEntry) : null
+  const sealCard = useSealDisposition(ownEntry ? sealedEventPlaysAlone(sealedEvent, ownEntry) : false, (rosterId, disposition) =>
+    submit.mutate({ rosterId, disposition }),
+  )
+  return {
+    show: () => setChoosing(true),
+    open: () => {
+      submit.reset()
+      setChoosing(true)
+    },
+    element: (
+      <>
+        <RosterChooser
+          open={choosing}
+          pending={submit.isPending}
+          error={submit.error}
+          failedRosterId={submit.variables?.rosterId ?? null}
+          requiredLimit={seatPoints === null ? (ownEntry?.requiredLimit ?? null) : sealedEvent.rosterLimit}
+          pointsBudget={sealedEvent.pointsBudget}
+          seatPoints={seatPoints}
+          shared={ownEntry ? sealedEventSharesPoints(sealedEvent, ownEntry) : false}
+          revealed={revealed}
+          onClose={() => {
+            if (submit.isPending) return
+            submit.reset()
+            setChoosing(false)
+          }}
+          onChoose={(roster) => {
+            submit.reset()
+            // An event that records its allowances answers for every waiver itself: it seals the allowed ones and refuses the rest.
+            if (sealedEvent.allowances === null && rosterWaivers(roster).length) setSealing(roster)
+            else void sealCard.choose(roster)
+          }}
+        />
+        <WaiverConfirmDialog
+          roster={sealing}
+          noun="roster"
+          consequence="this roster may not be legal here. The organizer and every opponent see what it waives at reveal."
+          confirmLabel="Seal it anyway"
+          pending={submit.isPending}
+          onCancel={() => setSealing(null)}
+          onConfirm={(roster) => {
+            void sealCard.choose(roster)
+            setSealing(null)
+          }}
+        />
+        {sealCard.dialog}
+      </>
+    ),
+  }
+}
+
+function EventResults({
+  sealedEvent,
+  results,
+  accepted,
+  label,
+}: {
+  sealedEvent: SealedEvent
+  results: NonNullable<QueryData<typeof sealedEventResultsQuery>>
+  accepted: SealedEventEntryView[]
+  label: (entry: SealedEventEntryView) => string
+}) {
+  return (
+    <>
+      {results.teams && sealedEvent.squadMatches.length ? (
+        <SealedEventResults
+          event={eventName(sealedEvent)}
+          rows={results.teams}
+          format={sealedEvent.teams?.scoring === 'points' ? 'teamPoints' : 'teamGames'}
+          partial={results.partial}
+          entries={sealedEvent.squads.map((squad) => ({ userId: squad.id, name: squad.name, image: null }))}
+          label={(squad) => squad.name}
+          title="Team results"
+        />
+      ) : null}
+      {results.swiss && sealedEvent.pairings.length ? (
+        <SealedEventResults
+          event={eventName(sealedEvent)}
+          rows={results.swiss}
+          format="swiss"
+          partial={results.partial}
+          entries={accepted}
+          label={label}
+        />
+      ) : results.rows.some((result) => result.played) ? (
+        <SealedEventResults event={eventName(sealedEvent)} rows={results.rows} partial={results.partial} entries={accepted} label={label} />
+      ) : null}
+    </>
+  )
+}
+
+function OwnBattleChooser({
+  sealedEvent,
+  ownEntry,
+  accepted,
+  oneOnOneEntrants,
+  onStart,
+  ...chooser
+}: {
+  sealedEvent: SealedEvent
+  ownEntry: SealedEventEntryView
+  accepted: SealedEventEntryView[]
+  oneOnOneEntrants: SealedEventEntryView[]
+  open: boolean
+  pending: boolean
+  error: Error | null
+  onIntentChange: () => void
+  onClose: () => void
+  onStart: (players: { opponentId: string; allyId?: string; secondOpponentId?: string }) => void
+}) {
+  const shared = { ...chooser, ownUserId: ownEntry.userId }
+  const format = sealedEventTableShape(sealedEvent.format)
+  if (format === '1v1')
+    return <OneOnOneBattleChooser {...shared} entries={oneOnOneEntrants} onStart={(opponentId) => onStart({ opponentId })} />
+  if (format === '2v2') return <DoublesBattleChooser {...shared} entries={accepted} onStart={(opponentId) => onStart({ opponentId })} />
+  return sealedEvent.rosterLimit ? (
+    <SealedEventBattleChooser
+      {...shared}
+      ownRequiredLimit={ownEntry.requiredLimit}
+      rosterLimit={sealedEvent.rosterLimit}
+      entries={accepted.filter((entry) => entry.submitted)}
+      onStart={onStart}
+    />
+  ) : null
 }
 
 export function entryStatus({

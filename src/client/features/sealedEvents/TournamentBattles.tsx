@@ -3,8 +3,7 @@ import { battleFilterActive, type BattleOrder } from '../../../core/battleFilter
 import { SectionHeading } from '../../components/SectionHeading'
 import { battlesFrom, sealedEventBattlesQuery } from '../../queries'
 import type { Battle } from '../battles/battle'
-import { BattleFeedList } from '../battles/BattleFeedList'
-import { BattleFilters } from '../battles/BattleFilters'
+import { FilteredBattles } from '../battles/FilteredBattles'
 import { battleFilterOf, type BattleListSearch } from '../battles/battleSearch'
 import type { SealedEvent } from './sealedEvent'
 
@@ -40,30 +39,20 @@ export function TournamentBattles({
   return (
     <section>
       {battles.length || !feed.isPending ? <SectionHeading title="Battles" count={filtered ? undefined : battles.length} /> : null}
-      <div className="space-y-4">
-        {battles.length || filtered || order ? (
-          <BattleFilters
-            feed={{ view: 'tournament', token, eventToken: sealedEvent.eventToken }}
-            search={search}
-            onChange={(next) => onChange(next, order)}
-            order={order}
-            onOrder={(next) => onChange(search, next)}
-            signedIn={Boolean(viewerId)}
-            updating={feed.isPlaceholderData}
-            people={entrants.map((entry) => ({ id: entry.userId, name: entry.name, image: entry.image }))}
-          />
-        ) : null}
-        <BattleFeedList
-          name="Battles"
-          battles={battles}
-          feed={feed}
-          filtered={filtered}
-          order={order}
-          viewerId={viewerId ?? undefined}
-          label={label}
-          empty={<p className="text-sm text-dim">No battles yet. Battles started from this page show up here.</p>}
-        />
-      </div>
+      <FilteredBattles
+        name="Battles"
+        source={{ view: 'tournament', token, eventToken: sealedEvent.eventToken }}
+        battles={battles}
+        feed={feed}
+        search={search}
+        order={order}
+        onChange={onChange}
+        signedIn={Boolean(viewerId)}
+        people={entrants.map((entry) => ({ id: entry.userId, name: entry.name, image: entry.image }))}
+        viewerId={viewerId ?? undefined}
+        label={label}
+        empty={<p className="text-sm text-dim">No battles yet. Battles started from this page show up here.</p>}
+      />
     </section>
   )
 }

@@ -21,7 +21,7 @@ import { RuleText, SummaryById, SummaryByName } from '../../../components/RuleTe
 import { DatasheetUnit, datasheetUnit } from '../../../components/UnitFromVsData'
 import { type Army, NO_UNITS, type Side, unitless } from '../../../sides'
 import { cn } from '@/lib/utils'
-import { formationLabel, offPhone, SetupNote, SetupSidePanel } from './chrome'
+import { ArmyName, formationLabel, offPhone, SetupNote, SetupSidePanel } from './chrome'
 import { reserveSections, reserveUnitLabel } from './reservesModel'
 import { halfModels, type SplitCommand, splitsOpen, SplitUnitPanel, transportsSplitting } from './SplitUnit'
 import { asSentence, countLabel } from '../../../text'
@@ -105,10 +105,7 @@ function ArmySetup({ army, multiple, moves }: { army: Army; multiple: boolean; m
   return (
     <article className="space-y-2">
       <div className="phone-bleed flex flex-wrap items-baseline justify-between gap-2 border-b border-edge bleed-px-0 pb-1">
-        <span className="min-w-0">
-          <span className="block break-words text-sm font-semibold">{army.roster?.name ?? 'No army chosen'}</span>
-          {multiple ? <span className="block text-3xs text-dim">{army.playerName}</span> : null}
-        </span>
+        <ArmyName army={army} multiple={multiple} />
         <span className="flex max-w-full shrink-0 flex-wrap justify-end gap-x-3 text-xs text-dim">
           {unitless(army) ? null : <span>{countLabel(units.length, 'unit')}</span>}
           {multiple || reserveLimit === undefined || unitless(army) ? null : (

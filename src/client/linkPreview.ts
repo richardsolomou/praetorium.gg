@@ -69,6 +69,14 @@ export function pageMeta(origin: string, page: Page) {
 
 export const previewImage = (path: string, alt: string) => ({ path: `/api/previews${path}`, alt })
 
+/** A page whose link unfurls as the card at its own address. */
+export const sharedPage = ({ title, description }: Pick<LinkPreview, 'title' | 'description'>, path: string) => ({
+  title,
+  description,
+  path,
+  image: previewImage(path, title),
+})
+
 /**
  * The card is the one at the page's own address unless `address` names another, as for a page whose filtered views
  * share one card.
@@ -499,7 +507,7 @@ const SITE_PAGES = {
   '/mcp-consent': accountPage('Connect an AI assistant', 'Let an AI assistant read and change your Praetorium lists and battles.'),
 } as const satisfies Record<string, SitePage>
 
-export type SitePath = keyof typeof SITE_PAGES
+type SitePath = keyof typeof SITE_PAGES
 
 export const isSitePath = (path: string): path is SitePath => Object.hasOwn(SITE_PAGES, path)
 

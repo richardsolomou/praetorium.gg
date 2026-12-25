@@ -214,18 +214,16 @@ export async function attemptLocalSync() {
     clearTimeout(timer)
   }
 }
+async function heldDocument(resource: string) {
+  const state = await localEngine()?.storage.read()
+  return state && localOwner()?.id === state.owner ? state.documents[resource] : undefined
+}
 export async function localDocument<T>(resource: string): Promise<T | undefined> {
-  const engine = localEngine()
-  if (!engine) return undefined
-  const state = await engine.storage.read()
-  return localOwner()?.id === state.owner ? (state.documents[resource]?.data as T | undefined) : undefined
+  return (await heldDocument(resource))?.data as T | undefined
 }
 /** Undefined when this account's device holds no copy. */
 export async function localVersion(resource: string): Promise<number | null | undefined> {
-  const engine = localEngine()
-  if (!engine) return undefined
-  const state = await engine.storage.read()
-  return localOwner()?.id === state.owner ? state.documents[resource]?.serverVersion : undefined
+  return (await heldDocument(resource))?.serverVersion
 }
 /** Nothing reads a battle download's server time, so copies differing only there are the same. */
 const withoutServerTime = (key: string, value: unknown) => (key === 'serverNow' ? undefined : value)

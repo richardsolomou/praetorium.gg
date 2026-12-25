@@ -82,11 +82,11 @@ import { openVerifiedAuth, VERIFIED_AUTH_CAPABILITY, verifiedAuthDevice } from '
 import { notificationNoticeId, notificationUrl } from './src/notifications'
 import { pushAnswer } from './src/pushDevice'
 import { RUNNING_UPDATE } from './src/runningUpdate'
-import { firstSaveReports } from './src/saveReports'
+import { firstSaveReports, type SaveOperation } from './src/saveReports'
 import { NATIVE_USER_AGENT } from './src/version'
 import { isNativeAuthCallback, NATIVE_AUTH_CALLBACK_URL } from '../src/contracts/nativeAuth'
 import { deleteSecureValue, getSecureValue, setSecureValue } from './src/secureStorage'
-import { NATIVE_EVENTS } from '../src/contracts/nativeBridge'
+import { NATIVE_EVENTS, type NativeEvent } from '../src/contracts/nativeBridge'
 import { playHaptic } from './src/haptics'
 
 const BACKGROUND = '#0f1113'
@@ -181,27 +181,65 @@ function ErrorView({ retry }: { retry: () => void }) {
   )
 }
 
-function AppShell() {
-  // react-native-webview 14 defaults its props generic to undefined, which types every prop as never (react-native-webview#3977).
-  const webView = useRef<WebView<object>>(null)
-  const [watchAvailable, setWatchAvailable] = useState(isWatchCompanionAvailable)
-  useEffect(() => subscribeWatchAvailability(setWatchAvailable), [])
+function useBattleActivityEnabled() {
+  const [enabled, setEnabled] = useState(false)
   useEffect(() => {
-    webView.current?.injectJavaScript(nativeCapabilityScript('watch-battle', watchAvailable))
-  }, [watchAvailable])
-  const [activityEnabled, setActivityEnabled] = useState(false)
-  useEffect(() => {
-    const refresh = () => void battleActivityEnabled().then(setActivityEnabled, () => setActivityEnabled(false))
+    const refresh = () => void battleActivityEnabled().then(setEnabled, () => setEnabled(false))
     refresh()
     const appState = AppState.addEventListener('change', (status) => {
       if (status === 'active') refresh()
     })
-    const unsubscribe = subscribeBattleActivityEnabled(setActivityEnabled)
+    const unsubscribe = subscribeBattleActivityEnabled(setEnabled)
     return () => {
       appState.remove()
       unsubscribe()
     }
   }, [])
+  return enabled
+}
+
+/** One change at a time, in the order asked for, and released when the screen goes. */
+function useBattleKeepAwake() {
+  const battleAwake = useRef(false)
+  const battleAwakeOperation = useRef<Promise<void>>(Promise.resolve())
+  const setBattleActive = useCallback((active: boolean) => {
+    if (active === battleAwake.current) return battleAwakeOperation.current
+    battleAwake.current = active
+    const operation = battleAwakeOperation.current
+      .catch(() => undefined)
+      .then(() =>
+        active
+          ? KeepAwake.activateKeepAwakeAsync(ACTIVE_BATTLE_KEEP_AWAKE_TAG)
+          : KeepAwake.deactivateKeepAwake(ACTIVE_BATTLE_KEEP_AWAKE_TAG),
+      )
+      .catch((error: unknown) => {
+        if (battleAwake.current === active) battleAwake.current = !active
+        throw error
+      })
+    battleAwakeOperation.current = operation
+    return operation
+  }, [])
+  useEffect(
+    () => () => {
+      void setBattleActive(false).catch(() => undefined)
+    },
+    [setBattleActive],
+  )
+  return setBattleActive
+}
+
+function AppShell() {
+  // react-native-webview 14 defaults its props generic to undefined, which types every prop as never (react-native-webview#3977).
+  const webView = useRef<WebView<object>>(null)
+  const tellPage = useCallback((event: NativeEvent, detail: unknown) => {
+    webView.current?.injectJavaScript(nativeAnswerScript(event, detail))
+  }, [])
+  const [watchAvailable, setWatchAvailable] = useState(isWatchCompanionAvailable)
+  useEffect(() => subscribeWatchAvailability(setWatchAvailable), [])
+  useEffect(() => {
+    webView.current?.injectJavaScript(nativeCapabilityScript('watch-battle', watchAvailable))
+  }, [watchAvailable])
+  const activityEnabled = useBattleActivityEnabled()
   useEffect(() => {
     webView.current?.injectJavaScript(nativeCapabilityScript('battle-activity', activityEnabled))
   }, [activityEnabled])
@@ -218,8 +256,7 @@ function AppShell() {
   const [historyBack, setHistoryBack] = useState(false)
   const [backSwipeGated, setBackSwipeGated] = useState(canGateBackSwipe)
   const authOpen = useRef(false)
-  const battleAwake = useRef(false)
-  const battleAwakeOperation = useRef<Promise<void>>(Promise.resolve())
+  const setBattleActive = useBattleKeepAwake()
   // Kept per mount: when Android rebuilds the screen mid-sign-in, the old mount's browser result must not use up a
   // callback that only the new mount can deliver.
   const [authAttempts] = useState(() =>
@@ -305,7 +342,7 @@ function AppShell() {
           setOfflineView(null)
           commitAndDrain(authReceived(shellRef.current, callback))
         },
-        tellPage: (ending) => webView.current?.injectJavaScript(nativeAnswerScript(NATIVE_EVENTS.authEnded, ending)),
+        tellPage: (ending) => tellPage(NATIVE_EVENTS.authEnded, ending),
         alert: (title, message) => Alert.alert(title, message),
         captureException: (error) => captureNativeException('native_verified_auth', error),
       })
@@ -351,35 +388,29 @@ function AppShell() {
     Alert.alert('Could not open link', 'No application on this device can open that link.')
   }
 
-  const setBattleActive = useCallback((active: boolean) => {
-    if (active === battleAwake.current) return battleAwakeOperation.current
-    battleAwake.current = active
-    const operation = battleAwakeOperation.current
-      .catch(() => undefined)
-      .then(() =>
-        active
-          ? KeepAwake.activateKeepAwakeAsync(ACTIVE_BATTLE_KEEP_AWAKE_TAG)
-          : KeepAwake.deactivateKeepAwake(ACTIVE_BATTLE_KEEP_AWAKE_TAG),
-      )
-      .catch((error: unknown) => {
-        if (battleAwake.current === active) battleAwake.current = !active
-        throw error
-      })
-    battleAwakeOperation.current = operation
-    return operation
-  }, [])
-
   const navigateApplication = useCallback(
     (url: string) => {
       if (offlineView && classifyNavigation(url).kind === 'internal') {
-        webView.current?.injectJavaScript(nativeAnswerScript(NATIVE_EVENTS.navigate, url))
+        tellPage(NATIVE_EVENTS.navigate, url)
         return
       }
       setOfflineView(null)
       commitAndDrain(warmUrlReceived(shellRef.current, url))
     },
-    [commitAndDrain, offlineView],
+    [commitAndDrain, offlineView, tellPage],
   )
+
+  const storeForPage = (operation: SaveOperation, event: NativeEvent, id: string, store: () => void) => {
+    let saved = false
+    try {
+      store()
+      saved = true
+    } catch (error) {
+      captureNativeException(operation, error)
+    }
+    tellPage(event, { id, saved })
+    return saved
+  }
 
   const handleNativeAction = async (action: NativeActionRequest) => {
     switch (action.kind) {
@@ -395,7 +426,7 @@ function AppShell() {
         } finally {
           if (file.exists) file.delete()
         }
-        webView.current?.injectJavaScript(nativeAnswerScript(NATIVE_EVENTS.exportWork, { id: action.id, error }))
+        tellPage(NATIVE_EVENTS.exportWork, { id: action.id, error })
         break
       }
       case 'local-state': {
@@ -409,7 +440,7 @@ function AppShell() {
           captureNativeException('local_state_save', error)
           answer = { saved: false, error: 'Changes could not be saved on this device.' }
         }
-        webView.current?.injectJavaScript(nativeAnswerScript(NATIVE_EVENTS.localState, { id: action.id, ...answer }))
+        tellPage(NATIVE_EVENTS.localState, { id: action.id, ...answer })
         if (action.state && !('error' in answer)) reportSave('local_state_save', answer.saved)
         break
       }
@@ -420,27 +451,17 @@ function AppShell() {
         await Promise.all([publishWatchBattle(action.snapshot), showBattleActivity(action.snapshot)])
         break
       case 'app-snapshot': {
-        let saved = false
-        try {
-          storeAppSnapshot(action.snapshot, action.id)
-          saved = true
-        } catch (error) {
-          captureNativeException('app_snapshot_save', error)
-        }
-        webView.current?.injectJavaScript(nativeAnswerScript(NATIVE_EVENTS.appSnapshot, { id: action.id, saved }))
+        const saved = storeForPage('app_snapshot_save', NATIVE_EVENTS.appSnapshot, action.id, () =>
+          storeAppSnapshot(action.snapshot, action.id),
+        )
         if (saved && action.snapshot) reportSave('app_snapshot_save', saved)
         break
       }
       case 'offline-save': {
-        let saved = false
-        try {
+        const saved = storeForPage('offline_reference_save', NATIVE_EVENTS.offline, action.id, () => {
           storeOfflineReference(action.reference, action.id)
           setReferenceCacheScript(offlineReferenceDataScript(action.reference))
-          saved = true
-        } catch (error) {
-          captureNativeException('offline_reference_save', error)
-        }
-        webView.current?.injectJavaScript(nativeAnswerScript(NATIVE_EVENTS.offline, { id: action.id, saved }))
+        })
         if (saved) reportSave('offline_reference_save', saved)
         break
       }
@@ -472,7 +493,7 @@ function AppShell() {
           captureNativeException('native_push', error)
           return { status: 'unavailable' } as const
         })
-        webView.current?.injectJavaScript(nativeAnswerScript(NATIVE_EVENTS.push, { id: action.id, ...answer }))
+        tellPage(NATIVE_EVENTS.push, { id: action.id, ...answer })
         break
       }
       case 'share':
@@ -518,12 +539,12 @@ function AppShell() {
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       if (!historyBack) return false
-      if (offlineView) webView.current?.injectJavaScript(nativeAnswerScript(NATIVE_EVENTS.appBack, null))
+      if (offlineView) tellPage(NATIVE_EVENTS.appBack, null)
       else webView.current?.goBack()
       return true
     })
     return () => subscription.remove()
-  }, [historyBack, offlineView])
+  }, [historyBack, offlineView, tellPage])
 
   const gateBackSwipe = useCallback(() => {
     if (!backSwipeGated) return
@@ -598,13 +619,6 @@ function AppShell() {
 
   useEffect(() => cancelScheduledDrain, [cancelScheduledDrain])
 
-  useEffect(
-    () => () => {
-      void setBattleActive(false).catch(() => undefined)
-    },
-    [setBattleActive],
-  )
-
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (status) => {
       const changed = appStateChanged(lifecycle.current, status)
@@ -647,6 +661,50 @@ function AppShell() {
     const decision = path ? classifyNavigation(new URL(path, APP_URL).href) : null
     const state = decision?.kind === 'internal' ? webNavigationChanged(shellRef.current, decision.url) : shellRef.current
     commitShell(rendererTerminated(state))
+  }
+
+  /** False for a message about anything else. */
+  const handleNativeAuthResult = (message: string) => {
+    const result = (() => {
+      try {
+        return JSON.parse(message) as {
+          version?: unknown
+          type?: unknown
+          id?: unknown
+          ok?: unknown
+          retryable?: unknown
+        }
+      } catch {
+        return null
+      }
+    })()
+    if (result?.version !== 2 || result.type !== 'native-auth-result' || typeof result.id !== 'string') return false
+    if (result.ok === true) {
+      const delivering = shellRef.current.delivering
+      if (delivering?.kind !== 'auth' || delivering.callback.id !== result.id) return true
+      commitShell(authDeliverySucceeded(shellRef.current, result.id))
+      void deleteSecureValue(PENDING_AUTH_KEY).then(
+        () => webView.current?.injectJavaScript(nativeAuthConsumeScript(delivering.callback)),
+        (error) => captureNativeException('native_auth_cleanup', error),
+      )
+    } else if (result.retryable === true) {
+      const deferred = authDeliveryDeferred(shellRef.current, result.id)
+      if (deferred === shellRef.current) return true
+      commitShell(deferred)
+      Alert.alert(
+        'Sign-in is waiting',
+        'Praetorium could not finish the secure sign-in exchange. Check your connection and retry.',
+        [{ text: 'Retry', onPress: () => commitAndDrain(shellRef.current) }],
+        { cancelable: false },
+      )
+    } else {
+      const failed = authDeliveryFailed(shellRef.current, result.id)
+      if (failed === shellRef.current) return true
+      commitAndDrain(failed)
+      void deleteSecureValue(PENDING_AUTH_KEY)
+      Alert.alert('Sign-in did not finish', 'The secure sign-in code expired. Try again.')
+    }
+    return true
   }
 
   // react-native-webview reinstalls a live page's scripts when its start script changes, after which that page's bridge
@@ -737,48 +795,7 @@ function AppShell() {
           onRenderProcessGone={recoverRenderer}
           onMessage={({ nativeEvent }) => {
             if (handleNativeActionMessage(nativeEvent.data)) return
-            const result = (() => {
-              try {
-                return JSON.parse(nativeEvent.data) as {
-                  version?: unknown
-                  type?: unknown
-                  id?: unknown
-                  ok?: unknown
-                  retryable?: unknown
-                }
-              } catch {
-                return null
-              }
-            })()
-            if (result?.version === 2 && result.type === 'native-auth-result' && typeof result.id === 'string') {
-              if (result.ok === true) {
-                const delivering = shellRef.current.delivering
-                if (delivering?.kind !== 'auth' || delivering.callback.id !== result.id) return
-                commitShell(authDeliverySucceeded(shellRef.current, result.id))
-                void deleteSecureValue(PENDING_AUTH_KEY).then(
-                  () => webView.current?.injectJavaScript(nativeAuthConsumeScript(delivering.callback)),
-                  (error) => captureNativeException('native_auth_cleanup', error),
-                )
-              } else if (result.retryable === true) {
-                const deferred = authDeliveryDeferred(shellRef.current, result.id)
-                if (deferred === shellRef.current) return
-                commitShell(deferred)
-                Alert.alert(
-                  'Sign-in is waiting',
-                  'Praetorium could not finish the secure sign-in exchange. Check your connection and retry.',
-                  [{ text: 'Retry', onPress: () => commitAndDrain(shellRef.current) }],
-                  { cancelable: false },
-                )
-              } else {
-                const failed = authDeliveryFailed(shellRef.current, result.id)
-                if (failed === shellRef.current) return
-                commitAndDrain(failed)
-                void deleteSecureValue(PENDING_AUTH_KEY)
-                Alert.alert('Sign-in did not finish', 'The secure sign-in code expired. Try again.')
-              }
-              return
-            }
-            void openNativeAuth(nativeEvent.data)
+            if (!handleNativeAuthResult(nativeEvent.data)) void openNativeAuth(nativeEvent.data)
           }}
           onNavigationStateChange={({ url }) => commitShell(webNavigationChanged(shellRef.current, url))}
           onShouldStartLoadWithRequest={({ url }) => {

@@ -53,7 +53,7 @@ export function changeSection(change: CatalogueChange): ChangeSection {
   return 'detachment' in change && change.upgrade ? 'Upgrades' : 'Enhancements'
 }
 
-export const CHANGE_OUTCOMES = ['repriced', 'removed', 'added'] as const
+const CHANGE_OUTCOMES = ['repriced', 'removed', 'added'] as const
 
 export type ChangeOutcome = (typeof CHANGE_OUTCOMES)[number]
 

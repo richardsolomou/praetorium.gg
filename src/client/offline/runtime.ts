@@ -126,7 +126,7 @@ export const decodedPart = (asset: string) => decoded.get(asset)?.value
 
 /** By part and key. */
 const queries = new Map<string, Loaded>()
-export const MAX_SAVED_QUERIES = 64
+const MAX_SAVED_QUERIES = 64
 
 /** A rules version whose own VS Data units the download lacks. */
 const unheldUnits = (saved: OfflineReferenceData, key: readonly unknown[]) =>

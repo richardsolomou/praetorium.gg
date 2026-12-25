@@ -23,31 +23,17 @@ export type HomeForm = {
 }
 
 /** A skeleton of the same height holds the part while the record is folded, so the band does not jump when it arrives. */
-export function HomeRecord({
-  userId,
-  data,
-  form,
-  className,
-}: {
-  userId: string
-  data: HomeRecordData | undefined
-  form: HomeForm
-  className?: string
-}) {
-  if (!data) return <Skeleton className={cn('h-69 rounded-none sm:h-46.5 lg:h-24', className)} aria-label="Loading your record" />
+export function HomeRecord({ userId, data, form }: { userId: string; data: HomeRecordData | undefined; form: HomeForm }) {
+  if (!data) return <Skeleton className="h-69 rounded-none sm:h-46.5 lg:h-24" aria-label="Loading your record" />
   const { record, rank } = data
   if (!record.battles) {
-    return <p className={cn('text-sm text-dim', className)}>Your record starts with your first finished battle.</p>
+    return <p className="text-sm text-dim">Your record starts with your first finished battle.</p>
   }
   const { rating, main } = form
   const profile = { to: '/users/$userId', params: { userId }, className: FACT } as const
   const leaderboard = { to: '/leaderboard', search: { faction: undefined }, className: FACT } as const
   return (
-    <section
-      aria-label="Your record"
-      data-home-record
-      className={cn('phone-bleed overflow-hidden border-y border-edge max-sm:border-b-0', className)}
-    >
+    <section aria-label="Your record" data-home-record className="phone-bleed overflow-hidden">
       {/* Every cell draws its own right and bottom hairline; the negative margin clips the outer ones, whatever the cell count. */}
       <div className="-mr-px -mb-px grid grid-cols-2 sm:grid-cols-3 lg:flex">
         <Link {...profile}>

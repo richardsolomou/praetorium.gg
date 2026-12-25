@@ -1,9 +1,8 @@
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
-import { battleFilterActive, type BattleOrder } from '../../../core/battleFilter'
+import type { BattleOrder } from '../../../core/battleFilter'
 import type { Facet } from '../../../core/serviceRecord'
 import { battlesFrom, playerBattlesQuery } from '../../queries'
-import { BattleFeedList } from '../battles/BattleFeedList'
-import { BattleFilters } from '../battles/BattleFilters'
+import { FilteredBattles } from '../battles/FilteredBattles'
 import { battleFilterOf, type BattleListSearch } from '../battles/battleSearch'
 
 export function PlayerBattles({
@@ -24,31 +23,19 @@ export function PlayerBattles({
   empty: string
 }) {
   const filter = battleFilterOf(search)
-  const filtered = battleFilterActive(filter)
   const feed = useInfiniteQuery({ ...playerBattlesQuery(userId, filter, order), placeholderData: keepPreviousData })
-  const battles = battlesFrom(feed.data)
   return (
-    <div className="space-y-4">
-      {battles.length || filtered || order ? (
-        <BattleFilters
-          feed={{ view: 'player', userId }}
-          search={search}
-          onChange={(next) => onChange(next, order)}
-          order={order}
-          onOrder={(next) => onChange(search, next)}
-          signedIn={signedIn}
-          updating={feed.isPlaceholderData}
-          people={opponents.map((opponent) => ({ id: opponent.value, name: opponent.label, image: opponent.image ?? null }))}
-        />
-      ) : null}
-      <BattleFeedList
-        name="Player battles"
-        battles={battles}
-        feed={feed}
-        filtered={filtered}
-        order={order}
-        empty={<p className="text-sm text-dim">{empty}</p>}
-      />
-    </div>
+    <FilteredBattles
+      name="Player battles"
+      source={{ view: 'player', userId }}
+      battles={battlesFrom(feed.data)}
+      feed={feed}
+      search={search}
+      order={order}
+      onChange={onChange}
+      signedIn={signedIn}
+      people={opponents.map((opponent) => ({ id: opponent.value, name: opponent.label, image: opponent.image ?? null }))}
+      empty={<p className="text-sm text-dim">{empty}</p>}
+    />
   )
 }

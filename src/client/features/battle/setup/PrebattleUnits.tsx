@@ -9,7 +9,7 @@ import { type Army, NO_UNITS, type Side, sideName, unitless } from '../../../sid
 import { parseStored, useStoredValue, writeStoredValue } from '../../../storedValue'
 import { shelvesOf } from '../../../unitGroups'
 import { cn } from '@/lib/utils'
-import { formationLabel, offPhone, SetupSidePanel } from './chrome'
+import { ArmyName, formationLabel, offPhone, SetupSidePanel } from './chrome'
 import { onTable, placedId, placedSchema, unitsWith } from './deploySteps'
 import { reserveUnitLabel } from './reservesModel'
 import { OUTLINE_TAG } from '../../../components/rosterSetup'
@@ -162,10 +162,7 @@ function ArmyUnits({ army, chip, multiple, children }: { army: Army; chip: strin
   return (
     <article className="space-y-2">
       <div className="phone-bleed flex items-baseline justify-between gap-2 border-b border-edge bleed-px-0 pb-1">
-        <span className="min-w-0">
-          <span className="block break-words text-sm font-semibold">{army.roster?.name ?? 'No army chosen'}</span>
-          {multiple ? <span className="block text-3xs text-dim">{army.playerName}</span> : null}
-        </span>
+        <ArmyName army={army} multiple={multiple} />
         <span className="shrink-0 text-xs text-dim">{chip}</span>
       </div>
       {children}

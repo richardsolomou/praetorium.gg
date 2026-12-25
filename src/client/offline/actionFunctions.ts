@@ -159,19 +159,28 @@ function deferredForAccount(waitForSync = true) {
   }
 }
 
-/** The change is made on whatever this device holds of the document when the edit is stored. */
-async function queueEdit<Saved>(
-  defer: ReturnType<typeof deferredForAccount>,
+/** Edits a document this device keeps, starting from whatever it holds of it when the edit is stored. */
+function queuedEdit<Args extends { data: object }, Saved, Result>(
+  online: () => (args: Args) => Promise<Result>,
   kind: OfflineActionKind,
-  input: unknown,
-  key: readonly unknown[],
+  key: () => readonly unknown[],
   read: () => Promise<Saved>,
-  edit: (saved: Saved) => unknown,
+  edit: (saved: Saved, data: Args['data']) => unknown,
+  answer: Result,
+  waitForSync = false,
 ) {
-  const resource = queryResource(key)
-  const saved = (await localDocument<Saved>(resource)) ?? (await read())
-  await defer(kind, input, resource, undefined, { update: (current) => edit((current as Saved | undefined) ?? saved) })
+  return async (args: Args): Promise<Result> => {
+    const defer = deferredForAccount(waitForSync)
+    if (!localEngine()) return online()(args)
+    const resource = queryResource(key())
+    const saved = (await localDocument<Saved>(resource)) ?? (await read())
+    await defer(kind, args.data, resource, undefined, { update: (current) => edit((current as Saved | undefined) ?? saved, args.data) })
+    return answer
+  }
 }
+
+const friendResource = ({ userId }: { userId: string }) => `friend:${userId}`
+const eventResource = ({ token }: { token: string }) => `sealed-event:${token}`
 
 function queuedAction<Args extends { data: object }, Result>(
   online: () => (args: Args) => Promise<Result>,
@@ -228,31 +237,30 @@ export async function setCollectionModels(
     },
   })
 }
-export async function setCollectionProgress(
-  args: Parameters<typeof server.setCollectionProgress>[0],
-): ReturnType<typeof server.setCollectionProgress> {
-  const defer = deferredForAccount(false)
-  if (!localEngine()) return server.setCollectionProgress(args)
-  await queueEdit(defer, 'setCollectionProgress', args.data, collectionProgressKey(), collectionProgress, (saved) =>
-    withProgress(saved, args.data),
-  )
-}
-export async function setCollectionCountsAs(
-  args: Parameters<typeof server.setCollectionCountsAs>[0],
-): ReturnType<typeof server.setCollectionCountsAs> {
-  const defer = deferredForAccount(false)
-  if (!localEngine()) return server.setCollectionCountsAs(args)
-  await queueEdit(defer, 'setCollectionCountsAs', args.data, collectionCountsAsKey(), collectionCountsAs, (saved) =>
-    withCountsAs(saved, args.data),
-  )
-}
-export async function setCollectionWanted(
-  args: Parameters<typeof server.setCollectionWanted>[0],
-): ReturnType<typeof server.setCollectionWanted> {
-  const defer = deferredForAccount(false)
-  if (!localEngine()) return server.setCollectionWanted(args)
-  await queueEdit(defer, 'setCollectionWanted', args.data, collectionWishesKey(), collectionWishes, (saved) => withWanted(saved, args.data))
-}
+export const setCollectionProgress = queuedEdit(
+  () => server.setCollectionProgress,
+  'setCollectionProgress',
+  collectionProgressKey,
+  collectionProgress,
+  withProgress,
+  undefined,
+)
+export const setCollectionCountsAs = queuedEdit(
+  () => server.setCollectionCountsAs,
+  'setCollectionCountsAs',
+  collectionCountsAsKey,
+  collectionCountsAs,
+  withCountsAs,
+  undefined,
+)
+export const setCollectionWanted = queuedEdit(
+  () => server.setCollectionWanted,
+  'setCollectionWanted',
+  collectionWishesKey,
+  collectionWishes,
+  withWanted,
+  undefined,
+)
 /** Refused here when it would lose a model, as the server refuses it. */
 export async function moveCollectionWishes(
   args: Parameters<typeof server.moveCollectionWishes>[0],
@@ -281,70 +289,64 @@ export async function moveCollectionWishes(
     },
   })
 }
-export async function setFavouriteFaction(
-  args: Parameters<typeof server.setFavouriteFaction>[0],
-): ReturnType<typeof server.setFavouriteFaction> {
-  const defer = deferredForAccount(false)
-  if (!localEngine()) return server.setFavouriteFaction(args)
-  await queueEdit(defer, 'setFavouriteFaction', args.data, favouriteFactionsKey(), favouriteFactions, (saved) =>
-    withMember(saved, args.data.catalogueId, args.data.favourite),
-  )
-  return null
-}
-export async function setFavouriteDetachment(
-  args: Parameters<typeof server.setFavouriteDetachment>[0],
-): ReturnType<typeof server.setFavouriteDetachment> {
-  const defer = deferredForAccount(false)
-  if (!localEngine()) return server.setFavouriteDetachment(args)
-  await queueEdit(defer, 'setFavouriteDetachment', args.data, favouriteDetachmentsKey(), favouriteDetachments, (saved) =>
-    withFavouriteDetachment(saved, args.data),
-  )
-  return null
-}
-export async function setFavouriteDatasheet(
-  args: Parameters<typeof server.setFavouriteDatasheet>[0],
-): ReturnType<typeof server.setFavouriteDatasheet> {
-  const defer = deferredForAccount(false)
-  if (!localEngine()) return server.setFavouriteDatasheet(args)
-  await queueEdit(defer, 'setFavouriteDatasheet', args.data, favouriteDatasheetsKey(), favouriteDatasheets, (saved) =>
-    withMember(saved, args.data.entryId, args.data.favourite),
-  )
-  return null
-}
-export async function rememberMatchup(args: Parameters<typeof server.rememberMatchup>[0]): ReturnType<typeof server.rememberMatchup> {
-  const defer = deferredForAccount(false)
-  if (!localEngine()) return server.rememberMatchup(args)
-  const input = offlineActionSchemas.rememberMatchup.parse(args.data)
-  await queueEdit(defer, 'rememberMatchup', input, recentMatchupsKey(), recentMatchups, (saved) => withRecentMatchup(saved, input))
-  return null
-}
-export async function forgetMatchup(args: Parameters<typeof server.forgetMatchup>[0]): ReturnType<typeof server.forgetMatchup> {
-  const defer = deferredForAccount(false)
-  if (!localEngine()) return server.forgetMatchup(args)
-  await queueEdit(defer, 'forgetMatchup', args.data, recentMatchupsKey(), recentMatchups, (saved) =>
-    withoutRecentMatchup(saved, args.data.shared),
-  )
-  return null
-}
-export async function setAbilityReminder(
-  args: Parameters<typeof server.setAbilityReminder>[0],
-): ReturnType<typeof server.setAbilityReminder> {
-  const defer = deferredForAccount()
-  if (!localEngine()) return server.setAbilityReminder(args)
-  const input = offlineActionSchemas.setAbilityReminder.parse(args.data)
-  await queueEdit(defer, 'setAbilityReminder', input, abilityRemindersKey(), abilityReminders, (saved) => withAbilityReminder(saved, input))
-  return null
-}
-export async function removeAbilityReminder(
-  args: Parameters<typeof server.removeAbilityReminder>[0],
-): ReturnType<typeof server.removeAbilityReminder> {
-  const defer = deferredForAccount()
-  if (!localEngine()) return server.removeAbilityReminder(args)
-  await queueEdit(defer, 'removeAbilityReminder', args.data, abilityRemindersKey(), abilityReminders, (saved) =>
-    saved.filter((reminder) => reminder.key !== args.data.key),
-  )
-  return null
-}
+export const setFavouriteFaction = queuedEdit(
+  () => server.setFavouriteFaction,
+  'setFavouriteFaction',
+  favouriteFactionsKey,
+  favouriteFactions,
+  (saved, { catalogueId, favourite }) => withMember(saved, catalogueId, favourite),
+  null,
+)
+export const setFavouriteDetachment = queuedEdit(
+  () => server.setFavouriteDetachment,
+  'setFavouriteDetachment',
+  favouriteDetachmentsKey,
+  favouriteDetachments,
+  withFavouriteDetachment,
+  null,
+)
+export const setFavouriteDatasheet = queuedEdit(
+  () => server.setFavouriteDatasheet,
+  'setFavouriteDatasheet',
+  favouriteDatasheetsKey,
+  favouriteDatasheets,
+  (saved, { entryId, favourite }) => withMember(saved, entryId, favourite),
+  null,
+)
+export const rememberMatchup = queuedEdit(
+  () => server.rememberMatchup,
+  'rememberMatchup',
+  recentMatchupsKey,
+  recentMatchups,
+  (saved, data) => withRecentMatchup(saved, offlineActionSchemas.rememberMatchup.parse(data)),
+  null,
+)
+export const forgetMatchup = queuedEdit(
+  () => server.forgetMatchup,
+  'forgetMatchup',
+  recentMatchupsKey,
+  recentMatchups,
+  (saved, { shared }) => withoutRecentMatchup(saved, shared),
+  null,
+)
+export const setAbilityReminder = queuedEdit(
+  () => server.setAbilityReminder,
+  'setAbilityReminder',
+  abilityRemindersKey,
+  abilityReminders,
+  (saved, data) => withAbilityReminder(saved, offlineActionSchemas.setAbilityReminder.parse(data)),
+  null,
+  true,
+)
+export const removeAbilityReminder = queuedEdit(
+  () => server.removeAbilityReminder,
+  'removeAbilityReminder',
+  abilityRemindersKey,
+  abilityReminders,
+  (saved, { key }) => saved.filter((reminder) => reminder.key !== key),
+  null,
+  true,
+)
 export async function changeRosterTags(args: Parameters<typeof server.changeRosterTags>[0]): ReturnType<typeof server.changeRosterTags> {
   if (!localEngine()) return server.changeRosterTags(args)
   const { expectedOwner, ...input } = args.data
@@ -440,70 +442,24 @@ export async function createSealedEvent(args: Parameters<typeof server.createSea
   await defer('createSealedEvent', input, `sealed-event:${identifiers.tournamentToken}`, draft, { identifiers })
   return { token: identifiers.tournamentToken, eventToken: identifiers.eventToken }
 }
-export const requestFriend = queuedAction(
-  () => server.requestFriend,
-  'requestFriend',
-  (data) => `friend:${data.userId}`,
-  undefined,
-)
-
-export const acceptFriend = queuedAction(
-  () => server.acceptFriend,
-  'acceptFriend',
-  (data) => `friend:${data.userId}`,
-  undefined,
-)
-
-export const rejectFriend = queuedAction(
-  () => server.rejectFriend,
-  'rejectFriend',
-  (data) => `friend:${data.userId}`,
-  undefined,
-)
-
-export const removeFriend = queuedAction(
-  () => server.removeFriend,
-  'removeFriend',
-  (data) => `friend:${data.userId}`,
-  undefined,
-)
-
+export const requestFriend = queuedAction(() => server.requestFriend, 'requestFriend', friendResource, undefined)
+export const acceptFriend = queuedAction(() => server.acceptFriend, 'acceptFriend', friendResource, undefined)
+export const rejectFriend = queuedAction(() => server.rejectFriend, 'rejectFriend', friendResource, undefined)
+export const removeFriend = queuedAction(() => server.removeFriend, 'removeFriend', friendResource, undefined)
 export const acceptFriendInvite = queuedAction(
   () => server.acceptFriendInvite,
   'acceptFriendInvite',
   (data) => `invite:${data.token}`,
   null,
 )
-
-export const joinSealedEvent = queuedAction(
-  () => server.joinSealedEvent,
-  'joinSealedEvent',
-  (data) => `sealed-event:${data.token}`,
-  'pending',
-)
-
-export const addSealedEventEntrants = queuedAction(
-  () => server.addSealedEventEntrants,
-  'addSealedEventEntrants',
-  (data) => `sealed-event:${data.token}`,
-  { added: 0 },
-)
-
-export const admitSealedEventEntries = queuedAction(
-  () => server.admitSealedEventEntries,
-  'admitSealedEventEntries',
-  (data) => `sealed-event:${data.token}`,
-  {
-    admitted: 0,
-  },
-)
-
-export const moderateSealedEventEntry = queuedAction(
-  () => server.moderateSealedEventEntry,
-  'moderateSealedEventEntry',
-  (data) => `sealed-event:${data.token}`,
-  null,
-)
+export const joinSealedEvent = queuedAction(() => server.joinSealedEvent, 'joinSealedEvent', eventResource, 'pending')
+export const addSealedEventEntrants = queuedAction(() => server.addSealedEventEntrants, 'addSealedEventEntrants', eventResource, {
+  added: 0,
+})
+export const admitSealedEventEntries = queuedAction(() => server.admitSealedEventEntries, 'admitSealedEventEntries', eventResource, {
+  admitted: 0,
+})
+export const moderateSealedEventEntry = queuedAction(() => server.moderateSealedEventEntry, 'moderateSealedEventEntry', eventResource, null)
 
 export async function submitSealedEventRoster(
   args: Parameters<typeof server.submitSealedEventRoster>[0],
@@ -545,33 +501,15 @@ export async function submitSealedEventRoster(
   return null
 }
 
-export const revealSealedEvent = queuedAction(
-  () => server.revealSealedEvent,
-  'revealSealedEvent',
-  (data) => `sealed-event:${data.token}`,
-  null,
-)
-
-export const unsealSealedEventRoster = queuedAction(
-  () => server.unsealSealedEventRoster,
-  'unsealSealedEventRoster',
-  (data) => `sealed-event:${data.token}`,
-  null,
-)
-
+export const revealSealedEvent = queuedAction(() => server.revealSealedEvent, 'revealSealedEvent', eventResource, null)
+export const unsealSealedEventRoster = queuedAction(() => server.unsealSealedEventRoster, 'unsealSealedEventRoster', eventResource, null)
 export const assignSealedEventRosterRequirement = queuedAction(
   () => server.assignSealedEventRosterRequirement,
   'assignSealedEventRosterRequirement',
-  (data) => `sealed-event:${data.token}`,
+  eventResource,
   null,
 )
-
-export const chooseSealedEventSide = queuedAction(
-  () => server.chooseSealedEventSide,
-  'chooseSealedEventSide',
-  (data) => `sealed-event:${data.token}`,
-  null,
-)
+export const chooseSealedEventSide = queuedAction(() => server.chooseSealedEventSide, 'chooseSealedEventSide', eventResource, null)
 
 export async function assignSealedEventTeam(
   args: Parameters<typeof server.assignSealedEventTeam>[0],
@@ -584,19 +522,8 @@ export async function assignSealedEventTeam(
   return null
 }
 
-export const updateSealedEvent = queuedAction(
-  () => server.updateSealedEvent,
-  'updateSealedEvent',
-  (data) => `sealed-event:${data.token}`,
-  null,
-)
-
-export const deleteSealedEvent = queuedAction(
-  () => server.deleteSealedEvent,
-  'deleteSealedEvent',
-  (data) => `sealed-event:${data.token}`,
-  null,
-)
+export const updateSealedEvent = queuedAction(() => server.updateSealedEvent, 'updateSealedEvent', eventResource, null)
+export const deleteSealedEvent = queuedAction(() => server.deleteSealedEvent, 'deleteSealedEvent', eventResource, null)
 
 export async function deleteBattle(args: Parameters<typeof server.deleteBattle>[0]): ReturnType<typeof server.deleteBattle> {
   const defer = deferredForAccount()

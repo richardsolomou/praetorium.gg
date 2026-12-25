@@ -109,6 +109,10 @@ async function accessOf(roster: LocalRoster, state?: LocalState) {
   return accessFor(roster, state)
 }
 
+/** Null for a roster deleted on this device. */
+const localAccess = async (roster: LocalRoster | null | undefined) =>
+  roster ? accessOf(roster, await localEngine()?.storage.read()) : null
+
 /** Offline, only from construction data already built for it. */
 const cachedPrice = (input: PriceInput) =>
   localClient()?.getQueryData<Awaited<ReturnType<typeof server.priceRoster>>>(rosterPriceKey(input))
@@ -137,8 +141,7 @@ export async function rosterAccess(
   const owner = localOwner()?.id
   const resource = `roster:${args.data.id}`
   const local = await localDocument<LocalRoster | null>(resource)
-  if (local !== undefined && (isOffline() || (await hasLocalChanges(resource))))
-    return local ? accessOf(local, await localEngine()?.storage.read()) : null
+  if (local !== undefined && (isOffline() || (await hasLocalChanges(resource)))) return await localAccess(local)
   try {
     let answered = false
     const result = await cachedRead(
@@ -153,8 +156,7 @@ export async function rosterAccess(
     // A copy shown after a failed read can be this device's unsynced edit, whose updatedAt is a device time and not a
     // server version, so it is never saved.
     if (!answered && local !== undefined) {
-      const current = await localDocument<LocalRoster | null>(resource)
-      return current ? accessOf(current, await localEngine()?.storage.read()) : null
+      return await localAccess(await localDocument<LocalRoster | null>(resource))
     }
     if (answered && (result?.editable || (!result && (local !== undefined || (await localDocument(resource)) !== undefined)))) {
       const saved = await rememberDocument(
@@ -165,19 +167,17 @@ export async function rosterAccess(
         local?.updatedAt ?? null,
       )
       if (saved && saved.serverVersion !== (result?.roster.updatedAt ?? null)) {
-        const current = saved.data as LocalRoster | null
-        const retained = current ? await accessOf(current, await localEngine()?.storage.read()) : null
+        const retained = await localAccess(saved.data as LocalRoster | null)
         localClient()?.setQueryData(rosterAccessKey(args.data.id), retained)
         return retained
       }
     }
     if (await hasLocalChanges(resource)) {
-      const current = await localDocument<LocalRoster | null>(resource)
-      return current ? accessOf(current, await localEngine()?.storage.read()) : null
+      return await localAccess(await localDocument<LocalRoster | null>(resource))
     }
     return result
   } catch (error) {
-    if (local !== undefined && localOwner()?.id === owner) return local ? accessOf(local, await localEngine()?.storage.read()) : null
+    if (local !== undefined && localOwner()?.id === owner) return await localAccess(local)
     throw error
   }
 }
@@ -300,13 +300,16 @@ export async function saveRoster(
     previous = await localDocument<LocalRoster | null>(resource)
   }
   if (previous === null) throw new Error(DELETED_ROSTER_MESSAGE)
-  // An older app's copy lacks the customisations, so an edit of it says nothing of them and the server keeps its own;
-  // only a marked copy (`downloaded`) speaks for them.
-  if (previous && (previous as { customUnits?: true }).customUnits !== true) delete input.customUnits
-  // Likewise for a copy from an app that read customisations but not the abilities they take away.
-  if (previous && (previous as { removedAbilities?: true }).removedAbilities !== true) delete input.removedAbilities
-  // An app from before Combat Patrols can only have taken one apart, so a copy it left here that is still one is whole.
-  if (previous && (previous as { combatPatrols?: true }).combatPatrols !== true && !isPatrolList(previous)) delete input.combatPatrols
+  if (previous) {
+    const marks = previous as { customUnits?: true; removedAbilities?: true; combatPatrols?: true }
+    // An older app's copy lacks the customisations, so an edit of it says nothing of them and the server keeps its own;
+    // only a marked copy (`downloaded`) speaks for them.
+    if (marks.customUnits !== true) delete input.customUnits
+    // Likewise for a copy from an app that read customisations but not the abilities they take away.
+    if (marks.removedAbilities !== true) delete input.removedAbilities
+    // An app from before Combat Patrols can only have taken one apart, so a copy it left here that is still one is whole.
+    if (marks.combatPatrols !== true && !isPatrolList(previous)) delete input.combatPatrols
+  }
   const now = Math.max(Date.now(), (previous?.updatedAt ?? 0) + 1)
   const roster: LocalRoster = {
     ...input,
@@ -531,16 +534,18 @@ export async function setRosterVisibility(
   return null
 }
 
+async function sendRosterChanges(resource: string) {
+  if (await hasLocalChanges(resource)) await syncLocalWork()
+  if (await hasLocalChanges(resource)) throw new Error('This roster has changes waiting to sync. Sync or review them first.')
+}
+
 export async function shareSealedEventRoster(
   args: Parameters<typeof server.shareSealedEventRoster>[0],
 ): ReturnType<typeof server.shareSealedEventRoster> {
   const owner = localOwner()?.id
   const resource = `roster:${args.data.rosterId}`
   if (!navigator.onLine) throw new Error('Connect to the internet to share your sealed roster.')
-  if (await hasLocalChanges(resource)) {
-    await syncLocalWork()
-    if (await hasLocalChanges(resource)) throw new Error('This roster has changes waiting to sync. Sync or review them first.')
-  }
+  await sendRosterChanges(resource)
   if (localOwner()?.id !== owner) throw accountChanged()
   const result = await server.shareSealedEventRoster(args)
   const roster = result.roster
@@ -550,21 +555,16 @@ export async function shareSealedEventRoster(
   return result
 }
 
-/** Kept only by the server, so this needs a connection. */
-export async function saveUnitLoadout(args: Parameters<typeof server.saveUnitLoadout>[0]): ReturnType<typeof server.saveUnitLoadout> {
-  if (!navigator.onLine) throw new Error('Connect to the internet to save a loadout.')
-  return server.saveUnitLoadout(args)
+/** Loadouts are kept only by the server, so changing one needs a connection. */
+function loadoutChange<Args, Result>(online: () => (args: Args) => Promise<Result>, action: string) {
+  return async (args: Args): Promise<Result> => {
+    if (!navigator.onLine) throw new Error(`Connect to the internet to ${action} a loadout.`)
+    return online()(args)
+  }
 }
-
-export async function renameUnitLoadout(args: Parameters<typeof server.renameUnitLoadout>[0]): ReturnType<typeof server.renameUnitLoadout> {
-  if (!navigator.onLine) throw new Error('Connect to the internet to rename a loadout.')
-  return server.renameUnitLoadout(args)
-}
-
-export async function deleteUnitLoadout(args: Parameters<typeof server.deleteUnitLoadout>[0]): ReturnType<typeof server.deleteUnitLoadout> {
-  if (!navigator.onLine) throw new Error('Connect to the internet to delete a loadout.')
-  return server.deleteUnitLoadout(args)
-}
+export const saveUnitLoadout = loadoutChange(() => server.saveUnitLoadout, 'save')
+export const renameUnitLoadout = loadoutChange(() => server.renameUnitLoadout, 'rename')
+export const deleteUnitLoadout = loadoutChange(() => server.deleteUnitLoadout, 'delete')
 
 type StoredDocument = LocalState['documents'][string]
 
@@ -583,8 +583,7 @@ async function serverAcceptedRoster<Saved extends { updatedAt: LocalRoster['upda
   const resource = `roster:${id}`
   if (localEngine()) {
     if (!navigator.onLine) throw new Error(`Connect to the internet to ${action}.`)
-    if (await hasLocalChanges(resource)) await syncLocalWork()
-    if (await hasLocalChanges(resource)) throw new Error('This roster has changes waiting to sync. Sync or review them first.')
+    await sendRosterChanges(resource)
   }
   const saved = await send()
   const local = await localDocument<LocalRoster | null>(resource)
@@ -723,25 +722,41 @@ async function assessedRoster(roster: LocalRoster, owner: string, signal?: Abort
   )
 }
 
-export async function savedRosterPage(args: Parameters<typeof server.savedRosterPage>[0]): ReturnType<typeof server.savedRosterPage> {
-  const engine = localEngine()
-  if (!engine) return server.savedRosterPage(args)
-  const owner = localOwner()!.id
-  const assertAccount = accountGuard()
+/** `fresh` is undefined where this device's own army rules answer instead of the server. */
+async function readAroundWork<T>(
+  engine: NonNullable<ReturnType<typeof localEngine>>,
+  assertAccount: () => void,
+  online: (signal?: AbortSignal) => Promise<T>,
+  signal?: AbortSignal,
+) {
   const before = await engine.storage.read()
   assertAccount()
-  const fresh = await calculationRead(
-    (signal) => server.savedRosterPage({ ...args, signal }),
+  const fresh = await calculationRead<T | undefined>(
+    online,
     (error) => {
       if (!hasLocalConstruction()) throw error ?? new Error('Download army rules before using them offline.')
       return undefined
     },
-    args.signal,
+    signal,
     hasLocalConstruction() ? undefined : SERVER_ONLY_TIMEOUT_MS,
   )
   assertAccount()
   const state = await engine.storage.read()
   assertAccount()
+  return { before, fresh, state }
+}
+
+export async function savedRosterPage(args: Parameters<typeof server.savedRosterPage>[0]): ReturnType<typeof server.savedRosterPage> {
+  const engine = localEngine()
+  if (!engine) return server.savedRosterPage(args)
+  const owner = localOwner()!.id
+  const assertAccount = accountGuard()
+  const { before, fresh, state } = await readAroundWork(
+    engine,
+    assertAccount,
+    (signal) => server.savedRosterPage({ ...args, signal }),
+    args.signal,
+  )
   const cachedRow = (id: string) =>
     localClient()?.getQueryData<Awaited<ReturnType<typeof server.savedRosterPage>>[number] | null>(savedRosterPageKey(id)) ?? undefined
   const rows = new Map((fresh ?? args.data.ids.flatMap((id) => cachedRow(id) ?? [])).map((row) => [row.id, row]))
@@ -774,20 +789,7 @@ export async function homeRosters(args?: { signal?: AbortSignal }): ReturnType<t
   if (!engine) return server.homeRosters(args)
   const owner = localOwner()!.id
   const assertAccount = accountGuard()
-  const before = await engine.storage.read()
-  assertAccount()
-  const fresh = await calculationRead(
-    (signal) => server.homeRosters({ signal }),
-    (error) => {
-      if (!hasLocalConstruction()) throw error ?? new Error('Download army rules before using them offline.')
-      return undefined
-    },
-    args?.signal,
-    hasLocalConstruction() ? undefined : SERVER_ONLY_TIMEOUT_MS,
-  )
-  assertAccount()
-  const state = await engine.storage.read()
-  assertAccount()
+  const { before, fresh, state } = await readAroundWork(engine, assertAccount, (signal) => server.homeRosters({ signal }), args?.signal)
   if (
     fresh &&
     !state.operations.some((operation) => operation.resource.startsWith('roster:')) &&

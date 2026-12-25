@@ -196,38 +196,14 @@ export function DeploymentPlanner({
           )
           .reduce((count, member) => count + (member.bases?.length ?? 0), selected.model)
       : 0
-  const outsideNote =
-    outside || overlaps ? (
-      <>
-        {outside ? (
-          <p className="text-xs text-discarded">
-            {outside} {outside === 1 ? 'model is' : 'models are'} not wholly in {zone.name}
-          </p>
-        ) : null}
-        {overlaps ? (
-          <p className="text-xs text-discarded">
-            {overlaps} {overlaps === 1 ? 'model stands' : 'models stand'} on another model or a wall
-          </p>
-        ) : null}
-      </>
-    ) : null
+  const misplaced = <MisplacedNote outside={outside} overlaps={overlaps} zone={zone.name} />
   const selectedBase = selected ? selectedUnit?.bases?.[selected.model] : undefined
   const selectedAt = selected ? selectedModels?.[selected.model] : undefined
-  const viewer: SightInput['viewer'] | null =
-    selectedAt && selectedBase
-      ? { centre: { x: selectedAt.x, y: selectedAt.y }, radius: { x: selectedBase.width / 2, y: selectedBase.depth / 2 } }
-      : null
+  const viewer = selectedAt && selectedBase ? viewerOf(selectedAt, selectedBase) : null
   // While dragging moves the whole unit, the shade is what no model of the unit sees; while it moves one model, what
   // that model sees.
   const viewers: SightInput['viewer'][] | null =
-    viewer && dragOne
-      ? [viewer]
-      : groupModels.length
-        ? groupModels.map(({ model, base }) => ({
-            centre: { x: model.x, y: model.y },
-            radius: { x: base.width / 2, y: base.depth / 2 },
-          }))
-        : null
+    viewer && dragOne ? [viewer] : groupModels.length ? groupModels.map(({ model, base }) => viewerOf(model, base)) : null
   const selection = selected ? (dragOne ? `${selected.pick}:${selected.model}` : `${selectedGroup?.pick ?? selected.pick}`) : null
   // Picking a model up selects it, so a drag that picks up another unit moves the shade to what is being placed.
   const sightOf = shade && geometry && viewer ? viewers : null
@@ -253,38 +229,8 @@ export function DeploymentPlanner({
     ) : null
   // Shown while the shade is on, not once it is worked out: a note that came and went would scroll a player at the board's foot
   // up the dialog.
-  const sightNote = sightOf ? (
-    <Collapsible className="text-xs text-dim">
-      <CollapsibleTrigger className="flex items-start gap-1 text-left hover:text-bone">
-        <DisclosureChevron className="mt-px size-3.5" />
-        {dragOne ? 'Shaded: out of sight of every part of this model’s base.' : 'Shaded: out of sight of every model in this unit.'} A
-        planning aid, not a ruling.
-      </CollapsibleTrigger>
-      <CollapsibleContent className="pt-1 pl-4.5">
-        Terrain footprints block sight, which enters a footprint but not through it unless the base stands on it. Dense walls block it from
-        any side. Heights, windows and the models’ own size are not drawn.
-      </CollapsibleContent>
-    </Collapsible>
-  ) : null
-  const dragToggle = (
-    <ToggleGroup
-      value={[dragOne ? 'model' : 'unit']}
-      onValueChange={(value) => value[0] && setDragOne(value[0] === 'model')}
-      variant="outline"
-      size="sm"
-      aria-label="Dragging moves"
-    >
-      {/* A phone's row has room for the short words only; the group's label says what they choose. */}
-      <ToggleGroupItem value="unit" className={pressed}>
-        <span className="sm:hidden">Unit</span>
-        <span className="hidden sm:inline">Whole unit</span>
-      </ToggleGroupItem>
-      <ToggleGroupItem value="model" className={pressed}>
-        <span className="sm:hidden">Model</span>
-        <span className="hidden sm:inline">One model</span>
-      </ToggleGroupItem>
-    </ToggleGroup>
-  )
+  const sightNote = sightOf ? <SightNote dragOne={dragOne} /> : null
+  const dragToggle = <DragToggle dragOne={dragOne} onDragOne={setDragOne} />
   const showing = Boolean(selected && selectedUnit?.bases && selectedModels)
   // Pinned at the top of the board's scroll, edge to edge of the dialog, sticking where the dialog's padding begins.
   const strip =
@@ -300,7 +246,7 @@ export function DeploymentPlanner({
                 · {modelText(selectedGroup ?? selectedUnit, selectedGroup ? groupIndex : selected.model)}
               </span>
             </p>
-            {outsideNote}
+            {misplaced}
           </div>
         ) : null}
         {sightSwitch}
@@ -346,26 +292,7 @@ export function DeploymentPlanner({
     onPlan({ side: next, units: [] })
     setSelected(null)
   }
-  const sideSelect =
-    zones.length > 1 ? (
-      <Select
-        items={zones.map((each) => ({ value: each.player, label: each.name }))}
-        value={side}
-        onValueChange={(next) => typeof next === 'string' && changeSide(next)}
-      >
-        <SelectTrigger aria-label="Deploy in" className="w-full min-w-0">
-          <span className={cn('size-2 shrink-0 rounded-full', sideDot(side))} aria-hidden />
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {zones.map((each) => (
-            <SelectItem key={each.player} value={each.player}>
-              {each.name}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    ) : null
+  const sideSelect = zones.length > 1 ? <SideSelect zones={zones} side={side} onSide={changeSide} /> : null
   const placeAllButton = (
     <Button
       variant="outline"
@@ -489,7 +416,7 @@ export function DeploymentPlanner({
                 <X />
               </Button>
             </div>
-            {outsideNote}
+            {misplaced}
             {sightNote}
           </div>
         ) : null}
@@ -535,6 +462,88 @@ export function DeploymentPlanner({
         {unitList}
       </div>
     </DialogBody>
+  )
+}
+
+const viewerOf = (at: Point, base: PlannedBase): SightInput['viewer'] => ({
+  centre: { x: at.x, y: at.y },
+  radius: { x: base.width / 2, y: base.depth / 2 },
+})
+
+function MisplacedNote({ outside, overlaps, zone }: { outside: number; overlaps: number; zone: string }) {
+  return (
+    <>
+      {outside ? (
+        <p className="text-xs text-discarded">
+          {outside} {outside === 1 ? 'model is' : 'models are'} not wholly in {zone}
+        </p>
+      ) : null}
+      {overlaps ? (
+        <p className="text-xs text-discarded">
+          {overlaps} {overlaps === 1 ? 'model stands' : 'models stand'} on another model or a wall
+        </p>
+      ) : null}
+    </>
+  )
+}
+
+function SightNote({ dragOne }: { dragOne: boolean }) {
+  return (
+    <Collapsible className="text-xs text-dim">
+      <CollapsibleTrigger className="flex items-start gap-1 text-left hover:text-bone">
+        <DisclosureChevron className="mt-px size-3.5" />
+        {dragOne ? 'Shaded: out of sight of every part of this model’s base.' : 'Shaded: out of sight of every model in this unit.'} A
+        planning aid, not a ruling.
+      </CollapsibleTrigger>
+      <CollapsibleContent className="pt-1 pl-4.5">
+        Terrain footprints block sight, which enters a footprint but not through it unless the base stands on it. Dense walls block it from
+        any side. Heights, windows and the models’ own size are not drawn.
+      </CollapsibleContent>
+    </Collapsible>
+  )
+}
+
+function DragToggle({ dragOne, onDragOne }: { dragOne: boolean; onDragOne: (dragOne: boolean) => void }) {
+  return (
+    <ToggleGroup
+      value={[dragOne ? 'model' : 'unit']}
+      onValueChange={(value) => value[0] && onDragOne(value[0] === 'model')}
+      variant="outline"
+      size="sm"
+      aria-label="Dragging moves"
+    >
+      {/* A phone's row has room for the short words only; the group's label says what they choose. */}
+      <ToggleGroupItem value="unit" className={pressed}>
+        <span className="sm:hidden">Unit</span>
+        <span className="hidden sm:inline">Whole unit</span>
+      </ToggleGroupItem>
+      <ToggleGroupItem value="model" className={pressed}>
+        <span className="sm:hidden">Model</span>
+        <span className="hidden sm:inline">One model</span>
+      </ToggleGroupItem>
+    </ToggleGroup>
+  )
+}
+
+function SideSelect({ zones, side, onSide }: { zones: Zone[]; side: string; onSide: (side: string) => void }) {
+  return (
+    <Select
+      items={zones.map((each) => ({ value: each.player, label: each.name }))}
+      value={side}
+      onValueChange={(next) => typeof next === 'string' && onSide(next)}
+    >
+      <SelectTrigger aria-label="Deploy in" className="w-full min-w-0">
+        <span className={cn('size-2 shrink-0 rounded-full', sideDot(side))} aria-hidden />
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {zones.map((each) => (
+          <SelectItem key={each.player} value={each.player}>
+            {each.name}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   )
 }
 

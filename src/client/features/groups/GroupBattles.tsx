@@ -1,9 +1,8 @@
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
-import { battleFilterActive, type BattleOrder } from '../../../core/battleFilter'
+import type { BattleOrder } from '../../../core/battleFilter'
 import { battlesFrom, groupBattlesQuery } from '../../queries'
 import type { Battle } from '../battles/battle'
-import { BattleFeedList } from '../battles/BattleFeedList'
-import { BattleFilters } from '../battles/BattleFilters'
+import { FilteredBattles } from '../battles/FilteredBattles'
 import { battleFilterOf, type BattleListSearch } from '../battles/battleSearch'
 import type { Group } from './group'
 
@@ -23,35 +22,24 @@ export function GroupBattles({
   label: (games: Readonly<Record<string, string>>) => (battle: Battle) => string
 }) {
   const filter = battleFilterOf(search)
-  const filtered = battleFilterActive(filter)
   const feed = useInfiniteQuery({ ...groupBattlesQuery(group.token, filter, order), placeholderData: keepPreviousData })
   const battles = battlesFrom(feed.data)
   const games = Object.assign({}, ...(feed.data?.pages.map((page) => page?.games) ?? [])) as Record<string, string>
   const members = group.members.filter((member) => member.status === 'accepted')
   return (
-    <div className="space-y-4">
-      {battles.length || filtered || order ? (
-        <BattleFilters
-          feed={{ view: 'group', token: group.token }}
-          search={search}
-          onChange={(next) => onChange(next, order)}
-          order={order}
-          onOrder={(next) => onChange(search, next)}
-          signedIn={Boolean(viewerId)}
-          updating={feed.isPlaceholderData}
-          people={members.map((member) => ({ id: member.userId, name: member.name, image: member.image }))}
-        />
-      ) : null}
-      <BattleFeedList
-        name="Group battles"
-        battles={battles}
-        feed={feed}
-        filtered={filtered}
-        order={order}
-        viewerId={viewerId ?? undefined}
-        label={label(games)}
-        empty={<p className="text-sm text-dim">No games yet. Members’ games show up here.</p>}
-      />
-    </div>
+    <FilteredBattles
+      name="Group battles"
+      source={{ view: 'group', token: group.token }}
+      battles={battles}
+      feed={feed}
+      search={search}
+      order={order}
+      onChange={onChange}
+      signedIn={Boolean(viewerId)}
+      people={members.map((member) => ({ id: member.userId, name: member.name, image: member.image }))}
+      viewerId={viewerId ?? undefined}
+      label={label(games)}
+      empty={<p className="text-sm text-dim">No games yet. Members’ games show up here.</p>}
+    />
   )
 }

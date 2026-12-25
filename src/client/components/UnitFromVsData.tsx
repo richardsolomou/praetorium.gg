@@ -80,7 +80,7 @@ type ServedUnit = VsDataUnits['units'][string]
 // The answer keys units by the entries that name them (`vsDataSummariesSteps`), so they are indexed again by their own
 // id.
 const unitsById = new WeakMap<VsDataUnits['units'], ReadonlyMap<string, ServedUnit>>()
-export function vsDataUnitById(units: Pick<VsDataUnits, 'units'>, id: string): ServedUnit | undefined {
+function vsDataUnitById(units: Pick<VsDataUnits, 'units'>, id: string): ServedUnit | undefined {
   const byId = remember(unitsById, units.units, () => new Map(Object.values(units.units).map((unit) => [unit.id, unit])))
   return byId.get(id)
 }

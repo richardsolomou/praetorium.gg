@@ -120,7 +120,7 @@ async function readBattle(
   return again
 }
 
-export type OpenedBattle = BattleScreen | { kind: 'unavailable' }
+type OpenedBattle = BattleScreen | { kind: 'unavailable' }
 
 export async function openBattle(args: Parameters<typeof server.openBattle>[0]): Promise<OpenedBattle | null> {
   const owner = localOwner()

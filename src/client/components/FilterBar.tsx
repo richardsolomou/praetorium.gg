@@ -60,6 +60,14 @@ export type FilterDimension = {
 /** `lists` is how many every share is of, where they share one total. */
 export type FilterShares = { of: (count: number, value: string) => number | null; note: string; lists?: number }
 
+type FacetProps = {
+  dimension: FilterDimension
+  facet: Facet | undefined
+  onPressStart: (facet: Facet | undefined) => void
+  onChange: (facet: Facet | undefined) => void
+}
+type PeriodProps = { label: string; value: PeriodFilter; onChange: (next: PeriodFilter) => void }
+
 const SEARCHABLE_FROM = 8
 const SEARCH_SETTLE_MS = 250
 const PERIOD_LABEL: Record<Period, string> = { '7d': 'Last 7 days', '30d': 'Last 30 days', '90d': 'Last 90 days', '1y': 'Last year' }
@@ -178,7 +186,7 @@ export function FilterBar({
   /** Lets a list ready its rows before `onChange`; a scroll starts with the same event. */
   onPressStart?: (key: string, facet: Facet | undefined) => void
   onChange: (key: string, facet: Facet | undefined) => void
-  period?: { label: string; value: PeriodFilter; onChange: (next: PeriodFilter) => void }
+  period?: PeriodProps
   /** Leaves anything else the list keeps, such as its sort. */
   onClear: () => void
   sort?: ReactNode
@@ -199,6 +207,12 @@ export function FilterBar({
   const pinnable = dimensions.filter((dimension) => optionsOf(dimension.groups).length)
   const periodPinned = period ? (preferences.pinned?.includes('period') ?? true) : false
   const inUse = shown.filter((dimension) => facetActive(value[dimension.key])).length + Number(periodActive)
+  const facetProps = (dimension: FilterDimension): FacetProps => ({
+    dimension,
+    facet: value[dimension.key],
+    onPressStart: (facet) => onPressStart?.(dimension.key, facet),
+    onChange: (facet) => onChange(dimension.key, facet),
+  })
   const togglePin = (key: string, on: boolean) => {
     const current = preferences.pinned ?? [
       ...dimensions.filter((dimension) => dimension.pinned).map((dimension) => dimension.key),
@@ -217,15 +231,7 @@ export function FilterBar({
           label={`Search ${label.toLowerCase()}s`}
           maxLength={maxQueryLength}
         />
-        <FilterSheet
-          dimensions={pinnable}
-          value={value}
-          onPressStart={onPressStart}
-          onChange={onChange}
-          period={period}
-          inUse={inUse}
-          onClear={onClear}
-        />
+        <FilterSheet facets={pinnable.map(facetProps)} period={period} inUse={inUse} onClear={onClear} />
         <DropdownMenu>
           <DropdownMenuTrigger render={<Button variant="outline" className="max-sm:hidden" aria-label="Customise filters" />}>
             <SlidersHorizontal />
@@ -260,13 +266,7 @@ export function FilterBar({
       <output className="sr-only">{updating ? 'Updating…' : ''}</output>
       <div className={cn('flex flex-wrap items-center gap-1.5', !inUse && !active && !summary && 'max-sm:hidden')}>
         {shown.map((dimension) => (
-          <FacetPill
-            key={dimension.key}
-            dimension={dimension}
-            facet={value[dimension.key]}
-            onPressStart={(facet) => onPressStart?.(dimension.key, facet)}
-            onChange={(facet) => onChange(dimension.key, facet)}
-          />
+          <FacetPill key={dimension.key} {...facetProps(dimension)} />
         ))}
         {period && (periodPinned || periodActive) ? <PeriodPill {...period} /> : null}
         {active ? (
@@ -327,54 +327,40 @@ const pillClass = (on: boolean) =>
     on ? 'border-parchment/60 bg-parchment/12 text-bone' : 'border-runner text-dim hover:border-runner-hi hover:text-bone',
   )
 
-function FacetPill({
-  dimension,
-  facet,
-  onPressStart,
-  onChange,
+/** `chosen` is null for a filter not in use, which a phone keeps out of the bar. */
+function Pill({
+  filter,
+  label,
+  name,
+  chosen,
+  contentClass,
+  onClear,
+  children,
 }: {
-  dimension: FilterDimension
-  facet: Facet | undefined
-  onPressStart: (facet: Facet | undefined) => void
-  onChange: (facet: Facet | undefined) => void
+  filter: string
+  label: string
+  name: string
+  chosen: ReactNode
+  contentClass: string
+  onClear: () => void
+  children: ReactNode
 }) {
-  const on = facetActive(facet)
-  const options = optionsOf(dimension.groups)
-  const labelOf = (value: string) => options.find((option) => option.value === value)?.label ?? value
-  const first = on ? (facet.in[0] ?? facet.out[0]!) : null
-  const count = on ? facet.in.length + facet.out.length : 0
-  const more = count > 1 ? ` ${facet?.all ? 'with' : 'or'} ${count - 1} more` : ''
-  const name = first === null ? dimension.label : `${dimension.label}: ${labelOf(first)}${more}`
+  const on = chosen !== null
   return (
-    <span className={cn('inline-flex', !on && 'max-sm:hidden')} data-filter={dimension.key}>
+    <span className={cn('inline-flex', !on && 'max-sm:hidden')} data-filter={filter}>
       <Popover>
         <PopoverTrigger
           render={<button type="button" aria-label={name} className={cn(pillClass(on), on ? 'rounded-l-lg border-r-0' : 'rounded-lg')} />}
         >
-          <span className={cn('shrink-0 whitespace-nowrap', on && 'text-dim')}>{dimension.label}</span>
-          {first !== null ? (
-            <span className={cn('truncate', facet?.in[0] === undefined && 'text-discarded line-through')}>
-              {labelOf(first)}
-              <MoreChosen facet={facet!} count={count} />
-            </span>
-          ) : (
-            <ChevronDown className="size-3.5 shrink-0" aria-hidden />
-          )}
+          <span className={cn('shrink-0 whitespace-nowrap', on && 'text-dim')}>{label}</span>
+          {chosen ?? <ChevronDown className="size-3.5 shrink-0" aria-hidden />}
         </PopoverTrigger>
-        <PopoverContent
-          align="start"
-          className="max-h-[min(26rem,var(--available-height))] w-max min-w-72 max-w-[min(32rem,calc(100vw-1.5rem))] gap-2 overflow-y-auto"
-        >
-          <FacetChoices dimension={dimension} facet={facet} onPressStart={onPressStart} onChange={onChange} />
+        <PopoverContent align="start" className={contentClass}>
+          {children}
         </PopoverContent>
       </Popover>
       {on ? (
-        <button
-          type="button"
-          aria-label={`Clear ${dimension.label}`}
-          onClick={() => onChange(undefined)}
-          className={cn(pillClass(true), 'rounded-r-lg px-1.5 hover:text-bone')}
-        >
+        <button type="button" aria-label={`Clear ${label}`} onClick={onClear} className={cn(pillClass(true), 'rounded-r-lg px-1.5')}>
           <X className="size-3.5" aria-hidden />
         </button>
       ) : null}
@@ -382,20 +368,50 @@ function FacetPill({
   )
 }
 
+/** The first choice stands for the rest, struck through where the facet only leaves values out. */
+function facetHead(dimension: FilterDimension, facet: Facet | undefined) {
+  if (!facetActive(facet)) return null
+  const first = facet.in[0] ?? facet.out[0]!
+  return {
+    label: optionsOf(dimension.groups).find((option) => option.value === first)?.label ?? first,
+    count: facet.in.length + facet.out.length,
+    all: facet.all === true,
+    className: facet.in[0] === undefined && 'text-discarded line-through',
+  }
+}
+
+function FacetPill({ dimension, facet, onPressStart, onChange }: FacetProps) {
+  const head = facetHead(dimension, facet)
+  const more = head && head.count > 1 ? ` ${head.all ? 'with' : 'or'} ${head.count - 1} more` : ''
+  return (
+    <Pill
+      filter={dimension.key}
+      label={dimension.label}
+      name={head ? `${dimension.label}: ${head.label}${more}` : dimension.label}
+      chosen={
+        head && (
+          <span className={cn('truncate', head.className)}>
+            {head.label}
+            <MoreChosen {...head} />
+          </span>
+        )
+      }
+      contentClass="max-h-[min(26rem,var(--available-height))] w-max min-w-72 max-w-[min(32rem,calc(100vw-1.5rem))] gap-2 overflow-y-auto"
+      onClear={() => onChange(undefined)}
+    >
+      <FacetChoices dimension={dimension} facet={facet} onPressStart={onPressStart} onChange={onChange} />
+    </Pill>
+  )
+}
+
 function FilterSheet({
-  dimensions,
-  value,
-  onPressStart,
-  onChange,
+  facets,
   period,
   inUse,
   onClear,
 }: {
-  dimensions: FilterDimension[]
-  value: Record<string, Facet | undefined>
-  onPressStart?: (key: string, facet: Facet | undefined) => void
-  onChange: (key: string, facet: Facet | undefined) => void
-  period?: { label: string; value: PeriodFilter; onChange: (next: PeriodFilter) => void }
+  facets: FacetProps[]
+  period?: PeriodProps
   inUse: number
   onClear: () => void
 }) {
@@ -418,18 +434,9 @@ function FilterSheet({
         </DrawerHeader>
         <div className="min-h-0 flex-1 overflow-y-auto px-(--gutter) py-2 [--gutter:--spacing(4)]">
           <div className="phone-bleed divide-y divide-edge">
-            {dimensions.map((dimension) => (
-              <SheetSection
-                key={dimension.key}
-                label={dimension.label}
-                chosen={<FacetSummary dimension={dimension} facet={value[dimension.key]} />}
-              >
-                <FacetChoices
-                  dimension={dimension}
-                  facet={value[dimension.key]}
-                  onPressStart={(facet) => onPressStart?.(dimension.key, facet)}
-                  onChange={(facet) => onChange(dimension.key, facet)}
-                />
+            {facets.map((facet) => (
+              <SheetSection key={facet.dimension.key} label={facet.dimension.label} chosen={<FacetSummary {...facet} />}>
+                <FacetChoices {...facet} />
               </SheetSection>
             ))}
             {period ? (
@@ -460,41 +467,27 @@ function SheetSection({ label, chosen, children }: { label: string; chosen: Reac
   )
 }
 
-function FacetSummary({ dimension, facet }: { dimension: FilterDimension; facet: Facet | undefined }) {
-  if (!facetActive(facet)) return null
-  const first = facet.in[0] ?? facet.out[0]!
-  const count = facet.in.length + facet.out.length
-  return (
+function FacetSummary({ dimension, facet }: Pick<FacetProps, 'dimension' | 'facet'>) {
+  const head = facetHead(dimension, facet)
+  return head ? (
     <>
-      <span className={cn(facet.in[0] === undefined && 'text-discarded line-through')}>
-        {optionsOf(dimension.groups).find((option) => option.value === first)?.label ?? first}
-      </span>
-      <MoreChosen facet={facet} count={count} />
+      <span className={cn(head.className)}>{head.label}</span>
+      <MoreChosen {...head} />
     </>
-  )
+  ) : null
 }
 
-function MoreChosen({ facet, count }: { facet: Facet; count: number }) {
+function MoreChosen({ all, count }: { all: boolean; count: number }) {
   return count > 1 ? (
     <span className="readout ml-1 text-dim">
-      {facet.all ? '&' : '+'}
+      {all ? '&' : '+'}
       {count - 1}
     </span>
   ) : null
 }
 
 /** Choosing several means any of them, or all of them where a row can carry several. */
-function FacetChoices({
-  dimension,
-  facet,
-  onPressStart,
-  onChange,
-}: {
-  dimension: FilterDimension
-  facet: Facet | undefined
-  onPressStart: (facet: Facet | undefined) => void
-  onChange: (facet: Facet | undefined) => void
-}) {
+function FacetChoices({ dimension, facet, onPressStart, onChange }: FacetProps) {
   const [typed, setTyped] = useState('')
   const included = facet?.in ?? []
   const excluded = facet?.out ?? []
@@ -649,7 +642,6 @@ function FacetRow({
       {share === null ? null : <span className="readout w-9 shrink-0 text-right text-xs leading-5 text-bone">{shareLabel(share)}</span>}
     </>
   )
-  const rowClass = CHOICE
   return (
     <li className={CHOICE_ROW}>
       {refusal ? (
@@ -665,7 +657,7 @@ function FacetRow({
                 aria-label={option.label}
                 aria-describedby={reasonId}
                 onClick={() => setExplaining(true)}
-                className={cn(rowClass, 'cursor-not-allowed opacity-60')}
+                className={cn(CHOICE, 'cursor-not-allowed opacity-60')}
               />
             }
           >
@@ -679,7 +671,7 @@ function FacetRow({
           </TooltipContent>
         </Tooltip>
       ) : (
-        <button type="button" aria-pressed={included} onPointerDown={onIncludeStart} onClick={onInclude} className={rowClass}>
+        <button type="button" aria-pressed={included} onPointerDown={onIncludeStart} onClick={onInclude} className={CHOICE}>
           {choice}
         </button>
       )}
@@ -708,42 +700,23 @@ function FacetRow({
   )
 }
 
-function PeriodPill({ label, value, onChange }: { label: string; value: PeriodFilter; onChange: (next: PeriodFilter) => void }) {
+function PeriodPill({ label, value, onChange }: PeriodProps) {
   const chosen = periodLabel(value)
   return (
-    <span className={cn('inline-flex', !chosen && 'max-sm:hidden')} data-filter="period">
-      <Popover>
-        <PopoverTrigger
-          render={
-            <button
-              type="button"
-              aria-label={chosen ? `${label}: ${chosen}` : label}
-              className={cn(pillClass(Boolean(chosen)), chosen ? 'rounded-l-lg border-r-0' : 'rounded-lg')}
-            />
-          }
-        >
-          <span className={cn('shrink-0 whitespace-nowrap', chosen && 'text-dim')}>{label}</span>
-          {chosen ? <span className="truncate">{chosen}</span> : <ChevronDown className="size-3.5 shrink-0" aria-hidden />}
-        </PopoverTrigger>
-        <PopoverContent align="start" className="w-64 max-w-[calc(100vw-1.5rem)]">
-          <PeriodChoices label={label} value={value} onChange={onChange} />
-        </PopoverContent>
-      </Popover>
-      {chosen ? (
-        <button
-          type="button"
-          aria-label={`Clear ${label}`}
-          onClick={() => onChange({})}
-          className={cn(pillClass(true), 'rounded-r-lg px-1.5')}
-        >
-          <X className="size-3.5" aria-hidden />
-        </button>
-      ) : null}
-    </span>
+    <Pill
+      filter="period"
+      label={label}
+      name={chosen ? `${label}: ${chosen}` : label}
+      chosen={chosen && <span className="truncate">{chosen}</span>}
+      contentClass="w-64 max-w-[calc(100vw-1.5rem)]"
+      onClear={() => onChange({})}
+    >
+      <PeriodChoices label={label} value={value} onChange={onChange} />
+    </Pill>
   )
 }
 
-function PeriodChoices({ label, value, onChange }: { label: string; value: PeriodFilter; onChange: (next: PeriodFilter) => void }) {
+function PeriodChoices({ label, value, onChange }: PeriodProps) {
   return (
     <>
       <ul className="grid grid-cols-1 gap-px">
@@ -762,26 +735,18 @@ function PeriodChoices({ label, value, onChange }: { label: string; value: Perio
         ))}
       </ul>
       <div className="grid grid-cols-2 gap-2 border-t border-edge pt-2">
-        <div>
-          <Label className="eyebrow block">From</Label>
-          <Input
-            type="date"
-            aria-label={`${label} from`}
-            value={value.from ?? ''}
-            onChange={(event) => onChange({ from: event.target.value || undefined, to: value.to })}
-            className="mt-1 px-1.5"
-          />
-        </div>
-        <div>
-          <Label className="eyebrow block">To</Label>
-          <Input
-            type="date"
-            aria-label={`${label} to`}
-            value={value.to ?? ''}
-            onChange={(event) => onChange({ from: value.from, to: event.target.value || undefined })}
-            className="mt-1 px-1.5"
-          />
-        </div>
+        {(['from', 'to'] as const).map((edge) => (
+          <div key={edge}>
+            <Label className="eyebrow block">{edge === 'from' ? 'From' : 'To'}</Label>
+            <Input
+              type="date"
+              aria-label={`${label} ${edge}`}
+              value={value[edge] ?? ''}
+              onChange={(event) => onChange({ from: value.from, to: value.to, [edge]: event.target.value || undefined })}
+              className="mt-1 px-1.5"
+            />
+          </div>
+        ))}
       </div>
     </>
   )

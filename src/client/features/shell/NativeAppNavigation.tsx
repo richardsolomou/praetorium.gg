@@ -77,6 +77,66 @@ function regionScroll() {
   )
 }
 
+type AppRouter = ReturnType<typeof useRouter>
+
+// Preloads run a second apart, in idle slots where the browser has them (WebKit doesn't), so none competes with input; a
+// remembered screen the account can no longer open throws a not-found, which a preload drops silently.
+function usePreloadedTabs(router: AppRouter) {
+  useEffect(() => {
+    if (!compactChrome()) return
+    const queue: (NativeSection | 'more')[] = [...PRIMARY_TABS.map(({ section }) => section), 'more']
+    let stopped = false
+    let cancel: (() => void) | undefined
+    const preloadNext = () => {
+      if (stopped || !queue.length) return
+      cancel = afterInitialScreen(
+        router,
+        () => {
+          if (!usableConnection()) return
+          const open = tabAt(router.state.location.href)
+          let tab = queue.shift()
+          if (tab === open) tab = queue.shift()
+          if (!tab) return
+          void router
+            .preloadRoute({ href: reopenedHref(tab) } as Parameters<typeof router.preloadRoute>[0])
+            .catch(() => undefined)
+            .finally(preloadNext)
+        },
+        1_000,
+      )
+    }
+    preloadNext()
+    return () => {
+      stopped = true
+      cancel?.()
+    }
+  }, [router])
+}
+
+/** Opens each parent once the one before it has drawn, or once the deadline passes. */
+function drawParents(router: AppRouter, parents: readonly string[], openParent: (parent: string) => void, deadline: number) {
+  return new Promise<void>((resolve) => {
+    let renderedPath = ''
+    let renderedAt = 0
+    const stop = router.subscribe('onRendered', ({ toLocation }) => {
+      renderedPath = toLocation.pathname
+      renderedAt = performance.now()
+    })
+    let next = 0
+    const step = () => {
+      const drawn = renderedPath === parents[next - 1] && performance.now() - renderedAt >= PARENT_PAINT_MS
+      if (next > 0 && !drawn && performance.now() < deadline) return void setTimeout(step, PARENT_CHECK_MS)
+      if (next === parents.length) {
+        stop()
+        return resolve()
+      }
+      openParent(parents[next++]!)
+      setTimeout(step, PARENT_CHECK_MS)
+    }
+    step()
+  })
+}
+
 export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNode }) {
   const { href: address, pathname: path, search, state } = useLocation()
   const { data: me } = useQuery(meQuery())
@@ -112,37 +172,7 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
     return router.history.subscribe(({ location, action }) => recordHistoryEntry(action.type === 'PUSH', location))
   }, [router])
 
-  // Preloads run a second apart, in idle slots where the browser has them (WebKit doesn't), so none competes with input; a
-  // remembered screen the account can no longer open throws a not-found, which a preload drops silently.
-  useEffect(() => {
-    if (!compactChrome()) return
-    const queue: (NativeSection | 'more')[] = [...PRIMARY_TABS.map(({ section }) => section), 'more']
-    let stopped = false
-    let cancel: (() => void) | undefined
-    const preloadNext = () => {
-      if (stopped || !queue.length) return
-      cancel = afterInitialScreen(
-        router,
-        () => {
-          if (!usableConnection()) return
-          const open = tabAt(router.state.location.href)
-          let tab = queue.shift()
-          if (tab === open) tab = queue.shift()
-          if (!tab) return
-          void router
-            .preloadRoute({ href: reopenedHref(tab) } as Parameters<typeof router.preloadRoute>[0])
-            .catch(() => undefined)
-            .finally(preloadNext)
-        },
-        1_000,
-      )
-    }
-    preloadNext()
-    return () => {
-      stopped = true
-      cancel?.()
-    }
-  }, [router])
+  usePreloadedTabs(router)
 
   useLayoutEffect(() => {
     if (!compactChrome()) return
@@ -228,28 +258,8 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
     else {
       for (const parent of parents)
         void router.preloadRoute({ to: parent } as Parameters<typeof router.preloadRoute>[0]).catch(() => undefined)
-      await new Promise<void>((resolve) => {
-        // From the tap, whose user activation the parents need, not from the copy's paint.
-        const deadline = event.timeStamp + PARENT_BUDGET_MS
-        let renderedPath = ''
-        let renderedAt = 0
-        const stop = router.subscribe('onRendered', ({ toLocation }) => {
-          renderedPath = toLocation.pathname
-          renderedAt = performance.now()
-        })
-        let next = 0
-        const step = () => {
-          const drawn = renderedPath === parents[next - 1] && performance.now() - renderedAt >= PARENT_PAINT_MS
-          if (next > 0 && !drawn && performance.now() < deadline) return void setTimeout(step, PARENT_CHECK_MS)
-          if (next === parents.length) {
-            stop()
-            return resolve()
-          }
-          openParent(parents[next++]!)
-          setTimeout(step, PARENT_CHECK_MS)
-        }
-        step()
-      })
+      // From the tap, whose user activation the parents need, not from the copy's paint.
+      await drawParents(router, parents, openParent, event.timeStamp + PARENT_BUDGET_MS)
     }
     // Parents opened without a cover are already on their way, and drawing one now would flash it past.
     if (!parents.length && !frozen) {

@@ -1,10 +1,14 @@
 import { useQueries, useQuery } from '@tanstack/react-query'
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import { currentStratagemId } from '../../../core/legacyStratagemIds'
 import type { RosterView } from '../../../core/battleView'
 import { builtDetachments } from '../../../core/battle'
 import { frozenDetachmentRules, frozenFaction } from '../../../shared/frozenArmyRules'
 import { detachmentRulesQuery, factionQuery } from '../../queries'
+import type { Side } from '../../sides'
+import type { StratagemText } from './MissionCards'
+
+const NO_KEYS: ReadonlySet<string> = new Set()
 
 /**
  * The one place this is derived, as another naming of the same detachments is a second cache key; the
@@ -57,4 +61,49 @@ export function writtenStratagem<Written extends { key: string }>(rules: readonl
     if (entry) return entry
   }
   return undefined
+}
+
+/** Every side's army rules as one read, whose answers keep their identity for the memoized side panels. */
+export function useSideRules(table: readonly Side[]) {
+  const requests = useMemo(
+    () =>
+      table.flatMap((side) =>
+        side.armies.flatMap((army) => {
+          const { catalogueId } = armyRulesRequest(army.roster)
+          return catalogueId ? [{ side: side.index, roster: army.roster, catalogueId }] : []
+        }),
+      ),
+    [table],
+  )
+  const results = useArmyRules(requests.map((request) => request.roster))
+  const writtenFor = useCallback(
+    (side: Side, key: string): StratagemText | undefined => {
+      for (const [at, { data }] of results.entries()) {
+        const request = requests[at]
+        const written = request?.side === side.index && data ? writtenStratagem([data], key) : undefined
+        if (written) return { ...written, catalogueId: request?.catalogueId }
+      }
+      return undefined
+    },
+    [results, requests],
+  )
+  const coreKeys = useMemo(
+    () =>
+      new Map(
+        table.map((side) => [
+          side.index,
+          new Set(
+            results.flatMap(({ data }, at) =>
+              requests[at]?.side === side.index && data ? data.core.map((stratagem) => stratagem.key) : [],
+            ),
+          ),
+        ]),
+      ),
+    [table, results, requests],
+  )
+  return {
+    writtenFor,
+    coreKeysFor: (side: Side): ReadonlySet<string> => coreKeys.get(side.index) ?? NO_KEYS,
+    pendingFor: (side: Side) => results.some(({ isPending }, at) => requests[at]?.side === side.index && isPending),
+  }
 }

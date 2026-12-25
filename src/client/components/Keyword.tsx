@@ -10,14 +10,14 @@ import { HoverTooltip } from './HoverTooltip'
 /** `vsDataId` is the army or Detachment rule record of that name, where the glossary knows one. */
 export type KeywordRule = { name: string; description: string; vsDataId?: string }
 /** `catalogueId` picks the rules version. */
-export type KeywordRecord = { catalogueId: string; id: string }
+type KeywordRecord = { catalogueId: string; id: string }
 export const KEYWORD_TAG_CLASS =
   'chip inline-flex min-h-6 items-center justify-center border-parchment/50 bg-parchment/10 py-0.5 leading-none text-parchment'
 /** A chip for what something else in the list gives the unit, as a leader's ability does. */
 export const GRANTED_TAG_CLASS =
   'chip inline-flex min-h-6 items-center justify-center border-info/50 bg-info/10 py-0.5 leading-none !text-info hover:!text-bone'
 /** `abilityId` is the ability's BSData id. */
-export type GrantingAbility = { name: string; abilityId?: string }
+type GrantingAbility = { name: string; abilityId?: string }
 
 export const conditionalName = (name: string, condition: string | undefined) => (condition ? `${name.replace(/\*$/, '')}*` : name)
 

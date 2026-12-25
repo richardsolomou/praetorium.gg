@@ -83,14 +83,6 @@
   --color-area-assistant: #e59fd2;
   --color-area-app: #a6b0ae;
 
-  /* Primary missions on a battle card: one hue each, picked from the mission's name, so a matchup's two reads apart. */
-  --color-mission-1: #d9b85c;
-  --color-mission-2: #e5826f;
-  --color-mission-3: #8fb3e0;
-  --color-mission-4: #7fcfb4;
-  --color-mission-5: #c39be3;
-  --color-mission-6: #e59fc4;
-
   /*
    * Two label sizes below `text-xs`, for chips, tags and the counts on a
    * roster card, and the two tracks that go with them. Every small label on
@@ -1477,15 +1469,9 @@ html:active-view-transition-type(page) {
   padding-inline: max(--spacing(--value(number)), var(--phone-bleed, 0px));
 }
 
-/**
- * The small lozenge that labels a rank, a round or a table; `part-tag-ghost` for one not yet placed.
- */
+/** The small lozenge that labels a rank or a table. */
 @utility part-tag {
   @apply inline-grid h-5 min-w-6 shrink-0 place-items-center rounded-full bg-bone px-1.5 font-display text-2xs leading-none font-bold whitespace-nowrap text-void tabular-nums;
-}
-
-@utility part-tag-ghost {
-  @apply bg-transparent text-dim inset-ring-[1.5px] inset-ring-runner-hi;
 }
 
 /**

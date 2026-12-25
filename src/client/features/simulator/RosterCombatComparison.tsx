@@ -17,10 +17,9 @@ import { rosterTitle } from '../rosters/RosterSummary'
 import { SimulatorBody } from './CombatSimulator'
 import { CombatDialog } from './RosterCombatDialog'
 import type { CombatRoster } from './useCombatant'
-import { ROSTER_COMBAT_TIMEOUT, runRosterCombat } from './runRosterCombat'
+import { useRosterCombatRun } from './useRosterCombatRun'
 import { readRosterCombatSelection, writeRosterCombatSelection } from './rosterCombatCache'
 import type { RosterCombatUnit } from './rosterCombat'
-import type { RosterCombatSummary } from '../../../core/rosterCombatTable'
 import { RosterCombatTable } from './RosterCombatTable'
 import { BenchmarkTargets } from './BenchmarkTargets'
 import { offeredRoster } from './offeredSides'
@@ -44,17 +43,6 @@ const BENCHMARKS = 'benchmarks'
 const NONE: readonly string[] = []
 const single = (id: string) => id === BENCHMARKS || id === SINGLE_UNIT || parseUnitChoice(id) !== null
 const unitOrEmpty = (ids: readonly string[]) => ids.length === 1 && (ids[0] === SINGLE_UNIT || parseUnitChoice(ids[0]!) !== null)
-
-type Comparison = {
-  attacker: readonly CombatRoster[]
-  defender: readonly CombatRoster[]
-  /** Each roster's name, in the same order, for a pairing opened as a unit matchup. */
-  names: { attacker: readonly string[]; defender: readonly string[] }
-  attackers: RosterCombatUnit[]
-  defenders: RosterCombatUnit[]
-  results: Record<string, RosterCombatSummary>
-  completed: number
-}
 
 export function RosterCombatComparison({
   context,
@@ -129,6 +117,26 @@ export function RosterCombatComparison({
       return [roster]
     },
   })
+  const sharedOption = (
+    roster: Parameters<typeof rosterTitle>[0] & { id: string; catalogueId: string },
+    from?: { group: string; owner: RosterOwner },
+  ): RosterCombatSource => {
+    const title = rosterTitle(
+      roster,
+      factions.data?.factions.find((faction) => faction.id === roster.catalogueId),
+    )
+    return {
+      id: roster.id,
+      catalogueId: roster.catalogueId,
+      label: from ? `${title} · ${from.owner.name}` : title,
+      ...(from ? { group: from.group, owners: [from.owner] } : {}),
+      load: async (signal) => {
+        const data = await sharedRoster({ data: { id: roster.id }, signal })
+        if (!data) throw new Error('This roster is no longer available.')
+        return [{ ...data, pickIndex: 0, ...(from ? { owner: from.owner } : {}) }]
+      },
+    }
+  }
   const options: RosterCombatSource[] = [
     {
       id: BENCHMARKS,
@@ -153,41 +161,13 @@ export function RosterCombatComparison({
         return [{ ...loaded, ...(owners?.[0] ? { owner: owners[0] } : {}) }]
       },
     })),
-    ...activeRosters
-      .filter(({ id }) => !contextKeys.has(id))
-      .map((roster) => ({
-        id: roster.id,
-        catalogueId: roster.catalogueId,
-        label: rosterTitle(
-          roster,
-          factions.data?.factions.find((faction) => faction.id === roster.catalogueId),
-        ),
-        load: async (signal: AbortSignal) => {
-          const data = await sharedRoster({ data: { id: roster.id }, signal })
-          if (!data) throw new Error('This roster is no longer available.')
-          return [{ ...data, pickIndex: 0 }]
-        },
-      })),
-    ...[
-      ...friendRosters.map((entry) => ({ ...entry, group: "Friends' rosters" })),
-      ...lentRosters.map((entry) => ({ ...entry, group: 'Lent by friends' })),
-    ]
+    ...activeRosters.filter(({ id }) => !contextKeys.has(id)).map((roster) => sharedOption(roster)),
+    ...friendRosters
       .filter(({ roster }) => !contextKeys.has(roster.id))
-      .map(({ roster, owner, group }) => ({
-        id: roster.id,
-        catalogueId: roster.catalogueId,
-        group,
-        owners: [owner],
-        label: `${rosterTitle(
-          roster,
-          factions.data?.factions.find((faction) => faction.id === roster.catalogueId),
-        )} · ${owner.name}`,
-        load: async (signal: AbortSignal) => {
-          const data = await sharedRoster({ data: { id: roster.id }, signal })
-          if (!data) throw new Error('This roster is no longer available.')
-          return [{ ...data, pickIndex: 0, owner }]
-        },
-      })),
+      .map(({ roster, owner }) => sharedOption(roster, { group: "Friends' rosters", owner })),
+    ...lentRosters
+      .filter(({ roster }) => !contextKeys.has(roster.id))
+      .map(({ roster, owner }) => sharedOption(roster, { group: 'Lent by friends', owner })),
     ...found.flatMap(({ id, label, catalogueId }) =>
       listed.has(id) ? [] : [sourceOption('Found rosters', id, rosterSourceFromKey(id), label, catalogueId ?? '')],
     ),
@@ -225,23 +205,35 @@ export function RosterCombatComparison({
   }
   const [attackerIds, setAttackerIds] = useState(() => initialSelection().attacker)
   const [defenderIds, setDefenderIds] = useState(() => initialSelection().defender)
-  const [comparison, setComparison] = useState<Comparison | null>(null)
-  const [running, setRunning] = useState(false)
-  const [problem, setProblem] = useState<string | null>(null)
-  const [pair, setPair] = useState<{ row: number; column: number } | null>(null)
-  const active = useRef<AbortController | null>(null)
-  const clearComparison = (runningNext: boolean) => {
-    setRunning(runningNext)
-    setComparison(null)
-    setProblem(null)
-    setPair(null)
+  const loadUnit = async (id: string): Promise<CombatRoster[]> => {
+    const unit = parseUnitChoice(id)!
+    if (unit.kind === 'datasheet') {
+      const index = catalogue.data
+      if (!index) throw new Error('Unit data is still loading. Try again.')
+      const [roster] = benchmarkRosters([{ key: id, catalogueId: unit.catalogueId, entryId: unit.entryId, name: unit.name }], index)
+      return [await offeredRoster(queryClient, roster!, index)]
+    }
+    const roster = await units.fielding.loadRoster(unit.key)
+    if (!roster) throw new Error('This roster is no longer available.')
+    return [{ ...roster, pickIndex: unit.pickIndex, only: true }]
   }
-  /** Abandons the run in flight and the comparison it was building. */
-  const stop = () => {
-    active.current?.abort()
-    active.current = null
-    clearComparison(false)
+  const loadSide = async (ids: readonly string[], signal: AbortSignal) => {
+    if (!ids.length) throw new Error('Choose an attacking roster and a defending roster.')
+    const loaded = await Promise.all(
+      ids.map(async (id) => {
+        const unit = parseUnitChoice(id)
+        const rosters = await (unit ? loadUnit(id) : options.find((source) => source.id === id)!.load(signal))
+        const name = unit?.name ?? options.find((source) => source.id === id)!.label
+        return rosters.map((roster, at) => ({ roster, name: id === BENCHMARKS ? (targets[at]?.name ?? name) : name }))
+      }),
+    )
+    signal.throwIfAborted()
+    return { rosters: structuredClone(loaded.flat().map(({ roster }) => roster)), names: loaded.flat().map(({ name }) => name) }
   }
+  const { comparison, running, problem, pair, setPair, begin, execute, stop, retry, cancel } = useRosterCombatRun(async (signal) => ({
+    attacker: await loadSide(attackerIds, signal),
+    defender: await loadSide(defenderIds, signal),
+  }))
   const account = useRef(storageKey)
   const switchAccount = useEffectEvent(() => {
     stop()
@@ -254,13 +246,6 @@ export function RosterCombatComparison({
     account.current = storageKey
     switchAccount()
   }, [storageKey])
-  useEffect(
-    () => () => {
-      active.current?.abort()
-      active.current = null
-    },
-    [],
-  )
   const select = (attacker: readonly string[], defender: readonly string[]) => {
     stop()
     setAttackerIds(attacker)
@@ -305,71 +290,6 @@ export function RosterCombatComparison({
         : 'Benchmark changes could not be saved. They will only last for this session.',
     )
   }
-  const execute = async () => {
-    active.current?.abort()
-    const controller = new AbortController()
-    active.current = controller
-    const timer = setTimeout(
-      () =>
-        controller.abort(new Error('The comparison reached its five-minute limit. Completed pairings are retained; run again to retry.')),
-      ROSTER_COMBAT_TIMEOUT,
-    )
-    try {
-      const loadUnit = async (id: string): Promise<CombatRoster[]> => {
-        const unit = parseUnitChoice(id)!
-        if (unit.kind === 'datasheet') {
-          const index = catalogue.data
-          if (!index) throw new Error('Unit data is still loading. Try again.')
-          const [roster] = benchmarkRosters([{ key: id, catalogueId: unit.catalogueId, entryId: unit.entryId, name: unit.name }], index)
-          return [await offeredRoster(queryClient, roster!, index)]
-        }
-        const roster = await units.fielding.loadRoster(unit.key)
-        if (!roster) throw new Error('This roster is no longer available.')
-        return [{ ...roster, pickIndex: unit.pickIndex, only: true }]
-      }
-      const load = async (ids: readonly string[]) => {
-        if (!ids.length) throw new Error('Choose an attacking roster and a defending roster.')
-        const loaded = await Promise.all(
-          ids.map(async (id) => {
-            const unit = parseUnitChoice(id)
-            const rosters = await (unit ? loadUnit(id) : options.find((source) => source.id === id)!.load(controller.signal))
-            const name = unit?.name ?? options.find((source) => source.id === id)!.label
-            return rosters.map((roster, at) => ({ roster, name: id === BENCHMARKS ? (targets[at]?.name ?? name) : name }))
-          }),
-        )
-        controller.signal.throwIfAborted()
-        return { rosters: structuredClone(loaded.flat().map(({ roster }) => roster)), names: loaded.flat().map(({ name }) => name) }
-      }
-      const { rosters: attacker, names: attackerNames } = await load(attackerIds)
-      const { rosters: defender, names: defenderNames } = await load(defenderIds)
-      const names = { attacker: attackerNames, defender: defenderNames }
-      await runRosterCombat({
-        attacker,
-        defender,
-        signal: controller.signal,
-        onPrepared: (attackers, defenders) => {
-          setComparison({ attacker, defender, names, attackers, defenders, results: {}, completed: 0 })
-        },
-        onResult: (row, column, result) =>
-          setComparison(
-            (current) =>
-              current && { ...current, results: { ...current.results, [`${row}:${column}`]: result }, completed: current.completed + 1 },
-          ),
-      })
-    } catch (error) {
-      if (active.current === controller) setProblem(errorMessage(error))
-    } finally {
-      clearTimeout(timer)
-      if (active.current === controller) {
-        active.current = null
-        setRunning(false)
-      }
-    }
-  }
-  const run = () => {
-    clearComparison(true)
-    void execute()
-  }
   const usingBenchmarks = attackerIds.includes(BENCHMARKS) || defenderIds.includes(BENCHMARKS)
   // Benchmark targets and a lone datasheet are both built from the unit index.
   const usingCatalogue = usingBenchmarks || [...attackerIds, ...defenderIds].some((id) => parseUnitChoice(id)?.kind === 'datasheet')
@@ -412,9 +332,7 @@ export function RosterCombatComparison({
     const restorable = !units.active && !waitingForAccount && ready && !(usingCatalogue && !catalogue.data) && !waitingForBenchmarks
     // The last table stays until the new one is prepared, so editing targets or a live battle doesn't blank it.
     if (restorable) {
-      setRunning(true)
-      setProblem(null)
-      setPair(null)
+      begin()
       setRestoration((count) => count + 1)
     }
   }
@@ -427,9 +345,9 @@ export function RosterCombatComparison({
   const selected = (() => {
     if (!pair || !comparison) return null
     const side = (role: 'attacker' | 'defender', unit: RosterCombatUnit) => {
-      const { only: _only, ...roster } = comparison[role][unit.rosterIndex]!
+      const { only: _only, ...roster } = comparison[role].rosters[unit.rosterIndex]!
       const key = localRosterKey(role)
-      const label = comparison.names[role][unit.rosterIndex] ?? 'Roster'
+      const label = comparison[role].names[unit.rosterIndex] ?? 'Roster'
       return { held: { key, label, catalogueId: roster.catalogueId, roster }, side: rosterUnitSide(roster, key, unit.pickIndex) }
     }
     const attacker = side('attacker', comparison.attackers[pair.row]!)
@@ -538,12 +456,12 @@ export function RosterCombatComparison({
       ) : null}
       <div className="flex flex-wrap items-center gap-3">
         {!running && ready && (problem || (comparison && comparison.completed < total)) ? (
-          <Button variant="outline" onClick={run}>
+          <Button variant="outline" onClick={retry}>
             Retry
           </Button>
         ) : null}
         {running ? (
-          <Button variant="outline" onClick={() => active.current?.abort(new Error('Cancelled. Completed pairings are retained.'))}>
+          <Button variant="outline" onClick={cancel}>
             Cancel
           </Button>
         ) : null}

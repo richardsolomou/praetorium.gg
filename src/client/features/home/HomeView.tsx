@@ -102,10 +102,7 @@ export function HomeView({
         Build a roster
       </Link>
     )
-    const stats =
-      battled && record !== null ? (
-        <HomeRecord userId={me.id} data={record} form={homeForm(finished, me.id)} className="border-y-0" />
-      ) : null
+    const stats = battled && record !== null ? <HomeRecord userId={me.id} data={record} form={homeForm(finished, me.id)} /> : null
     return (
       <main className="w-full">
         <RecordBand name={me.name} returning={mine.length > 0 || rosterCount > 0} stats={stats} />

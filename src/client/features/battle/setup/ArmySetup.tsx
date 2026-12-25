@@ -116,18 +116,20 @@ export function armySummary({ settingUp }: BattleSetup, army: Army) {
     .join(' · ')
 }
 
-export function WarlordToggle({
-  side,
-  army,
-  busy,
-  send,
-}: {
+type WarlordTogglesProps = {
   side: Side
-  army: Army
   /** While another press is worked out, when one more would be ignored. */
   busy: boolean
   send: (command: Command) => void
-}) {
+}
+
+export function WarlordToggles({ side, busy, send }: WarlordTogglesProps) {
+  return side.armies
+    .filter((army) => side.warlordChoices.includes(army.playerId))
+    .map((army) => <WarlordToggle key={army.playerId} side={side} army={army} busy={busy} send={send} />)
+}
+
+function WarlordToggle({ side, army, busy, send }: WarlordTogglesProps & { army: Army }) {
   const unit = army.units.find((candidate) => candidate.warlord)?.name ?? 'Warlord'
   const leads = side.warlord === army.playerId
   return (

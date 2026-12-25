@@ -21,7 +21,7 @@ type Held = HeldBattle<BattleScreen, Copy>
 /** `workspace` is the history a seat's device keeps, and `held` what the next answer can start from. */
 export type BattleAnswer = { screen: BattleScreen; workspace?: BattleWorkspace; held?: Held | null }
 /** `base` is the answer the request starts from. */
-export type BattleRequest = { token: string; owner: string | null; order: number; base: Held | null }
+type BattleRequest = { token: string; owner: string | null; order: number; base: Held | null }
 export type AnsweredBattle =
   | { screen: BattleScreen; marks?: BattleMarks; workspace?: BattleWorkspace; changes?: undefined }
   | { changes: BattleChanges<Copy> }

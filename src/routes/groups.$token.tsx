@@ -1,6 +1,6 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { GroupPage } from '../client/features/groups/GroupPage'
-import { groupPreview, pageHead, previewImage } from '../client/linkPreview'
+import { groupPreview, pageHead, sharedPage } from '../client/linkPreview'
 import {
   groupQuery,
   groupLeagueQuery,
@@ -49,10 +49,7 @@ export const Route = createFileRoute('/groups/$token')({
     const { preview, visibility } = loaderData
     const path = `/groups/${params.token}`
     return pageHead(match.context.origin, {
-      title: preview.title,
-      description: preview.description,
-      path,
-      image: previewImage(path, preview.title),
+      ...sharedPage(preview, path),
       noindex: visibility !== 'public',
     })
   },

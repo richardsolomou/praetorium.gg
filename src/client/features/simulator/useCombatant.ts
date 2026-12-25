@@ -1,6 +1,6 @@
 import { currentStratagemId } from '../../../core/legacyStratagemIds'
 import { useQuery } from '@tanstack/react-query'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { FormatRuleId, OptionalRuleId } from '../../../core/battle'
 import type { RosterPick, VsPick } from '../../../core/roster'
 import { combatAtHealth, lineSurvivors } from '../../../core/combatSurvivors'
@@ -18,9 +18,10 @@ import { useStableValue } from '../../useStableValue'
 import { survivingUnits } from '../rosters/builder/pricePlaceholder'
 import type { KeyedPick } from '../rosters/rosterPicks'
 import { draftModels, pickEditor, usePicks } from '../rosters/builder/usePicks'
-import { attachedHost, attachedUnit, attachmentHost, withoutUnit } from '../../../core/attachedUnits'
+import { attachedHost, attachedUnit, attachmentHost } from '../../../core/attachedUnits'
 import { inactivePicks, joinedHalf, unitPick, unitPicks } from './battleUnits'
-import { restoreWeaponPreferences, storeWeaponPreferences, type PreferenceMember, type StoredWeaponPreferences } from './combatPreferences'
+import { memberEdits, optionPick } from './memberEdits'
+import { useWeaponPreferences } from './useWeaponPreferences'
 
 export type CombatRoster = {
   catalogueId: string
@@ -101,8 +102,6 @@ export function useCombatant(roster?: CombatRoster, initial?: SessionSide | null
         }
       : {},
   )
-  const [initialPreferences] = useState(initial?.preferences ?? {})
-  const [selectedPreferences, setSelectedPreferences] = useState<StoredWeaponPreferences | null>(null)
   const [health, setHealth] = useState<Record<string, { models: number; damage: number }>>({})
   const [allocations, setAllocations] = useState<Record<string, CombatCarrier[]>>({})
   // Which of them a split unit's half is joined by depends on the half chosen.
@@ -269,57 +268,26 @@ export function useCombatant(roster?: CombatRoster, initial?: SessionSide | null
     !price.isError &&
     !sheets.isError,
   )
-  const preferenceMembers = useStableValue<PreferenceMember[]>(
-    [pickIndex, ...attachedUnit(picks.positioned, pickIndex).filter((index) => roster?.battle?.units[index]?.available !== false)].map(
-      (index) => ({
-        identity: identityAt(index),
-        pickIndex: index,
-        profileIds:
-          (index === pickIndex
-            ? sheets.data?.selected
-            : sheets.data?.companions.find((member) => member.pickIndex === index)?.selected
-          )?.profiles.map((profile) => profile.id) ?? [],
-      }),
-    ),
-  )
-  const preferenceKey = JSON.stringify(preferenceMembers)
-  const preferenceRoster = useStableValue([
-    ...picks.picks.map((_, index) => identityOf(index)),
-    ...(roster?.battle?.units ?? []).flatMap((_, index) => (index < picks.picks.length ? [] : [identityOf(index)])),
-  ])
-  const weaponPreferences = useMemo(
-    () => (selectedPreferences ? restoreWeaponPreferences(selectedPreferences, preferenceMembers, ready) : initialPreferences),
-    [selectedPreferences, preferenceMembers, initialPreferences, ready],
-  )
-  // Lets a late update from a unit that has since changed find out that it is stale.
-  const preferenceContext = useRef({ key: preferenceKey, ready })
-  useLayoutEffect(() => {
-    preferenceContext.current = { key: preferenceKey, ready }
-  }, [preferenceKey, ready])
-  const invalidatedPreferences =
-    ready &&
-    selectedPreferences !== null &&
-    preferenceMembers.reduce((count, member) => count + Object.keys(selectedPreferences[member.identity]?.choices ?? {}).length, 0) >
-      Object.keys(weaponPreferences).length
-  const setWeaponPreferences = useCallback(
-    (update: SetStateAction<Record<string, string>>) => {
-      if (!preferenceContext.current.ready || preferenceContext.current.key !== preferenceKey) return
-      setSelectedPreferences((current) => {
-        const identities = new Set(preferenceRoster)
-        const retained = Object.fromEntries(Object.entries(current ?? {}).filter(([key]) => identities.has(key)))
-        const preferences =
-          typeof update === 'function'
-            ? update(current ? restoreWeaponPreferences(current, preferenceMembers) : initialPreferences)
-            : update
-        const next = storeWeaponPreferences(retained, preferenceMembers, preferences)
-        return JSON.stringify(next) === JSON.stringify(current) ? current : next
-      })
-    },
-    [preferenceKey, preferenceMembers, preferenceRoster, initialPreferences],
-  )
-  useEffect(() => {
-    if (ready) setWeaponPreferences((current) => current)
-  }, [ready, setWeaponPreferences])
+  const { weaponPreferences, invalidatedPreferences, setWeaponPreferences } = useWeaponPreferences({
+    members: [
+      pickIndex,
+      ...attachedUnit(picks.positioned, pickIndex).filter((index) => roster?.battle?.units[index]?.available !== false),
+    ].map((index) => ({
+      identity: identityAt(index),
+      pickIndex: index,
+      profileIds:
+        (index === pickIndex
+          ? sheets.data?.selected
+          : sheets.data?.companions.find((member) => member.pickIndex === index)?.selected
+        )?.profiles.map((profile) => profile.id) ?? [],
+    })),
+    identities: [
+      ...picks.picks.map((_, index) => identityOf(index)),
+      ...(roster?.battle?.units ?? []).flatMap((_, index) => (index < picks.picks.length ? [] : [identityOf(index)])),
+    ],
+    initial: initial?.preferences,
+    ready,
+  })
   // Kept while it reads the same, so the matchup worked out from it is not worked out again on every redraw of the page.
   const snapshot = useStableValue(
     !unit || !sheets.data?.selected
@@ -347,6 +315,7 @@ export function useCombatant(roster?: CombatRoster, initial?: SessionSide | null
       ? undefined
       : { catalogueId, entryId, detachmentIds: [...detachmentIds], picks: [...fielded], pickIndex, rules: selectedRules[identity] ?? {} },
   )
+  const sharing = { catalogueId, picks: picks.picks, pickIndex, rules: ruleSelections, preferences: weaponPreferences, detachmentIds }
   return {
     request,
     catalogueId,
@@ -412,94 +381,23 @@ export function useCombatant(roster?: CombatRoster, initial?: SessionSide | null
       picks.allocateKey,
     ),
     selectRosterUnit,
-    removeMember: (index: number) => {
-      if (roster || !ready) return
-      picks.setPicks((current) => {
-        const removed = current[index]
-        if (current.length < 2 || !removed) return current
-        // A combatant is one unit, so whatever the removal leaves standing alone joins the unit that remains.
-        const remaining = withoutUnit(current, removed.key)
-        const host = remaining.find((member) => member.attachedTo === undefined) ?? remaining[0]!
-        return remaining.map((member) =>
-          member.attachedTo === undefined && member !== host ? { ...member, attachedTo: host.key } : member,
-        )
-      })
-    },
+    ...memberEdits({
+      picks,
+      pickIndex,
+      editable: !roster && ready,
+      options: sheets.data?.attachmentOptions,
+      replacements: sheets.data?.attachmentReplacements,
+    }),
     /** What a link needs to reopen this side in the standalone simulator: a saved roster's unit by position, anything else as a lone unit at full strength. */
-    shared: shareable(
-      roster,
-      catalogueId,
-      picks.picks[pickIndex],
-      pickIndex,
-      ruleSelections,
-      weaponPreferences,
-      picks.picks,
-      detachmentIds,
-      unitIndex,
-    ),
+    shared: shareable(roster, { ...sharing, unitIndex }),
     /** What recent simulations keep: `shared`, except that a roster only this simulator holds, such as an unsaved draft, is kept as a lone unit. */
-    remembered: shareable(
-      roster?.saved && 'local' in roster.saved.source ? undefined : roster,
-      catalogueId,
-      picks.picks[pickIndex],
-      pickIndex,
-      ruleSelections,
-      weaponPreferences,
-      picks.picks,
-      detachmentIds,
-    ),
-    addAttachment: (attachmentId: string) => {
-      const option = sheets.data?.attachmentOptions.find((candidate) => candidate.entryId === attachmentId)
-      const host = picks.picks[pickIndex]
-      if (roster || !ready || !option || !host || picks.picks.length >= 8) return
-      const key = picks.allocateKey()
-      // A unit only VS Data defines joins by the VS pick its option carries, as no catalogue tree builds it.
-      const vs = option.vs ? { vs: option.vs } : {}
-      if (option.kind === 'bodyguard') {
-        picks.setPicks((current) =>
-          current.length === 1 && current[0]?.key === host.key
-            ? [
-                { entryId: attachmentId, catalogueId: option.catalogueId, ...vs, key },
-                { ...host, attachedTo: key },
-              ]
-            : current,
-        )
-        return
-      }
-      picks.setPicks((current) =>
-        current.length >= 8 ||
-        current.some((member) => member.entryId === attachmentId) ||
-        !current.some((member) => member.key === host.key)
-          ? current
-          : [...current, { entryId: attachmentId, catalogueId: option.catalogueId, ...vs, attachedTo: host.key, key }],
-      )
-    },
-    replaceAttachment: (index: number, replacementId: string) => {
-      const option = sheets.data?.attachmentReplacements?.[index]?.find((candidate) => candidate.entryId === replacementId)
-      if (roster || !ready || !option) return
-      const member = picks.picks[index]
-      if (!member || member.entryId === replacementId) return
-      const key = picks.allocateKey()
-      picks.setPicks((current) =>
-        current.map((candidate) =>
-          candidate.key === member.key
-            ? {
-                entryId: replacementId,
-                catalogueId: option.catalogueId,
-                ...(option.vs ? { vs: option.vs } : {}),
-                attachedTo: member.attachedTo,
-                key,
-              }
-            : candidate,
-        ),
-      )
-    },
+    remembered: shareable(roster?.saved && 'local' in roster.saved.source ? undefined : roster, sharing),
     /** `vs` is the pick a unit only VS Data defines is fielded by, as the simulator's shelf offers it. */
     selectUnit: (catalogue: string, id: string, vs?: VsPick) => {
       setCatalogueId(catalogue)
       setSelectedRules({})
       const key = picks.allocateKey()
-      const chosen = { entryId: id, catalogueId: catalogue, ...(vs ? { vs } : {}), key }
+      const chosen = { ...optionPick({ entryId: id, catalogueId: catalogue, vs }), key }
       picks.setPicks((current) => {
         const host = current[pickIndex]
         if (!host) return [chosen]
@@ -515,26 +413,28 @@ const NO_DETACHMENTS: readonly string[] = []
 
 export type Combatant = ReturnType<typeof useCombatant>
 
+type Sharing = {
+  catalogueId: string
+  picks: readonly KeyedPick[]
+  pickIndex: number
+  rules: Record<string, number>
+  preferences: Record<string, string>
+  detachmentIds: readonly string[]
+  /** The unit's place in its battle, which only the open simulator keeps: a link opens the list as fielded, whole. */
+  unitIndex?: number
+}
+
 function shareable(
   roster: CombatRoster | undefined,
-  catalogueId: string,
-  pick: KeyedPick | undefined,
-  pickIndex: number,
-  rules: Record<string, number>,
-  preferences: Record<string, string>,
-  picks: readonly KeyedPick[],
-  detachmentIds: readonly string[],
-  /** The unit's place in its battle, which only the open simulator keeps: a link opens the list as fielded, whole. */
-  unitIndex = pickIndex,
+  { catalogueId, picks, pickIndex, rules, preferences, detachmentIds, unitIndex = pickIndex }: Sharing,
 ): SessionSide | null {
+  const pick = picks[pickIndex]
   if (!catalogueId || !pick) return null
   const { key: _key, attachedTo: _attachedTo, note: _note, ...shared } = pick
+  const side = { catalogueId, pick: shared, rules, ...(Object.keys(preferences).length ? { preferences } : {}) }
   if (roster?.saved)
     return {
-      catalogueId,
-      pick: shared,
-      rules,
-      ...(Object.keys(preferences).length ? { preferences } : {}),
+      ...side,
       roster: { ...roster.saved.source, pickIndex, ...(unitIndex === pickIndex ? {} : { unitIndex }) },
     }
   const members = picks.filter((member) => member !== pick && attachedHost(picks, member) === pick)
@@ -543,10 +443,7 @@ function shareable(
     return joined < 0 ? member : { ...member, attachedTo: joined + 1 }
   })
   return {
-    catalogueId,
-    pick: shared,
-    rules,
-    ...(Object.keys(preferences).length ? { preferences } : {}),
+    ...side,
     ...(attached.length ? { attached } : {}),
     ...(detachmentIds.length ? { detachmentIds: [...detachmentIds] } : {}),
   }
