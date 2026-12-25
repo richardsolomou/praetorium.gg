@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.367.1 (2026-12-25)
+
+### Patch Changes
+
+- bee2b7d: [simulator] Abilities that only change how enemy units move, Fall Back, test or hold objectives are no longer listed as not calculated.
+
 ## 0.367.0 (2026-12-25)
 
 ### Minor Changes
