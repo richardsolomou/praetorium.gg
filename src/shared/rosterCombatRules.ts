@@ -917,29 +917,18 @@ const ownRecordFacts = (facts: TextFacts | undefined): TextFacts =>
 
 /** VS Data's record of the Fire Overwatch Stratagem, which shoots as Snap Shooting (Core Rules 15.08 and 15.09). */
 const FIRE_OVERWATCH = 'core.fire-overwatch'
-/**
- * The abilities whose summary gives their unit's Fire Overwatch a better Hit roll that VS Data types in no `coreStratagems`
- * block yet, so the Stratagem says it leaves them out. Remove each once its record states its `hitsOn`.
- */
-const UNTYPED_OVERWATCH_HITS: ReadonlySet<string> = new Set([
-  'astra-militarum.malcador-defender.armoured-defender',
-  'grey-knights.fires-of-purgation.precognicient-volleys-upgrade',
-  'leagues-of-votann.ironkin-steeljacks-with-heavy-volkanite-disintegrators.purge-response',
-  'space-marines.firestrike-servo-turrets.sentinel-protocols-once-per-phase-per-unit',
-  'tau-empire.drone-sentry-turret.sentinel-protocols',
-])
 
 /**
  * What Fire Overwatch does for a unit, as the combat its record, which states none, would give: Snap Shooting on the best
  * Hit roll its members' abilities always give, then each better one a condition the player confirms gives. TITANIC units
  * cannot be its target: the record's `stratagem.target.excludedKeywords`, which a rules version does not compact.
  */
-function overwatchCombat(hits: readonly (OverwatchHit & { by: string })[], leftOut: readonly string[]): CombatFacts {
+function overwatchCombat(hits: readonly (OverwatchHit & { by: string })[]): CombatFacts {
   const always = Math.min(SNAP_SHOOTING.hitsOn, ...hits.flatMap(({ hitsOn, when, more }) => (when || more ? [] : [hitsOn])))
   const label = (hitsOn: number) => (hitsOn === SNAP_SHOOTING.hitsOn ? 'Hits on 6s' : `Hits on ${hitsOn}+`)
   const choices = uniqueBy(
     [
-      { hitsOn: always, label: [label(always), ...leftOut.map((name) => `${name} is not calculated`)].join(' · ') },
+      { hitsOn: always, label: label(always) },
       ...hits
         .filter(({ hitsOn, when, more }) => (when || more) && hitsOn < always)
         .map(({ hitsOn, when, by }) => ({ hitsOn, label: `${when ?? `With ${by}`} · ${label(hitsOn).toLowerCase()}` })),
@@ -1363,13 +1352,6 @@ function rosterCombatRules(
                 .map((hit) => ({ ...hit, by })),
             )
             .toSorted((a, b) => b.hitsOn - a.hitsOn || compareText(a.by, b.by)),
-          held
-            .filter(
-              ({ record }) =>
-                UNTYPED_OVERWATCH_HITS.has(record.slice('ability:'.length)) && !vsRecordFactsOf(loaded, record as VsRuleKey)?.overwatchHits,
-            )
-            .map(({ by }) => by)
-            .toSorted(compareText),
         )
       : undefined
     const stratagemFacts = (id: string) => (id === FIRE_OVERWATCH && overwatch ? { combat: overwatch } : factsOf(id))
