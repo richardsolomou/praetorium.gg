@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.373.1 (2026-12-25)
+
+### Patch Changes
+
+- 42f736e: [simulator] A Stratagem that lets destroyed models fight now shows its line even when the attackers would lose next to nothing.
+
 ## 0.373.0 (2026-12-25)
 
 ### Minor Changes
