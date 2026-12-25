@@ -65,11 +65,8 @@ function price(line: string) {
     : null
 }
 
-/**
- * Also written by BattleBase, New Recruit, Warmind and Praetorium. The app translates its labels, so it is read by structure (the
- * commonest points word, the setup paragraph, line endings and spacing); other tools write only English and are read by name.
- */
-export function fromBattleBaseText(input: string, { setupOptional = false } = {}): TextRoster | null {
+/** The printed lines with one bullet to each and no error notes or wrapped detachment names, and what only an own copy states of its setup. */
+function printedList(input: string, own: boolean) {
   // Some apps paste "•" as "*"; only a counted "*" line is a bullet, since an uncounted one can't be told from a footnote or a heading,
   // so it is reported.
   const starred = /^(\s*)\*\s*(?=\d+x?(?:\s|$))/
@@ -77,9 +74,6 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
   // splits off, or it would read as the Warlord, and it goes under the model as "◦" so it never takes the deeper pieces after it.
   const joinedAfterBullet = /^(\s*)(•\s*\d+x?\s.*?\S)\s{2,}(?:•|\*(?=\s*\d+x?\s+\S))\s*(.+)$/
   const joinedAfterStar = /^(\s*)(•\s*\d+x?\s.*?\S)\s{2,}[•*](?=\s*\d+x?\s+\S)\s*(.+)$/
-  // Praetorium's own copy states what the app's layout can't: a custom budget, a borrowed Force Disposition, and a unit's joins,
-  // transport, book and allegiance.
-  const own = isPraetoriumFamilyText(input)
   let budget: number | undefined
   let borrowedDetachment: string | undefined
   const printedLines = input.replaceAll('\r', '').split('\n')
@@ -121,6 +115,49 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
     if (/^\p{Ll}/u.test(raw[at]!.trim()) && price(raw[at]!.trim())?.bracketed && above && !price(above))
       raw.splice(at - 1, 2, `${above} ${raw[at]!.trim()}`)
   }
+  return { raw, budget, borrowedDetachment }
+}
+
+type Selection = TextRosterUnit['selections'][number]
+
+/** Tells the enhancements, the attachment labels and the Warlord apart, which one line alone cannot. */
+function settleLabels(
+  units: readonly TextRosterUnit[],
+  groups: readonly (readonly TextRosterUnit[])[],
+  labels: ReadonlyMap<TextRosterUnit, readonly { label: string; selection: Selection }[]>,
+  bare: readonly { unit: TextRosterUnit; selection: Selection }[],
+) {
+  // The bodyguard's first label that every unit of its group carries says how each is attached; every other names an enhancement, even
+  // one listed above it.
+  const attachmentLabels = new Set(
+    groups.flatMap((members) => {
+      const carried = members.map((member) => new Set(labels.get(member)?.map(({ label }) => label)))
+      const first = labels.get(members.at(-1)!)?.find(({ label }) => carried.every((held) => held.has(label)))
+      return first ? [first.label] : []
+    }),
+  )
+  for (const [unit, stated] of labels)
+    for (const { label, selection: chosen } of stated) {
+      if (attachmentLabels.has(label)) unit.selections.splice(unit.selections.indexOf(chosen), 1)
+      else chosen.name = `Enhancements: ${chosen.name}`
+    }
+  // The official app counts every piece of wargear, so its one uncounted, unlabelled line is the Warlord.
+  const [warlord] = bare
+  if (warlord && bare.length === 1 && !units.some((unit) => unit.warlord)) {
+    warlord.unit.selections.splice(warlord.unit.selections.indexOf(warlord.selection), 1)
+    warlord.unit.warlord = true
+  }
+}
+
+/**
+ * Also written by BattleBase, New Recruit, Warmind and Praetorium. The app translates its labels, so it is read by structure (the
+ * commonest points word, the setup paragraph, line endings and spacing); other tools write only English and are read by name.
+ */
+export function fromBattleBaseText(input: string, { setupOptional = false } = {}): TextRoster | null {
+  // Praetorium's own copy states what the app's layout can't: a custom budget, a borrowed Force Disposition, and a unit's joins,
+  // transport, book and allegiance.
+  const own = isPraetoriumFamilyText(input)
+  const { raw, budget, borrowedDetachment } = printedList(input, own)
   const lines = raw.map((line) => line.trim())
   const prices = lines.map((line) => (selection.test(line) ? null : price(line)))
   // Units outnumber the title, the battle size and the detachments, so the commonest points word is the one they share.
@@ -208,8 +245,8 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
   // Nothing above the units was read, so each line of it is reported rather than dropped.
   const unread = headless ? lines.slice(firstAt, firstSection).filter((line) => line && !/^[\p{P}\p{S}]+$/u.test(line)) : []
   const groups: TextRosterUnit[][] = []
-  const labels = new Map<TextRosterUnit, { label: string; selection: TextRosterUnit['selections'][number] }[]>()
-  const bare: { unit: TextRosterUnit; selection: TextRosterUnit['selections'][number] }[] = []
+  const labels = new Map<TextRosterUnit, { label: string; selection: Selection }[]>()
+  const bare: { unit: TextRosterUnit; selection: Selection }[] = []
   // Each names the unit it points at, numbered where several share its name.
   const joins = new Map<TextRosterUnit, string>()
   const hosted = new Map<TextRosterUnit, string[]>()
@@ -314,26 +351,7 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
     }
   }
 
-  // The bodyguard's first label that every unit of its group carries says how each is attached; every other names an enhancement, even
-  // one listed above it.
-  const attachmentLabels = new Set(
-    groups.flatMap((members) => {
-      const carried = members.map((member) => new Set(labels.get(member)?.map(({ label }) => label)))
-      const first = labels.get(members.at(-1)!)?.find(({ label }) => carried.every((held) => held.has(label)))
-      return first ? [first.label] : []
-    }),
-  )
-  for (const [unit, stated] of labels)
-    for (const { label, selection: chosen } of stated) {
-      if (attachmentLabels.has(label)) unit.selections.splice(unit.selections.indexOf(chosen), 1)
-      else chosen.name = `Enhancements: ${chosen.name}`
-    }
-  // The official app counts every piece of wargear, so its one uncounted, unlabelled line is the Warlord.
-  const [warlord] = bare
-  if (warlord && bare.length === 1 && !units.some((unit) => unit.warlord)) {
-    warlord.unit.selections.splice(warlord.unit.selections.indexOf(warlord.selection), 1)
-    warlord.unit.warlord = true
-  }
+  settleLabels(units, groups, labels, bare)
   if (own) resolveOwnRelations(units, joins, hosted, embarks)
   attachGroups(units, groups.filter((members) => members.length > 1).map(bodyguardLast))
 

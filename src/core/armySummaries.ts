@@ -3,7 +3,7 @@ import { catalogueEditionId } from './catalogueEdition'
 
 export const ARMY_SUMMARIES_MAX = 500
 
-const fieldedUnitSchema = z.object({
+export const fieldedUnitSchema = z.object({
   entryId: z.string(),
   models: z.number().int().nullable(),
   wargear: z.record(z.string(), z.number()),

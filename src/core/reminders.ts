@@ -324,11 +324,7 @@ export function suggestReminderTimings(description: string): ReminderTiming[] {
       timing: { moment: match[1]?.toLocaleLowerCase() === 'end' ? 'phase-end' : 'phase-start', phase: 'any', turn: 'either' },
     })
   }
-  for (const match of text.matchAll(broadPhasePattern)) {
-    const phase = phaseAt(match[2] ?? '')
-    if (phase) candidates.push({ index: match.index, timing: { moment: 'phase-start', phase, turn: turnAt(match[1]) } })
-  }
-  for (const match of text.matchAll(additionalPhasePattern)) {
+  for (const match of [...text.matchAll(broadPhasePattern), ...text.matchAll(additionalPhasePattern)]) {
     const phase = phaseAt(match[2] ?? '')
     if (phase) candidates.push({ index: match.index, timing: { moment: 'phase-start', phase, turn: turnAt(match[1]) } })
   }

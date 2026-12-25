@@ -1,5 +1,13 @@
 import { GAME_SIZES } from './battleFormat'
-import { addCountedPieces, attachGroups, joinGroup, type AttachedGroup, type TextRoster, type TextRosterUnit } from './textRoster'
+import {
+  addCountedPieces,
+  attachGroups,
+  joinGroup,
+  type AttachedGroup,
+  type TextRoster,
+  type TextRosterUnit,
+  trimmedLines,
+} from './textRoster'
 
 const detachmentHeading = /^#+\s*D[ée]tachements?\s*:?\s*$/i
 const title = /^(.+?)\s+:\s+(.+)$/
@@ -33,10 +41,7 @@ function unitOf(line: string) {
  * Model : wargear" is that model's, "- [Detachment] name" an enhancement, and "|" a leader attached to the unit above.
  */
 export function fromSectionedListText(input: string): TextRoster | null {
-  const lines = input
-    .replaceAll('\r', '')
-    .split('\n')
-    .map((line) => line.trim())
+  const lines = trimmedLines(input)
   const at = lines.findIndex((line) => detachmentHeading.test(line))
   const titled = lines.find(Boolean)?.match(title)
   if (at < 0 || !titled) return null

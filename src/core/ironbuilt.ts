@@ -1,4 +1,4 @@
-import { attachGroups, bodyguardLast, type AttachedGroup, type TextRoster, type TextRosterUnit } from './textRoster'
+import { attachGroups, bodyguardLast, type AttachedGroup, type TextRoster, type TextRosterUnit, trimmedLines } from './textRoster'
 import { printedNumber } from './text'
 
 const frame = /^\+={10,}$/
@@ -11,10 +11,7 @@ const groupLine = /^-{2,}Attached Unit [A-Z]+ \[\d[\d,]* pts\]-*$/
  * each names its models before its "Weapons:" and "Wargear:" lines.
  */
 export function fromIronbuiltText(input: string): TextRoster | null {
-  const lines = input
-    .replaceAll('\r', '')
-    .split('\n')
-    .map((line) => line.trim())
+  const lines = trimmedLines(input)
   const opening = lines.findIndex(Boolean)
   if (!frame.test(lines[opening] ?? '')) return null
   const closing = lines.findIndex((line, at) => at > opening && frame.test(line))

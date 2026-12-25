@@ -25,7 +25,7 @@ export type MissionSelectionKind = (typeof MISSION_SELECTION_KINDS)[number]
  * The first battle round each can be performed, and which earlier places the card rules out: any it ever marked ("not decoyed"), only
  * those where its marker still stands, or none.
  */
-export const MARKER_PLACEMENTS = {
+const MARKER_PLACEMENTS = {
   decoy: { fromRound: 1, excludes: 'ever' },
   triangulate: { fromRound: 2, excludes: 'standing' },
   'extract-intel': { fromRound: 2, excludes: 'standing' },

@@ -99,7 +99,7 @@ function ruledAttack(
   defender: CombatOpponent,
   phase: CombatPhase,
   active: readonly CarriedWeapon[],
-  scopedOptions = false,
+  scopedOptions: boolean,
 ) {
   let rules = attacker.rules ?? []
   let models = attacker.models

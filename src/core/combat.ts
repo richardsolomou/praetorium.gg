@@ -453,7 +453,7 @@ const MAX_COMBAT_WORK = 2_000_000_000
  */
 export type CombatWorkBudget = { each: number; left: number; exhausted?: boolean }
 
-export function convolve(left: Weights, right: Weights) {
+function convolve(left: Weights, right: Weights) {
   const result: Weights = Array.from({ length: left.length + right.length - 1 }, () => 0)
   left.forEach((first, i) => {
     if (first) right.forEach((second, j) => (result[i + j]! += first * second))
@@ -461,7 +461,7 @@ export function convolve(left: Weights, right: Weights) {
   return result
 }
 
-export function diceWeights(expression: DiceExpression | number): Weights {
+function diceWeights(expression: DiceExpression | number): Weights {
   if (typeof expression === 'number') return [...Array.from({ length: expression }, () => 0), 1]
   const face = [0, ...Array.from({ length: expression.sides }, () => 1 / expression.sides)]
   let weights: Weights = [1]
@@ -1339,7 +1339,7 @@ function resolveCombat(
   input: CombatInput,
   layout: Allocation,
   initial: State,
-  models = targetModels(input.target),
+  models: number,
   breakdown?: { weapons: CombatWeaponSteps[]; mortalWounds: number },
   openings?: CombatOpenings,
 ) {
@@ -1620,7 +1620,7 @@ export function calculateCombatSteps(
 function resolveSequence(
   inputs: readonly CombatInput[],
   maxWork: number | CombatWorkBudget,
-  attackModels = targetModels(inputs[0]!.target),
+  attackModels: number,
   afterLosses: readonly (readonly CombatAfterLosses[] | undefined)[] = [],
   resolved?: (state: State, layout: Allocation) => void,
   breakdown?: Parameters<typeof resolveCombat>[4],

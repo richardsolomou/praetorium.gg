@@ -151,6 +151,9 @@ function usedStratagem(command: Command, player: PlayerState | undefined) {
   return key && name ? { key, name } : null
 }
 
+const secondaryIn = (player: PlayerState | undefined, key: string) =>
+  player?.secondaries.find((secondary) => secondary.key === key)?.name ?? 'a secondary'
+
 function describe(
   command: Command,
   after: BattleState,
@@ -165,6 +168,8 @@ function describe(
   const targetName = unarmed(targetId, by) ?? named.get(targetId) ?? 'another player'
   const whose = targetId === by ? 'their' : `${targetName}’s`
   const forTarget = targetId === by ? '' : ` for ${targetName}`
+  const unitName = (key: string) => player?.units.find((unit) => unit.key === key)?.name ?? 'a unit'
+  const secondaryName = (key: string) => secondaryIn(player, key)
 
   switch (command.kind) {
     case 'configure-battle':
@@ -220,7 +225,7 @@ function describe(
     case 'fix-clock':
       return command.minutes ? `Each side has ${command.minutes} minutes on the chess clock` : 'The chess clock has no limit'
     case 'deploy-unit': {
-      const unit = player?.units.find((candidate) => candidate.key === command.unitKey)?.name ?? 'a unit'
+      const unit = unitName(command.unitKey)
       if (targetId === by) return command.deployed ? `${who} put ${unit} on the table` : `${who} held ${unit} in reserve`
       return command.deployed ? `${who} puts ${whose} ${unit} on the table` : `${who} holds ${whose} ${unit} in reserve`
     }
@@ -233,13 +238,13 @@ function describe(
       return `${who} splits ${whose} ${name}: ${first} start in ${transport}, ${(unit?.models ?? first) - first} in the other half`
     }
     case 'pick-unit-grant': {
-      const unit = player?.units.find((candidate) => candidate.key === command.unitKey)?.name ?? 'a unit'
+      const unit = unitName(command.unitKey)
       return command.picked
         ? `${who} picks ${whose} ${unit} for ${command.rule}`
         : `${who} takes back ${command.rule} from ${whose} ${unit}`
     }
     case 'set-unit-formation': {
-      const unit = player?.units.find((candidate) => candidate.key === command.unitKey)?.name ?? 'a unit'
+      const unit = unitName(command.unitKey)
       if (command.formation === 'embarked') {
         const transport = transportLabel(player?.units ?? [], command.transportKey ?? '') ?? 'a transport'
         return `${who} embarks ${whose} ${unit} in ${transport}`
@@ -248,8 +253,7 @@ function describe(
       return `${who} places ${whose} ${unit} in ${titled(command.formation)}`
     }
     case 'use-army-choice': {
-      const unit =
-        command.unitKey === undefined ? null : (player?.units.find((candidate) => candidate.key === command.unitKey)?.name ?? 'a unit')
+      const unit = command.unitKey === undefined ? null : unitName(command.unitKey)
       const usedBy = unit ? `${whose} ${unit}` : `${whose} army`
       const kept = command.alongside ?? []
       const how = command.rolled === undefined ? '' : command.rolled ? ' (rolled)' : ' (chosen)'
@@ -308,7 +312,7 @@ function describe(
     case 'resolve-tactical-hand': {
       const keys = command.keys ?? []
       if (!keys.length) return null
-      const names = keys.map((key) => player?.secondaries.find((candidate) => candidate.key === key)?.name ?? 'a secondary')
+      const names = keys.map(secondaryName)
       return `${who} discards ${names.join(' and ')}${command.gainCp ? ' and gains 1 CP' : ''}${forTarget}`
     }
     case 'use-stratagem': {
@@ -318,8 +322,8 @@ function describe(
         : `${who} uses a stratagem${forTarget}`
     }
     case 'use-new-orders': {
-      const discarded = player?.secondaries.find((secondary) => secondary.key === command.secondaryKey)?.name ?? 'a secondary'
-      const drawn = player?.secondaries.find((secondary) => secondary.key === command.secondary.key)?.name ?? 'a secondary'
+      const discarded = secondaryName(command.secondaryKey)
+      const drawn = secondaryName(command.secondary.key)
       const stratagem = player?.stratagems.find((candidate) => candidate.key === command.stratagemKey)
       return `${who} uses ${targetId === by ? '' : `${whose} `}${stratagem?.name ?? 'New Orders'} for ${command.cp ?? stratagem?.cp ?? 1} CP, discarding ${discarded} and drawing ${drawn}`
     }
@@ -330,8 +334,7 @@ function describe(
     case 'score-settlement': {
       const scores = command.scores.map((score) => {
         if (score.category === 'primary') return `${score.delta} primary VP`
-        const secondary = player?.secondaries.find((candidate) => candidate.key === score.key)
-        return `${score.delta} VP on ${secondary?.name ?? 'a secondary'}`
+        return `${score.delta} VP on ${secondaryName(score.key)}`
       })
       return `${who} settles ${scores.join(', ')}${forTarget}`
     }
@@ -349,13 +352,10 @@ function describe(
       return `${who} requests the next phase${forTarget}`
     case 'cancel-advance':
       return `${who} cancels the phase advance${forTarget}`
-    case 'score-secondary': {
-      const secondary = player?.secondaries.find((candidate) => candidate.key === command.key)
-      return `${who} scores ${command.delta} on ${secondary?.name ?? 'a secondary'}${forTarget}`
-    }
+    case 'score-secondary':
+      return `${who} scores ${command.delta} on ${secondaryName(command.key)}${forTarget}`
     case 'set-secondary-status': {
-      const secondary = player?.secondaries.find((candidate) => candidate.key === command.key)
-      const name = secondary?.name ?? 'a secondary'
+      const name = secondaryName(command.key)
       if (command.status === 'returned') return `${who} puts ${name} back in the deck${forTarget}`
       return `${who} marks ${name} ${command.status}${forTarget}`
     }
@@ -415,7 +415,7 @@ function drawDescription(
   player: PlayerState | undefined,
 ): string {
   const drawn = command.kind === 'draw-secondary' ? [command.secondary] : command.secondaries
-  const names = drawn.map((card) => player?.secondaries.find((secondary) => secondary.key === card.key)?.name ?? 'a secondary')
+  const names = drawn.map((card) => secondaryIn(player, card.key))
   return `${command.kind === 'draw-secondaries' && command.selected ? 'selects' : 'draws'} ${names.join(' and ')}`
 }
 

@@ -103,7 +103,7 @@ export type CombatReading = {
   optionSummaries?: Record<string, string>
 }
 /** A datasheet keeps track of these though they may change no attack. */
-export const namesOptions = (choices: readonly CombatRuleChoice[]) => new Set(choices.flatMap((choice) => choice.option ?? [])).size > 1
+const namesOptions = (choices: readonly CombatRuleChoice[]) => new Set(choices.flatMap((choice) => choice.option ?? [])).size > 1
 
 /** A rule's place in a roster, which its words are judged within. */
 export type CombatRuleJudge = {
@@ -503,7 +503,7 @@ export function combatTargetAdmits(target: CombatTarget | null, keywords: readon
 
 const compiledRule = (rule: CombatRule) => (rule.reading ? rule.reading.compiled : compileCombatRule(rule))
 /** As recorded for its placement where a token stands for its words. */
-export const ruleRoles = (rule: CombatRule) => rule.reading?.roles ?? combatRuleRoles(rule.description)
+const ruleRoles = (rule: CombatRule) => rule.reading?.roles ?? combatRuleRoles(rule.description)
 
 // The simulator's choices, whose numbers saved links keep: combinations of options applied together follow the single ones, smaller first
 // and past VS Data's count since other rules allow more. A one-phase choice reaching both phases is used in the fight under its own
@@ -797,7 +797,7 @@ export type CombatJudging = {
   recipientTarget?: CombatTarget | null
 }
 
-export function combatJudgingOf(description: string): CombatJudging {
+function combatJudgingOf(description: string): CombatJudging {
   if (isOrdersRule(description)) {
     const recipient = ordersRecipient(description)
     return { orders: { target: recipient ? combatRuleTarget(description, recipient) : null }, target: null }
@@ -899,6 +899,24 @@ export function combatRuleDefault(rule: CombatRule) {
         (/^While a friendly /i.test(text) && combatRuleChoices(rule)[0]?.label === 'Active')))
     ? 1
     : 0
+}
+
+/** The held keywords with the granted one, or null where one of them already does as much. */
+function withGrantedKeyword(held: readonly string[], keyword: string): string[] | null {
+  if (held.some((value) => combatTextKey(value) === combatTextKey(keyword))) return null
+  const numbered = combatKeyword(keyword)
+  if (numbered?.amount === undefined || numbered.target) return [...held, keyword]
+  const [low, high] = amountBounds(numbered.amount)
+  const outdone = new Set<string>()
+  for (const value of held) {
+    const previous = combatKeyword(value)
+    if (previous?.kind !== numbered.kind || previous.amount === undefined) continue
+    const [minimum, maximum] = amountBounds(previous.amount)
+    // One held for some targets alone never makes a grant for every target needless, but one it outdoes is gone.
+    if (!previous.target && minimum >= high) return null
+    if (low >= maximum) outdone.add(value)
+  }
+  return [...held.filter((value) => !outdone.has(value)), keyword]
 }
 
 export function combatRuleProfiles(
@@ -1019,7 +1037,6 @@ export function combatRuleProfiles(
             const keyword = effect.keyword
             const existing = values.find((value) => datasheetCharacteristicKind(value.name) === 'keywords')
             const printed = profile.values.find((value) => datasheetCharacteristicKind(value.name) === 'keywords')
-            const held = splitWeaponKeywords(existing?.value)
             // The catalogue may print a granted keyword in its own words, so one it credits to this rule counts by kind.
             if (
               effectRole === role &&
@@ -1028,27 +1045,11 @@ export function combatRuleProfiles(
                 unitAddedKeyword(rule, effect, printed))
             )
               continue
-            const numbered = combatKeyword(keyword)
-            if (held.some((value) => combatTextKey(value) === combatTextKey(keyword))) continue
-            if (numbered?.amount !== undefined && !numbered.target) {
-              const [low, high] = amountBounds(numbered.amount)
-              // One held for some targets alone never makes a grant for every target needless, but one it outdoes is gone.
-              const previous = held.flatMap((value) => {
-                const parsed = combatKeyword(value)
-                return parsed?.kind === numbered.kind && parsed.amount !== undefined
-                  ? [{ value, bounds: amountBounds(parsed.amount), targeted: Boolean(parsed.target) }]
-                  : []
-              })
-              if (previous.some(({ bounds: [minimum], targeted }) => !targeted && minimum >= high)) continue
-              for (const {
-                value,
-                bounds: [, maximum],
-              } of previous)
-                if (low >= maximum) held.splice(held.indexOf(value), 1)
-            }
+            const granted = withGrantedKeyword(splitWeaponKeywords(existing?.value), keyword)
+            if (!granted) continue
             const next = {
               name: existing?.name ?? 'Keywords',
-              value: [...held, keyword].join(', '),
+              value: granted.join(', '),
               baseValue: existing?.baseValue ?? existing?.value ?? '',
               modifiers: [...new Set([...(existing?.modifiers ?? []), rule.name])],
             }
@@ -1396,7 +1397,7 @@ function matchesEffectTarget(effect: CombatRuleEffect, keywords: readonly string
 }
 
 /** No keywords means the attacker is unknown. */
-export function answersAttacker(effect: CombatRuleEffect, attackerKeywords: readonly string[]) {
+function answersAttacker(effect: CombatRuleEffect, attackerKeywords: readonly string[]) {
   if (effect.role !== 'defender' || !effect.attackerKeywords) return true
   const held = attackerKeywords.map(combatTextKey)
   return effect.attackerKeywords.some((phrase) => combatKeywordPhraseMatches(combatTextKey(phrase), held))

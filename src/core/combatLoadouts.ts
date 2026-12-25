@@ -208,7 +208,7 @@ export const insertions = (placed: readonly string[], next: string) =>
  * Every order of up to `EXHAUSTIVE_SEQUENCE`, else one key at a time where it does most; ties keep the earlier order, and undefined means
  * the first order tried cannot be calculated.
  */
-export function bestAttackOrder(keys: readonly string[], score: (order: readonly string[]) => CombatResult | undefined) {
+function bestAttackOrder(keys: readonly string[], score: (order: readonly string[]) => CombatResult | undefined) {
   const strongest = (orders: readonly string[][]) => {
     let best: { order: string[]; result: CombatResult } | undefined
     for (const order of orders) {

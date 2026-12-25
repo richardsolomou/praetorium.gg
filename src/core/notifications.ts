@@ -24,6 +24,9 @@ export const NAMED_UNITS = 3
 
 export const NOT_LEGAL_REASON_MAX = 300
 
+const namedRoster = z.object({ id: token, name: z.string().max(ROSTER_NAME_MAX_LENGTH) })
+const namedRosters = <T extends z.ZodType>(roster: T) => z.array(roster).min(1).max(NAMED_ROSTERS)
+
 export const noticeSubjectSchema = z.union([
   z.object({
     kind: z.literal('battle-created'),
@@ -56,17 +59,7 @@ export const noticeSubjectSchema = z.union([
   /** `count` is every affected list; only the ones it names are kept. */
   z.object({
     kind: z.literal('roster-points-changed'),
-    rosters: z
-      .array(
-        z.object({
-          id: token,
-          name: z.string().max(ROSTER_NAME_MAX_LENGTH),
-          from: z.number().int().nonnegative(),
-          to: z.number().int().nonnegative(),
-        }),
-      )
-      .min(1)
-      .max(NAMED_ROSTERS),
+    rosters: namedRosters(namedRoster.extend({ from: z.number().int().nonnegative(), to: z.number().int().nonnegative() })),
     count: z.number().int().positive(),
   }),
   /**
@@ -75,20 +68,15 @@ export const noticeSubjectSchema = z.union([
    */
   z.object({
     kind: z.literal('roster-units-to-reselect'),
-    rosters: z
-      .array(
-        z.object({
-          id: token,
-          name: z.string().max(ROSTER_NAME_MAX_LENGTH),
-          units: z
-            .array(z.object({ name: z.string().min(1).max(200), count: z.number().int().positive() }))
-            .min(1)
-            .max(NAMED_UNITS),
-          count: z.number().int().positive(),
-        }),
-      )
-      .min(1)
-      .max(NAMED_ROSTERS),
+    rosters: namedRosters(
+      namedRoster.extend({
+        units: z
+          .array(z.object({ name: z.string().min(1).max(200), count: z.number().int().positive() }))
+          .min(1)
+          .max(NAMED_UNITS),
+        count: z.number().int().positive(),
+      }),
+    ),
     count: z.number().int().positive(),
   }),
   /**
@@ -97,10 +85,7 @@ export const noticeSubjectSchema = z.union([
    */
   z.object({
     kind: z.literal('roster-not-legal'),
-    rosters: z
-      .array(z.object({ id: token, name: z.string().max(ROSTER_NAME_MAX_LENGTH), reason: z.string().min(1).max(NOT_LEGAL_REASON_MAX) }))
-      .min(1)
-      .max(NAMED_ROSTERS),
+    rosters: namedRosters(namedRoster.extend({ reason: z.string().min(1).max(NOT_LEGAL_REASON_MAX) })),
     count: z.number().int().positive(),
   }),
 ])

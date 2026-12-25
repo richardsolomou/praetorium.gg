@@ -367,11 +367,8 @@ function sharedDefenceLosses(defender: CombatantSnapshot, groups: readonly Comba
   })
 }
 
-function phaseMatchup(
-  attacker: CombatantSnapshot | null,
-  defender: CombatantSnapshot | null,
-  { preferences, excluded, allocation }: CombatMatchupChoices,
-) {
+/** The defender's groups in the order attacks are allocated to them: Characters last, a wounded group first, then as the player chose. */
+function targetInOrder(defender: CombatantSnapshot | null, allocation: CombatMatchupChoices['allocation']) {
   const built = defender ? combatUnitTarget(defender) : null
   const position = (label: string) => (allocation.includes(label) ? allocation.indexOf(label) : allocation.length)
   const priority = (index: number) => {
@@ -395,6 +392,24 @@ function phaseMatchup(
           },
         }
       : built
+  return { order, labels, target }
+}
+
+const withExtraFeelNoPain = (defences: CombatInput['target'], extra: number | null) => ({
+  ...defences,
+  feelNoPain: extra && (!defences.feelNoPain || extra < defences.feelNoPain) ? extra : defences.feelNoPain,
+  groups: defences.groups.map((group) => ({
+    ...group,
+    ...(extra && group.feelNoPain !== undefined ? { feelNoPain: Math.min(group.feelNoPain ?? 7, extra) } : {}),
+  })),
+})
+
+function phaseMatchup(
+  attacker: CombatantSnapshot | null,
+  defender: CombatantSnapshot | null,
+  { preferences, excluded, allocation }: CombatMatchupChoices,
+) {
+  const { order, labels, target } = targetInOrder(defender, allocation)
   const attackRules = attacker?.rules ?? []
   const defenceRules = defender?.rules ?? []
   const attackerKeywords = attacker ? combatUnitKeywords(attacker) : []
@@ -408,17 +423,6 @@ function phaseMatchup(
   const ruleDefences = { ranged: unitDefences('ranged'), melee: unitDefences('melee') }
   const defencesIn = (phase: CombatPhase, adjustments: CombatAdjustments) =>
     ruleDefences[phase] ? adjustCombatTarget(ruleDefences[phase], adjustments.target ?? {}) : null
-  const withExtraFeelNoPain = (defences: CombatInput['target'], adjustments: CombatAdjustments) => {
-    const extra = adjustments.feelNoPain ?? null
-    return {
-      ...defences,
-      feelNoPain: extra && (!defences.feelNoPain || extra < defences.feelNoPain) ? extra : defences.feelNoPain,
-      groups: defences.groups.map((group) => ({
-        ...group,
-        ...(extra && group.feelNoPain !== undefined ? { feelNoPain: Math.min(group.feelNoPain ?? 7, extra) } : {}),
-      })),
-    }
-  }
   // Attached members scope their options to their own weapons, except single-die re-rolls, which the whole unit shares.
   const targetKeywords = defender ? combatUnitKeywords(defender) : []
   // An effect only some models' weapons take is no option of the whole unit's.
@@ -507,7 +511,7 @@ function phaseMatchup(
     const defences = defencesIn(phase, adjustments)
     if (!attacks || attacker?.allocationRequired || attacker?.companions?.some((member) => member.allocationRequired) || !defences)
       return null
-    const phaseTarget = withExtraFeelNoPain(defences, adjustments)
+    const phaseTarget = withExtraFeelNoPain(defences, adjustments.feelNoPain ?? null)
     const resolvedOptions = options(phase, adjustments)
     return (
       combatAttackInput(attacks[phase], phaseTarget, resolvedOptions, weaponAdjustment(phase, adjustments)) ??
@@ -543,7 +547,7 @@ function phaseMatchup(
     const defences = defencesIn(phase, adjustments)
     return defences
       ? {
-          target: withExtraFeelNoPain(defences, adjustments),
+          target: withExtraFeelNoPain(defences, adjustments.feelNoPain ?? null),
           options: options(phase, adjustments),
           adjustment: weaponAdjustment(phase, adjustments),
         }

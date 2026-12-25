@@ -53,6 +53,12 @@ export type TextRosterUnit = {
   warlord: boolean
 }
 
+export const trimmedLines = (input: string) =>
+  input
+    .replaceAll('\r', '')
+    .split('\n')
+    .map((line) => line.trim())
+
 export function defaultListName(faction: string, points: number | null | undefined) {
   const army = faction.split(' - ').at(-1)?.trim() || 'Imported roster'
   return points === null || points === undefined ? `${army} roster` : `${army} ${points}pts`

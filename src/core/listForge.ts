@@ -1,4 +1,4 @@
-import { attachGroups, bodyguardLast, type AttachedGroup, type TextRoster, type TextRosterUnit } from './textRoster'
+import { attachGroups, bodyguardLast, type AttachedGroup, type TextRoster, type TextRosterUnit, trimmedLines } from './textRoster'
 import { printedNumber } from './text'
 
 const title = /^(.+) \((\d[\d,]*) Points?\)$/i
@@ -109,11 +109,7 @@ export function fromListForgeText(input: string): TextRoster | null {
  * among its items, and "2x Unit:" is two of that unit.
  */
 export function fromListForgeShortText(input: string): TextRoster | null {
-  const lines = input
-    .replaceAll('\r', '')
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean)
+  const lines = trimmedLines(input).filter(Boolean)
   const titled = lines[0]?.match(title)
   const parts = titled ? titled[1]!.split(' - ') : []
   // Some versions group the lines under headings, as "Attached Units:".

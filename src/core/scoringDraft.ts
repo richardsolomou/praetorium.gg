@@ -19,7 +19,7 @@ const MAX_DRAFT_CARDS = 16
 const MAX_DRAFT_AWARDS = 16
 
 /** How many times each payout was pressed, keyed by card. */
-export const scoringDraftAnswersSchema = z
+const scoringDraftAnswersSchema = z
   .record(z.string().min(1).max(128), z.array(z.number().int().min(0).max(100)).max(MAX_DRAFT_AWARDS))
   .refine((answers) => Object.keys(answers).length <= MAX_DRAFT_CARDS, 'too many cards')
 

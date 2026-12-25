@@ -85,7 +85,7 @@ const answer = (known: boolean): Answer => (known ? 'in' : 'missing')
  */
 export function battleSetupStanding(
   state: BattleState,
-  { dealRefusal = null, missions = [] }: { dealRefusal?: Refusal | null; missions?: readonly (SetupMission | null)[] } = {},
+  { dealRefusal = null, missions = [] }: { dealRefusal?: Refusal | null; missions?: readonly (SetupMission | null)[] },
 ): BattleSetupStanding {
   const opener = state.players[0]?.id
   const accepts = (command: Command) => opener !== undefined && commandRefusal(state, opener, command) === null

@@ -1,3 +1,4 @@
+import { bareBookId } from './bareBookId'
 import { z } from 'zod'
 import { vsPickSchema } from './commands'
 import { fnv1a64 } from './fnv1a64'
@@ -66,9 +67,9 @@ const sortedKeys = (value: unknown): unknown =>
  * pick as `currentRosterIds` or `historyList` gives it.
  */
 export function savedPickKey(context: PickContext, pick: RosterPick) {
-  const book = bookOf(context.catalogueId)
+  const book = bareBookId(context.catalogueId)
   // Spellings that build alike key alike: an allied book that is the list's own, a toggle off, an empty record.
-  const allied = pick.catalogueId && bookOf(pick.catalogueId) !== book ? bookOf(pick.catalogueId) : null
+  const allied = pick.catalogueId && bareBookId(pick.catalogueId) !== book ? bareBookId(pick.catalogueId) : null
   const toggles = Object.fromEntries(Object.entries(pick.toggles ?? {}).filter(([, on]) => on))
   const filled = <T extends object>(value: T | undefined) => (value && Object.keys(value).length ? value : null)
   return fnv1a64(
@@ -90,8 +91,6 @@ export function savedPickKey(context: PickContext, pick: RosterPick) {
     ),
   )
 }
-
-const bookOf = (catalogueId: string) => catalogueId.slice(catalogueId.indexOf('~') + 1)
 
 /** Its own `vs`, else the translation it was served. */
 export function withHeldVs<T extends RosterPick>({ translatedVs, ...pick }: T): Omit<T, 'translatedVs'> {

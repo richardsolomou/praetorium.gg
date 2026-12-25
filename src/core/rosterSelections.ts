@@ -17,12 +17,6 @@ export function unavailableRosterSelections(
     choices: readonly OfferedChoice[]
     toggles: readonly { key: string }[]
   }[],
-  resolveOption?: (pickIndex: number, key: string, optionId: string) => { key: string; optionId: string } | null,
-  /**
-   * True for a group left with one option it must take, as the Thunderhawk's Hellstrike missile battery, which is no choice
-   * to make.
-   */
-  fielded?: (pickIndex: number, key: string, optionId: string) => boolean,
 ): UnavailableSelection[] {
   const byKey = new Map(units.map((unit) => [unit.key, unit]))
   return picks.flatMap((pick, pickIndex) => {
@@ -37,16 +31,11 @@ export function unavailableRosterSelections(
     if (!unit) return [problem('datasheet')]
     const choices = new Map(unit.choices.map((choice) => [choice.key, new Set(choice.options?.map((option) => option.id))]))
     const toggles = new Set(unit.toggles.map((toggle) => toggle.key))
-    const hasOption = (key: string, optionId: string) => {
-      const resolved = resolveOption?.(pickIndex, key, optionId)
-      return choices.get(resolved?.key ?? key)?.has(resolved?.optionId ?? optionId)
-    }
+    const hasOption = (key: string, optionId: string) => choices.get(key)?.has(optionId)
     const applied = <V>(entries: Record<string, V> | undefined) =>
       Object.entries(entries ?? {}).filter(([key]) => !rememberedUnderAnotherOption(key, unit.choices))
     return [
-      ...applied(pick.choices).flatMap(([key, id]) =>
-        id === '' || hasOption(key, id) || (!choices.has(key) && fielded?.(pickIndex, key, id)) ? [] : [problem('choice', key, id)],
-      ),
+      ...applied(pick.choices).flatMap(([key, id]) => (id === '' || hasOption(key, id) ? [] : [problem('choice', key, id)])),
       ...applied(pick.spreads).flatMap(([key, counts]) =>
         Object.entries(counts).flatMap(([id, count]) => (count === 0 || hasOption(key, id) ? [] : [problem('spread', key, id)])),
       ),

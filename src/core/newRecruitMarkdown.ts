@@ -1,6 +1,6 @@
 import { newRecruitUnits } from './newRecruit'
 import { printedNumber } from './text'
-import type { TextRoster } from './textRoster'
+import { trimmedLines, type TextRoster } from './textRoster'
 
 const unitLine = /^(.+?)\s+\[(\d[\d,]*)\s*pts?\](?::\s*(.*))?$/i
 const bullet = /^[•*]\s*/
@@ -11,10 +11,7 @@ const cost = /\s*\[\d[\d,]*\s*pts?\]/gi
  * than model lines states the models.
  */
 export function fromNewRecruitMarkdown(input: string): TextRoster | null {
-  const lines = input
-    .replaceAll('\r', '')
-    .split('\n')
-    .map((line) => line.trim())
+  const lines = trimmedLines(input)
   // The title is "<faction> - <list name> - [1995 pts]", where the faction's own name is hyphenated the same way. It
   // alone marks an export copied without its headings.
   const title = lines.find(Boolean)?.match(/^(.+?)\s+-\s+\[(\d[\d,]*)\s*pts?\]$/i)

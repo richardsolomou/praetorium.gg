@@ -54,9 +54,9 @@ export function armyPickShown(
   return savedBattleChoice(choice, active ?? latestRoundPicks(uses, rule).slice(-choice.limit))
 }
 
-/** With `unitKey`, that one unit's uses rather than the army's. */
-export const choiceUsesOf = (uses: readonly ArmyChoiceUse[], rule: string, unitKey?: string) =>
-  uses.filter((use) => use.rule === rule && use.unitKey === unitKey)
+/** The army's own, never one unit's. */
+export const choiceUsesOf = (uses: readonly ArmyChoiceUse[], rule: string) =>
+  uses.filter((use) => use.rule === rule && use.unitKey === undefined)
 
 /**
  * One line can stand for several units, as a squad and its destroyed leader: each round reads the unit that recorded last,

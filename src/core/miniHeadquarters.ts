@@ -1,5 +1,13 @@
 import { GAME_SIZES } from './battleFormat'
-import { addCountedPieces, attachGroups, joinGroup, type AttachedGroup, type TextRoster, type TextRosterUnit } from './textRoster'
+import {
+  addCountedPieces,
+  attachGroups,
+  joinGroup,
+  type AttachedGroup,
+  type TextRoster,
+  type TextRosterUnit,
+  trimmedLines,
+} from './textRoster'
 
 const field = (label: string) => new RegExp(`^${label}\\s*:\\s*(.*)$`, 'i')
 const faction = field('Factions utilisées')
@@ -20,10 +28,7 @@ const labelled = /^[^:]{2,40}\s:\s?/
  * translations.
  */
 export function fromMiniHeadquartersText(input: string): TextRoster | null {
-  const lines = input
-    .replaceAll('\r', '')
-    .split('\n')
-    .map((line) => line.trim())
+  const lines = trimmedLines(input)
   const factionLine = lines.find((line) => faction.test(line))
   if (!factionLine || !lines.some((line) => unitLine.test(line))) return null
 

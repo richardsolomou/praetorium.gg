@@ -338,7 +338,7 @@ export function resolveShootingType(
   targetKeywords: readonly string[],
   preferences: Readonly<Record<string, string>>,
   /** A type of its own that every weapon fires in. */
-  snapShooting = false,
+  snapShooting: boolean,
 ): { types: ShootingType[]; chosen: ShootingType } {
   if (snapShooting) return { types: ['normal'], chosen: 'normal' }
   const carried = members.flatMap(({ sheet, carriers }) =>
@@ -364,27 +364,16 @@ export const shootingTypeChoice = (types: readonly ShootingType[], chosen: Shoot
   options: types.map((type) => ({ value: type, label: SHOOTING_TYPES[type] })),
 })
 
-export function combatPlan(
-  sheet: Datasheet,
-  carriers: readonly CombatCarrier[],
-  targetKeywords: readonly string[],
-  phase: CombatPhase,
-  preferences: Readonly<Record<string, string>> = {},
-  excluded: ReadonlySet<string> = new Set(),
-  shootingType: ShootingType = 'normal',
-) {
-  const counts = new Map<string, number>()
-  const choices: CombatWeaponChoice[] = []
-  const errors: string[] = []
-  // Its Hunter targets are written one way whichever source printed it.
-  const optionOf = (profile: Profile) => ({ value: profile.id, label: printedWeaponName(profile.name) })
-  const asOption = (entry: { profile: Profile } | undefined) => entry && optionOf(entry.profile)
-  const choose = (key: string, label: string, options: CombatWeaponChoice['options'], fallback = options[0]) => {
-    const selected = options.find((option) => option.value === preferences[key]) ?? fallback
-    if (selected && options.length > 1) choices.push({ key, label, options, value: selected.value })
-    return selected?.value
-  }
-  const selectedSheet = {
+type Choose = (
+  key: string,
+  label: string,
+  options: CombatWeaponChoice['options'],
+  fallback?: CombatWeaponChoice['options'][number],
+) => string | undefined
+
+/** The sheet whose weapons keep one of each set of alternative abilities, as the player chose. */
+function withChosenAbilities(sheet: Datasheet, targetKeywords: readonly string[], phase: CombatPhase, choose: Choose): Datasheet {
+  return {
     ...sheet,
     profiles: sheet.profiles.map((profile) => ({
       ...profile,
@@ -415,7 +404,29 @@ export function combatPlan(
       }),
     })),
   }
-  const profiles = combatWeapons(selectedSheet, targetKeywords, phase)
+}
+
+export function combatPlan(
+  sheet: Datasheet,
+  carriers: readonly CombatCarrier[],
+  targetKeywords: readonly string[],
+  phase: CombatPhase,
+  preferences: Readonly<Record<string, string>> = {},
+  excluded: ReadonlySet<string> = new Set(),
+  shootingType: ShootingType = 'normal',
+) {
+  const counts = new Map<string, number>()
+  const choices: CombatWeaponChoice[] = []
+  const errors: string[] = []
+  // Its Hunter targets are written one way whichever source printed it.
+  const optionOf = (profile: Profile) => ({ value: profile.id, label: printedWeaponName(profile.name) })
+  const asOption = (entry: { profile: Profile } | undefined) => entry && optionOf(entry.profile)
+  const choose: Choose = (key, label, options, fallback = options[0]) => {
+    const selected = options.find((option) => option.value === preferences[key]) ?? fallback
+    if (selected && options.length > 1) choices.push({ key, label, options, value: selected.value })
+    return selected?.value
+  }
+  const profiles = combatWeapons(withChosenAbilities(sheet, targetKeywords, phase, choose), targetKeywords, phase)
   const unrestricted = namesMonsterOrVehicle(sheet.keywords)
   const accounted = new Map<string, number>()
   const idleModes = new Set<string>()
