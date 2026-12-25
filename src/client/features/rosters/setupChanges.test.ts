@@ -60,3 +60,12 @@ it.each([
 ])('saves at once only when a change costs the list nothing: %s', (_case, checked, saves) => {
   expect(savesWithoutReview(checked)).toBe(saves)
 })
+
+it('reviews an empty list only for a borrowed disposition it can no longer pay for', () => {
+  const empty = (after: object) => {
+    const checked = review({ limit: 1000, after })
+    return { ...checked, source: { ...checked.source, picks: [] }, candidate: { ...checked.candidate, picks: [] } }
+  }
+  expect(savesWithoutReview(empty(illegal))).toBe(true)
+  expect(savesWithoutReview(empty({ borrowedError: 'This combination costs 4 DP' }))).toBe(false)
+})

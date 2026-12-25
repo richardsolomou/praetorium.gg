@@ -110,7 +110,8 @@ const carried = (unit: RosterSetupReview['before']['units'][number]) => [
  * illegal, over budget or unchecked that was not before.
  */
 export function savesWithoutReview({ source, candidate, before, after }: RosterSetupReview) {
-  if (!source.picks.length) return true
+  // An empty list has no units to lose or break, only a borrowed disposition it can no longer pay for.
+  if (!source.picks.length) return !after.borrowedError || after.borrowedError === before.borrowedError
   if (JSON.stringify(source.picks) !== JSON.stringify(candidate.picks)) return false
   // A detachment can give a unit an Enhancement of its own, which no pick holds.
   const held = new Map(after.units.map((unit) => [unit.key, new Set(carried(unit))]))
