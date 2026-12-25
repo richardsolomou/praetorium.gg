@@ -242,7 +242,7 @@ describe('grouping', () => {
     [...container.querySelectorAll('h3 > button')].map((heading) => {
       const group = heading.parentElement?.parentElement
       const lists = [...(group?.querySelectorAll('[data-roster]') ?? [])].map((row) => row.getAttribute('data-roster'))
-      return `${heading.textContent?.trim()}: ${lists.toSorted().join(', ')}`
+      return `${heading.textContent?.trim()}: ${lists.toSorted((left, right) => String(left).localeCompare(String(right))).join(', ')}`
     })
 
   it.each<{ grouping: RosterGrouping; groups: string[] }>([
