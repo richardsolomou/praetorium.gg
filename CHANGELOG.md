@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.368.0 (2026-12-25)
+
+### Minor Changes
+
+- b1089c8: [rosters] See what a Combat Patrol's rules do: its Enhancements, army rules, Detachment rules, Stratagems and unit abilities, in your list, in a battle and in print.
+- 75c7726: [simulator] Units that can only be targeted from close by, such as Voidweavers, take no shooting from a range beyond their limit, and mortal wounds rolled around a target, such as the Stormsword's Concussive Wave, count the target's own roll.
+
 ## 0.367.1 (2026-12-25)
 
 ### Patch Changes
