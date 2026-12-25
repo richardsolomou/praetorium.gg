@@ -1390,7 +1390,8 @@ async function builtSimulation(
       units: defender.units,
       ...(defender.nearby.length ? { nearby: defender.nearby } : {}),
       models: matchup.target?.target?.groups.reduce((total, group) => total + group.models, 0) ?? 0,
-      ...ruleSummary(defender, attacker, adjustments, { refused: refusedRetaliations }),
+      // A refused melee gives no figure for a rule that fights back, so none of them reads as calculated.
+      ...ruleSummary(defender, attacker, adjustments, fight.status === 'refused' ? undefined : { refused: refusedRetaliations }),
     },
     ...(ignoredModifiers.length ? { ignoredModifiers } : {}),
     shooting,
