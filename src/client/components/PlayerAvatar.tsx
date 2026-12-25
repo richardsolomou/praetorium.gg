@@ -16,7 +16,9 @@ export function PlayerAvatar({ name, image, className = 'size-9' }: { name: stri
       {image && image !== brokenImage ? (
         <img src={image} alt="" className="size-full object-cover" onError={() => setBrokenImage(image)} />
       ) : (
-        <span>{name.trim().charAt(0) || '?'}</span>
+        // The first code point: half of one can't be sent as UTF-8, so the browser's first render would differ from the page.
+        // Not the first grapheme, which a server and a browser with different Unicode data can split differently.
+        <span>{Array.from(name.trim())[0] ?? '?'}</span>
       )}
     </span>
   )
