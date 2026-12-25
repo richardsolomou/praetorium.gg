@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.370.2 (2026-12-25)
+
+### Patch Changes
+
+- 6c94f6f: [app] A player whose name starts with an emoji no longer has a broken character in their circle, and pages that show them no longer flash as they load.
+
 ## 0.370.1 (2026-12-25)
 
 ### Patch Changes
