@@ -15,8 +15,8 @@ it('leaves a new roster request out of the friends and public views', () => {
   expect(validate({ new: true, view: 'public' })).toEqual({ view: 'public' })
 })
 
-it('keeps source, faction and tournament placing filters in Discover', () => {
-  const search = { view: 'discover', source: 'played,tournament', faction: 'orks', placing: 1 }
+it('keeps source, faction and tournament record filters in Discover', () => {
+  const search = { view: 'discover', source: 'played,tournament', faction: 'orks', record: 'undefeated' }
   expect(validate(search)).toEqual(search)
 })
 

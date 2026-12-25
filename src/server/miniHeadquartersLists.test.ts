@@ -49,7 +49,7 @@ it('reads each army list as text under its player and faction label', () => {
   ])
 })
 
-it('backfills larger events without putting deeper finishes in the field older refreshers read', async () => {
+it('adds the rest of an event cached with only its first places, keeping the links it had', async () => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'mini-headquarters-lists-'))
   const slug = 'gt-2026-07-12'
   const cache = path.join(directory, 'miniheadquarters')
@@ -81,14 +81,11 @@ it('backfills larger events without putting deeper finishes in the field older r
     )
     const stored = JSON.parse(await fs.readFile(cacheFile, 'utf8')) as {
       players: { ranking: number; list: string }[]
-      extraPlacings: { ranking: number }[]
     }
     expect(loaded.failure).toBeNull()
-    expect(loaded.events[0]?.players.map(({ ranking }) => ranking)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
-    expect(stored.players.map(({ ranking }) => ranking)).toEqual([1, 2, 3, 4])
+    expect(loaded.events[0]?.players.map(({ ranking }) => ranking)).toEqual(Array.from({ length: 16 }, (_, index) => index + 1))
     expect(stored.players[0]).toEqual(original)
-    expect(stored.extraPlacings.map(({ ranking }) => ranking)).toEqual([5, 6, 7, 8, 9, 10])
-    expect(written).toContain('List 10')
+    expect(written).toEqual(Array.from({ length: 15 }, (_, index) => `List ${index + 2}`))
   } finally {
     fetch.mockRestore()
   }

@@ -13,7 +13,7 @@ const tournamentListsSchema = z.object({
   detachment: facetSchema,
   unit: facetSchema,
   disposition: facetSchema,
-  placing: facetSchema,
+  record: facetSchema,
   players: facetSchema,
   legality: facetSchema,
   after: z.string().max(64).nullable().default(null),

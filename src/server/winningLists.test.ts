@@ -16,8 +16,14 @@ import {
 import { ROSTER_DISCOVERY_PAGE_SIZE } from '../core/rosterDiscovery'
 import { tournamentDiscoveryPage } from './tournamentDiscoveryPage'
 import { tournamentDiscoverySchema } from '../core/tournamentDiscovery'
-import { importListhammerSnapshot, stageListhammerSnapshot } from './listhammerLists'
+import { factionPage } from './listhammerLists.fixtures'
 import { vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
+
+// The pauses between requests are real time the tests have no use for.
+vi.mock(import('node:timers/promises'), async (original) => ({
+  ...(await original()),
+  setTimeout: (async () => undefined) as unknown as typeof import('node:timers/promises').setTimeout,
+}))
 
 const list = (
   id: string,
@@ -44,7 +50,6 @@ const list = (
   points: 2000,
   reportedPoints: 2000,
   problem,
-  placing: 1,
   record: 'W5 L0 D0',
   event: { name: 'GT', url: null, date: '2026-11-07', rounds: 5, players: 40, source: '40kstats' },
 })
@@ -71,130 +76,63 @@ it('counts only lists legal today, so a points rise never marks units from lists
   expect(unitCounts(lists, '470a-6daa-9014-12df')).toEqual({ lists: 1, units: { sammael: 1 } })
 })
 
-it('pages through tenth-place lists in Discover without including them in the top-four sample', () => {
+it('shows every record in Discover, best first, while counting units in top finishes only', () => {
   const faction = '470a-6daa-9014-12df'
   const winner = list('winner', faction, ['outriders'])
-  const tenth = { ...list('tenth', faction, ['sammael']), placing: 10 }
-  const tinyEvent = { ...winner, id: 'tiny-event', event: { ...winner.event, players: 8 } }
-  const lists = [winner, tenth, tinyEvent]
-  const filter = tournamentDiscoverySchema.parse({ before: { date: '2026-11-07', placing: 10, id: 'before' } })
+  const beaten = { ...list('beaten', faction, ['sammael']), record: 'W1 L4 D0' }
+  const smallEvent = { ...winner, id: 'small-event', event: { ...winner.event, players: 8 } }
+  const lists = [beaten, winner, smallEvent]
+  const ids = (asked: object) => tournamentDiscoveryPage(lists, new Map(), tournamentDiscoverySchema.parse(asked)).lists.map(({ id }) => id)
 
-  expect(tournamentDiscoveryPage(lists, new Map(), filter).lists.map(({ id }) => id)).toEqual(['tenth'])
+  expect(ids({})).toEqual(['small-event', 'winner', 'beaten'])
+  expect(ids({ record: { in: ['more-losses'], out: [] } })).toEqual(['beaten'])
   expect(unitCounts(lists, faction)).toEqual({ lists: 1, units: { outriders: 1 } })
 })
 
-it('imports tenth-place roster text at 16 players and keeps a smaller event to four', async () => {
-  const event = (player_count: number) => ({
-    eventId: `event-${player_count}`,
-    name: `Event ${player_count}`,
-    url: `https://www.bestcoastpairings.com/event/event-${player_count}`,
-    date: '2026-11-07',
-    rounds: 5,
-    player_count,
-    players: [4, 10, 11].map((ranking) => ({
-      id: `list-${player_count}-${ranking}`,
-      ranking,
-      record: 'W3 L2 D0',
-      text: `Roster ${player_count}-${ranking}`,
-    })),
-  })
-  const texts = new Map<string, string>()
-  const imported = await importListhammerSnapshot([event(15), event(16)], async (id, text) => {
-    texts.set(id, text)
-  })
-
-  expect(imported.map(({ source, players }) => [source, players.map(({ ranking, list: listId }) => [ranking, texts.get(listId)])])).toEqual(
-    [
-      ['listhammer', [[4, 'Roster 15-4']]],
-      [
-        'listhammer',
-        [
-          [4, 'Roster 16-4'],
-          [10, 'Roster 16-10'],
-        ],
-      ],
-    ],
-  )
-})
-
-it('keeps the existing link for a finish covered by two sources and adds a tenth-place list', async () => {
+it('adds the lists only Listhammer has and keeps the existing link for one two sources published', async () => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'winning-lists-'))
   const id = '79bd96d67c746de718c92002c798f0ce'
-  const url = 'https://www.bestcoastpairings.com/event/gt'
-  const event = { eventId: 'gt', name: 'GT', date: new Date().toISOString().slice(0, 10), url, rounds: 5, player_count: 16 }
-  const record = 'W3 L2 D0'
+  const event = { name: 'GT', date: new Date().toISOString().slice(0, 10), rounds: 5, player_count: 16 }
+  const url = 'https://www.bestcoastpairings.com/event/aB1BPLPfmcjU'
+  const text = 'Army (2000 points)\nNecrons\nAwakened Dynasty\nOverlord\n10x Immortals with gauss blasters\nDoomsday Ark'
   await fs.mkdir(path.join(directory, 'lists'))
-  await fs.writeFile(path.join(directory, 'lists', `${id}.txt`), 'Existing roster text')
-  const remote = new Map<string, Uint8Array>()
-  const objects = {
-    get: async (key: string) => remote.get(key) ?? null,
-    put: async (key: string, value: Uint8Array) => {
-      remote.set(key, value)
-    },
-    list: async (prefix: string) => [...remote.keys()].filter((key) => key.startsWith(prefix)),
-  }
-  await stageListhammerSnapshot(
-    JSON.stringify([
-      {
-        ...event,
-        players: [
-          { id: 'existing', ranking: 4, record: '3–2', text: 'Existing roster text' },
-          { id: 'new', ranking: 10, record, text: 'Tenth-place roster text' },
-        ],
-      },
-      {
-        ...event,
-        eventId: 'old-gt',
-        url: 'https://www.bestcoastpairings.com/event/old-gt',
-        date: '2025-01-01',
-        players: [{ id: 'old', ranking: 1, record, text: 'Old roster text' }],
-      },
-    ]),
-    objects,
-  )
+  await fs.writeFile(path.join(directory, 'lists', `${id}.txt`), text)
+  const row = (listId: string, listText: string) => ({
+    eventId: 'aB1BPLPfmcjU',
+    eventUid: 'a7ed08176ce69032fb',
+    eventName: 'GT',
+    startDate: event.date,
+    numberOfRounds: 5,
+    numberOfPlayers: 16,
+    listId,
+    listText,
+    wins: 4,
+    losses: 1,
+    draws: 0,
+  })
+  const found = [row('same', text.replaceAll('\n', '\r\n\r\n')), row('new', 'Another player’s Orks, with the same record')]
   const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-    const requestedUrl = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
-    if (requestedUrl.endsWith('/topfour.json')) return Response.json([{ ...event, players: [{ ranking: 4, record, list: id }] }])
-    if (requestedUrl.startsWith('https://miniheadquarters.com/')) return new Response('<html></html>')
-    throw new Error(`Unexpected request for ${requestedUrl}`)
+    const requested = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)
+    if (requested.pathname.endsWith('/topfour.json'))
+      return Response.json([{ ...event, eventId: 'gt', url, players: [{ ranking: 4, record: 'W4 L1 D0', list: id }] }])
+    if (requested.host === 'miniheadquarters.com') return new Response('<html></html>')
+    if (requested.pathname.startsWith('/factions/')) return new Response(factionPage(found))
+    throw new Error(`Unexpected request for ${requested.href}`)
   })
   try {
-    await refreshWinningLists(directory, objects, { publish: true })
+    await refreshWinningLists(directory)
     const files = await fs.readdir(path.join(directory, 'lists'))
-    const { id: _, placing: __, record: ___, event: ____, ...verdict } = list(id, 'x', [])
+    const { id: _, record: __, event: ___, ...verdict } = list(id, 'x', [])
     const verdicts = Object.fromEntries(files.map((file) => [file.slice(0, -4), verdict]))
-    await fs.writeFile(path.join(directory, 'verdicts.json'), JSON.stringify({ revision: 'r', lists: verdicts }))
+    const sources = async (lists: object) => {
+      await fs.writeFile(path.join(directory, 'verdicts.json'), JSON.stringify({ revision: 'r', lists }))
+      return (await finishedLists(directory))?.lists.map((entry) => entry.event.source).toSorted()
+    }
 
-    const finished = await finishedLists(directory)
-    expect(finished?.lists.map(({ placing, event: placingEvent }) => [placing, placingEvent.source])).toEqual([
-      [4, '40kstats'],
-      [10, 'listhammer'],
-    ])
-    expect(finished?.topFour.map((entry) => entry.id)).toEqual([id])
-    expect(await objects.list('listhammer-input/')).toHaveLength(1)
-    const compatibilityEntries = JSON.parse(new TextDecoder().decode(remote.get('events.json'))) as {
-      players: { list: string; ranking: number }[]
-    }[]
-    expect(compatibilityEntries.flatMap((entry) => entry.players.map((player) => [player.ranking, player.list]))).toEqual([[4, id]])
-
-    await fs.writeFile(path.join(directory, 'verdicts.json'), JSON.stringify({ revision: 'r', lists: { ...verdicts, [id]: null } }))
-    const withFallback = await finishedLists(directory)
-    expect(withFallback?.lists.map(({ placing, event: placingEvent }) => [placing, placingEvent.source])).toEqual([
-      [4, 'listhammer'],
-      [10, 'listhammer'],
-    ])
-
-    // The staged snapshot must repair a roster missing from a manifest written before the import marker.
-    const tenth = finished?.lists.find(({ placing }) => placing === 10)
-    if (!tenth) throw new Error('Expected the tenth-place roster to be cached')
-    const rosterKey = `lists/${tenth.id}.txt`
-    const published = JSON.parse(new TextDecoder().decode(remote.get('manifest.json'))) as { files: Record<string, string> }
-    delete published.files[rosterKey]
-    remote.set('manifest.json', new TextEncoder().encode(JSON.stringify(published)))
-    remote.delete(rosterKey)
-    const fresh = await fs.mkdtemp(path.join(os.tmpdir(), 'winning-lists-recovery-'))
-    await refreshWinningLists(fresh, objects, { publish: true })
-    expect(await fs.readFile(path.join(fresh, rosterKey), 'utf8')).toBe('Tenth-place roster text')
+    expect(files).toHaveLength(3)
+    expect(await sources(verdicts)).toEqual(['40kstats', 'listhammer'])
+    // The other source's copy stands in when the first no longer imports.
+    expect(await sources({ ...verdicts, [id]: null })).toEqual(['listhammer', 'listhammer'])
   } finally {
     fetch.mockRestore()
   }
@@ -246,32 +184,32 @@ it('ranks datasheets by how many lists field them and sizes by how often they ar
 it('shows a list placed at two events once, at the newer one', async () => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'winning-lists-'))
   const id = '79bd96d67c746de718c92002c798f0ce'
-  const placing = (eventId: string, date: string, ranking: number) => ({
+  const finish = (eventId: string, date: string, record: string) => ({
     eventId,
     name: eventId,
     date,
-    players: [{ ranking, record: 'W4 L1 D0', list: id }],
+    players: [{ record, list: id }],
     source: '40kstats',
   })
-  const { id: _, placing: __, record: ___, event: ____, ...verdict } = list(id, 'x', [])
+  const { id: _, record: __, event: ___, ...verdict } = list(id, 'x', [])
   await fs.writeFile(
-    path.join(directory, 'events.json'),
-    JSON.stringify([{ ...placing('newer', '2026-11-14', 10), player_count: 16 }, placing('older', '2026-11-07', 2)]),
+    path.join(directory, 'tournament-events.json'),
+    JSON.stringify([finish('newer', '2026-11-14', 'W1 L4 D0'), finish('older', '2026-11-07', 'W4 L1 D0')]),
   )
   await fs.writeFile(path.join(directory, 'verdicts.json'), JSON.stringify({ revision: 'r', lists: { [id]: verdict } }))
 
   const imported = await importableLists(directory, 'r')
   expect(imported?.lists.map(({ event }) => event.name)).toEqual(['newer'])
-  expect(imported?.topFour.map(({ event }) => event.name)).toEqual(['older'])
+  expect(imported?.topFinishes.map(({ event }) => event.name)).toEqual(['older'])
 })
 
 it("reads the last finished import's lists while a newer revision's import is part way through", async () => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'winning-lists-'))
   const id = '79bd96d67c746de718c92002c798f0ce'
-  const { id: _, placing: __, record: ___, event: ____, ...verdict } = list(id, 'x', [])
+  const { id: _, record: __, event: ___, ...verdict } = list(id, 'x', [])
   await fs.writeFile(
-    path.join(directory, 'events.json'),
-    JSON.stringify([{ eventId: 'gt', name: 'gt', date: '2026-11-14', players: [{ ranking: 1, record: 'W5 L0 D0', list: id }] }]),
+    path.join(directory, 'tournament-events.json'),
+    JSON.stringify([{ eventId: 'gt', name: 'gt', date: '2026-11-14', players: [{ record: 'W5 L0 D0', list: id }] }]),
   )
   await fs.writeFile(path.join(directory, 'verdicts.json'), JSON.stringify({ revision: 'old', lists: { [id]: verdict } }))
   await fs.writeFile(path.join(directory, 'verdicts-checking.json'), JSON.stringify({ revision: 'new', lists: {} }))
@@ -288,10 +226,10 @@ const loadedCatalogue = (revision: string): LoadedCatalogue => ({
 it('serves an older verdict shape as a stand-in until the current shape finishes importing', async () => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'winning-lists-'))
   const id = '79bd96d67c746de718c92002c798f0ce'
-  const { id: _, placing: __, record: ___, event: ____, fielded: _____, ...legacy } = list(id, 'x', [])
+  const { id: _, record: __, event: ___, fielded: ____, ...legacy } = list(id, 'x', [])
   await fs.writeFile(
-    path.join(directory, 'events.json'),
-    JSON.stringify([{ eventId: 'gt', name: 'gt', date: '2026-11-14', players: [{ ranking: 1, record: 'W5 L0 D0', list: id }] }]),
+    path.join(directory, 'tournament-events.json'),
+    JSON.stringify([{ eventId: 'gt', name: 'gt', date: '2026-11-14', players: [{ record: 'W5 L0 D0', list: id }] }]),
   )
   await fs.writeFile(path.join(directory, 'verdicts.json'), JSON.stringify({ revision: 'r', lists: { [id]: legacy } }))
 
@@ -320,10 +258,10 @@ it('serves a cached verdict on a rules version folded since with the current boo
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'winning-lists-'))
   const id = '79bd96d67c746de718c92002c798f0ce'
   const calgar = 'profile-unit-a603-5039-f08d-e841-5302-e1f9-0338-76f9'
-  const { id: _, placing: __, record: ___, event: ____, ...verdict } = list(id, 'legacy-profiles~a603-5039-f08d-e841', [calgar])
+  const { id: _, record: __, event: ___, ...verdict } = list(id, 'legacy-profiles~a603-5039-f08d-e841', [calgar])
   await fs.writeFile(
-    path.join(directory, 'events.json'),
-    JSON.stringify([{ eventId: 'gt', name: 'gt', date: '2026-11-14', players: [{ ranking: 1, record: 'W5 L0 D0', list: id }] }]),
+    path.join(directory, 'tournament-events.json'),
+    JSON.stringify([{ eventId: 'gt', name: 'gt', date: '2026-11-14', players: [{ record: 'W5 L0 D0', list: id }] }]),
   )
   await fs.writeFile(path.join(directory, 'verdicts.json'), JSON.stringify({ revision: 'r', lists: { [id]: verdict } }))
 
@@ -347,10 +285,10 @@ it('counts a cached verdict on a frozen book no fold covers towards its current 
   // The Space Marines book of the early MFM 1.5 snapshot: no fold covers it, and retired-ids.json replaces its family.
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'winning-lists-'))
   const id = '79bd96d67c746de718c92002c798f0ce'
-  const { id: _, placing: __, record: ___, event: ____, ...verdict } = list(id, 'legacy-profiles~e0af-67df-9d63-8fb8', ['captain'])
+  const { id: _, record: __, event: ___, ...verdict } = list(id, 'legacy-profiles~e0af-67df-9d63-8fb8', ['captain'])
   await fs.writeFile(
-    path.join(directory, 'events.json'),
-    JSON.stringify([{ eventId: 'gt', name: 'gt', date: '2026-11-14', players: [{ ranking: 1, record: 'W5 L0 D0', list: id }] }]),
+    path.join(directory, 'tournament-events.json'),
+    JSON.stringify([{ eventId: 'gt', name: 'gt', date: '2026-11-14', players: [{ record: 'W5 L0 D0', list: id }] }]),
   )
   await fs.writeFile(path.join(directory, 'verdicts.json'), JSON.stringify({ revision: 'r', lists: { [id]: verdict } }))
 
@@ -390,16 +328,16 @@ it('serves verdicts imported under BSData on a catalogue read from VS Data alone
   )
   const catalogue: LoadedCatalogue = vsOnly
   const verdictOf = (catalogueId: string, datasheets: string[]) => {
-    const { id: _, placing: __, record: ___, event: ____, ...verdict } = list('', catalogueId, datasheets)
+    const { id: _, record: __, event: ___, ...verdict } = list('', catalogueId, datasheets)
     return verdict
   }
   const calgarList = '79bd96d67c746de718c92002c798f0ce'
   const championList = '0123456789abcdef0123456789abcdef'
   await fs.writeFile(
-    path.join(directory, 'events.json'),
+    path.join(directory, 'tournament-events.json'),
     JSON.stringify([
-      { eventId: 'gt', name: 'gt', date: '2026-11-14', players: [{ ranking: 1, record: 'W5 L0 D0', list: calgarList }] },
-      { eventId: 'rtt', name: 'rtt', date: '2026-11-07', players: [{ ranking: 2, record: 'W4 L1 D0', list: championList }] },
+      { eventId: 'gt', name: 'gt', date: '2026-11-14', players: [{ record: 'W5 L0 D0', list: calgarList }] },
+      { eventId: 'rtt', name: 'rtt', date: '2026-11-07', players: [{ record: 'W4 L1 D0', list: championList }] },
     ]),
   )
   await fs.writeFile(
@@ -452,10 +390,10 @@ it('serves verdicts imported under BSData on a catalogue read from VS Data alone
 it('surfaces partial lists already saved in verdicts-checking before importing more', async () => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'winning-lists-'))
   const id = '79bd96d67c746de718c92002c798f0ce'
-  const { id: _, placing: __, record: ___, event: ____, ...verdict } = list(id, 'x', [])
+  const { id: _, record: __, event: ___, ...verdict } = list(id, 'x', [])
   await fs.writeFile(
-    path.join(directory, 'events.json'),
-    JSON.stringify([{ eventId: 'gt', name: 'gt', date: '2026-11-14', players: [{ ranking: 1, record: 'W5 L0 D0', list: id }] }]),
+    path.join(directory, 'tournament-events.json'),
+    JSON.stringify([{ eventId: 'gt', name: 'gt', date: '2026-11-14', players: [{ record: 'W5 L0 D0', list: id }] }]),
   )
   await fs.writeFile(path.join(directory, 'verdicts-checking.json'), JSON.stringify({ revision: 'r', lists: { [id]: verdict } }))
 
@@ -486,10 +424,10 @@ it('counts a list once towards a unit it holds under two entry IDs, and finds it
     }),
   )
   const id = '79bd96d67c746de718c92002c798f0ce'
-  const { id: _, placing: __, record: ___, event: ____, ...verdict } = list(id, book, [champion.anointed, champion.entryId])
+  const { id: _, record: __, event: ___, ...verdict } = list(id, book, [champion.anointed, champion.entryId])
   await fs.writeFile(
-    path.join(directory, 'events.json'),
-    JSON.stringify([{ eventId: 'gt', name: 'gt', date: '2026-11-14', players: [{ ranking: 1, record: 'W5 L0 D0', list: id }] }]),
+    path.join(directory, 'tournament-events.json'),
+    JSON.stringify([{ eventId: 'gt', name: 'gt', date: '2026-11-14', players: [{ record: 'W5 L0 D0', list: id }] }]),
   )
   await fs.writeFile(path.join(directory, 'verdicts.json'), JSON.stringify({ revision: catalogue.revision, lists: { [id]: verdict } }))
   const store = winningListsStore(

@@ -17,7 +17,7 @@ import { DatasheetMatchReasons } from '../../../components/DatasheetMatchReasons
 import { HoverTooltip } from '../../../components/HoverTooltip'
 import { useFavouriteDatasheets } from '../../../favouriteDatasheets'
 import { searchDatasheetEntries } from '../../../../core/datasheetSearch'
-import { collectionCountsAsQuery, collectionQuery, factionQuery, meQuery, topFourUnitCountsQuery, unitsQuery } from '../../../queries'
+import { collectionCountsAsQuery, collectionQuery, factionQuery, meQuery, topFinishUnitCountsQuery, unitsQuery } from '../../../queries'
 import { usableDatasheets } from '../../../../core/collection'
 import { shortName } from './factions'
 import { GROUPS, shelvesOf } from '../../../unitGroups'
@@ -61,7 +61,7 @@ type Props = {
   onFilterToggle: (filter: PickerFilter) => void
 }
 
-export type PickerFilter = 'fit' | 'limit' | AccountFilter | 'top-four' | NonMatchedPlayKind
+export type PickerFilter = 'fit' | 'limit' | AccountFilter | 'top-finishes' | NonMatchedPlayKind
 
 const NO_UNITS_BESIDE_FILTERS = 'No unit matches this beside your search and other filters.'
 const widens = (filter: PickerFilter) => filter === 'legends' || filter === 'crucible'
@@ -71,11 +71,11 @@ const FILTERS: { id: PickerFilter; label: string; hint: string; icon?: LucideIco
   { id: 'limit', label: 'Unit limit', hint: 'Hide anything the roster already holds as many of as it may' },
   ...ACCOUNT_FILTERS,
   {
-    id: 'top-four',
-    label: 'Top four',
-    hint: 'Show only units many of this faction’s top-four tournament lists take',
+    id: 'top-finishes',
+    label: 'Top finishes',
+    hint: 'Show only units many of this faction’s top tournament finishes take',
     icon: Trophy,
-    empty: 'No unit is in enough of this faction’s top-four tournament lists to mark yet.',
+    empty: 'No unit is in enough of this faction’s top tournament finishes to mark yet.',
   },
   { id: 'legends', label: 'Legends', hint: 'Show Legends datasheets' },
   { id: 'crucible', label: 'Crucible', hint: 'Show Crucible datasheets' },
@@ -121,7 +121,7 @@ export const Picker = memo(function Picker({
   const signedIn = Boolean(me)
   const collectionResult = useQuery({ ...collectionQuery(), enabled: enabled && signedIn })
   const countsAsResult = useQuery({ ...collectionCountsAsQuery(), enabled: enabled && signedIn })
-  const topFourCounts = useQuery({ ...topFourUnitCountsQuery(catalogueId), enabled: enabled && Boolean(catalogueId) }).data
+  const topFinishCounts = useQuery({ ...topFinishUnitCountsQuery(catalogueId), enabled: enabled && Boolean(catalogueId) }).data
   const { rows: listed, rowOf, idsOf } = useMemo(() => unitRows(unitsResult.data ?? []), [unitsResult.data])
   const found = useMemo(() => searchDatasheetEntries(listed, query, (unit) => unit.search), [listed, query])
   const owned = collectionResult.data
@@ -132,7 +132,7 @@ export const Picker = memo(function Picker({
     toggleFavourite,
     pending: favouriting,
   } = useFavouriteDatasheets(enabled && signedIn)
-  // A favourite, an owned datasheet and a top-four count can each name a unit by any of its entry IDs, so each reads as its row's.
+  // A favourite, an owned datasheet and a top finish count can each name a unit by any of its entry IDs, so each reads as its row's.
   const favourites = useMemo(() => new Set([...saved].map(rowOf)), [saved, rowOf])
   const favouriteRow = useCallback(
     (entryId: string) => {
@@ -141,12 +141,12 @@ export const Picker = memo(function Picker({
     },
     [idsOf, saved, toggleFavourite],
   )
-  const topFour = useMemo(() => {
-    if (!topFourCounts) return topFourCounts
+  const topFinishes = useMemo(() => {
+    if (!topFinishCounts) return topFinishCounts
     const counted: Record<string, number> = {}
-    for (const [id, count] of Object.entries(topFourCounts.units)) counted[rowOf(id)] = (counted[rowOf(id)] ?? 0) + count
-    return { ...topFourCounts, units: counted }
-  }, [topFourCounts, rowOf])
+    for (const [id, count] of Object.entries(topFinishCounts.units)) counted[rowOf(id)] = (counted[rowOf(id)] ?? 0) + count
+    return { ...topFinishCounts, units: counted }
+  }, [topFinishCounts, rowOf])
 
   const { loadouts: savedLoadouts, rename, remove } = useUnitLoadouts(enabled && signedIn)
   const [renaming, setRenaming] = useState<PickerLoadout | null>(null)
@@ -193,7 +193,7 @@ export const Picker = memo(function Picker({
   }, [applicable, priceable, loadoutPrices.data, loadoutPrices.isError])
 
   const collection = useMemo(() => new Set([...usableDatasheets(owned ?? [], countsAs ?? {})].map(rowOf)), [owned, countsAs, rowOf])
-  const marksTopFour = useMemo(() => listed.some((unit) => commonInTopFour(topFour, unit.id)), [listed, topFour])
+  const marksTopFinishes = useMemo(() => listed.some((unit) => commonInTopFinishes(topFinishes, unit.id)), [listed, topFinishes])
   const keepsUnder = useCallback(
     (on: ReadonlySet<PickerFilter>) => (entryId: string, points: number | null | undefined) => {
       if (!shownKind(nonMatchedPlay.get(entryId), on)) return false
@@ -201,10 +201,10 @@ export const Picker = memo(function Picker({
       if (on.has('limit') && limits.has(entryId) && !canAddCopy(entryId, inRoster[entryId] ?? 0, limits)) return false
       if (on.has('owned') && collection.size && !collection.has(rowOf(entryId))) return false
       if (on.has('favourite') && favourites.size && !favourites.has(rowOf(entryId))) return false
-      if (on.has('top-four') && marksTopFour && !commonInTopFour(topFour, rowOf(entryId))) return false
+      if (on.has('top-finishes') && marksTopFinishes && !commonInTopFinishes(topFinishes, rowOf(entryId))) return false
       return true
     },
-    [room, inRoster, collection, favourites, limits, nonMatchedPlay, rowOf, topFour, marksTopFour],
+    [room, inRoster, collection, favourites, limits, nonMatchedPlay, rowOf, topFinishes, marksTopFinishes],
   )
   const rows = useMemo(
     () => pickerRows({ units: listed, found, loadouts, query, keeps: keepsUnder(active), rowOf }),
@@ -314,7 +314,7 @@ export const Picker = memo(function Picker({
               unavailable={
                 (filter.id === 'owned' && (!enabled || !collection.size)) ||
                 (filter.id === 'favourite' && (!enabled || !favourites.size)) ||
-                (filter.id === 'top-four' && !marksTopFour)
+                (filter.id === 'top-finishes' && !marksTopFinishes)
                   ? filter.empty
                   : filterCounts?.[filter.id] === 0
                     ? NO_UNITS_BESIDE_FILTERS
@@ -358,7 +358,7 @@ export const Picker = memo(function Picker({
                                 limit={limits.has(unit.id) ? limits.get(unit.id)! : unit.limit}
                                 unavailableReason={limits.get(unit.id) === 0 ? unitLimitMessage(unit.id, held, limits, limitUnlocks) : null}
                                 held={held}
-                                topFour={commonInTopFour(topFour, unit.id)}
+                                topFinishes={commonInTopFinishes(topFinishes, unit.id)}
                                 full={full}
                                 over={pointsOver(nextCopyPoints(unit, held), room)}
                                 favourite={favourites.has(unit.id)}
@@ -474,10 +474,10 @@ export const Picker = memo(function Picker({
 })
 
 /**
- * A unit at least a quarter of the faction's top-four lists take, marked so the common choices stand out: bronze from a
+ * A unit at least a quarter of the faction's top finishes take, marked so the common choices stand out: bronze from a
  * quarter, silver from half, gold from three quarters.
  */
-function commonInTopFour(counts: { lists: number; units: Record<string, number> } | null | undefined, entryId: string) {
+function commonInTopFinishes(counts: { lists: number; units: Record<string, number> } | null | undefined, entryId: string) {
   const lists = counts?.units[entryId] ?? 0
   if (!counts || !lists || lists * 4 < counts.lists) return null
   const metal: 'bronze' | 'silver' | 'gold' = lists * 4 >= counts.lists * 3 ? 'gold' : lists * 2 >= counts.lists ? 'silver' : 'bronze'
@@ -489,8 +489,8 @@ type PickerRowProps = {
   /** The roster's own limit where it has one, which can differ from the book's. */
   limit: number | null
   held: number
-  /** How many of the faction's top-four tournament lists field it, out of how many, when enough do to mark it. */
-  topFour: { lists: number; of: number; metal: 'bronze' | 'silver' | 'gold' } | null
+  /** How many of the faction's top tournament finishes field it, out of how many, when enough do to mark it. */
+  topFinishes: { lists: number; of: number; metal: 'bronze' | 'silver' | 'gold' } | null
   full: boolean
   /** Points beyond the list's room, marked on the price alone so the row keeps its height; never blocks the add. */
   over: number | null
@@ -508,7 +508,7 @@ const PickerRow = memo(function PickerRow({
   unit,
   limit,
   held,
-  topFour,
+  topFinishes,
   full,
   over,
   favourite,
@@ -550,14 +550,14 @@ const PickerRow = memo(function PickerRow({
         ) : null}
       </div>
       <span className="pointer-events-none relative ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-1.5 *:pointer-events-auto">
-        {topFour ? (
+        {topFinishes ? (
           <HoverTooltip
-            title={`In ${topFour.lists} of ${topFour.of} top-four lists`}
-            body="Lists that finished top four at Warhammer 40,000 tournaments outside Praetorium, from Listhammer, 40k Stats, and Mini Headquarters."
-            label={`${unit.name} is in ${topFour.lists} of ${topFour.of} top-four tournament lists`}
+            title={`In ${topFinishes.lists} of ${topFinishes.of} top finishes`}
+            body="Lists that went undefeated or lost one game at Warhammer 40,000 tournaments of 16 or more players outside Praetorium, from Listhammer, 40k Stats, and Mini Headquarters."
+            label={`${unit.name} is in ${topFinishes.lists} of ${topFinishes.of} top tournament finishes`}
             className="size-6 shrink-0 no-underline"
           >
-            <Trophy className="size-3.5" style={{ color: METALS[topFour.metal][1] }} />
+            <Trophy className="size-3.5" style={{ color: METALS[topFinishes.metal][1] }} />
           </HoverTooltip>
         ) : null}
         {onFavourite ? (

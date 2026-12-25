@@ -5,6 +5,7 @@ import { facetActive, facetMatches, periodBounds, type PeriodFilter, withinPerio
 import { unitEntryIds } from '../core/listedUnits'
 import { ROSTER_DISCOVERY_PAGE_SIZE } from '../core/rosterDiscovery'
 import { routeSlug } from '../core/slug'
+import { recordBand } from '../core/tournamentRecord'
 import { tournamentEventSize } from '../core/tournamentDiscovery'
 import {
   listsOffering,
@@ -34,7 +35,6 @@ export type TournamentList = {
   points: number
   reportedPoints: number | null
   problem: 'over-limit' | 'not-legal' | null
-  placing: number
   record: string
   event: { name: string; url: string | null; date: string; rounds: number | null; players: number | null; source: string }
 }
@@ -80,7 +80,7 @@ function readLists(lists: readonly TournamentList[], factions: readonly Faction[
       // By each of a unit's entry IDs, so a link naming the one no row shows still finds its lists.
       unit: list.datasheets.flatMap((datasheet) => unitEntryIds(datasheet.id, faction?.listedAs)),
       disposition: list.disposition ? [list.disposition] : [],
-      placing: [String(list.placing)],
+      record: recordBand(list.record),
       players: [tournamentEventSize(list.event.players)],
       legality: [list.problem ? 'outdated' : 'legal'],
     }

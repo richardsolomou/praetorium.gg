@@ -27,6 +27,8 @@ const safeKey = (key: string) => {
     key !== 'events.json' &&
     key !== 'discover-events.json' &&
     key !== 'listhammer.json' &&
+    key !== 'listhammer-pages.json' &&
+    key !== 'tournament-events.json' &&
     !key.startsWith('lists/') &&
     !key.startsWith('miniheadquarters/')
   )

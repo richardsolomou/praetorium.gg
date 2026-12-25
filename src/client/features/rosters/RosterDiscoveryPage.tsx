@@ -83,7 +83,7 @@ import {
   tournamentFilter,
   trendingFilters,
 } from './discoveryFilters'
-import { PLACING_GROUPS, PLAYERS_GROUPS, WinningListCard, type WinningList } from './WinningListsPage'
+import { RECORD_GROUPS, PLAYERS_GROUPS, WinningListCard, type WinningList } from './WinningListsPage'
 import { openWinningImport } from './winningListImport'
 import { TournamentListSources } from './TournamentListSources'
 import { BLED_ROWS, DiscoveredRosterSkeleton, MoreLists, SCREEN_ROWS } from './DiscoveredRosterSkeleton'
@@ -322,7 +322,7 @@ export function RosterDiscoveryPage({
   ]
   if (discover) {
     dimensions.push(
-      { key: 'placing', label: 'Tournament placing', groups: PLACING_GROUPS },
+      { key: 'record', label: 'Tournament record', groups: RECORD_GROUPS },
       { key: 'players', label: 'Event size', groups: PLAYERS_GROUPS },
     )
   }

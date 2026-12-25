@@ -14,22 +14,18 @@ export const tournamentEventSize = (players: number | null) =>
 
 export const tournamentListIdSchema = z.string().regex(/^[0-9a-f]{32}$/)
 
-export const TOP_TOURNAMENT_PLACING = 4
-export const MAX_TOURNAMENT_PLACING = 10
 export const TOURNAMENT_LIST_WINDOW_DAYS = 180
-export const TOP_FOUR_MIN_PLAYERS = 12
-export const tournamentPlacingLimit = (players: number | null | undefined) =>
-  (players ?? 0) >= 16 ? MAX_TOURNAMENT_PLACING : TOP_TOURNAMENT_PLACING
 
 const tournamentCursor = z.object({
   date: z.iso.date(),
-  placing: z.int().min(1).max(MAX_TOURNAMENT_PLACING),
+  /** `recordRank`; a page opened before records replaced placings sends none, and starts its date over. */
+  rank: z.int().min(0).default(0),
   id: z.string().min(1).max(64),
 })
 export type TournamentDiscoveryCursor = z.infer<typeof tournamentCursor>
 
 export const tournamentDiscoveryFilterSchema = rosterDiscoveryFilterSchema.extend({
-  placing: facetSchema,
+  record: facetSchema,
   players: facetSchema,
 })
 export type TournamentDiscoveryFilter = z.output<typeof tournamentDiscoveryFilterSchema>

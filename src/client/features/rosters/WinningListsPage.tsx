@@ -20,9 +20,10 @@ import { winningList } from '../../functions'
 import { factionIndexQuery, gameReferencesQuery, meQuery, type QueryData, tournamentListsQuery } from '../../queries'
 import { errorMessage } from '../../queryClient'
 import { facetsOf, periodSearch } from '../../searchParams'
-import { countLabel, placingLabel } from '../../text'
+import { countLabel } from '../../text'
+import { RECORD_BANDS, recordLabel } from '../../../core/tournamentRecord'
 import { useClientValue } from '../../useClientValue'
-import { EVENT_SIZE_BANDS, MAX_TOURNAMENT_PLACING } from '../../../core/tournamentDiscovery'
+import { EVENT_SIZE_BANDS } from '../../../core/tournamentDiscovery'
 import { VirtualRosterRows } from './VirtualRosterRows'
 import { RosterActivityCounts } from './RosterActivityCounts'
 import type { RosterActivity } from '../../../core/rosterTrending'
@@ -60,9 +61,7 @@ import { sharesByFaction, showsShares, tournamentShares } from './tournamentShar
 
 export type WinningList = NonNullable<QueryData<typeof tournamentListsQuery>['lists']>[number]
 
-export const PLACING_GROUPS = ungrouped(
-  Array.from({ length: MAX_TOURNAMENT_PLACING }, (_, index) => ({ label: placingLabel(index + 1), value: String(index + 1) })),
-)
+export const RECORD_GROUPS = ungrouped(RECORD_BANDS.map(({ value, label }) => ({ value, label })))
 export const PLAYERS_GROUPS = ungrouped(EVENT_SIZE_BANDS.map(({ value, label }) => ({ value, label })))
 const LEGALITY_GROUPS = ungrouped([
   { label: 'Legal today', value: 'legal' },
@@ -137,7 +136,7 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
       groups: ungrouped(detachmentChoices),
     },
     { key: 'unit', label: 'Unit', pinned: true, multiple: true, groups: ungrouped(unitChoices) },
-    { key: 'placing', label: 'Placing', pinned: true, groups: PLACING_GROUPS },
+    { key: 'record', label: 'Record', pinned: true, groups: RECORD_GROUPS },
     { key: 'players', label: 'Event size', pinned: true, groups: PLAYERS_GROUPS },
     { key: 'legality', label: 'Legality', pinned: true, groups: LEGALITY_GROUPS },
     {
@@ -264,8 +263,8 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
         <section ref={results} data-onboarding="discover-results">
           <SectionHeading title="Tournament lists" count={lists ? total : undefined} className="mb-1" />
           <p className="text-xs text-dim">
-            Browse published top-ten lists from Warhammer 40,000 tournaments with at least 16 players and top-four lists from smaller
-            events. Sources include <TournamentListSources />. Lists that are no longer legal are marked.
+            Browse published lists from Warhammer 40,000 tournaments, each with the record it finished on. Sources include{' '}
+            <TournamentListSources />. Lists that are no longer legal are marked.
           </p>
           <div className={cn('mt-3 space-y-3', updatingClass(updating))}>
             {result.isError && !result.isFetchNextPageError ? (
@@ -418,8 +417,7 @@ export function WinningListCard({
       </Link>
       <div className={ROSTER_ROW_FOOT}>
         {discoverySearch ? <span className="chip shrink-0">Tournament list</span> : null}
-        <span className="chip shrink-0">{placingLabel(list.placing)}</span>
-        <span className="shrink-0">{list.record}</span>
+        <span className="chip shrink-0">{recordLabel(list.record)}</span>
         {list.event.url ? (
           <a href={list.event.url} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-1 underline">
             <span className="truncate">{list.event.name}</span>

@@ -13,7 +13,7 @@ import { NO_PREP } from './rosterDraft'
 import { openWinningImport } from './winningListImport'
 import { openedWinningList } from './winningListRouteData'
 import { SaveListToggle } from './SaveListToggle'
-import { placingLabel } from '../../text'
+import { recordLabel } from '../../../core/tournamentRecord'
 import { useHydrated } from '../../useClientValue'
 import type { DiscoverSearch, RostersSearch } from './rosterSearch'
 
@@ -72,8 +72,7 @@ export function WinningListRoster({ id }: { id: string }) {
         >
           <ArrowLeft /> {backLabel}
         </Link>
-        <span className="chip shrink-0">{placingLabel(list.placing)}</span>
-        <span className="shrink-0">{list.record}</span>
+        <span className="chip shrink-0">{recordLabel(list.record)}</span>
         {list.event.url ? (
           <a href={list.event.url} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-1 underline">
             <span className="truncate">{list.event.name}</span>

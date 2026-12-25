@@ -15,6 +15,7 @@ import { matchesPlayedArmy } from '../core/playedArmies'
 import { discoverySearch, ROSTER_DISCOVERY_MAX_PAGE_SIZE, spendsItsPoints } from '../core/rosterDiscovery'
 import { againstFamilies, namedArmyIds } from '../core/rosterDiscoveryScope'
 import { matchesSearch } from '../core/text'
+import { recordBand } from '../core/tournamentRecord'
 import { tournamentEventSize } from '../core/tournamentDiscovery'
 import { app } from './app'
 import {
@@ -278,7 +279,7 @@ function tournamentRows(indexed: ReadonlyMap<string, Faction>) {
     disposition: list.disposition,
     points: list.points,
     problem: list.problem,
-    placing: list.placing,
+    record: recordBand(list.record),
     players: tournamentEventSize(list.event.players),
     matches: (q) => matchesTournamentSearch(list, indexed.get(list.catalogueId), q),
   }))

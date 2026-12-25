@@ -2,22 +2,20 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import {
-  TOP_FOUR_MIN_PLAYERS,
-  TOP_TOURNAMENT_PLACING,
-  TOURNAMENT_LIST_WINDOW_DAYS,
-  tournamentPlacingLimit,
-} from '../core/tournamentDiscovery'
+import { TOURNAMENT_LIST_WINDOW_DAYS } from '../core/tournamentDiscovery'
 import { fetchWithRetry } from './fetch'
 import { replaceFile } from './replaceFile'
 
 export const MINI_HEADQUARTERS = 'https://miniheadquarters.com'
 const TOURNAMENTS = `${MINI_HEADQUARTERS}/tournaments/individual`
+export const MINI_HEADQUARTERS_RESULTS = `${TOURNAMENTS}/results`
 const HEADERS = { 'user-agent': 'praetorium.gg (+https://praetorium.gg)' }
 const PAUSE_MS = 1000
 /** Results and lists can be published after an event ends, so one without them is checked again until it is this old. */
 const SETTLED_DAYS = 14
 const MAX_PAGES = 20
+/** Marks an event whose every published list is held. A number, as releases that kept only the first places compare it with theirs. */
+const ALL_PLACINGS = 1_000_000
 
 export type Placing = { ranking: number; record: string; list: string }
 export type MiniHeadquartersEvent = {
@@ -32,6 +30,7 @@ export type MiniHeadquartersEvent = {
 }
 
 type CachedMiniHeadquartersEvent = MiniHeadquartersEvent & {
+  /** Places 5–10 of an event last read by a release that stored them apart. */
   extraPlacings?: Placing[]
   placingLimit?: number
 }
@@ -107,7 +106,7 @@ async function page(url: string) {
 }
 
 /**
- * Adds lists from finished events in the last six months and backfills events cached with a smaller cutoff.
+ * Adds every list from finished events in the last six months, including the rest of an event cached with only its first places.
  * Player names only match a ranking to its list. A failed fetch still returns the cached events and the error.
  */
 export async function miniHeadquartersEvents(
@@ -156,52 +155,33 @@ async function fetchNewEvents(cache: string, writeList: (id: string, text: strin
       (text) => JSON.parse(text) as CachedMiniHeadquartersEvent,
       () => null,
     )
-    if (previous && (previous.placingLimit ?? TOP_TOURNAMENT_PLACING) >= tournamentPlacingLimit(previous.player_count)) continue
+    if ((previous?.placingLimit ?? 0) >= ALL_PLACINGS) continue
     const date = slugDate(slug)!
-    const { name, rounds, players } = eventResults((await page(`${TOURNAMENTS}/results/${slug}`)) ?? '', slug)
+    const { name, rounds, players } = eventResults((await page(`${MINI_HEADQUARTERS_RESULTS}/${slug}`)) ?? '', slug)
     const settled = date < daysBefore(now, SETTLED_DAYS)
     // A finished event without results, such as a cancelled one, is kept empty once settled so it is not asked for again.
     if (!players.length && !settled) continue
-    const placingLimit = tournamentPlacingLimit(players.length)
-    const finishBackfill = async () => {
-      if (settled && previous) {
-        const kept = { ...previous, placingLimit: tournamentPlacingLimit(previous.player_count) }
-        await replaceFile(file, (temporary) => fs.writeFile(temporary, JSON.stringify(kept)))
-      }
-    }
-    if (previous && (!players.length || placingLimit < tournamentPlacingLimit(previous.player_count))) {
-      await finishBackfill()
-      continue
-    }
-    const placed = players.length >= TOP_FOUR_MIN_PLAYERS ? players.filter((candidate) => candidate.ranking <= placingLimit) : []
-    const lists = placed.length ? eventLists((await page(`${TOURNAMENTS}/army-lists/${slug}`)) ?? '') : []
-    const priorPlacings = [...(previous?.players ?? []), ...(previous?.extraPlacings ?? [])]
-    const placings = new Map(priorPlacings.map((placing) => [placing.ranking, placing]))
-    for (const { ranking, player, record } of placed) {
+    const lists = players.length ? eventLists((await page(`${TOURNAMENTS}/army-lists/${slug}`)) ?? '') : []
+    const placings = new Map(
+      [...(previous?.players ?? []), ...(previous?.extraPlacings ?? [])].map((placing) => [placing.ranking, placing]),
+    )
+    for (const { ranking, player, record } of players) {
       const text = listOf(lists, player)
       if (!text || placings.has(ranking)) continue
       const id = listId(slug, ranking)
       await writeList(id, text)
       placings.set(ranking, { ranking, record, list: id })
     }
-    if (placed.length && !placings.size && !settled) continue
-    if (previous && !lists.length) {
-      await finishBackfill()
-      continue
-    }
-    const entries = [...placings.values()]
+    if (players.length && !placings.size && !settled) continue
     const event: CachedMiniHeadquartersEvent = {
-      eventId: slug,
-      name,
-      url: `${TOURNAMENTS}/results/${slug}`,
-      date,
-      rounds,
-      player_count: players.length,
-      // Older versions build their own event index from this field.
-      players: entries.filter(({ ranking }) => ranking <= TOP_TOURNAMENT_PLACING),
-      extraPlacings: entries.filter(({ ranking }) => ranking > TOP_TOURNAMENT_PLACING),
+      // Results that have lost players since they were first read say less about the event than those did.
+      ...(previous && players.length < previous.player_count
+        ? previous
+        : { eventId: slug, name, url: `${MINI_HEADQUARTERS_RESULTS}/${slug}`, date, rounds, player_count: players.length }),
+      players: [...placings.values()],
+      extraPlacings: undefined,
       source: 'miniheadquarters',
-      placingLimit: settled || placings.size === placed.length ? placingLimit : undefined,
+      placingLimit: settled || placings.size >= players.length ? ALL_PLACINGS : undefined,
     }
     await replaceFile(file, (temporary) => fs.writeFile(temporary, JSON.stringify(event)))
   }

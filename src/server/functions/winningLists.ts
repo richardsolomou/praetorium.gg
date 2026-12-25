@@ -10,7 +10,7 @@ import { tournamentDiscoveryPage } from '../tournamentDiscoveryPage'
 import { withRosterEngagement } from '../rosterEngagement'
 import { heldListBookSchema } from '../../contracts/schemas'
 
-/** Tournament placings whose lists import cleanly, as many as the first import has checked, and whether it still is. */
+/** Tournament finishes whose lists import cleanly, as many as the first import has checked, and whether it still is. */
 export const winningLists = createServerFn({ method: 'GET' }).handler(() => rpc(async () => app().winningLists.lists()))
 
 export const discoverTournamentLists = createServerFn({ method: 'GET' })
@@ -25,13 +25,13 @@ export const discoverTournamentLists = createServerFn({ method: 'GET' })
     }),
   )
 
-/** How many of a faction's top-four lists field each datasheet, or null while the first import is still running. */
-export const topFourUnitCounts = createServerFn({ method: 'GET' })
+/** How many of a faction's top finishes field each datasheet, or null while the first import is still running. */
+export const topFinishUnitCounts = createServerFn({ method: 'GET' })
   .validator(z.object({ catalogueId: heldListBookSchema }))
   .handler(({ data }) => rpc(async () => app().winningLists.unitCounts(data.catalogueId)))
 
-/** A faction's top-four lists that field one datasheet, newest first, or null while the first import is still running. */
-export const topFourUnitLists = createServerFn({ method: 'GET' })
+/** A faction's top finishes that field one datasheet, newest first, or null while the first import is still running. */
+export const topFinishUnitLists = createServerFn({ method: 'GET' })
   .validator(z.object({ catalogueId: heldListBookSchema, entryId: z.string().max(80) }))
   .handler(({ data }) => rpc(async () => app().winningLists.unitLists(data.catalogueId, data.entryId)))
 
@@ -40,7 +40,7 @@ export const tournamentListComparison = createServerFn({ method: 'GET' })
   .validator(z.object({ catalogueId: heldListBookSchema, battleSize: z.number().int().positive().max(100_000) }))
   .handler(({ data }) => rpc(() => app().winningLists.comparison(data.catalogueId, data.battleSize)))
 
-/** One placing's list as it imports today with its price, to read before importing, and its army text for the import review. */
+/** One finish's list as it imports today with its price, to read before importing, and its army text for the import review. */
 export const winningList = createServerFn({ method: 'GET' })
   .validator(z.object({ id: z.string().max(64) }))
   .handler(({ data }) =>
